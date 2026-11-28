@@ -176,6 +176,9 @@ jobs:
       - name: Costs page, comprehensive cost and projects cost column = legacy, save/sections/items/delete (DEC-0142)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/costs-e2e.js
+      - name: Safety & quality items — section, register, closure with evidence by another person, history, project scope (DEC-0146)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/field-items-e2e.js
       - name: XSS probe
         if: matrix.suite == 'web-app-security'
         run: node tools/security/xss-probe.js

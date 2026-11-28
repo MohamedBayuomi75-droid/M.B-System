@@ -53,6 +53,7 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'equipment', label: 'المعدات والمركبات — الشاشة الكاملة', icon: 'agriculture', target: 'legacy' },
   { key: 'costs', label: 'التكاليف', icon: 'request_quote', target: 'angular', path: '/costs' },
   { key: 'costs', label: 'التكاليف — الشاشة الكاملة', icon: 'request_quote', target: 'legacy' },
+  { key: 'safety.items', label: 'سجل البنود — السلامة والجودة', icon: 'health_and_safety', target: 'angular', path: '/field-items' },
   { key: 'clients.customers', label: 'العملاء', icon: 'groups', target: 'angular', path: '/customers' },
   { key: 'clients.customers', label: 'العملاء — الشاشة الكاملة', icon: 'contact_page', target: 'legacy' },
   { key: 'warehouses.home', label: 'المخازن', icon: 'inventory_2', target: 'angular', path: '/warehouses' },

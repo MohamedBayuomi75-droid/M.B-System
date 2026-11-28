@@ -17,6 +17,13 @@ async function api(method, path, body, token) {
 
 async function newContext(tag) {
   const ctx = await browser.newContext({ viewport: { width: 1300, height: 850 }, locale: 'ar-EG' });
+  // نسخة من ردود الـ API جوه الصفحة نفسها (XHR بتاع Angular) — عشان لو Playwright ضيّع جسم الرد بعد ما الشاشة اتحدّثت (CI 119/173/flake محلي)
+  await ctx.addInitScript(() => {
+    window.__resps = [];
+    const open = XMLHttpRequest.prototype.open, send = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function (m, u) { this.__m = m; this.__u = String(u); return open.apply(this, arguments); };
+    XMLHttpRequest.prototype.send = function () { this.addEventListener('load', () => { try { if (/\/api\//.test(this.__u)) window.__resps.push({ m: String(this.__m).toUpperCase(), u: new URL(this.__u, location.href).pathname, s: this.status, t: this.responseText }); } catch (e) { /* */ } }); return send.apply(this, arguments); };
+  });
   await ctx.addInitScript(() => { window.__csp = []; document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.disposition + ' ' + e.effectiveDirective + ' ' + e.blockedURI)); });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(`${tag} pageerror: ${e.message}`));
@@ -31,7 +38,16 @@ async function login(page, username, password) {
 }
 
 /** يقرا الـ body أول ما الرد يوصل (قبل ما الشاشة تحدّث نفسها — وإلا Playwright بيرمي «No data found for resource») */
-const withBody = async (r) => { const body = await r.json().catch(() => null); return { status: () => r.status(), json: async () => body }; };
+const withBody = async (r) => {
+  let body = await r.json().catch(() => undefined);
+  if (body === undefined) { // الجسم ضاع ← النسخة اللي الصفحة نفسها احتفظت بيها (آخر رد بنفس الطريقة والمسار)
+    const m = r.request().method(), u = new URL(r.url()).pathname;
+    const h = await r.frame().page().waitForFunction(([m, u]) => { const x = (window.__resps || []).filter((y) => y.m === m && y.u === u).pop(); return x ? x.t : null; }, [m, u], { timeout: 5000 }).catch(() => null);
+    const t = h ? await h.jsonValue() : null;
+    body = t ? JSON.parse(t) : null;
+  }
+  return { status: () => r.status(), json: async () => body };
+};
 (async () => {
   process.env.REQUIRE_2FA_ROLES = 'clientsSales';
   srv = await startWebServer();

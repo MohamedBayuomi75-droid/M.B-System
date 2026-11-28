@@ -1,0 +1,86 @@
+// سجل بنود السلامة والجودة (9.1، DEC-0146): شاشة جديدة (مالهاش أصل قديم) — القسم في القايمة، والكروت، والفلاتر، والتسجيل، والتفاصيل،
+// وتغيير الحالة، و**الإغلاق بدليل وملاحظة ومن شخص غير اللي فتح**، والسجل، ونطاق المشاريع لدور «سلامة وجودة».
+// التشغيل: node tests-web/field-items-e2e.js   (محتاج build للسيرفر والواجهة الجديدة + PostgreSQL للاختبار)
+'use strict';
+const path = require('path');
+const { openWebApp } = require(path.join(__dirname, '../tests-merge/harness'));
+const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-merge/lib'));
+// صورة PNG صغيرة صالحة (1×1) للدليل
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+(async () => {
+  const seed = { users: [baseUser], schemaVersion: 9, projects: [{ id: 'pA', code: 'PRJ-001', name: 'مشروع الشروق', status: 'active' }, { id: 'pB', code: 'PRJ-002', name: 'برج النيل', status: 'active' }] };
+  const { browser, page, base: url, errors } = await openWebApp(seed);
+  const settle = (ms = 400) => page.waitForTimeout(ms);
+  // توكن الأدمن الحالي: من الواجهة القديمة في الأول، وبعدين من آخر طلب API عملته الصفحة نفسها (الشاشة الجديدة بتجدّد الجلسة)
+  let adminTok = await page.evaluate(() => WebSession.token());
+  page.on('request', (r) => { const h = r.headers().authorization; if (h && /\/api\//.test(r.url()) && h.startsWith('Bearer ')) adminTok = h.slice(7); });
+  const api = (m, u, body, tok0) => { const tok = tok0 || adminTok; return page.evaluate(async ([m, u, body, tok]) => {
+    const res = await fetch(u, { method: m, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok, 'Idempotency-Key': 'fi-e2e-' + Math.random().toString(36).slice(2) }, body: body ? JSON.stringify(body) : undefined });
+    let j = null; try { j = await res.json(); } catch (e) { /* */ } return { status: res.status, body: j };
+  }, [m, u, body || null, tok]); };
+  // مستخدم «سلامة وجودة» على مشروع الشروق بس
+  eq((await api('POST', '/api/users', { username: 'sq_ui', password: 'Data#User#2026', name: 'مسؤول السلامة', role: 'safetyQuality', projectScope: ['pA'] })).status, 201, 'مستخدم «سلامة وجودة» اتعمل');
+  // دخوله من سياق طلبات منفصل (كوكي لوحده) — عشان مايلمسش جلسة الأدمن المفتوحة في المتصفح
+  const { request } = require('playwright');
+  const sqCtx = await request.newContext({ baseURL: url, ignoreHTTPSErrors: true });
+  const sqTok = (await (await sqCtx.post('/api/auth/login', { data: { username: 'sq_ui', password: 'Data#User#2026' } })).json()).accessToken;
+  ok(!!sqTok, 'دخول مستخدم «سلامة وجودة»');
+  const sqApi = async (m, u, body) => { const r = await sqCtx.fetch(u, { method: m, headers: { Authorization: 'Bearer ' + sqTok, 'Idempotency-Key': 'fi-sq-' + Math.random().toString(36).slice(2) }, data: body || undefined }); let j = null; try { j = await r.json(); } catch (e) { /* */ } return { status: r.status(), body: j }; };
+
+  console.log('[القايمة والقسم]');
+  await page.goto(url + '/app/field-items'); await page.waitForSelector('#fiTable'); await settle(500);
+  ok(await page.evaluate(() => [...document.querySelectorAll('.nav-sections a, .nav-sections button')].some((b) => /السلامة والجودة/.test(b.textContent))), 'قسم «السلامة والجودة» في القايمة');
+  eq(await page.evaluate(() => [...document.querySelectorAll('#fiCards .stat-card')].map((c) => c.innerText.replace(/\s+/g, ' ').trim())), ['0 مفتوح / قيد التنفيذ', '0 مستني تحقق', '0 متأخر', '0 مقفول'], 'الكروت فاضية');
+
+  console.log('[التسجيل من الشاشة]');
+  await page.click('#btnAddItem'); await page.waitForSelector('#appModal #btnSaveItem'); await settle(300);
+  eq(await page.evaluate(() => [...document.querySelectorAll('#fiFKind option')].filter((o) => !o.disabled).map((o) => o.value)), ['obs'], 'الأنواع المتاحة دلوقتي: الملاحظة الميدانية بس (الباقي مع حزمه)');
+  await page.selectOption('#fiFProject', 'pA'); await page.fill('#fiFTitle', 'سقالة من غير حماية'); await page.selectOption('#fiFPriority', 'high'); await page.fill('#fiFDue', '2026-01-01');
+  const [r1] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
+  eq(r1.status(), 400, 'الموعد قبل التاريخ: مرفوض'); await settle(300);
+  await page.fill('#fiFDue', '');
+  const [r2] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
+  eq(r2.status(), 201, 'اتسجّل'); await settle(600);
+  ok(await page.evaluate(() => [...document.querySelectorAll('#fiTable tbody tr')].some((tr) => /OBS-\d{4}-00001/.test(tr.innerText) && /سقالة/.test(tr.innerText))), 'البند في الجدول برقمه');
+
+  console.log('[الإغلاق بدليل ومن شخص تاني]');
+  // بند فتحه مسؤول السلامة، والأدمن هو اللي يقفله
+  const created = await sqApi('POST', '/api/v1/field-items', { kind: 'obs', projectId: 'pA', date: '2026-11-20', title: 'كابل مكشوف', priority: 'critical', dueDate: '2026-11-21' });
+  eq(created.status, 201, 'مسؤول السلامة سجّل بند');
+  const id = created.body.id;
+  await page.goto(url + '/app/field-items'); await page.waitForSelector('#fiTable tbody tr'); await settle(500);
+  ok(await page.evaluate(() => [...document.querySelectorAll('#fiCards .stat-card')].some((c) => /1 متأخر/.test(c.innerText.replace(/\s+/g, ' ')))), 'كارت «متأخر» بيعدّ البند');
+  await page.click(`.btn-view-fi[data-id="${id}"]`); await page.waitForSelector('#fiNext'); await settle(300);
+  await page.click('#fiNext .btn-to[data-to="pending_verification"]'); await page.waitForFunction(() => /مستني تحقق/.test(document.getElementById('fiStatusNow').textContent)); await settle(300);
+  await page.fill('#fiNote', 'اتعزل الكابل');
+  const [r3] = await Promise.all([page.waitForResponse((x) => /\/transition$/.test(x.url())), page.click('#fiNext .btn-to[data-to="closed"]')]);
+  eq(r3.status(), 400, 'الإغلاق من غير دليل: مرفوض'); await settle(300);
+  ok(/ارفع دليل الإغلاق/.test(await page.innerText('#fiDetailError')), 'رسالة «ارفع دليل الإغلاق»');
+  await page.setInputFiles('#attUpload', { name: 'دليل.png', mimeType: 'image/png', buffer: PNG }); await page.waitForSelector('#attList li[data-id]'); await settle(300);
+  await page.fill('#fiNote', 'اتعزل الكابل');
+  const [r4] = await Promise.all([page.waitForResponse((x) => /\/transition$/.test(x.url())), page.click('#fiNext .btn-to[data-to="closed"]')]);
+  eq(r4.status(), 201, 'اتقفل بالدليل ومن شخص تاني'); await settle(400);
+  eq(await page.innerText('#fiStatusNow'), 'مقفول', 'الحالة «مقفول»');
+  eq(await page.evaluate(() => [...document.querySelectorAll('#fiHistory tbody tr')].map((tr) => tr.children[2].innerText.trim())), ['اتسجّل', 'مفتوح ← مستني تحقق', 'اتقفل'], 'سجل التغييرات');
+  ok(await page.evaluate(() => !document.getElementById('attUpload')), 'مفيش رفع على بند مقفول');
+  // اللي فتح مايقفلش: بند الأدمن من الشاشة
+  const mine = (await api('GET', '/api/v1/field-items?q=سقالة')).body.rows[0];
+  await api('POST', `/api/v1/field-items/${mine.id}/transition`, { to: 'pending_verification', rev: mine.rev });
+  const self = await api('POST', `/api/v1/field-items/${mine.id}/transition`, { to: 'closed', rev: mine.rev + 1, note: 'خلصت' });
+  eq(self.body && self.body.message, 'الإغلاق لازم يكون من شخص غير اللي فتح البند', 'اللي فتح البند مايقفلوش');
+
+  console.log('[نطاق المشاريع]');
+  const sqList = (await sqApi('GET', '/api/v1/field-items')).body.rows.map((r) => r.project);
+  ok(sqList.every((p) => p === 'مشروع الشروق'), 'مسؤول السلامة شايف مشروعه بس');
+  eq((await sqApi('POST', '/api/v1/field-items', { kind: 'obs', projectId: 'pB', date: '2026-11-20', title: 'برّه النطاق' })).body.code, 'OUT_OF_PROJECT_SCOPE', 'مايسجّلش في مشروع برّه نطاقه');
+
+  console.log('[الفلاتر]');
+  await page.click('#appModal .modal-close'); await settle(200);
+  await page.selectOption('#fiStatus', 'closed'); await settle(600);
+  eq(await page.evaluate(() => [...document.querySelectorAll('#fiTable tbody tr')].map((tr) => tr.children[4].innerText.trim())), ['كابل مكشوف'], 'فلتر الحالة');
+  await page.click('#fiClear'); await settle(300); await page.fill('#fiSearch', 'سقالة'); await settle(700);
+  eq(await page.evaluate(() => document.querySelectorAll('#fiTable tbody tr[data-id]').length), 1, 'البحث');
+  eq(errors.filter((e) => !/status of 400/.test(e)), [], 'من غير أخطاء (غير الرفض المقصود)');
+  await sqCtx.dispose(); await browser.close();
+  summary();
+})().catch((e) => { console.error(e); process.exit(1); });
