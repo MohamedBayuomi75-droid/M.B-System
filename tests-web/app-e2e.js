@@ -15,8 +15,9 @@ async function api(method, path, body, token) {
   return { status: r.status, body: j, headers: r.headers };
 }
 
-async function newContext(tag) {
-  const ctx = await browser.newContext({ viewport: { width: 1300, height: 850 }, locale: 'ar-EG' });
+async function newContext(tag, opts = {}) {
+  // الـ service worker مقفول في سياقات الاختبار (ردوده بتضيّع جسم الطلب في Playwright — CI 119/173/192/193)؛ تسجيله بيتفحص لوحده في [7]
+  const ctx = await browser.newContext({ viewport: { width: 1300, height: 850 }, locale: 'ar-EG', serviceWorkers: opts.sw ? 'allow' : 'block' });
   // نسخة من ردود الـ API جوه الصفحة نفسها (XHR بتاع Angular) — عشان لو Playwright ضيّع جسم الرد بعد ما الشاشة اتحدّثت (CI 119/173/flake محلي)
   await ctx.addInitScript(() => {
     window.__resps = [];
@@ -614,8 +615,12 @@ const withBody = async (r) => {
 
   console.log('[7] logout ends the shared session; PWA service worker registers; no CSP violations');
   {
-    const reg = await A.page.waitForFunction(() => navigator.serviceWorker.getRegistration('/app/').then((r) => !!r), null, { timeout: 45000 }).then(() => true).catch(() => false);
+    const SWC = await newContext('sw', { sw: true });
+    await login(SWC.page, 'admin', PW); await SWC.page.waitForSelector('#logoutBtn');
+    const reg = await SWC.page.waitForFunction(() => navigator.serviceWorker.getRegistration('/app/').then((r) => !!r), null, { timeout: 45000 }).then(() => true).catch(() => false);
     ok(reg, 'service worker registered for /app/');
+    eq(await SWC.page.evaluate(() => window.__csp), [], 'no CSP violations with the service worker');
+    await SWC.ctx.close();
     const csp = await A.page.evaluate(() => window.__csp);
     eq(csp, [], 'no CSP violations in /app/');
     await A.page.click('#logoutBtn');
