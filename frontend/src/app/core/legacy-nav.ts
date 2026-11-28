@@ -186,6 +186,16 @@ export const LEGACY_NAV: readonly LegacyNavSection[] = [
     ]
   },
   {
+    "id": "safety",
+    "label": "السلامة والجودة",
+    "pages": [
+      [
+        "safety.items",
+        "سجل البنود"
+      ]
+    ]
+  },
+  {
     "id": "reports",
     "label": "التقارير",
     "pages": [

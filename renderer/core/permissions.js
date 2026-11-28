@@ -4,7 +4,7 @@ const HR_PAGES = ['dashboard','employees','workers','supervisors','equipment','p
   'ledger.dashboard','ledger.suppliers','ledger.invoices','ledger.returns','ledger.payments','ledger.categories','ledger.quarterly','ledger.reports','ledger.archive',
   // صفحات الأقسام الجديدة (بعضها قيد الدمج)
   'general.overview','tasks.my','clients.dashboard','clients.customers','clients.workSurveys','clients.boqs','clients.contracts','clients.invoices','clients.guarantees','clients.comparison','clients.crm',
-  'clients.collections','clients.accounts','clients.reports','clients.archive','warehouses.home','warehouses.reports','accounts.reports'];
+  'clients.collections','clients.accounts','clients.reports','clients.archive','warehouses.home','warehouses.reports','accounts.reports','safety.items'];
 
 function emptyPagePerms(view, add, edit, del){
   const o = {};

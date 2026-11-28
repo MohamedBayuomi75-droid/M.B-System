@@ -16,6 +16,8 @@ export const PAGES = [
   'clients.guarantees', 'clients.comparison', 'clients.crm', 'clients.collections', 'clients.accounts', 'clients.reports', 'clients.archive',
   // المخازن + الحسابات
   'warehouses.home', 'warehouses.reports', 'accounts.reports',
+  // السلامة والجودة (المرحلة 9، DEC-0146) — شاشة جديدة بس
+  'safety.items',
 ] as const;
 
 export type PageKey = (typeof PAGES)[number];
@@ -30,7 +32,7 @@ export interface Permissions {
   pages: Record<string, PagePerm>;
 }
 
-export const ROLE_KEYS = ['admin', 'hr', 'viewer', 'payroll', 'clientsSales', 'clientsAccounts', 'clientsProjects', 'warehouse', 'ledgerAccountant', 'projectManager', 'custom'] as const;
+export const ROLE_KEYS = ['admin', 'hr', 'viewer', 'payroll', 'clientsSales', 'clientsAccounts', 'clientsProjects', 'warehouse', 'ledgerAccountant', 'projectManager', 'safetyQuality', 'custom'] as const;
 export type RoleKey = (typeof ROLE_KEYS)[number];
 
 export const ROLE_LABELS: Record<RoleKey, string> = {
@@ -44,6 +46,7 @@ export const ROLE_LABELS: Record<RoleKey, string> = {
   warehouse: 'أمين مخازن',
   ledgerAccountant: 'محاسب دفتر الموردين',
   projectManager: 'مدير مشروع (مشاريعه بس)',
+  safetyQuality: 'سلامة وجودة (مشاريعه بس)',
   custom: 'مخصّص',
 };
 
@@ -82,15 +85,23 @@ function projectManagerRole(): Permissions {
   const p = allPages(false, false, false, false);
   const view = ['dashboard', 'general.overview', 'tasks.my', 'projects', 'workers', 'supervisors', 'equipment', 'drivers', 'costs',
     'clients.dashboard', 'clients.contracts', 'clients.invoices', 'clients.reports', 'warehouses.home'];
-  const work = ['workerAttendance', 'transfers', 'expenses', 'clients.workSurveys', 'clients.boqs'];
+  const work = ['workerAttendance', 'transfers', 'expenses', 'clients.workSurveys', 'clients.boqs', 'safety.items'];
   for (const k of view) p[k] = perm(true);
   for (const k of work) p[k] = perm(true, true, true, false);
   p.projects = perm(true, false, true, false);
   return { editData: true, deleteData: false, manageUsers: false, pages: p };
 }
 
+/** سلامة وجودة (DEC-0146 د-6): بيسجّل ويقفل بنود السلامة والجودة في مشاريعه، وبيشوف المشاريع والعمال والمعدات (للربط) */
+function safetyQualityRole(): Permissions {
+  const p = allPages(false, false, false, false);
+  for (const k of ['dashboard', 'general.overview', 'tasks.my', 'projects', 'workers', 'supervisors', 'equipment', 'drivers']) p[k] = perm(true);
+  p['safety.items'] = perm(true, true, true, false);
+  return { editData: true, deleteData: false, manageUsers: false, pages: p };
+}
+
 /** الأدوار اللي لازم يكون لها نطاق مشاريع (project_scope) مش فاضي */
-export const ROLES_REQUIRING_PROJECT_SCOPE: readonly RoleKey[] = ['projectManager'];
+export const ROLES_REQUIRING_PROJECT_SCOPE: readonly RoleKey[] = ['projectManager', 'safetyQuality'];
 
 function build(): Record<RoleKey, Permissions> {
   const hrPages = allPages(true, true, true, true);
@@ -114,6 +125,7 @@ function build(): Record<RoleKey, Permissions> {
     warehouse: unitRole('warehouses.'),
     ledgerAccountant: unitRole('ledger.'),
     projectManager: projectManagerRole(),
+    safetyQuality: safetyQualityRole(),
     // «مخصّص»: الأساس عرض فقط، والصلاحيات الفعلية من user_permissions
     custom: { ...viewer, pages: allPages(false, false, false, false) },
   };

@@ -147,7 +147,7 @@ function userPermsMatrixHtml(perms){
     'general.overview':'نظرة عامة', 'tasks.my':'مهامي', 'clients.dashboard':'العملاء: لوحة المتابعة', 'clients.customers':'العملاء',
     'clients.workSurveys':'أعمال الحصر', 'clients.boqs':'المقايسات', 'clients.contracts':'العقود', 'clients.invoices':'المستخلصات', 'clients.guarantees':'الضمانات', 'clients.comparison':'المقارنة',
     'clients.crm':'CRM', 'clients.collections':'الإيرادات', 'clients.accounts':'حسابات العملاء', 'clients.reports':'تقارير العملاء والمشاريع',
-    'clients.archive':'أرشيف العملاء والمشاريع', 'warehouses.home':'المخازن', 'warehouses.reports':'تقارير المخازن', 'accounts.reports':'تقارير الحسابات'
+    'clients.archive':'أرشيف العملاء والمشاريع', 'warehouses.home':'المخازن', 'warehouses.reports':'تقارير المخازن', 'accounts.reports':'تقارير الحسابات', 'safety.items':'السلامة والجودة'
   };
   const p = (perms && perms.pages) || {};
   return `<div class="perm-matrix-wrap">

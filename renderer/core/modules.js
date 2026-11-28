@@ -59,6 +59,9 @@ const NAV_SECTIONS = [
       ['clients.collections', 'الإيرادات'],
       ['clients.accounts', 'حسابات العملاء']
   ] },
+  { id: 'safety', label: 'السلامة والجودة', pages: [
+      ['safety.items', 'سجل البنود']
+  ] },
   { id: 'reports', label: 'التقارير', pages: [
       ['reports', 'تقارير الموارد البشرية'],
       ['clients.reports', 'تقارير العملاء والمشاريع'],
@@ -81,7 +84,10 @@ const NAV_SECTIONS = [
 const HR_HIDDEN_PAGES = ['employeeDetail', 'personDetail', 'fuel', 'documents', 'assistant', 'payroll'];
 
 /** صفحات لسه ما اتنقلتش (قيد الدمج) — الإصدار اللي هتتنفذ فيه */
-const PLACEHOLDER_PAGES = {};
+/** صفحات مكانها الشاشة الجديدة بس (مالهاش صفحة قديمة) — بتظهر هنا كـ «قيد الدمج» برابط للشاشة الجديدة (المرحلة 9، DEC-0146) */
+const PLACEHOLDER_PAGES = {
+  'safety.items': { title: 'سجل البنود — السلامة والجودة', phase: '', desc: 'الصفحة دي في الشاشة الجديدة: /app/field-items' }
+};
 
 /* آخر صفحة زارها المستخدم في كل قسم (للرجوع إليها عند الضغط على زر القسم) */
 const __sectionLastPage = {};
