@@ -26,12 +26,26 @@ export class AttachmentsService {
   /** السجل المالك لازم يكون موجود ومش محذوف وفي نطاق المستخدم — وإلا 404 (مانكشفش وجوده) */
   private async ownerOrThrow(user: AuthUser, collection: string, recordId: string, mode: 'read' | 'write') {
     if (collection === 'stock.adjustments') return this.adjustmentOwner(user, recordId, mode);
+    if (collection === 'safety.items') return this.fieldItemOwner(user, recordId, mode);
     if (COLLECTIONS_MAP[collection] !== 'collection') throw new BadRequestException({ statusCode: 400, code: 'BAD_OWNER', message: 'مجموعة غير صالحة للمرفقات' });
     if (!canRead(user, collection)) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'ليس لديك صلاحية على هذه البيانات' });
     if (mode === 'write' && !canWrite(user, collection, 'edit')) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'ليس لديك صلاحية تعديل هذه البيانات' });
     const [rec] = await this.ds.query(`SELECT data FROM legacy_records WHERE collection = $1 AND id = $2 AND deleted_at IS NULL`, [collection, recordId]);
     if (!rec) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'السجل غير موجود' });
     if (!inProjectScope(user, collection, rec.data)) throw new ForbiddenException({ statusCode: 403, code: 'OUT_OF_PROJECT_SCOPE', message: 'السجل خارج نطاق مشروعاتك' });
+  }
+
+  /**
+   * مرفقات بنود السلامة والجودة (9.1، DEC-0146): دليل الإغلاق والصور. القراءة بصلاحية عرض صفحة safety.items في نطاق المشروع،
+   * والرفع بصلاحية التعديل وطول ما البند مش مقفول.
+   */
+  private async fieldItemOwner(user: AuthUser, id: string, mode: 'read' | 'write') {
+    const [r] = await this.ds.query(`SELECT project_id, status FROM field_items WHERE id = $1 AND deleted_at IS NULL`, [id]);
+    const p = user.permissions.pages['safety.items'];
+    const scoped = user.role === 'admin' || !user.projectScope || (!!r?.project_id && user.projectScope.includes(r.project_id));
+    if (!r || !p?.view || !scoped) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'السجل غير موجود' });
+    if (mode === 'write' && (!p.edit || !user.permissions.editData)) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'ليس لديك صلاحية تعديل هذه البيانات' });
+    if (mode === 'write' && r.status === 'closed') throw new BadRequestException({ statusCode: 400, code: 'CLOSED', message: 'البند مقفول — افتحه الأول' });
   }
 
   /**

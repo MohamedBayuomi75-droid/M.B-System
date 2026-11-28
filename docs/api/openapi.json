@@ -1188,6 +1188,7 @@
        "warehouse",
        "ledgerAccountant",
        "projectManager",
+       "safetyQuality",
        "custom"
       ],
       "type": "string"
@@ -1665,7 +1666,8 @@
         "clients.archive",
         "warehouses.home",
         "warehouses.reports",
-        "accounts.reports"
+        "accounts.reports",
+        "safety.items"
        ],
        "type": "string"
       },
@@ -1693,6 +1695,7 @@
        "warehouse",
        "ledgerAccountant",
        "projectManager",
+       "safetyQuality",
        "custom"
       ],
       "type": "string"
@@ -1822,7 +1825,8 @@
        "clients.archive",
        "warehouses.home",
        "warehouses.reports",
-       "accounts.reports"
+       "accounts.reports",
+       "safety.items"
       ],
       "example": "payroll",
       "type": "string"
@@ -2100,6 +2104,7 @@
        "warehouse",
        "ledgerAccountant",
        "projectManager",
+       "safetyQuality",
        "custom"
       ],
       "type": "string"
@@ -2368,6 +2373,68 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "SaveFieldItemDto": {
+    "properties": {
+     "date": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "details": {
+      "description": "تفاصيل النوع (9.2–9.5)",
+      "type": "object"
+     },
+     "dueDate": {
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "obs",
+       "incident",
+       "risk",
+       "inspection",
+       "car",
+       "ir",
+       "ncr",
+       "handover"
+      ],
+      "type": "string"
+     },
+     "ownerId": {
+      "type": "string"
+     },
+     "priority": {
+      "enum": [
+       "low",
+       "medium",
+       "high",
+       "critical"
+      ],
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "sourceId": {
+      "type": "string"
+     },
+     "sourceKind": {
+      "description": "المصدر (مثلًا إجراء تصحيحي من حادث)",
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "projectId",
+     "date",
+     "title"
+    ],
     "type": "object"
    },
    "SaveInvoiceDto": {
@@ -2890,6 +2957,31 @@
     ],
     "type": "object"
    },
+   "TransitionDto": {
+    "properties": {
+     "note": {
+      "description": "ملاحظة — إلزامية في الرجوع والإغلاق",
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     },
+     "to": {
+      "enum": [
+       "open",
+       "in_progress",
+       "pending_verification",
+       "closed"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "to",
+     "rev"
+    ],
+    "type": "object"
+   },
    "TwoFactorCodeDto": {
     "properties": {
      "otp": {
@@ -3305,6 +3397,72 @@
      }
     },
     "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
+   "UpdateFieldItemDto": {
+    "properties": {
+     "date": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "details": {
+      "description": "تفاصيل النوع (9.2–9.5)",
+      "type": "object"
+     },
+     "dueDate": {
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "obs",
+       "incident",
+       "risk",
+       "inspection",
+       "car",
+       "ir",
+       "ncr",
+       "handover"
+      ],
+      "type": "string"
+     },
+     "ownerId": {
+      "type": "string"
+     },
+     "priority": {
+      "enum": [
+       "low",
+       "medium",
+       "high",
+       "critical"
+      ],
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     },
+     "sourceId": {
+      "type": "string"
+     },
+     "sourceKind": {
+      "description": "المصدر (مثلًا إجراء تصحيحي من حادث)",
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "projectId",
+     "date",
+     "title",
      "rev"
     ],
     "type": "object"
@@ -3830,6 +3988,7 @@
        "warehouse",
        "ledgerAccountant",
        "projectManager",
+       "safetyQuality",
        "custom"
       ],
       "type": "string"
@@ -3989,6 +4148,7 @@
        "warehouse",
        "ledgerAccountant",
        "projectManager",
+       "safetyQuality",
        "custom"
       ],
       "type": "string"
@@ -7845,6 +8005,275 @@
     "summary": "تعديل معدة (rev إلزامي)",
     "tags": [
      "v1 equipment"
+    ]
+   }
+  },
+  "/api/v1/field-items": {
+   "get": {
+    "operationId": "FieldItemsController_list",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "enum": [
+        "obs",
+        "incident",
+        "risk",
+        "inspection",
+        "car",
+        "ir",
+        "ncr",
+        "handover"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "projectId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "enum": [
+        "open",
+        "in_progress",
+        "pending_verification",
+        "closed"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "priority",
+      "required": false,
+      "schema": {
+       "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "ownerId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "overdue",
+      "required": false,
+      "schema": {
+       "enum": [
+        "",
+        "1"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "description": "المفتوح بس (أي حالة غير «مقفول»)",
+      "in": "query",
+      "name": "openOnly",
+      "required": false,
+      "schema": {
+       "enum": [
+        "",
+        "1"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "البنود بالفلاتر (النوع، والمشروع، والحالة، والأولوية، والمسؤول، والمتأخر) والكروت",
+    "tags": [
+     "v1 field-items"
+    ]
+   },
+   "post": {
+    "operationId": "FieldItemsController_create",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SaveFieldItemDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تسجيل بند (Idempotency-Key إلزامي) — رقم بالبادئة والسنة",
+    "tags": [
+     "v1 field-items"
+    ]
+   }
+  },
+  "/api/v1/field-items/form-options": {
+   "get": {
+    "operationId": "FieldItemsController_formOptions",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "الأنواع والأولويات والحالات والمشاريع (في نطاقك) والمستخدمين",
+    "tags": [
+     "v1 field-items"
+    ]
+   }
+  },
+  "/api/v1/field-items/{id}": {
+   "get": {
+    "operationId": "FieldItemsController_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "بند واحد بسجل تغييراته والانتقالات المتاحة",
+    "tags": [
+     "v1 field-items"
+    ]
+   },
+   "patch": {
+    "operationId": "FieldItemsController_update",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateFieldItemDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تعديل بند مفتوح (rev إلزامي)",
+    "tags": [
+     "v1 field-items"
+    ]
+   }
+  },
+  "/api/v1/field-items/{id}/transition": {
+   "post": {
+    "operationId": "FieldItemsController_transition",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TransitionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تغيير الحالة — الرجوع بملاحظة، والإغلاق بدليل وملاحظة ومن شخص غير اللي فتح",
+    "tags": [
+     "v1 field-items"
     ]
    }
   },

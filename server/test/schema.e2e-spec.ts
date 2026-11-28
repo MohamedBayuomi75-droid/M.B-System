@@ -34,6 +34,8 @@ const LAYER1_TABLES = ['attachments', 'audit_log', 'changes', 'docs', 'records',
   'equipment', 'equipment_daily',
   // 8.8 — فاضي: النقل أمر تشغيل بموافقة
   'costs',
+  // 9.1 — بنود السلامة والجودة (جديد، مفيش نقل)
+  'field_items', 'field_item_history',
   // 6.2-ب — فاضية: النقل بأمر تشغيل
   'wh_items', 'wh_locations', 'wh_movements',
   // B-20 — فاضية: المكتبة بتدخل كمسودات بأمر منفصل
