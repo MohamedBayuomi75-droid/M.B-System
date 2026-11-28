@@ -11,7 +11,7 @@
 | المسارات في DATA | 117 (doc 27، meta-flag 5، legacy-ref 3، collection 53، system-table 2، lookup 27) |
 | مجموعات ليها شكل حقول من البيانات الحقيقية | 20 |
 | مجموع السجلات الحقيقية (من الزحف السابق) | 4,900 في 29 مسار فيه بيانات |
-| جداول السيرفر | 45 من الـ migrations + جدول `migrations` بتاع TypeORM = 46 (نفس العدد اللي المرحلة 2 قاسته) |
+| جداول السيرفر | 47 من الـ migrations + جدول `migrations` بتاع TypeORM = 48 (نفس العدد اللي المرحلة 2 قاسته) |
 
 ## 2. ترحيلات شكل البيانات في الواجهة القديمة (1 ← 9)
 | الإصدار | الوصف | الدالة |
@@ -925,6 +925,48 @@
 | `deleted_at` | `timestamptz` | — |
 
 **قيود الجدول:** `${COLS.map(([c, , t]) => `"${c}" ${SQL_TYPE[t]}`).join(', ')}`
+
+### `field_item_history` — `1766000000000-FieldItems`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `bigserial` | PRIMARY KEY |
+| `item_id` | `text` | NOT NULL REFERENCES "field_items"("id") |
+| `at` | `timestamptz` | NOT NULL DEFAULT clock_timestamp() |
+| `by` | `uuid` | NOT NULL |
+| `action` | `text` | NOT NULL |
+| `from_status` | `text` | — |
+| `to_status` | `text` | — |
+| `note` | `text` | — |
+| `changes` | `jsonb` | NOT NULL DEFAULT '{}'::jsonb |
+
+### `field_items` — `1766000000000-FieldItems`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `text` | PRIMARY KEY |
+| `kind` | `text` | NOT NULL CHECK ("kind" IN ('obs', 'incident', 'risk', 'inspection', 'car', 'ir', 'ncr', 'handover')) |
+| `number` | `text` | NOT NULL UNIQUE |
+| `project_id` | `text` | — |
+| `project` | `text` | NOT NULL DEFAULT '' |
+| `date` | `date` | NOT NULL |
+| `title` | `text` | NOT NULL |
+| `description` | `text` | NOT NULL DEFAULT '' |
+| `owner_id` | `uuid` | — |
+| `due_date` | `date` | — |
+| `priority` | `text` | NOT NULL DEFAULT 'medium' CHECK ("priority" IN ('low', 'medium', 'high', 'critical')) |
+| `status` | `text` | NOT NULL DEFAULT 'open' CHECK ("status" IN ('open', 'in_progress', 'pending_verification', 'closed')) |
+| `details` | `jsonb` | NOT NULL DEFAULT '{}'::jsonb |
+| `source_kind` | `text` | — |
+| `source_id` | `text` | — |
+| `opened_by` | `uuid` | NOT NULL |
+| `closed_by` | `uuid` | — |
+| `closed_at` | `timestamptz` | — |
+| `closure_note` | `text` | — |
+| `row_version` | `int` | NOT NULL DEFAULT 1 |
+| `created_at` | `timestamptz` | NOT NULL DEFAULT now() |
+| `updated_at` | `timestamptz` | NOT NULL DEFAULT now() |
+| `deleted_at` | `timestamptz` | — |
+
+**قيود الجدول:** `CONSTRAINT "ck_field_items_closed" CHECK (("status" = 'closed') = ("closed_by" IS NOT NULL AND "closed_at" IS NOT NULL))` · `CONSTRAINT "ck_field_items_closer" CHECK ("closed_by" IS NULL OR "closed_by" <> "opened_by")`
 
 ### `financial_formula_versions` — `1764700000000-FinancialFormulas`
 | العمود | النوع | قيود |

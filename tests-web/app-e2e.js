@@ -584,7 +584,7 @@ const withBody = async (r) => {
     await A.page.fill('.m_pay_inv_amt[data-invid="pay-ui-i1"]', '700');
     ok((await A.page.textContent('#m_pay_allocHint')).includes('متبقي للتوزيع'), 'allocation hint: remainder');
     // الـ body بيتقري أول ما الرد يوصل (قبل ما الشاشة تحدّث نفسها — وإلا Playwright بيرمي «No data found for resource»)
-    const [pr] = await Promise.all([A.page.waitForResponse((r) => r.url().endsWith('/api/v1/supplier-payments') && r.request().method() === 'POST').then(async (r) => ({ status: r.status(), body: await r.json() })), A.page.click('#m_pay_save')]);
+    const [pr] = await Promise.all([A.page.waitForResponse((r) => r.url().endsWith('/api/v1/supplier-payments') && r.request().method() === 'POST').then(withBody).then(async (r) => ({ status: r.status(), body: await r.json() })), A.page.click('#m_pay_save')]);
     eq(pr.status, 201, 'saved from the modal (Idempotency-Key sent)');
     const pay = pr.body;
     eq(pay.batch.map((b) => [b.invoiceId, b.amount]), [['pay-ui-i1', 700], ['', 300]], 'one record per invoice + the remainder, same batch');

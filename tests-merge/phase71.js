@@ -13,7 +13,7 @@
 const { openApp } = require('./harness');
 const { ok, eq, summary, baseUser } = require('./lib');
 (async () => {
-  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  let today = ''; // تاريخ النهاردة زي ما الواجهة نفسها بتحسبه (todayISO) — مش بتوقيت جهاز الاختبار (CI 192 عدّى نص الليل بتوقيت القاهرة)
   const seed = {
     users: [baseUser], schemaVersion: 9,
     projects: [
@@ -42,6 +42,7 @@ const { ok, eq, summary, baseUser } = require('./lib');
       contracts: [{ id: 'CON-001', title: 'عقد الشروق', project: 'مشروع الشروق', projectId: 'pA', value: 1000, notes: '' }] }] },
   };
   const { browser, page, errors } = await openApp(seed);
+  today = await page.evaluate(() => todayISO());
   const saved = (n) => page.waitForFunction((x) => window.__saveCount > x, n, { timeout: 15000 });
   const P = (id) => page.evaluate((i) => JSON.parse(JSON.stringify(DATA.projects.find((p) => p.id === i) || null)), id);
   const rows = () => page.evaluate(() => [...document.querySelectorAll('#app .data-table tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.innerText.trim())).filter((r) => r.length > 2));
