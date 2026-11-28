@@ -1,3 +1,4 @@
+import { PAGES } from '../src/authz/roles';
 import { JwtService } from '@nestjs/jwt';
 import * as path from 'node:path';
 import { ADMIN_NEW_PW, ADMIN_PW, adminToken, createTestApp, createUser, login, refreshCookie, TestApp } from './app';
@@ -20,7 +21,7 @@ describe('A2 auth', () => {
       expect(r.res.status).toBe(200);
       expect(r.res.body).toMatchObject({ tokenType: 'Bearer', expiresIn: 900, user: { username: 'admin', role: 'admin', mustChangePassword: true } });
       expect(r.res.body.user.permissions.manageUsers).toBe(true);
-      expect(r.res.body.user.pages).toHaveLength(48);
+      expect(r.res.body.user.pages).toHaveLength(PAGES.length);
       expect(r.res.headers['cache-control']).toBe('no-store');
       token = r.token; cookie = r.cookie;
     });

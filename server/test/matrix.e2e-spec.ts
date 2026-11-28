@@ -1,6 +1,6 @@
 import { COLLECTION_ACCESS } from '../src/data/collection-pages';
 import { FIELD_GUARDS } from '../src/data/field-guards';
-import { ROLE_KEYS, roleTemplates } from '../src/authz/roles';
+import { ROLE_KEYS, ROLES_REQUIRING_PROJECT_SCOPE, roleTemplates } from '../src/authz/roles';
 import { adminToken, bootstrap, createTestApp, newUser, sync, TestApp } from './app';
 
 /**
@@ -25,7 +25,7 @@ function expected(role: (typeof ROLE_KEYS)[number], coll: string) {
     return a.write.some((p) => page(p, act));
   };
   // نطاق المشاريع: في «projects» المعرّف نفسه هو المشروع — السجلات المزروعة (غير p1) برّه نطاق مدير المشروع
-  const outOfScope = role === 'projectManager' && !!a.project?.includes('id');
+  const outOfScope = (ROLES_REQUIRING_PROJECT_SCOPE as readonly string[]).includes(role) && !!a.project?.includes('id');
   return {
     read: !outOfScope && (role === 'admin' || a.read === 'any' || a.read.some((p) => page(p, 'view'))),
     add: !outOfScope && can('add'), edit: !outOfScope && can('edit'), delete: !outOfScope && can('delete'),
@@ -46,7 +46,7 @@ describe('A3 permission matrix: role × collection × action (over HTTP)', () =>
     admin = await adminToken(t);
     tokens.admin = admin;
     for (const role of ROLE_KEYS.filter((r) => r !== 'admin')) {
-      tokens[role] = (await newUser(t, admin, `mx_${role}`, role, role === 'projectManager' ? { projectScope: SCOPE } : {})).token;
+      tokens[role] = (await newUser(t, admin, `mx_${role}`, role, (ROLES_REQUIRING_PROJECT_SCOPE as readonly string[]).includes(role) ? { projectScope: SCOPE } : {})).token;
     }
     // سجل للتعديل وسجل للحذف لكل (collection × دور) — مربوطين بـ p1 عشان نطاق مدير المشروع
     const changes = [];
@@ -73,7 +73,7 @@ describe('A3 permission matrix: role × collection × action (over HTTP)', () =>
       const sees = arr.some((r) => r.id === `${role}-edit`);
       if (sees !== exp.read) mismatches.push(`${c} read: got ${sees} want ${exp.read}`);
       if (b.meta.hidden.includes(c) === exp.read && exp.read) mismatches.push(`${c} meta.hidden mismatch`);
-      if (exp.read && !(role === 'projectManager' && COLLECTION_ACCESS[c].project?.includes('id')) && JSON.stringify(b.meta.writable[c]) !== JSON.stringify({ add: exp.add, edit: exp.edit, delete: exp.delete })) mismatches.push(`${c} meta.writable mismatch`);
+      if (exp.read && !((ROLES_REQUIRING_PROJECT_SCOPE as readonly string[]).includes(role) && COLLECTION_ACCESS[c].project?.includes('id')) && JSON.stringify(b.meta.writable[c]) !== JSON.stringify({ add: exp.add, edit: exp.edit, delete: exp.delete })) mismatches.push(`${c} meta.writable mismatch`);
 
       const guarded = (FIELD_GUARDS[c] ?? []).flatMap((g) => g.fields);
       const safeField = guarded.includes('title') ? 'note' : 'title';

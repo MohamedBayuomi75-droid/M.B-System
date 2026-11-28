@@ -1,4 +1,4 @@
-import { ROLE_KEYS, roleTemplates } from '../src/authz/roles';
+import { ROLE_KEYS, ROLES_REQUIRING_PROJECT_SCOPE, roleTemplates } from '../src/authz/roles';
 import { adminToken, createTestApp, createUser, login, TestApp } from './app';
 
 describe('A2 users / roles / me', () => {
@@ -21,7 +21,7 @@ describe('A2 users / roles / me', () => {
   describe('permission matrix (role × endpoint) generated from roles.ts', () => {
     const T = roleTemplates();
     it.each(ROLE_KEYS.filter((r) => r !== 'admin'))('%s', async (role) => {
-      const { token } = await userToken(`matrix_${role}`, role, role === 'projectManager' ? { projectScope: ['p1'] } : {});
+      const { token } = await userToken(`matrix_${role}`, role, (ROLES_REQUIRING_PROJECT_SCOPE as readonly string[]).includes(role) ? { projectScope: ['p1'] } : {});
       const canManage = T[role].manageUsers;
       expect((await t.http().get('/api/me').set(bearer(token))).status).toBe(200);
       expect((await t.http().get('/api/roles').set(bearer(token))).status).toBe(200);
