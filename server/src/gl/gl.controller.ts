@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../authz/decorators';
 import { Idempotent } from '../common/idempotency';
-import { CreateAccountDto, CreateCostCenterDto, CreateYearDto, PeriodActionDto, UpdateAccountDto, UpdateCostCenterDto } from './gl.dto';
+import { CreateAccountDto, CreateCostCenterDto, CreateTreasuryDto, CreateYearDto, PeriodActionDto, UpdateAccountDto, UpdateCostCenterDto, UpdateTreasuryDto } from './gl.dto';
 import { GlService } from './gl.service';
 
 /** المحاسبة العامة — الأساس (10.1، DEC-0148): دليل الحسابات، ومراكز التكلفة، والسنة المالية وفتراتها */
@@ -22,6 +22,11 @@ export class GlController {
   @Post('cost-centers') @Idempotent() @ApiOperation({ summary: 'إضافة مركز تكلفة' }) createCostCenter(@CurrentUser() u: AuthUser, @Body() dto: CreateCostCenterDto) { return this.svc.createCostCenter(u, dto); }
   @Post('cost-centers/sync-projects') @Idempotent() @ApiOperation({ summary: 'مركز لكل مشروع مالوش، ومركزين للإدارة العامة والمعدات' }) syncProjects(@CurrentUser() u: AuthUser) { return this.svc.syncProjects(u); }
   @Patch('cost-centers/:id') @ApiOperation({ summary: 'تعديل مركز تكلفة (الاسم والإيقاف)' }) updateCostCenter(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: UpdateCostCenterDto) { return this.svc.updateCostCenter(u, id, dto); }
+
+  @Get('treasuries') @ApiOperation({ summary: 'الخزاين والبنوك برصيد كل واحدة (من القيود المرحّلة — وضع ظل) والحسابات المتاحة للربط' }) treasuries(@CurrentUser() u: AuthUser) { return this.svc.treasuries(u); }
+  @Get('treasuries/options') @ApiOperation({ summary: 'الخزاين الشغّالة للاختيار في شاشات الدفع، و«مطلوبة» لو فيه خزنة متعرّفة' }) treasuryOptions(@CurrentUser() u: AuthUser) { return this.svc.treasuryOptions(u); }
+  @Post('treasuries') @Idempotent() @ApiOperation({ summary: 'خزنة / حساب بنك مربوط بحساب تحليلي (أصول) واحد' }) createTreasury(@CurrentUser() u: AuthUser, @Body() dto: CreateTreasuryDto) { return this.svc.createTreasury(u, dto); }
+  @Patch('treasuries/:id') @ApiOperation({ summary: 'تعديل خزنة (الاسم، وبيانات البنك، والإيقاف)' }) updateTreasury(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: UpdateTreasuryDto) { return this.svc.updateTreasury(u, id, dto); }
 
   @Get('fiscal-years') @ApiOperation({ summary: 'السنين المالية وفتراتها وسجل القفل والفتح' }) years(@CurrentUser() u: AuthUser) { return this.svc.years(u); }
   @Post('fiscal-years') @Idempotent() @ApiOperation({ summary: 'إنشاء سنة مالية (ميلادية) بـ 12 فترة شهرية' }) createYear(@CurrentUser() u: AuthUser, @Body() dto: CreateYearDto) { return this.svc.createYear(u, dto); }

@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { GlService } from '../gl/gl.service';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { randomBytes } from 'node:crypto';
 import { DataSource, QueryRunner } from 'typeorm';
@@ -33,7 +34,7 @@ const amt = (v: unknown) => Money.fromNumberUnsafe(Number(v) || 0);
  */
 @Injectable()
 export class SupplierPaymentsService {
-  constructor(@InjectDataSource() private readonly ds: DataSource, private readonly data: DataService, private readonly numbering: NumberingService) {}
+  constructor(@InjectDataSource() private readonly ds: DataSource, private readonly data: DataService, private readonly numbering: NumberingService, private readonly gl: GlService) {}
 
   private all(c: string, qr?: QueryRunner): Promise<Rec[]> {
     return (qr ?? this.ds).query(`SELECT id, data, rev FROM legacy_records WHERE collection = $1 AND deleted_at IS NULL ORDER BY created_at, id`, [c]);
@@ -100,6 +101,7 @@ export class SupplierPaymentsService {
     if (new Set(allocs.map((a) => a.invoiceId)).size !== allocs.length) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'الفاتورة متكررة في التوزيع' });
     const allocated = Money.sum(allocs.map((a) => a.amount));
     if (allocated.cmp(total) > 0) throw new BadRequestException({ statusCode: 400, code: 'OVER_ALLOCATED', message: 'مجموع التوزيع أكبر من المبلغ الإجمالي' });
+    const treasuryId = await this.gl.resolveTreasury(dto.treasuryId); // 10.3 (د-8)
     const batchId = `pbatch_${Date.now().toString(36)}${randomBytes(3).toString('hex')}`;
     const notes = s(dto.notes).trim();
     const base = { supplierId: dto.supplierId, date: dto.date, method: dto.method ?? 'نقدي', direction: dto.direction, transferRef: s(dto.transferRef).trim(),
@@ -131,7 +133,7 @@ export class SupplierPaymentsService {
         let n = Number(st.data.nextPaymentNo) || 1;
         const records: RecordChangeDto[] = parts.map((p, k) => ({ collection: COLL, id: ids[k], op: 'upsert', baseRev: 0,
           set: { id: ids[k], paymentNo: n++, supplierId: base.supplierId, date: base.date, invoiceId: p.invoiceId, method: base.method, amount: jsonNumber(p.amount), direction: base.direction,
-            transferRef: base.transferRef, extraFields: base.extraFields, notes: p.notes, batchId, attachments: base.attachments, internalNo: pv } } as RecordChangeDto));
+            transferRef: base.transferRef, extraFields: base.extraFields, notes: p.notes, batchId, attachments: base.attachments, internalNo: pv, ...(treasuryId ? { treasuryId } : {}) } } as RecordChangeDto));
         const docs: DocChangeDto[] = [{ key: 'settings', op: 'patch', baseRev: st.rev, set: { nextPaymentNo: n } } as DocChangeDto];
         return { records, docs };
       },

@@ -8,8 +8,8 @@ import { LegacyToast } from './legacy-toast';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
-type Tab = 'accounts' | 'costCenters' | 'periods' | 'journals' | 'reports';
-const PAGE: Record<Tab, string> = { accounts: 'gl.accounts', costCenters: 'gl.costCenters', periods: 'gl.periods', journals: 'gl.journals', reports: 'gl.reports' };
+type Tab = 'accounts' | 'costCenters' | 'periods' | 'journals' | 'reports' | 'treasury';
+const PAGE: Record<Tab, string> = { accounts: 'gl.accounts', costCenters: 'gl.costCenters', periods: 'gl.periods', journals: 'gl.journals', reports: 'gl.reports', treasury: 'gl.treasury' };
 const money = (v: unknown) => { const n = Number(v || 0); return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
 const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' }); };
 
@@ -30,6 +30,7 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
         <a class="btn btn-sm {{ tab() === 'costCenters' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/cost-centers" data-tab="costCenters">مراكز التكلفة</a>
         <a class="btn btn-sm {{ tab() === 'periods' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/periods" data-tab="periods">السنة المالية والفترات</a>
         <a class="btn btn-sm {{ tab() === 'journals' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/journals" data-tab="journals">القيود اليومية</a>
+        <a class="btn btn-sm {{ tab() === 'treasury' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/treasury" data-tab="treasury">الخزاين والبنوك</a>
         <a class="btn btn-sm {{ tab() === 'reports' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/reports" data-tab="reports">ميزان المراجعة وكشف الحساب</a>
       </div>
       @if (error() && !modal()) { <div class="err" role="alert" id="glError">{{ error() }}</div> }
@@ -147,6 +148,22 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
                     <td><span class="badge {{ r.status === 'posted' ? 'badge-ok' : r.status === 'cancelled' ? 'badge-muted' : r.status === 'approved' ? 'badge-warn' : 'badge-muted' }}">{{ r.statusLabel }}</span></td><td>{{ r.createdBy }}</td>
                     <td><button type="button" class="icon-btn btn-view-j" [attr.data-id]="r.id" title="التفاصيل" (click)="openJournalDetail(r.id)">👁️</button></td></tr>
                 } @empty { <tr><td colspan="7" style="text-align:center;color:var(--ink-soft);padding:24px;">لا قيود — اضغط «+ قيد جديد»</td></tr> }
+              </tbody>
+            </table></div>
+          }
+        }
+        @case ('treasury') {
+          @if (trs(); as d) {
+            <div class="filters-bar">@if (can('add')) { <button type="button" class="btn btn-primary btn-sm" id="btnAddTreasury" (click)="openTreasury(null)">+ خزنة / حساب بنك</button> }<span class="badge badge-muted">الرصيد من القيود المرحّلة — وضع ظل</span></div>
+            <div class="table-wrap"><table class="data-table" id="glTrTable">
+              <thead><tr><th>الكود</th><th>الاسم</th><th>النوع</th><th>الحساب في الدليل</th><th>البنك / رقم الحساب</th><th>الرصيد</th><th>الحالة</th><th></th></tr></thead>
+              <tbody>
+                @for (r of d.rows; track r.id) {
+                  <tr [attr.data-code]="r.code"><td style="font-family:monospace;">{{ r.code }}</td><td>{{ r.name }}</td><td>{{ r.kindLabel }}</td><td>{{ r.accountCode }} — {{ r.accountName }}</td>
+                    <td>{{ r.bankName || '—' }}{{ r.accountNo ? ' / ' + r.accountNo : '' }}</td><td style="text-align:left;">{{ money(r.balance) }}</td>
+                    <td><span class="badge {{ r.active ? 'badge-ok' : 'badge-muted' }}">{{ r.active ? 'شغّالة' : 'موقوفة' }}</span></td>
+                    <td style="white-space:nowrap;">@if (can('edit')) { <button type="button" class="icon-btn btn-edit-tr" [attr.data-code]="r.code" title="تعديل" (click)="openTreasury(r)">✏️</button> }{{ ' ' }}<a class="btn btn-outline btn-sm" [routerLink]="['/accounting/reports']" [queryParams]="{ account: r.accountId }">🧾 كشف</a></td></tr>
+                } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:24px;">لا خزاين — اضغط «+ خزنة / حساب بنك». من أول خزنة، الدفعات الجديدة لازم تختار الخزنة.</td></tr> }
               </tbody>
             </table></div>
           }
@@ -294,6 +311,27 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
         </div>
       </div>
     }
+    @if (modal() === 'treasury' && trs(); as d) {
+      <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
+        <div class="modal" role="dialog" aria-modal="true">
+          <div class="modal-header"><h3>{{ e.id ? 'تعديل ' + e.name : 'خزنة / حساب بنك جديد' }}</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
+          <div class="modal-body"><div class="form-grid form-grid-2">
+            <label>الكود *<input class="input" id="glTrCode" [(ngModel)]="e.code" [disabled]="!!e.id"></label>
+            <label>الاسم *<input class="input" id="glTrName" [(ngModel)]="e.name"></label>
+            @if (!e.id) {
+              <label>النوع *<select class="input" id="glTrKind" [(ngModel)]="e.kind">@for (k of d.kinds; track k.code) { <option [value]="k.code">{{ k.label }}</option> }</select></label>
+              <label>الحساب في الدليل *<select class="input" id="glTrAccount" [(ngModel)]="e.accountId"><option value="">— اختر —</option>@for (a of d.accounts; track a.id) { <option [value]="a.id">{{ a.code }} — {{ a.name }}</option> }</select></label>
+            }
+            <label>البنك<input class="input" id="glTrBank" [(ngModel)]="e.bankName"></label>
+            <label>رقم الحساب<input class="input" id="glTrNo" [(ngModel)]="e.accountNo"></label>
+            @if (e.id) { <label style="align-self:end;"><input type="checkbox" id="glTrActive" [(ngModel)]="e.active"> شغّالة</label> }
+          </div>
+          <p class="muted" style="font-size:12px;margin:6px 0 0;">كل خزنة مربوطة بحساب تحليلي واحد من الأصول. لو محتاج حساب جديد، ضيفه في الدليل الأول (مثلًا تحت 121).</p>
+          @if (error()) { <div class="err" role="alert" id="glModalError">{{ error() }}</div> }</div>
+          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="modal.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveTreasury" [disabled]="saving()" (click)="saveTreasury()">حفظ</button></div>
+        </div>
+      </div>
+    }
     @if (modal() === 'reopen') {
       <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
         <div class="modal" role="dialog" aria-modal="true">
@@ -316,7 +354,8 @@ export class AccountingPage implements OnInit {
   readonly fy = signal<P | null>(null);
   readonly error = signal('');
   readonly saving = signal(false);
-  readonly modal = signal<'account' | 'cc' | 'reopen' | 'journal' | 'jdetail' | null>(null);
+  readonly modal = signal<'account' | 'cc' | 'reopen' | 'journal' | 'jdetail' | 'treasury' | null>(null);
+  readonly trs = signal<P | null>(null);
   readonly jr = signal<P | null>(null);
   readonly jd = signal<P | null>(null);
   readonly jopts = signal<P | null>(null);
@@ -351,11 +390,13 @@ export class AccountingPage implements OnInit {
       if (this.tab() === 'accounts') this.acc.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/accounts')));
       else if (this.tab() === 'costCenters') this.cc.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/cost-centers')));
       else if (this.tab() === 'periods') this.fy.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/fiscal-years')));
+      else if (this.tab() === 'treasury') this.trs.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/treasuries')));
       else if (this.tab() === 'journals') { this.jr.set(await firstValueFrom(this.http.get<P>(`/api/v1/gl/journals${this.qs(this.jf)}`))); if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options'))); }
       else {
         if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options')).catch(() => ({ costCenters: [] })));
         this.tb.set(await firstValueFrom(this.http.get<P>(`/api/v1/gl/reports/trial-balance${this.qs(this.rf)}`)));
-        const cur = this.st(); if (cur) await this.openStatement(cur.account.id);
+        const qa = this.route.snapshot.queryParamMap.get('account');
+        const cur = this.st(); if (qa && (!cur || cur.account.id !== qa)) await this.openStatement(qa); else if (cur) await this.openStatement(cur.account.id);
       }
     } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); }
   }
@@ -397,6 +438,18 @@ export class AccountingPage implements OnInit {
     const e = this.e;
     return this.run(() => e.id ? firstValueFrom(this.http.patch(`/api/v1/gl/cost-centers/${encodeURIComponent(e.id)}`, { rev: e.rev, name: e.name, active: e.active }))
       : firstValueFrom(this.http.post('/api/v1/gl/cost-centers', { code: e.code, name: e.name, kind: e.kind, projectId: e.kind === 'project' ? e.projectId : undefined }, this.headers())), e.id ? 'تم التعديل' : 'اتضاف المركز');
+  }
+
+  // ---------- الخزاين
+  openTreasury(r: P | null) {
+    this.error.set('');
+    this.e = r ? { id: r.id, rev: r.rev, code: r.code, name: r.name, bankName: r.bankName, accountNo: r.accountNo, active: r.active } : { id: '', code: '', name: '', kind: 'cash', accountId: '', bankName: '', accountNo: '' };
+    this.modal.set('treasury');
+  }
+  saveTreasury() {
+    const e = this.e;
+    return this.run(() => e.id ? firstValueFrom(this.http.patch(`/api/v1/gl/treasuries/${encodeURIComponent(e.id)}`, { rev: e.rev, name: e.name, bankName: e.bankName, accountNo: e.accountNo, active: e.active }))
+      : firstValueFrom(this.http.post('/api/v1/gl/treasuries', { code: e.code, name: e.name, kind: e.kind, accountId: e.accountId, bankName: e.bankName, accountNo: e.accountNo }, this.headers())), e.id ? 'تم التعديل' : 'اتضافت الخزنة');
   }
 
   // ---------- القيود

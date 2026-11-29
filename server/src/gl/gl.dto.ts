@@ -75,3 +75,20 @@ export class LedgerQuery {
   @ApiPropertyOptional() @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) to?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) costCenterId?: string;
 }
+
+// ---------------- 10.3 الخزاين والبنوك
+export class CreateTreasuryDto {
+  @ApiProperty() @IsString() @MaxLength(40) code: string;
+  @ApiProperty() @IsString() @MaxLength(200) name: string;
+  @ApiProperty({ enum: ['cash', 'bank'] }) @IsIn(['cash', 'bank']) kind: string;
+  @ApiProperty({ description: 'حساب تحليلي (أصول) مش مربوط بخزنة تانية' }) @IsString() @MaxLength(80) accountId: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) bankName?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) accountNo?: string;
+}
+export class UpdateTreasuryDto {
+  @ApiProperty() @IsInt() @Min(1) rev: number;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) name?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) bankName?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) accountNo?: string;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() active?: boolean;
+}

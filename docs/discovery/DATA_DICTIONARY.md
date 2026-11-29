@@ -11,7 +11,7 @@
 | المسارات في DATA | 117 (doc 27، meta-flag 5، legacy-ref 3، collection 53، system-table 2، lookup 27) |
 | مجموعات ليها شكل حقول من البيانات الحقيقية | 20 |
 | مجموع السجلات الحقيقية (من الزحف السابق) | 4,900 في 29 مسار فيه بيانات |
-| جداول السيرفر | 54 من الـ migrations + جدول `migrations` بتاع TypeORM = 55 (نفس العدد اللي المرحلة 2 قاسته) |
+| جداول السيرفر | 55 من الـ migrations + جدول `migrations` بتاع TypeORM = 56 (نفس العدد اللي المرحلة 2 قاسته) |
 
 ## 2. ترحيلات شكل البيانات في الواجهة القديمة (1 ← 9)
 | الإصدار | الوصف | الدالة |
@@ -1377,6 +1377,22 @@
 | `created_at` | `timestamptz` | NOT NULL DEFAULT now() |
 
 **قيود الجدول:** `CHECK (("category" = 'CONTRACTUAL') = (NOT "is_tax"))`
+
+### `treasuries` — `1766300000000-GlTreasuries`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `text` | PRIMARY KEY |
+| `code` | `text` | NOT NULL UNIQUE CHECK (length(btrim("code")) > 0) |
+| `name` | `text` | NOT NULL CHECK (length(btrim("name")) > 0) |
+| `kind` | `text` | NOT NULL CHECK ("kind" IN ('cash', 'bank')) |
+| `account_id` | `text` | NOT NULL UNIQUE REFERENCES "gl_accounts"("id") |
+| `bank_name` | `text` | NOT NULL DEFAULT '' |
+| `account_no` | `text` | NOT NULL DEFAULT '' |
+| `active` | `boolean` | NOT NULL DEFAULT true |
+| `row_version` | `int` | NOT NULL DEFAULT 1 |
+| `created_by` | `uuid` | — |
+| `created_at` | `timestamptz` | NOT NULL DEFAULT now() |
+| `updated_at` | `timestamptz` | NOT NULL DEFAULT now() |
 
 ### `user_action_permissions` — `1763800000000-Foundation`
 | العمود | النوع | قيود |

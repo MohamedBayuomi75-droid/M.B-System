@@ -139,6 +139,22 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   ok(/16,?000.00|8,000.00/.test(await page.innerText('#glTbTotals')), 'الإجماليات');
   await page.click('.tb-acc[data-code="1211"]'); await page.waitForSelector('#glStTable'); await settle(300);
   eq(await page.innerText('#glStClosing'), '8,000.00', 'كشف حساب الخزينة: الرصيد الختامي');
+
+  console.log('[10.3] الخزاين والبنوك، والخزنة في شاشة الدفعات');
+  await page.goto(url + '/app/accounting/treasury'); await page.waitForSelector('#btnAddTreasury'); await settle(300);
+  await page.click('#btnAddTreasury'); await page.waitForSelector('#appModal #btnSaveTreasury');
+  await page.fill('#glTrCode', 'CASH-1'); await page.fill('#glTrName', 'الخزينة الرئيسية');
+  await page.selectOption('#glTrAccount', { label: '1211 — الخزينة الرئيسية' });
+  const [t1] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/gl\/treasuries$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveTreasury')]);
+  eq(t1.status(), 201, 'الخزنة اتضافت'); await settle(500);
+  ok(/CASH-1 الخزينة الرئيسية خزنة 1211 — الخزينة الرئيسية .* 8,000.00 شغّالة/.test(await page.evaluate(() => document.querySelector('#glTrTable tr[data-code="CASH-1"]').innerText.replace(/\s+/g, ' '))), 'الرصيد من القيود المرحّلة (8,000)');
+  await page.click('#glTrTable tr[data-code="CASH-1"] a'); await page.waitForSelector('#glStTable'); await settle(300);
+  ok(/1211/.test(await page.innerText('#glStTitle')) && (await page.innerText('#glStClosing')) === '8,000.00', 'زرار «كشف» بيفتح كشف حساب الخزنة');
+  eq((await api('POST', '/api/sync', { changes: [{ collection: 'ledger.suppliers', id: 'sup-gl', op: 'upsert', baseRev: 0, set: { id: 'sup-gl', name: 'مورد تجريبي', openingBalance: 0, extraFields: [], attachments: [] } }] })).status, 200, 'مورد تجريبي');
+  await page.goto(url + '/app/supplier-payments'); await page.waitForSelector('#openAddPaymentPageBtn'); await settle(400);
+  await page.click('#openAddPaymentPageBtn'); await page.waitForSelector('#m_pay_treasury'); await settle(200);
+  eq(await page.evaluate(() => [...document.querySelectorAll('#m_pay_treasury option')].map((o) => o.textContent.trim())), ['— اختر —', 'CASH-1 — الخزينة الرئيسية (خزنة)'], 'شاشة الدفعات بتطلب الخزنة');
+  await page.click('#m_pay_cancel'); await settle(200);
   await fmCtx.dispose();
   await accCtx.dispose();
 

@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { GlService } from '../gl/gl.service';
 import { randomBytes } from 'node:crypto';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
@@ -48,7 +49,7 @@ const noDept = (p: J, kind: PKind) => (kind === 'equipment' ? !String(p.licenseC
  */
 @Injectable()
 export class DuesService {
-  constructor(private readonly data: DataService, private readonly repo: DuesRepository) {}
+  constructor(private readonly data: DataService, private readonly repo: DuesRepository, private readonly gl: GlService) {}
 
   private async ctx(em?: Em): Promise<Ctx & { rows: { pays: Row[]; pens: Row[] } }> {
     const names = ['workers', 'supervisors', 'drivers', 'employees', 'equipment', 'workerAttendance', 'attendance', PAYS, PENS, 'costs', 'expenses', 'supervisorExpenses', 'equipmentDaily', 'payroll', 'departments'];
@@ -181,6 +182,8 @@ export class DuesService {
     const pt = dto.personType, pid = String(dto.personId || '').trim();
     const bad = (m: string) => new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: m });
     if (!pid) throw bad('اختر الشخص');
+    // 10.3 (د-8): الصرف الفعلي بيختار الخزنة (الإضافات المستحقة والخصومات مش حركة نقدية)
+    const treasuryId = dto.mode === 'pay' ? await this.gl.resolveTreasury(dto.treasuryId) : null;
     const ids: string[] = [];
     let total = 0, advanced = false;
     await this.data.sync(u, { changes: [] }, {
@@ -253,6 +256,7 @@ export class DuesService {
         } else {
           lines.forEach((l) => recs.push({ coll: PAYS, rec: { ...base, type: 'pay', date, amount: l.amount, notes, payCategory: l.item, payKind, isExtra: !!l.isExtra, salaryAmount: l.salaryPart ? l.amount : 0, extrasAmount: l.isExtra || l.payExtra ? l.amount : 0, linkedBonusId: l.bonusId || '', scope: 'self', ...adv } }));
         }
+        if (treasuryId) recs.forEach((r) => { if (r.rec.type === 'pay') r.rec.treasuryId = treasuryId; });
         const changes: RecordChangeDto[] = recs.map(({ coll, rec }) => { const id = uid(); ids.push(id); return { collection: coll, id, op: 'upsert', baseRev: 0, set: { id, ...rec } } as RecordChangeDto; });
         // دفع الإضافات المستحقة: المكافأة بتتعلّم «مدفوعة»
         for (const l of lines) if (l.bonusId) {

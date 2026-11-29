@@ -4,8 +4,9 @@ import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { TransactionRunner } from '../common/transaction';
 import { COA_TEMPLATE, TYPE_OF_ROOT } from './coa-template';
-import { CreateAccountDto, CreateCostCenterDto, CreateYearDto, PeriodActionDto, UpdateAccountDto, UpdateCostCenterDto } from './gl.dto';
-import { ACCOUNT_TYPES, accountCodeError, closeError, COST_CENTER_KINDS, defaultRequiresCostCenter, J, labelOf, MONTHS, monthlyPeriods, PERIOD_STATUSES, reopenError, sideOf, SIDES } from './gl-rules';
+import { CreateAccountDto, CreateCostCenterDto, CreateTreasuryDto, CreateYearDto, PeriodActionDto, UpdateAccountDto, UpdateCostCenterDto, UpdateTreasuryDto } from './gl.dto';
+import { Money } from '../common/money';
+import { ACCOUNT_TYPES, accountCodeError, closeError, COST_CENTER_KINDS, defaultRequiresCostCenter, J, labelOf, MONTHS, monthlyPeriods, PERIOD_STATUSES, reopenError, sideOf, SIDES, TREASURY_KINDS } from './gl-rules';
 import { GlRepository } from './gl.repository';
 
 type Action = 'view' | 'add' | 'edit' | 'delete';
@@ -187,6 +188,77 @@ export class GlService {
       for (const p of await this.repo.projects(em)) if (!linked.has(p.id)) await add(p.code || `PRJ-${p.id.slice(0, 6)}`, p.name || p.code || p.id, 'project', p.id);
       return { created };
     });
+  }
+
+  // ======================= الخزاين والبنوك (10.3، د-8)
+  private treasuryView(t: J) {
+    return { id: t.id, code: t.code, name: t.name, kind: t.kind, kindLabel: labelOf(TREASURY_KINDS, t.kind), accountId: t.account_id, accountCode: t.account_code, accountName: t.account_name,
+      bankName: t.bank_name, accountNo: t.account_no, active: t.active, balance: Money.of(t.balance ?? '0').toFixed(2), rev: t.row_version };
+  }
+  async treasuries(u: AuthUser) {
+    this.assert(u, 'gl.treasury', 'view');
+    const [rows, accounts] = await Promise.all([this.repo.treasuries(), this.repo.accounts()]);
+    const used = new Set(rows.map((r) => r.account_id));
+    return {
+      kinds: TREASURY_KINDS, rows: rows.map((t) => this.treasuryView(t)), shadow: true,
+      // الحسابات المتاحة للربط: تحليلية، أصول، شغّالة، ومش مربوطة بخزنة
+      accounts: accounts.filter((a) => a.type === 'asset' && a.child_count === 0 && a.active && !used.has(a.id)).map((a) => ({ id: a.id, code: a.code, name: a.name, systemKey: a.system_key })),
+    };
+  }
+  async createTreasury(u: AuthUser, dto: CreateTreasuryDto) {
+    this.assert(u, 'gl.treasury', 'add');
+    const id = randomUUID();
+    await this.tx.run(async (em) => {
+      const code = dto.code.trim(), name = dto.name.trim();
+      if (!code || !name) throw bad('اكتب الكود والاسم');
+      if ((await this.repo.treasuries(em)).some((t) => t.code === code)) throw bad(`الكود ${code} مستخدم`);
+      const a = await this.repo.account(dto.accountId, em);
+      if (!a) throw bad('اختار الحساب في الدليل');
+      if (a.type !== 'asset') throw bad('حساب الخزنة لازم يبقى من الأصول');
+      if (a.child_count > 0) throw bad(`الحساب ${a.code} مش تحليلي — اختار حساب من المستوى الأخير`);
+      if (!a.active) throw bad(`الحساب ${a.code} موقوف`);
+      if ((await this.repo.treasuries(em)).some((t) => t.account_id === a.id)) throw bad(`الحساب ${a.code} مربوط بخزنة تانية`);
+      await this.repo.insertTreasury(em, { id, code, name, kind: dto.kind, account_id: a.id, bank_name: (dto.bankName || '').trim(), account_no: (dto.accountNo || '').trim(), created_by: u.id });
+      await this.repo.addEvent(em, 'treasury.created', 'treasury', id, { id, code, kind: dto.kind, accountId: a.id }, u.id);
+    });
+    return this.treasuryView((await this.repo.treasuries()).find((t) => t.id === id)!);
+  }
+  async updateTreasury(u: AuthUser, id: string, dto: UpdateTreasuryDto) {
+    this.assert(u, 'gl.treasury', 'edit');
+    await this.tx.run(async (em) => {
+      const cur = await this.repo.treasury(id, em, true);
+      if (!cur) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'الخزنة غير موجودة' });
+      if (cur.row_version !== dto.rev) throw conflict();
+      const set: J = {};
+      if (dto.name !== undefined) { const n = dto.name.trim(); if (!n) throw bad('اكتب الاسم'); if (n !== cur.name) set.name = n; }
+      if (dto.bankName !== undefined && dto.bankName.trim() !== cur.bank_name) set.bank_name = dto.bankName.trim();
+      if (dto.accountNo !== undefined && dto.accountNo.trim() !== cur.account_no) set.account_no = dto.accountNo.trim();
+      if (dto.active !== undefined && dto.active !== cur.active) set.active = dto.active;
+      if (!Object.keys(set).length) return;
+      await this.repo.updateTreasury(em, id, set);
+      await this.repo.addEvent(em, 'treasury.updated', 'treasury', id, { id, fields: Object.keys(set) }, u.id);
+    });
+    return this.treasuryView((await this.repo.treasuries()).find((t) => t.id === id)!);
+  }
+  /** للاختيار في شاشات الدفع (الدفعات والمستحقات): الخزاين الشغّالة بس — لأي حد بيشوف الدفعات أو المستحقات أو الخزاين */
+  async treasuryOptions(u: AuthUser) {
+    if (!['gl.treasury', 'ledger.payments', 'workerDues'].some((p) => hasPagePermission(u.permissions, p, 'view'))) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية' });
+    const rows = (await this.repo.treasuries()).filter((t) => t.active);
+    return { required: rows.length > 0, rows: rows.map((t) => ({ id: t.id, code: t.code, name: t.name, kind: t.kind, kindLabel: labelOf(TREASURY_KINDS, t.kind) })) };
+  }
+  /**
+   * د-8: الدفعة الجديدة لازم تختار الخزنة أو البنك — **من أول ما تتعرّف خزنة واحدة على الأقل** (قبل كده الحقل اختياري عشان التشغيل مايقفش).
+   * بترجع معرّف الخزنة (أو null) أو بترفض برسالة.
+   */
+  async resolveTreasury(treasuryId: string | undefined | null): Promise<string | null> {
+    const rows = await this.repo.treasuries();
+    const active = rows.filter((t) => t.active);
+    const idv = String(treasuryId || '').trim();
+    if (!idv) { if (active.length) throw bad('اختار الخزنة أو البنك اللي الدفعة اتعملت منه', 'TREASURY_REQUIRED'); return null; }
+    const t = rows.find((x) => x.id === idv);
+    if (!t) throw bad('الخزنة غير موجودة', 'TREASURY_UNKNOWN');
+    if (!t.active) throw bad(`الخزنة ${t.name} موقوفة`, 'TREASURY_INACTIVE');
+    return t.id;
   }
 
   // ======================= السنة المالية والفترات

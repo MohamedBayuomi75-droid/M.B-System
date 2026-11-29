@@ -126,6 +126,7 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
             <label style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px;"><input type="checkbox" id="m_pay_general" [(ngModel)]="e.general" (ngModelChange)="onGeneral()" /> دفعة عامة (مقدمة / تحت الحساب — بدون ربط بفاتورة)</label>
           </div>
           <div class="field"><label for="m_pay_method">طريقة الدفع</label><select id="m_pay_method" [(ngModel)]="e.method">@for (m of methods; track m) { <option [value]="m">{{ m }}</option> }</select></div>
+          @if (!e.id && treasuries().length) { <div class="field"><label for="m_pay_treasury">الخزنة / البنك *</label><select id="m_pay_treasury" [(ngModel)]="e.treasuryId"><option value="">— اختر —</option>@for (t of treasuries(); track t.id) { <option [value]="t.id">{{ t.code }} — {{ t.name }} ({{ t.kindLabel }})</option> }</select></div> }
           <div class="field"><label for="m_pay_amount">المبلغ الإجمالي *</label><input type="text" inputmode="decimal" dir="ltr" style="text-align:right;" id="m_pay_amount" placeholder="٠.٠٠" autocomplete="off" [(ngModel)]="e.amount" /></div>
           <p id="m_pay_allocHint" style="font-size:12px;margin:0 0 8px;" [style.color]="hint()[1]">{{ hint()[0] }}</p>
           <div class="field"><label for="m_pay_transferRef">رقم التحويل البنكي</label><input type="text" id="m_pay_transferRef" placeholder="اختياري" autocomplete="off" [(ngModel)]="e.transferRef" /></div>
@@ -204,7 +205,10 @@ export class SupplierPaymentsPage implements OnInit {
   extraText = (p: Pay) => (Array.isArray(p.extraFields) ? p.extraFields.filter((x) => x && x.value).map((x) => `${x.label}: ${x.value}`).join(' | ') : '');
   refBits = (p: Pay) => [p.transferRef ? `رقم التحويل: ${p.transferRef}` : '', this.extraText(p)].filter(Boolean).join(' | ');
 
-  ngOnInit() { void this.load(); void this.loadSuppliers(); }
+  /** الخزاين الشغّالة (10.3، د-8): الاختيار إلزامي من أول ما تتعرّف خزنة */
+  readonly treasuries = signal<{ id: string; code: string; name: string; kindLabel: string }[]>([]);
+  private async loadTreasuries() { try { this.treasuries.set((await firstValueFrom(this.http.get<{ rows: { id: string; code: string; name: string; kindLabel: string }[] }>('/api/v1/gl/treasuries/options'))).rows); } catch { this.treasuries.set([]); } }
+  ngOnInit() { void this.load(); void this.loadSuppliers(); void this.loadTreasuries(); }
   private async loadSuppliers() {
     try { this.suppliers.set((await firstValueFrom(this.http.get<{ suppliers: Sup[] }>('/api/v1/supplier-invoices/options'))).suppliers); } catch { /* القايمة بتفضل فاضية */ }
   }
@@ -224,7 +228,7 @@ export class SupplierPaymentsPage implements OnInit {
     if (!this.suppliers().length && !p) { this.toast.show('أضِف مورداً أولاً قبل تسجيل دفعة'); return; }
     this.e = p ? { id: p.id, rev: p.rev, paymentNo: p.paymentNo, supplierId: p.supplierId, date: p.date, direction: p.direction === 'collect' ? 'collect' : 'pay', method: p.method || 'نقدي', amount: String(p.amount ?? ''),
       general: !p.invoiceId, invoiceId: p.invoiceId || '', transferRef: p.transferRef || '', notes: p.notes || '', extraFields: Array.isArray(p.extraFields) ? p.extraFields.map((x) => ({ ...x })) : [], attachments: p.attachments ?? [] }
-      : { supplierId: this.f.supplierId || '', date: new Date().toISOString().slice(0, 10), direction: 'pay', method: 'نقدي', amount: '', general: false, transferRef: '', notes: '', extraFields: [], attachments: [] };
+      : { supplierId: this.f.supplierId || '', date: new Date().toISOString().slice(0, 10), direction: 'pay', method: 'نقدي', amount: '', general: false, transferRef: '', notes: '', extraFields: [], attachments: [], treasuryId: this.treasuries().length === 1 ? this.treasuries()[0].id : '' };
     this.error.set(''); this.open.set([]); this.modal.set('edit');
     void this.loadOpen();
   }
@@ -254,6 +258,7 @@ export class SupplierPaymentsPage implements OnInit {
     const e = this.e;
     if (!e['supplierId']) { this.toast.show('اختر المورد'); return; }
     const amount = plain(e['amount']);
+    if (!e['id'] && this.treasuries().length && !e['treasuryId']) { this.toast.show('اختار الخزنة أو البنك'); return; }
     if (!/^\d{1,14}(\.\d{1,6})?$/.test(amount) || !(Number(amount) > 0)) { this.toast.show('أدخل مبلغاً صحيحاً'); return; }
     const checked = e['general'] ? [] : this.open().filter((i) => i.checked && Number(plain(i.amount)) > 0);
     const extraFields = (e['extraFields'] as { label: string; value: string }[]).map((x) => ({ label: x.label.trim() || 'خانة', value: x.value.trim() })).filter((x) => x.value);
@@ -265,7 +270,7 @@ export class SupplierPaymentsPage implements OnInit {
         await firstValueFrom(this.http.patch(`/api/v1/supplier-payments/${e['id']}`, { ...common, rev: e['rev'], invoiceId: checked[0]?.id ?? '' }));
         this.toast.show(e['direction'] === 'collect' ? 'تم الحفظ: قيد مدين (المورد عليه لنا)' : 'تم الحفظ: دفعة دائن (سداد للمورد)');
       } else {
-        const r = await firstValueFrom(this.http.post<Pay>('/api/v1/supplier-payments', { ...common, general: !!e['general'], allocations: checked.map((i) => ({ invoiceId: i.id, amount: plain(i.amount) })) },
+        const r = await firstValueFrom(this.http.post<Pay>('/api/v1/supplier-payments', { ...common, general: !!e['general'], allocations: checked.map((i) => ({ invoiceId: i.id, amount: plain(i.amount) })), ...(e['treasuryId'] ? { treasuryId: e['treasuryId'] } : {}) },
           { headers: new HttpHeaders({ 'Idempotency-Key': `pay-${crypto.randomUUID()}` }) }));
         const n = r.batch?.length ?? 1;
         this.toast.show(n > 1 ? `تم تسجيل الدفعة وتوزيعها على ${n} بند` : 'تم إضافة الدفعة');

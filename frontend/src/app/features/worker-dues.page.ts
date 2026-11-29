@@ -186,6 +186,9 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
               @if (mode === 'pay') {
                 <label [style.order]="fo.order['payKind']" [style.display]="fo.hide['payKind'] ? 'none' : null">{{ fo.label['payKind'] || 'نوع المستحق *' }}<select class="input" id="upPayKind" [(ngModel)]="f.payKind" (ngModelChange)="kindTouched = true; onKind()"><option value="salary">الراتب</option><option value="extras">بدلات ومكافآت</option><option value="daily">اليومية</option></select></label>
               }
+              @if (mode === 'pay' && treasuries().length) {
+                <label id="upTreasuryLab" style="order:98;">الخزنة / البنك *<select class="input" id="upTreasury" [(ngModel)]="f.treasuryId"><option value="">— اختر —</option>@for (t of treasuries(); track t.id) { <option [value]="t.id">{{ t.code }} — {{ t.name }} ({{ t.kindLabel }})</option> }</select></label>
+              }
               @if (mode === 'pay' && f.type === 'supervisor') {
                 <div id="upScopeWrap" style="order:99;"><label>نطاق الصرف (للمشرف) *<select class="input" id="upScope" [(ngModel)]="f.scope"><option value="self">للمشرف فقط</option><option value="workers">توزيع على عمال المشرف</option><option value="close_account">إقفال حساب المشرف (كامل)</option></select></label>
                   <p id="upScopeHint" style="font-size:12.5px;color:var(--ink-soft);margin:6px 0 0;">{{ scopeHint() }}</p></div>
@@ -302,7 +305,10 @@ export class WorkerDuesPage implements OnInit {
   private qTimer?: ReturnType<typeof setTimeout>;
   fmtNum = fmtNum; fmtMoney = fmtMoney; fmtNew = fmtNew; fmtDate = fmtDate; fmtDays = fmtDays; min = Math.min;
 
-  ngOnInit() { void this.load(); }
+  /** الخزاين الشغّالة (10.3، د-8): الصرف الفعلي بيختار الخزنة — إلزامي من أول ما تتعرّف خزنة */
+  readonly treasuries = signal<{ id: string; code: string; name: string; kindLabel: string }[]>([]);
+  private async loadTreasuries() { try { this.treasuries.set((await firstValueFrom(this.http.get<{ rows: { id: string; code: string; name: string; kindLabel: string }[] }>('/api/v1/gl/treasuries/options'))).rows); } catch { this.treasuries.set([]); } }
+  ngOnInit() { void this.load(); void this.loadTreasuries(); }
   async load() { try { this.boards.set(await firstValueFrom(this.http.get<P>('/api/v1/dues/boards'))); } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); } }
   enterDept(id: string) { this.dept.set(id); void this.reload(); }
   search() { clearTimeout(this.qTimer); this.qTimer = setTimeout(() => void this.reload(), 350); }
@@ -324,7 +330,7 @@ export class WorkerDuesPage implements OnInit {
   async openPay(mode: Mode, personId: string) {
     this.error.set(''); this.mode = mode; this.kindTouched = false; this.bonus = {};
     const type = TYPE_OF_TAB[this.tab()] || 'worker';
-    this.f = { type, dept: '', person: personId, date: '', payKind: mode === 'pay' ? (type === 'employee' || type === 'equipment' ? 'salary' : 'daily') : '', scope: 'self', salary: '', notes: '' };
+    this.f = { type, dept: '', person: personId, date: '', payKind: mode === 'pay' ? (type === 'employee' || type === 'equipment' ? 'salary' : 'daily') : '', scope: 'self', salary: '', notes: '', treasuryId: this.treasuries().length === 1 ? this.treasuries()[0].id : '' };
     this.lines = mode === 'extras' ? [{ item: 'مكافأة', amount: '' }] : mode === 'penalty' ? [{ item: '', amount: '' }] : [];
     try {
       const o = await firstValueFrom(this.http.get<P>('/api/v1/dues/pay-options', { params: new HttpParams().set('kind', type) }));
@@ -374,6 +380,7 @@ export class WorkerDuesPage implements OnInit {
     if (!this.f['person']) { this.toast.show('اختر الشخص'); return; }
     const body: P = { mode: this.mode, personType: this.f['type'], personId: this.f['person'], date: this.f['date'], notes: this.f['notes'] };
     if (this.mode === 'pay') { body['payKind'] = this.f['payKind']; if (this.f['type'] === 'supervisor') body['scope'] = this.f['scope']; }
+    if (this.mode === 'pay' && this.treasuries().length) { if (!this.f['treasuryId']) { this.toast.show('اختار الخزنة أو البنك'); return; } body['treasuryId'] = this.f['treasuryId']; }
     if (this.mode === 'pay' && this.f['payKind'] === 'salary') body['salary'] = String(this.f['salary'] ?? '');
     else if (this.mode === 'pay' && this.f['payKind'] === 'extras') body['bonusIds'] = Object.keys(this.bonus).filter((k) => this.bonus[k]);
     else body['lines'] = this.lines.map((l) => ({ item: l.item, amount: String(l.amount ?? '') }));

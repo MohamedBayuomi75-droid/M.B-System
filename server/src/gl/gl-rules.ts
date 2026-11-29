@@ -56,3 +56,5 @@ export function reopenError(periods: { period_no: number; status: string }[], no
   if (!reason.trim()) return 'اكتب سبب فتح الفترة تاني';
   return null;
 }
+
+export const TREASURY_KINDS = [{ code: 'cash', label: 'خزنة' }, { code: 'bank', label: 'حساب بنك' }] as const;

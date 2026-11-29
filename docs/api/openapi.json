@@ -984,6 +984,10 @@
      },
      "transferRef": {
       "type": "string"
+     },
+     "treasuryId": {
+      "description": "الخزنة / البنك (10.3، د-8) — إلزامي لو فيه خزاين متعرّفة",
+      "type": "string"
      }
     },
     "required": [
@@ -1195,6 +1199,40 @@
      "collector",
      "effectiveFrom",
      "changeReason"
+    ],
+    "type": "object"
+   },
+   "CreateTreasuryDto": {
+    "properties": {
+     "accountId": {
+      "description": "حساب تحليلي (أصول) مش مربوط بخزنة تانية",
+      "type": "string"
+     },
+     "accountNo": {
+      "type": "string"
+     },
+     "bankName": {
+      "type": "string"
+     },
+     "code": {
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "cash",
+       "bank"
+      ],
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "name",
+     "kind",
+     "accountId"
     ],
     "type": "object"
    },
@@ -2072,6 +2110,10 @@
        "workers",
        "close_account"
       ],
+      "type": "string"
+     },
+     "treasuryId": {
+      "description": "الخزنة / البنك للصرف الفعلي (mode = pay) — 10.3، د-8، إلزامي لو فيه خزاين متعرّفة",
       "type": "string"
      }
     },
@@ -4194,6 +4236,29 @@
      },
      "taxId": {
       "type": "string"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
+   "UpdateTreasuryDto": {
+    "properties": {
+     "accountNo": {
+      "type": "string"
+     },
+     "active": {
+      "type": "boolean"
+     },
+     "bankName": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
      }
     },
     "required": [
@@ -10100,6 +10165,113 @@
      }
     ],
     "summary": "ميزان المراجعة (القيود المرحّلة بس): الافتتاحي والحركة والختامي لكل حساب",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/treasuries": {
+   "get": {
+    "operationId": "GlController_treasuries",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "الخزاين والبنوك برصيد كل واحدة (من القيود المرحّلة — وضع ظل) والحسابات المتاحة للربط",
+    "tags": [
+     "v1 gl"
+    ]
+   },
+   "post": {
+    "operationId": "GlController_createTreasury",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateTreasuryDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "خزنة / حساب بنك مربوط بحساب تحليلي (أصول) واحد",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/treasuries/options": {
+   "get": {
+    "operationId": "GlController_treasuryOptions",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "الخزاين الشغّالة للاختيار في شاشات الدفع، و«مطلوبة» لو فيه خزنة متعرّفة",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/treasuries/{id}": {
+   "patch": {
+    "operationId": "GlController_updateTreasury",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateTreasuryDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تعديل خزنة (الاسم، وبيانات البنك، والإيقاف)",
     "tags": [
      "v1 gl"
     ]

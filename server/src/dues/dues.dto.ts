@@ -26,6 +26,7 @@ export class PayDto {
   @ApiPropertyOptional({ type: [String], description: 'الإضافات المستحقة اللي بتتدفع (payKind = extras)' }) @IsOptional() @IsArray() @ArrayMaxSize(200) @IsString({ each: true }) bonusIds?: string[];
   @ApiPropertyOptional({ enum: ['self', 'workers', 'close_account'], description: 'نطاق صرف المشرف' }) @IsOptional() @IsIn(['self', 'workers', 'close_account']) scope?: 'self' | 'workers' | 'close_account';
   @ApiPropertyOptional({ description: 'سلفة (DEC-0132): مطلوبة لو المبلغ أكبر من المتبقي' }) @IsOptional() @IsBoolean() advance?: boolean;
+  @ApiPropertyOptional({ description: 'الخزنة / البنك للصرف الفعلي (mode = pay) — 10.3، د-8، إلزامي لو فيه خزاين متعرّفة' }) @IsOptional() @IsString() @MaxLength(80) treasuryId?: string;
 }
 export class ItemsDto {
   @ApiProperty({ enum: ['paymentItemPool', 'dailyPayItemPool', 'penaltyItemPool'] }) @IsIn(['paymentItemPool', 'dailyPayItemPool', 'penaltyItemPool']) pool: string;

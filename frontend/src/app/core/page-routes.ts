@@ -59,7 +59,7 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'gl.costCenters', label: 'مراكز التكلفة', icon: 'hub', target: 'angular', path: '/accounting/cost-centers' },
   { key: 'gl.periods', label: 'السنة المالية والفترات', icon: 'event', target: 'angular', path: '/accounting/periods' },
   { key: 'gl.journals', label: 'القيود اليومية', icon: 'receipt_long', target: 'angular', path: '/accounting/journals' },
-  { key: 'gl.treasury', label: 'الخزاين والبنوك', icon: 'account_balance', target: 'legacy' },
+  { key: 'gl.treasury', label: 'الخزاين والبنوك', icon: 'account_balance', target: 'angular', path: '/accounting/treasury' },
   { key: 'gl.reports', label: 'التقارير المالية', icon: 'assessment', target: 'angular', path: '/accounting/reports' },
   { key: 'clients.customers', label: 'العملاء', icon: 'groups', target: 'angular', path: '/customers' },
   { key: 'clients.customers', label: 'العملاء — الشاشة الكاملة', icon: 'contact_page', target: 'legacy' },

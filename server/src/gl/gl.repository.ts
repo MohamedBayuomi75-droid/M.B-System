@@ -44,6 +44,22 @@ export class GlRepository {
     return this.m(em).query(`SELECT id, coalesce(data->>'name', '') AS name, coalesce(data->>'code', '') AS code, coalesce(data->>'status', '') AS status FROM legacy_records WHERE collection = 'projects' AND deleted_at IS NULL ORDER BY data->>'code', data->>'name'`);
   }
 
+  // ---------- الخزاين والبنوك (10.3)
+  treasuries(em?: EntityManager): Promise<J[]> {
+    return this.m(em).query(`SELECT t.*, a.code AS account_code, a.name AS account_name,
+      coalesce((SELECT sum(l.debit - l.credit) FROM gl_journal_lines l JOIN gl_journals j ON j.id = l.journal_id WHERE j.status = 'posted' AND l.account_id = t.account_id), 0)::text AS balance
+      FROM treasuries t JOIN gl_accounts a ON a.id = t.account_id ORDER BY t.kind <> 'cash', t.code`);
+  }
+  async treasury(id: string, em?: EntityManager, lock = false): Promise<J | null> { return (await this.m(em).query(`SELECT * FROM treasuries WHERE id = $1${lock ? ' FOR UPDATE' : ''}`, [id]))[0] ?? null; }
+  async insertTreasury(em: EntityManager, r: J): Promise<void> {
+    await em.query(`INSERT INTO treasuries (id, code, name, kind, account_id, bank_name, account_no, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [r.id, r.code, r.name, r.kind, r.account_id, r.bank_name ?? '', r.account_no ?? '', r.created_by ?? null]);
+  }
+  async updateTreasury(em: EntityManager, id: string, set: J): Promise<void> {
+    const keys = Object.keys(set); if (!keys.length) return;
+    await em.query(`UPDATE treasuries SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, row_version = row_version + 1, updated_at = now() WHERE id = $1`, [id, ...keys.map((k) => set[k])]);
+  }
+
   // ---------- السنة المالية والفترات
   years(em?: EntityManager): Promise<J[]> { return this.m(em).query(`SELECT year, to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date FROM fiscal_years ORDER BY year DESC`); }
   async yearExists(year: number, em?: EntityManager): Promise<boolean> { return (await this.m(em).query(`SELECT 1 FROM fiscal_years WHERE year = $1`, [year])).length > 0; }
