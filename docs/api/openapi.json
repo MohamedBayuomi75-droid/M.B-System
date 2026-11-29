@@ -8238,6 +8238,53 @@
     ]
    }
   },
+  "/api/v1/field-items/report": {
+   "get": {
+    "operationId": "FieldItemsController_report",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "projectId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "من تاريخ (تاريخ البند)",
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "لحد تاريخ",
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تقرير المشروع (9.6): المفتوح والمستني تحقق والمتأخر والمقفول ومتوسط أيام الإغلاق لكل مشروع ونوع",
+    "tags": [
+     "v1 field-items"
+    ]
+   }
+  },
   "/api/v1/field-items/{id}": {
    "get": {
     "operationId": "FieldItemsController_get",

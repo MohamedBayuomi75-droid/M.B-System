@@ -8,7 +8,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { NumberingService } from '../numbering/numbering.service';
 import { cairoTodayIso } from '../parties/parties.service';
 import { CAR_SOURCE_KINDS, CAR_TYPES, CHECK_RESULTS, DEFAULT_CHECKLIST, EFFECTIVENESS, HANDOVER_RESULTS, HANDOVER_STEPS, HANDOVER_TYPES, handoverWarning, IR_RESULTS, NCR_DISPOSITIONS, REMARK_SEVERITIES, ENABLED_KINDS, INCIDENT_TYPES, isOverdue, J, KINDS, kindTransitionError, labelOf, normalizeDetails, numberOf, PRIORITIES, Status, STATUSES, transitionError } from './field-item-rules';
-import { FieldItemsQuery, HandoverCheckQuery, SaveFieldItemDto, TransitionDto, UpdateFieldItemDto, VerifyDto } from './field-items.dto';
+import { FieldItemsQuery, FieldItemsReportQuery, HandoverCheckQuery, SaveFieldItemDto, TransitionDto, UpdateFieldItemDto, VerifyDto } from './field-items.dto';
 import { FieldItemsRepository } from './field-items.repository';
 
 const PAGE = 'safety.items';
@@ -60,7 +60,8 @@ export class FieldItemsService {
     if (q.ownerId) list = list.filter((r) => r.owner_id === q.ownerId);
     if (q.overdue === '1') list = list.filter((r) => isOverdue(r as { status: string; due_date: string | null }, today));
     if (q.q && q.q.trim()) list = list.filter((r) => smartMatch([r.number, r.title, r.description, r.project, r.owner_id ? names.get(r.owner_id) : ''].join(' '), q.q!.trim()));
-    const base = q.kind ? mine.filter((r) => r.kind === q.kind) : mine;
+    // الكروت بتتبع فلتر النوع والمشروع (عشان تطابق تقرير المشروع — 9.6)
+    const base = mine.filter((r) => (!q.kind || r.kind === q.kind) && (!q.projectId || r.project_id === q.projectId));
     return {
       cards: {
         open: base.filter((r) => r.status === 'open' || r.status === 'in_progress').length, pendingVerification: base.filter((r) => r.status === 'pending_verification').length,
@@ -265,5 +266,43 @@ export class FieldItemsService {
       for (const c of await this.repo.children('handover', latest.id)) if (c.status !== 'closed') open[sev.get(c.id) === 'major' ? 'major' : 'minor'] += 1;
     }
     return { step: q.step, type, record: latest ? { id: latest.id, number: latest.number, status: latest.status, result: latest.details?.result || '' } : null, openRemarks: open, warning: handoverWarning(type, latest, open) };
+  }
+  /**
+   * 9.6 — تقرير المشروع: لكل مشروع ونوع — الإجمالي، والمفتوح (مفتوح + قيد التنفيذ)، والمستني تحقق، والمتأخر، والمقفول، ومتوسط أيام الإغلاق
+   * (من تاريخ البند لتاريخ قفله). في نطاق مشاريعك، وبفلتر المشروع والفترة (تاريخ البند).
+   */
+  async report(u: AuthUser, q: FieldItemsReportQuery) {
+    this.assert(u, 'view');
+    const today = cairoTodayIso();
+    const rows = (await this.repo.list()).filter((r) => this.inScope(u, r.project_id) && (!q.projectId || r.project_id === q.projectId) && (!q.from || r.date >= q.from) && (!q.to || r.date <= q.to));
+    type Acc = { total: number; open: number; pending: number; overdue: number; closed: number; closeDays: number[] };
+    const blank = (): Acc => ({ total: 0, open: 0, pending: 0, overdue: 0, closed: 0, closeDays: [] });
+    const add = (a: Acc, r: J) => {
+      a.total += 1;
+      if (r.status === 'open' || r.status === 'in_progress') a.open += 1;
+      if (r.status === 'pending_verification') a.pending += 1;
+      if (isOverdue(r as { status: string; due_date: string | null }, today)) a.overdue += 1;
+      if (r.status === 'closed') { a.closed += 1; if (r.closed_at) a.closeDays.push(Math.max(0, Math.round((new Date(r.closed_at).getTime() - new Date(`${r.date}T00:00:00+02:00`).getTime()) / 86400000))); }
+    };
+    const out = (a: Acc) => ({ total: a.total, open: a.open, pending: a.pending, overdue: a.overdue, closed: a.closed, avgCloseDays: a.closeDays.length ? Math.round((a.closeDays.reduce((x, y) => x + y, 0) / a.closeDays.length) * 10) / 10 : null });
+    const byPk = new Map<string, { projectId: string; project: string; kind: string; acc: Acc }>();
+    const byKind = new Map<string, Acc>(); const byProject = new Map<string, { project: string; acc: Acc }>(); const all = blank();
+    for (const r of rows) {
+      const key = `${r.project_id}|${r.kind}`;
+      if (!byPk.has(key)) byPk.set(key, { projectId: r.project_id, project: r.project, kind: r.kind, acc: blank() });
+      add(byPk.get(key)!.acc, r);
+      if (!byKind.has(r.kind)) byKind.set(r.kind, blank()); add(byKind.get(r.kind)!, r);
+      if (!byProject.has(r.project_id)) byProject.set(r.project_id, { project: r.project, acc: blank() }); add(byProject.get(r.project_id)!.acc, r);
+      add(all, r);
+    }
+    const kindOrder = (k: string) => KINDS.findIndex((x) => x.code === k);
+    return {
+      today, filter: { projectId: q.projectId || '', from: q.from || '', to: q.to || '' },
+      rows: [...byPk.values()].sort((a, b) => a.project.localeCompare(b.project, 'ar') || kindOrder(a.kind) - kindOrder(b.kind))
+        .map((x) => ({ projectId: x.projectId, project: x.project, kind: x.kind, kindLabel: labelOf(KINDS, x.kind), ...out(x.acc) })),
+      byKind: [...byKind.entries()].sort((a, b) => kindOrder(a[0]) - kindOrder(b[0])).map(([kind, a]) => ({ kind, kindLabel: labelOf(KINDS, kind), ...out(a) })),
+      byProject: [...byProject.entries()].sort((a, b) => a[1].project.localeCompare(b[1].project, 'ar')).map(([projectId, x]) => ({ projectId, project: x.project, ...out(x.acc) })),
+      totals: out(all),
+    };
   }
 }

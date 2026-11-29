@@ -180,6 +180,17 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   eq(await page.evaluate(() => [...document.querySelectorAll('#fiTable tbody tr')].map((tr) => tr.children[0].innerText.trim()).sort()), ['CAR-2026-00001', 'OBS-2026-00002'], 'فلتر الحالة (المقفول: الملاحظة والإجراء)');
   await page.click('#fiClear'); await settle(300); await page.fill('#fiSearch', 'سقالة'); await settle(700);
   eq(await page.evaluate(() => document.querySelectorAll('#fiTable tbody tr[data-id]').length), 1, 'البحث');
+  console.log('[9.6] تقرير المشروع');
+  await page.click('#fiClear'); await settle(300);
+  await page.click('#btnReport'); await page.waitForSelector('#fiRepRows'); await settle(400);
+  const repApi = (await api('GET', '/api/v1/field-items/report')).body;
+  eq(await page.evaluate(() => document.querySelector('#fiRepCards .stat-card .num').innerText.trim()), String(repApi.totals.total), 'كارت الإجمالي = التقرير من السيرفر');
+  eq(await page.evaluate(() => document.querySelectorAll('#fiRepKinds tbody tr').length), repApi.byKind.length, 'صف لكل نوع');
+  ok(await page.evaluate(() => [...document.querySelectorAll('#fiRepRows tbody tr')].some((tr) => /مشروع الشروق/.test(tr.children[0].innerText) && tr.children[1].innerText.trim() === 'محضر استلام')), 'صف المشروع × النوع (محضر استلام في مشروع الشروق)');
+  await page.selectOption('#fiRepProject', 'pB'); await settle(600);
+  ok(await page.evaluate(() => [...document.querySelectorAll('#fiRepRows tbody tr')].every((tr) => /برج النيل/.test(tr.children[0].innerText))), 'فلتر المشروع');
+  await page.click('#btnReport'); await page.waitForSelector('#fiTable'); await settle(300);
+  ok(await page.isVisible('#btnAddItem'), 'الرجوع للسجل');
   eq(errors.filter((e) => !/status of 400/.test(e)), [], 'من غير أخطاء (غير الرفض المقصود)');
   await sqCtx.dispose(); await browser.close();
   summary();

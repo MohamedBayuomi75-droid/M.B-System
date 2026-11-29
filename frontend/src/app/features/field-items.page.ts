@@ -25,8 +25,38 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
         <div><h2 class="page-title" style="margin:0;">سجل البنود — السلامة والجودة</h2><p class="page-sub" style="margin:4px 0 0;">كل بند ليه مسؤول وموعد، وبيتقفل بدليل ومن شخص غير اللي فتحه</p></div>
-        <div class="btn-row">@if (canAdd) { <button type="button" class="btn btn-primary" id="btnAddItem" (click)="openEdit(null)">+ بند جديد</button> }</div>
+        <div class="btn-row"><button type="button" class="btn btn-outline" id="btnReport" (click)="toggleReport()">{{ view() === 'report' ? '← السجل' : '📊 تقرير المشروع' }}</button>@if (canAdd && view() === 'list') { <button type="button" class="btn btn-primary" id="btnAddItem" (click)="openEdit(null)">+ بند جديد</button> }</div>
       </div>
+      @if (view() === 'report') {
+        <div class="filters-bar" id="fiReportFilters">
+          <select id="fiRepProject" class="input" [(ngModel)]="rf.projectId" (ngModelChange)="loadReport()"><option value="">كل المشاريع</option>@for (p of opts()?.projects || []; track p.id) { <option [value]="p.id">{{ p.name }}</option> }</select>
+          <label style="font-size:13px;">من <input id="fiRepFrom" class="input" type="date" [(ngModel)]="rf.from" (ngModelChange)="loadReport()"></label>
+          <label style="font-size:13px;">لحد <input id="fiRepTo" class="input" type="date" [(ngModel)]="rf.to" (ngModelChange)="loadReport()"></label>
+          <button type="button" class="btn btn-outline btn-sm" (click)="rf = { projectId: '', from: '', to: '' }; loadReport()">مسح الفلاتر</button>
+        </div>
+        @if (report(); as rp) {
+          <div class="stats-row" id="fiRepCards" style="margin-bottom:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;">
+            <div class="stat-card"><div class="num">{{ rp.totals.total }}</div><div class="lbl">الإجمالي</div></div>
+            <div class="stat-card"><div class="num">{{ rp.totals.open }}</div><div class="lbl">مفتوح / قيد التنفيذ</div></div>
+            <div class="stat-card"><div class="num">{{ rp.totals.pending }}</div><div class="lbl">مستني تحقق</div></div>
+            <div class="stat-card" [class.debt]="rp.totals.overdue"><div class="num">{{ rp.totals.overdue }}</div><div class="lbl">متأخر</div></div>
+            <div class="stat-card"><div class="num">{{ rp.totals.closed }}</div><div class="lbl">مقفول</div></div>
+            <div class="stat-card"><div class="num">{{ rp.totals.avgCloseDays ?? '—' }}</div><div class="lbl">متوسط أيام الإغلاق</div></div>
+          </div>
+          <div class="section-title">لكل نوع</div>
+          <div class="table-wrap"><table class="data-table" id="fiRepKinds"><thead><tr><th>النوع</th><th>الإجمالي</th><th>مفتوح</th><th>مستني تحقق</th><th>متأخر</th><th>مقفول</th><th>متوسط أيام الإغلاق</th></tr></thead><tbody>
+            @for (r of rp.byKind; track r.kind) { <tr><td>{{ r.kindLabel }}</td><td>{{ r.total }}</td><td>{{ r.open }}</td><td>{{ r.pending }}</td><td [style.color]="r.overdue ? 'var(--debt)' : null">{{ r.overdue }}</td><td>{{ r.closed }}</td><td>{{ r.avgCloseDays ?? '—' }}</td></tr> }
+            @empty { <tr><td colspan="7" style="text-align:center;color:var(--ink-soft);padding:20px;">لا بنود في الفترة دي</td></tr> }
+          </tbody></table></div>
+          <div class="section-title" style="margin-top:12px;">لكل مشروع ونوع</div>
+          <div class="table-wrap"><table class="data-table" id="fiRepRows"><thead><tr><th>المشروع</th><th>النوع</th><th>الإجمالي</th><th>مفتوح</th><th>مستني تحقق</th><th>متأخر</th><th>مقفول</th><th>متوسط أيام الإغلاق</th></tr></thead><tbody>
+            @for (r of rp.rows; track r.projectId + r.kind) { <tr><td>{{ r.project }}</td><td>{{ r.kindLabel }}</td><td>{{ r.total }}</td><td>{{ r.open }}</td><td>{{ r.pending }}</td><td [style.color]="r.overdue ? 'var(--debt)' : null">{{ r.overdue }}</td><td>{{ r.closed }}</td><td>{{ r.avgCloseDays ?? '—' }}</td></tr> }
+          </tbody>
+          @if (rp.byProject.length) { <tfoot>@for (r of rp.byProject; track r.projectId) { <tr style="font-weight:700;"><td>إجمالي {{ r.project }}</td><td></td><td>{{ r.total }}</td><td>{{ r.open }}</td><td>{{ r.pending }}</td><td>{{ r.overdue }}</td><td>{{ r.closed }}</td><td>{{ r.avgCloseDays ?? '—' }}</td></tr> }</tfoot> }
+          </table></div>
+          <div class="btn-row" style="margin-top:10px;"><button type="button" class="btn btn-outline btn-sm" id="btnRepPrint" (click)="print()">🖨️ طباعة</button></div>
+        }
+      } @else {
       @if (data(); as d) {
         <div class="stats-row" id="fiCards" style="margin-bottom:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;">
           <div class="stat-card"><div class="num">{{ d.cards.open }}</div><div class="lbl">مفتوح / قيد التنفيذ</div></div>
@@ -65,6 +95,7 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
         <span style="font-size:13px;color:var(--ink-soft);">عرض {{ rows().length ? (curPage() - 1) * 20 + 1 : 0 }}–{{ min(curPage() * 20, rows().length) }} من {{ rows().length }} <span style="opacity:.75;">(20 صف لكل صفحة)</span></span>
         <div style="display:flex;gap:8px;align-items:center;"><button type="button" class="btn btn-outline btn-sm" [disabled]="curPage() <= 1" (click)="page.set(curPage() - 1)">السابق</button><span style="font-size:13px;font-weight:700;">صفحة {{ curPage() }} / {{ pages() }}</span><button type="button" class="btn btn-outline btn-sm" [disabled]="curPage() >= pages()" (click)="page.set(curPage() + 1)">التالي</button></div>
       </div>
+      }
     </div>
 
     @if (modal() && opts(); as o) {
@@ -304,6 +335,16 @@ export class FieldItemsPage implements OnInit {
   readonly modal = signal(false);
   readonly detail = signal<P | null>(null);
   readonly saving = signal(false);
+  readonly view = signal<'list' | 'report'>('list');
+  readonly report = signal<P | null>(null);
+  rf: P = { projectId: '', from: '', to: '' };
+  toggleReport() { if (this.view() === 'report') { this.view.set('list'); void this.load(); } else { this.view.set('report'); void this.loadReport(); } }
+  async loadReport() {
+    this.error.set('');
+    let params = new HttpParams(); for (const [k, v] of Object.entries(this.rf)) if (v) params = params.set(k, String(v));
+    try { this.report.set(await firstValueFrom(this.http.get<P>('/api/v1/field-items/report', { params }))); } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل التقرير')); }
+  }
+  print() { window.print(); }
   readonly rows = computed<P[]>(() => this.data()?.rows || []);
   readonly pages = computed(() => Math.max(1, Math.ceil(this.rows().length / PAGE_SIZE)));
   readonly curPage = computed(() => Math.min(this.page(), this.pages()));

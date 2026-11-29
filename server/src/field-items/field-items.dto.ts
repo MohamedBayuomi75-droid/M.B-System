@@ -47,3 +47,8 @@ export class HandoverCheckQuery {
   @ApiProperty() @IsString() @MaxLength(80) projectId: string;
   @ApiProperty({ enum: ['prelim_hand', 'final_hand'], description: 'خطوة مسار المشروع' }) @IsIn(['prelim_hand', 'final_hand']) step: string;
 }
+export class FieldItemsReportQuery {
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) projectId?: string;
+  @ApiPropertyOptional({ description: 'من تاريخ (تاريخ البند)' }) @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) from?: string;
+  @ApiPropertyOptional({ description: 'لحد تاريخ' }) @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) to?: string;
+}
