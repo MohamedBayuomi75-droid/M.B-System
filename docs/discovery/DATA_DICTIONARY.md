@@ -11,7 +11,7 @@
 | المسارات في DATA | 117 (doc 27، meta-flag 5، legacy-ref 3، collection 53، system-table 2، lookup 27) |
 | مجموعات ليها شكل حقول من البيانات الحقيقية | 20 |
 | مجموع السجلات الحقيقية (من الزحف السابق) | 4,900 في 29 مسار فيه بيانات |
-| جداول السيرفر | 52 من الـ migrations + جدول `migrations` بتاع TypeORM = 53 (نفس العدد اللي المرحلة 2 قاسته) |
+| جداول السيرفر | 54 من الـ migrations + جدول `migrations` بتاع TypeORM = 55 (نفس العدد اللي المرحلة 2 قاسته) |
 
 ## 2. ترحيلات شكل البيانات في الواجهة القديمة (1 ← 9)
 | الإصدار | الوصف | الدالة |
@@ -1075,6 +1075,43 @@
 | `updated_at` | `timestamptz` | NOT NULL DEFAULT now() |
 
 **قيود الجدول:** `CONSTRAINT "ck_gl_accounts_root" CHECK (("parent_id" IS NULL) = ("level" = 1))`
+
+### `gl_journal_lines` — `1766200000000-GlJournals`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `bigserial` | PRIMARY KEY |
+| `journal_id` | `text` | NOT NULL REFERENCES "gl_journals"("id") ON DELETE CASCADE |
+| `line_no` | `smallint` | NOT NULL |
+| `account_id` | `text` | NOT NULL REFERENCES "gl_accounts"("id") |
+| `cost_center_id` | `text` | REFERENCES "cost_centers"("id") |
+| `debit` | `numeric(20,6)` | NOT NULL DEFAULT 0 CHECK ("debit" >= 0) |
+| `credit` | `numeric(20,6)` | NOT NULL DEFAULT 0 CHECK ("credit" >= 0) |
+| `description` | `text` | NOT NULL DEFAULT '' |
+
+**قيود الجدول:** `CONSTRAINT "ck_gl_lines_one_side" CHECK (("debit" > 0) <> ("credit" > 0))` · `CONSTRAINT "uq_gl_lines_no" UNIQUE ("journal_id", "line_no")`
+
+### `gl_journals` — `1766200000000-GlJournals`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `text` | PRIMARY KEY |
+| `number` | `text` | UNIQUE |
+| `date` | `date` | NOT NULL |
+| `description` | `text` | NOT NULL DEFAULT '' |
+| `status` | `text` | NOT NULL DEFAULT 'draft' CHECK ("status" IN ('draft', 'submitted', 'approved', 'posted', 'cancelled')) |
+| `source` | `text` | NOT NULL DEFAULT 'manual' |
+| `reversal_of` | `text` | REFERENCES "gl_journals"("id") |
+| `reversed_by` | `text` | REFERENCES "gl_journals"("id") |
+| `approval_request_id` | `text` | — |
+| `total` | `numeric(20,6)` | NOT NULL DEFAULT 0 |
+| `created_by` | `uuid` | NOT NULL |
+| `posted_by` | `uuid` | — |
+| `posted_at` | `timestamptz` | — |
+| `cancel_reason` | `text` | — |
+| `row_version` | `int` | NOT NULL DEFAULT 1 |
+| `created_at` | `timestamptz` | NOT NULL DEFAULT now() |
+| `updated_at` | `timestamptz` | NOT NULL DEFAULT now() |
+
+**قيود الجدول:** `CONSTRAINT "ck_gl_journals_posted" CHECK (("status" = 'posted') = ("number" IS NOT NULL AND "posted_by" IS NOT NULL AND "posted_at" IS NOT N` · `CONSTRAINT "ck_gl_journals_poster" CHECK ("posted_by" IS NULL OR "posted_by" <> "created_by")`
 
 ### `idempotency_keys` — `1763800000000-Foundation`
 | العمود | النوع | قيود |

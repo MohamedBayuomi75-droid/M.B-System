@@ -1611,6 +1611,49 @@
     ],
     "type": "object"
    },
+   "JournalActionDto": {
+    "properties": {
+     "reason": {
+      "description": "إلزامي في الإلغاء",
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
+   "JournalLineDto": {
+    "properties": {
+     "accountId": {
+      "type": "string"
+     },
+     "costCenterId": {
+      "type": "string"
+     },
+     "credit": {
+      "example": "0",
+      "type": "string"
+     },
+     "debit": {
+      "description": "نص عشري لحد 6 خانات — «0» لو السطر دائن",
+      "example": "1500.00",
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "accountId",
+     "debit",
+     "credit"
+    ],
+    "type": "object"
+   },
    "LeaveRevDto": {
     "properties": {
      "rev": {
@@ -2177,6 +2220,22 @@
     ],
     "type": "object"
    },
+   "ReverseJournalDto": {
+    "properties": {
+     "date": {
+      "description": "تاريخ القيد العكسي (في فترة مفتوحة)",
+      "type": "string"
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "date",
+     "reason"
+    ],
+    "type": "object"
+   },
    "ReviewDto": {
     "properties": {
      "decision": {
@@ -2643,6 +2702,27 @@
      "date",
      "isReturn",
      "baseValue"
+    ],
+    "type": "object"
+   },
+   "SaveJournalDto": {
+    "properties": {
+     "date": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/JournalLineDto"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "date",
+     "lines"
     ],
     "type": "object"
    },
@@ -3751,6 +3831,31 @@
      }
     },
     "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
+   "UpdateJournalDto": {
+    "properties": {
+     "date": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/JournalLineDto"
+      },
+      "type": "array"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "date",
+     "lines",
      "rev"
     ],
     "type": "object"
@@ -9501,6 +9606,329 @@
     ]
    }
   },
+  "/api/v1/gl/journals": {
+   "get": {
+    "operationId": "JournalsController_list",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "القيود بالفلاتر (الحالة، والفترة، والبحث) والكروت",
+    "tags": [
+     "v1 gl"
+    ]
+   },
+   "post": {
+    "operationId": "JournalsController_create",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SaveJournalDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "قيد جديد (مسودة) — Idempotency-Key إلزامي",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/journals/form-options": {
+   "get": {
+    "operationId": "JournalsController_formOptions",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "الحسابات التحليلية ومراكز التكلفة الشغّالة",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/journals/{id}": {
+   "get": {
+    "operationId": "JournalsController_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "قيد بسطوره ومجاميعه وحالة اعتماده وربطه بالعكسي",
+    "tags": [
+     "v1 gl"
+    ]
+   },
+   "patch": {
+    "operationId": "JournalsController_update",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateJournalDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تعديل مسودة (rev إلزامي)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/journals/{id}/cancel": {
+   "post": {
+    "operationId": "JournalsController_cancel",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/JournalActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إلغاء مسودة بسبب (من غير رقم)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/journals/{id}/post": {
+   "post": {
+    "operationId": "JournalsController_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/JournalActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "ترحيل قيد معتمد — المدير المالي، ومن غير اللي عمله، والرقم JV- وقته",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/journals/{id}/reverse": {
+   "post": {
+    "operationId": "JournalsController_reverse",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReverseJournalDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "قيد عكسي لقيد مرحّل (مسودة مربوطة بالأصل)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/journals/{id}/submit": {
+   "post": {
+    "operationId": "JournalsController_submit",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/JournalActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إرسال للاعتماد (متوازن وفي فترة مفتوحة)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
   "/api/v1/gl/periods/{id}/close": {
    "post": {
     "operationId": "GlController_closePeriod",
@@ -9574,6 +10002,104 @@
      }
     ],
     "summary": "فتح فترة تاني (الأحدث المقفول بس، وبسبب)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/reports/statement/{accountId}": {
+   "get": {
+    "operationId": "JournalsController_statement",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "accountId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "costCenterId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "كشف حساب بالرصيد الجاري (الأب = مجموع فروعه)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/reports/trial-balance": {
+   "get": {
+    "operationId": "JournalsController_trialBalance",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "costCenterId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "ميزان المراجعة (القيود المرحّلة بس): الافتتاحي والحركة والختامي لكل حساب",
     "tags": [
      "v1 gl"
     ]

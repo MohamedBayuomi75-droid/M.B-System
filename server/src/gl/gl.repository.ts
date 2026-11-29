@@ -26,6 +26,7 @@ export class GlRepository {
     const keys = Object.keys(set); if (!keys.length) return;
     await em.query(`UPDATE gl_accounts SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, row_version = row_version + 1, updated_at = now() WHERE id = $1`, [id, ...keys.map((k) => set[k])]);
   }
+  async hasLines(id: string, em?: EntityManager): Promise<boolean> { return (await this.m(em).query(`SELECT 1 FROM gl_journal_lines WHERE account_id = $1 LIMIT 1`, [id])).length > 0; }
   async deleteAccount(em: EntityManager, id: string): Promise<void> { await em.query(`DELETE FROM gl_accounts WHERE id = $1`, [id]); }
 
   // ---------- مراكز التكلفة

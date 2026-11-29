@@ -82,6 +82,64 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   eq(await accApi('GET', '/api/v1/gl/accounts'), 200, 'المحاسب بيشوف الدليل');
   eq(await accApi('POST', '/api/v1/gl/periods/2027-01/close', { rev: 3 }), 403, 'المحاسب مايقفلش الفترات');
   eq(await accApi('DELETE', `/api/v1/gl/accounts/${(await a2.json()).id}`), 403, 'المحاسب مايمسحش حسابات');
+
+  console.log('[10.2] القيود: مسودة ← اعتماد ← ترحيل، وفصل المهام، والقيد العكسي');
+  // مسار الاعتماد من الإعداد (مفيش افتراضي): مستوى واحد — المدير المالي
+  eq((await api('POST', '/api/users', { username: 'fm_ui', password: 'Data#User#2026', name: 'المدير المالي', role: 'financeManager' })).status, 201, 'مستخدم «مدير مالي» اتعمل');
+  const fmCtx = await request.newContext({ baseURL: url, ignoreHTTPSErrors: true });
+  const fmLogin = await (await fmCtx.post('/api/auth/login', { data: { username: 'fm_ui', password: 'Data#User#2026' } })).json();
+  const fmTok = fmLogin.accessToken, fmId = fmLogin.user && fmLogin.user.id;
+  const fmApi = async (m, u, body) => { const r = await fmCtx.fetch(u, { method: m, headers: { Authorization: 'Bearer ' + fmTok, 'Idempotency-Key': 'gl-fm-' + Math.random().toString(36).slice(2) }, data: body || undefined }); let j = null; try { j = await r.json(); } catch (e) { /* */ } return { status: r.status(), body: j }; };
+  const accApiJ = async (m, u, body) => { const r = await accCtx.fetch(u, { method: m, headers: { Authorization: 'Bearer ' + accTok, 'Idempotency-Key': 'gl-acc-' + Math.random().toString(36).slice(2) }, data: body || undefined }); let j = null; try { j = await r.json(); } catch (e) { /* */ } return { status: r.status(), body: j }; };
+  eq((await api('POST', '/api/v1/approvals/config/document-types', { code: 'gl-journal', name: 'قيد يومية', module: 'gl.journals' })).status, 201, 'نوع المستند «قيد يومية»');
+  const ul = (await api('GET', '/api/users')).body; const fmUser = (Array.isArray(ul) ? ul : (ul.users || ul.rows || [])).find((x) => x.username === 'fm_ui') || {};
+  eq((await api('POST', '/api/v1/approvals/config/workflows', { documentType: 'gl-journal', levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: fmId || fmUser.id }] }] })).status, 201, 'مسار اعتماد القيود');
+
+  await page.click('#glTabs [data-tab="journals"]'); await page.waitForSelector('#btnAddJournal'); await settle(300);
+  await page.click('#btnAddJournal'); await page.waitForSelector('#appModal #glJLines');
+  await page.fill('#glJDate', '2027-01-20'); await page.fill('#glJDesc', 'إيداع رأس المال');
+  const accOpt = (code) => page.evaluate((c) => [...document.querySelector('.gl-line-acc').options].find((o) => o.text.startsWith(c + ' ')).value, code);
+  await page.locator('.gl-line-acc').nth(0).selectOption(await accOpt('1213')); await page.locator('.gl-line-dr').nth(0).fill('50000');
+  await page.locator('.gl-line-acc').nth(1).selectOption(await accOpt('3111')); await page.locator('.gl-line-cr').nth(1).fill('40000'); await settle(150);
+  ok(/الفرق 10,000.00/.test(await page.innerText('#glJDiff')), 'الفرق بيظهر وانت بتكتب');
+  await page.locator('.gl-line-cr').nth(1).fill('50000'); await settle(150);
+  eq(await page.innerText('#glJDiff'), 'متوازن', 'متوازن');
+  const [j1] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/gl\/journals$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveJournal')]);
+  eq(j1.status(), 201, 'القيد اتحفظ (مسودة)'); await page.waitForSelector('#btnJSubmit'); await settle(200);
+  const jid = (await j1.json()).id;
+  await Promise.all([page.waitForResponse((x) => /\/submit$/.test(x.url())), page.click('#btnJSubmit')]); await settle(400);
+  eq(await page.innerText('#glJStatusNow'), 'في الاعتماد', 'اتبعت للاعتماد');
+  const reqId = (await api('GET', `/api/v1/gl/journals/${jid}`)).body.approvalRequestId;
+  eq((await fmApi('POST', `/api/v1/approvals/requests/${reqId}/approve`, {})).status, 200, 'المدير المالي اعتمده');
+  await page.click('#appModal .modal-close'); await settle(200);
+  await page.click(`.btn-view-j[data-id="${jid}"]`); await page.waitForSelector('#btnJPost'); await settle(200);
+  const [p1] = await Promise.all([page.waitForResponse((x) => /\/post$/.test(x.url())), page.click('#btnJPost')]);
+  eq([p1.status(), (await p1.json()).message], [400, 'الترحيل لازم يكون من شخص غير اللي عمل القيد'], 'اللي عمل القيد مايرحّلوش (فصل المهام)'); await settle(200);
+  await page.click('#appModal .modal-close'); await settle(200);
+  // قيد من المحاسب ← المدير المالي يعتمده ← الأدمن يرحّله من الشاشة
+  const L = async (c, d, cr) => ({ accountId: (await api('GET', '/api/v1/gl/accounts')).body.rows.find((r) => r.code === c).id, debit: d, credit: cr });
+  let aj = (await accApiJ('POST', '/api/v1/gl/journals', { date: '2027-01-21', description: 'سحب للخزينة', lines: [await L('1211', '8000', '0'), await L('1213', '0', '8000')] })).body;
+  aj = (await accApiJ('POST', `/api/v1/gl/journals/${aj.id}/submit`, { rev: aj.rev })).body;
+  eq((await fmApi('POST', `/api/v1/approvals/requests/${aj.approvalRequestId}/approve`, {})).status, 200, 'قيد المحاسب اتعتمد');
+  await page.fill('#glJSearch', 'سحب'); await settle(500);
+  await page.click(`.btn-view-j[data-id="${aj.id}"]`); await page.waitForSelector('#btnJPost'); await settle(200);
+  const [p2] = await Promise.all([page.waitForResponse((x) => /\/post$/.test(x.url())), page.click('#btnJPost')]);
+  eq([p2.status(), (await p2.json()).number], [201, 'JV-2027-00001'], 'اترحّل والرقم طلع وقت الترحيل'); await settle(300);
+  eq(await page.innerText('#glJStatusNow'), 'مرحّل', 'الحالة «مرحّل»');
+  ok(!(await page.isVisible('#btnJEdit')) && (await page.isVisible('#btnJReverse')), 'المرحّل مايتعدّلش — التصحيح بقيد عكسي');
+  await page.fill('#glJRevReason', 'اتسحب بالغلط');
+  const [rv] = await Promise.all([page.waitForResponse((x) => /\/reverse$/.test(x.url())), page.click('#btnJReverse')]);
+  eq(rv.status(), 201, 'القيد العكسي اتعمل (مسودة)'); await settle(300);
+  ok(/عكس القيد: JV-2027-00001/.test(await page.innerText('#glJInfo')), 'العكسي مربوط بالأصل');
+  await page.click('#appModal .modal-close'); await settle(200);
+
+  console.log('[10.2] ميزان المراجعة وكشف الحساب');
+  await page.click('#glTabs [data-tab="reports"]'); await page.waitForSelector('#glTbTable'); await settle(400);
+  eq(await page.innerText('#glTbBalanced'), 'متوازن', 'الميزان متوازن');
+  ok(/16,?000.00|8,000.00/.test(await page.innerText('#glTbTotals')), 'الإجماليات');
+  await page.click('.tb-acc[data-code="1211"]'); await page.waitForSelector('#glStTable'); await settle(300);
+  eq(await page.innerText('#glStClosing'), '8,000.00', 'كشف حساب الخزينة: الرصيد الختامي');
+  await fmCtx.dispose();
   await accCtx.dispose();
 
   eq(errors.filter((e) => !/status of 400/.test(e)), [], 'من غير أخطاء (غير الرفض المقصود)');

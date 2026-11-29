@@ -8,8 +8,9 @@ import { LegacyToast } from './legacy-toast';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
-type Tab = 'accounts' | 'costCenters' | 'periods';
-const PAGE: Record<Tab, string> = { accounts: 'gl.accounts', costCenters: 'gl.costCenters', periods: 'gl.periods' };
+type Tab = 'accounts' | 'costCenters' | 'periods' | 'journals' | 'reports';
+const PAGE: Record<Tab, string> = { accounts: 'gl.accounts', costCenters: 'gl.costCenters', periods: 'gl.periods', journals: 'gl.journals', reports: 'gl.reports' };
+const money = (v: unknown) => { const n = Number(v || 0); return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
 const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' }); };
 
 /**
@@ -28,6 +29,8 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
         <a class="btn btn-sm {{ tab() === 'accounts' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/accounts" data-tab="accounts">دليل الحسابات</a>
         <a class="btn btn-sm {{ tab() === 'costCenters' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/cost-centers" data-tab="costCenters">مراكز التكلفة</a>
         <a class="btn btn-sm {{ tab() === 'periods' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/periods" data-tab="periods">السنة المالية والفترات</a>
+        <a class="btn btn-sm {{ tab() === 'journals' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/journals" data-tab="journals">القيود اليومية</a>
+        <a class="btn btn-sm {{ tab() === 'reports' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/reports" data-tab="reports">ميزان المراجعة وكشف الحساب</a>
       </div>
       @if (error() && !modal()) { <div class="err" role="alert" id="glError">{{ error() }}</div> }
 
@@ -121,6 +124,64 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
             } @empty { <p class="muted" id="glNoYears" style="padding:18px;text-align:center;">لا سنين مالية — أنشئ سنة {{ newYear }} (تاريخ الأرصدة الافتتاحية 1/1/2027)</p> }
           }
         }
+        @case ('journals') {
+          @if (jr(); as d) {
+            <div class="stats-row" id="glJCards" style="margin-bottom:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;">
+              <div class="stat-card"><div class="num">{{ d.cards.draft }}</div><div class="lbl">مسودة</div></div>
+              <div class="stat-card"><div class="num">{{ d.cards.submitted }}</div><div class="lbl">في الاعتماد</div></div>
+              <div class="stat-card"><div class="num">{{ d.cards.approved }}</div><div class="lbl">معتمد (مستني ترحيل)</div></div>
+              <div class="stat-card"><div class="num">{{ d.cards.posted }}</div><div class="lbl">مرحّل</div></div>
+            </div>
+            <div class="filters-bar">
+              <input type="search" id="glJSearch" class="input" placeholder="بحث: رقم القيد أو البيان..." style="min-width:200px;" [(ngModel)]="jf.q" (ngModelChange)="load()">
+              <select id="glJStatus" class="input" [(ngModel)]="jf.status" (ngModelChange)="load()"><option value="">كل الحالات</option>@for (st of d.statuses; track st.code) { <option [value]="st.code">{{ st.label }}</option> }</select>
+              <label style="font-size:13px;">من <input type="date" class="input" [(ngModel)]="jf.from" (ngModelChange)="load()"></label>
+              <label style="font-size:13px;">لحد <input type="date" class="input" [(ngModel)]="jf.to" (ngModelChange)="load()"></label>
+              @if (can('add')) { <button type="button" class="btn btn-primary btn-sm" id="btnAddJournal" (click)="openJournal(null)">+ قيد جديد</button> }
+            </div>
+            <div class="table-wrap"><table class="data-table" id="glJTable">
+              <thead><tr><th>الرقم</th><th>التاريخ</th><th>البيان</th><th>الإجمالي</th><th>الحالة</th><th>عمله</th><th></th></tr></thead>
+              <tbody>
+                @for (r of d.rows; track r.id) {
+                  <tr [attr.data-id]="r.id"><td style="font-family:monospace;white-space:nowrap;">{{ r.number || '—' }}</td><td>{{ r.date }}</td><td>{{ r.description }}</td><td style="text-align:left;">{{ money(r.total) }}</td>
+                    <td><span class="badge {{ r.status === 'posted' ? 'badge-ok' : r.status === 'cancelled' ? 'badge-muted' : r.status === 'approved' ? 'badge-warn' : 'badge-muted' }}">{{ r.statusLabel }}</span></td><td>{{ r.createdBy }}</td>
+                    <td><button type="button" class="icon-btn btn-view-j" [attr.data-id]="r.id" title="التفاصيل" (click)="openJournalDetail(r.id)">👁️</button></td></tr>
+                } @empty { <tr><td colspan="7" style="text-align:center;color:var(--ink-soft);padding:24px;">لا قيود — اضغط «+ قيد جديد»</td></tr> }
+              </tbody>
+            </table></div>
+          }
+        }
+        @case ('reports') {
+          <div class="filters-bar" id="glRepFilters">
+            <label style="font-size:13px;">من <input type="date" class="input" id="glRepFrom" [(ngModel)]="rf.from" (ngModelChange)="load()"></label>
+            <label style="font-size:13px;">لحد <input type="date" class="input" id="glRepTo" [(ngModel)]="rf.to" (ngModelChange)="load()"></label>
+            <select id="glRepCc" class="input" [(ngModel)]="rf.costCenterId" (ngModelChange)="load()"><option value="">كل مراكز التكلفة</option>@for (c of jopts()?.costCenters || []; track c.id) { <option [value]="c.id">{{ c.code }} — {{ c.name }}</option> }</select>
+          </div>
+          @if (tb(); as b) {
+            <div class="section-title">ميزان المراجعة <span class="badge {{ b.balanced ? 'badge-ok' : 'badge-err' }}" id="glTbBalanced">{{ b.balanced ? 'متوازن' : 'مش متوازن' }}</span> <span class="badge badge-muted">وضع ظل — مش رسمي</span></div>
+            <div class="table-wrap"><table class="data-table" id="glTbTable">
+              <thead><tr><th rowspan="2">الكود</th><th rowspan="2">الحساب</th><th colspan="2">الافتتاحي</th><th colspan="2">الحركة</th><th colspan="2">الختامي</th></tr><tr><th>مدين</th><th>دائن</th><th>مدين</th><th>دائن</th><th>مدين</th><th>دائن</th></tr></thead>
+              <tbody>
+                @for (r of b.rows; track r.accountId) {
+                  <tr [attr.data-code]="r.code"><td style="font-family:monospace;"><a href="#" class="tb-acc" [attr.data-code]="r.code" (click)="$event.preventDefault(); openStatement(r.accountId)">{{ r.code }}</a></td><td>{{ r.name }}</td>
+                    <td>{{ money(r.openDebit) }}</td><td>{{ money(r.openCredit) }}</td><td>{{ money(r.debit) }}</td><td>{{ money(r.credit) }}</td><td>{{ money(r.closeDebit) }}</td><td>{{ money(r.closeCredit) }}</td></tr>
+                } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:24px;">لا قيود مرحّلة في الفترة دي</td></tr> }
+              </tbody>
+              <tfoot><tr style="font-weight:700;" id="glTbTotals"><td colspan="2">الإجمالي</td><td>{{ money(b.totals.openDebit) }}</td><td>{{ money(b.totals.openCredit) }}</td><td>{{ money(b.totals.debit) }}</td><td>{{ money(b.totals.credit) }}</td><td>{{ money(b.totals.closeDebit) }}</td><td>{{ money(b.totals.closeCredit) }}</td></tr></tfoot>
+            </table></div>
+          }
+          @if (st(); as s) {
+            <div class="section-title" style="margin-top:14px;" id="glStTitle">كشف حساب {{ s.account.code }} — {{ s.account.name }} <span style="font-weight:600;font-size:12px;color:var(--ink-soft);">({{ s.account.typeLabel }}{{ s.account.includesChildren ? '، شامل الفروع' : '' }})</span></div>
+            <div class="table-wrap"><table class="data-table" id="glStTable">
+              <thead><tr><th>التاريخ</th><th>القيد</th><th>البيان</th><th>الحساب</th><th>مركز التكلفة</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead>
+              <tbody>
+                <tr style="font-weight:700;"><td colspan="7">الرصيد الافتتاحي</td><td id="glStOpening">{{ money(s.opening) }}</td></tr>
+                @for (r of s.rows; track $index) { <tr><td>{{ r.date }}</td><td style="font-family:monospace;">{{ r.number }}</td><td>{{ r.description }}</td><td>{{ r.accountCode }}</td><td>{{ r.costCenter }}</td><td>{{ money(r.debit) }}</td><td>{{ money(r.credit) }}</td><td>{{ money(r.balance) }}</td></tr> }
+                <tr style="font-weight:700;"><td colspan="5">الإجمالي والرصيد الختامي</td><td>{{ money(s.totals.debit) }}</td><td>{{ money(s.totals.credit) }}</td><td id="glStClosing">{{ money(s.closing) }}</td></tr>
+              </tbody>
+            </table></div>
+          }
+        }
       }
     </div>
 
@@ -158,6 +219,81 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
         </div>
       </div>
     }
+    @if (modal() === 'journal' && jopts(); as o) {
+      <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
+        <div class="modal" role="dialog" aria-modal="true" style="max-width:980px;">
+          <div class="modal-header"><h3>{{ e.id ? 'تعديل قيد (مسودة)' : 'قيد جديد' }}</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
+          <div class="modal-body">
+            <div class="form-grid form-grid-2">
+              <label>التاريخ *<input class="input" type="date" id="glJDate" [(ngModel)]="e.date"></label>
+              <label>البيان<input class="input" id="glJDesc" [(ngModel)]="e.description"></label>
+            </div>
+            <div class="table-wrap" style="margin-top:10px;"><table class="data-table" id="glJLines">
+              <thead><tr><th>#</th><th style="min-width:220px;">الحساب</th><th style="min-width:150px;">مركز التكلفة</th><th>مدين</th><th>دائن</th><th>بيان السطر</th><th></th></tr></thead>
+              <tbody>
+                @for (l of e.lines; track $index) {
+                  <tr class="gl-line"><td>{{ $index + 1 }}</td>
+                    <td><select class="input gl-line-acc" [(ngModel)]="l.accountId"><option value="">— اختر —</option>@for (a of o.accounts; track a.id) { <option [value]="a.id">{{ a.code }} — {{ a.name }}</option> }</select></td>
+                    <td><select class="input gl-line-cc" [(ngModel)]="l.costCenterId"><option value="">{{ needsCc(l.accountId) ? '— إلزامي —' : '—' }}</option>@for (c of o.costCenters; track c.id) { <option [value]="c.id">{{ c.code }} — {{ c.name }}</option> }</select></td>
+                    <td><input class="input gl-line-dr" inputmode="decimal" style="width:110px;" [(ngModel)]="l.debit"></td>
+                    <td><input class="input gl-line-cr" inputmode="decimal" style="width:110px;" [(ngModel)]="l.credit"></td>
+                    <td><input class="input gl-line-desc" [(ngModel)]="l.description"></td>
+                    <td>@if (e.lines.length > 2) { <button type="button" class="icon-btn icon-del" title="حذف السطر" (click)="e.lines.splice($index, 1)">🗑️</button> }</td></tr>
+                }
+              </tbody>
+              <tfoot><tr style="font-weight:700;" id="glJTotals"><td colspan="3"><button type="button" class="btn btn-outline btn-sm" id="glAddLine" (click)="e.lines.push(blankLine())">+ سطر</button></td>
+                <td>{{ money(sumOf('debit')) }}</td><td>{{ money(sumOf('credit')) }}</td>
+                <td colspan="2"><span class="badge {{ diff() === 0 ? 'badge-ok' : 'badge-err' }}" id="glJDiff">{{ diff() === 0 ? 'متوازن' : 'الفرق ' + money(diff()) }}</span></td></tr></tfoot>
+            </table></div>
+            <p class="muted" style="font-size:12px;margin:6px 0 0;">المسودة بتتحفظ حتى لو مش متوازنة، بس الإرسال للاعتماد محتاج القيد متوازن وتاريخه في فترة مفتوحة.</p>
+            @if (error()) { <div class="err" role="alert" id="glModalError">{{ error() }}</div> }
+          </div>
+          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="modal.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveJournal" [disabled]="saving()" (click)="saveJournal()">حفظ</button></div>
+        </div>
+      </div>
+    }
+    @if (modal() === 'jdetail' && jd(); as x) {
+      <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
+        <div class="modal" role="dialog" aria-modal="true" style="max-width:900px;">
+          <div class="modal-header"><h3>{{ x.number || 'قيد (مسودة)' }} — {{ x.statusLabel }}</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
+          <div class="modal-body">
+            <div class="form-grid form-grid-2" id="glJInfo" style="font-size:13.5px;">
+              <div><b>التاريخ:</b> {{ x.date }}</div><div><b>الحالة:</b>{{ ' ' }}<span id="glJStatusNow">{{ x.statusLabel }}</span>@if (x.approvalStatus) { <span class="muted" style="font-size:12px;"> (الاعتماد: {{ x.approvalStatus }})</span> }</div>
+              <div><b>عمله:</b> {{ x.createdBy }}</div>@if (x.postedBy) { <div><b>رحّله:</b> {{ x.postedBy }} — {{ fmtTime(x.postedAt) }}</div> }
+              <div style="grid-column:1/-1;"><b>البيان:</b> {{ x.description || '—' }}</div>
+              @if (x.reversalOfNumber) { <div style="grid-column:1/-1;"><b>عكس القيد:</b>{{ ' ' }}<a href="#" (click)="$event.preventDefault(); openJournalDetail(x.reversalOf)">{{ x.reversalOfNumber }}</a></div> }
+              @if (x.reversedByNumber) { <div style="grid-column:1/-1;" id="glJReversedBy"><b>اتعكس بالقيد:</b>{{ ' ' }}<a href="#" (click)="$event.preventDefault(); openJournalDetail(x.reversedBy)">{{ x.reversedByNumber }}</a></div> }
+              @if (x.cancelReason) { <div style="grid-column:1/-1;"><b>سبب الإلغاء:</b> {{ x.cancelReason }}</div> }
+            </div>
+            <div class="table-wrap" style="margin-top:10px;"><table class="data-table" id="glJDetailLines">
+              <thead><tr><th>#</th><th>الحساب</th><th>مركز التكلفة</th><th>مدين</th><th>دائن</th><th>البيان</th></tr></thead>
+              <tbody>@for (l of x.lines; track l.lineNo) { <tr><td>{{ l.lineNo }}</td><td>{{ l.accountCode }} — {{ l.accountName }}</td><td>{{ l.costCenterCode || '—' }}</td><td>{{ money(l.debit) }}</td><td>{{ money(l.credit) }}</td><td>{{ l.description }}</td></tr> }</tbody>
+              <tfoot><tr style="font-weight:700;"><td colspan="3">الإجمالي</td><td>{{ money(x.totals.debit) }}</td><td>{{ money(x.totals.credit) }}</td><td><span class="badge {{ x.totals.balanced ? 'badge-ok' : 'badge-err' }}">{{ x.totals.balanced ? 'متوازن' : 'الفرق ' + money(x.totals.difference) }}</span></td></tr></tfoot>
+            </table></div>
+            @if (x.status === 'draft' && can('edit')) {
+              <label style="display:block;margin-top:10px;">سبب الإلغاء (لو هتلغي)<input class="input" id="glJCancelReason" [(ngModel)]="jAction.reason"></label>
+            }
+            @if (x.status === 'posted' && !x.reversedBy && !x.reversalOf && can('add')) {
+              <div class="form-grid form-grid-2" id="glJReverse" style="margin-top:10px;">
+                <label>تاريخ القيد العكسي<input class="input" type="date" id="glJRevDate" [(ngModel)]="jAction.date"></label>
+                <label>سبب العكس *<input class="input" id="glJRevReason" [(ngModel)]="jAction.reason"></label>
+              </div>
+            }
+            @if (error()) { <div class="err" role="alert" id="glModalError">{{ error() }}</div> }
+          </div>
+          <div class="modal-footer" id="glJActions">
+            <button type="button" class="btn btn-outline" (click)="modal.set(null)">إغلاق النافذة</button>
+            @if (x.status === 'draft' && can('edit')) {
+              <button type="button" class="btn btn-outline" id="btnJEdit" (click)="openJournal(x)">تعديل</button>
+              <button type="button" class="btn btn-outline" id="btnJCancel" [disabled]="saving()" (click)="journalAction(x, 'cancel')">إلغاء القيد</button>
+              <button type="button" class="btn btn-primary" id="btnJSubmit" [disabled]="saving()" (click)="journalAction(x, 'submit')">إرسال للاعتماد</button>
+            }
+            @if (x.status === 'approved' && canPost()) { <button type="button" class="btn btn-primary" id="btnJPost" [disabled]="saving()" (click)="journalAction(x, 'post')">ترحيل</button> }
+            @if (x.status === 'posted' && !x.reversedBy && !x.reversalOf && can('add')) { <button type="button" class="btn btn-outline" id="btnJReverse" [disabled]="saving()" (click)="journalAction(x, 'reverse')">قيد عكسي</button> }
+          </div>
+        </div>
+      </div>
+    }
     @if (modal() === 'reopen') {
       <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
         <div class="modal" role="dialog" aria-modal="true">
@@ -180,7 +316,22 @@ export class AccountingPage implements OnInit {
   readonly fy = signal<P | null>(null);
   readonly error = signal('');
   readonly saving = signal(false);
-  readonly modal = signal<'account' | 'cc' | 'reopen' | null>(null);
+  readonly modal = signal<'account' | 'cc' | 'reopen' | 'journal' | 'jdetail' | null>(null);
+  readonly jr = signal<P | null>(null);
+  readonly jd = signal<P | null>(null);
+  readonly jopts = signal<P | null>(null);
+  readonly tb = signal<P | null>(null);
+  readonly st = signal<P | null>(null);
+  jf: P = { status: '', from: '', to: '', q: '' };
+  rf: P = { from: '', to: '', costCenterId: '' };
+  jAction: P = { reason: '', date: '' };
+  money = money;
+  canPost() { return this.session.can('gl.periods', 'edit'); }
+  blankLine() { return { accountId: '', costCenterId: '', debit: '', credit: '', description: '' }; }
+  needsCc(accountId: string) { return !!(this.jopts()?.accounts || []).find((a: P) => a.id === accountId)?.requiresCostCenter; }
+  sumOf(k: 'debit' | 'credit') { return Math.round(((this.e.lines || []) as P[]).reduce((s, l) => s + (Number(l[k]) || 0), 0) * 100) / 100; }
+  diff() { return Math.round((this.sumOf('debit') - this.sumOf('credit')) * 100) / 100; }
+  private qs(o: P) { const p = new URLSearchParams(); for (const [k, v] of Object.entries(o)) if (v) p.set(k, String(v)); const s = p.toString(); return s ? `?${s}` : ''; }
   q = ''; typeF = ''; postableOnly = false;
   newYear = 2027;
   e: P = {};
@@ -199,7 +350,13 @@ export class AccountingPage implements OnInit {
     try {
       if (this.tab() === 'accounts') this.acc.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/accounts')));
       else if (this.tab() === 'costCenters') this.cc.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/cost-centers')));
-      else this.fy.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/fiscal-years')));
+      else if (this.tab() === 'periods') this.fy.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/fiscal-years')));
+      else if (this.tab() === 'journals') { this.jr.set(await firstValueFrom(this.http.get<P>(`/api/v1/gl/journals${this.qs(this.jf)}`))); if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options'))); }
+      else {
+        if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options')).catch(() => ({ costCenters: [] })));
+        this.tb.set(await firstValueFrom(this.http.get<P>(`/api/v1/gl/reports/trial-balance${this.qs(this.rf)}`)));
+        const cur = this.st(); if (cur) await this.openStatement(cur.account.id);
+      }
     } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); }
   }
   private async run(fn: () => Promise<unknown>, ok: string) {
@@ -240,6 +397,49 @@ export class AccountingPage implements OnInit {
     const e = this.e;
     return this.run(() => e.id ? firstValueFrom(this.http.patch(`/api/v1/gl/cost-centers/${encodeURIComponent(e.id)}`, { rev: e.rev, name: e.name, active: e.active }))
       : firstValueFrom(this.http.post('/api/v1/gl/cost-centers', { code: e.code, name: e.name, kind: e.kind, projectId: e.kind === 'project' ? e.projectId : undefined }, this.headers())), e.id ? 'تم التعديل' : 'اتضاف المركز');
+  }
+
+  // ---------- القيود
+  async openJournal(x: P | null) {
+    this.error.set('');
+    if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options')));
+    this.e = x ? { id: x.id, rev: x.rev, date: x.date, description: x.description, lines: x.lines.map((l: P) => ({ accountId: l.accountId, costCenterId: l.costCenterId || '', debit: Number(l.debit) ? l.debit : '', credit: Number(l.credit) ? l.credit : '', description: l.description })) }
+      : { id: '', date: this.jopts()?.today || '', description: '', lines: [this.blankLine(), this.blankLine()] };
+    this.modal.set('journal');
+  }
+  async saveJournal() {
+    const e = this.e;
+    this.jd.set(null);
+    const lines = (e.lines as P[]).filter((l) => l.accountId || Number(l.debit) || Number(l.credit)).map((l) => ({ accountId: l.accountId, costCenterId: l.costCenterId || undefined, debit: String(l.debit || '0').trim() || '0', credit: String(l.credit || '0').trim() || '0', description: l.description || '' }));
+    await this.run(async () => {
+      const r: P = e.id ? await firstValueFrom(this.http.patch(`/api/v1/gl/journals/${encodeURIComponent(e.id)}`, { rev: e.rev, date: e.date, description: e.description, lines }))
+        : await firstValueFrom(this.http.post('/api/v1/gl/journals', { date: e.date, description: e.description, lines }, this.headers()));
+      this.jd.set(r);
+    }, e.id ? 'تم التعديل' : 'اتحفظ القيد (مسودة)');
+    if (this.jd() && !this.error()) { this.jAction = { reason: '', date: this.jopts()?.today || '' }; this.modal.set('jdetail'); } // بعد الحفظ: التفاصيل (للإرسال)
+  }
+  async openJournalDetail(id: string) {
+    this.error.set(''); this.jAction = { reason: '', date: this.jopts()?.today || '' };
+    try {
+      const x: P = await firstValueFrom(this.http.get<P>(`/api/v1/gl/journals/${encodeURIComponent(id)}`));
+      const today = this.jopts()?.today || ''; this.jAction.date = today && today >= x.date ? today : x.date; // العكسي مايبقاش قبل الأصل
+      this.jd.set(x); this.modal.set('jdetail');
+    } catch (err) { this.error.set(errorMessage(err, 'تعذر الفتح')); }
+  }
+  async journalAction(x: P, action: 'submit' | 'cancel' | 'post' | 'reverse') {
+    this.saving.set(true); this.error.set('');
+    try {
+      const url = `/api/v1/gl/journals/${encodeURIComponent(x.id)}/${action}`;
+      const body = action === 'reverse' ? { date: this.jAction.date, reason: this.jAction.reason } : { rev: x.rev, reason: this.jAction.reason };
+      const r: P = await firstValueFrom(this.http.post(url, body, action === 'reverse' ? this.headers() : {}));
+      const today = this.jopts()?.today || '';
+      this.jd.set(r); this.jAction = { reason: '', date: today && today >= r.date ? today : r.date };
+      this.toast.show({ submit: 'اتبعت للاعتماد', cancel: 'اتلغى القيد', post: `اترحّل ${r.number || ''}`, reverse: 'اتعمل القيد العكسي (مسودة)' }[action]);
+      await this.load();
+    } catch (err) { const m = errorMessage(err, 'تعذّر التنفيذ'); this.toast.show(m); this.error.set(m); } finally { this.saving.set(false); }
+  }
+  async openStatement(accountId: string) {
+    try { this.st.set(await firstValueFrom(this.http.get<P>(`/api/v1/gl/reports/statement/${encodeURIComponent(accountId)}${this.qs(this.rf)}`))); } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل الكشف')); }
   }
 
   // ---------- الفترات

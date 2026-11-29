@@ -24,7 +24,7 @@ const OPEN = ['Submitted', 'Under Review'];
  * أنواع مستندات فصل المهام فيها إلزامي **من غير أي استثناء** (حتى بمرجع إدارة):
  * B-51 (2026-11-17): «لا يسمح للمنشئ باعتماد طلبه» في التسويات المخزنية.
  */
-export const SOD_MANDATORY_TYPES = new Set(['stock-adjustment']);
+export const SOD_MANDATORY_TYPES = new Set(['stock-adjustment', 'gl-journal']); // + القيود اليومية (Policy D، DEC-0148 د-4)
 /** بعد ما الطلب يوصل حالة نهائية (معتمد/مرفوض/مرتجع/ملغى/مسحوب) — الموديولات المالكة بتسجّل نفسها (مثلًا الترحيل الآلي للتسوية بعد الاعتماد) */
 export type FinalStatusHandler = (e: { requestId: string; documentType: string; documentId: string; status: string; actor: AuthUser }) => Promise<void>;
 

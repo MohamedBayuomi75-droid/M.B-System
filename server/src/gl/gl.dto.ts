@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { ACCOUNT_TYPES, COST_CENTER_KINDS } from './gl-rules';
 
 export class CreateAccountDto {
@@ -35,4 +36,42 @@ export class CreateYearDto {
 export class PeriodActionDto {
   @ApiProperty() @IsInt() @Min(1) rev: number;
   @ApiPropertyOptional({ description: 'إلزامي في الفتح تاني' }) @IsOptional() @IsString() @MaxLength(2000) reason?: string;
+}
+
+// ---------------- 10.2 القيود اليومية
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const AMOUNT = /^\d{1,14}(\.\d{1,6})?$/;
+export class JournalLineDto {
+  @ApiProperty() @IsString() @MaxLength(80) accountId: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) costCenterId?: string;
+  @ApiProperty({ example: '1500.00', description: 'نص عشري لحد 6 خانات — «0» لو السطر دائن' }) @IsString() @Matches(AMOUNT) debit: string;
+  @ApiProperty({ example: '0' }) @IsString() @Matches(AMOUNT) credit: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) description?: string;
+}
+export class SaveJournalDto {
+  @ApiProperty() @Matches(DATE) date: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1000) description?: string;
+  @ApiProperty({ type: [JournalLineDto] }) @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => JournalLineDto) lines: JournalLineDto[];
+}
+export class UpdateJournalDto extends SaveJournalDto {
+  @ApiProperty() @IsInt() @Min(1) rev: number;
+}
+export class JournalActionDto {
+  @ApiProperty() @IsInt() @Min(1) rev: number;
+  @ApiPropertyOptional({ description: 'إلزامي في الإلغاء' }) @IsOptional() @IsString() @MaxLength(2000) reason?: string;
+}
+export class ReverseJournalDto {
+  @ApiProperty({ description: 'تاريخ القيد العكسي (في فترة مفتوحة)' }) @Matches(DATE) date: string;
+  @ApiProperty() @IsString() @MaxLength(2000) reason: string;
+}
+export class JournalsQuery {
+  @ApiPropertyOptional() @IsOptional() @IsIn(['', 'draft', 'submitted', 'approved', 'posted', 'cancelled']) status?: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) from?: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) to?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) q?: string;
+}
+export class LedgerQuery {
+  @ApiPropertyOptional() @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) from?: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) to?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) costCenterId?: string;
 }

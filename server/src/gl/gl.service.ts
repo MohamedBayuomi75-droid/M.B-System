@@ -47,6 +47,7 @@ export class GlService {
       const parent = dto.parentId ? await this.repo.account(dto.parentId, em, true) : null;
       if (dto.parentId && !parent) throw bad('الحساب الأب غير موجود');
       if (parent && !parent.active) throw bad('الحساب الأب موقوف');
+      if (parent && (await this.repo.hasLines(parent.id, em))) throw bad(`الحساب ${parent.code} عليه قيود — مينفعش يبقى ليه فروع (الترحيل على التحليلي بس)`);
       const code = String(dto.code || '').trim(), name = String(dto.name || '').trim();
       const err = accountCodeError(code, parent ? { code: parent.code, level: parent.level } : null);
       if (err) throw bad(err);
@@ -97,6 +98,7 @@ export class GlService {
       if (!cur) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'الحساب غير موجود' });
       if (cur.child_count > 0) throw bad('مينفعش تمسح حساب ليه فروع');
       if (cur.system_key) throw bad('الحساب ده مربوط بقوالب الترحيل — أوقفه بدل ما تمسحه');
+      if (await this.repo.hasLines(id, em)) throw bad('الحساب عليه قيود — أوقفه بدل ما تمسحه');
       await this.repo.deleteAccount(em, id);
       await this.repo.addEvent(em, 'gl-account.deleted', 'gl-account', id, { id, code: cur.code }, u.id);
     });
