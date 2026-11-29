@@ -203,6 +203,34 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   ok(/مورد تجريبي/.test(await page.innerText('#glRecSup')), 'المورد في جدول المطابقة');
   await page.check('#glRecOnly'); await settle(500);
   eq(await page.evaluate(() => document.querySelectorAll('#glRecSup tbody tr[data-id]').length), recApi.suppliers.rows.filter((r) => !r.ok).length, 'فلتر «مش مفسّر بس»');
+
+  console.log('[10.6] الأرصدة الافتتاحية: النموذج Excel، والرفع، والمطابقة، والاعتماد، والترحيل');
+  eq((await api('POST', '/api/v1/approvals/config/document-types', { code: 'gl-opening', name: 'الأرصدة الافتتاحية', module: 'gl.journals' })).status, 201, 'نوع المستند «الأرصدة الافتتاحية»');
+  eq((await api('POST', '/api/v1/approvals/config/workflows', { documentType: 'gl-opening', levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: fmId || fmUser.id }] }] })).status, 201, 'مسار اعتماد الأرصدة الافتتاحية');
+  await page.goto(url + '/app/accounting/opening'); await page.waitForSelector('#btnNewOpening'); await settle(300);
+  await Promise.all([page.waitForResponse((x) => /\/api\/v1\/gl\/opening$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnNewOpening')]); await page.waitForSelector('#glOpCards'); await settle(300);
+  ok(/مسودة/.test(await page.innerText('#glOpStatus')), 'المجموعة اتعملت (مسودة)');
+  const XLSX = require(path.join(__dirname, '../vendor/xlsx.full.min.js'));
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btnOpTemplate')]);
+  const tplPath = path.join(require('os').tmpdir(), `opening-tpl-${Date.now()}.xlsx`); await dl.saveAs(tplPath);
+  const tplWb = XLSX.read(require('fs').readFileSync(tplPath), { type: 'buffer' });
+  const tplRows = XLSX.utils.sheet_to_json(tplWb.Sheets[tplWb.SheetNames[0]], { header: 1, defval: '' });
+  eq(tplRows[0], ['كود الحساب', 'كود مركز التكلفة', 'نوع الطرف', 'الطرف (معرّف / كود / اسم)', 'اسم الطرف', 'مدين', 'دائن', 'البيان', 'المستند المؤيد'], 'النموذج Excel بعناوين الأعمدة');
+  ok(tplRows.some((r) => String(r[0]) === '1211'), 'النموذج فيه سطر الخزنة للجرد');
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([tplRows[0], ['1211', '', '', '', '', '1,000', '', 'جرد الخزينة', 'محضر جرد 1'], ['3151', '', '', '', '', '', '1000', 'وسيط', '']]), 'x');
+  await page.setInputFiles('#glOpUpload', { name: 'opening.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(XLSX.write(wb, { type: 'array', bookType: 'xlsx' })) });
+  await page.waitForSelector('#glOpLines'); await settle(400);
+  eq([await page.evaluate(() => document.querySelectorAll('#glOpLines tbody tr').length), await page.innerText('#glOpBalanced')], [2, 'متوازن'], 'الملف اترفع (سطرين، متوازن، والفاصلة في المبلغ اتقرت)');
+  await Promise.all([page.waitForResponse((x) => /\/opening\/[^/]+\/submit$/.test(x.url())), page.click('#btnOpSubmit')]); await settle(400);
+  ok(/في الاعتماد/.test(await page.innerText('#glOpStatus')), 'اتبعتت للاعتماد');
+  const opSet = (await api('GET', '/api/v1/gl/opening')).body.rows[0];
+  const opNow = (await api('GET', `/api/v1/gl/opening/${opSet.id}`)).body;
+  eq((await fmApi('POST', `/api/v1/approvals/requests/${opNow.approvalRequestId}/approve`, {})).status, 200, 'المدير المالي اعتمدها');
+  const opApproved = (await api('GET', `/api/v1/gl/opening/${opSet.id}`)).body;
+  eq((await fmApi('POST', `/api/v1/gl/opening/${opSet.id}/post`, { rev: opApproved.rev })).status, 201, 'المدير المالي رحّل القيد الافتتاحي');
+  await page.reload(); await page.waitForSelector('#glOpJournal'); await settle(300);
+  ok(/مرحّل/.test(await page.innerText('#glOpStatus')), 'الحالة «مرحّل» ورابط القيد');
   await fmCtx.dispose();
   await accCtx.dispose();
 

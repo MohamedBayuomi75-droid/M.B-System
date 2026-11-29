@@ -99,6 +99,8 @@ export class PostingService implements OnModuleInit {
     const t = templateOf(dto.docType);
     if (!t) throw bad('نوع المستند مالوش قالب');
     if (dto.dateFrom > dto.dateTo) throw bad('بداية الفترة بعد نهايتها');
+    const od = await this.repo.openingDate();
+    if (od && dto.dateFrom < od) throw bad(`المستندات قبل ${od} مغطّاة بالأرصدة الافتتاحية — ابدأ الفترة من ${od}`, 'BEFORE_OPENING');
     const id = randomUUID();
     await this.tx.run(async (em) => {
       if (!(await this.repo.approvals(em)).some((a) => a.doc_type === t.docType && a.version === t.version)) throw bad(`قالب «${t.label}» (نسخة ${t.version}) مش معتمد — المدير المالي يعتمده الأول`, 'TEMPLATE_NOT_APPROVED');
@@ -155,6 +157,9 @@ export class PostingService implements OnModuleInit {
     const asOf = q.asOf || cairoTodayIso();
     const { ctx, byKey } = await this.context();
     const acc = (k: string) => byKey.get(k)?.id;
+    // بعد ترحيل الافتتاحي: اللي قبل تاريخه مغطّى بيه (مش «مش مترحّل»)، والافتتاحي نفسه في الأستاذ
+    const od = await this.repo.openingDate();
+    const afterOpening = (xs: { id: string; data: J }[]) => (od ? xs.filter((x) => String(x.data.date || '') >= od) : xs);
     const key = (t: string, id: string) => `${t}:${id}`;
     const glOf = async (keys: string[]) => {
       const ids = keys.map(acc).filter(Boolean) as string[];
@@ -186,7 +191,7 @@ export class PostingService implements OnModuleInit {
 
     // ---------- الموردين
     const [sups, invs, pays] = await Promise.all([this.repo.rows('ledger.suppliers'), this.repo.rows('ledger.invoices'), this.repo.rows('ledger.payments')]);
-    const upTo = (xs: { id: string; data: J }[]) => xs.filter((x) => String(x.data.date || '') <= asOf);
+    const upTo = (xs: { id: string; data: J }[]) => afterOpening(xs.filter((x) => String(x.data.date || '') <= asOf));
     const apGl = await glOf(['ap.control']);
     const apUnposted = new Map<string, Money>();
     const [pInv, pRet, pPay] = await Promise.all(['supplier-invoice', 'supplier-return', 'supplier-payment'].map((d) => this.repo.sourceIds(d, true)));
@@ -197,7 +202,7 @@ export class PostingService implements OnModuleInit {
       const sv = { ...sp.data, id: sp.id };
       const st = statementF05(sv, invs.map((x) => ({ ...x.data, id: x.id }) as J).filter((x) => x.supplierId === sp.id), pays.map((x) => ({ ...x.data, id: x.id }) as J).filter((x) => x.supplierId === sp.id), '', asOf);
       const k = key('supplier', sp.id);
-      return row('supplier', sp.id, String(sp.data.name || sp.id), Money.of(st.closing), apGl.map.get(k) ?? Money.zero(), Money.of(String(Number(sp.data.openingBalance) || 0)), apUnposted.get(k) ?? Money.zero());
+      return row('supplier', sp.id, String(sp.data.name || sp.id), Money.of(st.closing), apGl.map.get(k) ?? Money.zero(), od ? Money.zero() : Money.of(String(Number(sp.data.openingBalance) || 0)), apUnposted.get(k) ?? Money.zero());
     });
 
     // ---------- العمالة والموظفين والمعدات
@@ -207,7 +212,8 @@ export class PostingService implements OnModuleInit {
     const prUnposted = new Map<string, Money>();
     const wp = await this.repo.rows('workerPayments');
     simulate('worker-payment', upTo(wp), await this.repo.sourceIds('worker-payment', true), payKeys, prUnposted);
-    const start = firstMonth(c);
+    const fm0 = firstMonth(c);
+    const start = od && fm0 && fm0 < od.slice(0, 7) ? od.slice(0, 7) : fm0;
     if (start && start <= asOf.slice(0, 7)) {
       for (const [docType, kinds] of Object.entries(ACCRUAL_TYPES)) {
         const posted = await this.repo.sourceIds(docType, true);

@@ -68,6 +68,9 @@ export class PostingRepository {
   }
   users(em?: EntityManager): Promise<{ id: string; name: string }[]> { return this.m(em).query(`SELECT id, coalesce(nullif(name, ''), username) AS name FROM users`); }
 
+  /** تاريخ الأرصدة الافتتاحية المرحّلة (لو فيه) — المستندات قبله مغطّاة بالافتتاحي */
+  async openingDate(em?: EntityManager): Promise<string | null> { return (await this.m(em).query(`SELECT to_char(min(as_of), 'YYYY-MM-DD') AS d FROM gl_opening_sets WHERE status = 'posted'`))[0]?.d ?? null; }
+
   // ---------- 10.5 الاستحقاق والمطابقة
   rows(collection: string, em?: EntityManager): Promise<{ id: string; data: J; rev: number }[]> {
     return this.m(em).query(`SELECT id, data, rev FROM legacy_records WHERE collection = $1 AND deleted_at IS NULL`, [collection]);

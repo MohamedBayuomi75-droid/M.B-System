@@ -956,6 +956,15 @@
     ],
     "type": "object"
    },
+   "CreateOpeningDto": {
+    "properties": {
+     "asOf": {
+      "example": "2027-01-01",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "CreatePaymentDto": {
     "properties": {
      "allocations": {
@@ -1984,6 +1993,85 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "OpeningActionDto": {
+    "properties": {
+     "acceptDifferences": {
+      "description": "قبول الفروق عن أرصدة البرنامج (بسبب مكتوب)",
+      "type": "boolean"
+     },
+     "reason": {
+      "description": "سبب الإلغاء، أو سبب قبول الفروق",
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
+   "OpeningLineDto": {
+    "properties": {
+     "accountCode": {
+      "type": "string"
+     },
+     "costCenterCode": {
+      "type": "string"
+     },
+     "credit": {
+      "type": "string"
+     },
+     "debit": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "evidence": {
+      "description": "المستند المؤيد (رقم / مرجع)",
+      "type": "string"
+     },
+     "partyRef": {
+      "description": "معرّف الطرف أو كوده أو اسمه",
+      "type": "string"
+     },
+     "partyType": {
+      "enum": [
+       "supplier",
+       "worker",
+       "driver",
+       "supervisor",
+       "employee",
+       "equipment"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "accountCode"
+    ],
+    "type": "object"
+   },
+   "OpeningLinesDto": {
+    "properties": {
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/OpeningLineDto"
+      },
+      "type": "array"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev",
+     "lines"
+    ],
     "type": "object"
    },
    "PageOverrideDto": {
@@ -10040,6 +10128,268 @@
      }
     ],
     "summary": "إرسال للاعتماد (متوازن وفي فترة مفتوحة)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/opening": {
+   "get": {
+    "operationId": "OpeningController_list",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مجموعات الأرصدة الافتتاحية",
+    "tags": [
+     "v1 gl"
+    ]
+   },
+   "post": {
+    "operationId": "OpeningController_create",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateOpeningDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مجموعة افتتاحية جديدة (افتراضي 2027-01-01) — واحدة شغّالة لكل تاريخ",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/opening/{id}": {
+   "get": {
+    "operationId": "OpeningController_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "المجموعة بسطورها ومجاميعها ومطابقتها بأرصدة البرنامج",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/opening/{id}/cancel": {
+   "post": {
+    "operationId": "OpeningController_cancel",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OpeningActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إلغاء مسودة بسبب",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/opening/{id}/lines": {
+   "put": {
+    "operationId": "OpeningController_setLines",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OpeningLinesDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "استبدال السطور من الملف (الأكواد ← المعرّفات، والطرف إلزامي على حسابات المراقبة)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/opening/{id}/post": {
+   "post": {
+    "operationId": "OpeningController_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OpeningActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "ترحيل القيد الافتتاحي (المدير المالي، غير اللي جهّزها)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/opening/{id}/submit": {
+   "post": {
+    "operationId": "OpeningController_submit",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OpeningActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إرسال للاعتماد (متوازنة، والفروق محتاجة قبول صريح بسبب)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/opening/{id}/template": {
+   "get": {
+    "operationId": "OpeningController_template",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "نموذج Excel مقترح بأرصدة البرنامج يوم قبل التاريخ (والخزاين فاضية للجرد)",
     "tags": [
      "v1 gl"
     ]

@@ -8,8 +8,11 @@ import { LegacyToast } from './legacy-toast';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
-type Tab = 'accounts' | 'costCenters' | 'periods' | 'journals' | 'reports' | 'treasury' | 'posting' | 'recon';
-const PAGE: Record<Tab, string> = { accounts: 'gl.accounts', costCenters: 'gl.costCenters', periods: 'gl.periods', journals: 'gl.journals', reports: 'gl.reports', treasury: 'gl.treasury', posting: 'gl.journals', recon: 'gl.reports' };
+type Tab = 'accounts' | 'costCenters' | 'periods' | 'journals' | 'reports' | 'treasury' | 'posting' | 'recon' | 'opening';
+const PAGE: Record<Tab, string> = { accounts: 'gl.accounts', costCenters: 'gl.costCenters', periods: 'gl.periods', journals: 'gl.journals', reports: 'gl.reports', treasury: 'gl.treasury', posting: 'gl.journals', recon: 'gl.reports', opening: 'gl.journals' };
+/** أعمدة ملف الأرصدة الافتتاحية بالترتيب (الصف الأول عناوين) */
+const OPENING_COLS = ['accountCode', 'costCenterCode', 'partyType', 'partyRef', 'partyName', 'debit', 'credit', 'description', 'evidence'];
+const OPENING_HEAD = ['كود الحساب', 'كود مركز التكلفة', 'نوع الطرف', 'الطرف (معرّف / كود / اسم)', 'اسم الطرف', 'مدين', 'دائن', 'البيان', 'المستند المؤيد'];
 const money = (v: unknown) => { const n = Number(v || 0); return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
 const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' }); };
 
@@ -32,6 +35,7 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
         <a class="btn btn-sm {{ tab() === 'journals' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/journals" data-tab="journals">القيود اليومية</a>
         <a class="btn btn-sm {{ tab() === 'posting' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/posting" data-tab="posting">الترحيل من المستندات</a>
         <a class="btn btn-sm {{ tab() === 'treasury' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/treasury" data-tab="treasury">الخزاين والبنوك</a>
+        <a class="btn btn-sm {{ tab() === 'opening' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/opening" data-tab="opening">الأرصدة الافتتاحية</a>
         <a class="btn btn-sm {{ tab() === 'reports' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/reports" data-tab="reports">ميزان المراجعة وكشف الحساب</a>
         <a class="btn btn-sm {{ tab() === 'recon' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/reconciliation" data-tab="recon">مطابقة الحسابات الفرعية</a>
       </div>
@@ -229,6 +233,58 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
               </tbody>
               <tfoot><tr style="font-weight:700;"><td>الإجمالي ({{ rc.people.summary.count }})</td><td>{{ money(rc.people.summary.subledger) }}</td><td>{{ money(rc.people.summary.ledger) }}</td><td>{{ money(rc.people.summary.opening) }}</td><td>{{ money(rc.people.summary.unposted) }}</td><td>{{ money(rc.people.summary.unexplained) }}</td></tr></tfoot>
             </table></div>
+          }
+        }
+        @case ('opening') {
+          @if (ops(); as o) {
+            <div class="filters-bar">
+              @for (x of o.rows; track x.id) { <button type="button" class="btn btn-sm {{ op()?.id === x.id ? 'btn-primary' : 'btn-outline' }} btn-open-set" [attr.data-id]="x.id" (click)="openSet(x.id)">{{ x.asOf }} — {{ x.statusLabel }}</button> }
+              @if (can('add') && !hasActiveSet()) { <button type="button" class="btn btn-primary btn-sm" id="btnNewOpening" [disabled]="saving()" (click)="newOpening()">+ أرصدة افتتاحية {{ o.defaultDate }}</button> }
+            </div>
+          }
+          @if (op(); as s) {
+            <div class="stats-row" id="glOpCards" style="margin:10px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;">
+              <div class="stat-card"><div class="num" id="glOpStatus">{{ s.statusLabel }}</div><div class="lbl">الحالة ({{ s.asOf }})</div></div>
+              <div class="stat-card"><div class="num">{{ money(s.totals.debit) }}</div><div class="lbl">مدين</div></div>
+              <div class="stat-card"><div class="num">{{ money(s.totals.credit) }}</div><div class="lbl">دائن</div></div>
+              <div class="stat-card" [class.debt]="!s.totals.balanced"><div class="num" id="glOpBalanced">{{ s.totals.balanced ? 'متوازن' : money(s.totals.difference) }}</div><div class="lbl">التوازن</div></div>
+              <div class="stat-card" [class.debt]="s.check?.differences"><div class="num" id="glOpDiffs">{{ s.check ? s.check.differences : '—' }}</div><div class="lbl">طرف مختلف عن البرنامج</div></div>
+            </div>
+            @if (s.status === 'draft' && can('edit')) {
+              <div class="filters-bar" id="glOpFile">
+                <button type="button" class="btn btn-outline btn-sm" id="btnOpTemplate" [disabled]="saving()" (click)="downloadTemplate(s)">⬇️ تحميل النموذج (Excel) بأرصدة البرنامج</button>
+                <label class="btn btn-primary btn-sm" style="cursor:pointer;">⬆️ رفع الملف<input type="file" hidden id="glOpUpload" accept=".xlsx,.xls,.csv" (change)="uploadOpening(s, $event)"></label>
+                <span class="muted" style="font-size:12px;">الملف: كود الحساب، ومركز التكلفة، ونوع الطرف والطرف (على حسابات المراقبة)، ومدين أو دائن، والبيان، والمستند المؤيد.</span>
+              </div>
+            }
+            @if (s.lines.length) {
+              <div class="table-wrap"><table class="data-table" id="glOpLines">
+                <thead><tr><th>#</th><th>الحساب</th><th>مركز التكلفة</th><th>الطرف</th><th>مدين</th><th>دائن</th><th>البيان</th><th>المستند</th></tr></thead>
+                <tbody>@for (l of s.lines; track l.lineNo) { <tr><td>{{ l.lineNo }}</td><td>{{ l.accountCode }} — {{ l.accountName }}</td><td>{{ l.costCenterCode || '—' }}</td><td>{{ l.partyType ? kindLabel(l.partyType) + ': ' + l.partyId : '—' }}</td><td>{{ money(l.debit) }}</td><td>{{ money(l.credit) }}</td><td>{{ l.description }}</td><td>{{ l.evidence }}</td></tr> }</tbody>
+              </table></div>
+            }
+            @if (s.check; as c) {
+              <div class="section-title" style="margin-top:12px;">المطابقة بأرصدة البرنامج في {{ c.prevDate }}</div>
+              <div class="table-wrap"><table class="data-table" id="glOpCheck">
+                <thead><tr><th>الطرف</th><th>رصيده في البرنامج</th><th>الافتتاحي</th><th>الفرق</th></tr></thead>
+                <tbody>@for (r of c.rows; track r.partyType + r.partyId) { <tr [attr.data-id]="r.partyId" [style.background]="r.ok ? null : 'rgba(220,38,38,.07)'"><td>{{ r.name }} <span class="muted" style="font-size:11px;">({{ r.partyLabel }})</span></td><td>{{ money(r.system) }}</td><td>{{ money(r.opening) }}</td><td><span class="badge {{ r.ok ? 'badge-ok' : 'badge-err' }}">{{ money(r.difference) }}</span></td></tr> }</tbody>
+              </table></div>
+            }
+            @if (s.status === 'draft' && can('edit')) {
+              @if (s.check?.differences) {
+                <div class="form-grid form-grid-2" id="glOpAccept" style="margin-top:10px;">
+                  <label style="align-self:end;"><input type="checkbox" id="glOpAcceptChk" [(ngModel)]="opAct.acceptDifferences"> قبول الفروق عن البرنامج</label>
+                  <label>السبب *<input class="input" id="glOpAcceptReason" [(ngModel)]="opAct.reason" placeholder="مثلًا: دفعات قديمة مش مربوطة (B-72) — مستند الجرد رقم …"></label>
+                </div>
+              }
+              <div class="btn-row" style="margin-top:10px;" id="glOpActions">
+                <button type="button" class="btn btn-primary" id="btnOpSubmit" [disabled]="saving() || !s.lines.length" (click)="openingAction(s, 'submit')">إرسال للاعتماد</button>
+                <button type="button" class="btn btn-outline" id="btnOpCancel" [disabled]="saving()" (click)="openingAction(s, 'cancel')">إلغاء المجموعة</button>
+              </div>
+            }
+            @if (s.status === 'approved' && canPost()) { <div class="btn-row" style="margin-top:10px;"><button type="button" class="btn btn-primary" id="btnOpPost" [disabled]="saving()" (click)="openingAction(s, 'post')">ترحيل القيد الافتتاحي</button></div> }
+            @if (s.journalId) { <p style="margin-top:10px;" id="glOpJournal">القيد الافتتاحي: <a href="#" (click)="$event.preventDefault(); openJournalDetail(s.journalId)">فتح القيد</a></p> }
+            @if (error()) { <div class="err" role="alert" id="glOpError">{{ error() }}</div> }
           }
         }
         @case ('treasury') {
@@ -468,6 +524,10 @@ export class AccountingPage implements OnInit {
   readonly modal = signal<'account' | 'cc' | 'reopen' | 'journal' | 'jdetail' | 'treasury' | 'batch' | null>(null);
   readonly trs = signal<P | null>(null);
   readonly rc = signal<P | null>(null);
+  readonly ops = signal<P | null>(null);
+  readonly op = signal<P | null>(null);
+  opAct: P = { acceptDifferences: false, reason: '' };
+  hasActiveSet() { return (this.ops()?.rows || []).some((x: P) => x.status !== 'cancelled'); }
   rcf: P = { asOf: '', onlyUnexplained: '' };
   kindLabel = (k: string) => ({ worker: 'عامل', driver: 'سواق', supervisor: 'مشرف', employee: 'موظف', equipment: 'معدة' } as Record<string, string>)[k] || k;
   readonly pt = signal<P | null>(null);
@@ -509,6 +569,12 @@ export class AccountingPage implements OnInit {
       if (this.tab() === 'accounts') this.acc.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/accounts')));
       else if (this.tab() === 'costCenters') this.cc.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/cost-centers')));
       else if (this.tab() === 'periods') this.fy.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/fiscal-years')));
+      else if (this.tab() === 'opening') {
+        this.ops.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/opening')));
+        if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options')));
+        const cur = this.op()?.id || (this.ops()?.rows || []).find((x: P) => x.status !== 'cancelled')?.id;
+        if (cur) this.op.set(await firstValueFrom(this.http.get<P>(`/api/v1/gl/opening/${cur}`)));
+      }
       else if (this.tab() === 'recon') this.rc.set(await firstValueFrom(this.http.get<P>(`/api/v1/gl/posting/reconciliation${this.qs(this.rcf)}`)));
       else if (this.tab() === 'posting') {
         const [t, b] = await Promise.all([firstValueFrom(this.http.get<P>('/api/v1/gl/posting/templates')), firstValueFrom(this.http.get<P>('/api/v1/gl/posting/batches'))]);
@@ -587,6 +653,52 @@ export class AccountingPage implements OnInit {
       this.bd.set(r); this.jAction = { reason: '', date: '' };
       this.toast.show({ submit: 'الدفعة اتبعتت للاعتماد', cancel: 'الدفعة اتلغت', post: `اترحّلت الدفعة (${r.journalCount} قيد)` }[action]);
       await this.load();
+    } catch (err) { const m = errorMessage(err, 'تعذّر التنفيذ'); this.toast.show(m); this.error.set(m); } finally { this.saving.set(false); }
+  }
+
+  // ---------- الأرصدة الافتتاحية (Excel بالـ SheetJS اللي مع البرنامج)
+  private xlsx(): Promise<P> {
+    const w = window as P;
+    if (w.XLSX) return Promise.resolve(w.XLSX);
+    return new Promise((resolve, reject) => { const sc = document.createElement('script'); sc.src = '/legacy/vendor/xlsx.full.min.js'; sc.onload = () => resolve(w.XLSX); sc.onerror = () => reject(new Error('تعذّر تحميل مكتبة Excel')); document.head.appendChild(sc); });
+  }
+  async newOpening() { await this.run(async () => { this.op.set(await firstValueFrom(this.http.post<P>('/api/v1/gl/opening', {}, this.headers()))); }, 'اتعملت مجموعة الأرصدة الافتتاحية'); }
+  async openSet(id: string) { this.error.set(''); try { this.op.set(await firstValueFrom(this.http.get<P>(`/api/v1/gl/opening/${id}`))); } catch (err) { this.error.set(errorMessage(err, 'تعذر الفتح')); } }
+  async downloadTemplate(s: P) {
+    try {
+      const [X, t] = await Promise.all([this.xlsx(), firstValueFrom(this.http.get<P>(`/api/v1/gl/opening/${s.id}/template`))]);
+      const aoa = [OPENING_HEAD, ...t.rows.map((r: P) => OPENING_COLS.map((k) => r[k] ?? ''))];
+      const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(aoa), 'الأرصدة الافتتاحية');
+      X.writeFile(wb, `opening-${s.asOf}.xlsx`);
+    } catch (err) { const m = errorMessage(err, 'تعذّر تحميل النموذج'); this.toast.show(m); this.error.set(m); }
+  }
+  async uploadOpening(s: P, ev: Event) {
+    const input = ev.target as HTMLInputElement; const f = input.files?.[0]; input.value = '';
+    if (!f) return;
+    this.saving.set(true); this.error.set('');
+    try {
+      const X = await this.xlsx();
+      const wb = X.read(await f.arrayBuffer(), { type: 'array' });
+      const aoa: unknown[][] = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
+      const num = (v: unknown) => String(v ?? '').replace(/[,\s]/g, '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+      const lines = aoa.slice(1).filter((r) => r.some((c) => String(c ?? '').trim())).map((r) => {
+        const o: P = {}; OPENING_COLS.forEach((k, i) => { o[k] = String(r[i] ?? '').trim(); });
+        o.debit = num(o.debit); o.credit = num(o.credit); delete o.partyName;
+        if (!o.partyType) { delete o.partyType; delete o.partyRef; }
+        return o;
+      });
+      this.op.set(await firstValueFrom(this.http.put<P>(`/api/v1/gl/opening/${s.id}/lines`, { rev: s.rev, lines })));
+      this.toast.show(`اترفعت ${this.op()!.lines.length} سطر`);
+    } catch (err) { const m = errorMessage(err, 'تعذّر رفع الملف'); this.toast.show(m); this.error.set(m); } finally { this.saving.set(false); }
+  }
+  async openingAction(s: P, action: 'submit' | 'cancel' | 'post') {
+    this.saving.set(true); this.error.set('');
+    try {
+      const body: P = { rev: s.rev, reason: this.opAct.reason || undefined, acceptDifferences: action === 'submit' ? !!this.opAct.acceptDifferences : undefined };
+      this.op.set(await firstValueFrom(this.http.post<P>(`/api/v1/gl/opening/${s.id}/${action}`, body)));
+      this.opAct = { acceptDifferences: false, reason: '' };
+      this.toast.show({ submit: 'الأرصدة اتبعتت للاعتماد', cancel: 'المجموعة اتلغت', post: 'اترحّل القيد الافتتاحي' }[action]);
+      this.ops.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/opening')));
     } catch (err) { const m = errorMessage(err, 'تعذّر التنفيذ'); this.toast.show(m); this.error.set(m); } finally { this.saving.set(false); }
   }
 

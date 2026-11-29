@@ -110,3 +110,27 @@ export class ReconciliationQuery {
   @ApiPropertyOptional({ description: 'لحد تاريخ (افتراضي: النهاردة)' }) @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) asOf?: string;
   @ApiPropertyOptional({ enum: ['', '1'], description: 'الأطراف اللي فيها فرق مش مفسّر بس' }) @IsOptional() @IsIn(['', '1']) onlyUnexplained?: string;
 }
+
+// ---------------- 10.6 الأرصدة الافتتاحية
+export class CreateOpeningDto {
+  @ApiPropertyOptional({ example: '2027-01-01' }) @IsOptional() @Matches(DATE) asOf?: string;
+}
+export class OpeningLineDto {
+  @ApiProperty() @IsString() @MaxLength(12) accountCode: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) costCenterCode?: string;
+  @ApiPropertyOptional({ enum: ['supplier', 'worker', 'driver', 'supervisor', 'employee', 'equipment'] }) @IsOptional() @IsString() @MaxLength(20) partyType?: string;
+  @ApiPropertyOptional({ description: 'معرّف الطرف أو كوده أو اسمه' }) @IsOptional() @IsString() @MaxLength(200) partyRef?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(30) debit?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(30) credit?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) description?: string;
+  @ApiPropertyOptional({ description: 'المستند المؤيد (رقم / مرجع)' }) @IsOptional() @IsString() @MaxLength(500) evidence?: string;
+}
+export class OpeningLinesDto {
+  @ApiProperty() @IsInt() @Min(1) rev: number;
+  @ApiProperty({ type: [OpeningLineDto] }) @IsArray() @ArrayMaxSize(5000) @ValidateNested({ each: true }) @Type(() => OpeningLineDto) lines: OpeningLineDto[];
+}
+export class OpeningActionDto {
+  @ApiProperty() @IsInt() @Min(1) rev: number;
+  @ApiPropertyOptional({ description: 'سبب الإلغاء، أو سبب قبول الفروق' }) @IsOptional() @IsString() @MaxLength(2000) reason?: string;
+  @ApiPropertyOptional({ description: 'قبول الفروق عن أرصدة البرنامج (بسبب مكتوب)' }) @IsOptional() @IsBoolean() acceptDifferences?: boolean;
+}

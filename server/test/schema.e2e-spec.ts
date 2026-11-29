@@ -36,7 +36,7 @@ const LAYER1_TABLES = ['attachments', 'audit_log', 'changes', 'docs', 'records',
   'costs',
   // 9.1 — بنود السلامة والجودة (جديد، مفيش نقل)
   'field_items', 'field_item_history',
-  'gl_accounts', 'cost_centers', 'fiscal_years', 'fiscal_periods', 'fiscal_period_history', 'gl_journals', 'gl_journal_lines', 'treasuries', 'gl_posting_templates', 'gl_posting_batches',
+  'gl_accounts', 'cost_centers', 'fiscal_years', 'fiscal_periods', 'fiscal_period_history', 'gl_journals', 'gl_journal_lines', 'treasuries', 'gl_posting_templates', 'gl_posting_batches', 'gl_opening_sets', 'gl_opening_lines',
   // 6.2-ب — فاضية: النقل بأمر تشغيل
   'wh_items', 'wh_locations', 'wh_movements',
   // B-20 — فاضية: المكتبة بتدخل كمسودات بأمر منفصل

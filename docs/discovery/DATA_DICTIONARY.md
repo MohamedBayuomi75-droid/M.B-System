@@ -11,7 +11,7 @@
 | المسارات في DATA | 117 (doc 27، meta-flag 5، legacy-ref 3، collection 53، system-table 2، lookup 27) |
 | مجموعات ليها شكل حقول من البيانات الحقيقية | 20 |
 | مجموع السجلات الحقيقية (من الزحف السابق) | 4,900 في 29 مسار فيه بيانات |
-| جداول السيرفر | 57 من الـ migrations + جدول `migrations` بتاع TypeORM = 58 (نفس العدد اللي المرحلة 2 قاسته) |
+| جداول السيرفر | 59 من الـ migrations + جدول `migrations` بتاع TypeORM = 60 (نفس العدد اللي المرحلة 2 قاسته) |
 
 ## 2. ترحيلات شكل البيانات في الواجهة القديمة (1 ← 9)
 | الإصدار | الوصف | الدالة |
@@ -1112,6 +1112,43 @@
 | `updated_at` | `timestamptz` | NOT NULL DEFAULT now() |
 
 **قيود الجدول:** `CONSTRAINT "ck_gl_journals_posted" CHECK (("status" = 'posted') = ("number" IS NOT NULL AND "posted_by" IS NOT NULL AND "posted_at" IS NOT N` · `CONSTRAINT "ck_gl_journals_poster" CHECK ("posted_by" IS NULL OR "posted_by" <> "created_by")`
+
+### `gl_opening_lines` — `1766600000000-GlOpening`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `bigserial` | PRIMARY KEY |
+| `set_id` | `text` | NOT NULL REFERENCES "gl_opening_sets"("id") ON DELETE CASCADE |
+| `line_no` | `int` | NOT NULL |
+| `account_id` | `text` | NOT NULL REFERENCES "gl_accounts"("id") |
+| `cost_center_id` | `text` | REFERENCES "cost_centers"("id") |
+| `party_type` | `text` | — |
+| `party_id` | `text` | — |
+| `debit` | `numeric(20,6)` | NOT NULL DEFAULT 0 CHECK ("debit" >= 0) |
+| `credit` | `numeric(20,6)` | NOT NULL DEFAULT 0 CHECK ("credit" >= 0) |
+| `description` | `text` | NOT NULL DEFAULT '' |
+| `evidence` | `text` | NOT NULL DEFAULT '' |
+
+**قيود الجدول:** `CONSTRAINT "ck_gl_opening_one_side" CHECK (("debit" > 0) <> ("credit" > 0))` · `CONSTRAINT "uq_gl_opening_line" UNIQUE ("set_id", "line_no")`
+
+### `gl_opening_sets` — `1766600000000-GlOpening`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `text` | PRIMARY KEY |
+| `as_of` | `date` | NOT NULL |
+| `status` | `text` | NOT NULL DEFAULT 'draft' CHECK ("status" IN ('draft', 'submitted', 'approved', 'posted', 'cancelled')) |
+| `journal_id` | `text` | REFERENCES "gl_journals"("id") |
+| `approval_request_id` | `text` | — |
+| `accepted_differences` | `boolean` | NOT NULL DEFAULT false |
+| `differences_reason` | `text` | — |
+| `created_by` | `uuid` | NOT NULL |
+| `posted_by` | `uuid` | — |
+| `posted_at` | `timestamptz` | — |
+| `cancel_reason` | `text` | — |
+| `row_version` | `int` | NOT NULL DEFAULT 1 |
+| `created_at` | `timestamptz` | NOT NULL DEFAULT now() |
+| `updated_at` | `timestamptz` | NOT NULL DEFAULT now() |
+
+**قيود الجدول:** `CONSTRAINT "ck_gl_opening_poster" CHECK ("posted_by" IS NULL OR "posted_by" <> "created_by")`
 
 ### `gl_posting_batches` — `1766400000000-GlPosting`
 | العمود | النوع | قيود |
