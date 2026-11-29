@@ -626,6 +626,44 @@
     ],
     "type": "object"
    },
+   "CreateAccountDto": {
+    "properties": {
+     "code": {
+      "description": "أرقام بس، وبيبدأ بكود الأب",
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "parentId": {
+      "description": "فاضي = حساب رئيسي (المستوى الأول)",
+      "type": "string"
+     },
+     "requiresCostCenter": {
+      "description": "مركز التكلفة إلزامي (افتراضي: الإيرادات والمصروفات)",
+      "type": "boolean"
+     },
+     "type": {
+      "description": "للحساب الرئيسي بس — الفروع بتورث النوع",
+      "enum": [
+       "asset",
+       "liability",
+       "equity",
+       "revenue",
+       "expense"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "name"
+    ],
+    "type": "object"
+   },
    "CreateAdjustmentDto": {
     "properties": {
      "direction": {
@@ -673,6 +711,35 @@
      "locationId",
      "qty",
      "reason"
+    ],
+    "type": "object"
+   },
+   "CreateCostCenterDto": {
+    "properties": {
+     "code": {
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "project",
+       "admin",
+       "equipment",
+       "other"
+      ],
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "projectId": {
+      "description": "للمراكز من نوع «مشروع»",
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "name",
+     "kind"
     ],
     "type": "object"
    },
@@ -1189,6 +1256,8 @@
        "ledgerAccountant",
        "projectManager",
        "safetyQuality",
+       "glAccountant",
+       "financeManager",
        "custom"
       ],
       "type": "string"
@@ -1243,6 +1312,18 @@
     "required": [
      "documentType",
      "levels"
+    ],
+    "type": "object"
+   },
+   "CreateYearDto": {
+    "properties": {
+     "year": {
+      "example": 2027,
+      "type": "number"
+     }
+    },
+    "required": [
+     "year"
     ],
     "type": "object"
    },
@@ -1667,7 +1748,13 @@
         "warehouses.home",
         "warehouses.reports",
         "accounts.reports",
-        "safety.items"
+        "safety.items",
+        "gl.accounts",
+        "gl.costCenters",
+        "gl.periods",
+        "gl.journals",
+        "gl.treasury",
+        "gl.reports"
        ],
        "type": "string"
       },
@@ -1696,6 +1783,8 @@
        "ledgerAccountant",
        "projectManager",
        "safetyQuality",
+       "glAccountant",
+       "financeManager",
        "custom"
       ],
       "type": "string"
@@ -1826,7 +1915,13 @@
        "warehouses.home",
        "warehouses.reports",
        "accounts.reports",
-       "safety.items"
+       "safety.items",
+       "gl.accounts",
+       "gl.costCenters",
+       "gl.periods",
+       "gl.journals",
+       "gl.treasury",
+       "gl.reports"
       ],
       "example": "payroll",
       "type": "string"
@@ -1956,6 +2051,21 @@
     },
     "required": [
      "amount"
+    ],
+    "type": "object"
+   },
+   "PeriodActionDto": {
+    "properties": {
+     "reason": {
+      "description": "إلزامي في الفتح تاني",
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev"
     ],
     "type": "object"
    },
@@ -2105,6 +2215,8 @@
        "ledgerAccountant",
        "projectManager",
        "safetyQuality",
+       "glAccountant",
+       "financeManager",
        "custom"
       ],
       "type": "string"
@@ -3053,6 +3165,33 @@
     ],
     "type": "object"
    },
+   "UpdateAccountDto": {
+    "properties": {
+     "active": {
+      "type": "boolean"
+     },
+     "code": {
+      "description": "الكود بيتغيّر لو الحساب مالوش فروع بس",
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "requiresCostCenter": {
+      "type": "boolean"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
    "UpdateAdjustmentDto": {
     "properties": {
      "qty": {
@@ -3097,6 +3236,23 @@
     "required": [
      "employeeId",
      "date",
+     "rev"
+    ],
+    "type": "object"
+   },
+   "UpdateCostCenterDto": {
+    "properties": {
+     "active": {
+      "type": "boolean"
+     },
+     "name": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
      "rev"
     ],
     "type": "object"
@@ -3989,6 +4145,8 @@
        "ledgerAccountant",
        "projectManager",
        "safetyQuality",
+       "glAccountant",
+       "financeManager",
        "custom"
       ],
       "type": "string"
@@ -4149,6 +4307,8 @@
        "ledgerAccountant",
        "projectManager",
        "safetyQuality",
+       "glAccountant",
+       "financeManager",
        "custom"
       ],
       "type": "string"
@@ -9049,6 +9209,373 @@
     ],
     "tags": [
      "v1 finance rules — taxes"
+    ]
+   }
+  },
+  "/api/v1/gl/accounts": {
+   "get": {
+    "operationId": "GlController_accounts",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "دليل الحسابات (شجرة مرتبة بالكود) والكروت",
+    "tags": [
+     "v1 gl"
+    ]
+   },
+   "post": {
+    "operationId": "GlController_createAccount",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateAccountDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إضافة حساب (الكود بيبدأ بكود الأب، لحد 4 مستويات) — Idempotency-Key إلزامي",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/accounts/load-template": {
+   "post": {
+    "operationId": "GlController_loadTemplate",
+    "parameters": [],
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تحميل الدليل المقترح لشركة مقاولات (لما الدليل فاضي بس)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/accounts/{id}": {
+   "delete": {
+    "operationId": "GlController_deleteAccount",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مسح حساب مالوش فروع ومش مربوط بقوالب الترحيل",
+    "tags": [
+     "v1 gl"
+    ]
+   },
+   "patch": {
+    "operationId": "GlController_updateAccount",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateAccountDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تعديل حساب (rev إلزامي): الاسم، والكود (لو مالوش فروع)، ومركز التكلفة، والإيقاف",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/cost-centers": {
+   "get": {
+    "operationId": "GlController_costCenters",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مراكز التكلفة، والمشاريع اللي مالهاش مركز",
+    "tags": [
+     "v1 gl"
+    ]
+   },
+   "post": {
+    "operationId": "GlController_createCostCenter",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateCostCenterDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إضافة مركز تكلفة",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/cost-centers/sync-projects": {
+   "post": {
+    "operationId": "GlController_syncProjects",
+    "parameters": [],
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مركز لكل مشروع مالوش، ومركزين للإدارة العامة والمعدات",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/cost-centers/{id}": {
+   "patch": {
+    "operationId": "GlController_updateCostCenter",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateCostCenterDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تعديل مركز تكلفة (الاسم والإيقاف)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/fiscal-years": {
+   "get": {
+    "operationId": "GlController_years",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "السنين المالية وفتراتها وسجل القفل والفتح",
+    "tags": [
+     "v1 gl"
+    ]
+   },
+   "post": {
+    "operationId": "GlController_createYear",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateYearDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إنشاء سنة مالية (ميلادية) بـ 12 فترة شهرية",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/periods/{id}/close": {
+   "post": {
+    "operationId": "GlController_closePeriod",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PeriodActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "قفل فترة (بالترتيب)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/periods/{id}/reopen": {
+   "post": {
+    "operationId": "GlController_reopenPeriod",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PeriodActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "فتح فترة تاني (الأحدث المقفول بس، وبسبب)",
+    "tags": [
+     "v1 gl"
     ]
    }
   },

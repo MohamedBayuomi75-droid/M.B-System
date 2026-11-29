@@ -11,7 +11,7 @@
 | المسارات في DATA | 117 (doc 27، meta-flag 5، legacy-ref 3، collection 53، system-table 2، lookup 27) |
 | مجموعات ليها شكل حقول من البيانات الحقيقية | 20 |
 | مجموع السجلات الحقيقية (من الزحف السابق) | 4,900 في 29 مسار فيه بيانات |
-| جداول السيرفر | 47 من الـ migrations + جدول `migrations` بتاع TypeORM = 48 (نفس العدد اللي المرحلة 2 قاسته) |
+| جداول السيرفر | 52 من الـ migrations + جدول `migrations` بتاع TypeORM = 53 (نفس العدد اللي المرحلة 2 قاسته) |
 
 ## 2. ترحيلات شكل البيانات في الواجهة القديمة (1 ← 9)
 | الإصدار | الوصف | الدالة |
@@ -810,6 +810,21 @@
 
 **قيود الجدول:** `CONSTRAINT "ck_changes_op" CHECK ("op" IN ('insert', 'update', 'delete'))` · `CONSTRAINT "PK_6ebae225b8451fb270bfdaacd56" PRIMARY KEY ("seq")`
 
+### `cost_centers` — `1766100000000-GlFoundation`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `text` | PRIMARY KEY |
+| `code` | `text` | NOT NULL UNIQUE CHECK (length(btrim("code")) > 0) |
+| `name` | `text` | NOT NULL CHECK (length(btrim("name")) > 0) |
+| `kind` | `text` | NOT NULL CHECK ("kind" IN ('project', 'admin', 'equipment', 'other')) |
+| `project_id` | `text` | UNIQUE |
+| `active` | `boolean` | NOT NULL DEFAULT true |
+| `row_version` | `int` | NOT NULL DEFAULT 1 |
+| `created_at` | `timestamptz` | NOT NULL DEFAULT now() |
+| `updated_at` | `timestamptz` | NOT NULL DEFAULT now() |
+
+**قيود الجدول:** `CONSTRAINT "ck_cost_centers_project" CHECK (("kind" = 'project') = ("project_id" IS NOT NULL))`
+
 ### `customer_contacts` — `1764000000000-Parties`
 | العمود | النوع | قيود |
 |---|---|---|
@@ -1004,6 +1019,62 @@
 | `description` | `text` | — |
 | `created_by` | `uuid` | NOT NULL |
 | `created_at` | `timestamptz` | NOT NULL DEFAULT now() |
+
+### `fiscal_period_history` — `1766100000000-GlFoundation`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `bigserial` | PRIMARY KEY |
+| `period_id` | `text` | NOT NULL REFERENCES "fiscal_periods"("id") |
+| `at` | `timestamptz` | NOT NULL DEFAULT clock_timestamp() |
+| `by` | `uuid` | NOT NULL |
+| `action` | `text` | NOT NULL CHECK ("action" IN ('closed', 'reopened')) |
+| `reason` | `text` | — |
+
+### `fiscal_periods` — `1766100000000-GlFoundation`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `text` | PRIMARY KEY |
+| `year` | `int` | NOT NULL REFERENCES "fiscal_years"("year") |
+| `period_no` | `smallint` | NOT NULL CHECK ("period_no" BETWEEN 1 AND 12) |
+| `start_date` | `date` | NOT NULL |
+| `end_date` | `date` | NOT NULL |
+| `status` | `text` | NOT NULL DEFAULT 'open' CHECK ("status" IN ('open', 'closed')) |
+| `closed_by` | `uuid` | — |
+| `closed_at` | `timestamptz` | — |
+| `row_version` | `int` | NOT NULL DEFAULT 1 |
+
+**قيود الجدول:** `CONSTRAINT "uq_fiscal_periods" UNIQUE ("year", "period_no")` · `CONSTRAINT "ck_fiscal_periods_closed" CHECK (("status" = 'closed') = ("closed_by" IS NOT NULL AND "closed_at" IS NOT NULL))`
+
+### `fiscal_years` — `1766100000000-GlFoundation`
+| العمود | النوع | قيود |
+|---|---|---|
+| `year` | `int` | PRIMARY KEY CHECK ("year" BETWEEN 2000 AND 2100) |
+| `start_date` | `date` | NOT NULL |
+| `end_date` | `date` | NOT NULL |
+| `created_by` | `uuid` | — |
+| `created_at` | `timestamptz` | NOT NULL DEFAULT now() |
+
+**قيود الجدول:** `CONSTRAINT "ck_fiscal_years_range" CHECK ("start_date" < "end_date")`
+
+### `gl_accounts` — `1766100000000-GlFoundation`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `text` | PRIMARY KEY |
+| `code` | `text` | NOT NULL UNIQUE CHECK ("code" ~ '^[0-9]{1,12}$') |
+| `name` | `text` | NOT NULL CHECK (length(btrim("name")) > 0) |
+| `parent_id` | `text` | REFERENCES "gl_accounts"("id") |
+| `level` | `smallint` | NOT NULL CHECK ("level" BETWEEN 1 AND 4) |
+| `type` | `text` | NOT NULL CHECK ("type" IN ('asset', 'liability', 'equity', 'revenue', 'expense')) |
+| `requires_cost_center` | `boolean` | NOT NULL DEFAULT false |
+| `system_key` | `text` | UNIQUE |
+| `active` | `boolean` | NOT NULL DEFAULT true |
+| `description` | `text` | NOT NULL DEFAULT '' |
+| `row_version` | `int` | NOT NULL DEFAULT 1 |
+| `created_by` | `uuid` | — |
+| `created_at` | `timestamptz` | NOT NULL DEFAULT now() |
+| `updated_at` | `timestamptz` | NOT NULL DEFAULT now() |
+
+**قيود الجدول:** `CONSTRAINT "ck_gl_accounts_root" CHECK (("parent_id" IS NULL) = ("level" = 1))`
 
 ### `idempotency_keys` — `1763800000000-Foundation`
 | العمود | النوع | قيود |

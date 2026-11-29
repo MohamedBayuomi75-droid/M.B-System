@@ -54,6 +54,13 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'costs', label: 'التكاليف', icon: 'request_quote', target: 'angular', path: '/costs' },
   { key: 'costs', label: 'التكاليف — الشاشة الكاملة', icon: 'request_quote', target: 'legacy' },
   { key: 'safety.items', label: 'سجل البنود — السلامة والجودة', icon: 'health_and_safety', target: 'angular', path: '/field-items' },
+  // المحاسبة العامة (المرحلة 10، DEC-0148) — شاشات جديدة؛ القيود والخزاين والتقارير بتتفتح مع حزمها (10.2/10.3/10.7)
+  { key: 'gl.accounts', label: 'دليل الحسابات', icon: 'account_tree', target: 'angular', path: '/accounting/accounts' },
+  { key: 'gl.costCenters', label: 'مراكز التكلفة', icon: 'hub', target: 'angular', path: '/accounting/cost-centers' },
+  { key: 'gl.periods', label: 'السنة المالية والفترات', icon: 'event', target: 'angular', path: '/accounting/periods' },
+  { key: 'gl.journals', label: 'القيود اليومية', icon: 'receipt_long', target: 'legacy' },
+  { key: 'gl.treasury', label: 'الخزاين والبنوك', icon: 'account_balance', target: 'legacy' },
+  { key: 'gl.reports', label: 'التقارير المالية', icon: 'assessment', target: 'legacy' },
   { key: 'clients.customers', label: 'العملاء', icon: 'groups', target: 'angular', path: '/customers' },
   { key: 'clients.customers', label: 'العملاء — الشاشة الكاملة', icon: 'contact_page', target: 'legacy' },
   { key: 'warehouses.home', label: 'المخازن', icon: 'inventory_2', target: 'angular', path: '/warehouses' },

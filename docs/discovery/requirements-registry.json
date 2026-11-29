@@ -6,7 +6,7 @@
   "TECH": 19,
   "NEW": 10,
   "CHG": 15,
-  "DEC": 148
+  "DEC": 149
  },
  "entries": [
   {
@@ -3137,6 +3137,24 @@
    "classification": "OPEN-DECISION",
    "kind": "decision",
    "title": "المرحلة 9 Accepted (السلامة والمخاطر والجودة والاستلام): الحزم 9.1–9.6، وF1–F13 كلهم ✅، والستة معايير البوابة متحققة (الملكية، والحالات، والدليل، والتدقيق، والإ",
+   "module": "قرارات",
+   "priority": "—",
+   "evidence": "docs/OPEN_BUSINESS_DECISIONS.md",
+   "tests": [],
+   "target": "—",
+   "notes": "محسوم",
+   "aliases": [],
+   "decisionStatus": "resolved",
+   "priorityStatus": "—",
+   "status": "resolved"
+  },
+  {
+   "id": "DEC-0148",
+   "key": "decision:DEC-0148",
+   "prefix": "DEC",
+   "classification": "OPEN-DECISION",
+   "kind": "decision",
+   "title": "نطاق المرحلة 10 معتمد (د-1…د-15، والحزم 10.1–10.8): المحاسبة في وضع ظل والتفعيل الحي آخر حزمة بتوقيع المدير المالي كتابة؛ دليل حسابات واحد شجرة 4 مستويات والترح",
    "module": "قرارات",
    "priority": "—",
    "evidence": "docs/OPEN_BUSINESS_DECISIONS.md",

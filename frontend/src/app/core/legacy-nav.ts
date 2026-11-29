@@ -196,6 +196,36 @@ export const LEGACY_NAV: readonly LegacyNavSection[] = [
     ]
   },
   {
+    "id": "gl",
+    "label": "المحاسبة العامة",
+    "pages": [
+      [
+        "gl.accounts",
+        "دليل الحسابات"
+      ],
+      [
+        "gl.costCenters",
+        "مراكز التكلفة"
+      ],
+      [
+        "gl.periods",
+        "السنة المالية والفترات"
+      ],
+      [
+        "gl.journals",
+        "القيود اليومية"
+      ],
+      [
+        "gl.treasury",
+        "الخزاين والبنوك"
+      ],
+      [
+        "gl.reports",
+        "التقارير المالية"
+      ]
+    ]
+  },
+  {
     "id": "reports",
     "label": "التقارير",
     "pages": [

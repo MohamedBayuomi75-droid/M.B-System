@@ -21,6 +21,7 @@ import { DuesModule } from './dues/dues.module';
 import { EquipmentModule } from './equipment/equipment.module';
 import { CostsModule } from './costs/costs.module';
 import { FieldItemsModule } from './field-items/field-items.module';
+import { GlModule } from './gl/gl.module';
 import { NumberingModule } from './numbering/numbering.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { ApprovalsModule } from './approvals/approvals.module';
@@ -68,7 +69,7 @@ import { HistoryModule } from './history/history.module';
     HealthModule,
     FilesModule,
     ProjectsModule,
-    WorkersModule, PeopleModule, LeavesModule, DailiesModule, DuesModule, EquipmentModule, CostsModule, FieldItemsModule,
+    WorkersModule, PeopleModule, LeavesModule, DailiesModule, DuesModule, EquipmentModule, CostsModule, FieldItemsModule, GlModule,
     NumberingModule,
     NotificationsModule,
     ApprovalsModule,

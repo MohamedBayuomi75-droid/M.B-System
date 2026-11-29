@@ -99,7 +99,7 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
     </div>
 
     @if (modal() && opts(); as o) {
-      <div class="modal-overlay" id="appModal" (click)="$event.target === $event.currentTarget && modal.set(false)">
+      <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
         <div class="modal" role="dialog" aria-modal="true">
           <div class="modal-header"><h3>{{ e.id ? 'تعديل بند ' + e.number : 'بند جديد' }}</h3><button type="button" class="modal-close" (click)="modal.set(false)">×</button></div>
           <div class="modal-body">
@@ -213,7 +213,7 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
       </div>
     }
     @if (detail(); as x) {
-      <div class="modal-overlay" id="appModal" (click)="$event.target === $event.currentTarget && detail.set(null)">
+      <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'detail')">
         <div class="modal" role="dialog" aria-modal="true" style="max-width:760px;">
           <div class="modal-header"><h3>{{ x.number }} — {{ x.kindLabel }}</h3><button type="button" class="modal-close" (click)="detail.set(null)">×</button></div>
           <div class="modal-body">
@@ -272,7 +272,7 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
             @if (x.kind === 'ncr') {
               <div class="section-title" style="margin-top:12px;">عدم المطابقة</div>
               <div class="form-grid form-grid-2" id="fiNcrInfo" style="font-size:13.5px;">
-                @if (x.sourceId) { <div style="grid-column:1/-1;"><b>من:</b> <a href="javascript:void 0" id="fiNcrSourceLink" (click)="openDetail(x.sourceId)">{{ x.sourceNumber }}</a> ({{ x.sourceKindLabel }})</div> }
+                @if (x.sourceId) { <div style="grid-column:1/-1;"><b>من:</b> <a href="#" id="fiNcrSourceLink" (click)="$event.preventDefault(); openDetail(x.sourceId)">{{ x.sourceNumber }}</a> ({{ x.sourceKindLabel }})</div> }
                 <div style="grid-column:1/-1;"><b>المواصفة:</b> {{ x.details.spec || '—' }}</div>
                 <div><b>القرار:</b> {{ x.details.disposition ? listLabel(opts()?.ncrDispositions, x.details.disposition) : 'لسه' }}</div>
                 <div><b>التكلفة التقريبية:</b> {{ x.details.estimatedCost != null ? x.details.estimatedCost : '—' }}</div>
@@ -281,7 +281,7 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
             @if (x.kind === 'car') {
               <div class="section-title" style="margin-top:12px;">الإجراء</div>
               <div class="form-grid form-grid-2" id="fiCarInfo" style="font-size:13.5px;">
-                <div><b>المصدر:</b> @if (x.sourceId) { <a href="javascript:void 0" id="fiCarSourceLink" (click)="openDetail(x.sourceId)">{{ x.sourceNumber }}</a> ({{ x.sourceKindLabel }}) } @else { — }</div>
+                <div><b>المصدر:</b> @if (x.sourceId) { <a href="#" id="fiCarSourceLink" (click)="$event.preventDefault(); openDetail(x.sourceId)">{{ x.sourceNumber }}</a> ({{ x.sourceKindLabel }}) } @else { — }</div>
                 <div><b>النوع:</b> {{ listLabel(opts()?.carTypes, x.details.actionType) }}</div>
                 <div style="grid-column:1/-1;"><b>السبب الجذري:</b> {{ x.details.rootCause || '—' }}</div>
                 <div style="grid-column:1/-1;white-space:pre-wrap;"><b>الإجراء:</b> {{ x.details.action }}</div>
@@ -300,7 +300,7 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
             }
             @if (x.children?.length) {
               <div class="section-title" style="margin-top:12px;">البنود المرتبطة</div>
-              <ul id="fiChildren" style="margin:0;padding-inline-start:18px;">@for (c of x.children; track c.id) { <li [attr.data-id]="c.id"><a href="javascript:void 0" (click)="openDetail(c.id)">{{ c.number }}</a> — {{ c.kindLabel }} — {{ c.title }} — <b>{{ c.statusLabel }}</b></li> }</ul>
+              <ul id="fiChildren" style="margin:0;padding-inline-start:18px;">@for (c of x.children; track c.id) { <li [attr.data-id]="c.id"><a href="#" (click)="$event.preventDefault(); openDetail(c.id)">{{ c.number }}</a> — {{ c.kindLabel }} — {{ c.title }} — <b>{{ c.statusLabel }}</b></li> }</ul>
             }
             <div style="margin-top:12px;"><app-attachments collection="safety.items" [recordId]="x.id" [canEdit]="canEdit && x.status !== 'closed'" /></div>
             @if (canEdit && x.next.length) {
@@ -386,6 +386,8 @@ export class FieldItemsPage implements OnInit {
     return h.action === 'created' ? 'اتسجّل' : h.action === 'updated' ? `اتعدّل (${Object.keys(h.changes || {}).length} خانة)` : h.action === 'closed' ? 'اتقفل' : h.action === 'reopened' ? 'اتفتح تاني' : h.action === 'verified' ? 'التحقق من الفعالية' : `${st(h.from_status)} ← ${st(h.to_status)}`;
   }
 
+  /** إغلاق بالضغط على الخلفية بس. مابيرجّعش قيمة: Angular بيلغي الحدث (preventDefault) لو المعالج رجّع false — وده كان بيمنع الـ checkbox */
+  backdrop(ev: Event, which: 'modal' | 'detail') { if (ev.target === ev.currentTarget) { if (which === 'modal') this.modal.set(false); else this.detail.set(null); } }
   ngOnInit() { void this.loadOpts(); void this.load(); }
   private async loadOpts() { try { this.opts.set(await firstValueFrom(this.http.get<P>('/api/v1/field-items/form-options'))); } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); } }
   reload(debounce = false) {
