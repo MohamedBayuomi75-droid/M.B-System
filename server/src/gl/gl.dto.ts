@@ -35,7 +35,8 @@ export class CreateYearDto {
 }
 export class PeriodActionDto {
   @ApiProperty() @IsInt() @Min(1) rev: number;
-  @ApiPropertyOptional({ description: 'إلزامي في الفتح تاني' }) @IsOptional() @IsString() @MaxLength(2000) reason?: string;
+  @ApiPropertyOptional({ description: 'إلزامي في الفتح تاني، وفي القفل بقبول فروق المطابقة' }) @IsOptional() @IsString() @MaxLength(2000) reason?: string;
+  @ApiPropertyOptional({ description: 'قفل الفترة رغم فروق المطابقة المش مفسّرة (بسبب مكتوب)' }) @IsOptional() @IsBoolean() acceptDifferences?: boolean;
 }
 
 // ---------------- 10.2 القيود اليومية

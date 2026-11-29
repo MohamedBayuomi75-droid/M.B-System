@@ -8,8 +8,8 @@ import { LegacyToast } from './legacy-toast';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
-type Tab = 'accounts' | 'costCenters' | 'periods' | 'journals' | 'reports' | 'treasury' | 'posting' | 'recon' | 'opening';
-const PAGE: Record<Tab, string> = { accounts: 'gl.accounts', costCenters: 'gl.costCenters', periods: 'gl.periods', journals: 'gl.journals', reports: 'gl.reports', treasury: 'gl.treasury', posting: 'gl.journals', recon: 'gl.reports', opening: 'gl.journals' };
+type Tab = 'accounts' | 'costCenters' | 'periods' | 'journals' | 'reports' | 'statements' | 'treasury' | 'posting' | 'recon' | 'opening';
+const PAGE: Record<Tab, string> = { accounts: 'gl.accounts', costCenters: 'gl.costCenters', periods: 'gl.periods', journals: 'gl.journals', reports: 'gl.reports', statements: 'gl.reports', treasury: 'gl.treasury', posting: 'gl.journals', recon: 'gl.reports', opening: 'gl.journals' };
 /** أعمدة ملف الأرصدة الافتتاحية بالترتيب (الصف الأول عناوين) */
 const OPENING_COLS = ['accountCode', 'costCenterCode', 'partyType', 'partyRef', 'partyName', 'debit', 'credit', 'description', 'evidence'];
 const OPENING_HEAD = ['كود الحساب', 'كود مركز التكلفة', 'نوع الطرف', 'الطرف (معرّف / كود / اسم)', 'اسم الطرف', 'مدين', 'دائن', 'البيان', 'المستند المؤيد'];
@@ -37,6 +37,7 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
         <a class="btn btn-sm {{ tab() === 'treasury' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/treasury" data-tab="treasury">الخزاين والبنوك</a>
         <a class="btn btn-sm {{ tab() === 'opening' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/opening" data-tab="opening">الأرصدة الافتتاحية</a>
         <a class="btn btn-sm {{ tab() === 'reports' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/reports" data-tab="reports">ميزان المراجعة وكشف الحساب</a>
+        <a class="btn btn-sm {{ tab() === 'statements' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/statements" data-tab="statements">القوائم المالية</a>
         <a class="btn btn-sm {{ tab() === 'recon' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/reconciliation" data-tab="recon">مطابقة الحسابات الفرعية</a>
       </div>
       @if (error() && !modal()) { <div class="err" role="alert" id="glError">{{ error() }}</div> }
@@ -110,7 +111,8 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
               @if (can('add')) { <label style="font-size:13px;">سنة جديدة <input class="input" id="glNewYear" type="number" min="2000" max="2100" style="width:100px;" [(ngModel)]="newYear"></label><button type="button" class="btn btn-primary btn-sm" id="btnAddYear" [disabled]="saving()" (click)="createYear()">إنشاء السنة (12 فترة)</button> }
             </div>
             @for (y of f.years; track y.year) {
-              <div class="section-title" style="margin-top:12px;">السنة المالية {{ y.year }} <span style="font-weight:600;font-size:12px;color:var(--ink-soft);">({{ y.startDate }} ← {{ y.endDate }})</span></div>
+              <div class="section-title" style="margin-top:12px;">السنة المالية {{ y.year }} <span style="font-weight:600;font-size:12px;color:var(--ink-soft);">({{ y.startDate }} ← {{ y.endDate }})</span>
+                @if (session.can('gl.journals', 'add')) { {{ ' ' }}<button type="button" class="btn btn-outline btn-sm btn-year-closing" [attr.data-year]="y.year" [disabled]="saving()" (click)="yearClosing(y.year)">قيد إقفال السنة</button> }</div>
               <div class="table-wrap"><table class="data-table glPeriods" [attr.data-year]="y.year">
                 <thead><tr><th>الفترة</th><th>من</th><th>لحد</th><th>الحالة</th><th>قفلها</th><th></th></tr></thead>
                 <tbody>
@@ -334,6 +336,53 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
             </table></div>
           }
         }
+        @case ('statements') {
+          <div class="filters-bar" id="glFsFilters">
+            <label style="font-size:13px;">من <input type="date" class="input" id="glFsFrom" [(ngModel)]="sf.from" (ngModelChange)="load()"></label>
+            <label style="font-size:13px;">لحد <input type="date" class="input" id="glFsTo" [(ngModel)]="sf.to" (ngModelChange)="load()"></label>
+            <select id="glFsCc" class="input" [(ngModel)]="sf.costCenterId" (ngModelChange)="load()"><option value="">الشركة كلها</option>@for (c of jopts()?.costCenters || []; track c.id) { <option [value]="c.id">{{ c.code }} — {{ c.name }}</option> }</select>
+          </div>
+          @if (fs(); as f) {
+            <div class="section-title">قايمة الدخل <span style="font-weight:600;font-size:12px;color:var(--ink-soft);">({{ f.from }} ← {{ f.to }})</span> <span class="badge badge-muted">وضع ظل — مش رسمي</span></div>
+            <div class="table-wrap"><table class="data-table" id="glIsTable">
+              <thead><tr><th>البند</th><th>المبلغ</th></tr></thead>
+              <tbody>
+                <tr style="font-weight:700;"><td colspan="2">الإيرادات</td></tr>
+                @for (g of f.income.revenue.groups; track g.code) { <tr [attr.data-code]="g.code"><td>{{ g.code }} — {{ g.name }}</td><td>{{ money(g.total) }}</td></tr> }
+                <tr style="font-weight:700;"><td>إجمالي الإيرادات</td><td id="glIsRevenue">{{ money(f.income.revenue.total) }}</td></tr>
+                <tr style="font-weight:700;"><td colspan="2">المصروفات</td></tr>
+                @for (g of f.income.expenses.groups; track g.code) { <tr [attr.data-code]="g.code"><td>{{ g.code }} — {{ g.name }}</td><td>{{ money(g.total) }}</td></tr> }
+                <tr style="font-weight:700;"><td>إجمالي المصروفات</td><td id="glIsExpenses">{{ money(f.income.expenses.total) }}</td></tr>
+              </tbody>
+              <tfoot><tr style="font-weight:700;"><td>{{ +f.income.netProfit < 0 ? 'صافي الخسارة' : 'صافي الربح' }}</td><td id="glIsNet">{{ money(f.income.netProfit) }}</td></tr></tfoot>
+            </table></div>
+            @if (f.balanceSheet; as b) {
+              <div class="section-title" style="margin-top:14px;">الميزانية في {{ b.asOf }} <span class="badge {{ b.balanced ? 'badge-ok' : 'badge-err' }}" id="glBsBalanced">{{ b.balanced ? 'متوازنة' : 'مش متوازنة' }}</span></div>
+              <div class="table-wrap"><table class="data-table" id="glBsTable">
+                <thead><tr><th>البند</th><th>المبلغ</th></tr></thead>
+                <tbody>
+                  <tr style="font-weight:700;"><td colspan="2">الأصول</td></tr>
+                  @for (g of b.assets.groups; track g.code) { <tr [attr.data-code]="g.code"><td>{{ g.code }} — {{ g.name }}</td><td>{{ money(g.total) }}</td></tr> }
+                  <tr style="font-weight:700;"><td>إجمالي الأصول</td><td id="glBsAssets">{{ money(b.assets.total) }}</td></tr>
+                  <tr style="font-weight:700;"><td colspan="2">الالتزامات</td></tr>
+                  @for (g of b.liabilities.groups; track g.code) { <tr [attr.data-code]="g.code"><td>{{ g.code }} — {{ g.name }}</td><td>{{ money(g.total) }}</td></tr> }
+                  <tr style="font-weight:700;"><td colspan="2">حقوق الملكية</td></tr>
+                  @for (g of b.equity.groups; track g.code) { <tr [attr.data-code]="g.code"><td>{{ g.code }} — {{ g.name }}</td><td>{{ money(g.total) }}</td></tr> }
+                  <tr><td>ربح / خسارة لسه ماتقفلتش</td><td id="glBsUnclosed">{{ money(b.unclosedProfit) }}</td></tr>
+                </tbody>
+                <tfoot><tr style="font-weight:700;"><td>إجمالي الالتزامات وحقوق الملكية</td><td id="glBsRight">{{ money(b.totalLiabilitiesAndEquity) }}</td></tr></tfoot>
+              </table></div>
+            } @else { <div style="color:var(--ink-soft);font-size:13px;margin-top:10px;">الميزانية بتطلع للشركة كلها بس (من غير اختيار مركز تكلفة).</div> }
+            <div class="section-title" style="margin-top:14px;">الربحية حسب مركز التكلفة (المشروع)</div>
+            <div class="table-wrap"><table class="data-table" id="glCcProfit">
+              <thead><tr><th>المركز</th><th>الإيرادات</th><th>المصروفات</th><th>الربح</th></tr></thead>
+              <tbody>
+                @for (r of f.byCostCenter; track r.code) { <tr [attr.data-code]="r.code"><td>{{ r.code }} — {{ r.name }}</td><td>{{ money(r.revenue) }}</td><td>{{ money(r.expenses) }}</td><td>{{ money(r.profit) }}</td></tr> }
+                @empty { <tr><td colspan="4" style="text-align:center;color:var(--ink-soft);padding:24px;">لا إيرادات أو مصروفات مرحّلة في الفترة دي</td></tr> }
+              </tbody>
+            </table></div>
+          }
+        }
       }
     </div>
 
@@ -499,6 +548,18 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
         </div>
       </div>
     }
+    @if (modal() === 'closeAccept') {
+      <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
+        <div class="modal" role="dialog" aria-modal="true">
+          <div class="modal-header"><h3>قفل {{ e.label }} بقبول فروق المطابقة</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
+          <div class="modal-body"><div class="err" role="alert" id="glCloseRecon">{{ e.recon }}</div>
+            <div style="font-size:13px;margin:8px 0;"><a href="/app/accounting/reconciliation" target="_blank">افتح المطابقة</a> وراجع الفروق. لو هتقفل برضه، اكتب السبب (بيتسجل في سجل القفل).</div>
+            <label style="display:block;">سبب قبول الفروق *<textarea class="input" id="glCloseReason" rows="3" [(ngModel)]="e.reason"></textarea></label>
+          @if (error() && error() !== e.recon) { <div class="err" role="alert" id="glModalError">{{ error() }}</div> }</div>
+          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="modal.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnCloseAccept" [disabled]="saving() || !(e.reason || '').trim()" (click)="confirmCloseAccept()">اقفل بقبول الفروق</button></div>
+        </div>
+      </div>
+    }
     @if (modal() === 'reopen') {
       <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
         <div class="modal" role="dialog" aria-modal="true">
@@ -513,7 +574,7 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
 export class AccountingPage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
-  private readonly session = inject(SessionService);
+  readonly session = inject(SessionService);
   private readonly toast = new LegacyToast();
   readonly tab = signal<Tab>('accounts');
   readonly acc = signal<P | null>(null);
@@ -521,7 +582,7 @@ export class AccountingPage implements OnInit {
   readonly fy = signal<P | null>(null);
   readonly error = signal('');
   readonly saving = signal(false);
-  readonly modal = signal<'account' | 'cc' | 'reopen' | 'journal' | 'jdetail' | 'treasury' | 'batch' | null>(null);
+  readonly modal = signal<'account' | 'cc' | 'reopen' | 'closeAccept' | 'journal' | 'jdetail' | 'treasury' | 'batch' | null>(null);
   readonly trs = signal<P | null>(null);
   readonly rc = signal<P | null>(null);
   readonly ops = signal<P | null>(null);
@@ -542,6 +603,8 @@ export class AccountingPage implements OnInit {
   readonly st = signal<P | null>(null);
   jf: P = { status: '', from: '', to: '', q: '' };
   rf: P = { from: '', to: '', costCenterId: '' };
+  sf: P = { from: '', to: '', costCenterId: '' };
+  readonly fs = signal<P | null>(null);
   jAction: P = { reason: '', date: '' };
   money = money;
   canPost() { return this.session.can('gl.periods', 'edit'); }
@@ -581,6 +644,10 @@ export class AccountingPage implements OnInit {
         this.pt.set(t); this.pb.set(b);
         if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options')));
         if (!this.gf.dateFrom) { const d = this.jopts()?.today || ''; this.gf.dateFrom = d.slice(0, 8) + '01'; this.gf.dateTo = d; }
+      }
+      else if (this.tab() === 'statements') {
+        if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options')).catch(() => ({ costCenters: [] })));
+        this.fs.set(await firstValueFrom(this.http.get<P>(`/api/v1/gl/reports/statements${this.qs(this.sf)}`)));
       }
       else if (this.tab() === 'treasury') this.trs.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/treasuries')));
       else if (this.tab() === 'journals') { this.jr.set(await firstValueFrom(this.http.get<P>(`/api/v1/gl/journals${this.qs(this.jf)}`))); if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options'))); }
@@ -759,7 +826,23 @@ export class AccountingPage implements OnInit {
 
   // ---------- الفترات
   createYear() { return this.run(() => firstValueFrom(this.http.post('/api/v1/gl/fiscal-years', { year: Number(this.newYear) }, this.headers())), `اتعملت سنة ${this.newYear}`); }
-  closePeriod(p: P) { return this.run(() => firstValueFrom(this.http.post(`/api/v1/gl/periods/${p.id}/close`, { rev: p.rev })), `اتقفلت ${p.label}`); }
+  /** قفل الفترة (10.7): لو المطابقة فيها فروق مش مفسّرة، بيفتح نافذة القفل بقبول الفروق بسبب مكتوب */
+  async closePeriod(p: P) {
+    this.saving.set(true); this.error.set('');
+    try { await firstValueFrom(this.http.post(`/api/v1/gl/periods/${p.id}/close`, { rev: p.rev })); this.toast.show(`اتقفلت ${p.label}`); await this.load(); }
+    catch (err) {
+      const m = errorMessage(err, 'تعذّر القفل');
+      if ((err as { error?: { code?: string } })?.error?.code === 'RECON') { this.e = { ...p, reason: '', recon: m }; this.error.set(''); this.modal.set('closeAccept'); }
+      else { this.toast.show(m); this.error.set(m); }
+    } finally { this.saving.set(false); }
+  }
+  confirmCloseAccept() { const e = this.e; return this.run(() => firstValueFrom(this.http.post(`/api/v1/gl/periods/${e.id}/close`, { rev: e.rev, acceptDifferences: true, reason: e.reason })), `اتقفلت ${e.label} بقبول الفروق`); }
+  /** قيد إقفال السنة: بيتعمل مسودة وبيفتح تفاصيله (للإرسال للاعتماد ثم الترحيل) */
+  async yearClosing(year: number) {
+    this.saving.set(true); this.error.set('');
+    try { const r: P = await firstValueFrom(this.http.post(`/api/v1/gl/fiscal-years/${year}/closing-entry`, {}, this.headers())); this.toast.show(`اتعمل قيد إقفال ${year} (مسودة)`); await this.openJournalDetail(r.id); }
+    catch (err) { const m = errorMessage(err, 'تعذّر عمل قيد الإقفال'); this.toast.show(m); this.error.set(m); } finally { this.saving.set(false); }
+  }
   reopenPeriod(p: P) { this.error.set(''); this.e = { ...p, reason: '' }; this.modal.set('reopen'); }
   confirmReopen() { const e = this.e; return this.run(() => firstValueFrom(this.http.post(`/api/v1/gl/periods/${e.id}/reopen`, { rev: e.rev, reason: e.reason })), `اتفتحت ${e.label} تاني`); }
 }

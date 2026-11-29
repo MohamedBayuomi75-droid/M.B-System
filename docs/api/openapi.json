@@ -2280,8 +2280,12 @@
    },
    "PeriodActionDto": {
     "properties": {
+     "acceptDifferences": {
+      "description": "قفل الفترة رغم فروق المطابقة المش مفسّرة (بسبب مكتوب)",
+      "type": "boolean"
+     },
      "reason": {
-      "description": "إلزامي في الفتح تاني",
+      "description": "إلزامي في الفتح تاني، وفي القفل بقبول فروق المطابقة",
       "type": "string"
      },
      "rev": {
@@ -9810,6 +9814,35 @@
     ]
    }
   },
+  "/api/v1/gl/fiscal-years/{year}/closing-entry": {
+   "post": {
+    "operationId": "JournalsController_yearClosing",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "year",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "قيد إقفال السنة (مسودة): الإيرادات والمصروفات ← الأرباح المرحّلة",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
   "/api/v1/gl/journals": {
    "get": {
     "operationId": "JournalsController_list",
@@ -10817,6 +10850,51 @@
      }
     ],
     "summary": "كشف حساب بالرصيد الجاري (الأب = مجموع فروعه)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/reports/statements": {
+   "get": {
+    "operationId": "JournalsController_statements",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "costCenterId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "القوائم المالية: قايمة الدخل (للفترة، من غير الإقفال) والميزانية (لحد آخر الفترة) وربحية كل مركز تكلفة",
     "tags": [
      "v1 gl"
     ]

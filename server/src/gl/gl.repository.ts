@@ -74,6 +74,14 @@ export class GlRepository {
   async setPeriod(em: EntityManager, id: string, status: 'open' | 'closed', by: string | null): Promise<void> {
     await em.query(`UPDATE fiscal_periods SET status = $2, closed_by = $3, closed_at = CASE WHEN $2 = 'closed' THEN now() ELSE NULL END, row_version = row_version + 1 WHERE id = $1`, [id, status, status === 'closed' ? by : null]);
   }
+  /** المستندات المعلّقة (في الاعتماد / معتمدة) بتاريخ جوه الفترة: قيود، ودفعات ترحيل، وأرصدة افتتاحية */
+  async pendingInPeriod(start: string, end: string, em?: EntityManager): Promise<{ journals: number; batches: number; openings: number }> {
+    const [r] = await this.m(em).query(`SELECT
+      (SELECT count(*)::int FROM gl_journals WHERE status IN ('submitted', 'approved') AND date BETWEEN $1 AND $2) AS journals,
+      (SELECT count(DISTINCT b.id)::int FROM gl_posting_batches b JOIN gl_journals j ON j.batch_id = b.id WHERE b.status IN ('submitted', 'approved') AND j.date BETWEEN $1 AND $2) AS batches,
+      (SELECT count(*)::int FROM gl_opening_sets WHERE status IN ('submitted', 'approved') AND as_of BETWEEN $1 AND $2) AS openings`, [start, end]);
+    return r;
+  }
   async addPeriodHistory(em: EntityManager, periodId: string, by: string, action: 'closed' | 'reopened', reason: string | null): Promise<void> {
     await em.query(`INSERT INTO fiscal_period_history (period_id, by, action, reason) VALUES ($1, $2, $3, $4)`, [periodId, by, action, reason]);
   }

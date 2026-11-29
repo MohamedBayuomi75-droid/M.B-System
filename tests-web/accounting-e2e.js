@@ -231,6 +231,66 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   eq((await fmApi('POST', `/api/v1/gl/opening/${opSet.id}/post`, { rev: opApproved.rev })).status, 201, 'المدير المالي رحّل القيد الافتتاحي');
   await page.reload(); await page.waitForSelector('#glOpJournal'); await settle(300);
   ok(/مرحّل/.test(await page.innerText('#glOpStatus')), 'الحالة «مرحّل» ورابط القيد');
+
+  console.log('[10.7] القوائم المالية، وقفل الفترة بشروط، وقيد إقفال السنة');
+  const num = (t) => Number(String(t).replace(/[^\d.-]/g, ''));
+  await page.goto(url + '/app/accounting/statements'); await page.waitForSelector('#glFsFilters'); await settle(300);
+  await page.fill('#glFsFrom', '2027-01-01'); await page.fill('#glFsTo', '2027-12-31'); await page.waitForSelector('#glIsTable'); await settle(700);
+  const fs1 = (await api('GET', '/api/v1/gl/reports/statements?from=2027-01-01&to=2027-12-31')).body;
+  eq([num(await page.innerText('#glIsRevenue')), num(await page.innerText('#glIsExpenses')), num(await page.innerText('#glIsNet'))], [Number(fs1.income.revenue.total), Number(fs1.income.expenses.total), Number(fs1.income.netProfit)], 'قايمة الدخل = السيرفر');
+  eq([await page.innerText('#glBsBalanced'), num(await page.innerText('#glBsAssets')), num(await page.innerText('#glBsRight'))], ['متوازنة', Number(fs1.balanceSheet.assets.total), Number(fs1.balanceSheet.totalLiabilitiesAndEquity)], 'الميزانية متوازنة = السيرفر');
+  ok(Number(fs1.income.expenses.total) > 0, 'فيه مصروفات مرحّلة (فاتورة المورد)');
+  eq(await page.evaluate(() => document.querySelectorAll('#glCcProfit tbody tr[data-code]').length), fs1.byCostCenter.length, 'الربحية حسب مركز التكلفة');
+  const ccId = (await api('GET', '/api/v1/gl/cost-centers')).body.rows.find((c) => c.code === 'PRJ-001').id;
+  await page.selectOption('#glFsCc', ccId); await settle(700);
+  ok(!(await page.isVisible('#glBsTable')) && /للشركة كلها بس/.test(await page.innerText('.page-body, body')), 'قايمة دخل المشروع من غير ميزانية');
+
+  await page.goto(url + '/app/accounting/periods'); await page.waitForSelector('.glPeriods[data-year="2027"]'); await settle(300);
+  const rec1 = (await api('GET', '/api/v1/gl/posting/reconciliation?asOf=2027-01-31')).body;
+  const [cj] = await Promise.all([page.waitForResponse((x) => /\/periods\/2027-01\/close$/.test(x.url())), page.click('.btn-close-period[data-id="2027-01"]')]);
+  const cjBody = await cj.json(); console.log('   close Jan:', cj.status(), cjBody.code || '', cjBody.message || '', 'reconciled=', rec1.reconciled);
+  eq([cj.status(), cjBody.code], [400, 'PENDING'], 'فيه قيود / دفعات في الاعتماد في يناير: القفل اترفض');
+  ok(/مستنية ترحيل/.test(await page.innerText('.err, [role=alert]').catch(() => '')), 'السبب ظاهر في الشاشة');
+  // تسوية المعلّق: المعتمد يترحّل والمستني اعتماد يتعتمد ويترحّل (المدير المالي)
+  for (const kind of ['posting/batches', 'journals']) { // الدفعة الأول (قيودها بتترحّل معاها)
+    const rows = ((await api('GET', `/api/v1/gl/${kind}`)).body.rows || []).filter((x) => ['submitted', 'approved'].includes(x.status));
+    for (const r0 of rows) {
+      let d = (await api('GET', `/api/v1/gl/${kind}/${r0.id}`)).body;
+      if (d.status === 'submitted') { await fmApi('POST', `/api/v1/approvals/requests/${d.approvalRequestId}/approve`, {}); d = (await api('GET', `/api/v1/gl/${kind}/${r0.id}`)).body; }
+      const pr = await fmApi('POST', `/api/v1/gl/${kind}/${r0.id}/post`, { rev: d.rev });
+      eq(pr.status, 201, `ترحيل المعلّق (${kind} ${d.number || r0.id.slice(0, 8)})`);
+    }
+  }
+  const fsMid = (await api('GET', '/api/v1/gl/reports/statements?from=2027-01-01&to=2027-12-31')).body;
+  await page.reload(); await page.waitForSelector('.glPeriods[data-year="2027"]'); await settle(300);
+  const [cj2] = await Promise.all([page.waitForResponse((x) => /\/periods\/2027-01\/close$/.test(x.url())), page.click('.btn-close-period[data-id="2027-01"]')]);
+  const cj2Body = await cj2.json();
+  if (!rec1.reconciled) {
+    eq([cj2.status(), cj2Body.code], [400, 'RECON'], 'المطابقة فيها فروق: القفل اترفض');
+    await page.waitForSelector('#appModal #btnCloseAccept'); await settle(200);
+    ok(/فروق مش مفسّرة/.test(await page.innerText('#glCloseRecon')), 'نافذة القفل بقبول الفروق بتعرض الفروق');
+    ok(await page.isDisabled('#btnCloseAccept'), 'من غير سبب: الزرار مقفول');
+    await page.fill('#glCloseReason', 'فرق توقيت — هيتسوّى الشهر الجاي');
+    const [ca] = await Promise.all([page.waitForResponse((x) => /\/periods\/2027-01\/close$/.test(x.url())), page.click('#btnCloseAccept')]);
+    eq(ca.status(), 201, 'اتقفلت بقبول الفروق'); await settle(400);
+    ok(/قبول فروق: .*فرق توقيت/.test(await page.evaluate(() => document.querySelector('.glHistory').textContent)), 'سبب قبول الفروق في سجل القفل');
+  } else eq(cj2.status(), 201, 'مفيش معلّق والمطابقة نظيفة: يناير اتقفلت');
+
+  const [yc] = await Promise.all([page.waitForResponse((x) => /\/fiscal-years\/2027\/closing-entry$/.test(x.url())), page.click('.btn-year-closing[data-year="2027"]')]);
+  const ycBody = await yc.json();
+  eq([yc.status(), ycBody.status, ycBody.date, ycBody.sourceType], [201, 'draft', '2027-12-31', 'year-closing'], 'قيد إقفال السنة اتعمل مسودة');
+  await page.waitForSelector('#appModal #btnJSubmit'); await settle(200);
+  ok(ycBody.lines.some((x) => x.accountCode === '3131'), 'الفرق رايح للأرباح المرحّلة');
+  const [ys] = await Promise.all([page.waitForResponse((x) => /\/submit$/.test(x.url())), page.click('#btnJSubmit')]);
+  eq(ys.status(), 201, 'قيد الإقفال اتبعت للاعتماد');
+  eq((await fmApi('POST', `/api/v1/approvals/requests/${(await ys.json()).approvalRequestId}/approve`, {})).status, 200, 'المدير المالي اعتمده');
+  const ycNow = (await api('GET', `/api/v1/gl/journals/${ycBody.id}`)).body;
+  eq((await fmApi('POST', `/api/v1/gl/journals/${ycBody.id}/post`, { rev: ycNow.rev })).status, 201, 'اترحّل');
+  const fs2 = (await api('GET', '/api/v1/gl/reports/statements?from=2027-01-01&to=2027-12-31')).body;
+  eq([fs2.income.netProfit, fs2.balanceSheet.unclosedProfit, fs2.balanceSheet.balanced], [fsMid.income.netProfit, '0.00', true], 'بعد الإقفال: قايمة الدخل زي ما هي، والربح اتنقل لحقوق الملكية');
+  await page.click('#appModal .modal-close'); await settle(200);
+  const [yc2] = await Promise.all([page.waitForResponse((x) => /closing-entry$/.test(x.url())), page.click('.btn-year-closing[data-year="2027"]')]);
+  eq([yc2.status(), (await yc2.json()).code], [400, 'EXISTS'], 'قيد إقفال واحد شغّال للسنة');
   await fmCtx.dispose();
   await accCtx.dispose();
 

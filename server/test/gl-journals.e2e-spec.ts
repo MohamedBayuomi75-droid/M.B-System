@@ -94,7 +94,10 @@ describe('10.2 gl journals', () => {
     const yr = (await get(`${G}/fiscal-years`)).years[0];
     await post(`${G}/periods/${yr.periods[0].id}/close`, { rev: yr.periods[0].rev }, fm.token);
     const p2 = (await get(`${G}/fiscal-years`)).years[0].periods[1];
-    await post(`${G}/periods/${p2.id}/close`, { rev: p2.rev }, fm.token);
+    // 10.7: مايتقفلش وفيه قيد معتمد مستني ترحيل
+    expect((await post(`${G}/periods/${p2.id}/close`, { rev: p2.rev }, fm.token)).body.code).toBe('PENDING');
+    // الحماية في الترحيل نفسه لو الفترة مقفولة (محاكاة مباشرة في القاعدة)
+    await t.ds.query(`UPDATE fiscal_periods SET status = 'closed', closed_by = $2, closed_at = now(), row_version = row_version + 1 WHERE id = $1`, [p2.id, fm.id]);
     feb = await get(`${G}/journals/${feb.id}`);
     expect((await post(`${G}/journals/${feb.id}/post`, { rev: feb.rev }, fm.token)).body.message).toBe('الفترة المالية لتاريخ القيد مقفولة');
     const p2c = (await get(`${G}/fiscal-years`)).years[0].periods[1];

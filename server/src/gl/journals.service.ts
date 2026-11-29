@@ -9,6 +9,7 @@ import { TransactionRunner } from '../common/transaction';
 import { NumberingService } from '../numbering/numbering.service';
 import { cairoTodayIso } from '../parties/parties.service';
 import { JournalActionDto, JournalsQuery, LedgerQuery, ReverseJournalDto, SaveJournalDto, UpdateJournalDto } from './gl.dto';
+import { cairoTodayIso as today0 } from '../parties/parties.service';
 import { ACCOUNT_TYPES, J, labelOf, sideOf } from './gl-rules';
 import { JournalsRepository } from './journals.repository';
 
@@ -276,4 +277,107 @@ export class JournalsService implements OnModuleInit {
       totals: { debit: Money.sum(rows.map((r) => r.debit)).toFixed(2), credit: Money.sum(rows.map((r) => r.credit)).toFixed(2) }, closing: bal.toFixed(2), shadow: true,
     };
   }
+
+  // ======================= 10.7 القوائم المالية وقيد إقفال السنة
+  /**
+   * قايمة الدخل (للفترة، والإقفال مش داخل فيها) والميزانية (لحد آخر الفترة، وفيها ربح السنة اللي لسه ماتقفلش) وربحية كل مركز تكلفة.
+   * فلتر مركز التكلفة بيطلع قايمة دخل المشروع بس (الميزانية للشركة). وضع ظل.
+   */
+  async statements(u: AuthUser, q: LedgerQuery) {
+    this.assert(u, 'gl.reports', 'view');
+    const to = q.to || today0(); const from = q.from || `${to.slice(0, 4)}-01-01`;
+    const [accounts, centers] = await Promise.all([this.repo.accounts(), this.repo.costCenters()]);
+    const byId = new Map(accounts.map((a) => [a.id, a]));
+    const groupOf = (a: J) => { let g = a; while (g.parent_id && byId.get(g.parent_id)?.level >= 2) g = byId.get(g.parent_id)!; return g.level >= 2 ? g : a; };
+    // ---- قايمة الدخل
+    const isLines = await this.repo.postedLines({ from, to, costCenterId: q.costCenterId, excludeClosing: true });
+    const amt = new Map<string, Money>(); const ccAmt = new Map<string, { rev: Money; exp: Money }>();
+    for (const l of isLines) {
+      const a = byId.get(l.account_id); if (!a || (a.type !== 'revenue' && a.type !== 'expense')) continue;
+      const v = a.type === 'revenue' ? Money.of(l.credit).minus(l.debit) : Money.of(l.debit).minus(l.credit);
+      amt.set(a.id, (amt.get(a.id) ?? Money.zero()).plus(v));
+      const k = l.cost_center_id || '';
+      const c = ccAmt.get(k) ?? { rev: Money.zero(), exp: Money.zero() };
+      if (a.type === 'revenue') c.rev = c.rev.plus(v); else c.exp = c.exp.plus(v);
+      ccAmt.set(k, c);
+    }
+    const section = (type: string) => {
+      const groups = new Map<string, { code: string; name: string; total: Money; accounts: { code: string; name: string; amount: string }[] }>();
+      for (const [id, v] of amt) {
+        const a = byId.get(id)!; if (a.type !== type || v.isZero()) continue;
+        const g = groupOf(a);
+        const x = groups.get(g.id) ?? { code: g.code, name: g.name, total: Money.zero(), accounts: [] as { code: string; name: string; amount: string }[] };
+        x.total = x.total.plus(v); x.accounts.push({ code: a.code, name: a.name, amount: v.toFixed(2) }); groups.set(g.id, x);
+      }
+      const list = [...groups.values()].sort((a, b) => a.code.localeCompare(b.code)).map((g) => ({ ...g, total: g.total.toFixed(2), accounts: g.accounts.sort((a, b) => a.code.localeCompare(b.code)) }));
+      return { groups: list, total: Money.sum(list.map((g) => g.total)).toFixed(2) };
+    };
+    const revenue = section('revenue'), expenses = section('expense');
+    const net = Money.of(revenue.total).minus(expenses.total);
+    // ---- الميزانية (للشركة)
+    let balanceSheet = null;
+    if (!q.costCenterId) {
+      const bsLines = await this.repo.postedLines({ to });
+      const bal = new Map<string, Money>(); let unclosed = Money.zero();
+      for (const l of bsLines) {
+        const a = byId.get(l.account_id); if (!a) continue;
+        if (a.type === 'revenue' || a.type === 'expense') { unclosed = unclosed.plus(l.credit).minus(l.debit); continue; }
+        const v = a.type === 'asset' ? Money.of(l.debit).minus(l.credit) : Money.of(l.credit).minus(l.debit);
+        bal.set(a.id, (bal.get(a.id) ?? Money.zero()).plus(v));
+      }
+      const side = (type: string) => {
+        const groups = new Map<string, { code: string; name: string; total: Money; accounts: { code: string; name: string; amount: string }[] }>();
+        for (const [id, v] of bal) {
+          const a = byId.get(id)!; if (a.type !== type || v.isZero()) continue;
+          const g = groupOf(a);
+          const x = groups.get(g.id) ?? { code: g.code, name: g.name, total: Money.zero(), accounts: [] as { code: string; name: string; amount: string }[] };
+          x.total = x.total.plus(v); x.accounts.push({ code: a.code, name: a.name, amount: v.toFixed(2) }); groups.set(g.id, x);
+        }
+        const list = [...groups.values()].sort((a, b) => a.code.localeCompare(b.code)).map((g) => ({ ...g, total: g.total.toFixed(2), accounts: g.accounts.sort((a, b) => a.code.localeCompare(b.code)) }));
+        return { groups: list, total: Money.sum(list.map((g) => g.total)).toFixed(2) };
+      };
+      const assets = side('asset'), liabilities = side('liability'), equity = side('equity');
+      const right = Money.of(liabilities.total).plus(equity.total).plus(unclosed);
+      balanceSheet = { asOf: to, assets, liabilities, equity, unclosedProfit: unclosed.toFixed(2), totalLiabilitiesAndEquity: right.toFixed(2), balanced: Money.of(assets.total).eq(right) };
+    }
+    const ccName = new Map(centers.map((c) => [c.id, c]));
+    const byCostCenter = [...ccAmt.entries()].map(([id, v]) => ({ costCenterId: id || null, code: ccName.get(id)?.code || '—', name: ccName.get(id)?.name || 'من غير مركز تكلفة', kind: ccName.get(id)?.kind || '',
+      revenue: v.rev.toFixed(2), expenses: v.exp.toFixed(2), profit: v.rev.minus(v.exp).toFixed(2) })).sort((a, b) => a.code.localeCompare(b.code));
+    return { from, to, costCenterId: q.costCenterId || '', shadow: true, income: { revenue, expenses, netProfit: net.toFixed(2) }, balanceSheet, byCostCenter };
+  }
+
+  /** قيد إقفال السنة: الإيرادات والمصروفات (بمراكز تكلفتها) ← الأرباح المرحّلة. مسودة بتمشي نفس الدورة، وواحد لكل سنة */
+  async createYearClosing(u: AuthUser, year: number) {
+    this.assert(u, 'gl.journals', 'add');
+    const id = randomUUID();
+    await this.tx.run(async (em) => {
+      if (await this.repo.closingJournal(year, em)) throw bad(`فيه قيد إقفال لسنة ${year} بالفعل`, 'EXISTS');
+      if ((await this.repo.pendingCount(year, em)) > 0) throw bad(`فيه قيود في سنة ${year} لسه في الاعتماد أو مستنية ترحيل — رحّلها أو رجّعها الأول`, 'PENDING');
+      const re = await this.repo.accountByKey('equity.retained', em);
+      if (!re) throw bad('حساب الأرباح المرحّلة (equity.retained) مش موجود في الدليل');
+      const rows = await this.repo.pnlBalances(year, false, em);
+      if (!rows.length) throw bad(`مفيش إيرادات أو مصروفات مرحّلة في سنة ${year}`, 'NOTHING');
+      const lines: J[] = []; let profit = Money.zero();
+      for (const r of rows) {
+        const b = Money.of(r.balance); // دائن − مدين
+        profit = profit.plus(b);
+        lines.push({ account_id: r.account_id, cost_center_id: r.cost_center_id, debit: b.isNegative() ? '0' : b.toFixed(), credit: b.isNegative() ? b.neg().toFixed() : '0', description: `إقفال ${year}` });
+      }
+      if (!profit.isZero()) lines.push({ account_id: re.id, cost_center_id: null, debit: profit.isNegative() ? profit.neg().toFixed() : '0', credit: profit.isNegative() ? '0' : profit.toFixed(), description: `${profit.isNegative() ? 'خسارة' : 'ربح'} سنة ${year}` });
+      const total = Money.sum(lines.map((l) => l.debit));
+      await this.repo.insertClosing(em, { id, date: `${year}-12-31`, description: `قيد إقفال سنة ${year}`, total: total.toFixed(), created_by: u.id, source_id: `${year}:${(await this.repo.closingCount(year, em)) + 1}` }, lines);
+      await this.repo.addEvent(em, 'gl-journal.created', id, { id, yearClosing: year, profit: profit.toFixed(2) }, u.id);
+    }).catch((e) => { if (/uq_gl_journals_source/.test(String(e?.message))) throw bad(`فيه قيد إقفال لسنة ${year} بالفعل`, 'EXISTS'); throw e; });
+    return this.get(u, id);
+  }
+  /** شروط قفل ديسمبر: لو فيه إيرادات أو مصروفات في السنة، قيد الإقفال مرحّل ومحدّث */
+  async yearClosingError(year: number): Promise<string | null> {
+    const before = await this.repo.pnlBalances(year, false);
+    if (!before.length) return null;
+    const cj = await this.repo.closingJournal(year);
+    if (!cj || cj.status !== 'posted') return `اعمل ورحّل قيد إقفال سنة ${year} الأول`;
+    if ((await this.repo.pnlBalances(year, true)).length) return `قيد إقفال سنة ${year} مش محدّث (فيه قيود اترحّلت بعده) — اعكسه واعمل واحد جديد`;
+    return null;
+  }
+  async pendingInYear(year: number) { return this.repo.pendingCount(year); }
 }

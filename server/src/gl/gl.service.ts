@@ -8,6 +8,8 @@ import { CreateAccountDto, CreateCostCenterDto, CreateTreasuryDto, CreateYearDto
 import { Money } from '../common/money';
 import { ACCOUNT_TYPES, accountCodeError, closeError, COST_CENTER_KINDS, defaultRequiresCostCenter, J, labelOf, MONTHS, monthlyPeriods, PERIOD_STATUSES, reopenError, sideOf, SIDES, TREASURY_KINDS } from './gl-rules';
 import { GlRepository } from './gl.repository';
+import { JournalsService } from './journals.service';
+import { PostingService } from './posting.service';
 
 type Action = 'view' | 'add' | 'edit' | 'delete';
 const bad = (message: string, code = 'VALIDATION') => new BadRequestException({ statusCode: 400, code, message });
@@ -19,7 +21,7 @@ const conflict = () => new ConflictException({ statusCode: 409, code: 'CONFLICT'
  */
 @Injectable()
 export class GlService {
-  constructor(private readonly repo: GlRepository, private readonly tx: TransactionRunner) {}
+  constructor(private readonly repo: GlRepository, private readonly tx: TransactionRunner, private readonly journals: JournalsService, private readonly posting: PostingService) {}
   private assert(u: AuthUser, page: string, action: Action) {
     if (!hasPagePermission(u.permissions, page, action)) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية' });
   }
@@ -286,8 +288,32 @@ export class GlService {
     });
     return this.years(u);
   }
+  /**
+   * 10.7 — شروط قفل الفترة (بعد الترتيب): مفيش مستندات في الاعتماد أو معتمدة مستنية ترحيل بتاريخ جوه الفترة،
+   * والمطابقة في آخر الفترة من غير فروق مش مفسّرة (أو قبولها بسبب مكتوب)، وديسمبر: قيد إقفال السنة مرحّل ومحدّث.
+   */
+  private async closeConditions(u: AuthUser, p: { id: string; period_no: number; start_date: string; end_date: string }, dto: PeriodActionDto): Promise<string | null> {
+    const pend = await this.repo.pendingInPeriod(p.start_date, p.end_date);
+    const parts = [pend.journals ? `${pend.journals} قيد` : '', pend.batches ? `${pend.batches} دفعة ترحيل` : '', pend.openings ? 'أرصدة افتتاحية' : ''].filter(Boolean);
+    if (parts.length) throw bad(`فيه مستندات في الاعتماد أو معتمدة ومستنية ترحيل في الفترة (${parts.join('، ')}) — رحّلها أو رجّعها الأول`, 'PENDING');
+    if (p.period_no === 12) { const ye = await this.journals.yearClosingError(Number(p.id.slice(0, 4))); if (ye) throw bad(ye, 'YEAR_CLOSING'); }
+    const rc = await this.posting.reconciliation(u, { asOf: p.end_date });
+    if (!rc.reconciled) {
+      const msg = `المطابقة في ${p.end_date} فيها فروق مش مفسّرة (${rc.suppliers.summary.unexplainedCount} مورد، و${rc.people.summary.unexplainedCount} شخص / معدة)`;
+      if (!dto.acceptDifferences) throw bad(`${msg} — راجعها، أو اقفل بقبول الفروق بسبب مكتوب`, 'RECON');
+      if (!(dto.reason || '').trim()) throw bad('اكتب سبب قبول الفروق', 'RECON');
+      return msg;
+    }
+    return null;
+  }
   private async periodAction(u: AuthUser, id: string, dto: PeriodActionDto, action: 'close' | 'reopen') {
     this.assert(u, 'gl.periods', 'edit');
+    let note: string | null = null;
+    if (action === 'close') {
+      const all0 = (await this.repo.periods(Number(id.slice(0, 4)))) as { id: string; period_no: number; status: string; start_date: string; end_date: string }[];
+      const p0 = all0.find((p) => p.id === id);
+      if (p0 && !closeError(all0, p0.period_no)) note = await this.closeConditions(u, p0, dto);
+    }
     await this.tx.run(async (em) => {
       const year = Number(id.slice(0, 4));
       const all = (await this.repo.periods(year, em, true)) as { id: string; period_no: number; status: string; row_version: number }[];
@@ -298,7 +324,7 @@ export class GlService {
       const err = action === 'close' ? closeError(all, cur.period_no) : reopenError(all, cur.period_no, reason);
       if (err) throw bad(err, 'PERIOD');
       await this.repo.setPeriod(em, id, action === 'close' ? 'closed' : 'open', u.id);
-      await this.repo.addPeriodHistory(em, id, u.id, action === 'close' ? 'closed' : 'reopened', reason || null);
+      await this.repo.addPeriodHistory(em, id, u.id, action === 'close' ? 'closed' : 'reopened', note ? `قبول فروق: ${note} — ${reason}` : reason || null);
       await this.repo.addEvent(em, action === 'close' ? 'fiscal-period.closed' : 'fiscal-period.reopened', 'fiscal-period', id, { id, reason: reason || null }, u.id);
     });
     return this.years(u);

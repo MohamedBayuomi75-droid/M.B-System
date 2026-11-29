@@ -134,9 +134,13 @@ describe('10.4 posting templates and shadow posting', () => {
     let cur = (await post(`${P}/batches/${b.id}/submit`, { rev: b.rev }, acc.token)).body;
     await post(`/api/v1/approvals/requests/${cur.approvalRequestId}/approve`, {}, fm.token);
     const yr = (await get(`${G}/fiscal-years`)).years[0];
-    await post(`${G}/periods/${yr.periods[0].id}/close`, { rev: yr.periods[0].rev }, fm.token);
+    // يناير: المطابقة فيها فرق (خصم على العامل من غير استحقاق) ← القفل محتاج قبول الفروق بسبب
+    expect((await post(`${G}/periods/${yr.periods[0].id}/close`, { rev: yr.periods[0].rev }, fm.token)).body.code).toBe('RECON');
+    expect((await post(`${G}/periods/${yr.periods[0].id}/close`, { rev: yr.periods[0].rev, acceptDifferences: true, reason: 'خصم تأخير من غير استحقاق — هيتسوّى' }, fm.token)).status).toBe(201);
     const feb = (await get(`${G}/fiscal-years`)).years[0].periods[1];
-    await post(`${G}/periods/${feb.id}/close`, { rev: feb.rev }, fm.token);
+    // 10.7: مايتقفلش وفيه دفعة معتمدة مستنية ترحيل
+    expect((await post(`${G}/periods/${feb.id}/close`, { rev: feb.rev, acceptDifferences: true, reason: 'اختبار' }, fm.token)).body.code).toBe('PENDING');
+    await t.ds.query(`UPDATE fiscal_periods SET status = 'closed', closed_by = $2, closed_at = now(), row_version = row_version + 1 WHERE id = $1`, [feb.id, fm.id]);
     cur = await get(`${P}/batches/${b.id}`);
     const p = await post(`${P}/batches/${b.id}/post`, { rev: cur.rev }, fm.token);
     expect([p.body.code, (await get(`${P}/batches/${b.id}`)).status]).toEqual(['PERIOD', 'approved']);
