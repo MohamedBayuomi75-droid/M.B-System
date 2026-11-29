@@ -96,6 +96,14 @@
     ],
     "type": "object"
    },
+   "ApproveTemplateDto": {
+    "properties": {
+     "note": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "ApproverDto": {
     "properties": {
      "ref": {
@@ -179,6 +187,21 @@
      "version",
      "versionOf",
      "supersededAt"
+    ],
+    "type": "object"
+   },
+   "BatchActionDto": {
+    "properties": {
+     "reason": {
+      "description": "إلزامي في الإلغاء",
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev"
     ],
     "type": "object"
    },
@@ -1564,6 +1587,32 @@
     "required": [
      "label",
      "value"
+    ],
+    "type": "object"
+   },
+   "GenerateBatchDto": {
+    "properties": {
+     "dateFrom": {
+      "type": "string"
+     },
+     "dateTo": {
+      "type": "string"
+     },
+     "docType": {
+      "enum": [
+       "supplier-invoice",
+       "supplier-return",
+       "supplier-payment",
+       "worker-payment",
+       "cost"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "docType",
+     "dateFrom",
+     "dateTo"
     ],
     "type": "object"
    },
@@ -10067,6 +10116,259 @@
      }
     ],
     "summary": "فتح فترة تاني (الأحدث المقفول بس، وبسبب)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/posting/batches": {
+   "get": {
+    "operationId": "PostingController_list",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "دفعات الترحيل",
+    "tags": [
+     "v1 gl"
+    ]
+   },
+   "post": {
+    "operationId": "PostingController_generate",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GenerateBatchDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "توليد دفعة: قيد مسودة لكل مستند في الفترة مالوش قيد (بقالب معتمد) — Idempotency-Key إلزامي",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/posting/batches/{id}": {
+   "get": {
+    "operationId": "PostingController_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "دفعة بقيودها والمستندات المتخطّاة بأسبابها",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/posting/batches/{id}/cancel": {
+   "post": {
+    "operationId": "PostingController_cancel",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BatchActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إلغاء دفعة مسودة بسبب (المستندات بترجع متاحة)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/posting/batches/{id}/post": {
+   "post": {
+    "operationId": "PostingController_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BatchActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "ترحيل الدفعة المعتمدة كلها في معاملة واحدة (المدير المالي، غير اللي ولّدها)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/posting/batches/{id}/submit": {
+   "post": {
+    "operationId": "PostingController_submit",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BatchActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إرسال الدفعة للاعتماد (كوحدة)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/posting/templates": {
+   "get": {
+    "operationId": "PostingController_templates",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "قوالب الترحيل بسطورها وحساباتها وحالة اعتماد نسختها",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/posting/templates/{docType}/approve": {
+   "post": {
+    "operationId": "PostingController_approve",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "docType",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ApproveTemplateDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "اعتماد نسخة القالب (المدير المالي)",
     "tags": [
      "v1 gl"
     ]

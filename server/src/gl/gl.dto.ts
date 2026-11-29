@@ -92,3 +92,17 @@ export class UpdateTreasuryDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) accountNo?: string;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() active?: boolean;
 }
+
+// ---------------- 10.4 الترحيل من المستندات
+export class GenerateBatchDto {
+  @ApiProperty({ enum: ['supplier-invoice', 'supplier-return', 'supplier-payment', 'worker-payment', 'cost'] }) @IsIn(['supplier-invoice', 'supplier-return', 'supplier-payment', 'worker-payment', 'cost']) docType: string;
+  @ApiProperty() @Matches(DATE) dateFrom: string;
+  @ApiProperty() @Matches(DATE) dateTo: string;
+}
+export class BatchActionDto {
+  @ApiProperty() @IsInt() @Min(1) rev: number;
+  @ApiPropertyOptional({ description: 'إلزامي في الإلغاء' }) @IsOptional() @IsString() @MaxLength(2000) reason?: string;
+}
+export class ApproveTemplateDto {
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) note?: string;
+}

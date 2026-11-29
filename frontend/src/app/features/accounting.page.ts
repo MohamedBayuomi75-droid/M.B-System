@@ -8,8 +8,8 @@ import { LegacyToast } from './legacy-toast';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
-type Tab = 'accounts' | 'costCenters' | 'periods' | 'journals' | 'reports' | 'treasury';
-const PAGE: Record<Tab, string> = { accounts: 'gl.accounts', costCenters: 'gl.costCenters', periods: 'gl.periods', journals: 'gl.journals', reports: 'gl.reports', treasury: 'gl.treasury' };
+type Tab = 'accounts' | 'costCenters' | 'periods' | 'journals' | 'reports' | 'treasury' | 'posting';
+const PAGE: Record<Tab, string> = { accounts: 'gl.accounts', costCenters: 'gl.costCenters', periods: 'gl.periods', journals: 'gl.journals', reports: 'gl.reports', treasury: 'gl.treasury', posting: 'gl.journals' };
 const money = (v: unknown) => { const n = Number(v || 0); return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
 const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' }); };
 
@@ -30,6 +30,7 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
         <a class="btn btn-sm {{ tab() === 'costCenters' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/cost-centers" data-tab="costCenters">مراكز التكلفة</a>
         <a class="btn btn-sm {{ tab() === 'periods' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/periods" data-tab="periods">السنة المالية والفترات</a>
         <a class="btn btn-sm {{ tab() === 'journals' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/journals" data-tab="journals">القيود اليومية</a>
+        <a class="btn btn-sm {{ tab() === 'posting' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/posting" data-tab="posting">الترحيل من المستندات</a>
         <a class="btn btn-sm {{ tab() === 'treasury' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/treasury" data-tab="treasury">الخزاين والبنوك</a>
         <a class="btn btn-sm {{ tab() === 'reports' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/reports" data-tab="reports">ميزان المراجعة وكشف الحساب</a>
       </div>
@@ -148,6 +149,46 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
                     <td><span class="badge {{ r.status === 'posted' ? 'badge-ok' : r.status === 'cancelled' ? 'badge-muted' : r.status === 'approved' ? 'badge-warn' : 'badge-muted' }}">{{ r.statusLabel }}</span></td><td>{{ r.createdBy }}</td>
                     <td><button type="button" class="icon-btn btn-view-j" [attr.data-id]="r.id" title="التفاصيل" (click)="openJournalDetail(r.id)">👁️</button></td></tr>
                 } @empty { <tr><td colspan="7" style="text-align:center;color:var(--ink-soft);padding:24px;">لا قيود — اضغط «+ قيد جديد»</td></tr> }
+              </tbody>
+            </table></div>
+          }
+        }
+        @case ('posting') {
+          @if (pt(); as t) {
+            <div class="section-title">قوالب الترحيل <span class="badge badge-muted">مقترحة — كل نسخة لازم تتعتمد قبل التوليد</span></div>
+            <div class="table-wrap"><table class="data-table" id="glTplTable">
+              <thead><tr><th>المستند</th><th>المصدر</th><th>السطور</th><th>الحسابات</th><th>الحالة</th><th></th></tr></thead>
+              <tbody>
+                @for (r of t.rows; track r.docType) {
+                  <tr [attr.data-doc]="r.docType"><td><b>{{ r.label }}</b> <span class="muted" style="font-size:11px;">ن{{ r.version }}</span></td><td style="font-size:12px;">{{ r.source }}</td>
+                    <td style="font-size:12px;"><ul style="margin:0;padding-inline-start:16px;">@for (x of r.spec; track $index) { <li>{{ x }}</li> }</ul></td>
+                    <td style="font-size:12px;white-space:nowrap;">@for (a of r.accounts; track a.key) { <div>{{ a.code || '—' }} {{ a.name }}</div> }@if (r.missingKeys.length) { <div class="err" style="font-size:11px;">ناقص: {{ r.missingKeys.join('، ') }}</div> }</td>
+                    <td>@if (r.approved) { <span class="badge badge-ok">معتمد</span><div class="muted" style="font-size:11px;">{{ r.approvedBy }}</div> } @else { <span class="badge badge-warn">مستني اعتماد</span> }</td>
+                    <td>@if (!r.approved && canPost()) { <button type="button" class="btn btn-outline btn-sm btn-approve-tpl" [attr.data-doc]="r.docType" [disabled]="saving()" (click)="approveTemplate(r)">اعتماد</button> }</td></tr>
+                }
+              </tbody>
+            </table></div>
+            @if (can('add')) {
+              <div class="section-title" style="margin-top:12px;">توليد دفعة ترحيل</div>
+              <div class="filters-bar" id="glGenForm">
+                <select class="input" id="glGenDoc" [(ngModel)]="gf.docType">@for (r of t.rows; track r.docType) { <option [value]="r.docType" [disabled]="!r.approved">{{ r.label }}{{ r.approved ? '' : ' (مش معتمد)' }}</option> }</select>
+                <label style="font-size:13px;">من <input class="input" type="date" id="glGenFrom" [(ngModel)]="gf.dateFrom"></label>
+                <label style="font-size:13px;">لحد <input class="input" type="date" id="glGenTo" [(ngModel)]="gf.dateTo"></label>
+                <button type="button" class="btn btn-primary btn-sm" id="btnGenerate" [disabled]="saving()" (click)="generate()">توليد</button>
+              </div>
+              <p class="muted" style="font-size:12px;margin:0 0 8px;">بيتعمل قيد مسودة لكل مستند في الفترة مالوش قيد، والمستندات اللي مالهاش أثر بتظهر «متخطّاة» بسببها. الدفعة بتتعتمد وتترحّل كوحدة.</p>
+            }
+          }
+          @if (pb(); as b) {
+            <div class="section-title" style="margin-top:12px;">دفعات الترحيل</div>
+            <div class="table-wrap"><table class="data-table" id="glBatchTable">
+              <thead><tr><th>المستند</th><th>الفترة</th><th>القيود</th><th>متخطّى</th><th>الإجمالي</th><th>الحالة</th><th>ولّدها</th><th></th></tr></thead>
+              <tbody>
+                @for (r of b.rows; track r.id) {
+                  <tr [attr.data-id]="r.id"><td>{{ r.label }}</td><td>{{ r.dateFrom }} ← {{ r.dateTo }}</td><td>{{ r.journalCount }}</td><td>{{ r.skippedCount }}</td><td style="text-align:left;">{{ money(r.total) }}</td>
+                    <td><span class="badge {{ r.status === 'posted' ? 'badge-ok' : r.status === 'approved' ? 'badge-warn' : 'badge-muted' }}">{{ r.statusLabel }}</span></td><td>{{ r.createdBy }}</td>
+                    <td><button type="button" class="icon-btn btn-view-batch" [attr.data-id]="r.id" title="التفاصيل" (click)="openBatch(r.id)">👁️</button></td></tr>
+                } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:20px;">لا دفعات</td></tr> }
               </tbody>
             </table></div>
           }
@@ -332,6 +373,38 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
         </div>
       </div>
     }
+    @if (modal() === 'batch' && bd(); as x) {
+      <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
+        <div class="modal" role="dialog" aria-modal="true" style="max-width:900px;">
+          <div class="modal-header"><h3>دفعة ترحيل — {{ x.label }} ({{ x.dateFrom }} ← {{ x.dateTo }})</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
+          <div class="modal-body">
+            <div class="form-grid form-grid-2" id="glBInfo" style="font-size:13.5px;">
+              <div><b>الحالة:</b>{{ ' ' }}<span id="glBStatus">{{ x.statusLabel }}</span></div><div><b>الإجمالي:</b> {{ money(x.total) }}</div>
+              <div><b>ولّدها:</b> {{ x.createdBy }}</div>@if (x.postedBy) { <div><b>رحّلها:</b> {{ x.postedBy }} — {{ fmtTime(x.postedAt) }}</div> }
+              @if (x.cancelReason) { <div style="grid-column:1/-1;"><b>سبب الإلغاء:</b> {{ x.cancelReason }}</div> }
+            </div>
+            <div class="table-wrap" style="margin-top:10px;"><table class="data-table" id="glBJournals">
+              <thead><tr><th>الرقم</th><th>التاريخ</th><th>البيان</th><th>الإجمالي</th><th>الحالة</th></tr></thead>
+              <tbody>@for (j of x.journals; track j.id) { <tr><td style="font-family:monospace;">@if (j.number) { <a href="#" (click)="$event.preventDefault(); openJournalDetail(j.id)">{{ j.number }}</a> } @else { <a href="#" (click)="$event.preventDefault(); openJournalDetail(j.id)">مسودة</a> }</td><td>{{ j.date }}</td><td>{{ j.description }}</td><td>{{ money(j.total) }}</td><td>{{ statusLabel(j.status) }}</td></tr> }</tbody>
+            </table></div>
+            @if (x.skipped.length) {
+              <details style="margin-top:8px;" id="glBSkipped"><summary style="cursor:pointer;font-size:13px;">مستندات متخطّاة ({{ x.skipped.length }})</summary>
+                <ul style="margin:6px 0 0;padding-inline-start:18px;font-size:12.5px;">@for (s of x.skipped; track s.id) { <li>{{ s.id }} — {{ s.reason }}</li> }</ul></details>
+            }
+            @if (x.status === 'draft' && can('edit')) { <label style="display:block;margin-top:10px;">سبب الإلغاء (لو هتلغي)<input class="input" id="glBCancelReason" [(ngModel)]="jAction.reason"></label> }
+            @if (error()) { <div class="err" role="alert" id="glModalError">{{ error() }}</div> }
+          </div>
+          <div class="modal-footer" id="glBActions">
+            <button type="button" class="btn btn-outline" (click)="modal.set(null)">إغلاق النافذة</button>
+            @if (x.status === 'draft' && can('edit')) {
+              <button type="button" class="btn btn-outline" id="btnBCancel" [disabled]="saving()" (click)="batchAction(x, 'cancel')">إلغاء الدفعة</button>
+              <button type="button" class="btn btn-primary" id="btnBSubmit" [disabled]="saving()" (click)="batchAction(x, 'submit')">إرسال للاعتماد</button>
+            }
+            @if (x.status === 'approved' && canPost()) { <button type="button" class="btn btn-primary" id="btnBPost" [disabled]="saving()" (click)="batchAction(x, 'post')">ترحيل الدفعة</button> }
+          </div>
+        </div>
+      </div>
+    }
     @if (modal() === 'reopen') {
       <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
         <div class="modal" role="dialog" aria-modal="true">
@@ -354,8 +427,13 @@ export class AccountingPage implements OnInit {
   readonly fy = signal<P | null>(null);
   readonly error = signal('');
   readonly saving = signal(false);
-  readonly modal = signal<'account' | 'cc' | 'reopen' | 'journal' | 'jdetail' | 'treasury' | null>(null);
+  readonly modal = signal<'account' | 'cc' | 'reopen' | 'journal' | 'jdetail' | 'treasury' | 'batch' | null>(null);
   readonly trs = signal<P | null>(null);
+  readonly pt = signal<P | null>(null);
+  readonly pb = signal<P | null>(null);
+  readonly bd = signal<P | null>(null);
+  gf: P = { docType: 'supplier-invoice', dateFrom: '', dateTo: '' };
+  statusLabel = (st: string) => (this.jopts()?.statuses || []).find((x: P) => x.code === st)?.label || st;
   readonly jr = signal<P | null>(null);
   readonly jd = signal<P | null>(null);
   readonly jopts = signal<P | null>(null);
@@ -390,6 +468,12 @@ export class AccountingPage implements OnInit {
       if (this.tab() === 'accounts') this.acc.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/accounts')));
       else if (this.tab() === 'costCenters') this.cc.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/cost-centers')));
       else if (this.tab() === 'periods') this.fy.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/fiscal-years')));
+      else if (this.tab() === 'posting') {
+        const [t, b] = await Promise.all([firstValueFrom(this.http.get<P>('/api/v1/gl/posting/templates')), firstValueFrom(this.http.get<P>('/api/v1/gl/posting/batches'))]);
+        this.pt.set(t); this.pb.set(b);
+        if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options')));
+        if (!this.gf.dateFrom) { const d = this.jopts()?.today || ''; this.gf.dateFrom = d.slice(0, 8) + '01'; this.gf.dateTo = d; }
+      }
       else if (this.tab() === 'treasury') this.trs.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/treasuries')));
       else if (this.tab() === 'journals') { this.jr.set(await firstValueFrom(this.http.get<P>(`/api/v1/gl/journals${this.qs(this.jf)}`))); if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options'))); }
       else {
@@ -438,6 +522,30 @@ export class AccountingPage implements OnInit {
     const e = this.e;
     return this.run(() => e.id ? firstValueFrom(this.http.patch(`/api/v1/gl/cost-centers/${encodeURIComponent(e.id)}`, { rev: e.rev, name: e.name, active: e.active }))
       : firstValueFrom(this.http.post('/api/v1/gl/cost-centers', { code: e.code, name: e.name, kind: e.kind, projectId: e.kind === 'project' ? e.projectId : undefined }, this.headers())), e.id ? 'تم التعديل' : 'اتضاف المركز');
+  }
+
+  // ---------- الترحيل من المستندات
+  approveTemplate(r: P) { return this.run(() => firstValueFrom(this.http.post(`/api/v1/gl/posting/templates/${encodeURIComponent(r.docType)}/approve`, {})), `اتعتمد قالب «${r.label}»`); }
+  async generate() {
+    this.saving.set(true); this.error.set('');
+    try {
+      const r: P = await firstValueFrom(this.http.post('/api/v1/gl/posting/batches', this.gf, this.headers()));
+      this.toast.show(`اتولّدت دفعة: ${r.journalCount} قيد${r.skippedCount ? ` و${r.skippedCount} متخطّى` : ''}`);
+      await this.load(); this.bd.set(r); this.jAction = { reason: '', date: '' }; this.modal.set('batch');
+    } catch (err) { const m = errorMessage(err, 'تعذّر التوليد'); this.toast.show(m); this.error.set(m); } finally { this.saving.set(false); }
+  }
+  async openBatch(id: string) {
+    this.error.set(''); this.jAction = { reason: '', date: '' };
+    try { this.bd.set(await firstValueFrom(this.http.get<P>(`/api/v1/gl/posting/batches/${encodeURIComponent(id)}`))); this.modal.set('batch'); } catch (err) { this.error.set(errorMessage(err, 'تعذر الفتح')); }
+  }
+  async batchAction(x: P, action: 'submit' | 'cancel' | 'post') {
+    this.saving.set(true); this.error.set('');
+    try {
+      const r: P = await firstValueFrom(this.http.post(`/api/v1/gl/posting/batches/${encodeURIComponent(x.id)}/${action}`, { rev: x.rev, reason: this.jAction.reason }));
+      this.bd.set(r); this.jAction = { reason: '', date: '' };
+      this.toast.show({ submit: 'الدفعة اتبعتت للاعتماد', cancel: 'الدفعة اتلغت', post: `اترحّلت الدفعة (${r.journalCount} قيد)` }[action]);
+      await this.load();
+    } catch (err) { const m = errorMessage(err, 'تعذّر التنفيذ'); this.toast.show(m); this.error.set(m); } finally { this.saving.set(false); }
   }
 
   // ---------- الخزاين

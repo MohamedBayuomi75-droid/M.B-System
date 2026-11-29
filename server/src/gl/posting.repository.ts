@@ -1,0 +1,75 @@
+import { Injectable } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource, EntityManager } from 'typeorm';
+import type { J } from './gl-rules';
+
+const BCOLS = `id, doc_type, template_version, to_char(date_from, 'YYYY-MM-DD') AS date_from, to_char(date_to, 'YYYY-MM-DD') AS date_to, status, journal_count, total::text AS total,
+  skipped, approval_request_id, created_by, posted_by, posted_at, cancel_reason, row_version, created_at`;
+
+/** طبقة الوصول (10.4): المستندات المصدر (legacy_records)، واعتماد القوالب، ودفعات الترحيل وقيودها */
+@Injectable()
+export class PostingRepository {
+  constructor(@InjectDataSource() private readonly ds: DataSource) {}
+  private m(em?: EntityManager) { return em ?? this.ds.manager; }
+
+  /** مستندات مجموعة في فترة (بتاريخ المستند)، اللي مالهاش قيد شغّال من نفس النوع */
+  documents(collection: string, sourceType: string, from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
+    return this.m(em).query(`SELECT r.id, r.data FROM legacy_records r WHERE r.collection = $1 AND r.deleted_at IS NULL AND (r.data->>'date') BETWEEN $2 AND $3
+      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = $4 AND j.source_id = r.id AND j.status <> 'cancelled') ORDER BY r.data->>'date', r.id`, [collection, from, to, sourceType]);
+  }
+  accounts(em?: EntityManager): Promise<J[]> {
+    return this.m(em).query(`SELECT a.id, a.code, a.name, a.system_key, a.active, a.requires_cost_center, (SELECT count(*)::int FROM gl_accounts c WHERE c.parent_id = a.id) AS child_count FROM gl_accounts a`);
+  }
+  costCenters(em?: EntityManager): Promise<J[]> { return this.m(em).query(`SELECT id, code, kind, project_id, active FROM cost_centers`); }
+  projects(em?: EntityManager): Promise<{ id: string; name: string }[]> {
+    return this.m(em).query(`SELECT id, coalesce(data->>'name', '') AS name FROM legacy_records WHERE collection = 'projects' AND deleted_at IS NULL`);
+  }
+  treasuries(em?: EntityManager): Promise<{ id: string; account_id: string; active: boolean }[]> { return this.m(em).query(`SELECT id, account_id, active FROM treasuries`); }
+
+  approvals(em?: EntityManager): Promise<J[]> {
+    return this.m(em).query(`SELECT t.doc_type, t.version, t.approved_at, t.note, coalesce(nullif(u.name, ''), u.username, '') AS by_name FROM gl_posting_templates t LEFT JOIN users u ON u.id = t.approved_by ORDER BY t.approved_at`);
+  }
+  async approve(em: EntityManager, docType: string, version: number, by: string, note: string | null): Promise<void> {
+    await em.query(`INSERT INTO gl_posting_templates (doc_type, version, approved_by, note) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, [docType, version, by, note]);
+  }
+
+  batches(em?: EntityManager): Promise<J[]> { return this.m(em).query(`SELECT ${BCOLS} FROM gl_posting_batches ORDER BY created_at DESC`); }
+  async batch(id: string, em?: EntityManager, lock = false): Promise<J | null> { return (await this.m(em).query(`SELECT ${BCOLS} FROM gl_posting_batches WHERE id = $1${lock ? ' FOR UPDATE' : ''}`, [id]))[0] ?? null; }
+  async insertBatch(em: EntityManager, r: J): Promise<void> {
+    await em.query(`INSERT INTO gl_posting_batches (id, doc_type, template_version, date_from, date_to, journal_count, total, skipped, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9)`,
+      [r.id, r.doc_type, r.template_version, r.date_from, r.date_to, r.journal_count, r.total, JSON.stringify(r.skipped || []), r.created_by]);
+  }
+  async updateBatch(em: EntityManager, id: string, set: J): Promise<void> {
+    const keys = Object.keys(set); if (!keys.length) return;
+    await em.query(`UPDATE gl_posting_batches SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, row_version = row_version + 1, updated_at = now() WHERE id = $1`, [id, ...keys.map((k) => set[k])]);
+  }
+  async insertJournal(em: EntityManager, r: J, lines: J[]): Promise<void> {
+    await em.query(`INSERT INTO gl_journals (id, date, description, total, created_by, source, source_type, source_id, batch_id) VALUES ($1, $2, $3, $4, $5, 'posting', $6, $7, $8)`,
+      [r.id, r.date, r.description, r.total, r.created_by, r.source_type, r.source_id, r.batch_id]);
+    for (const [i, l] of lines.entries()) {
+      await em.query(`INSERT INTO gl_journal_lines (journal_id, line_no, account_id, cost_center_id, debit, credit, description) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [r.id, i + 1, l.account_id, l.cost_center_id ?? null, l.debit, l.credit, l.description ?? '']);
+    }
+  }
+  batchJournals(batchId: string, em?: EntityManager, lock = false): Promise<J[]> {
+    return this.m(em).query(`SELECT id, number, to_char(date, 'YYYY-MM-DD') AS date, description, status, total::text AS total, source_type, source_id FROM gl_journals WHERE batch_id = $1 ORDER BY date, id${lock ? ' FOR UPDATE' : ''}`, [batchId]);
+  }
+  async setBatchJournals(em: EntityManager, batchId: string, status: string): Promise<void> {
+    await em.query(`UPDATE gl_journals SET status = $2, row_version = row_version + 1, updated_at = now() WHERE batch_id = $1 AND status <> 'posted'`, [batchId, status]);
+  }
+  async postJournal(em: EntityManager, id: string, number: string, by: string): Promise<void> {
+    await em.query(`UPDATE gl_journals SET status = 'posted', number = $2, posted_by = $3, posted_at = now(), row_version = row_version + 1, updated_at = now() WHERE id = $1`, [id, number, by]);
+  }
+  async periodsCover(from: string, to: string, em?: EntityManager): Promise<J[]> {
+    return this.m(em).query(`SELECT d::date::text AS d, (SELECT status FROM fiscal_periods p WHERE d::date BETWEEN p.start_date AND p.end_date) AS status FROM (SELECT DISTINCT date AS d FROM gl_journals WHERE date BETWEEN $1 AND $2) x`, [from, to]);
+  }
+  async journalDatesStatus(batchId: string, em?: EntityManager): Promise<{ date: string; status: string | null }[]> {
+    return this.m(em).query(`SELECT DISTINCT to_char(j.date, 'YYYY-MM-DD') AS date, (SELECT p.status FROM fiscal_periods p WHERE j.date BETWEEN p.start_date AND p.end_date) AS status FROM gl_journals j WHERE j.batch_id = $1`, [batchId]);
+  }
+  users(em?: EntityManager): Promise<{ id: string; name: string }[]> { return this.m(em).query(`SELECT id, coalesce(nullif(name, ''), username) AS name FROM users`); }
+  async addEvent(em: EntityManager, type: string, id: string, payload: J, by: string): Promise<void> {
+    const [{ n }] = await em.query(`SELECT count(*)::int AS n FROM integration_events WHERE aggregate_type = 'gl-posting-batch' AND aggregate_id = $1`, [id]);
+    await em.query(`INSERT INTO integration_events (event_type, aggregate_type, aggregate_id, idempotency_key, payload, created_by) VALUES ($1, 'gl-posting-batch', $2, $3, $4::jsonb, $5)
+      ON CONFLICT (idempotency_key) DO NOTHING`, [type, id, `${type}:${id}:${n + 1}`, JSON.stringify(payload), by]);
+  }
+}

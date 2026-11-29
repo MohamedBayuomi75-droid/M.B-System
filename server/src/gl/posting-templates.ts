@@ -1,0 +1,120 @@
+import { Money } from '../common/money';
+import type { J } from './gl-rules';
+
+/**
+ * قوالب الترحيل (10.4، DEC-0148 د-7) — **مقترحة** ومكتوبة بمفاتيح الحسابات (coa-template `key`)، فتغيير الكود أو الاسم في الدليل مابيبوظهاش.
+ * كل قالب ليه نسخة: أي تعديل في القالب = نسخة جديدة لازم تتعتمد تاني (gl_posting_templates). مفيش توليد بقالب مش معتمد.
+ * القالب بيرجّع سطور القيد أو سبب التخطي (المستند مالوش أثر محاسبي، أو ناقص بيانات) — والسطور لازم تتوازن.
+ */
+export interface PostCtx {
+  /** مركز تكلفة المشروع (بالاسم أو بالمعرّف)، أو null */
+  ccByProjectName: (name: string) => string | null;
+  ccByProjectId: (id: string) => string | null;
+  adminCc: string | null;
+  /** حساب الخزنة (معرّف الحساب) — الدفعات القديمة من غير خزنة = الخزنة الرئيسية (cash.main) */
+  treasuryAccount: (treasuryId: string | null | undefined) => string | null;
+}
+/** سطر بمفتاح حساب (أو معرّف حساب مباشر للخزاين) */
+export interface TLine { key?: string; accountId?: string; cc?: string | null; debit?: Money; credit?: Money; description: string }
+export interface Built { date: string; description: string; lines: TLine[] }
+export interface Template {
+  docType: string; version: number; label: string; source: string;
+  /** وصف السطور للمحاسب (بيظهر في الشاشة للاعتماد) */
+  spec: string[];
+  /** مفاتيح الحسابات اللي القالب بيستخدمها (بتتأكد إنها موجودة وتحليلية قبل التوليد) */
+  keys: string[];
+  build: (doc: J, ctx: PostCtx) => Built | { skip: string };
+}
+
+const amt = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? Money.of(String(v)).round() : Money.zero(); };
+const pos = (m: Money) => !m.isZero() && !m.isNegative();
+const s = (v: unknown) => String(v ?? '').trim();
+
+/** فاتورة / مرتجع مورد: المصروف = الصافي + الخصم − الضريبة (فبيشيل الدمغة والخصم التجاري)، والضريبة مدخلات، والمورد بالصافي، والخصم من المنبع مستحق */
+function invoiceLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | { skip: string } {
+  if (d.cancelled) return { skip: 'فاتورة ملغاة — مالهاش أثر' };
+  const net = amt(d.netInvoice), vat = amt(d.vat), wht = amt(d.withheld);
+  const expense = net.plus(wht).minus(vat);
+  if (!pos(net)) return { skip: 'الصافي صفر أو سالب' };
+  if (expense.isNegative()) return { skip: 'الضريبة أكبر من الصافي + الخصم — راجع الفاتورة' };
+  const cc = ctx.ccByProjectName(s(d.project)) ?? ctx.adminCc;
+  const no = s(d.invoiceNo) || s(d.internalNo);
+  const L = (key: string, m: Money, debitSide: boolean, description: string, withCc = false): TLine | null => (pos(m) ? { key, cc: withCc ? cc : null, ...(debitSide === (sign === 1) ? { debit: m } : { credit: m }), description } : null);
+  const lines = [
+    L('cost.direct_purchases', expense, true, `${sign === 1 ? 'فاتورة' : 'مرتجع'} مورد ${no}`, true),
+    L('tax.vat_input', vat, true, `ضريبة القيمة المضافة — ${no}`),
+    L('ap.control', net, false, `المورد — ${no}`),
+    L('tax.wht_payable', wht, false, `خصم من المنبع — ${no}`),
+  ].filter(Boolean) as TLine[];
+  return { date: s(d.date), description: `${sign === 1 ? 'فاتورة' : 'مرتجع'} مورد ${no}${d.project ? ` — ${s(d.project)}` : ''}`, lines };
+}
+
+export const POSTING_TEMPLATES: Template[] = [
+  {
+    docType: 'supplier-invoice', version: 1, label: 'فاتورة مورد', source: 'ledger.invoices (مش مرتجع)',
+    spec: ['مدين: مشتريات مباشرة للمواقع (5112) بمركز تكلفة المشروع (أو الإدارة العامة) = الصافي + الخصم من المنبع − الضريبة', 'مدين: ضريبة القيمة المضافة على المشتريات (1247)', 'دائن: الموردين (2211) بالصافي', 'دائن: ضرائب الخصم والإضافة المستحقة (2232)', 'الفاتورة الملغاة مالهاش أثر'],
+    keys: ['cost.direct_purchases', 'tax.vat_input', 'ap.control', 'tax.wht_payable'],
+    build: (d, ctx) => (d.isReturn ? { skip: 'مرتجع — قالبه لوحده' } : invoiceLines(d, ctx, 1)),
+  },
+  {
+    docType: 'supplier-return', version: 1, label: 'مرتجع مورد', source: 'ledger.invoices (مرتجع)',
+    spec: ['عكس قيد الفاتورة: مدين الموردين بالصافي ومدين الخصم من المنبع، ودائن المشتريات والضريبة'],
+    keys: ['cost.direct_purchases', 'tax.vat_input', 'ap.control', 'tax.wht_payable'],
+    build: (d, ctx) => (!d.isReturn ? { skip: 'مش مرتجع' } : invoiceLines(d, ctx, -1)),
+  },
+  {
+    docType: 'supplier-payment', version: 1, label: 'دفعة مورد', source: 'ledger.payments',
+    spec: ['سداد للمورد: مدين الموردين (2211) / دائن حساب الخزنة (الخزنة الرئيسية 1211 لو الدفعة من غير خزنة)', 'تحصيل من المورد: العكس'],
+    keys: ['ap.control', 'cash.main'],
+    build: (d, ctx) => {
+      const a = amt(d.amount);
+      if (!pos(a)) return { skip: 'المبلغ صفر' };
+      if (d.direction !== 'pay' && d.direction !== 'collect') return { skip: 'دفعة من غير اتجاه (B-53) — تتراجع الأول' };
+      const tr = ctx.treasuryAccount(d.treasuryId);
+      if (!tr) return { skip: 'الخزنة مش مربوطة بحساب' };
+      const ref = s(d.internalNo) || `#${s(d.paymentNo)}`;
+      const pay = d.direction === 'pay';
+      return { date: s(d.date), description: `${pay ? 'سداد لمورد' : 'تحصيل من مورد'} ${ref}`, lines: [
+        { key: 'ap.control', ...(pay ? { debit: a } : { credit: a }), description: `المورد — ${ref}` },
+        { accountId: tr, ...(pay ? { credit: a } : { debit: a }), description: `الخزنة — ${ref}` },
+      ] };
+    },
+  },
+  {
+    docType: 'worker-payment', version: 1, label: 'صرف مستحقات', source: 'workerPayments (الصرف الفعلي بس)',
+    spec: ['مدين: مستحقات العمال / الموظفين / المعدات حسب نوع الشخص (2221 / 2222 / 2223)، أو سلف العمال / الموظفين (1241 / 1242) لو الصرف سلفة', 'دائن: حساب الخزنة (الخزنة الرئيسية لو من غير خزنة)', 'الإضافات المستحقة والخصومات مش حركة نقدية — مالهاش قيد هنا'],
+    keys: ['payroll.workers_payable', 'payroll.employees_payable', 'payroll.equipment_payable', 'advances.workers', 'advances.employees', 'cash.main'],
+    build: (d, ctx) => {
+      if (d.type !== 'pay') return { skip: 'مش صرف فعلي (إضافة مستحقة أو خصم)' };
+      const a = amt(d.amount);
+      if (!pos(a)) return { skip: 'المبلغ صفر' };
+      const tr = ctx.treasuryAccount(d.treasuryId);
+      if (!tr) return { skip: 'الخزنة مش مربوطة بحساب' };
+      const pt = s(d.personType) || 'worker';
+      const key = d.isAdvance ? (pt === 'employee' ? 'advances.employees' : 'advances.workers') : pt === 'employee' ? 'payroll.employees_payable' : pt === 'equipment' ? 'payroll.equipment_payable' : 'payroll.workers_payable';
+      return { date: s(d.date), description: `صرف ${d.isAdvance ? 'سلفة' : 'مستحقات'} — ${s(d.payCategory) || pt}`, lines: [
+        { key, debit: a, description: s(d.payCategory) || 'صرف' },
+        { accountId: tr, credit: a, description: 'الخزنة' },
+      ] };
+    },
+  },
+  {
+    docType: 'cost', version: 1, label: 'تكلفة / مصروف', source: 'costs',
+    spec: ['مدين: مصروفات تشغيل المواقع (5153) بمركز تكلفة المشروع (أو الإدارة العامة) = المبلغ بكل السطور (TR-10)', 'دائن: خزاين المواقع (العُهد) (1212)'],
+    keys: ['cost.site_misc', 'cash.sites'],
+    build: (d, ctx) => {
+      const lines = Array.isArray(d.lines) && d.lines.length ? d.lines : null;
+      const a = lines ? Money.sum(lines.map((l: J) => String(Math.round(Number(l && l.amount) || 0)))) : amt(Math.round(Number(d.amount) || 0));
+      if (!pos(a)) return { skip: 'المبلغ صفر' };
+      const cc = (d.projectId ? ctx.ccByProjectId(s(d.projectId)) : null) ?? ctx.ccByProjectName(s(d.project)) ?? ctx.adminCc;
+      const item = s(d.item) || (lines ? lines.map((l: J) => s(l.item)).filter(Boolean).join(' + ') : '') || 'مصروف';
+      return { date: s(d.date), description: `تكلفة: ${item}${d.project ? ` — ${s(d.project)}` : ''}`, lines: [
+        { key: 'cost.site_misc', cc, debit: a, description: item },
+        { key: 'cash.sites', credit: a, description: 'العُهدة' },
+      ] };
+    },
+  },
+];
+export const templateOf = (docType: string) => POSTING_TEMPLATES.find((t) => t.docType === docType) || null;
+/** المجموعة المصدر لكل نوع */
+export const SOURCE_COLLECTION: Record<string, string> = { 'supplier-invoice': 'ledger.invoices', 'supplier-return': 'ledger.invoices', 'supplier-payment': 'ledger.payments', 'worker-payment': 'workerPayments', cost: 'costs' };

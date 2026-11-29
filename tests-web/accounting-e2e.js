@@ -155,6 +155,43 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   await page.click('#openAddPaymentPageBtn'); await page.waitForSelector('#m_pay_treasury'); await settle(200);
   eq(await page.evaluate(() => [...document.querySelectorAll('#m_pay_treasury option')].map((o) => o.textContent.trim())), ['— اختر —', 'CASH-1 — الخزينة الرئيسية (خزنة)'], 'شاشة الدفعات بتطلب الخزنة');
   await page.click('#m_pay_cancel'); await settle(200);
+
+  console.log('[10.4] قوالب الترحيل ودفعات الترحيل');
+  eq((await api('POST', '/api/v1/approvals/config/document-types', { code: 'gl-posting-batch', name: 'دفعة ترحيل', module: 'gl.journals' })).status, 201, 'نوع المستند «دفعة ترحيل»');
+  eq((await api('POST', '/api/v1/approvals/config/workflows', { documentType: 'gl-posting-batch', levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: fmId || fmUser.id }] }] })).status, 201, 'مسار اعتماد الدفعات');
+  eq((await api('POST', '/api/sync', { changes: [
+    { collection: 'costs', id: 'gl-c1', op: 'upsert', baseRev: 0, set: { id: 'gl-c1', date: '2027-01-25', projectId: 'pA', project: 'مشروع الشروق', amount: 0, lines: [{ item: 'وقود', amount: 300 }] } },
+    { collection: 'costs', id: 'gl-c2', op: 'upsert', baseRev: 0, set: { id: 'gl-c2', date: '2027-01-27', projectId: 'pA', project: 'مشروع الشروق', amount: 120, item: 'نثريات' } },
+  ] })).status, 200, 'تكاليف تجريبية');
+  await page.goto(url + '/app/accounting/posting'); await page.waitForSelector('#glTplTable'); await settle(300);
+  ok(/مستني اعتماد/.test(await page.innerText('#glTplTable tr[data-doc="cost"]')), 'القالب مستني اعتماد');
+  await Promise.all([page.waitForResponse((x) => /\/templates\/cost\/approve$/.test(x.url())), page.click('.btn-approve-tpl[data-doc="cost"]')]); await settle(400);
+  ok(/معتمد/.test(await page.innerText('#glTplTable tr[data-doc="cost"]')), 'القالب اتعتمد');
+  await page.selectOption('#glGenDoc', 'cost'); await page.fill('#glGenFrom', '2027-01-01'); await page.fill('#glGenTo', '2027-01-25');
+  const [g1] = await Promise.all([page.waitForResponse((x) => /\/posting\/batches$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnGenerate')]);
+  eq(g1.status(), 201, 'اتولّدت دفعة'); await page.waitForSelector('#glBJournals'); await settle(300);
+  eq(await page.evaluate(() => document.querySelectorAll('#glBJournals tbody tr').length), 1, 'قيد واحد للمستند');
+  await Promise.all([page.waitForResponse((x) => /\/submit$/.test(x.url())), page.click('#btnBSubmit')]); await settle(400);
+  eq(await page.innerText('#glBStatus'), 'في الاعتماد', 'الدفعة اتبعتت للاعتماد');
+  const b1 = await g1.json();
+  const b1now = (await api('GET', `/api/v1/gl/posting/batches/${b1.id}`)).body;
+  eq((await fmApi('POST', `/api/v1/approvals/requests/${b1now.approvalRequestId}/approve`, {})).status, 200, 'المدير المالي اعتمد الدفعة');
+  await page.click('#appModal .modal-close'); await settle(200); await page.goto(url + '/app/accounting/posting'); await page.waitForSelector('#glBatchTable'); await settle(300);
+  await page.click(`.btn-view-batch[data-id="${b1.id}"]`); await page.waitForSelector('#btnBPost'); await settle(200);
+  const [bp1] = await Promise.all([page.waitForResponse((x) => /\/post$/.test(x.url())), page.click('#btnBPost')]);
+  eq([bp1.status(), (await bp1.json()).message], [400, 'الترحيل لازم يكون من شخص غير اللي ولّد الدفعة'], 'اللي ولّد الدفعة مايرحّلهاش'); await settle(200);
+  await page.click('#appModal .modal-close'); await settle(200);
+  // دفعة من المحاسب ← اعتماد ← الأدمن يرحّلها من الشاشة
+  let b2 = (await accApiJ('POST', '/api/v1/gl/posting/batches', { docType: 'cost', dateFrom: '2027-01-26', dateTo: '2027-01-31' })).body;
+  b2 = (await accApiJ('POST', `/api/v1/gl/posting/batches/${b2.id}/submit`, { rev: b2.rev })).body;
+  eq((await fmApi('POST', `/api/v1/approvals/requests/${b2.approvalRequestId}/approve`, {})).status, 200, 'دفعة المحاسب اتعتمدت');
+  await page.goto(url + '/app/accounting/posting'); await page.waitForSelector('#glBatchTable'); await settle(300);
+  await page.click(`.btn-view-batch[data-id="${b2.id}"]`); await page.waitForSelector('#btnBPost'); await settle(200);
+  const [bp2] = await Promise.all([page.waitForResponse((x) => /\/post$/.test(x.url())), page.click('#btnBPost')]);
+  eq(bp2.status(), 201, 'الدفعة اترحّلت'); await settle(300);
+  eq(await page.innerText('#glBStatus'), 'مرحّل', 'حالة الدفعة «مرحّل»');
+  ok(/^JV-2027-\d{5}$/.test(await page.evaluate(() => document.querySelector('#glBJournals tbody tr a').textContent.trim())), 'القيد اخد رقم JV');
+  await page.click('#appModal .modal-close'); await settle(200);
   await fmCtx.dispose();
   await accCtx.dispose();
 

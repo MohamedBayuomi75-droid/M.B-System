@@ -78,7 +78,7 @@ export class JournalsService implements OnModuleInit {
   private view(j: J, names: Map<string, string>) {
     return {
       id: j.id, number: j.number, date: j.date, description: j.description, status: j.status, statusLabel: labelOf(JOURNAL_STATUSES, j.status), source: j.source,
-      reversalOf: j.reversal_of, reversedBy: j.reversed_by, total: Money.of(j.total).toFixed(2), createdBy: names.get(j.created_by) || '', createdById: j.created_by,
+      reversalOf: j.reversal_of, reversedBy: j.reversed_by, sourceType: j.source_type, sourceId: j.source_id, batchId: j.batch_id, total: Money.of(j.total).toFixed(2), createdBy: names.get(j.created_by) || '', createdById: j.created_by,
       postedBy: j.posted_by ? names.get(j.posted_by) || '' : '', postedAt: j.posted_at, cancelReason: j.cancel_reason, approvalRequestId: j.approval_request_id, rev: j.row_version,
     };
   }
@@ -137,6 +137,7 @@ export class JournalsService implements OnModuleInit {
     await this.tx.run(async (em) => {
       const j = await this.must(id, em, true);
       if (j.row_version !== dto.rev) throw conflict();
+      if (j.batch_id) throw bad('القيد ده جزء من دفعة ترحيل — اتعامل مع الدفعة', 'IN_BATCH');
       if (j.status !== 'draft') throw bad(`القيد «${labelOf(JOURNAL_STATUSES, j.status)}» — التعديل للمسودة بس`, 'NOT_DRAFT');
       await this.repo.replaceLines(em, id, n.lines);
       await this.repo.update(em, id, { date: dto.date, description: (dto.description || '').trim(), total: n.debit.toFixed() });
@@ -149,6 +150,7 @@ export class JournalsService implements OnModuleInit {
     this.assert(u, 'gl.journals', 'edit');
     const j = await this.must(id);
     if (j.row_version !== dto.rev) throw conflict();
+    if (j.batch_id) throw bad('القيد ده جزء من دفعة ترحيل — اتعامل مع الدفعة', 'IN_BATCH');
     if (j.status !== 'draft') throw bad(`القيد «${labelOf(JOURNAL_STATUSES, j.status)}» — الإرسال للمسودة بس`, 'NOT_DRAFT');
     const lines = await this.repo.lines(id);
     const d = Money.sum(lines.map((l) => l.debit)), c = Money.sum(lines.map((l) => l.credit));
@@ -175,6 +177,7 @@ export class JournalsService implements OnModuleInit {
     await this.tx.run(async (em) => {
       const j = await this.must(id, em, true);
       if (j.row_version !== dto.rev) throw conflict();
+      if (j.batch_id && j.status !== 'posted') throw bad('القيد ده جزء من دفعة ترحيل — اتعامل مع الدفعة', 'IN_BATCH');
       if (j.status !== 'draft') throw bad(j.status === 'posted' ? 'القيد المرحّل مايتلغيش — التصحيح بقيد عكسي' : `القيد «${labelOf(JOURNAL_STATUSES, j.status)}» — الإلغاء للمسودة بس`, 'NOT_DRAFT');
       await this.repo.update(em, id, { status: 'cancelled', cancel_reason: reason });
       await this.repo.addEvent(em, 'gl-journal.cancelled', id, { id, reason }, u.id);
@@ -189,6 +192,7 @@ export class JournalsService implements OnModuleInit {
       await this.tx.run(async (em) => {
         const j = await this.must(id, em, true);
         if (j.row_version !== dto.rev) throw conflict();
+        if (j.batch_id) throw bad('القيد ده جزء من دفعة ترحيل — الترحيل من الدفعة', 'IN_BATCH');
         if (j.status !== 'approved') throw bad(`القيد «${labelOf(JOURNAL_STATUSES, j.status)}» — الترحيل للمعتمد بس (المعتمد مش مرحّل)`, 'NOT_APPROVED');
         if (j.created_by === u.id) throw bad('الترحيل لازم يكون من شخص غير اللي عمل القيد', 'SOD');
         const per = await this.repo.periodStatus(j.date, em);

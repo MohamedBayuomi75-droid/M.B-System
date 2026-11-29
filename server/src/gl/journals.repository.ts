@@ -4,7 +4,7 @@ import { DataSource, EntityManager } from 'typeorm';
 import type { J } from './gl-rules';
 
 const JCOLS = `id, number, to_char(date, 'YYYY-MM-DD') AS date, description, status, source, reversal_of, reversed_by, approval_request_id, total::text AS total,
-  created_by, posted_by, posted_at, cancel_reason, row_version, created_at, updated_at`;
+  created_by, posted_by, posted_at, cancel_reason, row_version, created_at, updated_at, source_type, source_id, batch_id`;
 
 /** طبقة الوصول (10.2): القيود وسطورها، والأرصدة للتقارير (القيود المرحّلة بس) */
 @Injectable()
