@@ -46,6 +46,14 @@ export class FieldItemsRepository {
   projects(em?: EntityManager): Promise<{ id: string; name: string; code: string }[]> {
     return this.m(em).query(`SELECT id, coalesce(data->>'name', '') AS name, coalesce(data->>'code', '') AS code FROM legacy_records WHERE collection = 'projects' AND deleted_at IS NULL ORDER BY data->>'name'`);
   }
+  /** أسماء من البرنامج القديم للربط (العمال والمعدات) */
+  people(collection: 'workers' | 'equipment', em?: EntityManager): Promise<{ id: string; name: string; code: string }[]> {
+    return this.m(em).query(`SELECT id, coalesce(data->>'name', '') AS name, coalesce(data->>'code', '') AS code FROM legacy_records WHERE collection = $1 AND deleted_at IS NULL ORDER BY data->>'name'`, [collection]);
+  }
+  /** البنود اللي اتفتحت من بند تاني (متابعة التفتيش، والإجراءات التصحيحية) */
+  children(kind: string, id: string, em?: EntityManager): Promise<J[]> {
+    return this.m(em).query(`SELECT id, kind, number, title, status FROM field_items WHERE source_kind = $1 AND source_id = $2 AND deleted_at IS NULL ORDER BY number`, [kind, id]);
+  }
   async addEvent(em: EntityManager, action: string, id: string, payload: J, by: string): Promise<void> {
     const [{ n }] = await em.query(`SELECT count(*)::int AS n FROM integration_events WHERE aggregate_type = 'field-item' AND aggregate_id = $1`, [id]);
     await em.query(`INSERT INTO integration_events (event_type, aggregate_type, aggregate_id, idempotency_key, payload, created_by) VALUES ($1, 'field-item', $2, $3, $4::jsonb, $5)

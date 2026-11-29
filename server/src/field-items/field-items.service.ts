@@ -7,7 +7,7 @@ import { TransactionRunner } from '../common/transaction';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NumberingService } from '../numbering/numbering.service';
 import { cairoTodayIso } from '../parties/parties.service';
-import { ENABLED_KINDS, isOverdue, J, KINDS, labelOf, numberOf, PRIORITIES, Status, STATUSES, transitionError } from './field-item-rules';
+import { CHECK_RESULTS, DEFAULT_CHECKLIST, ENABLED_KINDS, INCIDENT_TYPES, isOverdue, J, KINDS, kindTransitionError, labelOf, normalizeDetails, numberOf, PRIORITIES, Status, STATUSES, transitionError } from './field-item-rules';
 import { FieldItemsQuery, SaveFieldItemDto, TransitionDto, UpdateFieldItemDto } from './field-items.dto';
 import { FieldItemsRepository } from './field-items.repository';
 
@@ -72,7 +72,8 @@ export class FieldItemsService {
     this.assert(u, 'view');
     const r = await this.scoped(u, id);
     const [names, evidence, history] = await Promise.all([this.names(), this.repo.evidenceCounts(), this.repo.history(id)]);
-    return { ...this.view(r, cairoTodayIso(), names, evidence), history, next: this.nextStatuses(r.status as Status) };
+    const children = (await this.repo.children(r.kind, id)).map((x) => ({ ...x, kindLabel: labelOf(KINDS, x.kind), statusLabel: labelOf(STATUSES, x.status) }));
+    return { ...this.view(r, cairoTodayIso(), names, evidence), history, next: this.nextStatuses(r.status as Status), children };
   }
   private nextStatuses(s: Status) { return (({ open: ['in_progress', 'pending_verification'], in_progress: ['pending_verification', 'open'], pending_verification: ['closed', 'in_progress'], closed: ['in_progress'] }) as Record<Status, Status[]>)[s].map((code) => ({ code, label: labelOf(STATUSES, code) })); }
   async formOptions(u: AuthUser) {
@@ -81,6 +82,8 @@ export class FieldItemsService {
     return {
       today: cairoTodayIso(), kinds: KINDS.map((k) => ({ code: k.code, prefix: k.prefix, label: k.label, enabled: ENABLED_KINDS.includes(k.code) })), priorities: PRIORITIES, statuses: STATUSES,
       projects: projects.filter((p) => this.inScope(u, p.id)), users: users.map((x) => ({ id: x.id, name: x.name || x.username })),
+      incidentTypes: INCIDENT_TYPES, checkResults: CHECK_RESULTS, defaultChecklist: DEFAULT_CHECKLIST,
+      workers: (await this.repo.people('workers')).map((x) => ({ id: x.id, name: x.name, code: x.code })), equipment: (await this.repo.people('equipment')).map((x) => ({ id: x.id, name: x.name, code: x.code })),
     };
   }
   /** الحقول المشتركة بعد التحقق */
@@ -92,8 +95,11 @@ export class FieldItemsService {
     if (!dto.title.trim()) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'اكتب العنوان' });
     if (dto.dueDate && dto.dueDate < dto.date) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'الموعد مايبقاش قبل التاريخ' });
     if (dto.ownerId && !(await this.repo.users()).some((x) => x.id === dto.ownerId)) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'المسؤول غير موجود' });
+    const [workers, equipment] = await Promise.all([this.repo.people('workers'), this.repo.people('equipment')]);
+    const nd = normalizeDetails(dto.kind, (dto.details || {}) as J, { workerIds: new Set(workers.map((x) => x.id)), equipmentIds: new Set(equipment.map((x) => x.id)) });
+    if (typeof nd === 'string') throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: nd });
     return { project_id: p.id, project: p.name, date: dto.date, title: dto.title.trim(), description: (dto.description || '').trim(), owner_id: dto.ownerId || null, due_date: dto.dueDate || null,
-      priority: dto.priority || 'medium', details: dto.details || {} };
+      priority: nd.priority || dto.priority || 'medium', details: nd.details };
   }
   async create(u: AuthUser, dto: SaveFieldItemDto) {
     this.assert(u, 'add');
@@ -106,6 +112,7 @@ export class FieldItemsService {
       const num = numberOf(dto.kind, year, n);
       await this.repo.insert(em, { id, kind: dto.kind, number: num, ...f, source_kind: dto.sourceKind || null, source_id: dto.sourceId || null, opened_by: u.id });
       await this.repo.addHistory(em, { item_id: id, by: u.id, action: 'created', to_status: 'open', changes: { number: num } });
+      await this.spawnFollowUps(em, u, id, num, dto.kind, f);
       await this.repo.addEvent(em, 'created', id, { id, kind: dto.kind, number: num, projectId: f.project_id, priority: f.priority }, u.id);
       if (f.owner_id && f.owner_id !== u.id) await this.notifications.notify([{ userId: f.owner_id, kind: 'field-item', title: `${num}: ${f.title}`, body: 'بند جديد مسؤوليتك', entity: 'field-item', entityId: id }], em);
       return num;
@@ -121,15 +128,39 @@ export class FieldItemsService {
       if (cur.row_version !== dto.rev) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'البند اتعدّل من مستخدم تاني — حدّث الصفحة' });
       if (cur.status === 'closed') throw new BadRequestException({ statusCode: 400, code: 'CLOSED', message: 'البند مقفول — افتحه الأول عشان تعدّله' });
       if (dto.kind !== cur.kind) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'نوع البند مايتغيّرش' });
+      if (cur.kind === 'inspection' && Array.isArray((f.details as J).checklist)) {
+        // الربط ببنود المتابعة بيفضل مع نفس البند (النموذج مابيبعتوش)
+        const prev = new Map(((cur.details?.checklist || []) as J[]).map((x) => [x.item, x.linkedItemId]));
+        (f.details as J).checklist = ((f.details as J).checklist as J[]).map((x) => ({ ...x, linkedItemId: x.linkedItemId || prev.get(x.item) || null }));
+      }
       const set: J = {}; const changes: J = {};
       for (const k of EDITABLE) { const a = (f as J)[k], b = cur[k]; if (JSON.stringify(a ?? null) !== JSON.stringify(b ?? null)) { set[k] = a; changes[k] = { from: b ?? null, to: a ?? null }; } }
       if (!Object.keys(set).length) return;
       await this.repo.update(em, id, set);
       await this.repo.addHistory(em, { item_id: id, by: u.id, action: 'updated', changes });
+      if (set.details) await this.spawnFollowUps(em, u, id, cur.number, cur.kind, { ...cur, ...set });
       await this.repo.addEvent(em, 'updated', id, { id, fields: Object.keys(set) }, u.id);
       if (set.owner_id && set.owner_id !== u.id) await this.notifications.notify([{ userId: set.owner_id, kind: 'field-item', title: `${cur.number}: ${f.title}`, body: 'بند اتحوّل لمسؤوليتك', entity: 'field-item', entityId: id }], em);
     });
     return this.get(u, id);
+  }
+  /** التفتيش: كل بند «مش مطابق» من غير متابعة بيفتح «ملاحظة ميدانية» مربوطة بالتفتيش (المصدر)، بنفس المشروع والمسؤول والموعد */
+  private async spawnFollowUps(em: Parameters<FieldItemsRepository['insert']>[0], u: AuthUser, id: string, number: string, kind: string, f: J) {
+    if (kind !== 'inspection') return;
+    const list = ((f.details?.checklist || []) as J[]).map((x) => ({ ...x }));
+    let changed = false;
+    for (const x of list) {
+      if (x.result !== 'nok' || x.linkedItemId) continue;
+      const cid = randomUUID(), year = String(f.date).slice(0, 4);
+      const n = await this.numbering.issue(em, `safety.obs.${year}`, 'field-item.obs', cid, u.id);
+      const num = numberOf('obs', year, n);
+      await this.repo.insert(em, { id: cid, kind: 'obs', number: num, project_id: f.project_id, project: f.project, date: f.date, title: x.item, description: x.note, owner_id: f.owner_id, due_date: f.due_date,
+        priority: f.priority, details: {}, source_kind: 'inspection', source_id: id, opened_by: u.id });
+      await this.repo.addHistory(em, { item_id: cid, by: u.id, action: 'created', to_status: 'open', note: `من التفتيش ${number}`, changes: { number: num } });
+      await this.repo.addEvent(em, 'created', cid, { id: cid, kind: 'obs', number: num, projectId: f.project_id, source: { kind: 'inspection', id } }, u.id);
+      x.linkedItemId = cid; changed = true;
+    }
+    if (changed) await this.repo.update(em, id, { details: { ...f.details, checklist: list } });
   }
   /** تغيير الحالة بالانتقالات المسموحة؛ الإغلاق بدليل وملاحظة ومن شخص تاني (د-3) */
   async transition(u: AuthUser, id: string, dto: TransitionDto) {
@@ -140,6 +171,8 @@ export class FieldItemsService {
       const to = dto.to as Status, note = (dto.note || '').trim();
       const err = transitionError({ status: cur.status as Status, opened_by: cur.opened_by }, to, u.id, note, to === 'closed' ? await this.repo.evidenceCount(id, em) : 0);
       if (err) throw new BadRequestException({ statusCode: 400, code: 'TRANSITION', message: err });
+      const kerr = kindTransitionError(cur.kind, cur.details, to, cur.kind === 'inspection' ? (await this.repo.children('inspection', id, em)).filter((x) => x.status !== 'closed').length : 0);
+      if (kerr) throw new BadRequestException({ statusCode: 400, code: 'TRANSITION', message: kerr });
       const set: J = { status: to };
       if (to === 'closed') Object.assign(set, { closed_by: u.id, closed_at: new Date(), closure_note: note });
       if (cur.status === 'closed') Object.assign(set, { closed_by: null, closed_at: null, closure_note: null });

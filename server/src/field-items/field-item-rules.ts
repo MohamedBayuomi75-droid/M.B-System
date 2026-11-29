@@ -15,7 +15,7 @@ export const KINDS = [
 ] as const;
 export type Kind = (typeof KINDS)[number]['code'];
 /** الأنواع اللي ليها شاشة تسجيل جاهزة — الباقي بيتفتح مع حزمته (9.2–9.5) */
-export const ENABLED_KINDS: readonly Kind[] = ['obs'];
+export const ENABLED_KINDS: readonly Kind[] = ['obs', 'incident', 'risk', 'inspection'];
 export const PRIORITIES = [{ code: 'low', label: 'منخفضة' }, { code: 'medium', label: 'متوسطة' }, { code: 'high', label: 'عالية' }, { code: 'critical', label: 'حرجة' }] as const;
 export const STATUSES = [{ code: 'open', label: 'مفتوح' }, { code: 'in_progress', label: 'قيد التنفيذ' }, { code: 'pending_verification', label: 'مستني تحقق' }, { code: 'closed', label: 'مقفول' }] as const;
 export type Status = (typeof STATUSES)[number]['code'];
@@ -44,3 +44,58 @@ export function transitionError(item: { status: Status; opened_by: string }, to:
   return null;
 }
 export const isOverdue = (r: { status: string; due_date: string | null }, today: string) => r.status !== 'closed' && !!r.due_date && r.due_date < today;
+
+// ---------------- 9.2 السلامة: تفاصيل الأنواع (DEC-0146 د-1، د-4)
+export const INCIDENT_TYPES = [{ code: 'injury', label: 'إصابة' }, { code: 'near_miss', label: 'قريب من الحادث' }, { code: 'equipment_damage', label: 'تلف معدات' }, { code: 'environmental', label: 'بيئي' }] as const;
+export const CHECK_RESULTS = [{ code: 'ok', label: 'مطابق' }, { code: 'nok', label: 'مش مطابق' }, { code: 'na', label: 'مش منطبق' }] as const;
+/** قايمة الفحص الافتراضية للتفتيش (بتتعدّل في النموذج) */
+export const DEFAULT_CHECKLIST = ['معدات الوقاية الشخصية (خوذة، وحذاء، وسترة عاكسة)', 'السقالات والحواجز وحماية الحواف', 'التوصيلات الكهربائية والكابلات', 'طفايات الحريق ومخارج الطوارئ', 'نظافة الموقع وترتيب المواد', 'حالة المعدات وتصاريح تشغيلها', 'الحفر والخنادق وتدعيمها', 'اللافتات والتحذيرات', 'صندوق الإسعافات الأولية', 'تخزين المواد الخطرة'];
+/** مصفوفة المخاطر 5×5 (د-4): منخفض ≤ 4، ومتوسط 5–9، وعالي 10–16، وحرج ≥ 17 */
+export const riskLevel = (score: number): 'low' | 'medium' | 'high' | 'critical' => (score >= 17 ? 'critical' : score >= 10 ? 'high' : score >= 5 ? 'medium' : 'low');
+const int15 = (v: unknown) => { const n = Number(v); return Number.isInteger(n) && n >= 1 && n <= 5 ? n : null; };
+const str = (v: unknown, max = 2000) => String(v ?? '').trim().slice(0, max);
+
+/** تفاصيل النوع بعد التحقق والتطبيع — أو رسالة خطأ. `priority` لو النوع بيحددها (الخطر بدرجته) */
+export function normalizeDetails(kind: string, d: J, ctx: { workerIds: Set<string>; equipmentIds: Set<string> }): { details: J; priority?: string } | string {
+  if (kind === 'incident') {
+    const type = INCIDENT_TYPES.some((t) => t.code === d.incidentType) ? d.incidentType : null;
+    if (!type) return 'اختار نوع الحادث';
+    const injuredWorkers = (Array.isArray(d.injuredWorkers) ? d.injuredWorkers : []).map(String).filter((x: string) => ctx.workerIds.has(x));
+    const injured = Math.max(Number.isInteger(Number(d.injured)) && Number(d.injured) >= 0 ? Number(d.injured) : 0, injuredWorkers.length);
+    if (type === 'injury' && injured < 1) return 'حادث الإصابة لازم يبقى فيه مصاب واحد على الأقل';
+    const equipmentId = d.equipmentId && ctx.equipmentIds.has(String(d.equipmentId)) ? String(d.equipmentId) : '';
+    if (type === 'equipment_damage' && !equipmentId) return 'اختار المعدة اللي اتضررت';
+    const inv = d.investigation && typeof d.investigation === 'object' ? d.investigation : {};
+    return { details: { incidentType: type, injured, injuredWorkers, equipmentId, location: str(d.location, 300), immediateAction: str(d.immediateAction),
+      investigation: { directCause: str(inv.directCause), rootCause: str(inv.rootCause), lessons: str(inv.lessons) } } };
+  }
+  if (kind === 'risk') {
+    const l = int15(d.likelihood), i = int15(d.impact);
+    if (!str(d.activity, 300) || !str(d.hazard, 300)) return 'اكتب النشاط والخطر';
+    if (!l || !i) return 'الاحتمال والأثر من 1 لـ 5';
+    const rl = d.residualLikelihood == null || d.residualLikelihood === '' ? null : int15(d.residualLikelihood);
+    const ri = d.residualImpact == null || d.residualImpact === '' ? null : int15(d.residualImpact);
+    if ((d.residualLikelihood != null && d.residualLikelihood !== '' && !rl) || (d.residualImpact != null && d.residualImpact !== '' && !ri)) return 'الاحتمال والأثر بعد الإجراءات من 1 لـ 5';
+    if ((rl && !ri) || (!rl && ri)) return 'اكتب الاحتمال والأثر بعد الإجراءات الاتنين';
+    const score = l * i, level = riskLevel(score), rs = rl && ri ? rl * ri : null;
+    if (rs != null && rs > score) return 'الدرجة بعد الإجراءات مينفعش تبقى أعلى من قبلها';
+    return { details: { activity: str(d.activity, 300), hazard: str(d.hazard, 300), likelihood: l, impact: i, score, level, controls: str(d.controls),
+      residualLikelihood: rl, residualImpact: ri, residualScore: rs, residualLevel: rs != null ? riskLevel(rs) : null }, priority: level };
+  }
+  if (kind === 'inspection') {
+    const raw = Array.isArray(d.checklist) ? d.checklist : [];
+    const checklist = raw.map((x: J) => ({ item: str(x && x.item, 300), result: CHECK_RESULTS.some((r) => r.code === x?.result) ? x.result : '', note: str(x && x.note, 1000), linkedItemId: x && x.linkedItemId ? String(x.linkedItemId) : null }))
+      .filter((x: J) => x.item);
+    if (!checklist.length) return 'قايمة الفحص فاضية';
+    if (checklist.some((x: J) => !x.result)) return 'كل بند في قايمة الفحص لازم ياخد نتيجة';
+    if (checklist.some((x: J) => x.result === 'nok' && !x.note)) return 'اكتب ملاحظة لكل بند «مش مطابق»';
+    return { details: { area: str(d.area, 300), checklist, ok: checklist.filter((x: J) => x.result === 'ok').length, nok: checklist.filter((x: J) => x.result === 'nok').length } };
+  }
+  return { details: d && typeof d === 'object' ? d : {} };
+}
+/** شروط إضافية قبل التحقق / الإغلاق حسب النوع */
+export function kindTransitionError(kind: string, details: J, to: Status, openLinked: number): string | null {
+  if (kind === 'incident' && (to === 'pending_verification' || to === 'closed') && (!details?.investigation?.directCause || !details?.investigation?.rootCause)) return 'اكتب التحقيق (السبب المباشر والسبب الجذري) الأول';
+  if (kind === 'inspection' && to === 'closed' && openLinked > 0) return `فيه ${openLinked} بند متابعة من التفتيش لسه مفتوح`;
+  return null;
+}
