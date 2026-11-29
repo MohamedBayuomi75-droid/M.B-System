@@ -47,8 +47,8 @@ export class PostingRepository {
     await em.query(`INSERT INTO gl_journals (id, date, description, total, created_by, source, source_type, source_id, batch_id) VALUES ($1, $2, $3, $4, $5, 'posting', $6, $7, $8)`,
       [r.id, r.date, r.description, r.total, r.created_by, r.source_type, r.source_id, r.batch_id]);
     for (const [i, l] of lines.entries()) {
-      await em.query(`INSERT INTO gl_journal_lines (journal_id, line_no, account_id, cost_center_id, debit, credit, description) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [r.id, i + 1, l.account_id, l.cost_center_id ?? null, l.debit, l.credit, l.description ?? '']);
+      await em.query(`INSERT INTO gl_journal_lines (journal_id, line_no, account_id, cost_center_id, debit, credit, description, party_type, party_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [r.id, i + 1, l.account_id, l.cost_center_id ?? null, l.debit, l.credit, l.description ?? '', l.party_type ?? null, l.party_id ?? null]);
     }
   }
   batchJournals(batchId: string, em?: EntityManager, lock = false): Promise<J[]> {
@@ -67,6 +67,23 @@ export class PostingRepository {
     return this.m(em).query(`SELECT DISTINCT to_char(j.date, 'YYYY-MM-DD') AS date, (SELECT p.status FROM fiscal_periods p WHERE j.date BETWEEN p.start_date AND p.end_date) AS status FROM gl_journals j WHERE j.batch_id = $1`, [batchId]);
   }
   users(em?: EntityManager): Promise<{ id: string; name: string }[]> { return this.m(em).query(`SELECT id, coalesce(nullif(name, ''), username) AS name FROM users`); }
+
+  // ---------- 10.5 الاستحقاق والمطابقة
+  rows(collection: string, em?: EntityManager): Promise<{ id: string; data: J; rev: number }[]> {
+    return this.m(em).query(`SELECT id, data, rev FROM legacy_records WHERE collection = $1 AND deleted_at IS NULL`, [collection]);
+  }
+  async settings(em?: EntityManager): Promise<J> { return (await this.m(em).query(`SELECT data FROM docs WHERE key = 'settings'`))[0]?.data ?? {}; }
+  /** معرّفات المستندات اللي ليها قيد (شغّال / مرحّل) من نوع معيّن */
+  async sourceIds(sourceType: string, postedOnly: boolean, em?: EntityManager): Promise<Set<string>> {
+    const rows = await this.m(em).query(`SELECT source_id FROM gl_journals WHERE source_type = $1 AND ${postedOnly ? "status = 'posted'" : "status <> 'cancelled'"}`, [sourceType]);
+    return new Set(rows.map((r: { source_id: string }) => r.source_id));
+  }
+  /** رصيد كل طرف (دائن − مدين) في حسابات معيّنة من القيود المرحّلة لحد تاريخ، والسطور اللي من غير طرف على نفس الحسابات */
+  async partyBalances(accountIds: string[], asOf: string, em?: EntityManager): Promise<{ party_type: string | null; party_id: string | null; balance: string }[]> {
+    if (!accountIds.length) return [];
+    return this.m(em).query(`SELECT l.party_type, l.party_id, sum(l.credit - l.debit)::text AS balance FROM gl_journal_lines l JOIN gl_journals j ON j.id = l.journal_id
+      WHERE j.status = 'posted' AND j.date <= $2 AND l.account_id = ANY($1) GROUP BY l.party_type, l.party_id`, [accountIds, asOf]);
+  }
   async addEvent(em: EntityManager, type: string, id: string, payload: J, by: string): Promise<void> {
     const [{ n }] = await em.query(`SELECT count(*)::int AS n FROM integration_events WHERE aggregate_type = 'gl-posting-batch' AND aggregate_id = $1`, [id]);
     await em.query(`INSERT INTO integration_events (event_type, aggregate_type, aggregate_id, idempotency_key, payload, created_by) VALUES ($1, 'gl-posting-batch', $2, $3, $4::jsonb, $5)

@@ -8,8 +8,8 @@ import { LegacyToast } from './legacy-toast';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
-type Tab = 'accounts' | 'costCenters' | 'periods' | 'journals' | 'reports' | 'treasury' | 'posting';
-const PAGE: Record<Tab, string> = { accounts: 'gl.accounts', costCenters: 'gl.costCenters', periods: 'gl.periods', journals: 'gl.journals', reports: 'gl.reports', treasury: 'gl.treasury', posting: 'gl.journals' };
+type Tab = 'accounts' | 'costCenters' | 'periods' | 'journals' | 'reports' | 'treasury' | 'posting' | 'recon';
+const PAGE: Record<Tab, string> = { accounts: 'gl.accounts', costCenters: 'gl.costCenters', periods: 'gl.periods', journals: 'gl.journals', reports: 'gl.reports', treasury: 'gl.treasury', posting: 'gl.journals', recon: 'gl.reports' };
 const money = (v: unknown) => { const n = Number(v || 0); return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
 const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' }); };
 
@@ -33,6 +33,7 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
         <a class="btn btn-sm {{ tab() === 'posting' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/posting" data-tab="posting">الترحيل من المستندات</a>
         <a class="btn btn-sm {{ tab() === 'treasury' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/treasury" data-tab="treasury">الخزاين والبنوك</a>
         <a class="btn btn-sm {{ tab() === 'reports' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/reports" data-tab="reports">ميزان المراجعة وكشف الحساب</a>
+        <a class="btn btn-sm {{ tab() === 'recon' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/reconciliation" data-tab="recon">مطابقة الحسابات الفرعية</a>
       </div>
       @if (error() && !modal()) { <div class="err" role="alert" id="glError">{{ error() }}</div> }
 
@@ -190,6 +191,43 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
                     <td><button type="button" class="icon-btn btn-view-batch" [attr.data-id]="r.id" title="التفاصيل" (click)="openBatch(r.id)">👁️</button></td></tr>
                 } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:20px;">لا دفعات</td></tr> }
               </tbody>
+            </table></div>
+          }
+        }
+        @case ('recon') {
+          <div class="filters-bar" id="glRecFilters">
+            <label style="font-size:13px;">لحد تاريخ <input type="date" class="input" id="glRecAsOf" [(ngModel)]="rcf.asOf" (ngModelChange)="load()"></label>
+            <label style="font-size:13px;"><input type="checkbox" id="glRecOnly" [ngModel]="rcf.onlyUnexplained === '1'" (ngModelChange)="rcf.onlyUnexplained = $event ? '1' : ''; load()"> اللي فيها فرق مش مفسّر بس</label>
+          </div>
+          @if (rc(); as rc) {
+            <div class="stats-row" id="glRecCards" style="margin-bottom:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;">
+              <div class="stat-card" [class.debt]="!rc.reconciled"><div class="num" id="glRecStatus">{{ rc.reconciled ? 'متطابق' : 'فيه فروق' }}</div><div class="lbl">الحالة (لحد {{ rc.asOf }})</div></div>
+              <div class="stat-card"><div class="num">{{ rc.suppliers.summary.unexplainedCount }}</div><div class="lbl">مورد بفرق مش مفسّر</div></div>
+              <div class="stat-card"><div class="num">{{ rc.people.summary.unexplainedCount }}</div><div class="lbl">شخص / معدة بفرق مش مفسّر</div></div>
+              <div class="stat-card"><div class="num">{{ money(rc.suppliers.summary.ledgerWithoutParty) }} / {{ money(rc.people.summary.ledgerWithoutParty) }}</div><div class="lbl">سطور على حسابات المراقبة من غير طرف</div></div>
+            </div>
+            <p class="muted" style="font-size:12px;margin:0 0 8px;">الفرق المفسّر: الرصيد الافتتاحي (مكانه 10.6)، والمستندات اللي لسه ماترحّلتش (بنفس القوالب)، والشهر اللي لسه ماخلصش. «مش مفسّر» = مستند اتعدّل بعد ترحيله، أو قيد يدوي على الطرف — لازم يبقى صفر قبل التفعيل.</p>
+            <div class="section-title">الموردين</div>
+            <div class="table-wrap"><table class="data-table" id="glRecSup">
+              <thead><tr><th>المورد</th><th>الرصيد في الموردين (F-05)</th><th>الرصيد في الأستاذ</th><th>افتتاحي (10.6)</th><th>مش مترحّل</th><th>فرق مش مفسّر</th></tr></thead>
+              <tbody>
+                @for (r of rc.suppliers.rows; track r.partyType + r.partyId) {
+                  <tr [attr.data-id]="r.partyId" [style.background]="r.ok ? null : 'rgba(220,38,38,.07)'"><td>{{ r.name }}</td><td>{{ money(r.subledger) }}</td><td>{{ money(r.ledger) }}</td><td>{{ money(r.opening) }}</td><td>{{ money(r.unposted) }}</td>
+                    <td><span class="badge {{ r.ok ? 'badge-ok' : 'badge-err' }}">{{ r.ok ? '0.00' : money(r.unexplained) }}</span></td></tr>
+                } @empty { <tr><td colspan="6" style="text-align:center;color:var(--ink-soft);padding:18px;">لا أطراف</td></tr> }
+              </tbody>
+              <tfoot><tr style="font-weight:700;"><td>الإجمالي ({{ rc.suppliers.summary.count }})</td><td>{{ money(rc.suppliers.summary.subledger) }}</td><td>{{ money(rc.suppliers.summary.ledger) }}</td><td>{{ money(rc.suppliers.summary.opening) }}</td><td>{{ money(rc.suppliers.summary.unposted) }}</td><td>{{ money(rc.suppliers.summary.unexplained) }}</td></tr></tfoot>
+            </table></div>
+            <div class="section-title" style="margin-top:12px;">العمالة والموظفين والمعدات</div>
+            <div class="table-wrap"><table class="data-table" id="glRecPeople">
+              <thead><tr><th>الشخص / المعدة</th><th>الرصيد في المستحقات</th><th>الرصيد في الأستاذ</th><th>افتتاحي (10.6)</th><th>مش مترحّل</th><th>فرق مش مفسّر</th></tr></thead>
+              <tbody>
+                @for (r of rc.people.rows; track r.partyType + r.partyId) {
+                  <tr [attr.data-id]="r.partyId" [style.background]="r.ok ? null : 'rgba(220,38,38,.07)'"><td>{{ r.name }} <span class="muted" style="font-size:11px;">({{ kindLabel(r.partyType) }})</span></td><td>{{ money(r.subledger) }}</td><td>{{ money(r.ledger) }}</td><td>{{ money(r.opening) }}</td><td>{{ money(r.unposted) }}</td>
+                    <td><span class="badge {{ r.ok ? 'badge-ok' : 'badge-err' }}">{{ r.ok ? '0.00' : money(r.unexplained) }}</span></td></tr>
+                } @empty { <tr><td colspan="6" style="text-align:center;color:var(--ink-soft);padding:18px;">لا أطراف</td></tr> }
+              </tbody>
+              <tfoot><tr style="font-weight:700;"><td>الإجمالي ({{ rc.people.summary.count }})</td><td>{{ money(rc.people.summary.subledger) }}</td><td>{{ money(rc.people.summary.ledger) }}</td><td>{{ money(rc.people.summary.opening) }}</td><td>{{ money(rc.people.summary.unposted) }}</td><td>{{ money(rc.people.summary.unexplained) }}</td></tr></tfoot>
             </table></div>
           }
         }
@@ -429,6 +467,9 @@ export class AccountingPage implements OnInit {
   readonly saving = signal(false);
   readonly modal = signal<'account' | 'cc' | 'reopen' | 'journal' | 'jdetail' | 'treasury' | 'batch' | null>(null);
   readonly trs = signal<P | null>(null);
+  readonly rc = signal<P | null>(null);
+  rcf: P = { asOf: '', onlyUnexplained: '' };
+  kindLabel = (k: string) => ({ worker: 'عامل', driver: 'سواق', supervisor: 'مشرف', employee: 'موظف', equipment: 'معدة' } as Record<string, string>)[k] || k;
   readonly pt = signal<P | null>(null);
   readonly pb = signal<P | null>(null);
   readonly bd = signal<P | null>(null);
@@ -468,6 +509,7 @@ export class AccountingPage implements OnInit {
       if (this.tab() === 'accounts') this.acc.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/accounts')));
       else if (this.tab() === 'costCenters') this.cc.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/cost-centers')));
       else if (this.tab() === 'periods') this.fy.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/fiscal-years')));
+      else if (this.tab() === 'recon') this.rc.set(await firstValueFrom(this.http.get<P>(`/api/v1/gl/posting/reconciliation${this.qs(this.rcf)}`)));
       else if (this.tab() === 'posting') {
         const [t, b] = await Promise.all([firstValueFrom(this.http.get<P>('/api/v1/gl/posting/templates')), firstValueFrom(this.http.get<P>('/api/v1/gl/posting/batches'))]);
         this.pt.set(t); this.pb.set(b);

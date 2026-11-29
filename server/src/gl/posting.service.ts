@@ -7,10 +7,14 @@ import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
 import { TransactionRunner } from '../common/transaction';
 import { NumberingService } from '../numbering/numbering.service';
-import { BatchActionDto, GenerateBatchDto } from './gl.dto';
+import { BatchActionDto, GenerateBatchDto, ReconciliationQuery } from './gl.dto';
+import { accrualOf, AccKind, DUES_COLLECTIONS, duesCtx, firstMonth, monthEnd, monthsBetween } from './accruals';
+import { employeeRow, equipmentRow, laborRow, supervisorStatement } from '../dues/dues-rules';
+import { statementF05 } from '../supplier-payments/payment-rules';
+import { cairoTodayIso } from '../parties/parties.service';
 import { J, labelOf } from './gl-rules';
 import { JOURNAL_STATUSES } from './journals.service';
-import { PostCtx, POSTING_TEMPLATES, SOURCE_COLLECTION, TLine, templateOf } from './posting-templates';
+import { ACCRUAL_TYPES, PostCtx, POSTING_TEMPLATES, SOURCE_COLLECTION, TLine, templateOf } from './posting-templates';
 import { PostingRepository } from './posting.repository';
 
 export const BATCH_DOC_TYPE = 'gl-posting-batch';
@@ -79,10 +83,11 @@ export class PostingService implements OnModuleInit {
     const projByName = new Map(projects.map((p) => [p.name, p.id]));
     const tr = new Map(treasuries.map((t) => [t.id, t.account_id]));
     const adminCc = centers.find((c) => c.kind === 'admin' && c.active)?.id ?? null;
+    const equipmentCc = centers.find((c) => c.kind === 'equipment' && c.active)?.id ?? null;
     const ctx: PostCtx = {
       ccByProjectId: (id) => ccByProject.get(id) ?? null,
       ccByProjectName: (name) => { const id = name ? projByName.get(name) : undefined; return id ? ccByProject.get(id) ?? null : null; },
-      adminCc,
+      adminCc, equipmentCc,
       treasuryAccount: (id) => (id && tr.get(id)) || byKey.get('cash.main')?.id || null,
     };
     return { ctx, byKey, byId };
@@ -99,13 +104,13 @@ export class PostingService implements OnModuleInit {
       if (!(await this.repo.approvals(em)).some((a) => a.doc_type === t.docType && a.version === t.version)) throw bad(`قالب «${t.label}» (نسخة ${t.version}) مش معتمد — المدير المالي يعتمده الأول`, 'TEMPLATE_NOT_APPROVED');
       const { ctx, byKey, byId } = await this.context(em);
       for (const k of t.keys) { const a = byKey.get(k); if (!a) throw bad(`حساب القالب «${k}» مش موجود في الدليل`, 'TEMPLATE_ACCOUNT'); if (a.child_count > 0 || !a.active) throw bad(`حساب القالب ${a.code} مش تحليلي أو موقوف`, 'TEMPLATE_ACCOUNT'); }
-      const docs = await this.repo.documents(SOURCE_COLLECTION[t.docType], t.docType, dto.dateFrom, dto.dateTo, em);
+      const docs = ACCRUAL_TYPES[t.docType] ? await this.accrualDocs(t.docType, dto.dateFrom, dto.dateTo, em) : await this.repo.documents(SOURCE_COLLECTION[t.docType], t.docType, dto.dateFrom, dto.dateTo, em);
       const skipped: { id: string; reason: string }[] = [];
       const journals: { id: string; date: string; description: string; total: Money; lines: J[]; sourceId: string }[] = [];
       for (const d of docs) {
         const r = t.build(d.data, ctx);
         if ('skip' in r) { if (!/مش مرتجع|قالبه لوحده/.test(r.skip)) skipped.push({ id: d.id, reason: r.skip }); continue; }
-        const lines = r.lines.map((l: TLine) => ({ account_id: l.accountId ?? byKey.get(l.key!)!.id, cost_center_id: l.cc ?? null, debit: (l.debit ?? Money.zero()).toFixed(), credit: (l.credit ?? Money.zero()).toFixed(), description: l.description }));
+        const lines = r.lines.map((l: TLine) => ({ account_id: l.accountId ?? byKey.get(l.key!)!.id, cost_center_id: l.cc ?? null, debit: (l.debit ?? Money.zero()).toFixed(), credit: (l.credit ?? Money.zero()).toFixed(), description: l.description, party_type: l.party?.type ?? null, party_id: l.party?.id ?? null }));
         const dr = Money.sum(lines.map((l) => l.debit)), cr = Money.sum(lines.map((l) => l.credit));
         if (!dr.eq(cr) || dr.isZero()) { skipped.push({ id: d.id, reason: 'القيد مش متوازن' }); continue; }
         const needCc = lines.find((l) => byId.get(l.account_id)?.requires_cost_center && !l.cost_center_id);
@@ -119,6 +124,126 @@ export class PostingService implements OnModuleInit {
       await this.repo.addEvent(em, 'gl-posting-batch.generated', id, { id, docType: t.docType, journals: journals.length, skipped: skipped.length, total: total.toFixed(2) }, u.id);
     }).catch((e) => { if (/uq_gl_journals_source/.test(String(e?.message))) throw bad('فيه مستند اتولّد له قيد في نفس اللحظة — جرّب تاني'); throw e; });
     return this.get(u, id);
+  }
+
+  /** مستندات الاستحقاق (شخص × شهر كامل في الفترة) من محرك المستحقات — اللي مالهاش قيد شغّال */
+  private async accrualDocs(docType: string, from: string, to: string, em?: Parameters<PostingRepository['rows']>[1]): Promise<{ id: string; data: J }[]> {
+    const months = monthsBetween(from.slice(0, 7), to.slice(0, 7)).filter((m) => `${m}-01` >= from && monthEnd(m) <= to);
+    if (!months.length) throw bad('الاستحقاق بالشهر الكامل — اختار الفترة من أول الشهر لآخره', 'FULL_MONTHS');
+    const c = await this.duesContext(em);
+    const have = await this.repo.sourceIds(docType, false, em);
+    const out: { id: string; data: J }[] = [];
+    for (const kind of ACCRUAL_TYPES[docType] as AccKind[]) for (const p of c.people[kind]) for (const m of months) {
+      const d = accrualOf(c, kind, p, m, monthEnd(m));
+      if (d && !have.has(d.id)) out.push({ id: d.id, data: d as unknown as J });
+    }
+    return out;
+  }
+  private async duesContext(em?: Parameters<PostingRepository['rows']>[1]) {
+    const rows = Object.fromEntries(await Promise.all(DUES_COLLECTIONS.map(async (n) => [n, await this.repo.rows(n, em)] as const)));
+    return duesCtx(rows, await this.repo.settings(em));
+  }
+
+  /**
+   * مطابقة الحسابات الفرعية بالأستاذ (10.5، د-9) لحد تاريخ:
+   *  - **الموردين:** رصيد F-05 لكل مورد ↔ رصيده على حساب الموردين (2211) في القيود المرحّلة.
+   *  - **العمالة والموظفين والمعدات:** المتبقي في شاشة المستحقات (الحساب الجديد) ↔ رصيده على حسابات المستحقات والسلف.
+   *  - الفرق **المفسّر**: الرصيد الافتتاحي (مكانه 10.6)، والمستندات اللي لسه ماتترحّلتش (بنفس القوالب)، والشهر اللي لسه ماخلصش. والباقي «مش مفسّر» — لازم يبقى صفر قبل التفعيل.
+   */
+  async reconciliation(u: AuthUser, q: ReconciliationQuery) {
+    this.assert(u, 'gl.reports', 'view');
+    const asOf = q.asOf || cairoTodayIso();
+    const { ctx, byKey } = await this.context();
+    const acc = (k: string) => byKey.get(k)?.id;
+    const key = (t: string, id: string) => `${t}:${id}`;
+    const glOf = async (keys: string[]) => {
+      const ids = keys.map(acc).filter(Boolean) as string[];
+      const rows = await this.repo.partyBalances(ids, asOf);
+      const map = new Map<string, Money>(); let noParty = Money.zero();
+      for (const r of rows) { if (!r.party_type) noParty = noParty.plus(r.balance); else map.set(key(r.party_type, r.party_id!), Money.of(r.balance)); }
+      return { map, noParty };
+    };
+    /** أثر مستندات مش مترحّلة على حساب معيّن لكل طرف (بنفس القالب) */
+    const simulate = (docType: string, docs: { id: string; data: J }[], posted: Set<string>, accountKeys: string[], into: Map<string, Money>) => {
+      const t = templateOf(docType)!;
+      const ids = new Set(accountKeys.map(acc));
+      for (const d of docs) {
+        if (posted.has(d.id)) continue;
+        const r = t.build(d.data, ctx);
+        if ('skip' in r) continue;
+        for (const l of r.lines) {
+          const a = l.accountId ?? acc(l.key!);
+          if (!ids.has(a) || !l.party) continue;
+          const k = key(l.party.type, l.party.id);
+          into.set(k, (into.get(k) ?? Money.zero()).plus(l.credit ?? Money.zero()).minus(l.debit ?? Money.zero()));
+        }
+      }
+    };
+    const row = (type: string, id: string, name: string, sub: Money, gl: Money, opening: Money, unposted: Money) => {
+      const unexplained = sub.minus(gl).minus(opening).minus(unposted);
+      return { partyType: type, partyId: id, name, subledger: sub.toFixed(2), ledger: gl.toFixed(2), opening: opening.toFixed(2), unposted: unposted.toFixed(2), unexplained: unexplained.toFixed(2), ok: unexplained.abs().round(2).isZero() };
+    };
+
+    // ---------- الموردين
+    const [sups, invs, pays] = await Promise.all([this.repo.rows('ledger.suppliers'), this.repo.rows('ledger.invoices'), this.repo.rows('ledger.payments')]);
+    const upTo = (xs: { id: string; data: J }[]) => xs.filter((x) => String(x.data.date || '') <= asOf);
+    const apGl = await glOf(['ap.control']);
+    const apUnposted = new Map<string, Money>();
+    const [pInv, pRet, pPay] = await Promise.all(['supplier-invoice', 'supplier-return', 'supplier-payment'].map((d) => this.repo.sourceIds(d, true)));
+    simulate('supplier-invoice', upTo(invs).filter((x) => !x.data.isReturn), pInv, ['ap.control'], apUnposted);
+    simulate('supplier-return', upTo(invs).filter((x) => x.data.isReturn), pRet, ['ap.control'], apUnposted);
+    simulate('supplier-payment', upTo(pays), pPay, ['ap.control'], apUnposted);
+    const suppliers = sups.map((sp) => {
+      const sv = { ...sp.data, id: sp.id };
+      const st = statementF05(sv, invs.map((x) => ({ ...x.data, id: x.id }) as J).filter((x) => x.supplierId === sp.id), pays.map((x) => ({ ...x.data, id: x.id }) as J).filter((x) => x.supplierId === sp.id), '', asOf);
+      const k = key('supplier', sp.id);
+      return row('supplier', sp.id, String(sp.data.name || sp.id), Money.of(st.closing), apGl.map.get(k) ?? Money.zero(), Money.of(String(Number(sp.data.openingBalance) || 0)), apUnposted.get(k) ?? Money.zero());
+    });
+
+    // ---------- العمالة والموظفين والمعدات
+    const c = await this.duesContext();
+    const payKeys = ['payroll.workers_payable', 'payroll.employees_payable', 'payroll.equipment_payable', 'advances.workers', 'advances.employees'];
+    const payGl = await glOf(payKeys);
+    const prUnposted = new Map<string, Money>();
+    const wp = await this.repo.rows('workerPayments');
+    simulate('worker-payment', upTo(wp), await this.repo.sourceIds('worker-payment', true), payKeys, prUnposted);
+    const start = firstMonth(c);
+    if (start && start <= asOf.slice(0, 7)) {
+      for (const [docType, kinds] of Object.entries(ACCRUAL_TYPES)) {
+        const posted = await this.repo.sourceIds(docType, true);
+        const docs: { id: string; data: J }[] = [];
+        for (const kind of kinds as AccKind[]) for (const p of c.people[kind]) for (const m of monthsBetween(start, asOf.slice(0, 7))) {
+          const d = accrualOf(c, kind, p, m, monthEnd(m) <= asOf ? monthEnd(m) : asOf); // الشهر اللي ماخلصش: لحد التاريخ
+          if (d) docs.push({ id: d.id, data: d as unknown as J });
+        }
+        simulate(docType, docs, posted, payKeys, prUnposted);
+      }
+    }
+    const people: ReturnType<typeof row>[] = [];
+    const push = (kind: string, p: J, bal: string) => {
+      const k = key(kind, p.id);
+      const r = row(kind, p.id, String(p.name || p.code || p.id), Money.of(bal), payGl.map.get(k) ?? Money.zero(), Money.zero(), prUnposted.get(k) ?? Money.zero());
+      if (r.subledger !== '0.00' || r.ledger !== '0.00' || r.unposted !== '0.00') people.push(r);
+    };
+    for (const p of c.people.worker) push('worker', p, laborRow(c, 'worker', p, undefined, asOf).bal);
+    for (const p of c.people.driver) push('driver', p, laborRow(c, 'driver', p, undefined, asOf).bal);
+    for (const p of c.people.supervisor) push('supervisor', p, supervisorStatement(c, p, undefined, asOf).ownBal);
+    for (const p of c.people.employee) push('employee', p, employeeRow(c, p, undefined, asOf).bal);
+    for (const p of c.people.equipment) push('equipment', p, equipmentRow(c, p, undefined, asOf).bal);
+
+    const summary = (rows: ReturnType<typeof row>[], noParty: Money) => {
+      const sum = (f: (r: ReturnType<typeof row>) => string) => Money.sum(rows.map(f)).toFixed(2);
+      return { count: rows.length, subledger: sum((r) => r.subledger), ledger: sum((r) => r.ledger), opening: sum((r) => r.opening), unposted: sum((r) => r.unposted), unexplained: sum((r) => r.unexplained),
+        unexplainedCount: rows.filter((r) => !r.ok).length, ledgerWithoutParty: noParty.toFixed(2) };
+    };
+    const only = (rows: ReturnType<typeof row>[]) => (q.onlyUnexplained === '1' ? rows.filter((r) => !r.ok) : rows);
+    const s1 = summary(suppliers, apGl.noParty), s2 = summary(people, payGl.noParty);
+    return {
+      asOf, shadow: true,
+      suppliers: { summary: s1, rows: only(suppliers) },
+      people: { summary: s2, rows: only(people) },
+      reconciled: s1.unexplainedCount === 0 && s2.unexplainedCount === 0 && s1.ledgerWithoutParty === '0.00' && s2.ledgerWithoutParty === '0.00',
+    };
   }
 
   private async view(b: J, names?: Map<string, string>) {

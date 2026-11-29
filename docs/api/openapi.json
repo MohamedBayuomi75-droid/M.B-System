@@ -1604,7 +1604,9 @@
        "supplier-return",
        "supplier-payment",
        "worker-payment",
-       "cost"
+       "cost",
+       "labor-accrual",
+       "equipment-accrual"
       ],
       "type": "string"
      }
@@ -10310,6 +10312,49 @@
      }
     ],
     "summary": "إرسال الدفعة للاعتماد (كوحدة)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/posting/reconciliation": {
+   "get": {
+    "operationId": "PostingController_reconciliation",
+    "parameters": [
+     {
+      "description": "لحد تاريخ (افتراضي: النهاردة)",
+      "in": "query",
+      "name": "asOf",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "الأطراف اللي فيها فرق مش مفسّر بس",
+      "in": "query",
+      "name": "onlyUnexplained",
+      "required": false,
+      "schema": {
+       "enum": [
+        "",
+        "1"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مطابقة الحسابات الفرعية (الموردين والمستحقات) بالأستاذ لحد تاريخ، بالفروق المفسّرة (افتتاحي، مش مترحّل، الشهر الجاري) والمش مفسّرة",
     "tags": [
      "v1 gl"
     ]

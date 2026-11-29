@@ -192,6 +192,17 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   eq(await page.innerText('#glBStatus'), 'مرحّل', 'حالة الدفعة «مرحّل»');
   ok(/^JV-2027-\d{5}$/.test(await page.evaluate(() => document.querySelector('#glBJournals tbody tr a').textContent.trim())), 'القيد اخد رقم JV');
   await page.click('#appModal .modal-close'); await settle(200);
+
+  console.log('[10.5] مطابقة الحسابات الفرعية، وقوالب الاستحقاق');
+  await page.goto(url + '/app/accounting/posting'); await page.waitForSelector('#glTplTable'); await settle(300);
+  ok(await page.isVisible('#glTplTable tr[data-doc="labor-accrual"]') && await page.isVisible('#glTplTable tr[data-doc="equipment-accrual"]'), 'قالبا استحقاق العمالة والمعدات ظاهرين');
+  await page.goto(url + '/app/accounting/reconciliation'); await page.waitForSelector('#glRecFilters'); await settle(300);
+  await page.fill('#glRecAsOf', '2027-01-31'); await page.waitForSelector('#glRecSup'); await settle(600);
+  const recApi = (await api('GET', '/api/v1/gl/posting/reconciliation?asOf=2027-01-31')).body;
+  eq(await page.innerText('#glRecStatus'), recApi.reconciled ? 'متطابق' : 'فيه فروق', 'حالة المطابقة = السيرفر');
+  ok(/مورد تجريبي/.test(await page.innerText('#glRecSup')), 'المورد في جدول المطابقة');
+  await page.check('#glRecOnly'); await settle(500);
+  eq(await page.evaluate(() => document.querySelectorAll('#glRecSup tbody tr[data-id]').length), recApi.suppliers.rows.filter((r) => !r.ok).length, 'فلتر «مش مفسّر بس»');
   await fmCtx.dispose();
   await accCtx.dispose();
 

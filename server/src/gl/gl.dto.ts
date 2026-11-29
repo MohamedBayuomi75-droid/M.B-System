@@ -95,7 +95,7 @@ export class UpdateTreasuryDto {
 
 // ---------------- 10.4 الترحيل من المستندات
 export class GenerateBatchDto {
-  @ApiProperty({ enum: ['supplier-invoice', 'supplier-return', 'supplier-payment', 'worker-payment', 'cost'] }) @IsIn(['supplier-invoice', 'supplier-return', 'supplier-payment', 'worker-payment', 'cost']) docType: string;
+  @ApiProperty({ enum: ['supplier-invoice', 'supplier-return', 'supplier-payment', 'worker-payment', 'cost', 'labor-accrual', 'equipment-accrual'] }) @IsIn(['supplier-invoice', 'supplier-return', 'supplier-payment', 'worker-payment', 'cost', 'labor-accrual', 'equipment-accrual']) docType: string;
   @ApiProperty() @Matches(DATE) dateFrom: string;
   @ApiProperty() @Matches(DATE) dateTo: string;
 }
@@ -105,4 +105,8 @@ export class BatchActionDto {
 }
 export class ApproveTemplateDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) note?: string;
+}
+export class ReconciliationQuery {
+  @ApiPropertyOptional({ description: 'لحد تاريخ (افتراضي: النهاردة)' }) @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) asOf?: string;
+  @ApiPropertyOptional({ enum: ['', '1'], description: 'الأطراف اللي فيها فرق مش مفسّر بس' }) @IsOptional() @IsIn(['', '1']) onlyUnexplained?: string;
 }
