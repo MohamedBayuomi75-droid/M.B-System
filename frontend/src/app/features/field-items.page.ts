@@ -73,15 +73,61 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
           <div class="modal-header"><h3>{{ e.id ? 'تعديل بند ' + e.number : 'بند جديد' }}</h3><button type="button" class="modal-close" (click)="modal.set(false)">×</button></div>
           <div class="modal-body">
             <div class="form-grid form-grid-2">
-              <label>النوع *<select class="input" id="fiFKind" [(ngModel)]="e.kind" [disabled]="!!e.id">@for (k of o.kinds; track k.code) { <option [value]="k.code" [disabled]="!k.enabled && k.code !== e.kind">{{ k.label }}{{ k.enabled ? '' : ' (مع حزمته)' }}</option> }</select></label>
+              <label>النوع *<select class="input" id="fiFKind" [(ngModel)]="e.kind" [disabled]="!!e.id" (ngModelChange)="e.details = blankDetails($event)">@for (k of o.kinds; track k.code) { <option [value]="k.code" [disabled]="!k.enabled && k.code !== e.kind">{{ k.label }}{{ k.enabled ? '' : ' (مع حزمته)' }}</option> }</select></label>
               <label>المشروع *<select class="input" id="fiFProject" [(ngModel)]="e.projectId"><option value="">— اختر —</option>@for (p of o.projects; track p.id) { <option [value]="p.id">{{ (p.code ? p.code + ' — ' : '') + p.name }}</option> }</select></label>
               <label>التاريخ *<input class="input" id="fiFDate" type="date" [(ngModel)]="e.date"></label>
-              <label>الأولوية<select class="input" id="fiFPriority" [(ngModel)]="e.priority">@for (s of o.priorities; track s.code) { <option [value]="s.code">{{ s.label }}</option> }</select></label>
+              <label>الأولوية<select class="input" id="fiFPriority" [(ngModel)]="e.priority" [disabled]="e.kind === 'risk'" [title]="e.kind === 'risk' ? 'بتتحدد من درجة الخطر' : ''">@for (s of o.priorities; track s.code) { <option [value]="s.code">{{ s.label }}</option> }</select></label>
               <label style="grid-column:1/-1;">العنوان *<input class="input" id="fiFTitle" [(ngModel)]="e.title"></label>
               <label>المسؤول<select class="input" id="fiFOwner" [(ngModel)]="e.ownerId"><option value="">— بدون —</option>@for (x of o.users; track x.id) { <option [value]="x.id">{{ x.name }}</option> }</select></label>
               <label>الموعد<input class="input" id="fiFDue" type="date" [(ngModel)]="e.dueDate"></label>
               <label style="grid-column:1/-1;">الوصف<textarea class="input" id="fiFDesc" rows="4" [(ngModel)]="e.description"></textarea></label>
             </div>
+            @switch (e.kind) {
+              @case ('incident') {
+                <div class="section-title" style="margin-top:12px;">بيانات الحادث</div>
+                <div class="form-grid form-grid-2" id="fiIncident">
+                  <label>نوع الحادث *<select class="input" id="fiIncType" [(ngModel)]="e.details.incidentType"><option value="">— اختر —</option>@for (t of o.incidentTypes; track t.code) { <option [value]="t.code">{{ t.label }}</option> }</select></label>
+                  <label>المكان<input class="input" id="fiIncLocation" [(ngModel)]="e.details.location"></label>
+                  <label>عدد المصابين<input class="input" id="fiIncInjured" type="number" min="0" [(ngModel)]="e.details.injured"></label>
+                  <label>المصابين من العمال<select class="input" id="fiIncWorkers" multiple size="3" [(ngModel)]="e.details.injuredWorkers">@for (w of o.workers; track w.id) { <option [value]="w.id">{{ (w.code ? w.code + ' — ' : '') + w.name }}</option> }</select></label>
+                  <label>المعدة<select class="input" id="fiIncEquipment" [(ngModel)]="e.details.equipmentId"><option value="">— بدون —</option>@for (q of o.equipment; track q.id) { <option [value]="q.id">{{ (q.code ? q.code + ' — ' : '') + q.name }}</option> }</select></label>
+                  <label>الإجراء الفوري<input class="input" id="fiIncAction" [(ngModel)]="e.details.immediateAction"></label>
+                </div>
+                <div class="section-title" style="margin-top:12px;">التحقيق <span style="font-weight:600;font-size:12px;color:var(--ink-soft);">(لازم قبل «مستني تحقق»)</span></div>
+                <div class="form-grid form-grid-2">
+                  <label>السبب المباشر<textarea class="input" id="fiIncDirect" rows="2" [(ngModel)]="e.details.investigation.directCause"></textarea></label>
+                  <label>السبب الجذري<textarea class="input" id="fiIncRoot" rows="2" [(ngModel)]="e.details.investigation.rootCause"></textarea></label>
+                  <label style="grid-column:1/-1;">الدروس المستفادة<textarea class="input" id="fiIncLessons" rows="2" [(ngModel)]="e.details.investigation.lessons"></textarea></label>
+                </div>
+              }
+              @case ('risk') {
+                <div class="section-title" style="margin-top:12px;">تقييم الخطر (5 × 5)</div>
+                <div class="form-grid form-grid-2" id="fiRisk">
+                  <label>النشاط *<input class="input" id="fiRiskActivity" [(ngModel)]="e.details.activity"></label>
+                  <label>الخطر *<input class="input" id="fiRiskHazard" [(ngModel)]="e.details.hazard"></label>
+                  <label>الاحتمال (1–5) *<select class="input" id="fiRiskL" [(ngModel)]="e.details.likelihood">@for (n of scale; track n) { <option [ngValue]="n">{{ n }}</option> }</select></label>
+                  <label>الأثر (1–5) *<select class="input" id="fiRiskI" [(ngModel)]="e.details.impact">@for (n of scale; track n) { <option [ngValue]="n">{{ n }}</option> }</select></label>
+                  <div style="grid-column:1/-1;font-weight:700;" id="fiRiskScore">الدرجة: {{ e.details.likelihood * e.details.impact || 0 }} — <span class="badge {{ levelBadge(levelOf(e.details.likelihood * e.details.impact)) }}">{{ levelLabel(levelOf(e.details.likelihood * e.details.impact)) }}</span></div>
+                  <label style="grid-column:1/-1;">الإجراءات<textarea class="input" id="fiRiskControls" rows="2" [(ngModel)]="e.details.controls"></textarea></label>
+                  <label>الاحتمال بعد الإجراءات<select class="input" id="fiRiskRL" [(ngModel)]="e.details.residualLikelihood"><option [ngValue]="null">—</option>@for (n of scale; track n) { <option [ngValue]="n">{{ n }}</option> }</select></label>
+                  <label>الأثر بعد الإجراءات<select class="input" id="fiRiskRI" [(ngModel)]="e.details.residualImpact"><option [ngValue]="null">—</option>@for (n of scale; track n) { <option [ngValue]="n">{{ n }}</option> }</select></label>
+                  @if (e.details.residualLikelihood && e.details.residualImpact) { <div style="grid-column:1/-1;font-weight:700;" id="fiRiskResidual">الدرجة بعد الإجراءات: {{ e.details.residualLikelihood * e.details.residualImpact }} — <span class="badge {{ levelBadge(levelOf(e.details.residualLikelihood * e.details.residualImpact)) }}">{{ levelLabel(levelOf(e.details.residualLikelihood * e.details.residualImpact)) }}</span></div> }
+                </div>
+              }
+              @case ('inspection') {
+                <div class="section-title" style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;">قايمة الفحص <button type="button" class="btn btn-outline btn-sm" id="fiAddCheck" (click)="e.details.checklist.push({ item: '', result: '', note: '' })">+ بند</button></div>
+                <label style="display:block;margin-bottom:8px;">المنطقة<input class="input" id="fiInsArea" [(ngModel)]="e.details.area"></label>
+                <div class="table-wrap"><table class="data-table" id="fiChecklist"><thead><tr><th>البند</th><th style="width:140px;">النتيجة</th><th>ملاحظة (إلزامية لـ «مش مطابق»)</th><th></th></tr></thead><tbody>
+                  @for (c of e.details.checklist; track $index) {
+                    <tr class="fi-check"><td><input class="input fi-check-item" [(ngModel)]="c.item"></td>
+                      <td><select class="input fi-check-result" [(ngModel)]="c.result"><option value="">—</option>@for (r of o.checkResults; track r.code) { <option [value]="r.code">{{ r.label }}</option> }</select></td>
+                      <td><input class="input fi-check-note" [(ngModel)]="c.note"></td>
+                      <td><button type="button" class="icon-btn icon-del" title="حذف البند" (click)="e.details.checklist.splice($index, 1)">🗑️</button></td></tr>
+                  }
+                </tbody></table></div>
+                <p class="muted" style="font-size:12px;margin:6px 0 0;">كل بند «مش مطابق» بيفتح «ملاحظة ميدانية» للمتابعة، والتفتيش مايتقفلش غير لما المتابعات تتقفل.</p>
+              }
+            }
             @if (error()) { <div class="err" role="alert" id="fiModalError">{{ error() }}</div> }
           </div>
           <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="modal.set(false)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveItem" [disabled]="saving()" (click)="save()">{{ e.id ? 'حفظ التعديل' : 'حفظ' }}</button></div>
@@ -102,6 +148,36 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
               @if (x.description) { <div style="grid-column:1/-1;white-space:pre-wrap;"><b>الوصف:</b> {{ x.description }}</div> }
               @if (x.closureNote) { <div style="grid-column:1/-1;"><b>ملاحظة الإغلاق:</b> {{ x.closureNote }}</div> }
             </div>
+            @switch (x.kind) {
+              @case ('incident') {
+                <div class="section-title" style="margin-top:12px;">بيانات الحادث</div>
+                <div class="form-grid form-grid-2" id="fiIncInfo" style="font-size:13.5px;">
+                  <div><b>النوع:</b> {{ listLabel(opts()?.incidentTypes, x.details.incidentType) }}</div><div><b>المصابين:</b> {{ x.details.injured }}</div>
+                  <div><b>المكان:</b> {{ x.details.location || '—' }}</div><div><b>الإجراء الفوري:</b> {{ x.details.immediateAction || '—' }}</div>
+                  <div style="grid-column:1/-1;"><b>السبب المباشر:</b> {{ x.details.investigation?.directCause || '—' }}</div>
+                  <div style="grid-column:1/-1;"><b>السبب الجذري:</b> {{ x.details.investigation?.rootCause || '—' }}</div>
+                </div>
+              }
+              @case ('risk') {
+                <div class="section-title" style="margin-top:12px;">تقييم الخطر</div>
+                <div class="form-grid form-grid-2" id="fiRiskInfo" style="font-size:13.5px;">
+                  <div><b>النشاط:</b> {{ x.details.activity }}</div><div><b>الخطر:</b> {{ x.details.hazard }}</div>
+                  <div><b>الدرجة:</b> {{ x.details.likelihood }} × {{ x.details.impact }} = {{ x.details.score }} <span class="badge {{ levelBadge(x.details.level) }}">{{ levelLabel(x.details.level) }}</span></div>
+                  <div><b>بعد الإجراءات:</b> @if (x.details.residualScore) { {{ x.details.residualScore }} <span class="badge {{ levelBadge(x.details.residualLevel) }}">{{ levelLabel(x.details.residualLevel) }}</span> } @else { — }</div>
+                  <div style="grid-column:1/-1;"><b>الإجراءات:</b> {{ x.details.controls || '—' }}</div>
+                </div>
+              }
+              @case ('inspection') {
+                <div class="section-title" style="margin-top:12px;">قايمة الفحص — {{ x.details.ok }} مطابق · {{ x.details.nok }} مش مطابق</div>
+                <div class="table-wrap"><table class="data-table" id="fiChecklistView"><thead><tr><th>البند</th><th>النتيجة</th><th>ملاحظة</th></tr></thead><tbody>
+                  @for (c of x.details.checklist; track $index) { <tr><td>{{ c.item }}</td><td>{{ listLabel(opts()?.checkResults, c.result) }}</td><td>{{ c.note }}</td></tr> }
+                </tbody></table></div>
+              }
+            }
+            @if (x.children?.length) {
+              <div class="section-title" style="margin-top:12px;">بنود المتابعة</div>
+              <ul id="fiChildren" style="margin:0;padding-inline-start:18px;">@for (c of x.children; track c.id) { <li [attr.data-id]="c.id"><a href="javascript:void 0" (click)="openDetail(c.id)">{{ c.number }}</a> — {{ c.title }} — <b>{{ c.statusLabel }}</b></li> }</ul>
+            }
             <div style="margin-top:12px;"><app-attachments collection="safety.items" [recordId]="x.id" [canEdit]="canEdit && x.status !== 'closed'" /></div>
             @if (canEdit && x.next.length) {
               <div class="section-title" style="margin-top:12px;">تغيير الحالة</div>
@@ -144,6 +220,19 @@ export class FieldItemsPage implements OnInit {
   note = '';
   private qTimer?: ReturnType<typeof setTimeout>;
   fmtDate = fmtDate; fmtTime = fmtTime; min = Math.min;
+  readonly scale = [1, 2, 3, 4, 5];
+  /** مصفوفة 5×5 (د-4) — نفس قاعدة السيرفر للعرض بس */
+  levelOf = (n: number) => (n >= 17 ? 'critical' : n >= 10 ? 'high' : n >= 5 ? 'medium' : 'low');
+  levelLabel = (l: string) => ({ low: 'منخفض', medium: 'متوسط', high: 'عالي', critical: 'حرج' } as Record<string, string>)[l] || '—';
+  levelBadge = (l: string) => (l === 'critical' || l === 'high' ? 'badge-err' : l === 'medium' ? 'badge-warn' : 'badge-ok');
+  listLabel = (list: P[] | undefined, code: string) => (list || []).find((x) => x.code === code)?.label || code || '—';
+  blankDetails(kind: string): P {
+    if (kind === 'incident') return { incidentType: '', injured: 0, injuredWorkers: [], equipmentId: '', location: '', immediateAction: '', investigation: { directCause: '', rootCause: '', lessons: '' } };
+    if (kind === 'risk') return { activity: '', hazard: '', likelihood: 3, impact: 3, controls: '', residualLikelihood: null, residualImpact: null };
+    if (kind === 'inspection') return { area: '', checklist: (this.opts()?.defaultChecklist || []).map((item: string) => ({ item, result: '', note: '' })) };
+    return {};
+  }
+  private withDefaults(kind: string, d: P): P { const b = this.blankDetails(kind); return kind === 'incident' ? { ...b, ...d, investigation: { ...b.investigation, ...(d?.investigation || {}) } } : { ...b, ...(d || {}) }; }
   actionLabel(h: P) {
     const st = (c: string) => (this.opts()?.statuses || []).find((s: P) => s.code === c)?.label || c;
     return h.action === 'created' ? 'اتسجّل' : h.action === 'updated' ? `اتعدّل (${Object.keys(h.changes || {}).length} خانة)` : h.action === 'closed' ? 'اتقفل' : h.action === 'reopened' ? 'اتفتح تاني' : `${st(h.from_status)} ← ${st(h.to_status)}`;
@@ -166,15 +255,16 @@ export class FieldItemsPage implements OnInit {
     this.error.set('');
     if (!this.opts()) await this.loadOpts();
     const o = this.opts();
-    this.e = x ? { id: x.id, number: x.number, rev: x.rev, kind: x.kind, projectId: x.projectId, date: x.date, title: x.title, description: x.description, ownerId: x.ownerId || '', dueDate: x.dueDate || '', priority: x.priority }
-      : { id: '', kind: (o.kinds.find((k: P) => k.enabled) || o.kinds[0]).code, projectId: this.f.projectId || (o.projects.length === 1 ? o.projects[0].id : ''), date: o.today, title: '', description: '', ownerId: '', dueDate: '', priority: 'medium' };
+    this.e = x ? { id: x.id, number: x.number, rev: x.rev, kind: x.kind, projectId: x.projectId, date: x.date, title: x.title, description: x.description, ownerId: x.ownerId || '', dueDate: x.dueDate || '', priority: x.priority, details: this.withDefaults(x.kind, x.details) }
+      : { id: '', kind: (o.kinds.find((k: P) => k.enabled) || o.kinds[0]).code, projectId: this.f.projectId || (o.projects.length === 1 ? o.projects[0].id : ''), date: o.today, title: '', description: '', ownerId: '', dueDate: '', priority: 'medium', details: {} as P };
+    if (!x) this.e.details = this.blankDetails(this.e.kind);
     this.modal.set(true);
   }
   async save() {
     const e = this.e;
     if (!e.projectId) { this.toast.show('اختار المشروع'); return; }
     if (!String(e.title || '').trim()) { this.toast.show('اكتب العنوان'); return; }
-    const body: P = { kind: e.kind, projectId: e.projectId, date: e.date, title: e.title, description: e.description, ownerId: e.ownerId || undefined, dueDate: e.dueDate || '', priority: e.priority };
+    const body: P = { kind: e.kind, projectId: e.projectId, date: e.date, title: e.title, description: e.description, ownerId: e.ownerId || undefined, dueDate: e.dueDate || '', priority: e.priority, details: e.details || {} };
     this.saving.set(true); this.error.set('');
     try {
       const r: P = e.id ? await firstValueFrom(this.http.patch(`/api/v1/field-items/${encodeURIComponent(e.id)}`, { ...body, rev: e.rev }))
