@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsInt, IsObject, IsOptional, IsString, Matches, MaxLength, Min } from 'class-validator';
-import { KINDS, PRIORITIES, STATUSES } from './field-item-rules';
+import { EFFECTIVENESS, KINDS, PRIORITIES, STATUSES } from './field-item-rules';
 
 const KIND_CODES = KINDS.map((k) => k.code);
 const PRIORITY_CODES = PRIORITIES.map((k) => k.code);
@@ -37,4 +37,9 @@ export class TransitionDto {
   @ApiProperty({ enum: STATUS_CODES }) @IsIn(STATUS_CODES) to: string;
   @ApiProperty() @IsInt() @Min(1) rev: number;
   @ApiPropertyOptional({ description: 'ملاحظة — إلزامية في الرجوع والإغلاق' }) @IsOptional() @IsString() @MaxLength(4000) note?: string;
+}
+export class VerifyDto {
+  @ApiProperty({ enum: EFFECTIVENESS.map((x) => x.code) }) @IsIn(EFFECTIVENESS.map((x) => x.code)) result: string;
+  @ApiProperty() @IsInt() @Min(1) rev: number;
+  @ApiProperty({ description: 'إزاي اتأكدت (إلزامية)' }) @IsString() @MaxLength(4000) note: string;
 }

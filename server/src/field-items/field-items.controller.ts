@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../authz/decorators';
 import { Idempotent } from '../common/idempotency';
-import { FieldItemsQuery, SaveFieldItemDto, TransitionDto, UpdateFieldItemDto } from './field-items.dto';
+import { FieldItemsQuery, SaveFieldItemDto, TransitionDto, UpdateFieldItemDto, VerifyDto } from './field-items.dto';
 import { FieldItemsService } from './field-items.service';
 
 /** بنود السلامة والجودة (9.1، DEC-0146): القايمة والتسجيل والتعديل وتغيير الحالة (الإغلاق بدليل ومن شخص تاني) والسجل */
@@ -18,4 +18,5 @@ export class FieldItemsController {
   @Post() @Idempotent() @ApiOperation({ summary: 'تسجيل بند (Idempotency-Key إلزامي) — رقم بالبادئة والسنة' }) create(@CurrentUser() u: AuthUser, @Body() dto: SaveFieldItemDto) { return this.svc.create(u, dto); }
   @Patch(':id') @ApiOperation({ summary: 'تعديل بند مفتوح (rev إلزامي)' }) update(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: UpdateFieldItemDto) { return this.svc.update(u, id, dto); }
   @Post(':id/transition') @ApiOperation({ summary: 'تغيير الحالة — الرجوع بملاحظة، والإغلاق بدليل وملاحظة ومن شخص غير اللي فتح' }) transition(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: TransitionDto) { return this.svc.transition(u, id, dto); }
+  @Post(':id/verify') @ApiOperation({ summary: 'التحقق من فعالية الإجراء التصحيحي (والإجراء «مستني تحقق»)' }) verify(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: VerifyDto) { return this.svc.verify(u, id, dto); }
 }

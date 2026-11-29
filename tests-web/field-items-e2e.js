@@ -34,7 +34,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
   console.log('[التسجيل من الشاشة]');
   await page.click('#btnAddItem'); await page.waitForSelector('#appModal #btnSaveItem'); await settle(300);
-  eq(await page.evaluate(() => [...document.querySelectorAll('#fiFKind option')].filter((o) => !o.disabled).map((o) => o.value)), ['obs', 'incident', 'risk', 'inspection'], 'الأنواع المتاحة: الملاحظة والحادث والخطر والتفتيش (الباقي مع حزمه)');
+  eq(await page.evaluate(() => [...document.querySelectorAll('#fiFKind option')].filter((o) => !o.disabled).map((o) => o.value)), ['obs', 'incident', 'risk', 'inspection', 'car'], 'الأنواع المتاحة: الملاحظة والحادث والخطر والتفتيش والإجراء التصحيحي (الباقي مع حزمه)');
   await page.selectOption('#fiFProject', 'pA'); await page.fill('#fiFTitle', 'سقالة من غير حماية'); await page.selectOption('#fiFPriority', 'high'); await page.fill('#fiFDue', '2026-01-01');
   const [r1] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
   eq(r1.status(), 400, 'الموعد قبل التاريخ: مرفوض'); await settle(300);
@@ -94,14 +94,48 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.locator('#fiChecklist .fi-check .fi-check-note').nth(1).fill('حاجز ناقص');
   const [i2] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
   eq(i2.status(), 201, 'التفتيش اتسجّل'); await settle(600);
-  const insId = await page.evaluate(() => { const tr = [...document.querySelectorAll('#fiTable tbody tr')].find((x) => /INS-\d{4}-00001/.test(x.innerText)); return tr && tr.getAttribute('data-id'); });
+  const insId = await page.evaluate(() => { const tr = [...document.querySelectorAll('#fiTable tbody tr')].find((x) => x.children[0] && /INS-\d{4}-00001/.test(x.children[0].innerText)); return tr && tr.getAttribute('data-id'); });
   await page.click(`.btn-view-fi[data-id="${insId}"]`); await page.waitForSelector('#fiChildren li'); await settle(200);
-  ok(/OBS-\d{4}-\d{5} — السقالات والحواجز وحماية الحواف — مفتوح/.test(await page.innerText('#fiChildren')), 'بند «مش مطابق» فتح ملاحظة متابعة مربوطة');
+  ok(/OBS-\d{4}-\d{5} — ملاحظة ميدانية — السقالات والحواجز وحماية الحواف — مفتوح/.test(await page.innerText('#fiChildren')), 'بند «مش مطابق» فتح ملاحظة متابعة مربوطة');
+  await page.click('#appModal .modal-close'); await settle(200);
+
+  console.log('[9.3] إجراء تصحيحي من الخطر، والتحقق من الفعالية');
+  const rskId = await page.evaluate(() => { const tr = [...document.querySelectorAll('#fiTable tbody tr')].find((x) => x.children[0] && /RSK-\d{4}-00001/.test(x.children[0].innerText)); return tr && tr.getAttribute('data-id'); });
+  await page.click(`.btn-view-fi[data-id="${rskId}"]`); await page.waitForSelector('#btnNewCar'); await settle(200);
+  await page.click('#btnNewCar'); await page.waitForSelector('#appModal #fiCar'); await settle(300);
+  eq([await page.inputValue('#fiFKind'), await page.inputValue('#fiCarSource'), await page.inputValue('#fiFProject')], ['car', rskId, 'pA'], 'النوع والمصدر والمشروع جاهزين من الخطر');
+  await page.fill('#fiCarAction', 'حزام أمان وخط حياة لكل عامل على ارتفاع');
+  const [c1] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
+  eq([c1.status(), (await c1.json()).message], [400, 'الإجراء التصحيحي لازم يبقى ليه مسؤول وموعد'], 'من غير مسؤول وموعد: مرفوض'); await settle(300);
+  await page.selectOption('#fiFOwner', { label: 'مسؤول السلامة' }); await page.fill('#fiFDue', '2026-12-10');
+  const [c2] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
+  eq(c2.status(), 201, 'الإجراء اتسجّل'); await settle(600);
+  const carId = (await c2.json()).id;
+  ok(await page.evaluate((id) => /CAR-\d{4}-00001/.test(document.querySelector(`#fiTable tr[data-id="${id}"]`).innerText) && /من RSK-\d{4}-00001/.test(document.querySelector(`#fiTable tr[data-id="${id}"] .fi-src`).innerText), carId), 'الجدول بيبيّن رقم المصدر');
+  await page.click(`.btn-view-fi[data-id="${carId}"]`); await page.waitForSelector('#fiCarInfo'); await settle(200);
+  ok(/RSK-\d{4}-00001/.test(await page.innerText('#fiCarSourceLink')) && /لسه/.test(await page.innerText('#fiCarVerification')), 'التفاصيل: المصدر برابط، والتحقق لسه');
+  await Promise.all([page.waitForResponse((x) => /\/transition$/.test(x.url())), page.click('#fiNext .btn-to[data-to="pending_verification"]')]); await page.waitForSelector('#fiVerify'); await settle(200);
+  await page.selectOption('#fiVerifyResult', 'not_effective'); await page.fill('#fiVerifyNote', 'عامل من غير حزام');
+  await Promise.all([page.waitForResponse((x) => /\/verify$/.test(x.url())), page.click('#btnVerify')]); await settle(300);
+  ok((await page.innerText('#fiStatusNow')) === 'قيد التنفيذ' && /مش فعّال/.test(await page.innerText('#fiCarVerification')), '«مش فعّال» رجّع الإجراء «قيد التنفيذ»');
+  await page.click('#appModal .modal-close'); await settle(200);
+  // الخطر مايتقفلش والإجراء مفتوح؛ وبعد «فعّال» والإغلاق من شخص تاني بيتقفل
+  let car = (await api('GET', `/api/v1/field-items/${carId}`)).body;
+  car = (await api('POST', `/api/v1/field-items/${carId}/transition`, { to: 'pending_verification', rev: car.rev })).body;
+  car = (await sqApi('POST', `/api/v1/field-items/${carId}/verify`, { result: 'effective', rev: car.rev, note: 'كل العمال بحزام' })).body;
+  await sqCtx.post(`/api/attachments?collection=safety.items&recordId=${carId}`, { headers: { Authorization: 'Bearer ' + sqTok }, multipart: { file: { name: 'دليل.png', mimeType: 'image/png', buffer: PNG } } });
+  let rsk = (await api('GET', `/api/v1/field-items/${rskId}`)).body;
+  rsk = (await api('POST', `/api/v1/field-items/${rskId}/transition`, { to: 'pending_verification', rev: rsk.rev })).body;
+  await sqCtx.post(`/api/attachments?collection=safety.items&recordId=${rskId}`, { headers: { Authorization: 'Bearer ' + sqTok }, multipart: { file: { name: 'دليل.png', mimeType: 'image/png', buffer: PNG } } });
+  eq((await sqApi('POST', `/api/v1/field-items/${rskId}/transition`, { to: 'closed', rev: rsk.rev, note: 'ن' })).body.message, 'فيه 1 إجراء تصحيحي مربوط لسه مفتوح', 'الخطر مايتقفلش والإجراء مفتوح');
+  eq((await sqApi('POST', `/api/v1/field-items/${carId}/transition`, { to: 'closed', rev: car.rev, note: 'اتأكدنا' })).body.status, 'closed', 'الإجراء اتقفل بعد «فعّال»');
+  await page.click(`.btn-view-fi[data-id="${rskId}"]`); await page.waitForSelector('#fiChildren li'); await settle(200);
+  ok(/CAR-\d{4}-00001 — إجراء تصحيحي — .* — مقفول/.test(await page.innerText('#fiChildren')), 'الخطر بيبيّن إجراءه وحالته');
   await page.click('#appModal .modal-close'); await settle(200);
 
   console.log('[الفلاتر]');
   await page.selectOption('#fiStatus', 'closed'); await settle(600);
-  eq(await page.evaluate(() => [...document.querySelectorAll('#fiTable tbody tr')].map((tr) => tr.children[4].innerText.trim())), ['كابل مكشوف'], 'فلتر الحالة');
+  eq(await page.evaluate(() => [...document.querySelectorAll('#fiTable tbody tr')].map((tr) => tr.children[0].innerText.trim()).sort()), ['CAR-2026-00001', 'OBS-2026-00002'], 'فلتر الحالة (المقفول: الملاحظة والإجراء)');
   await page.click('#fiClear'); await settle(300); await page.fill('#fiSearch', 'سقالة'); await settle(700);
   eq(await page.evaluate(() => document.querySelectorAll('#fiTable tbody tr[data-id]').length), 1, 'البحث');
   eq(errors.filter((e) => !/status of 400/.test(e)), [], 'من غير أخطاء (غير الرفض المقصود)');

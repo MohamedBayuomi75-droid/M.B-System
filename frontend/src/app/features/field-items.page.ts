@@ -16,7 +16,7 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
 /**
  * سجل بنود السلامة والجودة (9.1، DEC-0146) — شاشة جديدة (مالهاش أصل في البرنامج القديم) بنفس شكله: الكروت، والفلاتر، والجدول، والنوافذ.
  * التسجيل والتعديل، وتغيير الحالة (الرجوع بسبب، والإغلاق بدليل وملاحظة ومن شخص غير اللي فتح)، والمرفقات، وسجل التغييرات.
- * الأنواع الخاصة (الحادث، والخطر، والتفتيش، والإجراء التصحيحي، وطلب الفحص، وعدم المطابقة، والمحضر) بتتفتح مع حزمها (9.2–9.5).
+ * الأنواع الخاصة: الحادث والخطر والتفتيش (9.2)، والإجراء التصحيحي والوقائي بمصدره والتحقق من فعاليته (9.3)؛ وطلب الفحص وعدم المطابقة والمحضر مع حزمهم (9.4–9.5).
  */
 @Component({
   selector: 'app-field-items',
@@ -51,7 +51,7 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
         <tbody>
           @for (r of pageRows(); track r.id) {
             <tr [attr.data-id]="r.id">
-              <td style="white-space:nowrap;"><strong>{{ r.number }}</strong></td><td>{{ r.kindLabel }}</td><td>{{ r.project }}</td><td>{{ fmtDate(r.date) }}</td><td>{{ r.title }}</td><td>{{ r.owner || '—' }}</td>
+              <td style="white-space:nowrap;"><strong>{{ r.number }}</strong></td><td>{{ r.kindLabel }}</td><td>{{ r.project }}</td><td>{{ fmtDate(r.date) }}</td><td>{{ r.title }}@if (r.sourceNumber) { <div class="muted fi-src" style="font-size:11.5px;">من {{ r.sourceNumber }}</div> }</td><td>{{ r.owner || '—' }}</td>
               <td [style.color]="r.overdue ? 'var(--debt)' : null">{{ r.dueDate ? fmtDate(r.dueDate) : '—' }}@if (r.overdue) { <span class="badge badge-err" style="margin-inline-start:4px;">متأخر</span> }</td>
               <td><span class="badge {{ r.priority === 'critical' || r.priority === 'high' ? 'badge-err' : r.priority === 'medium' ? 'badge-warn' : 'badge-ok' }}">{{ r.priorityLabel }}</span></td>
               <td><span class="badge {{ r.status === 'closed' ? 'badge-ok' : r.status === 'pending_verification' ? 'badge-warn' : 'badge-muted' }}">{{ r.statusLabel }}</span></td>
@@ -127,6 +127,18 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
                 </tbody></table></div>
                 <p class="muted" style="font-size:12px;margin:6px 0 0;">كل بند «مش مطابق» بيفتح «ملاحظة ميدانية» للمتابعة، والتفتيش مايتقفلش غير لما المتابعات تتقفل.</p>
               }
+              @case ('car') {
+                <div class="section-title" style="margin-top:12px;">الإجراء <span style="font-weight:600;font-size:12px;color:var(--ink-soft);">(لازم مسؤول وموعد)</span></div>
+                <div class="form-grid form-grid-2" id="fiCar">
+                  <label style="grid-column:1/-1;">المصدر *<select class="input" id="fiCarSource" [ngModel]="e.sourceId" [disabled]="!!e.id" (ngModelChange)="pickSource($event)"><option value="">— اختر —</option>
+                    @for (s of carSources(); track s.id) { <option [value]="s.id">{{ s.number }} — {{ s.kindLabel }} — {{ s.title }}</option> }
+                    @if (e.id && e.sourceNumber) { <option [value]="e.sourceId">{{ e.sourceNumber }}</option> }</select></label>
+                  <label>نوع الإجراء *<select class="input" id="fiCarType" [(ngModel)]="e.details.actionType"><option value="">— اختر —</option>@for (t of o.carTypes; track t.code) { <option [value]="t.code">{{ t.label }}</option> }</select></label>
+                  <label>السبب الجذري<input class="input" id="fiCarRoot" [(ngModel)]="e.details.rootCause"></label>
+                  <label style="grid-column:1/-1;">الإجراء المطلوب *<textarea class="input" id="fiCarAction" rows="3" [(ngModel)]="e.details.action"></textarea></label>
+                </div>
+                <p class="muted" style="font-size:12px;margin:6px 0 0;">بعد التنفيذ والإجراء «مستني تحقق» بيتسجّل التحقق من الفعالية، ومايتقفلش غير لو «فعّال».</p>
+              }
             }
             @if (error()) { <div class="err" role="alert" id="fiModalError">{{ error() }}</div> }
           </div>
@@ -174,9 +186,29 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
                 </tbody></table></div>
               }
             }
+            @if (x.kind === 'car') {
+              <div class="section-title" style="margin-top:12px;">الإجراء</div>
+              <div class="form-grid form-grid-2" id="fiCarInfo" style="font-size:13.5px;">
+                <div><b>المصدر:</b> @if (x.sourceId) { <a href="javascript:void 0" id="fiCarSourceLink" (click)="openDetail(x.sourceId)">{{ x.sourceNumber }}</a> ({{ x.sourceKindLabel }}) } @else { — }</div>
+                <div><b>النوع:</b> {{ listLabel(opts()?.carTypes, x.details.actionType) }}</div>
+                <div style="grid-column:1/-1;"><b>السبب الجذري:</b> {{ x.details.rootCause || '—' }}</div>
+                <div style="grid-column:1/-1;white-space:pre-wrap;"><b>الإجراء:</b> {{ x.details.action }}</div>
+                <div style="grid-column:1/-1;" id="fiCarVerification"><b>التحقق من الفعالية:</b> @if (x.details.verification?.result) { <span class="badge {{ x.details.verification.result === 'effective' ? 'badge-ok' : 'badge-err' }}">{{ listLabel(opts()?.effectiveness, x.details.verification.result) }}</span> — {{ x.details.verification.note }} ({{ x.details.verification.byName }}) } @else { لسه }</div>
+              </div>
+              @if (canEdit && x.status === 'pending_verification') {
+                <div class="form-grid form-grid-2" id="fiVerify" style="margin-top:8px;">
+                  <label>النتيجة<select class="input" id="fiVerifyResult" [(ngModel)]="verifyResult">@for (r of opts()?.effectiveness || []; track r.code) { <option [value]="r.code">{{ r.label }}</option> }</select></label>
+                  <label>إزاي اتأكدت *<input class="input" id="fiVerifyNote" [(ngModel)]="verifyNote"></label>
+                  <div><button type="button" class="btn btn-outline btn-sm" id="btnVerify" [disabled]="saving()" (click)="verify(x)">سجّل التحقق</button></div>
+                </div>
+              }
+            }
+            @if (canAdd && x.kind !== 'car' && x.status !== 'closed' && carSourceKinds.includes(x.kind)) {
+              <div class="btn-row" style="margin-top:10px;"><button type="button" class="btn btn-outline btn-sm" id="btnNewCar" (click)="newCarFrom(x)">+ إجراء تصحيحي / وقائي</button></div>
+            }
             @if (x.children?.length) {
-              <div class="section-title" style="margin-top:12px;">بنود المتابعة</div>
-              <ul id="fiChildren" style="margin:0;padding-inline-start:18px;">@for (c of x.children; track c.id) { <li [attr.data-id]="c.id"><a href="javascript:void 0" (click)="openDetail(c.id)">{{ c.number }}</a> — {{ c.title }} — <b>{{ c.statusLabel }}</b></li> }</ul>
+              <div class="section-title" style="margin-top:12px;">البنود المرتبطة</div>
+              <ul id="fiChildren" style="margin:0;padding-inline-start:18px;">@for (c of x.children; track c.id) { <li [attr.data-id]="c.id"><a href="javascript:void 0" (click)="openDetail(c.id)">{{ c.number }}</a> — {{ c.kindLabel }} — {{ c.title }} — <b>{{ c.statusLabel }}</b></li> }</ul>
             }
             <div style="margin-top:12px;"><app-attachments collection="safety.items" [recordId]="x.id" [canEdit]="canEdit && x.status !== 'closed'" /></div>
             @if (canEdit && x.next.length) {
@@ -221,6 +253,16 @@ export class FieldItemsPage implements OnInit {
   private qTimer?: ReturnType<typeof setTimeout>;
   fmtDate = fmtDate; fmtTime = fmtTime; min = Math.min;
   readonly scale = [1, 2, 3, 4, 5];
+  readonly carSourceKinds = ['obs', 'incident', 'risk', 'inspection', 'ncr'];
+  verifyResult = 'effective';
+  verifyNote = '';
+  /** المصادر المفتوحة (في المشروع المختار لو فيه) */
+  carSources() { const all: P[] = this.opts()?.carSources || []; return this.e.projectId ? all.filter((s) => s.projectId === this.e.projectId) : all; }
+  pickSource(id: string) {
+    const s = (this.opts()?.carSources || []).find((x: P) => x.id === id);
+    this.e.sourceId = id; this.e.sourceKind = s?.kind || '';
+    if (s) { this.e.projectId = s.projectId; if (!this.e.details.rootCause) this.e.details.rootCause = s.rootCause || ''; }
+  }
   /** مصفوفة 5×5 (د-4) — نفس قاعدة السيرفر للعرض بس */
   levelOf = (n: number) => (n >= 17 ? 'critical' : n >= 10 ? 'high' : n >= 5 ? 'medium' : 'low');
   levelLabel = (l: string) => ({ low: 'منخفض', medium: 'متوسط', high: 'عالي', critical: 'حرج' } as Record<string, string>)[l] || '—';
@@ -229,13 +271,14 @@ export class FieldItemsPage implements OnInit {
   blankDetails(kind: string): P {
     if (kind === 'incident') return { incidentType: '', injured: 0, injuredWorkers: [], equipmentId: '', location: '', immediateAction: '', investigation: { directCause: '', rootCause: '', lessons: '' } };
     if (kind === 'risk') return { activity: '', hazard: '', likelihood: 3, impact: 3, controls: '', residualLikelihood: null, residualImpact: null };
+    if (kind === 'car') return { actionType: 'corrective', rootCause: '', action: '' };
     if (kind === 'inspection') return { area: '', checklist: (this.opts()?.defaultChecklist || []).map((item: string) => ({ item, result: '', note: '' })) };
     return {};
   }
   private withDefaults(kind: string, d: P): P { const b = this.blankDetails(kind); return kind === 'incident' ? { ...b, ...d, investigation: { ...b.investigation, ...(d?.investigation || {}) } } : { ...b, ...(d || {}) }; }
   actionLabel(h: P) {
     const st = (c: string) => (this.opts()?.statuses || []).find((s: P) => s.code === c)?.label || c;
-    return h.action === 'created' ? 'اتسجّل' : h.action === 'updated' ? `اتعدّل (${Object.keys(h.changes || {}).length} خانة)` : h.action === 'closed' ? 'اتقفل' : h.action === 'reopened' ? 'اتفتح تاني' : `${st(h.from_status)} ← ${st(h.to_status)}`;
+    return h.action === 'created' ? 'اتسجّل' : h.action === 'updated' ? `اتعدّل (${Object.keys(h.changes || {}).length} خانة)` : h.action === 'closed' ? 'اتقفل' : h.action === 'reopened' ? 'اتفتح تاني' : h.action === 'verified' ? 'التحقق من الفعالية' : `${st(h.from_status)} ← ${st(h.to_status)}`;
   }
 
   ngOnInit() { void this.loadOpts(); void this.load(); }
@@ -255,8 +298,8 @@ export class FieldItemsPage implements OnInit {
     this.error.set('');
     if (!this.opts()) await this.loadOpts();
     const o = this.opts();
-    this.e = x ? { id: x.id, number: x.number, rev: x.rev, kind: x.kind, projectId: x.projectId, date: x.date, title: x.title, description: x.description, ownerId: x.ownerId || '', dueDate: x.dueDate || '', priority: x.priority, details: this.withDefaults(x.kind, x.details) }
-      : { id: '', kind: (o.kinds.find((k: P) => k.enabled) || o.kinds[0]).code, projectId: this.f.projectId || (o.projects.length === 1 ? o.projects[0].id : ''), date: o.today, title: '', description: '', ownerId: '', dueDate: '', priority: 'medium', details: {} as P };
+    this.e = x ? { id: x.id, number: x.number, rev: x.rev, kind: x.kind, projectId: x.projectId, date: x.date, title: x.title, description: x.description, ownerId: x.ownerId || '', dueDate: x.dueDate || '', priority: x.priority, details: this.withDefaults(x.kind, x.details), sourceKind: x.sourceKind || '', sourceId: x.sourceId || '', sourceNumber: x.sourceNumber || '' }
+      : { id: '', kind: (o.kinds.find((k: P) => k.enabled) || o.kinds[0]).code, projectId: this.f.projectId || (o.projects.length === 1 ? o.projects[0].id : ''), date: o.today, title: '', description: '', ownerId: '', dueDate: '', priority: 'medium', details: {} as P, sourceKind: '', sourceId: '' };
     if (!x) this.e.details = this.blankDetails(this.e.kind);
     this.modal.set(true);
   }
@@ -264,7 +307,7 @@ export class FieldItemsPage implements OnInit {
     const e = this.e;
     if (!e.projectId) { this.toast.show('اختار المشروع'); return; }
     if (!String(e.title || '').trim()) { this.toast.show('اكتب العنوان'); return; }
-    const body: P = { kind: e.kind, projectId: e.projectId, date: e.date, title: e.title, description: e.description, ownerId: e.ownerId || undefined, dueDate: e.dueDate || '', priority: e.priority, details: e.details || {} };
+    const body: P = { kind: e.kind, projectId: e.projectId, date: e.date, title: e.title, description: e.description, ownerId: e.ownerId || undefined, dueDate: e.dueDate || '', priority: e.priority, details: e.details || {}, ...(e.kind === 'car' && !e.id ? { sourceKind: e.sourceKind || undefined, sourceId: e.sourceId || undefined } : {}) };
     this.saving.set(true); this.error.set('');
     try {
       const r: P = e.id ? await firstValueFrom(this.http.patch(`/api/v1/field-items/${encodeURIComponent(e.id)}`, { ...body, rev: e.rev }))
@@ -272,8 +315,25 @@ export class FieldItemsPage implements OnInit {
       this.modal.set(false); this.toast.show(e.id ? 'تم التعديل' : `اتسجّل ${r.number}`); await this.load();
     } catch (err) { const m = errorMessage(err, 'تعذّر الحفظ'); this.toast.show(m); this.error.set(m); } finally { this.saving.set(false); }
   }
+  /** إجراء تصحيحي من البند المفتوح (المصدر والمشروع والسبب الجذري جاهزين) */
+  async newCarFrom(x: P) {
+    await this.loadOpts(); // المصادر المفتوحة محدّثة
+    this.detail.set(null);
+    await this.openEdit(null);
+    this.e.kind = 'car'; this.e.details = this.blankDetails('car'); this.e.priority = x.priority;
+    this.e.title = `إجراء على ${x.number}`;
+    this.pickSource(x.id);
+  }
+  async verify(x: P) {
+    if (!this.verifyNote.trim()) { this.toast.show('اكتب إزاي اتأكدت من الفعالية'); return; }
+    this.saving.set(true); this.error.set('');
+    try {
+      this.detail.set(await firstValueFrom(this.http.post<P>(`/api/v1/field-items/${encodeURIComponent(x.id)}/verify`, { result: this.verifyResult, rev: x.rev, note: this.verifyNote })));
+      this.verifyNote = ''; this.toast.show('اتسجّل التحقق'); await this.load();
+    } catch (err) { const m = errorMessage(err, 'تعذّر التسجيل'); this.toast.show(m); this.error.set(m); } finally { this.saving.set(false); }
+  }
   async openDetail(id: string) {
-    this.error.set(''); this.note = '';
+    this.error.set(''); this.note = ''; this.verifyNote = ''; this.verifyResult = 'effective';
     try { this.detail.set(await firstValueFrom(this.http.get<P>(`/api/v1/field-items/${encodeURIComponent(id)}`))); } catch (err) { this.error.set(errorMessage(err, 'تعذر الفتح')); }
   }
   async transition(x: P, to: string) {

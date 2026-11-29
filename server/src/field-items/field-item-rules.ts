@@ -15,7 +15,7 @@ export const KINDS = [
 ] as const;
 export type Kind = (typeof KINDS)[number]['code'];
 /** الأنواع اللي ليها شاشة تسجيل جاهزة — الباقي بيتفتح مع حزمته (9.2–9.5) */
-export const ENABLED_KINDS: readonly Kind[] = ['obs', 'incident', 'risk', 'inspection'];
+export const ENABLED_KINDS: readonly Kind[] = ['obs', 'incident', 'risk', 'inspection', 'car'];
 export const PRIORITIES = [{ code: 'low', label: 'منخفضة' }, { code: 'medium', label: 'متوسطة' }, { code: 'high', label: 'عالية' }, { code: 'critical', label: 'حرجة' }] as const;
 export const STATUSES = [{ code: 'open', label: 'مفتوح' }, { code: 'in_progress', label: 'قيد التنفيذ' }, { code: 'pending_verification', label: 'مستني تحقق' }, { code: 'closed', label: 'مقفول' }] as const;
 export type Status = (typeof STATUSES)[number]['code'];
@@ -91,11 +91,28 @@ export function normalizeDetails(kind: string, d: J, ctx: { workerIds: Set<strin
     if (checklist.some((x: J) => x.result === 'nok' && !x.note)) return 'اكتب ملاحظة لكل بند «مش مطابق»';
     return { details: { area: str(d.area, 300), checklist, ok: checklist.filter((x: J) => x.result === 'ok').length, nok: checklist.filter((x: J) => x.result === 'nok').length } };
   }
+  if (kind === 'car') {
+    if (!CAR_TYPES.some((t) => t.code === d.actionType)) return 'اختار نوع الإجراء (تصحيحي ولا وقائي)';
+    if (!str(d.action)) return 'اكتب الإجراء المطلوب';
+    // التحقق من الفعالية بيتسجّل من «التحقق» بس (verify)، مش من النموذج
+    return { details: { actionType: d.actionType, rootCause: str(d.rootCause), action: str(d.action), verification: { result: '', note: '', by: null, at: null } } };
+  }
   return { details: d && typeof d === 'object' ? d : {} };
 }
-/** شروط إضافية قبل التحقق / الإغلاق حسب النوع */
+/** شروط إضافية قبل التحقق / الإغلاق حسب النوع. `openLinked` = البنود المفتوحة اللي مصدرها البند ده (متابعات التفتيش والإجراءات التصحيحية) */
 export function kindTransitionError(kind: string, details: J, to: Status, openLinked: number): string | null {
   if (kind === 'incident' && (to === 'pending_verification' || to === 'closed') && (!details?.investigation?.directCause || !details?.investigation?.rootCause)) return 'اكتب التحقيق (السبب المباشر والسبب الجذري) الأول';
-  if (kind === 'inspection' && to === 'closed' && openLinked > 0) return `فيه ${openLinked} بند متابعة من التفتيش لسه مفتوح`;
+  if (kind === 'car' && to === 'closed') {
+    const v = details?.verification?.result;
+    if (v === 'not_effective') return 'الإجراء طلع مش فعّال — رجّعه «قيد التنفيذ» وعدّل الإجراء';
+    if (v !== 'effective') return 'سجّل التحقق من الفعالية الأول';
+  }
+  if (to === 'closed' && openLinked > 0) return kind === 'inspection' ? `فيه ${openLinked} بند متابعة من التفتيش لسه مفتوح` : `فيه ${openLinked} إجراء تصحيحي مربوط لسه مفتوح`;
   return null;
 }
+
+// ---------------- 9.3 الإجراءات التصحيحية والوقائية (DEC-0146 د-1)
+export const CAR_TYPES = [{ code: 'corrective', label: 'تصحيحي' }, { code: 'preventive', label: 'وقائي' }] as const;
+/** الأنواع اللي ينفع الإجراء يتفتح منها (عدم المطابقة مع 9.4) */
+export const CAR_SOURCE_KINDS = ['obs', 'incident', 'risk', 'inspection', 'ncr'] as const;
+export const EFFECTIVENESS = [{ code: 'effective', label: 'فعّال' }, { code: 'not_effective', label: 'مش فعّال' }] as const;

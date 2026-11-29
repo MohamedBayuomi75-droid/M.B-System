@@ -7,8 +7,8 @@ import { TransactionRunner } from '../common/transaction';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NumberingService } from '../numbering/numbering.service';
 import { cairoTodayIso } from '../parties/parties.service';
-import { CHECK_RESULTS, DEFAULT_CHECKLIST, ENABLED_KINDS, INCIDENT_TYPES, isOverdue, J, KINDS, kindTransitionError, labelOf, normalizeDetails, numberOf, PRIORITIES, Status, STATUSES, transitionError } from './field-item-rules';
-import { FieldItemsQuery, SaveFieldItemDto, TransitionDto, UpdateFieldItemDto } from './field-items.dto';
+import { CAR_SOURCE_KINDS, CAR_TYPES, CHECK_RESULTS, DEFAULT_CHECKLIST, EFFECTIVENESS, ENABLED_KINDS, INCIDENT_TYPES, isOverdue, J, KINDS, kindTransitionError, labelOf, normalizeDetails, numberOf, PRIORITIES, Status, STATUSES, transitionError } from './field-item-rules';
+import { FieldItemsQuery, SaveFieldItemDto, TransitionDto, UpdateFieldItemDto, VerifyDto } from './field-items.dto';
 import { FieldItemsRepository } from './field-items.repository';
 
 const PAGE = 'safety.items';
@@ -34,11 +34,11 @@ export class FieldItemsService {
     if (!r || !this.inScope(u, r.project_id)) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'البند غير موجود' });
     return r;
   }
-  private view(r: J, today: string, names: Map<string, string>, evidence: Map<string, number>) {
+  private view(r: J, today: string, names: Map<string, string>, evidence: Map<string, number>, numbers?: Map<string, string>) {
     return {
       id: r.id, kind: r.kind, kindLabel: labelOf(KINDS, r.kind), number: r.number, projectId: r.project_id, project: r.project, date: r.date, title: r.title, description: r.description,
       ownerId: r.owner_id, owner: r.owner_id ? names.get(r.owner_id) || '' : '', dueDate: r.due_date, priority: r.priority, priorityLabel: labelOf(PRIORITIES, r.priority),
-      status: r.status, statusLabel: labelOf(STATUSES, r.status), overdue: isOverdue(r as { status: string; due_date: string | null }, today), details: r.details, sourceKind: r.source_kind, sourceId: r.source_id,
+      status: r.status, statusLabel: labelOf(STATUSES, r.status), overdue: isOverdue(r as { status: string; due_date: string | null }, today), details: r.details, sourceKind: r.source_kind, sourceId: r.source_id, sourceKindLabel: r.source_kind ? labelOf(KINDS, r.source_kind) : '', sourceNumber: r.source_id ? numbers?.get(r.source_id) || '' : '',
       openedBy: names.get(r.opened_by) || '', openedById: r.opened_by, closedBy: r.closed_by ? names.get(r.closed_by) || '' : '', closedAt: r.closed_at, closureNote: r.closure_note,
       evidence: evidence.get(r.id) || 0, rev: r.row_version,
     };
@@ -50,6 +50,7 @@ export class FieldItemsService {
     const today = cairoTodayIso();
     const [rows, names, evidence] = await Promise.all([this.repo.list(), this.names(), this.repo.evidenceCounts()]);
     const mine = rows.filter((r) => this.inScope(u, r.project_id));
+    const numbers = new Map(rows.map((r) => [r.id, r.number]));
     let list = mine;
     if (q.kind) list = list.filter((r) => r.kind === q.kind);
     if (q.projectId) list = list.filter((r) => r.project_id === q.projectId);
@@ -65,7 +66,7 @@ export class FieldItemsService {
         open: base.filter((r) => r.status === 'open' || r.status === 'in_progress').length, pendingVerification: base.filter((r) => r.status === 'pending_verification').length,
         overdue: base.filter((r) => isOverdue(r as { status: string; due_date: string | null }, today)).length, closed: base.filter((r) => r.status === 'closed').length, total: base.length,
       },
-      rows: list.map((r) => this.view(r, today, names, evidence)),
+      rows: list.map((r) => this.view(r, today, names, evidence, numbers)),
     };
   }
   async get(u: AuthUser, id: string) {
@@ -73,7 +74,10 @@ export class FieldItemsService {
     const r = await this.scoped(u, id);
     const [names, evidence, history] = await Promise.all([this.names(), this.repo.evidenceCounts(), this.repo.history(id)]);
     const children = (await this.repo.children(r.kind, id)).map((x) => ({ ...x, kindLabel: labelOf(KINDS, x.kind), statusLabel: labelOf(STATUSES, x.status) }));
-    return { ...this.view(r, cairoTodayIso(), names, evidence), history, next: this.nextStatuses(r.status as Status), children };
+    const src = r.source_id ? await this.repo.one(r.source_id) : null;
+    const numbers = new Map(src ? [[src.id, src.number]] : []);
+    const v = r.kind === 'car' && r.details?.verification?.by ? { ...r.details.verification, byName: names.get(r.details.verification.by) || '' } : null;
+    return { ...this.view(r, cairoTodayIso(), names, evidence, numbers), ...(v ? { details: { ...r.details, verification: v } } : {}), history, next: this.nextStatuses(r.status as Status), children };
   }
   private nextStatuses(s: Status) { return (({ open: ['in_progress', 'pending_verification'], in_progress: ['pending_verification', 'open'], pending_verification: ['closed', 'in_progress'], closed: ['in_progress'] }) as Record<Status, Status[]>)[s].map((code) => ({ code, label: labelOf(STATUSES, code) })); }
   async formOptions(u: AuthUser) {
@@ -82,7 +86,9 @@ export class FieldItemsService {
     return {
       today: cairoTodayIso(), kinds: KINDS.map((k) => ({ code: k.code, prefix: k.prefix, label: k.label, enabled: ENABLED_KINDS.includes(k.code) })), priorities: PRIORITIES, statuses: STATUSES,
       projects: projects.filter((p) => this.inScope(u, p.id)), users: users.map((x) => ({ id: x.id, name: x.name || x.username })),
-      incidentTypes: INCIDENT_TYPES, checkResults: CHECK_RESULTS, defaultChecklist: DEFAULT_CHECKLIST,
+      incidentTypes: INCIDENT_TYPES, checkResults: CHECK_RESULTS, defaultChecklist: DEFAULT_CHECKLIST, carTypes: CAR_TYPES, effectiveness: EFFECTIVENESS,
+      carSources: (await this.repo.list()).filter((r) => (CAR_SOURCE_KINDS as readonly string[]).includes(r.kind) && r.status !== 'closed' && this.inScope(u, r.project_id))
+        .map((r) => ({ id: r.id, kind: r.kind, kindLabel: labelOf(KINDS, r.kind), number: r.number, title: r.title, projectId: r.project_id, rootCause: r.details?.investigation?.rootCause || '' })),
       workers: (await this.repo.people('workers')).map((x) => ({ id: x.id, name: x.name, code: x.code })), equipment: (await this.repo.people('equipment')).map((x) => ({ id: x.id, name: x.name, code: x.code })),
     };
   }
@@ -95,6 +101,7 @@ export class FieldItemsService {
     if (!dto.title.trim()) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'اكتب العنوان' });
     if (dto.dueDate && dto.dueDate < dto.date) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'الموعد مايبقاش قبل التاريخ' });
     if (dto.ownerId && !(await this.repo.users()).some((x) => x.id === dto.ownerId)) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'المسؤول غير موجود' });
+    if (dto.kind === 'car' && (!dto.ownerId || !dto.dueDate)) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'الإجراء التصحيحي لازم يبقى ليه مسؤول وموعد' });
     const [workers, equipment] = await Promise.all([this.repo.people('workers'), this.repo.people('equipment')]);
     const nd = normalizeDetails(dto.kind, (dto.details || {}) as J, { workerIds: new Set(workers.map((x) => x.id)), equipmentIds: new Set(equipment.map((x) => x.id)) });
     if (typeof nd === 'string') throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: nd });
@@ -105,6 +112,7 @@ export class FieldItemsService {
     this.assert(u, 'add');
     if (!ENABLED_KINDS.includes(dto.kind as (typeof ENABLED_KINDS)[number])) throw new BadRequestException({ statusCode: 400, code: 'KIND_NOT_ENABLED', message: 'النوع ده بيتفتح مع حزمته' });
     const f = await this.fields(u, dto);
+    await this.checkSource(u, dto);
     const id = randomUUID();
     const number = await this.tx.run(async (em) => {
       const year = dto.date.slice(0, 4);
@@ -120,6 +128,16 @@ export class FieldItemsService {
     void number;
     return this.get(u, id);
   }
+  /** الإجراء التصحيحي لازم مصدر (ملاحظة، حادث، خطر، تفتيش، عدم مطابقة) مفتوح في نفس المشروع؛ والأنواع التانية مالهاش مصدر من النموذج */
+  private async checkSource(u: AuthUser, dto: SaveFieldItemDto) {
+    const bad = (message: string) => new BadRequestException({ statusCode: 400, code: 'VALIDATION', message });
+    if (dto.kind !== 'car') { if (dto.sourceKind || dto.sourceId) throw bad('المصدر للإجراء التصحيحي بس'); return; }
+    if (!dto.sourceKind || !dto.sourceId || !(CAR_SOURCE_KINDS as readonly string[]).includes(dto.sourceKind)) throw bad('اختار مصدر الإجراء (ملاحظة، أو حادث، أو خطر، أو تفتيش)');
+    const src = await this.repo.one(dto.sourceId);
+    if (!src || src.kind !== dto.sourceKind || !this.inScope(u, src.project_id)) throw bad('المصدر غير موجود');
+    if (src.project_id !== dto.projectId) throw bad('الإجراء لازم يبقى في نفس مشروع المصدر');
+    if (src.status === 'closed') throw bad('المصدر مقفول — افتحه الأول');
+  }
   async update(u: AuthUser, id: string, dto: UpdateFieldItemDto) {
     this.assert(u, 'edit');
     const f = await this.fields(u, dto);
@@ -133,6 +151,7 @@ export class FieldItemsService {
         const prev = new Map(((cur.details?.checklist || []) as J[]).map((x) => [x.item, x.linkedItemId]));
         (f.details as J).checklist = ((f.details as J).checklist as J[]).map((x) => ({ ...x, linkedItemId: x.linkedItemId || prev.get(x.item) || null }));
       }
+      if (cur.kind === 'car') (f.details as J).verification = cur.details?.verification || (f.details as J).verification; // التحقق مابيتغيّرش من النموذج
       const set: J = {}; const changes: J = {};
       for (const k of EDITABLE) { const a = (f as J)[k], b = cur[k]; if (JSON.stringify(a ?? null) !== JSON.stringify(b ?? null)) { set[k] = a; changes[k] = { from: b ?? null, to: a ?? null }; } }
       if (!Object.keys(set).length) return;
@@ -171,16 +190,39 @@ export class FieldItemsService {
       const to = dto.to as Status, note = (dto.note || '').trim();
       const err = transitionError({ status: cur.status as Status, opened_by: cur.opened_by }, to, u.id, note, to === 'closed' ? await this.repo.evidenceCount(id, em) : 0);
       if (err) throw new BadRequestException({ statusCode: 400, code: 'TRANSITION', message: err });
-      const kerr = kindTransitionError(cur.kind, cur.details, to, cur.kind === 'inspection' ? (await this.repo.children('inspection', id, em)).filter((x) => x.status !== 'closed').length : 0);
+      const kerr = kindTransitionError(cur.kind, cur.details, to, to === 'closed' ? (await this.repo.children(cur.kind, id, em)).filter((x) => x.status !== 'closed').length : 0);
       if (kerr) throw new BadRequestException({ statusCode: 400, code: 'TRANSITION', message: kerr });
       const set: J = { status: to };
       if (to === 'closed') Object.assign(set, { closed_by: u.id, closed_at: new Date(), closure_note: note });
       if (cur.status === 'closed') Object.assign(set, { closed_by: null, closed_at: null, closure_note: null });
+      // الإجراء التصحيحي لما يرجع: التحقق القديم بيتشال ولازم يتعمل تاني (والقديم في السجل)
+      if (cur.kind === 'car' && (to === 'in_progress' || to === 'open') && cur.details?.verification?.result) set.details = { ...cur.details, verification: { result: '', note: '', by: null, at: null } };
       await this.repo.update(em, id, set);
       await this.repo.addHistory(em, { item_id: id, by: u.id, action: to === 'closed' ? 'closed' : cur.status === 'closed' ? 'reopened' : 'status', from_status: cur.status, to_status: to, note: note || null });
       await this.repo.addEvent(em, to === 'closed' ? 'closed' : 'status', id, { id, from: cur.status, to }, u.id);
       const notify = [cur.owner_id, cur.opened_by].filter((x: string | null) => x && x !== u.id) as string[];
       if (notify.length) await this.notifications.notify([...new Set(notify)].map((userId) => ({ userId, kind: 'field-item', title: `${cur.number}: ${labelOf(STATUSES, to)}`, body: note || null, entity: 'field-item', entityId: id })), em);
+    });
+    return this.get(u, id);
+  }
+  /** التحقق من فعالية الإجراء التصحيحي (9.3): والإجراء «مستني تحقق»، بملاحظة؛ «فعّال» بيسمح بالإغلاق، و«مش فعّال» بيرجّعه للتنفيذ */
+  async verify(u: AuthUser, id: string, dto: VerifyDto) {
+    this.assert(u, 'edit');
+    await this.tx.run(async (em) => {
+      const cur = await this.scoped(u, id, em, true);
+      if (cur.row_version !== dto.rev) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'البند اتعدّل من مستخدم تاني — حدّث الصفحة' });
+      const bad = (message: string) => new BadRequestException({ statusCode: 400, code: 'VERIFY', message });
+      if (cur.kind !== 'car') throw bad('التحقق من الفعالية للإجراء التصحيحي بس');
+      if (cur.status !== 'pending_verification') throw bad('التحقق بيتسجّل والإجراء «مستني تحقق»');
+      const note = (dto.note || '').trim();
+      if (!note) throw bad('اكتب إزاي اتأكدت من الفعالية');
+      const verification = { result: dto.result, note, by: u.id, at: new Date().toISOString() };
+      const set: J = { details: { ...cur.details, verification } };
+      if (dto.result === 'not_effective') set.status = 'in_progress';
+      await this.repo.update(em, id, set);
+      await this.repo.addHistory(em, { item_id: id, by: u.id, action: 'verified', from_status: cur.status, to_status: set.status || cur.status, note: `${labelOf(EFFECTIVENESS, dto.result)}: ${note}` });
+      await this.repo.addEvent(em, 'verified', id, { id, result: dto.result }, u.id);
+      if (cur.owner_id && cur.owner_id !== u.id) await this.notifications.notify([{ userId: cur.owner_id, kind: 'field-item', title: `${cur.number}: ${labelOf(EFFECTIVENESS, dto.result)}`, body: note, entity: 'field-item', entityId: id }], em);
     });
     return this.get(u, id);
   }

@@ -4175,6 +4175,30 @@
     ],
     "type": "object"
    },
+   "VerifyDto": {
+    "properties": {
+     "note": {
+      "description": "إزاي اتأكدت (إلزامية)",
+      "type": "string"
+     },
+     "result": {
+      "enum": [
+       "effective",
+       "not_effective"
+      ],
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "result",
+     "rev",
+     "note"
+    ],
+    "type": "object"
+   },
    "WriteAccessDto": {
     "properties": {
      "add": {
@@ -8272,6 +8296,45 @@
      }
     ],
     "summary": "تغيير الحالة — الرجوع بملاحظة، والإغلاق بدليل وملاحظة ومن شخص غير اللي فتح",
+    "tags": [
+     "v1 field-items"
+    ]
+   }
+  },
+  "/api/v1/field-items/{id}/verify": {
+   "post": {
+    "operationId": "FieldItemsController_verify",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VerifyDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "التحقق من فعالية الإجراء التصحيحي (والإجراء «مستني تحقق»)",
     "tags": [
      "v1 field-items"
     ]
