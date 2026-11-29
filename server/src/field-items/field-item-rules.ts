@@ -15,7 +15,7 @@ export const KINDS = [
 ] as const;
 export type Kind = (typeof KINDS)[number]['code'];
 /** الأنواع اللي ليها شاشة تسجيل جاهزة — الباقي بيتفتح مع حزمته (9.2–9.5) */
-export const ENABLED_KINDS: readonly Kind[] = ['obs', 'incident', 'risk', 'inspection', 'car', 'ir', 'ncr'];
+export const ENABLED_KINDS: readonly Kind[] = ['obs', 'incident', 'risk', 'inspection', 'car', 'ir', 'ncr', 'handover'];
 export const PRIORITIES = [{ code: 'low', label: 'منخفضة' }, { code: 'medium', label: 'متوسطة' }, { code: 'high', label: 'عالية' }, { code: 'critical', label: 'حرجة' }] as const;
 export const STATUSES = [{ code: 'open', label: 'مفتوح' }, { code: 'in_progress', label: 'قيد التنفيذ' }, { code: 'pending_verification', label: 'مستني تحقق' }, { code: 'closed', label: 'مقفول' }] as const;
 export type Status = (typeof STATUSES)[number]['code'];
@@ -111,6 +111,15 @@ export function normalizeDetails(kind: string, d: J, ctx: { workerIds: Set<strin
     if (cost != null && !(Number.isFinite(cost) && cost >= 0)) return 'التكلفة التقريبية رقم مش سالب';
     return { details: { spec: str(d.spec, 1000), disposition, estimatedCost: cost } };
   }
+  if (kind === 'handover') {
+    if (!HANDOVER_TYPES.some((t) => t.code === d.handoverType)) return 'اختار نوع الاستلام (ابتدائي ولا نهائي)';
+    const result = HANDOVER_RESULTS.some((r) => r.code === d.result) ? d.result : '';
+    if (d.result && !result) return 'نتيجة الاستلام غير معروفة';
+    const remarks = (Array.isArray(d.remarks) ? d.remarks : []).map((x: J) => ({ text: str(x && x.text, 300), severity: x?.severity === 'major' ? 'major' : 'minor', linkedItemId: x && x.linkedItemId ? String(x.linkedItemId) : null }))
+      .filter((x: J) => x.text);
+    if (result === 'accepted_with_remarks' && !remarks.length) return 'الاستلام بملاحظات لازم يبقى فيه ملاحظة واحدة على الأقل';
+    return { details: { handoverType: d.handoverType, attendees: str(d.attendees, 1000), result, remarks, major: remarks.filter((x: J) => x.severity === 'major').length } };
+  }
   return { details: d && typeof d === 'object' ? d : {} };
 }
 /** شروط إضافية قبل التحقق / الإغلاق حسب النوع. `openLinked` = البنود المفتوحة اللي مصدرها البند ده (متابعات التفتيش والإجراءات التصحيحية) */
@@ -123,10 +132,12 @@ export function kindTransitionError(kind: string, details: J, to: Status, openLi
   }
   const toReview = to === 'pending_verification' || to === 'closed';
   if (kind === 'ir' && toReview && !details?.result) return 'سجّل نتيجة الفحص الأول';
+  if (kind === 'handover' && toReview && !details?.result) return 'سجّل نتيجة الاستلام الأول';
   if (kind === 'ncr' && toReview && !details?.disposition) return 'اختار القرار (إصلاح، أو إعادة تنفيذ، أو قبول كما هو، أو رفض) الأول';
   if (to === 'closed' && openLinked > 0) {
     if (kind === 'inspection') return `فيه ${openLinked} بند متابعة من التفتيش لسه مفتوح`;
     if (kind === 'ir') return `فيه ${openLinked} عدم مطابقة مربوطة لسه مفتوحة`;
+    if (kind === 'handover') return `فيه ${openLinked} ملاحظة من المحضر لسه مفتوحة`;
     return `فيه ${openLinked} إجراء تصحيحي مربوط لسه مفتوح`;
   }
   return null;
@@ -141,3 +152,22 @@ export const EFFECTIVENESS = [{ code: 'effective', label: 'فعّال' }, { code
 // ---------------- 9.4 الجودة: طلبات الفحص وعدم المطابقة (DEC-0146 د-1)
 export const IR_RESULTS = [{ code: 'accepted', label: 'مقبول' }, { code: 'accepted_with_comments', label: 'مقبول بملاحظات' }, { code: 'rejected', label: 'مرفوض' }] as const;
 export const NCR_DISPOSITIONS = [{ code: 'repair', label: 'إصلاح' }, { code: 'rework', label: 'إعادة تنفيذ' }, { code: 'use_as_is', label: 'قبول كما هو' }, { code: 'reject', label: 'رفض' }] as const;
+
+// ---------------- 9.5 محاضر الاستلام (DEC-0146 د-1، د-5)
+export const HANDOVER_TYPES = [{ code: 'preliminary', label: 'ابتدائي' }, { code: 'final', label: 'نهائي' }] as const;
+export const HANDOVER_RESULTS = [{ code: 'accepted', label: 'مقبول' }, { code: 'accepted_with_remarks', label: 'مقبول بملاحظات' }, { code: 'rejected', label: 'مرفوض' }] as const;
+export const REMARK_SEVERITIES = [{ code: 'major', label: 'مهمة' }, { code: 'minor', label: 'بسيطة' }] as const;
+/** خطوات مسار المشروع اللي بيتحذّر عليها (د-5: تحذير مش منع) */
+export const HANDOVER_STEPS: Record<string, 'preliminary' | 'final'> = { prelim_hand: 'preliminary', final_hand: 'final' };
+/**
+ * التحذير قبل تعليم خطوة التسليم (د-5): مفيش محضر من النوع ده، أو آخر محضر من غير نتيجة أو «مرفوض»، أو فيه ملاحظات مهمة لسه مفتوحة.
+ * `records` محاضر المشروع من النوع ده (الأحدث الأول)، و`openBySeverity` الملاحظات المفتوحة لآخر محضر.
+ */
+export function handoverWarning(type: 'preliminary' | 'final', latest: J | null, open: { major: number; minor: number }): string | null {
+  const label = type === 'final' ? 'النهائي' : 'الابتدائي';
+  if (!latest) return `مفيش محضر استلام ${label} مسجّل للمشروع`;
+  if (!latest.details?.result) return `محضر الاستلام ${label} (${latest.number}) لسه من غير نتيجة`;
+  if (latest.details.result === 'rejected') return `محضر الاستلام ${label} (${latest.number}) نتيجته «مرفوض»`;
+  if (open.major > 0) return `فيه ${open.major} ملاحظة مهمة من محضر الاستلام ${label} (${latest.number}) لسه مفتوحة`;
+  return null;
+}

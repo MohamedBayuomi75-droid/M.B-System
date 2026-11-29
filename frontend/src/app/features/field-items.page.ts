@@ -16,7 +16,7 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
 /**
  * سجل بنود السلامة والجودة (9.1، DEC-0146) — شاشة جديدة (مالهاش أصل في البرنامج القديم) بنفس شكله: الكروت، والفلاتر، والجدول، والنوافذ.
  * التسجيل والتعديل، وتغيير الحالة (الرجوع بسبب، والإغلاق بدليل وملاحظة ومن شخص غير اللي فتح)، والمرفقات، وسجل التغييرات.
- * الأنواع الخاصة: الحادث والخطر والتفتيش (9.2)، والإجراء التصحيحي والوقائي بمصدره والتحقق من فعاليته (9.3)؛ وطلب الفحص وعدم المطابقة (9.4)؛ والمحضر مع 9.5.
+ * الأنواع الخاصة: الحادث والخطر والتفتيش (9.2)، والإجراء التصحيحي والوقائي بمصدره والتحقق من فعاليته (9.3)؛ وطلب الفحص وعدم المطابقة (9.4)، ومحضر الاستلام بملاحظاته (9.5).
  */
 @Component({
   selector: 'app-field-items',
@@ -149,6 +149,23 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
                 </div>
                 <p class="muted" style="font-size:12px;margin:6px 0 0;">«مرفوض» بيفتح «عدم مطابقة» مربوطة بالطلب، والطلب مايتقفلش غير لما تتقفل.</p>
               }
+              @case ('handover') {
+                <div class="section-title" style="margin-top:12px;">محضر الاستلام</div>
+                <div class="form-grid form-grid-2" id="fiHo">
+                  <label>نوع الاستلام *<select class="input" id="fiHoType" [(ngModel)]="e.details.handoverType"><option value="">— اختر —</option>@for (t of o.handoverTypes; track t.code) { <option [value]="t.code">{{ t.label }}</option> }</select></label>
+                  <label>النتيجة<select class="input" id="fiHoResult" [(ngModel)]="e.details.result"><option value="">— لسه —</option>@for (r of o.handoverResults; track r.code) { <option [value]="r.code">{{ r.label }}</option> }</select></label>
+                  <label style="grid-column:1/-1;">الحاضرين<input class="input" id="fiHoAttendees" [(ngModel)]="e.details.attendees"></label>
+                </div>
+                <div class="section-title" style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;">الملاحظات <button type="button" class="btn btn-outline btn-sm" id="fiAddRemark" (click)="e.details.remarks.push({ text: '', severity: 'minor' })">+ ملاحظة</button></div>
+                <div class="table-wrap"><table class="data-table" id="fiRemarks"><thead><tr><th>الملاحظة</th><th style="width:130px;">الأهمية</th><th></th></tr></thead><tbody>
+                  @for (m of e.details.remarks; track $index) {
+                    <tr class="fi-remark"><td><input class="input fi-remark-text" [(ngModel)]="m.text" [disabled]="!!m.linkedItemId"></td>
+                      <td><select class="input fi-remark-sev" [(ngModel)]="m.severity">@for (r of o.remarkSeverities; track r.code) { <option [value]="r.code">{{ r.label }}</option> }</select></td>
+                      <td>@if (!m.linkedItemId) { <button type="button" class="icon-btn icon-del" title="حذف الملاحظة" (click)="e.details.remarks.splice($index, 1)">🗑️</button> }</td></tr>
+                  } @empty { <tr><td colspan="3" style="text-align:center;color:var(--ink-soft);">مفيش ملاحظات</td></tr> }
+                </tbody></table></div>
+                <p class="muted" style="font-size:12px;margin:6px 0 0;">كل ملاحظة بتتفتح بند متابعة بيتقفل بدليل، والمحضر مايتقفلش غير لما ملاحظاته تتقفل. وخطوة التسليم في مسار المشروع بتحذّر لو فيه ملاحظة مهمة مفتوحة.</p>
+              }
               @case ('ncr') {
                 <div class="section-title" style="margin-top:12px;">عدم المطابقة</div>
                 <div class="form-grid form-grid-2" id="fiNcr">
@@ -210,6 +227,15 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
                 <div><b>البند:</b> {{ x.details.element }}</div><div><b>الموقع:</b> {{ x.details.location || '—' }}</div>
                 <div><b>النتيجة:</b> @if (x.details.result) { <span class="badge {{ x.details.result === 'rejected' ? 'badge-err' : x.details.result === 'accepted' ? 'badge-ok' : 'badge-warn' }}">{{ listLabel(opts()?.irResults, x.details.result) }}</span> } @else { لسه }</div>
                 <div><b>الملاحظات:</b> {{ x.details.resultNote || '—' }}</div>
+              </div>
+            }
+            @if (x.kind === 'handover') {
+              <div class="section-title" style="margin-top:12px;">محضر الاستلام</div>
+              <div class="form-grid form-grid-2" id="fiHoInfo" style="font-size:13.5px;">
+                <div><b>النوع:</b> {{ listLabel(opts()?.handoverTypes, x.details.handoverType) }}</div>
+                <div><b>النتيجة:</b> @if (x.details.result) { <span class="badge {{ x.details.result === 'rejected' ? 'badge-err' : x.details.result === 'accepted' ? 'badge-ok' : 'badge-warn' }}">{{ listLabel(opts()?.handoverResults, x.details.result) }}</span> } @else { لسه }</div>
+                <div style="grid-column:1/-1;"><b>الحاضرين:</b> {{ x.details.attendees || '—' }}</div>
+                <div style="grid-column:1/-1;"><b>الملاحظات:</b> {{ x.details.remarks?.length || 0 }} ({{ x.details.major || 0 }} مهمة)</div>
               </div>
             }
             @if (x.kind === 'ncr') {
@@ -309,6 +335,7 @@ export class FieldItemsPage implements OnInit {
     if (kind === 'car') return { actionType: 'corrective', rootCause: '', action: '' };
     if (kind === 'ir') return { element: '', location: '', result: '', resultNote: '' };
     if (kind === 'ncr') return { spec: '', disposition: '', estimatedCost: null };
+    if (kind === 'handover') return { handoverType: '', attendees: '', result: '', remarks: [] };
     if (kind === 'inspection') return { area: '', checklist: (this.opts()?.defaultChecklist || []).map((item: string) => ({ item, result: '', note: '' })) };
     return {};
   }

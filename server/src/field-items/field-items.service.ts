@@ -7,8 +7,8 @@ import { TransactionRunner } from '../common/transaction';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NumberingService } from '../numbering/numbering.service';
 import { cairoTodayIso } from '../parties/parties.service';
-import { CAR_SOURCE_KINDS, CAR_TYPES, CHECK_RESULTS, DEFAULT_CHECKLIST, EFFECTIVENESS, IR_RESULTS, NCR_DISPOSITIONS, ENABLED_KINDS, INCIDENT_TYPES, isOverdue, J, KINDS, kindTransitionError, labelOf, normalizeDetails, numberOf, PRIORITIES, Status, STATUSES, transitionError } from './field-item-rules';
-import { FieldItemsQuery, SaveFieldItemDto, TransitionDto, UpdateFieldItemDto, VerifyDto } from './field-items.dto';
+import { CAR_SOURCE_KINDS, CAR_TYPES, CHECK_RESULTS, DEFAULT_CHECKLIST, EFFECTIVENESS, HANDOVER_RESULTS, HANDOVER_STEPS, HANDOVER_TYPES, handoverWarning, IR_RESULTS, NCR_DISPOSITIONS, REMARK_SEVERITIES, ENABLED_KINDS, INCIDENT_TYPES, isOverdue, J, KINDS, kindTransitionError, labelOf, normalizeDetails, numberOf, PRIORITIES, Status, STATUSES, transitionError } from './field-item-rules';
+import { FieldItemsQuery, HandoverCheckQuery, SaveFieldItemDto, TransitionDto, UpdateFieldItemDto, VerifyDto } from './field-items.dto';
 import { FieldItemsRepository } from './field-items.repository';
 
 const PAGE = 'safety.items';
@@ -86,7 +86,7 @@ export class FieldItemsService {
     return {
       today: cairoTodayIso(), kinds: KINDS.map((k) => ({ code: k.code, prefix: k.prefix, label: k.label, enabled: ENABLED_KINDS.includes(k.code) })), priorities: PRIORITIES, statuses: STATUSES,
       projects: projects.filter((p) => this.inScope(u, p.id)), users: users.map((x) => ({ id: x.id, name: x.name || x.username })),
-      incidentTypes: INCIDENT_TYPES, checkResults: CHECK_RESULTS, defaultChecklist: DEFAULT_CHECKLIST, carTypes: CAR_TYPES, effectiveness: EFFECTIVENESS, irResults: IR_RESULTS, ncrDispositions: NCR_DISPOSITIONS,
+      incidentTypes: INCIDENT_TYPES, checkResults: CHECK_RESULTS, defaultChecklist: DEFAULT_CHECKLIST, carTypes: CAR_TYPES, effectiveness: EFFECTIVENESS, irResults: IR_RESULTS, ncrDispositions: NCR_DISPOSITIONS, handoverTypes: HANDOVER_TYPES, handoverResults: HANDOVER_RESULTS, remarkSeverities: REMARK_SEVERITIES,
       carSources: (await this.repo.list()).filter((r) => (CAR_SOURCE_KINDS as readonly string[]).includes(r.kind) && r.status !== 'closed' && this.inScope(u, r.project_id))
         .map((r) => ({ id: r.id, kind: r.kind, kindLabel: labelOf(KINDS, r.kind), number: r.number, title: r.title, projectId: r.project_id, rootCause: r.details?.investigation?.rootCause || '' })),
       workers: (await this.repo.people('workers')).map((x) => ({ id: x.id, name: x.name, code: x.code })), equipment: (await this.repo.people('equipment')).map((x) => ({ id: x.id, name: x.name, code: x.code })),
@@ -151,6 +151,10 @@ export class FieldItemsService {
         const prev = new Map(((cur.details?.checklist || []) as J[]).map((x) => [x.item, x.linkedItemId]));
         (f.details as J).checklist = ((f.details as J).checklist as J[]).map((x) => ({ ...x, linkedItemId: x.linkedItemId || prev.get(x.item) || null }));
       }
+      if (cur.kind === 'handover' && Array.isArray((f.details as J).remarks)) {
+        const prev = new Map(((cur.details?.remarks || []) as J[]).map((x) => [x.text, x.linkedItemId]));
+        (f.details as J).remarks = ((f.details as J).remarks as J[]).map((x) => ({ ...x, linkedItemId: x.linkedItemId || prev.get(x.text) || null }));
+      }
       if (cur.kind === 'ir') (f.details as J).ncrId = cur.details?.ncrId || null; // الربط بعدم المطابقة بيفضل
       if (cur.kind === 'car') (f.details as J).verification = cur.details?.verification || (f.details as J).verification; // التحقق مابيتغيّرش من النموذج
       const set: J = {}; const changes: J = {};
@@ -167,21 +171,25 @@ export class FieldItemsService {
   /** التفتيش: كل بند «مش مطابق» من غير متابعة بيفتح «ملاحظة ميدانية» مربوطة بالتفتيش (المصدر)، بنفس المشروع والمسؤول والموعد */
   private async spawnFollowUps(em: Parameters<FieldItemsRepository['insert']>[0], u: AuthUser, id: string, number: string, kind: string, f: J) {
     if (kind === 'ir') return this.spawnNcr(em, u, id, number, f);
-    if (kind !== 'inspection') return;
-    const list = ((f.details?.checklist || []) as J[]).map((x) => ({ ...x }));
+    if (kind !== 'inspection' && kind !== 'handover') return;
+    // التفتيش: كل «مش مطابق»؛ المحضر: كل ملاحظة — بتتفتح «ملاحظة ميدانية» مربوطة بالمصدر
+    const field = kind === 'inspection' ? 'checklist' : 'remarks';
+    const list = ((f.details?.[field] || []) as J[]).map((x) => ({ ...x }));
     let changed = false;
     for (const x of list) {
-      if (x.result !== 'nok' || x.linkedItemId) continue;
+      if ((kind === 'inspection' ? x.result !== 'nok' : false) || x.linkedItemId) continue;
       const cid = randomUUID(), year = String(f.date).slice(0, 4);
       const n = await this.numbering.issue(em, `safety.obs.${year}`, 'field-item.obs', cid, u.id);
       const num = numberOf('obs', year, n);
-      await this.repo.insert(em, { id: cid, kind: 'obs', number: num, project_id: f.project_id, project: f.project, date: f.date, title: x.item, description: x.note, owner_id: f.owner_id, due_date: f.due_date,
-        priority: f.priority, details: {}, source_kind: 'inspection', source_id: id, opened_by: u.id });
-      await this.repo.addHistory(em, { item_id: cid, by: u.id, action: 'created', to_status: 'open', note: `من التفتيش ${number}`, changes: { number: num } });
-      await this.repo.addEvent(em, 'created', cid, { id: cid, kind: 'obs', number: num, projectId: f.project_id, source: { kind: 'inspection', id } }, u.id);
+      const isIns = kind === 'inspection';
+      await this.repo.insert(em, { id: cid, kind: 'obs', number: num, project_id: f.project_id, project: f.project, date: f.date, title: isIns ? x.item : x.text,
+        description: isIns ? x.note : `ملاحظة استلام ${f.details.handoverType === 'final' ? 'نهائي' : 'ابتدائي'} (${x.severity === 'major' ? 'مهمة' : 'بسيطة'})`, owner_id: f.owner_id, due_date: f.due_date,
+        priority: isIns ? f.priority : x.severity === 'major' ? 'high' : 'medium', details: {}, source_kind: kind, source_id: id, opened_by: u.id });
+      await this.repo.addHistory(em, { item_id: cid, by: u.id, action: 'created', to_status: 'open', note: `${isIns ? 'من التفتيش' : 'من محضر الاستلام'} ${number}`, changes: { number: num } });
+      await this.repo.addEvent(em, 'created', cid, { id: cid, kind: 'obs', number: num, projectId: f.project_id, source: { kind, id } }, u.id);
       x.linkedItemId = cid; changed = true;
     }
-    if (changed) await this.repo.update(em, id, { details: { ...f.details, checklist: list } });
+    if (changed) await this.repo.update(em, id, { details: { ...f.details, [field]: list } });
   }
   /** طلب الفحص «مرفوض» بيفتح «عدم مطابقة» مربوطة بيه (مرة واحدة)، بنفس المشروع والمسؤول والموعد وملاحظات الفحص */
   private async spawnNcr(em: Parameters<FieldItemsRepository['insert']>[0], u: AuthUser, id: string, number: string, f: J) {
@@ -240,5 +248,22 @@ export class FieldItemsService {
       if (cur.owner_id && cur.owner_id !== u.id) await this.notifications.notify([{ userId: cur.owner_id, kind: 'field-item', title: `${cur.number}: ${labelOf(EFFECTIVENESS, dto.result)}`, body: note, entity: 'field-item', entityId: id }], em);
     });
     return this.get(u, id);
+  }
+  /**
+   * د-5: قبل تعليم «تسليم المشروع الابتدائي» / «التسليم النهائي» في مسار المشروع — تحذير بس (مش منع).
+   * متاح لأي حد بيشوف المشاريع أو السجل، في نطاق مشروعاته؛ وبيرجّع أعداد بس.
+   */
+  async handoverCheck(u: AuthUser, q: HandoverCheckQuery) {
+    if (!hasPagePermission(u.permissions, 'projects', 'view') && !hasPagePermission(u.permissions, PAGE, 'view')) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية' });
+    if (!this.inScope(u, q.projectId)) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المشروع غير موجود' });
+    const type = HANDOVER_STEPS[q.step];
+    const records = (await this.repo.list()).filter((r) => r.kind === 'handover' && r.project_id === q.projectId && r.details?.handoverType === type); // الأحدث الأول
+    const latest = records[0] || null;
+    const open = { major: 0, minor: 0 };
+    if (latest) {
+      const sev = new Map(((latest.details?.remarks || []) as J[]).map((x) => [x.linkedItemId, x.severity]));
+      for (const c of await this.repo.children('handover', latest.id)) if (c.status !== 'closed') open[sev.get(c.id) === 'major' ? 'major' : 'minor'] += 1;
+    }
+    return { step: q.step, type, record: latest ? { id: latest.id, number: latest.number, status: latest.status, result: latest.details?.result || '' } : null, openRemarks: open, warning: handoverWarning(type, latest, open) };
   }
 }

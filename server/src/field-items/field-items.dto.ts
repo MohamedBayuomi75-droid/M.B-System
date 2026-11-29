@@ -43,3 +43,7 @@ export class VerifyDto {
   @ApiProperty() @IsInt() @Min(1) rev: number;
   @ApiProperty({ description: 'إزاي اتأكدت (إلزامية)' }) @IsString() @MaxLength(4000) note: string;
 }
+export class HandoverCheckQuery {
+  @ApiProperty() @IsString() @MaxLength(80) projectId: string;
+  @ApiProperty({ enum: ['prelim_hand', 'final_hand'], description: 'خطوة مسار المشروع' }) @IsIn(['prelim_hand', 'final_hand']) step: string;
+}

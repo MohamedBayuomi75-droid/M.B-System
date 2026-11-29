@@ -34,7 +34,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
   console.log('[التسجيل من الشاشة]');
   await page.click('#btnAddItem'); await page.waitForSelector('#appModal #btnSaveItem'); await settle(300);
-  eq(await page.evaluate(() => [...document.querySelectorAll('#fiFKind option')].filter((o) => !o.disabled).map((o) => o.value)), ['obs', 'incident', 'risk', 'inspection', 'car', 'ir', 'ncr'], 'الأنواع المتاحة: كلها غير محضر الاستلام (مع 9.5)');
+  eq(await page.evaluate(() => [...document.querySelectorAll('#fiFKind option')].filter((o) => !o.disabled).map((o) => o.value)), ['obs', 'incident', 'risk', 'inspection', 'car', 'ir', 'ncr', 'handover'], 'الأنواع المتاحة: كلها');
   await page.selectOption('#fiFProject', 'pA'); await page.fill('#fiFTitle', 'سقالة من غير حماية'); await page.selectOption('#fiFPriority', 'high'); await page.fill('#fiFDue', '2026-01-01');
   const [r1] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
   eq(r1.status(), 400, 'الموعد قبل التاريخ: مرفوض'); await settle(300);
@@ -149,6 +149,31 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.click('#fiChildren li a'); await page.waitForSelector('#fiNcrInfo'); await settle(200);
   ok(/IR-\d{4}-00001/.test(await page.innerText('#fiNcrSourceLink')) && /القرار: لسه/.test(await page.innerText('#fiNcrInfo')) && await page.isVisible('#btnNewCar'), 'عدم المطابقة: رابط الطلب، والقرار لسه، وتقدر تفتح منها إجراء تصحيحي');
   await page.click('#appModal .modal-close'); await settle(200);
+
+  console.log('[9.5] محضر الاستلام بملاحظاته، والتحذير في مسار المشروع');
+  await page.click('#btnAddItem'); await page.waitForSelector('#appModal #btnSaveItem'); await settle(200);
+  await page.selectOption('#fiFKind', 'handover'); await settle(200);
+  await page.selectOption('#fiFProject', 'pA'); await page.fill('#fiFTitle', 'الاستلام الابتدائي'); await page.selectOption('#fiHoType', 'preliminary'); await page.selectOption('#fiHoResult', 'accepted_with_remarks');
+  await page.click('#fiAddRemark'); await page.locator('#fiRemarks .fi-remark-text').nth(0).fill('تشطيب الدرج'); await page.locator('#fiRemarks .fi-remark-sev').nth(0).selectOption('major');
+  await page.click('#fiAddRemark'); await page.locator('#fiRemarks .fi-remark-text').nth(1).fill('دهان باب المدخل');
+  const [h1] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
+  eq(h1.status(), 201, 'المحضر اتسجّل'); await settle(600);
+  const hoId = (await h1.json()).id;
+  await page.click(`.btn-view-fi[data-id="${hoId}"]`); await page.waitForSelector('#fiChildren li'); await settle(200);
+  ok(/الملاحظات: 2 \(1 مهمة\)/.test(await page.innerText('#fiHoInfo')) && (await page.$$('#fiChildren li')).length === 2, 'المحضر: ملاحظتين (1 مهمة) واتفتحلهم بنود متابعة');
+  await page.click('#appModal .modal-close'); await settle(200);
+  // البرنامج القديم: خطوة «تسليم المشروع الابتدائي» بتحذّر (والإلغاء مابيعلّمش)
+  await page.goto(url + '/legacy/'); await page.waitForFunction(() => typeof DATA !== 'undefined' && window.WebSync && WebSync._state.meta && typeof pwHandoverGuard === 'function', null, { timeout: 30000 });
+  const guard = page.evaluate(() => pwHandoverGuard({ id: 'pA' }, 'prelim_hand'));
+  await page.waitForSelector('#appConfirmModal'); const warnText = await page.innerText('#appConfirmModal .modal-body');
+  ok(/فيه 1 ملاحظة مهمة من محضر الاستلام الابتدائي \(HO-\d{4}-00001\) لسه مفتوحة/.test(warnText), 'تحذير قبل خطوة التسليم: ملاحظة مهمة مفتوحة');
+  await page.click('#appConfirmModal [data-c="0"]'); eq(await guard, false, 'الإلغاء: الخطوة ماتتعلّمش');
+  await settle(300);
+  eq(await page.evaluate(() => pwHandoverGuard({ id: 'pA' }, 'tech_inspect')), true, 'الخطوات التانية من غير فحص');
+  const guard2 = page.evaluate(() => pwHandoverGuard({ id: 'pA' }, 'final_hand'));
+  await page.waitForSelector('#appConfirmModal'); ok(/مفيش محضر استلام النهائي/.test(await page.innerText('#appConfirmModal .modal-body')), 'التسليم النهائي من غير محضر: تحذير');
+  await page.click('#appConfirmModal [data-c="1"]'); eq(await guard2, true, 'التأكيد: الخطوة بتتعلّم (تحذير مش منع)');
+  await page.goto(url + '/app/field-items'); await page.waitForSelector('#fiTable'); await settle(500);
 
   console.log('[الفلاتر]');
   await page.selectOption('#fiStatus', 'closed'); await settle(600);

@@ -8196,6 +8196,48 @@
     ]
    }
   },
+  "/api/v1/field-items/handover-check": {
+   "get": {
+    "operationId": "FieldItemsController_handoverCheck",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "projectId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "خطوة مسار المشروع",
+      "in": "query",
+      "name": "step",
+      "required": true,
+      "schema": {
+       "enum": [
+        "prelim_hand",
+        "final_hand"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "قبل تعليم خطوة التسليم في مسار المشروع: تحذير لو مفيش محضر أو ملاحظاته المهمة مفتوحة (د-5 — تحذير مش منع)",
+    "tags": [
+     "v1 field-items"
+    ]
+   }
+  },
   "/api/v1/field-items/{id}": {
    "get": {
     "operationId": "FieldItemsController_get",
