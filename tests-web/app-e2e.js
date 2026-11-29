@@ -43,7 +43,7 @@ const withBody = async (r) => {
   let body = await r.json().catch(() => undefined);
   if (body === undefined) { // الجسم ضاع ← النسخة اللي الصفحة نفسها احتفظت بيها (آخر رد بنفس الطريقة والمسار)
     const m = r.request().method(), u = new URL(r.url()).pathname;
-    const h = await r.frame().page().waitForFunction(([m, u]) => { const x = (window.__resps || []).filter((y) => y.m === m && y.u === u).pop(); return x ? x.t : null; }, [m, u], { timeout: 5000 }).catch(() => null);
+    const h = await r.frame().page().waitForFunction(([m, u]) => { const x = (window.__resps || []).filter((y) => y.m === m && y.u === u).pop(); return x ? x.t : null; }, [m, u], { timeout: 15000 }).catch(() => null);
     const t = h ? await h.jsonValue() : null;
     body = t ? JSON.parse(t) : null;
   }
@@ -587,7 +587,14 @@ const withBody = async (r) => {
     // الـ body بيتقري أول ما الرد يوصل (قبل ما الشاشة تحدّث نفسها — وإلا Playwright بيرمي «No data found for resource»)
     const [pr] = await Promise.all([A.page.waitForResponse((r) => r.url().endsWith('/api/v1/supplier-payments') && r.request().method() === 'POST').then(withBody).then(async (r) => ({ status: r.status(), body: await r.json() })), A.page.click('#m_pay_save')]);
     eq(pr.status, 201, 'saved from the modal (Idempotency-Key sent)');
-    const pay = pr.body;
+    // آخر حل لو الجسم ضاع ونسخة الصفحة ماوصلتش (CI 207): نقرا الدفعة اللي اتحفظت من السيرفر (أحدث دفعة للمورد ده)
+    let pay = pr.body;
+    if (!pay) {
+      const list = (await api('GET', '/api/v1/supplier-payments?supplierId=pay-ui-sup', null, adminTok)).body;
+      const rows = (list && (list.rows || list)) || [];
+      const last = rows.filter((x) => /^PV-/.test(x.internalNo || '')).sort((a, b) => String(b.internalNo).localeCompare(String(a.internalNo)))[0];
+      pay = last ? (await api('GET', `/api/v1/supplier-payments/${last.id}`, null, adminTok)).body : null;
+    }
     eq(pay.batch.map((b) => [b.invoiceId, b.amount]), [['pay-ui-i1', 700], ['', 300]], 'one record per invoice + the remainder, same batch');
     ok(/^PV-2026-\d{5}$/.test(pay.internalNo), 'PV- internal number');
     await A.page.waitForSelector(`#payTable tr[data-viewpay="${pay.id}"]`);
