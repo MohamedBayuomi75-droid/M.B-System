@@ -34,7 +34,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
   console.log('[التسجيل من الشاشة]');
   await page.click('#btnAddItem'); await page.waitForSelector('#appModal #btnSaveItem'); await settle(300);
-  eq(await page.evaluate(() => [...document.querySelectorAll('#fiFKind option')].filter((o) => !o.disabled).map((o) => o.value)), ['obs', 'incident', 'risk', 'inspection', 'car'], 'الأنواع المتاحة: الملاحظة والحادث والخطر والتفتيش والإجراء التصحيحي (الباقي مع حزمه)');
+  eq(await page.evaluate(() => [...document.querySelectorAll('#fiFKind option')].filter((o) => !o.disabled).map((o) => o.value)), ['obs', 'incident', 'risk', 'inspection', 'car', 'ir', 'ncr'], 'الأنواع المتاحة: كلها غير محضر الاستلام (مع 9.5)');
   await page.selectOption('#fiFProject', 'pA'); await page.fill('#fiFTitle', 'سقالة من غير حماية'); await page.selectOption('#fiFPriority', 'high'); await page.fill('#fiFDue', '2026-01-01');
   const [r1] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
   eq(r1.status(), 400, 'الموعد قبل التاريخ: مرفوض'); await settle(300);
@@ -131,6 +131,23 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   eq((await sqApi('POST', `/api/v1/field-items/${carId}/transition`, { to: 'closed', rev: car.rev, note: 'اتأكدنا' })).body.status, 'closed', 'الإجراء اتقفل بعد «فعّال»');
   await page.click(`.btn-view-fi[data-id="${rskId}"]`); await page.waitForSelector('#fiChildren li'); await settle(200);
   ok(/CAR-\d{4}-00001 — إجراء تصحيحي — .* — مقفول/.test(await page.innerText('#fiChildren')), 'الخطر بيبيّن إجراءه وحالته');
+  await page.click('#appModal .modal-close'); await settle(200);
+
+  console.log('[9.4] طلب فحص مرفوض بيفتح عدم مطابقة');
+  await page.click('#btnAddItem'); await page.waitForSelector('#appModal #btnSaveItem'); await settle(200);
+  await page.selectOption('#fiFKind', 'ir'); await settle(200);
+  await page.selectOption('#fiFProject', 'pA'); await page.fill('#fiFTitle', 'فحص شدة عمود'); await page.fill('#fiIrElement', 'شدة العمود C3');
+  await page.selectOption('#fiIrResult', 'rejected');
+  const [q1] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
+  eq([q1.status(), (await q1.json()).message], [400, 'اكتب ملاحظات الفحص'], '«مرفوض» من غير ملاحظات: مرفوض'); await settle(300);
+  await page.fill('#fiIrNote', 'الشدة مش رأسية');
+  const [q2] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
+  eq(q2.status(), 201, 'طلب الفحص اتسجّل'); await settle(600);
+  const irId = (await q2.json()).id;
+  await page.click(`.btn-view-fi[data-id="${irId}"]`); await page.waitForSelector('#fiChildren li'); await settle(200);
+  ok(/مرفوض/.test(await page.innerText('#fiIrInfo')) && /NCR-\d{4}-00001 — عدم مطابقة — عدم مطابقة: شدة العمود C3 — مفتوح/.test(await page.innerText('#fiChildren')), 'الطلب بيبيّن النتيجة وعدم المطابقة المربوطة');
+  await page.click('#fiChildren li a'); await page.waitForSelector('#fiNcrInfo'); await settle(200);
+  ok(/IR-\d{4}-00001/.test(await page.innerText('#fiNcrSourceLink')) && /القرار: لسه/.test(await page.innerText('#fiNcrInfo')) && await page.isVisible('#btnNewCar'), 'عدم المطابقة: رابط الطلب، والقرار لسه، وتقدر تفتح منها إجراء تصحيحي');
   await page.click('#appModal .modal-close'); await settle(200);
 
   console.log('[الفلاتر]');

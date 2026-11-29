@@ -15,7 +15,7 @@ export const KINDS = [
 ] as const;
 export type Kind = (typeof KINDS)[number]['code'];
 /** الأنواع اللي ليها شاشة تسجيل جاهزة — الباقي بيتفتح مع حزمته (9.2–9.5) */
-export const ENABLED_KINDS: readonly Kind[] = ['obs', 'incident', 'risk', 'inspection', 'car'];
+export const ENABLED_KINDS: readonly Kind[] = ['obs', 'incident', 'risk', 'inspection', 'car', 'ir', 'ncr'];
 export const PRIORITIES = [{ code: 'low', label: 'منخفضة' }, { code: 'medium', label: 'متوسطة' }, { code: 'high', label: 'عالية' }, { code: 'critical', label: 'حرجة' }] as const;
 export const STATUSES = [{ code: 'open', label: 'مفتوح' }, { code: 'in_progress', label: 'قيد التنفيذ' }, { code: 'pending_verification', label: 'مستني تحقق' }, { code: 'closed', label: 'مقفول' }] as const;
 export type Status = (typeof STATUSES)[number]['code'];
@@ -97,6 +97,20 @@ export function normalizeDetails(kind: string, d: J, ctx: { workerIds: Set<strin
     // التحقق من الفعالية بيتسجّل من «التحقق» بس (verify)، مش من النموذج
     return { details: { actionType: d.actionType, rootCause: str(d.rootCause), action: str(d.action), verification: { result: '', note: '', by: null, at: null } } };
   }
+  if (kind === 'ir') {
+    if (!str(d.element, 300)) return 'اكتب البند المطلوب فحصه';
+    const result = IR_RESULTS.some((r) => r.code === d.result) ? d.result : '';
+    if (d.result && !result) return 'نتيجة الفحص غير معروفة';
+    if (result && result !== 'accepted' && !str(d.resultNote)) return 'اكتب ملاحظات الفحص';
+    return { details: { element: str(d.element, 300), location: str(d.location, 300), result, resultNote: str(d.resultNote), ncrId: null } };
+  }
+  if (kind === 'ncr') {
+    const disposition = NCR_DISPOSITIONS.some((r) => r.code === d.disposition) ? d.disposition : '';
+    if (d.disposition && !disposition) return 'القرار غير معروف';
+    const cost = d.estimatedCost == null || d.estimatedCost === '' ? null : Number(d.estimatedCost);
+    if (cost != null && !(Number.isFinite(cost) && cost >= 0)) return 'التكلفة التقريبية رقم مش سالب';
+    return { details: { spec: str(d.spec, 1000), disposition, estimatedCost: cost } };
+  }
   return { details: d && typeof d === 'object' ? d : {} };
 }
 /** شروط إضافية قبل التحقق / الإغلاق حسب النوع. `openLinked` = البنود المفتوحة اللي مصدرها البند ده (متابعات التفتيش والإجراءات التصحيحية) */
@@ -107,7 +121,14 @@ export function kindTransitionError(kind: string, details: J, to: Status, openLi
     if (v === 'not_effective') return 'الإجراء طلع مش فعّال — رجّعه «قيد التنفيذ» وعدّل الإجراء';
     if (v !== 'effective') return 'سجّل التحقق من الفعالية الأول';
   }
-  if (to === 'closed' && openLinked > 0) return kind === 'inspection' ? `فيه ${openLinked} بند متابعة من التفتيش لسه مفتوح` : `فيه ${openLinked} إجراء تصحيحي مربوط لسه مفتوح`;
+  const toReview = to === 'pending_verification' || to === 'closed';
+  if (kind === 'ir' && toReview && !details?.result) return 'سجّل نتيجة الفحص الأول';
+  if (kind === 'ncr' && toReview && !details?.disposition) return 'اختار القرار (إصلاح، أو إعادة تنفيذ، أو قبول كما هو، أو رفض) الأول';
+  if (to === 'closed' && openLinked > 0) {
+    if (kind === 'inspection') return `فيه ${openLinked} بند متابعة من التفتيش لسه مفتوح`;
+    if (kind === 'ir') return `فيه ${openLinked} عدم مطابقة مربوطة لسه مفتوحة`;
+    return `فيه ${openLinked} إجراء تصحيحي مربوط لسه مفتوح`;
+  }
   return null;
 }
 
@@ -116,3 +137,7 @@ export const CAR_TYPES = [{ code: 'corrective', label: 'تصحيحي' }, { code:
 /** الأنواع اللي ينفع الإجراء يتفتح منها (عدم المطابقة مع 9.4) */
 export const CAR_SOURCE_KINDS = ['obs', 'incident', 'risk', 'inspection', 'ncr'] as const;
 export const EFFECTIVENESS = [{ code: 'effective', label: 'فعّال' }, { code: 'not_effective', label: 'مش فعّال' }] as const;
+
+// ---------------- 9.4 الجودة: طلبات الفحص وعدم المطابقة (DEC-0146 د-1)
+export const IR_RESULTS = [{ code: 'accepted', label: 'مقبول' }, { code: 'accepted_with_comments', label: 'مقبول بملاحظات' }, { code: 'rejected', label: 'مرفوض' }] as const;
+export const NCR_DISPOSITIONS = [{ code: 'repair', label: 'إصلاح' }, { code: 'rework', label: 'إعادة تنفيذ' }, { code: 'use_as_is', label: 'قبول كما هو' }, { code: 'reject', label: 'رفض' }] as const;

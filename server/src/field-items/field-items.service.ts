@@ -7,7 +7,7 @@ import { TransactionRunner } from '../common/transaction';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NumberingService } from '../numbering/numbering.service';
 import { cairoTodayIso } from '../parties/parties.service';
-import { CAR_SOURCE_KINDS, CAR_TYPES, CHECK_RESULTS, DEFAULT_CHECKLIST, EFFECTIVENESS, ENABLED_KINDS, INCIDENT_TYPES, isOverdue, J, KINDS, kindTransitionError, labelOf, normalizeDetails, numberOf, PRIORITIES, Status, STATUSES, transitionError } from './field-item-rules';
+import { CAR_SOURCE_KINDS, CAR_TYPES, CHECK_RESULTS, DEFAULT_CHECKLIST, EFFECTIVENESS, IR_RESULTS, NCR_DISPOSITIONS, ENABLED_KINDS, INCIDENT_TYPES, isOverdue, J, KINDS, kindTransitionError, labelOf, normalizeDetails, numberOf, PRIORITIES, Status, STATUSES, transitionError } from './field-item-rules';
 import { FieldItemsQuery, SaveFieldItemDto, TransitionDto, UpdateFieldItemDto, VerifyDto } from './field-items.dto';
 import { FieldItemsRepository } from './field-items.repository';
 
@@ -86,7 +86,7 @@ export class FieldItemsService {
     return {
       today: cairoTodayIso(), kinds: KINDS.map((k) => ({ code: k.code, prefix: k.prefix, label: k.label, enabled: ENABLED_KINDS.includes(k.code) })), priorities: PRIORITIES, statuses: STATUSES,
       projects: projects.filter((p) => this.inScope(u, p.id)), users: users.map((x) => ({ id: x.id, name: x.name || x.username })),
-      incidentTypes: INCIDENT_TYPES, checkResults: CHECK_RESULTS, defaultChecklist: DEFAULT_CHECKLIST, carTypes: CAR_TYPES, effectiveness: EFFECTIVENESS,
+      incidentTypes: INCIDENT_TYPES, checkResults: CHECK_RESULTS, defaultChecklist: DEFAULT_CHECKLIST, carTypes: CAR_TYPES, effectiveness: EFFECTIVENESS, irResults: IR_RESULTS, ncrDispositions: NCR_DISPOSITIONS,
       carSources: (await this.repo.list()).filter((r) => (CAR_SOURCE_KINDS as readonly string[]).includes(r.kind) && r.status !== 'closed' && this.inScope(u, r.project_id))
         .map((r) => ({ id: r.id, kind: r.kind, kindLabel: labelOf(KINDS, r.kind), number: r.number, title: r.title, projectId: r.project_id, rootCause: r.details?.investigation?.rootCause || '' })),
       workers: (await this.repo.people('workers')).map((x) => ({ id: x.id, name: x.name, code: x.code })), equipment: (await this.repo.people('equipment')).map((x) => ({ id: x.id, name: x.name, code: x.code })),
@@ -151,6 +151,7 @@ export class FieldItemsService {
         const prev = new Map(((cur.details?.checklist || []) as J[]).map((x) => [x.item, x.linkedItemId]));
         (f.details as J).checklist = ((f.details as J).checklist as J[]).map((x) => ({ ...x, linkedItemId: x.linkedItemId || prev.get(x.item) || null }));
       }
+      if (cur.kind === 'ir') (f.details as J).ncrId = cur.details?.ncrId || null; // الربط بعدم المطابقة بيفضل
       if (cur.kind === 'car') (f.details as J).verification = cur.details?.verification || (f.details as J).verification; // التحقق مابيتغيّرش من النموذج
       const set: J = {}; const changes: J = {};
       for (const k of EDITABLE) { const a = (f as J)[k], b = cur[k]; if (JSON.stringify(a ?? null) !== JSON.stringify(b ?? null)) { set[k] = a; changes[k] = { from: b ?? null, to: a ?? null }; } }
@@ -165,6 +166,7 @@ export class FieldItemsService {
   }
   /** التفتيش: كل بند «مش مطابق» من غير متابعة بيفتح «ملاحظة ميدانية» مربوطة بالتفتيش (المصدر)، بنفس المشروع والمسؤول والموعد */
   private async spawnFollowUps(em: Parameters<FieldItemsRepository['insert']>[0], u: AuthUser, id: string, number: string, kind: string, f: J) {
+    if (kind === 'ir') return this.spawnNcr(em, u, id, number, f);
     if (kind !== 'inspection') return;
     const list = ((f.details?.checklist || []) as J[]).map((x) => ({ ...x }));
     let changed = false;
@@ -180,6 +182,19 @@ export class FieldItemsService {
       x.linkedItemId = cid; changed = true;
     }
     if (changed) await this.repo.update(em, id, { details: { ...f.details, checklist: list } });
+  }
+  /** طلب الفحص «مرفوض» بيفتح «عدم مطابقة» مربوطة بيه (مرة واحدة)، بنفس المشروع والمسؤول والموعد وملاحظات الفحص */
+  private async spawnNcr(em: Parameters<FieldItemsRepository['insert']>[0], u: AuthUser, id: string, number: string, f: J) {
+    if (f.details?.result !== 'rejected' || f.details?.ncrId) return;
+    const cid = randomUUID(), year = String(f.date).slice(0, 4);
+    const n = await this.numbering.issue(em, `safety.ncr.${year}`, 'field-item.ncr', cid, u.id);
+    const num = numberOf('ncr', year, n);
+    await this.repo.insert(em, { id: cid, kind: 'ncr', number: num, project_id: f.project_id, project: f.project, date: f.date, title: `عدم مطابقة: ${f.details.element}`, description: f.details.resultNote,
+      owner_id: f.owner_id, due_date: f.due_date, priority: f.priority === 'low' ? 'medium' : f.priority, details: { spec: '', disposition: '', estimatedCost: null }, source_kind: 'ir', source_id: id, opened_by: u.id });
+    await this.repo.addHistory(em, { item_id: cid, by: u.id, action: 'created', to_status: 'open', note: `من طلب الفحص ${number}`, changes: { number: num } });
+    await this.repo.addEvent(em, 'created', cid, { id: cid, kind: 'ncr', number: num, projectId: f.project_id, source: { kind: 'ir', id } }, u.id);
+    if (f.owner_id && f.owner_id !== u.id) await this.notifications.notify([{ userId: f.owner_id, kind: 'field-item', title: `${num}: ${f.details.element}`, body: `طلب الفحص ${number} اترفض`, entity: 'field-item', entityId: cid }], em);
+    await this.repo.update(em, id, { details: { ...f.details, ncrId: cid } });
   }
   /** تغيير الحالة بالانتقالات المسموحة؛ الإغلاق بدليل وملاحظة ومن شخص تاني (د-3) */
   async transition(u: AuthUser, id: string, dto: TransitionDto) {

@@ -16,7 +16,7 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
 /**
  * سجل بنود السلامة والجودة (9.1، DEC-0146) — شاشة جديدة (مالهاش أصل في البرنامج القديم) بنفس شكله: الكروت، والفلاتر، والجدول، والنوافذ.
  * التسجيل والتعديل، وتغيير الحالة (الرجوع بسبب، والإغلاق بدليل وملاحظة ومن شخص غير اللي فتح)، والمرفقات، وسجل التغييرات.
- * الأنواع الخاصة: الحادث والخطر والتفتيش (9.2)، والإجراء التصحيحي والوقائي بمصدره والتحقق من فعاليته (9.3)؛ وطلب الفحص وعدم المطابقة والمحضر مع حزمهم (9.4–9.5).
+ * الأنواع الخاصة: الحادث والخطر والتفتيش (9.2)، والإجراء التصحيحي والوقائي بمصدره والتحقق من فعاليته (9.3)؛ وطلب الفحص وعدم المطابقة (9.4)؛ والمحضر مع 9.5.
  */
 @Component({
   selector: 'app-field-items',
@@ -139,6 +139,24 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
                 </div>
                 <p class="muted" style="font-size:12px;margin:6px 0 0;">بعد التنفيذ والإجراء «مستني تحقق» بيتسجّل التحقق من الفعالية، ومايتقفلش غير لو «فعّال».</p>
               }
+              @case ('ir') {
+                <div class="section-title" style="margin-top:12px;">طلب الفحص</div>
+                <div class="form-grid form-grid-2" id="fiIr">
+                  <label>البند المطلوب فحصه *<input class="input" id="fiIrElement" [(ngModel)]="e.details.element"></label>
+                  <label>الموقع<input class="input" id="fiIrLocation" [(ngModel)]="e.details.location"></label>
+                  <label>النتيجة<select class="input" id="fiIrResult" [(ngModel)]="e.details.result"><option value="">— لسه —</option>@for (r of o.irResults; track r.code) { <option [value]="r.code">{{ r.label }}</option> }</select></label>
+                  <label>ملاحظات الفحص<input class="input" id="fiIrNote" [(ngModel)]="e.details.resultNote"></label>
+                </div>
+                <p class="muted" style="font-size:12px;margin:6px 0 0;">«مرفوض» بيفتح «عدم مطابقة» مربوطة بالطلب، والطلب مايتقفلش غير لما تتقفل.</p>
+              }
+              @case ('ncr') {
+                <div class="section-title" style="margin-top:12px;">عدم المطابقة</div>
+                <div class="form-grid form-grid-2" id="fiNcr">
+                  <label style="grid-column:1/-1;">المواصفة<input class="input" id="fiNcrSpec" [(ngModel)]="e.details.spec"></label>
+                  <label>القرار<select class="input" id="fiNcrDisposition" [(ngModel)]="e.details.disposition"><option value="">— لسه —</option>@for (r of o.ncrDispositions; track r.code) { <option [value]="r.code">{{ r.label }}</option> }</select></label>
+                  <label>التكلفة التقريبية<input class="input" id="fiNcrCost" type="number" min="0" [(ngModel)]="e.details.estimatedCost"></label>
+                </div>
+              }
             }
             @if (error()) { <div class="err" role="alert" id="fiModalError">{{ error() }}</div> }
           </div>
@@ -185,6 +203,23 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
                   @for (c of x.details.checklist; track $index) { <tr><td>{{ c.item }}</td><td>{{ listLabel(opts()?.checkResults, c.result) }}</td><td>{{ c.note }}</td></tr> }
                 </tbody></table></div>
               }
+            }
+            @if (x.kind === 'ir') {
+              <div class="section-title" style="margin-top:12px;">طلب الفحص</div>
+              <div class="form-grid form-grid-2" id="fiIrInfo" style="font-size:13.5px;">
+                <div><b>البند:</b> {{ x.details.element }}</div><div><b>الموقع:</b> {{ x.details.location || '—' }}</div>
+                <div><b>النتيجة:</b> @if (x.details.result) { <span class="badge {{ x.details.result === 'rejected' ? 'badge-err' : x.details.result === 'accepted' ? 'badge-ok' : 'badge-warn' }}">{{ listLabel(opts()?.irResults, x.details.result) }}</span> } @else { لسه }</div>
+                <div><b>الملاحظات:</b> {{ x.details.resultNote || '—' }}</div>
+              </div>
+            }
+            @if (x.kind === 'ncr') {
+              <div class="section-title" style="margin-top:12px;">عدم المطابقة</div>
+              <div class="form-grid form-grid-2" id="fiNcrInfo" style="font-size:13.5px;">
+                @if (x.sourceId) { <div style="grid-column:1/-1;"><b>من:</b> <a href="javascript:void 0" id="fiNcrSourceLink" (click)="openDetail(x.sourceId)">{{ x.sourceNumber }}</a> ({{ x.sourceKindLabel }})</div> }
+                <div style="grid-column:1/-1;"><b>المواصفة:</b> {{ x.details.spec || '—' }}</div>
+                <div><b>القرار:</b> {{ x.details.disposition ? listLabel(opts()?.ncrDispositions, x.details.disposition) : 'لسه' }}</div>
+                <div><b>التكلفة التقريبية:</b> {{ x.details.estimatedCost != null ? x.details.estimatedCost : '—' }}</div>
+              </div>
             }
             @if (x.kind === 'car') {
               <div class="section-title" style="margin-top:12px;">الإجراء</div>
@@ -272,6 +307,8 @@ export class FieldItemsPage implements OnInit {
     if (kind === 'incident') return { incidentType: '', injured: 0, injuredWorkers: [], equipmentId: '', location: '', immediateAction: '', investigation: { directCause: '', rootCause: '', lessons: '' } };
     if (kind === 'risk') return { activity: '', hazard: '', likelihood: 3, impact: 3, controls: '', residualLikelihood: null, residualImpact: null };
     if (kind === 'car') return { actionType: 'corrective', rootCause: '', action: '' };
+    if (kind === 'ir') return { element: '', location: '', result: '', resultNote: '' };
+    if (kind === 'ncr') return { spec: '', disposition: '', estimatedCost: null };
     if (kind === 'inspection') return { area: '', checklist: (this.opts()?.defaultChecklist || []).map((item: string) => ({ item, result: '', note: '' })) };
     return {};
   }

@@ -31,7 +31,7 @@ describe('9.1 field items', () => {
   it('create: number by prefix and year, validation, owner notified, history and event', async () => {
     expect((await post(F, { ...base, title: ' ' })).body.message).toBe('اكتب العنوان');
     expect((await post(F, { ...base, dueDate: '2026-11-01' })).body.message).toBe('الموعد مايبقاش قبل التاريخ');
-    expect((await post(F, { ...base, kind: 'ncr' })).body.code).toBe('KIND_NOT_ENABLED');
+    expect((await post(F, { ...base, kind: 'handover' })).body.code).toBe('KIND_NOT_ENABLED');
     const a = await post(F, { ...base, ownerId: sq.id, dueDate: '2026-11-25', description: 'الدور الرابع' });
     expect(a.status).toBe(201);
     expect([a.body.number, a.body.status, a.body.project, a.body.owner, a.body.overdue]).toEqual(['OBS-2026-00001', 'open', 'مشروع الشروق', 'fi_sq', true]);
