@@ -135,3 +135,14 @@ export class OpeningActionDto {
   @ApiPropertyOptional({ description: 'سبب الإلغاء، أو سبب قبول الفروق' }) @IsOptional() @IsString() @MaxLength(2000) reason?: string;
   @ApiPropertyOptional({ description: 'قبول الفروق عن أرصدة البرنامج (بسبب مكتوب)' }) @IsOptional() @IsBoolean() acceptDifferences?: boolean;
 }
+
+// ---------------- 10.8 بوابة التفعيل
+export class ActivationRecordDto {
+  @ApiProperty({ enum: ['rehearsal', 'professional', 'cfo-signoff'] }) @IsIn(['rehearsal', 'professional', 'cfo-signoff']) kind: 'rehearsal' | 'professional' | 'cfo-signoff';
+  @ApiProperty({ description: 'مرجع المستند: رقم المحضر / الخطاب / التقرير الموقّع' }) @IsString() @MaxLength(300) reference: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(4000) notes?: string;
+}
+export class ActivationSwitchDto {
+  @ApiProperty() @IsInt() @Min(1) rev: number;
+  @ApiProperty({ description: 'سبب / مرجع التفعيل أو الرجوع لوضع الظل' }) @IsString() @MaxLength(2000) reason: string;
+}

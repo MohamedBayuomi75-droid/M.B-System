@@ -6,6 +6,7 @@ import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
 import { TransactionRunner } from '../common/transaction';
+import { ActivationRepository } from './activation.repository';
 import { NumberingService } from '../numbering/numbering.service';
 import { BatchActionDto, GenerateBatchDto, ReconciliationQuery } from './gl.dto';
 import { accrualOf, AccKind, DUES_COLLECTIONS, duesCtx, firstMonth, monthEnd, monthsBetween } from './accruals';
@@ -31,7 +32,7 @@ const conflict = () => new ConflictException({ statusCode: 409, code: 'CONFLICT'
  */
 @Injectable()
 export class PostingService implements OnModuleInit {
-  constructor(private readonly repo: PostingRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly approvals: ApprovalsService) {}
+  constructor(private readonly repo: PostingRepository, private readonly activation: ActivationRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly approvals: ApprovalsService) {}
 
   onModuleInit() {
     this.approvals.onFinalStatus(BATCH_DOC_TYPE, async (e) => {
@@ -245,7 +246,7 @@ export class PostingService implements OnModuleInit {
     const only = (rows: ReturnType<typeof row>[]) => (q.onlyUnexplained === '1' ? rows.filter((r) => !r.ok) : rows);
     const s1 = summary(suppliers, apGl.noParty), s2 = summary(people, payGl.noParty);
     return {
-      asOf, shadow: true,
+      asOf, shadow: await this.activation.isShadow(),
       suppliers: { summary: s1, rows: only(suppliers) },
       people: { summary: s2, rows: only(people) },
       reconciled: s1.unexplainedCount === 0 && s2.unexplainedCount === 0 && s1.ledgerWithoutParty === '0.00' && s2.ledgerWithoutParty === '0.00',

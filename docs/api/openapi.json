@@ -1,6 +1,46 @@
 {
  "components": {
   "schemas": {
+   "ActivationRecordDto": {
+    "properties": {
+     "kind": {
+      "enum": [
+       "rehearsal",
+       "professional",
+       "cfo-signoff"
+      ],
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "reference": {
+      "description": "مرجع المستند: رقم المحضر / الخطاب / التقرير الموقّع",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "reference"
+    ],
+    "type": "object"
+   },
+   "ActivationSwitchDto": {
+    "properties": {
+     "reason": {
+      "description": "سبب / مرجع التفعيل أو الرجوع لوضع الظل",
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev",
+     "reason"
+    ],
+    "type": "object"
+   },
    "AllocationDto": {
     "properties": {
      "amount": {
@@ -9654,6 +9694,136 @@
      }
     ],
     "summary": "تعديل حساب (rev إلزامي): الاسم، والكود (لو مالوش فروع)، ومركز التكلفة، والإيقاف",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/activation": {
+   "get": {
+    "operationId": "ActivationController_status",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "بوابة التفعيل: الحالة، وفحوصات الجاهزية بنتايجها، والسجل",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/activation/activate": {
+   "post": {
+    "operationId": "ActivationController_activate",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ActivationSwitchDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مفتاح التفعيل (مدير النظام بس، وكل الفحوصات عدّت، وبسبب) — مفيش ترحيل آلي حي",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/activation/deactivate": {
+   "post": {
+    "operationId": "ActivationController_deactivate",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ActivationSwitchDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "الرجوع لوضع الظل (مدير النظام، بسبب)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/activation/mode": {
+   "get": {
+    "operationId": "ActivationController_mode",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حالة المحاسبة (وضع ظل / مفعّلة) — خفيفة",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/activation/records": {
+   "post": {
+    "operationId": "ActivationController_record",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ActivationRecordDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تسجيل البروفة / الموافقة المهنية (المدير المالي)، أو التوقيع الكتابي (المدير المالي بنفسه، بعد البروفة)",
     "tags": [
      "v1 gl"
     ]

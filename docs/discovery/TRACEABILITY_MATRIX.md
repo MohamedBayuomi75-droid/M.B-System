@@ -1,7 +1,7 @@
 # مصفوفة التتبّع (خطة v1.4.5 — المرحلة 3)
 
 > **مولَّد** بـ `node tools/discovery/build-traceability.js` من `requirements-registry.json` + ملفات الاختبار. ماتعدّلش الملف باليد.
-> **الاختبارات** بتتلاقى بالبحث عن اسم الدالة أو الصفحة في `tests-merge/` و`tests-web/` و`tools/formulas/` و`server/test/` (172 ملف). ده **دليل إن الاختبار بيلمس العنصر**، مش إثبات إنه بيغطي كل حالاته.
+> **الاختبارات** بتتلاقى بالبحث عن اسم الدالة أو الصفحة في `tests-merge/` و`tests-web/` و`tools/formulas/` و`server/test/` (173 ملف). ده **دليل إن الاختبار بيلمس العنصر**، مش إثبات إنه بيغطي كل حالاته.
 > **الحالات** (`02` §20): Implemented ≠ Verified ≠ Accepted. **مفيش حاجة هنا Accepted**: القبول بيكون لكل موديول ببوابة.
 > **الأولويات مقترحة.**
 
@@ -159,7 +159,7 @@
 | LEG-0032 | page | الحسابات | صفحة «تكاليف شاملة» (costs) | renderer/modules/hr/pages-costs.js:98 | angular /costs | phase17.js، phase59.js، phase18.js، phase83.js، phase84.js، phase85.js (+18) | Implemented (اتنقل) | DEC-0013 (B-13)، DEC-0014 (B-14)، DEC-0015 (B-15)، DEC-0016 (B-16) |
 | LEG-0033 | page | الحسابات | صفحة «الإيرادات» (clients.collections) | renderer/modules/clients/pages-collections.js:28 | legacy /legacy/ | phase13.js، phase20.js | Verified (باختبار) | DEC-0013 (B-13)، DEC-0014 (B-14)، DEC-0015 (B-15)، DEC-0016 (B-16) |
 | LEG-0034 | page | الحسابات | صفحة «حسابات العملاء» (clients.accounts) | renderer/modules/clients/pages-accounts.js:73 | legacy /legacy/ | phase61.js | Verified (باختبار) | DEC-0013 (B-13)، DEC-0014 (B-14)، DEC-0015 (B-15)، DEC-0016 (B-16) |
-| LEG-0035 | page | التقارير | صفحة «تقارير الموارد البشرية» (reports) | renderer/modules/hr/pages-reports.js:56 | legacy /legacy/ | phase22.js، phase61.js، accounting-e2e.js، foundation.e2e-spec.ts، gl-journals.e2e-spec.ts، gl-opening.e2e-spec.ts (+4) | Verified (باختبار) | — |
+| LEG-0035 | page | التقارير | صفحة «تقارير الموارد البشرية» (reports) | renderer/modules/hr/pages-reports.js:56 | legacy /legacy/ | phase22.js، phase61.js، accounting-e2e.js، foundation.e2e-spec.ts، gl-activation.e2e-spec.ts، gl-journals.e2e-spec.ts (+5) | Verified (باختبار) | — |
 | LEG-0036 | page | التقارير | صفحة «تقارير العملاء والمشاريع» (clients.reports) | renderer/modules/clients/pages-reports.js:4 | legacy /legacy/ | phase61.js | Verified (باختبار) | — |
 | LEG-0037 | page | التقارير | صفحة «تقارير الموردين» (ledger.reports) | renderer/modules/ledger/pages-reports.js:25 | legacy /legacy/ | phase61.js | Verified (باختبار) | — |
 | LEG-0038 | page | التقارير | صفحة «تقارير الحسابات» (accounts.reports) | renderer/modules/accounts/pages-reports.js:2 | legacy /legacy/ | phase61.js | Verified (باختبار) | — |

@@ -291,6 +291,57 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   await page.click('#appModal .modal-close'); await settle(200);
   const [yc2] = await Promise.all([page.waitForResponse((x) => /closing-entry$/.test(x.url())), page.click('.btn-year-closing[data-year="2027"]')]);
   eq([yc2.status(), (await yc2.json()).code], [400, 'EXISTS'], 'قيد إقفال واحد شغّال للسنة');
+
+  console.log('[10.8] بوابة التفعيل: الفحوصات، وتقرير البروفة، والسجل، ومفتاح التفعيل');
+  await page.goto(url + '/app/accounting/activation'); await page.waitForSelector('#glActGates'); await settle(400);
+  let actApi = (await api('GET', '/api/v1/gl/activation')).body;
+  eq([await page.innerText('#glActMode'), actApi.mode], ['وضع ظل', 'shadow'], 'الحالة «وضع ظل»');
+  eq(await page.evaluate(() => [...document.querySelectorAll('#glActGates tbody tr')].map((tr) => [tr.getAttribute('data-code'), tr.getAttribute('data-ok')])), actApi.gates.map((g) => [g.code, String(g.ok)]), 'الفحوصات = السيرفر');
+  ok(await page.isDisabled('#btnActivate'), 'زرار التفعيل مقفول وهو مش جاهز');
+  // تقرير البروفة (بيقرا بس): برّه المستودع بيتكتب، وجوه المستودع مرفوض
+  const { spawnSync } = require('child_process');
+  const repTool = path.join(__dirname, '../tools/ops/gl-rehearsal-report.js');
+  const repOut = path.join(require('os').tmpdir(), `gl-rehearsal-${Date.now()}.md`);
+  const env = { ...process.env, MB_URL: url, MB_TOKEN: adminTok };
+  const run1 = spawnSync(process.execPath, [repTool, repOut, '--as-of=2027-12-31'], { env, encoding: 'utf8' });
+  eq(run1.status, 0, 'أداة تقرير البروفة اشتغلت' + (run1.status ? ` (${run1.stderr})` : ''));
+  const rep = require('fs').readFileSync(repOut, 'utf8');
+  ok(/# تقرير بروفة المحاسبة/.test(rep) && /## 1\. فحوصات البوابة/.test(rep) && /## 4\. المطابقة/.test(rep), 'التقرير فيه الفحوصات والمطابقة');
+  const run2 = spawnSync(process.execPath, [repTool, path.join(__dirname, '../docs/rehearsal-report.md')], { env, encoding: 'utf8' });
+  ok(run2.status === 1 && /ممنوع يتكتب جوه المستودع/.test(run2.stderr) && !require('fs').existsSync(path.join(__dirname, '../docs/rehearsal-report.md')), 'التقرير جوه المستودع: مرفوض');
+  // السجل من الشاشة
+  await page.selectOption('#glActKind', 'rehearsal'); await page.fill('#glActRef', 'تقرير البروفة R-1'); await page.fill('#glActNotes', 'نسخة تجريبية');
+  const [ar1] = await Promise.all([page.waitForResponse((x) => /\/activation\/records$/.test(x.url())), page.click('#btnActRecord')]);
+  eq(ar1.status(), 201, 'البروفة اتسجّلت'); await settle(400);
+  ok(/تقرير البروفة R-1/.test(await page.innerText('#glActLog')), 'البروفة في سجل البوابة');
+  ok(!(await page.evaluate(() => [...document.querySelectorAll('#glActKind option')].some((o) => o.value === 'cfo-signoff'))), 'الأدمن مايقدرش يسجّل توقيع المدير المالي');
+  await page.selectOption('#glActKind', 'professional'); await page.fill('#glActRef', 'خطاب المستشار الضريبي 7');
+  await Promise.all([page.waitForResponse((x) => /\/activation\/records$/.test(x.url())), page.click('#btnActRecord')]); await settle(300);
+  eq((await fmApi('POST', '/api/v1/gl/activation/records', { kind: 'cfo-signoff', reference: 'إقرار التفعيل الموقّع 1' })).status, 201, 'المدير المالي سجّل توقيعه');
+  // باقي الفحوصات: القوالب، وأنواع الاعتماد
+  for (const r of (await api('GET', '/api/v1/gl/posting/templates')).body.rows) if (!r.approved) await fmApi('POST', `/api/v1/gl/posting/templates/${r.docType}/approve`, {});
+  for (const [c, n] of [['gl-journal', 'قيد يومية'], ['gl-posting-batch', 'دفعة ترحيل'], ['gl-opening', 'الأرصدة الافتتاحية']]) {
+    const types = (await api('GET', '/api/v1/approvals/config/document-types')).body;
+    if (!(types.rows || types || []).some((x) => x.code === c)) {
+      await api('POST', '/api/v1/approvals/config/document-types', { code: c, name: n, module: 'gl.journals' });
+      await api('POST', '/api/v1/approvals/config/workflows', { documentType: c, levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: fmId || fmUser.id }] }] });
+    }
+  }
+  await page.reload(); await page.waitForSelector('#glActGates'); await settle(500);
+  actApi = (await api('GET', '/api/v1/gl/activation')).body;
+  eq(actApi.gates.filter((g) => !g.ok).map((g) => `${g.code}: ${g.detail}`), [], 'كل الفحوصات عدّت');
+  eq(await page.innerText('#glActReady'), 'جاهز للتفعيل', 'الشاشة: «جاهز للتفعيل»');
+  await page.fill('#glActReason', 'إقرار المدير المالي 1');
+  const [aa] = await Promise.all([page.waitForResponse((x) => /\/activation\/activate$/.test(x.url())), page.click('#btnActivate')]);
+  eq(aa.status(), 201, 'الأدمن فعّل المحاسبة'); await settle(500);
+  eq(await page.innerText('#glActMode'), 'مفعّلة', 'الحالة «مفعّلة»');
+  await page.reload(); await page.waitForSelector('#glActGates'); await settle(400);
+  ok(/^مفعّلة/.test((await page.innerText('#glModeSub')).trim()), 'عنوان الشاشة: «مفعّلة»');
+  eq((await api('GET', '/api/v1/gl/reports/trial-balance')).body.shadow, false, 'التقارير مابقتش «وضع ظل»');
+  await page.fill('#glActReason', 'رجوع للمراجعة');
+  const [ad] = await Promise.all([page.waitForResponse((x) => /\/activation\/deactivate$/.test(x.url())), page.click('#btnDeactivate')]);
+  eq(ad.status(), 201, 'رجعت لوضع الظل'); await settle(400);
+  eq(await page.evaluate(() => [...document.querySelectorAll('#glActLog tbody tr')].map((tr) => tr.getAttribute('data-kind'))), ['rehearsal', 'professional', 'cfo-signoff', 'activated', 'deactivated'], 'السجل بالترتيب');
   await fmCtx.dispose();
   await accCtx.dispose();
 

@@ -8,8 +8,8 @@ import { LegacyToast } from './legacy-toast';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
-type Tab = 'accounts' | 'costCenters' | 'periods' | 'journals' | 'reports' | 'statements' | 'treasury' | 'posting' | 'recon' | 'opening';
-const PAGE: Record<Tab, string> = { accounts: 'gl.accounts', costCenters: 'gl.costCenters', periods: 'gl.periods', journals: 'gl.journals', reports: 'gl.reports', statements: 'gl.reports', treasury: 'gl.treasury', posting: 'gl.journals', recon: 'gl.reports', opening: 'gl.journals' };
+type Tab = 'accounts' | 'costCenters' | 'periods' | 'journals' | 'reports' | 'statements' | 'activation' | 'treasury' | 'posting' | 'recon' | 'opening';
+const PAGE: Record<Tab, string> = { accounts: 'gl.accounts', costCenters: 'gl.costCenters', periods: 'gl.periods', journals: 'gl.journals', reports: 'gl.reports', statements: 'gl.reports', activation: 'gl.periods', treasury: 'gl.treasury', posting: 'gl.journals', recon: 'gl.reports', opening: 'gl.journals' };
 /** أعمدة ملف الأرصدة الافتتاحية بالترتيب (الصف الأول عناوين) */
 const OPENING_COLS = ['accountCode', 'costCenterCode', 'partyType', 'partyRef', 'partyName', 'debit', 'credit', 'description', 'evidence'];
 const OPENING_HEAD = ['كود الحساب', 'كود مركز التكلفة', 'نوع الطرف', 'الطرف (معرّف / كود / اسم)', 'اسم الطرف', 'مدين', 'دائن', 'البيان', 'المستند المؤيد'];
@@ -26,7 +26,7 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
   template: `
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
-        <div><h2 class="page-title" style="margin:0;">المحاسبة العامة</h2><p class="page-sub" style="margin:4px 0 0;">وضع ظل — القيود والأرصدة مش رسمية لحد التفعيل بتوقيع المدير المالي</p></div>
+        <div><h2 class="page-title" style="margin:0;">المحاسبة العامة</h2><p class="page-sub" style="margin:4px 0 0;" id="glModeSub">@if (glMode() === 'active') { مفعّلة — القوائم والأرصدة رسمية (والترحيل لسه بدفعات معتمدة، مفيش ترحيل آلي) } @else { وضع ظل — القيود والأرصدة مش رسمية لحد التفعيل بتوقيع المدير المالي }</p></div>
       </div>
       <div class="btn-row" id="glTabs" style="margin-bottom:12px;">
         <a class="btn btn-sm {{ tab() === 'accounts' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/accounts" data-tab="accounts">دليل الحسابات</a>
@@ -38,6 +38,7 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
         <a class="btn btn-sm {{ tab() === 'opening' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/opening" data-tab="opening">الأرصدة الافتتاحية</a>
         <a class="btn btn-sm {{ tab() === 'reports' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/reports" data-tab="reports">ميزان المراجعة وكشف الحساب</a>
         <a class="btn btn-sm {{ tab() === 'statements' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/statements" data-tab="statements">القوائم المالية</a>
+        <a class="btn btn-sm {{ tab() === 'activation' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/activation" data-tab="activation">بوابة التفعيل</a>
         <a class="btn btn-sm {{ tab() === 'recon' ? 'btn-primary' : 'btn-outline' }}" routerLink="/accounting/reconciliation" data-tab="recon">مطابقة الحسابات الفرعية</a>
       </div>
       @if (error() && !modal()) { <div class="err" role="alert" id="glError">{{ error() }}</div> }
@@ -383,6 +384,42 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
             </table></div>
           }
         }
+        @case ('activation') {
+          @if (act(); as a) {
+            <div class="section-title">الحالة: <span class="badge {{ a.mode === 'active' ? 'badge-ok' : 'badge-muted' }}" id="glActMode">{{ a.modeLabel }}</span>
+              <span class="badge {{ a.ready ? 'badge-ok' : 'badge-err' }}" id="glActReady">{{ a.ready ? 'جاهز للتفعيل' : 'مش جاهز للتفعيل' }}</span>
+              @if (a.changedBy) { <span style="font-weight:600;font-size:12px;color:var(--ink-soft);">(آخر تغيير: {{ a.changedBy }} — {{ fmtTime(a.changedAt) }})</span> }</div>
+            <div style="font-size:13px;color:var(--ink-soft);margin-bottom:8px;">التفعيل بيخلّي القوائم والأرصدة رسمية. <b>مفيش ترحيل آلي حي</b> — الترحيل لسه بدفعات بتتعتمد. الفحوصات بتتحسب من البيانات وقت فتح الصفحة.</div>
+            <div class="table-wrap"><table class="data-table" id="glActGates">
+              <thead><tr><th></th><th>الفحص</th><th>التفصيل</th></tr></thead>
+              <tbody>@for (g of a.gates; track g.code) { <tr [attr.data-code]="g.code" [attr.data-ok]="g.ok"><td>{{ g.ok ? '✅' : '❌' }}</td><td>{{ g.label }}</td><td>{{ g.detail }}</td></tr> }</tbody>
+            </table></div>
+            @if (can('edit')) {
+              <div class="section-title" style="margin-top:14px;">تسجيل مستند للبوابة</div>
+              <div class="filters-bar" id="glActRecordForm">
+                <select id="glActKind" class="input" [(ngModel)]="actForm.kind">@for (k of a.recordKinds; track k.code) { @if (k.code !== 'cfo-signoff' || a.canSign) { <option [value]="k.code">{{ k.label }}</option> } }</select>
+                <input class="input" id="glActRef" style="min-width:260px;" placeholder="مرجع المستند (رقم المحضر / الخطاب / التقرير الموقّع) *" [(ngModel)]="actForm.reference">
+                <input class="input" id="glActNotes" style="min-width:220px;" placeholder="ملاحظات" [(ngModel)]="actForm.notes">
+                <button type="button" class="btn btn-primary btn-sm" id="btnActRecord" [disabled]="saving() || !(actForm.reference || '').trim()" (click)="actRecord()">تسجيل</button>
+              </div>
+              @if (!a.canSign) { <div style="font-size:12px;color:var(--ink-soft);">التوقيع الكتابي بيسجّله المدير المالي بنفسه من حسابه.</div> }
+            }
+            @if (a.canActivate) {
+              <div class="section-title" style="margin-top:14px;">مفتاح التفعيل (مدير النظام)</div>
+              <div class="filters-bar" id="glActSwitch">
+                <input class="input" id="glActReason" style="min-width:320px;" placeholder="السبب / مرجع إقرار المدير المالي *" [(ngModel)]="actForm.reason">
+                @if (a.mode !== 'active') { <button type="button" class="btn btn-primary btn-sm" id="btnActivate" [disabled]="saving() || !a.ready || !(actForm.reason || '').trim()" (click)="actSwitch('activate')">تفعيل المحاسبة</button> }
+                @else { <button type="button" class="btn btn-outline btn-sm" id="btnDeactivate" [disabled]="saving() || !(actForm.reason || '').trim()" (click)="actSwitch('deactivate')">رجوع لوضع الظل</button> }
+              </div>
+            }
+            <div class="section-title" style="margin-top:14px;">سجل البوابة</div>
+            <div class="table-wrap"><table class="data-table" id="glActLog">
+              <thead><tr><th>الوقت</th><th>الحدث</th><th>المرجع / السبب</th><th>ملاحظات</th><th>بواسطة</th></tr></thead>
+              <tbody>@for (l of a.log; track l.id) { <tr [attr.data-kind]="l.kind"><td>{{ fmtTime(l.at) }}</td><td>{{ l.kindLabel }}</td><td>{{ l.reference }}</td><td>{{ l.notes }}</td><td>{{ l.by }}</td></tr> }
+                @empty { <tr><td colspan="5" style="text-align:center;color:var(--ink-soft);padding:24px;">لسه مفيش — سجّل البروفة الأول</td></tr> }</tbody>
+            </table></div>
+          }
+        }
       }
     </div>
 
@@ -604,6 +641,9 @@ export class AccountingPage implements OnInit {
   jf: P = { status: '', from: '', to: '', q: '' };
   rf: P = { from: '', to: '', costCenterId: '' };
   sf: P = { from: '', to: '', costCenterId: '' };
+  readonly act = signal<P | null>(null);
+  readonly glMode = signal<'shadow' | 'active'>('shadow');
+  actForm: P = { kind: 'rehearsal', reference: '', notes: '', reason: '' };
   readonly fs = signal<P | null>(null);
   jAction: P = { reason: '', date: '' };
   money = money;
@@ -624,6 +664,7 @@ export class AccountingPage implements OnInit {
   backdrop(ev: Event, _which: 'modal') { if (ev.target === ev.currentTarget) this.modal.set(null); }
   ngOnInit() {
     this.route.data.subscribe((d) => { this.tab.set((d['tab'] as Tab) || 'accounts'); this.modal.set(null); void this.load(); });
+    void firstValueFrom(this.http.get<P>('/api/v1/gl/activation/mode')).then((m) => this.glMode.set(m.mode)).catch(() => undefined);
   }
   private headers() { return { headers: new HttpHeaders({ 'Idempotency-Key': `gl-${crypto.randomUUID()}` }) }; }
   async load() {
@@ -649,6 +690,7 @@ export class AccountingPage implements OnInit {
         if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options')).catch(() => ({ costCenters: [] })));
         this.fs.set(await firstValueFrom(this.http.get<P>(`/api/v1/gl/reports/statements${this.qs(this.sf)}`)));
       }
+      else if (this.tab() === 'activation') { const a = await firstValueFrom(this.http.get<P>('/api/v1/gl/activation')); this.act.set(a); this.glMode.set(a.mode); }
       else if (this.tab() === 'treasury') this.trs.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/treasuries')));
       else if (this.tab() === 'journals') { this.jr.set(await firstValueFrom(this.http.get<P>(`/api/v1/gl/journals${this.qs(this.jf)}`))); if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options'))); }
       else {
@@ -837,6 +879,12 @@ export class AccountingPage implements OnInit {
     } finally { this.saving.set(false); }
   }
   confirmCloseAccept() { const e = this.e; return this.run(() => firstValueFrom(this.http.post(`/api/v1/gl/periods/${e.id}/close`, { rev: e.rev, acceptDifferences: true, reason: e.reason })), `اتقفلت ${e.label} بقبول الفروق`); }
+  // ---------- بوابة التفعيل (10.8)
+  actRecord() { const f = this.actForm; return this.run(async () => { await firstValueFrom(this.http.post('/api/v1/gl/activation/records', { kind: f.kind, reference: f.reference, notes: f.notes })); this.actForm = { ...f, reference: '', notes: '' }; }, 'اتسجّل في سجل البوابة'); }
+  actSwitch(action: 'activate' | 'deactivate') {
+    const a = this.act(); if (!a) return Promise.resolve();
+    return this.run(async () => { await firstValueFrom(this.http.post(`/api/v1/gl/activation/${action}`, { rev: a.rev, reason: this.actForm.reason })); this.actForm.reason = ''; }, action === 'activate' ? 'اتفعّلت المحاسبة' : 'رجعت لوضع الظل');
+  }
   /** قيد إقفال السنة: بيتعمل مسودة وبيفتح تفاصيله (للإرسال للاعتماد ثم الترحيل) */
   async yearClosing(year: number) {
     this.saving.set(true); this.error.set('');

@@ -6,10 +6,10 @@ import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
 import { TransactionRunner } from '../common/transaction';
+import { ActivationRepository } from './activation.repository';
 import { NumberingService } from '../numbering/numbering.service';
 import { cairoTodayIso } from '../parties/parties.service';
 import { JournalActionDto, JournalsQuery, LedgerQuery, ReverseJournalDto, SaveJournalDto, UpdateJournalDto } from './gl.dto';
-import { cairoTodayIso as today0 } from '../parties/parties.service';
 import { ACCOUNT_TYPES, J, labelOf, sideOf } from './gl-rules';
 import { JournalsRepository } from './journals.repository';
 
@@ -33,7 +33,7 @@ const dbMessage = (e: unknown) => { const m = String((e as Error)?.message || ''
  */
 @Injectable()
 export class JournalsService implements OnModuleInit {
-  constructor(private readonly repo: JournalsRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly approvals: ApprovalsService) {}
+  constructor(private readonly repo: JournalsRepository, private readonly activation: ActivationRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly approvals: ApprovalsService) {}
 
   onModuleInit() {
     this.approvals.onFinalStatus(JOURNAL_DOC_TYPE, async (e) => {
@@ -250,7 +250,7 @@ export class JournalsService implements OnModuleInit {
         debit: x.debit.toFixed(2), credit: x.credit.toFixed(2), closeDebit: c.debit, closeCredit: c.credit };
     });
     const t = Object.fromEntries(Object.entries(tot).map(([k, v]) => [k, v.toFixed(2)]));
-    return { filter: { from: q.from || '', to: q.to || '', costCenterId: q.costCenterId || '' }, rows, totals: t, balanced: tot.closeDebit.eq(tot.closeCredit) && tot.debit.eq(tot.credit), shadow: true };
+    return { filter: { from: q.from || '', to: q.to || '', costCenterId: q.costCenterId || '' }, rows, totals: t, balanced: tot.closeDebit.eq(tot.closeCredit) && tot.debit.eq(tot.credit), shadow: await this.activation.isShadow() };
   }
   /** كشف حساب: الرصيد الافتتاحي، والحركات بالرصيد الجاري (بطبيعة الحساب)، والختامي. الحساب الأب = مجموع فروعه */
   async statement(u: AuthUser, accountId: string, q: LedgerQuery) {
@@ -274,7 +274,7 @@ export class JournalsService implements OnModuleInit {
     return {
       account: { id: a.id, code: a.code, name: a.name, type: a.type, typeLabel: labelOf(ACCOUNT_TYPES, a.type), normalSide: side, includesChildren: ids.size > 1 },
       filter: { from: q.from || '', to: q.to || '', costCenterId: q.costCenterId || '' }, opening: opening.toFixed(2), rows,
-      totals: { debit: Money.sum(rows.map((r) => r.debit)).toFixed(2), credit: Money.sum(rows.map((r) => r.credit)).toFixed(2) }, closing: bal.toFixed(2), shadow: true,
+      totals: { debit: Money.sum(rows.map((r) => r.debit)).toFixed(2), credit: Money.sum(rows.map((r) => r.credit)).toFixed(2) }, closing: bal.toFixed(2), shadow: await this.activation.isShadow(),
     };
   }
 
@@ -285,7 +285,7 @@ export class JournalsService implements OnModuleInit {
    */
   async statements(u: AuthUser, q: LedgerQuery) {
     this.assert(u, 'gl.reports', 'view');
-    const to = q.to || today0(); const from = q.from || `${to.slice(0, 4)}-01-01`;
+    const to = q.to || cairoTodayIso(); const from = q.from || `${to.slice(0, 4)}-01-01`;
     const [accounts, centers] = await Promise.all([this.repo.accounts(), this.repo.costCenters()]);
     const byId = new Map(accounts.map((a) => [a.id, a]));
     const groupOf = (a: J) => { let g = a; while (g.parent_id && byId.get(g.parent_id)?.level >= 2) g = byId.get(g.parent_id)!; return g.level >= 2 ? g : a; };
@@ -343,7 +343,7 @@ export class JournalsService implements OnModuleInit {
     const ccName = new Map(centers.map((c) => [c.id, c]));
     const byCostCenter = [...ccAmt.entries()].map(([id, v]) => ({ costCenterId: id || null, code: ccName.get(id)?.code || '—', name: ccName.get(id)?.name || 'من غير مركز تكلفة', kind: ccName.get(id)?.kind || '',
       revenue: v.rev.toFixed(2), expenses: v.exp.toFixed(2), profit: v.rev.minus(v.exp).toFixed(2) })).sort((a, b) => a.code.localeCompare(b.code));
-    return { from, to, costCenterId: q.costCenterId || '', shadow: true, income: { revenue, expenses, netProfit: net.toFixed(2) }, balanceSheet, byCostCenter };
+    return { from, to, costCenterId: q.costCenterId || '', shadow: await this.activation.isShadow(), income: { revenue, expenses, netProfit: net.toFixed(2) }, balanceSheet, byCostCenter };
   }
 
   /** قيد إقفال السنة: الإيرادات والمصروفات (بمراكز تكلفتها) ← الأرباح المرحّلة. مسودة بتمشي نفس الدورة، وواحد لكل سنة */

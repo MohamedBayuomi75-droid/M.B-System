@@ -11,7 +11,7 @@
 | المسارات في DATA | 117 (doc 27، meta-flag 5، legacy-ref 3، collection 53، system-table 2، lookup 27) |
 | مجموعات ليها شكل حقول من البيانات الحقيقية | 20 |
 | مجموع السجلات الحقيقية (من الزحف السابق) | 4,900 في 29 مسار فيه بيانات |
-| جداول السيرفر | 59 من الـ migrations + جدول `migrations` بتاع TypeORM = 60 (نفس العدد اللي المرحلة 2 قاسته) |
+| جداول السيرفر | 61 من الـ migrations + جدول `migrations` بتاع TypeORM = 62 (نفس العدد اللي المرحلة 2 قاسته) |
 
 ## 2. ترحيلات شكل البيانات في الواجهة القديمة (1 ← 9)
 | الإصدار | الوصف | الدالة |
@@ -1075,6 +1075,26 @@
 | `updated_at` | `timestamptz` | NOT NULL DEFAULT now() |
 
 **قيود الجدول:** `CONSTRAINT "ck_gl_accounts_root" CHECK (("parent_id" IS NULL) = ("level" = 1))`
+
+### `gl_activation_log` — `1766800000000-GlActivation`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `bigserial` | PRIMARY KEY |
+| `at` | `timestamptz` | NOT NULL DEFAULT now() |
+| `by` | `uuid` | NOT NULL |
+| `kind` | `text` | NOT NULL CHECK ("kind" IN ('rehearsal', 'professional', 'cfo-signoff', 'activated', 'deactivated')) |
+| `reference` | `text` | NOT NULL CHECK (length(btrim("reference")) > 0) |
+| `notes` | `text` | — |
+| `gates` | `jsonb` | — |
+
+### `gl_activation_state` — `1766800000000-GlActivation`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `int` | PRIMARY KEY CHECK ("id" = 1) |
+| `mode` | `text` | NOT NULL DEFAULT 'shadow' CHECK ("mode" IN ('shadow', 'active')) |
+| `changed_by` | `uuid` | — |
+| `changed_at` | `timestamptz` | — |
+| `row_version` | `int` | NOT NULL DEFAULT 1 |
 
 ### `gl_journal_lines` — `1766200000000-GlJournals`
 | العمود | النوع | قيود |

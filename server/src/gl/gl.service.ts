@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { TransactionRunner } from '../common/transaction';
+import { ActivationRepository } from './activation.repository';
 import { COA_TEMPLATE, TYPE_OF_ROOT } from './coa-template';
 import { CreateAccountDto, CreateCostCenterDto, CreateTreasuryDto, CreateYearDto, PeriodActionDto, UpdateAccountDto, UpdateCostCenterDto, UpdateTreasuryDto } from './gl.dto';
 import { Money } from '../common/money';
@@ -21,7 +22,7 @@ const conflict = () => new ConflictException({ statusCode: 409, code: 'CONFLICT'
  */
 @Injectable()
 export class GlService {
-  constructor(private readonly repo: GlRepository, private readonly tx: TransactionRunner, private readonly journals: JournalsService, private readonly posting: PostingService) {}
+  constructor(private readonly repo: GlRepository, private readonly activation: ActivationRepository, private readonly tx: TransactionRunner, private readonly journals: JournalsService, private readonly posting: PostingService) {}
   private assert(u: AuthUser, page: string, action: Action) {
     if (!hasPagePermission(u.permissions, page, action)) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية' });
   }
@@ -202,7 +203,7 @@ export class GlService {
     const [rows, accounts] = await Promise.all([this.repo.treasuries(), this.repo.accounts()]);
     const used = new Set(rows.map((r) => r.account_id));
     return {
-      kinds: TREASURY_KINDS, rows: rows.map((t) => this.treasuryView(t)), shadow: true,
+      kinds: TREASURY_KINDS, rows: rows.map((t) => this.treasuryView(t)), shadow: await this.activation.isShadow(),
       // الحسابات المتاحة للربط: تحليلية، أصول، شغّالة، ومش مربوطة بخزنة
       accounts: accounts.filter((a) => a.type === 'asset' && a.child_count === 0 && a.active && !used.has(a.id)).map((a) => ({ id: a.id, code: a.code, name: a.name, systemKey: a.system_key })),
     };
