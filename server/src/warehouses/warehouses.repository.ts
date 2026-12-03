@@ -20,6 +20,12 @@ export class WarehousesRepository {
   }
   /** الأرصدة (صنف × مخزن) بنفس دالة B-50 في قاعدة البيانات — المحجوز والمتاح كمان */
   /** عدد الحركات الحية كلها (كارت «حركات» في الواجهة القديمة بيعدّها كلها، مش آخر 300) */
+  /** 11.1 (K-12): عدد الحركات والتحويلات بتاريخ الحركة في فترة */
+  async periodCounts(from: string, to: string): Promise<{ movements: number; transfers: number }> {
+    const [r] = await this.ds.query(`SELECT count(*)::int AS movements, count(*) FILTER (WHERE data->>'type' = 'transfer')::int AS transfers FROM legacy_records
+      WHERE collection = 'warehouses.movements' AND deleted_at IS NULL AND left(coalesce(data->>'date', ''), 10) BETWEEN $1 AND $2`, [from, to]);
+    return r;
+  }
   async movementsCount(): Promise<number> {
     return (await this.ds.query(`SELECT count(*)::int AS n FROM legacy_records WHERE collection = 'warehouses.movements' AND deleted_at IS NULL`))[0].n;
   }

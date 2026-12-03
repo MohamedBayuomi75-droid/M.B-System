@@ -65,6 +65,11 @@ export class WarehousesService {
     };
   }
 
+  /** 11.1 (K-12): الحركات والتحويلات في فترة (بتاريخ الحركة) */
+  async periodCounts(u: AuthUser, from: string, to: string) {
+    this.assert(u, 'view');
+    return this.repo.periodCounts(from, to);
+  }
   async movements(u: AuthUser, itemId?: string) {
     this.assert(u, 'view');
     return (await this.repo.movements(itemId ?? null, 300)).map((m: Rec) => ({ id: m.id, ...m.data, rev: m.rev }));

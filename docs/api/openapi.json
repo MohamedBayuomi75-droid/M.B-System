@@ -11267,6 +11267,85 @@
     ]
    }
   },
+  "/api/v1/kpis": {
+   "get": {
+    "operationId": "KpisController_list",
+    "parameters": [
+     {
+      "description": "من (الافتراضي أول الشهر الحالي)",
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "example": "2027-01-01",
+       "type": "string"
+      }
+     },
+     {
+      "description": "لحد (الافتراضي النهارده)",
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "example": "2027-01-31",
+       "type": "string"
+      }
+     },
+     {
+      "description": "مشروع واحد (بيتطبق على المؤشرات اللي ليها فلتر مشروع)",
+      "in": "query",
+      "name": "projectId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "مؤشرات معيّنة مفصولة بفاصلة (K-01,K-05)",
+      "in": "query",
+      "name": "ids",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "المؤشرات (K-01…K-22) بالفترة والمشروع: لكل مؤشر kpiId والقيم، وasOf والفلتر. اللي مالكش صلاحية على مصدره مابيرجعش",
+    "tags": [
+     "v1 kpis"
+    ]
+   }
+  },
+  "/api/v1/kpis/catalog": {
+   "get": {
+    "operationId": "KpisController_catalog",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "كتالوج المؤشرات (التعريفات والمسؤول والمصدر)",
+    "tags": [
+     "v1 kpis"
+    ]
+   }
+  },
   "/api/v1/leaves": {
    "get": {
     "operationId": "LeavesController_list",

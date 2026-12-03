@@ -1,0 +1,196 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { adminToken, bearer, createTestApp, newUser, sync, TestApp } from './app';
+
+/**
+ * 11.1 — محرك المؤشرات (DEC-0150 د-2/د-3/د-4/د-11): كل مؤشر = مجموع شاشة مصدره بنفس الفلتر (بيتحسب هنا من رد شاشة المصدر نفسها)،
+ * والكتالوج = KPI_CATALOG.md، والصلاحية بتتبع شاشة المصدر (المؤشر بيظهر ⇔ شاشات مصدره بترد 200)، ونطاق المشاريع، والمؤجلين.
+ * بيانات تجريبية بس.
+ */
+describe('11.1 KPI engine', () => {
+  let t: TestApp;
+  let admin: string;
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const shift = (d: number) => new Date(Date.parse(`${today}T12:00:00Z`) + d * 86400000).toISOString().slice(0, 10);
+  const FROM = shift(-40), TO = today;
+  const up = (collection: string, id: string, set: Record<string, unknown>) => ({ collection, id, op: 'upsert', baseRev: 0, set: { id, ...set } });
+  const raw = (p: string, tok = admin) => t.http().get(p).set(bearer(tok));
+  const get = async (p: string, tok = admin) => { const r = await raw(p, tok); expect(r.status).toBe(200); return r.body; };
+  const kpis = async (qs = '', tok = admin) => { const b = await get(`/api/v1/kpis${qs}`, tok); return Object.fromEntries(b.kpis.map((k: { kpiId: string }) => [k.kpiId, k])) as Record<string, { values: Record<string, unknown>; status: string; shadow?: boolean; filter: Record<string, string> }>; };
+  const sum2 = (xs: unknown[]) => xs.reduce((s: number, x) => s + Number(x || 0), 0).toFixed(2);
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  beforeAll(async () => {
+    t = await createTestApp();
+    admin = await adminToken(t);
+    expect((await sync(t, admin, { changes: [
+      up('projects', 'pA', { code: 'PRJ-001', name: 'مشروع الشروق', status: 'active', value: 100000, budget: 1000, progress: 40, end: shift(-5) }),
+      up('projects', 'pB', { code: 'PRJ-002', name: 'مشروع النيل', status: 'completed', value: 50000, progress: 100, end: shift(-100) }),
+      up('projects', 'pC', { code: 'PRJ-003', name: 'مشروع الواحة', status: 'active', value: 300000, budget: 200000, progress: 10, end: shift(200) }),
+      up('workers', 'w1', { code: 'WRK-001', name: 'عامل أول', status: 'active', dailyWage: 300, project: 'مشروع الشروق' }),
+      up('workers', 'w2', { code: 'WRK-002', name: 'عامل تاني', status: 'active', dailyWage: 250, project: 'مشروع الواحة' }),
+      up('workerAttendance', 'a1', { personType: 'worker', personId: 'w1', workerId: 'w1', date: today, status: 'present', days: 1, dayWage: 300, project: 'مشروع الشروق', deduction: 0 }),
+      up('workerAttendance', 'a2', { personType: 'worker', personId: 'w2', workerId: 'w2', date: shift(-3), status: 'present', days: 1.5, dayWage: 250, project: 'مشروع الواحة', deduction: 0 }),
+      up('workerAttendance', 'a3', { personType: 'worker', personId: 'w1', workerId: 'w1', date: shift(-90), status: 'present', days: 1, dayWage: 300, project: 'مشروع الشروق', deduction: 0 }),
+      up('expenses', 'x1', { date: shift(-2), project: 'مشروع الشروق', lines: [{ item: 'شاي', amount: 1200 }] }),
+      up('ledger.suppliers', 'sp1', { name: 'مورد الحديد' }),
+      up('ledger.invoices', 'i1', { supplierId: 'sp1', invoiceNo: 'F-1', date: shift(-10), project: 'مشروع الواحة', totalInvoice: 1140, netInvoice: 1100, baseValue: 1000, vat: 140, withheld: 40, isReturn: false }),
+      up('ledger.invoices', 'i2', { supplierId: 'sp1', invoiceNo: 'F-2', date: shift(-75), project: 'مشروع الواحة', totalInvoice: 2000, netInvoice: 2000, isReturn: false }),
+      up('ledger.invoices', 'i3', { supplierId: 'sp1', invoiceNo: 'F-3', date: shift(-200), project: 'مشروع الواحة', totalInvoice: 500, netInvoice: 500, isReturn: false }),
+      up('ledger.payments', 'y1', { supplierId: 'sp1', date: shift(-5), amount: 300, direction: 'pay', invoiceId: 'i1' }),
+      up('warehouses.items', 'it1', { code: 'ITM-0001', name: 'أسمنت', unit: 'شكارة', minQty: 50 }),
+      up('warehouses.items', 'it2', { code: 'ITM-0002', name: 'رمل', unit: 'م3', minQty: 0 }),
+      up('warehouses.locations', 'l1', { name: 'المخزن الرئيسي' }),
+      up('warehouses.locations', 'l2', { name: 'مخزن الموقع' }),
+      up('warehouses.movements', 'MV-0001', { type: 'in', itemId: 'it1', locationId: 'l1', qty: 20, date: shift(-2) }),
+      up('warehouses.movements', 'MV-0002', { type: 'transfer', itemId: 'it1', locationId: 'l1', toLocationId: 'l2', qty: 5, date: shift(-1) }),
+      up('warehouses.movements', 'MV-0003', { type: 'in', itemId: 'it2', locationId: 'l1', qty: 9, date: shift(-100) }),
+      up('equipment', 'e1', { code: 'EQ-001', name: 'لودر', status: 'working', dailyRate: 1000 }),
+      up('equipment', 'e2', { code: 'EQ-002', name: 'هراس', status: 'maintenance', dailyRate: 500 }),
+      up('equipmentDaily', 'ed1', { equipmentId: 'e1', date: shift(-1), project: 'مشروع الشروق', kind: 'work', hours: 8, days: 1 }),
+      up('leaves', 'lv1', { personKind: 'worker', personId: 'w2', type: 'annual', status: 'pending', from: shift(3), to: shift(4) }),
+      up('leaves', 'lv2', { personKind: 'worker', personId: 'w1', type: 'annual', status: 'approved', from: shift(-1), to: shift(1) }),
+    ] })).status).toBe(200);
+  });
+  afterAll(async () => t?.close());
+
+  it('catalog = KPI_CATALOG.md: every KPI has an approved card with all fields', async () => {
+    const cat = (await get('/api/v1/kpis/catalog')).rows as R[];
+    expect(cat.map((k) => k.id)).toEqual(Array.from({ length: 22 }, (_, i) => `K-${String(i + 1).padStart(2, '0')}`));
+    const md = fs.readFileSync(path.join(__dirname, '../../docs/modules/KPI_CATALOG.md'), 'utf8');
+    const cards = md.split(/^### /m).slice(1);
+    expect(cards.map((c) => c.slice(0, 4))).toEqual(cat.map((k) => k.id));
+    for (const [i, c] of cards.entries()) {
+      expect(c).toContain(cat[i].name);
+      if (cat[i].deferred) { expect(c).toMatch(/مؤجل/); continue; }
+      for (const f of ['التعريف', 'المعادلة', 'المصدر', 'التحديث', 'المسؤول', 'الصلاحية', 'اختبار المطابقة']) expect(c).toMatch(new RegExp(`\\*\\*${f}:\\*\\*`));
+      expect(c).toContain(cat[i].owner);
+    }
+  });
+
+  it('response shape: asOf, default period (this month), deferred K-21/K-22', async () => {
+    const b = await get('/api/v1/kpis');
+    expect(b.filter).toEqual({ from: `${today.slice(0, 7)}-01`, to: today, projectId: '', projectName: '' });
+    expect(b.today).toBe(today);
+    expect(b.asOf).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    expect(b.kpis).toHaveLength(22);
+    const d = b.kpis.filter((k: R) => k.status === 'deferred');
+    expect(d.map((k: R) => [k.kpiId, k.values])).toEqual([['K-21', null], ['K-22', null]]);
+    expect(d[0].note).toMatch(/مستني موديول العقود/);
+    expect((await get('/api/v1/kpis?ids=K-01,K-09')).kpis.map((k: R) => k.kpiId)).toEqual(['K-01', 'K-09']);
+    expect((await raw('/api/v1/kpis?from=2027-13-01')).status).toBe(400);
+  });
+
+  /** كل مؤشر = شاشة مصدره بنفس الفلتر */
+  const reconcile = async (qs: string, f: { from: string; to: string; project?: R }) => {
+    const K = await kpis(qs);
+    const pj = f.project;
+    const projRows = ((await get('/api/v1/projects')).rows as R[]).filter((p) => !pj || p.id === pj.id);
+    const TERM = ['مكتمل', 'متوقف', 'ملغي'];
+    const proj = await get('/api/v1/projects');
+    if (!pj) expect(K['K-01'].values).toEqual({ active: proj.cards.active, total: proj.cards.count });
+    expect(K['K-01'].values.active).toBe(projRows.filter((p) => !TERM.includes(p.stage)).length);
+    const prog = projRows.filter((p) => !TERM.includes(p.stage) && p.progress != null && p.progress !== '');
+    const w = prog.reduce((s, p) => s + p.shownValue, 0);
+    expect(K['K-02'].values.weightedProgress).toBe(w ? Math.round((prog.reduce((s, p) => s + p.progress * p.shownValue, 0) / w) * 10) / 10 : null);
+    expect(K['K-03'].values.lateSteps).toBe(projRows.reduce((s, p) => s + p.lateSteps, 0));
+    expect(K['K-04'].values.lateProjects).toBe(projRows.filter((p) => p.end && p.end < today && !TERM.includes(p.stage)).length);
+    const comp = await get(`/api/v1/project-cost?from=${f.from}&to=${f.to}`);
+    const compRows = (comp.rows as R[]).filter((r) => !pj || r.name === pj.name);
+    expect(K['K-05'].values.total).toBe(pj ? sum2(compRows.map((r) => r.new.total)) : Number(comp.totals.new.total).toFixed(2));
+    const all = ((await get('/api/v1/project-cost')).rows as R[]).filter((r) => !pj || r.name === pj.name);
+    const wb = all.filter((r) => r.registered && r.new.budget > 0);
+    expect(K['K-06'].values).toEqual({ withBudget: wb.length, over90: wb.filter((r) => r.new.total / r.new.budget >= 0.9).length, over100: wb.filter((r) => r.new.budgetStatus === 'over').length });
+    const valued = projRows.filter((p) => Number(p.value) > 0);
+    const cost = sum2(valued.map((p) => all.find((r) => r.name === p.name)?.new.total ?? 0));
+    expect(K['K-07'].values).toEqual({ projects: valued.length, value: sum2(valued.map((p) => p.value)), cost, profit: (Number(sum2(valued.map((p) => p.value))) - Number(cost)).toFixed(2) });
+    const st = await get(`/api/v1/gl/reports/statements?from=${f.from}&to=${f.to}`);
+    if (!pj) expect(K['K-08'].values).toEqual({ revenue: st.income.revenue.total, expenses: st.income.expenses.total, profit: st.income.netProfit });
+    expect(K['K-08'].shadow).toBe(st.shadow);
+    const bal = (await get('/api/v1/supplier-payments/balances')) as R[];
+    expect(K['K-09'].values).toEqual({ total: sum2(bal.map((r) => r.balance)), suppliers: bal.filter((r) => Number(r.balance) > 0).length, differs: bal.filter((r) => r.differs).length });
+    const inv = ((await get('/api/v1/supplier-invoices?mode=invoices')).rows as R[]).filter((r) => r.remaining > 0);
+    const age = (r: R) => Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${r.date}T12:00:00Z`)) / 86400000);
+    const v10 = K['K-10'].values;
+    expect(v10.total).toBe(sum2(inv.map((r) => r.remaining)));
+    expect(Number(v10.d0_30) + Number(v10.d31_60) + Number(v10.d61_90) + Number(v10.d90p)).toBeCloseTo(Number(v10.total), 2);
+    expect(v10.d90p).toBe(sum2(inv.filter((r) => age(r) > 90).map((r) => r.remaining)));
+    const invP = await get(`/api/v1/supplier-invoices?from=${f.from}&to=${f.to}`), payP = await get(`/api/v1/supplier-payments?from=${f.from}&to=${f.to}&direction=pay`);
+    expect(K['K-11'].values).toEqual({ invoices: invP.totals.count, invoicesNet: Number(invP.totals.net).toFixed(2), payments: payP.totals.count, paid: Number(payP.totals.total).toFixed(2) });
+    const wh = await get('/api/v1/warehouses');
+    const mv = ((await get('/api/v1/warehouses/movements')) as R[]).filter((m) => m.date >= f.from && m.date <= f.to);
+    expect(K['K-12'].values).toEqual({ items: wh.items.length, belowMin: wh.items.filter((i: R) => i.minQty > 0 && Number(i.total) < i.minQty).length, movements: mv.length, transfers: mv.filter((m) => m.type === 'transfer').length, movementsAll: wh.movementsCount });
+    const pq = pj ? `&project=${encodeURIComponent(pj.name)}` : '';
+    const dl = (await get(`/api/v1/dailies/list?from=${f.from}&to=${f.to}${pq}`)).rows as R[], dt = (await get(`/api/v1/dailies/list?from=${today}&to=${today}${pq}`)).rows as R[];
+    const wk = (await get('/api/v1/workers')).rows as R[];
+    expect(K['K-13'].values).toEqual({ activeWorkers: wk.filter((x) => x.statusTone === 'ok').length, attendanceDays: dl.reduce((s, r) => s + r.credit, 0), records: dl.length, presentToday: dt.filter((r) => r.credit > 0).length });
+    const dues = await Promise.all(['workers', 'supervisors', 'drivers'].map(async (tab) => Number((await get(`/api/v1/dues/table?tab=${tab}`)).cards.bal).toFixed(2)));
+    expect(K['K-14'].values).toEqual({ workers: dues[0], supervisors: dues[1], drivers: dues[2], total: sum2(dues) });
+    const eq = (await get('/api/v1/equipment')).rows as R[], ed = await get(`/api/v1/equipment/daily?from=${f.from}&to=${f.to}${pq}`);
+    expect(K['K-15'].values).toEqual({ total: eq.length, outOfService: eq.filter((e) => ['maintenance', 'stopped'].includes(e.status)).length, operated: (ed.rows as R[]).filter((r) => r.records > 0).length, hours: ed.cards.hours, cost: Number(ed.cards.cost).toFixed(2) });
+    const lv = await get('/api/v1/leaves');
+    expect(K['K-16'].values).toEqual({ pending: lv.cards.pending, onLeaveToday: (lv.rows as R[]).filter((l) => l.status === 'approved' && l.from <= today && (l.to || l.from) >= today).length });
+    const fi = await get(`/api/v1/field-items/report?from=${f.from}&to=${f.to}${pj ? `&projectId=${pj.id}` : ''}`);
+    expect(K['K-17'].values).toEqual({ total: fi.totals.total, open: fi.totals.open, pending: fi.totals.pending, overdue: fi.totals.overdue, closed: fi.totals.closed, avgCloseDays: fi.totals.avgCloseDays });
+    const tr = await get('/api/v1/gl/treasuries');
+    expect(K['K-18'].values.total).toBe(sum2((tr.rows as R[]).filter((x) => x.active).map((x) => x.balance)));
+    const tb = await get(`/api/v1/gl/reports/trial-balance?to=${today}`), rc = await get(`/api/v1/gl/posting/reconciliation?asOf=${today}`);
+    expect(K['K-19'].values).toEqual({ balanced: tb.balanced, reconciled: rc.reconciled, unexplained: rc.suppliers.summary.unexplainedCount + rc.people.summary.unexplainedCount });
+    const ib = (await get('/api/v1/approvals/inbox')) as R[];
+    expect(K['K-20'].values.pending).toBe(ib.length);
+    return K;
+  };
+
+  it('reconciliation: every KPI = its source screen with the same filter (period)', async () => {
+    const K = await reconcile(`?from=${FROM}&to=${TO}`, { from: FROM, to: TO });
+    // أرقام البيانات التجريبية نفسها (للتأكد إن المطابقة مش على أصفار)
+    expect(K['K-01'].values).toEqual({ active: 2, total: 3 });
+    expect(K['K-02'].values.weightedProgress).toBe(17.5); // (40×100000 + 10×300000) ÷ 400000
+    expect(K['K-04'].values.lateProjects).toBe(1);
+    expect(K['K-06'].values).toEqual({ withBudget: 2, over90: 1, over100: 1 });
+    expect(K['K-10'].values).toMatchObject({ d0_30: '800.00', d61_90: '2000.00', d90p: '500.00', total: '3300.00', invoices: 3 });
+    expect(K['K-11'].values).toEqual({ invoices: 1, invoicesNet: '1100.00', payments: 1, paid: '300.00' });
+    expect(K['K-12'].values).toEqual({ items: 2, belowMin: 1, movements: 2, transfers: 1, movementsAll: 3 });
+    expect(K['K-13'].values).toMatchObject({ activeWorkers: 1, attendanceDays: 2.5, records: 2, presentToday: 1 });
+    expect(K['K-15'].values).toMatchObject({ total: 2, outOfService: 1, operated: 1 });
+    expect(K['K-16'].values).toEqual({ pending: 1, onLeaveToday: 1 });
+  });
+
+  it('reconciliation with a project filter; unknown project = 404', async () => {
+    const pA = ((await get('/api/v1/projects')).rows as R[]).find((p) => p.id === 'pA');
+    const K = await reconcile(`?from=${FROM}&to=${TO}&projectId=pA`, { from: FROM, to: TO, project: pA });
+    expect(K['K-01'].values).toEqual({ active: 1, total: 1 });
+    expect(K['K-13'].values).toMatchObject({ attendanceDays: 1, presentToday: 1 });
+    expect(K['K-01'].filter.projectId).toBe('pA');
+    expect(K['K-09'].filter.projectId).toBe(''); // مؤشر مالوش فلتر مشروع
+    expect((await raw('/api/v1/kpis?projectId=nope')).status).toBe(404);
+  });
+
+  /** مصادر كل مؤشر: المؤشر بيظهر ⇔ كل شاشات مصدره بترد 200 */
+  const SOURCES: Record<string, string[]> = {
+    'K-01': ['/api/v1/projects'], 'K-02': ['/api/v1/projects'], 'K-03': ['/api/v1/projects'], 'K-04': ['/api/v1/projects'],
+    'K-05': ['/api/v1/project-cost'], 'K-06': ['/api/v1/project-cost'], 'K-07': ['/api/v1/projects', '/api/v1/project-cost'], 'K-08': ['/api/v1/gl/reports/statements'],
+    'K-09': ['/api/v1/supplier-payments/balances'], 'K-10': ['/api/v1/supplier-invoices'], 'K-11': ['/api/v1/supplier-invoices', '/api/v1/supplier-payments'],
+    'K-12': ['/api/v1/warehouses'], 'K-13': ['/api/v1/workers', '/api/v1/dailies/list'], 'K-14': ['/api/v1/dues/table?tab=workers'],
+    'K-15': ['/api/v1/equipment', '/api/v1/equipment/daily'], 'K-16': ['/api/v1/leaves'], 'K-17': ['/api/v1/field-items/report'], 'K-18': ['/api/v1/gl/treasuries'],
+    'K-19': ['/api/v1/gl/reports/trial-balance', '/api/v1/gl/posting/reconciliation'], 'K-20': ['/api/v1/approvals/inbox'],
+  };
+  it('permissions: a KPI shows only when the user can open all of its source screens; project scope applies', async () => {
+    for (const [name, role, extra] of [['kp_viewer', 'viewer', {}], ['kp_gl', 'glAccountant', {}], ['kp_pm', 'projectManager', { projectScope: ['pA'] }]] as [string, string, R][]) {
+      const u = await newUser(t, admin, name, role, extra);
+      const shown = Object.keys(await kpis('', u.token)).filter((k) => !['K-21', 'K-22'].includes(k));
+      const expected: string[] = [];
+      for (const [k, srcs] of Object.entries(SOURCES)) {
+        const ok = (await Promise.all(srcs.map(async (p) => (await raw(p, u.token)).status === 200))).every(Boolean);
+        const needsProjects = role !== 'admin' && extra.projectScope && ['K-05', 'K-06'].includes(k) && (await raw('/api/v1/projects', u.token)).status !== 200;
+        if (ok && !needsProjects) expected.push(k);
+      }
+      expect([name, shown]).toEqual([name, expected]);
+    }
+    const pm = await newUser(t, admin, 'kp_pm2', 'projectManager', { projectScope: ['pA'] });
+    const K = await kpis('', pm.token);
+    if (K['K-01']) expect(K['K-01'].values).toEqual({ active: 1, total: 1 });
+    if (K['K-07']) expect(K['K-07'].values.projects).toBe(1);
+    expect((await raw('/api/v1/kpis?projectId=pC', pm.token)).status).toBe(404); // خارج نطاقه
+  });
+});

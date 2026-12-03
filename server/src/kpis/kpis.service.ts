@@ -1,0 +1,216 @@
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ApprovalsService } from '../approvals/approvals.service';
+import type { AuthUser } from '../auth/auth.types';
+import { Money } from '../common/money';
+import { CostsService } from '../costs/costs.service';
+import { DailiesService } from '../dailies/dailies.service';
+import { DuesService } from '../dues/dues.service';
+import { EquipmentService } from '../equipment/equipment.service';
+import { FieldItemsService } from '../field-items/field-items.service';
+import { GlService } from '../gl/gl.service';
+import { JournalsService } from '../gl/journals.service';
+import { PostingService } from '../gl/posting.service';
+import { LeavesService } from '../leaves/leaves.service';
+import { TERMINAL } from '../projects/project-rules';
+import { ProjectsService } from '../projects/projects.service';
+import { SupplierInvoicesService } from '../supplier-invoices/supplier-invoices.service';
+import { SupplierPaymentsService } from '../supplier-payments/supplier-payments.service';
+import { WarehousesService } from '../warehouses/warehouses.service';
+import { WorkersService } from '../workers/workers.service';
+import { AGING_BUCKETS, APPROVAL_STALE_DAYS, BUDGET_WARN, KPI_CATALOG, KpiDef } from './kpi-catalog';
+import type { KpisQuery } from './kpis.dto';
+import { KpisRepository } from './kpis.repository';
+
+type J = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+type Values = Record<string, unknown>;
+interface Ctx { u: AuthUser; from: string; to: string; today: string; project: J | null; memo: Map<string, Promise<unknown>> }
+
+const m2 = (v: unknown) => Money.of(String(v ?? 0) || '0').toFixed(2);
+const sum2 = (xs: unknown[]) => Money.sum(xs.map((x) => String(x ?? 0) || '0')).toFixed(2);
+const days = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
+const scoped = (u: AuthUser) => u.role !== 'admin' && !!u.projectScope;
+
+/**
+ * محرك المؤشرات (11.1، DEC-0150 د-2/د-4/د-11).
+ * - كل رقم بيتحسب **وقت الطلب** من خدمة المصدر نفسها، فبيساوي شاشة المصدر بنفس الفلتر.
+ * - الصلاحية: خدمة المصدر بترفض (403) لو مالكش صلاحية على شاشتها، والمؤشر ساعتها مابيرجعش خالص.
+ * - نطاق المشاريع: المشاريع واليوميات والمعدات وبنود السلامة بتطبّقه بنفسها؛ والتكاليف بتتفلتر هنا بالمشاريع اللي في نطاقك.
+ */
+@Injectable()
+export class KpisService {
+  constructor(
+    private readonly repo: KpisRepository,
+    private readonly projects: ProjectsService,
+    private readonly costs: CostsService,
+    private readonly payments: SupplierPaymentsService,
+    private readonly invoices: SupplierInvoicesService,
+    private readonly warehouses: WarehousesService,
+    private readonly workers: WorkersService,
+    private readonly dailies: DailiesService,
+    private readonly dues: DuesService,
+    private readonly equipment: EquipmentService,
+    private readonly leaves: LeavesService,
+    private readonly fieldItems: FieldItemsService,
+    private readonly gl: GlService,
+    private readonly journals: JournalsService,
+    private readonly posting: PostingService,
+    private readonly approvals: ApprovalsService,
+  ) {}
+
+  catalog() { return { rows: KPI_CATALOG }; }
+
+  async compute(u: AuthUser, q: KpisQuery) {
+    const { asOf, today } = await this.repo.clock();
+    const to = q.to || today, from = q.from || `${to.slice(0, 7)}-01`;
+    const real = (d: string) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
+    if (!real(from) || !real(to) || from > to) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'الفترة مش صحيحة' });
+    const c: Ctx = { u, from, to, today, project: null, memo: new Map() };
+    if (q.projectId) {
+      const rows = await this.projectRows(c).catch(() => null);
+      c.project = rows?.find((p) => p.id === q.projectId) ?? null;
+      if (!c.project) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المشروع مش موجود أو خارج نطاقك' });
+    }
+    const want = q.ids ? new Set(q.ids.split(',')) : null;
+    const defs = KPI_CATALOG.filter((d) => !want || want.has(d.id));
+    const out = await Promise.all(defs.map(async (d) => {
+      if (d.deferred) return this.card(d, c, { status: 'deferred', note: d.deferred }, null);
+      try { return this.card(d, c, { status: 'ok' }, await this.one(d.id, c)); }
+      catch (e) { if (e instanceof ForbiddenException) return null; throw e; }
+    }));
+    return { asOf, today, filter: { from, to, projectId: c.project?.id || '', projectName: c.project?.name || '' }, kpis: out.filter(Boolean) };
+  }
+
+  private card(d: KpiDef, c: Ctx, st: { status: string; note?: string }, v: { values: Values; shadow?: boolean } | null) {
+    return { kpiId: d.id, name: d.name, owner: d.owner, ...st, appliesPeriod: d.period, appliesProject: d.project, ...(d.shadow ? { shadow: v?.shadow ?? true } : {}),
+      filter: { from: d.period ? c.from : '', to: d.period ? c.to : '', projectId: d.project && c.project ? c.project.id : '' }, values: v?.values ?? null };
+  }
+
+  /** مرة واحدة لكل طلب */
+  private once<T>(c: Ctx, key: string, f: () => Promise<T>): Promise<T> {
+    if (!c.memo.has(key)) c.memo.set(key, f());
+    return c.memo.get(key) as Promise<T>;
+  }
+  private projectRows(c: Ctx): Promise<J[]> { return this.once(c, 'projects', async () => (await this.projects.list(c.u, {})).rows as J[]); }
+  private async projOnly(c: Ctx) { const rows = await this.projectRows(c); return c.project ? rows.filter((p) => p.id === c.project!.id) : rows; }
+  /** صفوف التكلفة الشاملة (بالاسم) في نطاقك وبفلتر المشروع */
+  private async costRows(c: Ctx, period: boolean) {
+    const res = await this.once(c, `cost:${period}`, () => this.costs.comprehensive(c.u, period ? { from: c.from, to: c.to } : {}));
+    let rows = res.rows as J[];
+    if (c.project) rows = rows.filter((r) => r.name === String(c.project!.name || '').trim());
+    else if (scoped(c.u)) { const names = new Set((await this.projectRows(c)).map((p) => String(p.name || '').trim())); rows = rows.filter((r) => names.has(r.name)); }
+    return { res, rows, filtered: !!c.project || scoped(c.u) };
+  }
+
+  private async one(id: string, c: Ctx): Promise<{ values: Values; shadow?: boolean }> {
+    switch (id) {
+      case 'K-01': {
+        const rows = await this.projOnly(c);
+        return { values: { active: rows.filter((p) => !TERMINAL.includes(p.stage)).length, total: rows.length } };
+      }
+      case 'K-02': {
+        const rows = (await this.projOnly(c)).filter((p) => !TERMINAL.includes(p.stage) && p.progress !== null && p.progress !== undefined && p.progress !== '');
+        const w = rows.reduce((s, p) => s + Number(p.shownValue || 0), 0);
+        const weighted = w ? Math.round((rows.reduce((s, p) => s + Number(p.progress) * Number(p.shownValue || 0), 0) / w) * 10) / 10 : null;
+        const avg = rows.length ? Math.round((rows.reduce((s, p) => s + Number(p.progress), 0) / rows.length) * 10) / 10 : null;
+        return { values: { weightedProgress: weighted, averageProgress: avg, projects: rows.length } };
+      }
+      case 'K-03': {
+        const rows = await this.projOnly(c);
+        return { values: { lateSteps: rows.reduce((s, p) => s + Number(p.lateSteps || 0), 0), projects: rows.filter((p) => Number(p.lateSteps || 0) > 0).length } };
+      }
+      case 'K-04': {
+        const late = (await this.projOnly(c)).filter((p) => p.end && String(p.end) < c.today && !TERMINAL.includes(p.stage));
+        return { values: { lateProjects: late.length } };
+      }
+      case 'K-05': {
+        const { res, rows, filtered } = await this.costRows(c, true);
+        const total = filtered ? sum2(rows.map((r) => r.new.total)) : m2(res.totals.new.total);
+        return { values: { total, projects: rows.length, pendingDailies: rows.reduce((s, r) => s + Number(r.new.pendingDailies || 0), 0) } };
+      }
+      case 'K-06': {
+        const { rows } = await this.costRows(c, false);
+        const withBudget = rows.filter((r) => r.registered && Number(r.new.budget) > 0);
+        const ratio = (r: J) => Number(r.new.total) / Number(r.new.budget);
+        return { values: { withBudget: withBudget.length, over90: withBudget.filter((r) => ratio(r) >= BUDGET_WARN).length, over100: withBudget.filter((r) => ratio(r) > 1).length } };
+      }
+      case 'K-07': {
+        const [projs, { rows }] = await Promise.all([this.projOnly(c), this.costRows(c, false)]);
+        const cost = new Map(rows.map((r) => [r.name, r.new.total]));
+        const valued = projs.filter((p) => Number(p.value) > 0);
+        const value = sum2(valued.map((p) => Number(p.value))), spent = sum2(valued.map((p) => cost.get(String(p.name || '').trim()) ?? '0'));
+        return { values: { projects: valued.length, value, cost: spent, profit: Money.of(value).minus(spent).toFixed(2) } };
+      }
+      case 'K-08': {
+        const st = await this.journals.statements(c.u, { from: c.from, to: c.to });
+        if (c.project) {
+          const cc = (st.byCostCenter as J[]).find((x) => x.code === c.project!.code);
+          return { shadow: st.shadow, values: { revenue: m2(cc?.revenue), expenses: m2(cc?.expenses), profit: m2(cc?.profit) } };
+        }
+        return { shadow: st.shadow, values: { revenue: m2(st.income.revenue.total), expenses: m2(st.income.expenses.total), profit: m2(st.income.netProfit) } };
+      }
+      case 'K-09': {
+        const rows = await this.payments.balances(c.u) as J[];
+        return { values: { total: sum2(rows.map((r) => r.balance)), suppliers: rows.filter((r) => Number(r.balance) > 0).length, differs: rows.filter((r) => r.differs).length } };
+      }
+      case 'K-10': {
+        const rows = ((await this.invoices.list(c.u, { mode: 'invoices' })).rows as J[]).filter((r) => Number(r.remaining) > 0);
+        const v: Values = {};
+        for (const [k, lo, hi] of AGING_BUCKETS) v[k] = sum2(rows.filter((r) => { const a = days(String(r.date).slice(0, 10), c.today); return a >= lo && a <= hi; }).map((r) => r.remaining));
+        return { values: { ...v, total: sum2(rows.map((r) => r.remaining)), invoices: rows.length } };
+      }
+      case 'K-11': {
+        const [inv, pay] = await Promise.all([this.invoices.list(c.u, { from: c.from, to: c.to }), this.payments.list(c.u, { from: c.from, to: c.to, direction: 'pay' })]);
+        return { values: { invoices: inv.totals.count, invoicesNet: m2(inv.totals.net), payments: pay.totals.count, paid: m2(pay.totals.total) } };
+      }
+      case 'K-12': {
+        const [ov, pc] = await Promise.all([this.warehouses.overview(c.u), this.warehouses.periodCounts(c.u, c.from, c.to)]);
+        const below = ov.items.filter((i) => Number(i.minQty) > 0 && Number(i.total) < Number(i.minQty));
+        return { values: { items: ov.items.length, belowMin: below.length, movements: pc.movements, transfers: pc.transfers, movementsAll: ov.movementsCount } };
+      }
+      case 'K-13': {
+        const proj = c.project ? String(c.project.name || '') : '';
+        const [w, per, tod] = await Promise.all([this.workers.list(c.u, {}), this.dailies.list(c.u, { from: c.from, to: c.to, project: proj }), this.dailies.list(c.u, { from: c.today, to: c.today, project: proj })]);
+        const credit = (r: J) => Number(r.credit || 0);
+        return { values: { activeWorkers: (w.rows as J[]).filter((x) => x.statusTone === 'ok').length, attendanceDays: Math.round((per.rows as J[]).reduce((s, r) => s + credit(r), 0) * 100) / 100,
+          records: per.rows.length, presentToday: (tod.rows as J[]).filter((r) => credit(r) > 0).length } };
+      }
+      case 'K-14': {
+        const tabs = ['workers', 'supervisors', 'drivers'] as const;
+        const res = await Promise.all(tabs.map((tab) => this.dues.table(c.u, { tab })));
+        const bal = res.map((r) => m2((r.cards as J | null)?.bal));
+        return { values: { workers: bal[0], supervisors: bal[1], drivers: bal[2], total: sum2(bal) } };
+      }
+      case 'K-15': {
+        const proj = c.project ? String(c.project.name || '') : '';
+        const [list, grid] = await Promise.all([this.equipment.list(c.u, {}), this.equipment.dailyGrid(c.u, { from: c.from, to: c.to, project: proj })]);
+        const rows = list.rows as J[];
+        return { values: { total: rows.length, outOfService: rows.filter((e) => e.status === 'maintenance' || e.status === 'stopped').length,
+          operated: (grid.rows as J[]).filter((r) => r.records > 0).length, hours: grid.cards.hours, cost: m2(grid.cards.cost) } };
+      }
+      case 'K-16': {
+        const res = await this.leaves.list(c.u, {});
+        const onLeave = (res.rows as J[]).filter((l) => l.status === 'approved' && String(l.from || '') <= c.today && String(l.to || l.from || '') >= c.today);
+        return { values: { pending: res.cards.pending, onLeaveToday: onLeave.length } };
+      }
+      case 'K-17': {
+        const r = await this.fieldItems.report(c.u, { projectId: c.project?.id || '', from: c.from, to: c.to });
+        return { values: { total: r.totals.total, open: r.totals.open, pending: r.totals.pending, overdue: r.totals.overdue, closed: r.totals.closed, avgCloseDays: r.totals.avgCloseDays } };
+      }
+      case 'K-18': {
+        const t = await this.gl.treasuries(c.u);
+        const rows = (t.rows as J[]).filter((x) => x.active);
+        return { shadow: t.shadow, values: { total: sum2(rows.map((x) => x.balance)), count: rows.length, rows: rows.map((x) => ({ id: x.id, code: x.code, name: x.name, kind: x.kind, balance: x.balance })) } };
+      }
+      case 'K-19': {
+        const [tb, rc] = await Promise.all([this.journals.trialBalance(c.u, { to: c.today }), this.posting.reconciliation(c.u, { asOf: c.today })]);
+        return { shadow: tb.shadow, values: { balanced: tb.balanced, reconciled: rc.reconciled, unexplained: rc.suppliers.summary.unexplainedCount + rc.people.summary.unexplainedCount } };
+      }
+      case 'K-20': {
+        const rows = await this.approvals.inbox(c.u) as J[];
+        const stale = rows.filter((r) => r.submittedAt && days(new Date(r.submittedAt).toISOString().slice(0, 10), c.today) > APPROVAL_STALE_DAYS);
+        return { values: { pending: rows.length, stale: stale.length } };
+      }
+    }
+    throw new Error(`KPI ${id} مالوش حساب`);
+  }
+}

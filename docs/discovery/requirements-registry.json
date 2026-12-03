@@ -6,7 +6,7 @@
   "TECH": 19,
   "NEW": 10,
   "CHG": 15,
-  "DEC": 150
+  "DEC": 151
  },
  "entries": [
   {
@@ -3173,6 +3173,24 @@
    "classification": "OPEN-DECISION",
    "kind": "decision",
    "title": "المرحلة 10 Accepted برمجيًا (المحاسبة والتفعيل المالي المضبوط): الحزم 10.1–10.8، وA1–A14 كلهم ✅ على بيانات تجريبية، ومفيش ترحيل آلي حي؛ المحاسبة بتفضل في وضع ال",
+   "module": "قرارات",
+   "priority": "—",
+   "evidence": "docs/OPEN_BUSINESS_DECISIONS.md",
+   "tests": [],
+   "target": "—",
+   "notes": "محسوم",
+   "aliases": [],
+   "decisionStatus": "resolved",
+   "priorityStatus": "—",
+   "status": "resolved"
+  },
+  {
+   "id": "DEC-0150",
+   "key": "decision:DEC-0150",
+   "prefix": "DEC",
+   "classification": "OPEN-DECISION",
+   "kind": "decision",
+   "title": "نطاق المرحلة 11 معتمد (التقارير ولوحات التحكم): د-1…د-12 والحزم 11.1–11.8؛ لوحة `/app/dashboard` (القديمة زي ما هي)؛ الحساب على السيرفر وقت الطلب؛ كتالوج مؤشرات",
    "module": "قرارات",
    "priority": "—",
    "evidence": "docs/OPEN_BUSINESS_DECISIONS.md",

@@ -5,5 +5,5 @@ import { SupplierInvoicesRepository } from './supplier-invoices.repository';
 import { SupplierInvoicesService } from './supplier-invoices.service';
 
 /** 7.2.4: فواتير ومرتجعات الموردين — Controller ← Service ← Repository، والكتابة عبر DataService.sync (معاملة واحدة) */
-@Module({ imports: [DataModule], controllers: [SupplierInvoicesController], providers: [SupplierInvoicesService, SupplierInvoicesRepository] })
+@Module({ imports: [DataModule], controllers: [SupplierInvoicesController], providers: [SupplierInvoicesService, SupplierInvoicesRepository], exports: [SupplierInvoicesService] })
 export class SupplierInvoicesModule {}

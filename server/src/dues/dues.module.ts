@@ -6,5 +6,5 @@ import { DuesRepository } from './dues.repository';
 import { DuesService } from './dues.service';
 
 /** 8.6.3 (DEC-0137): المستحقات والصرف — القراية من legacy_records، والكتابة عبر DataService.sync */
-@Module({ imports: [DataModule, GlModule], controllers: [DuesController], providers: [DuesService, DuesRepository] })
+@Module({ imports: [DataModule, GlModule], controllers: [DuesController], providers: [DuesService, DuesRepository], exports: [DuesService] })
 export class DuesModule {}

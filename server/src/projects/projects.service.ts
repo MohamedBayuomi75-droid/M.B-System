@@ -8,7 +8,7 @@ import { DataService } from '../data/data.service';
 import { canRead, canWrite, inProjectScope } from '../data/policy';
 import { cairoTodayIso } from '../parties/parties.service';
 import {
-  byNameAr, CLIENT_LISTS, filterProjects, firstStageLabel, HR_RENAME, Hr, J, LINK_SOURCES, linkAll, nextCode, normalizeProjectStatus, normName, onStatusChanged,
+  byNameAr, CLIENT_LISTS, filterProjects, lateSteps, firstStageLabel, HR_RENAME, Hr, J, LINK_SOURCES, linkAll, nextCode, normalizeProjectStatus, normName, onStatusChanged,
   MEMBER_STORES, projectCards, projectNotesIssues, projectStages, renameClientRefs, renameCustomerRefs, resourcesOnProject, stageBadge, stampMembership, toInt, unmatchedReport, WfCtx,
 } from './project-rules';
 import { ListProjectsQuery, SaveProjectDto, UpdateProjectDto } from './projects.dto';
@@ -73,7 +73,7 @@ export class ProjectsService {
         const r = resourcesOnProject(p.name, d);
         const stage = normalizeProjectStatus(p, c);
         return { ...p, rev: revs.get(p.id) ?? 0, stage, badge: stageBadge(stage), shownValue: toInt(p.value || p.budget),
-          resources: { supervisors: r.supervisors.length, workers: r.workers.length, equipment: r.equipment.length }, issues: projectNotesIssues(p, c) };
+          resources: { supervisors: r.supervisors.length, workers: r.workers.length, equipment: r.equipment.length }, issues: projectNotesIssues(p, c), lateSteps: lateSteps(p, c).length };
       }),
     };
   }

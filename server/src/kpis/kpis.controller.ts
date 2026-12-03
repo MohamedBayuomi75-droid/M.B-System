@@ -1,0 +1,17 @@
+import { Controller, Get, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { AuthUser } from '../auth/auth.types';
+import { CurrentUser } from '../authz/decorators';
+import { KpisQuery } from './kpis.dto';
+import { KpisService } from './kpis.service';
+
+/** 11.1 (DEC-0150): محرك المؤشرات — وقت الطلب، وكل مؤشر بصلاحية شاشة مصدره ونطاق المشاريع */
+@ApiTags('v1 kpis')
+@ApiBearerAuth()
+@Controller('v1/kpis')
+export class KpisController {
+  constructor(private readonly svc: KpisService) {}
+  @Get() @ApiOperation({ summary: 'المؤشرات (K-01…K-22) بالفترة والمشروع: لكل مؤشر kpiId والقيم، وasOf والفلتر. اللي مالكش صلاحية على مصدره مابيرجعش' })
+  list(@CurrentUser() u: AuthUser, @Query() q: KpisQuery) { return this.svc.compute(u, q); }
+  @Get('catalog') @ApiOperation({ summary: 'كتالوج المؤشرات (التعريفات والمسؤول والمصدر)' }) catalog() { return this.svc.catalog(); }
+}

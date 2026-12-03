@@ -5,5 +5,5 @@ import { WarehousesRepository } from './warehouses.repository';
 import { WarehousesService } from './warehouses.service';
 
 /** 6.2-ب: المخازن — Controller ← Service ← Repository، والكتابة عبر DataService.sync */
-@Module({ imports: [DataModule], controllers: [WarehousesController], providers: [WarehousesService, WarehousesRepository] })
+@Module({ imports: [DataModule], controllers: [WarehousesController], providers: [WarehousesService, WarehousesRepository], exports: [WarehousesService] })
 export class WarehousesModule {}
