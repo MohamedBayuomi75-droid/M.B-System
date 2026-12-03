@@ -39,6 +39,7 @@ const ROLE_LABEL: Record<string, string> = { admin: 'مدير', hr: 'موارد 
             <span class="offline-badge" id="whoami">👤 {{ me()?.name }} — {{ roleLabel() }}</span>
             <button type="button" class="btn btn-outline btn-sm" id="logoutBtn" (click)="logout()">خروج</button>
             <a class="btn btn-outline btn-sm" href="/legacy/" id="toLegacy">الواجهة الحالية</a>
+            <a class="btn btn-outline btn-sm" routerLink="/dashboard" id="navDashboard">لوحة الإدارة</a>
             <a class="btn btn-outline btn-sm" routerLink="/approvals" id="navApprovals">بانتظار اعتمادي</a>
             <app-notifications-bell />
             <div class="view-controls" title="أدوات العرض">

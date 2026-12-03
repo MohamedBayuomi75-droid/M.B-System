@@ -1,6 +1,7 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { legacyUrl } from '../core/page-routes';
 import { errorMessage, SessionService } from '../core/session.service';
@@ -275,7 +276,12 @@ export class CostsPage implements OnInit {
   tabOf = (k: string) => TAB_OF[k] || 'workers';
   total() { return this.lines.reduce((s, l) => s + toInt(l.amount), 0); }
 
-  ngOnInit() { void this.loadBoards(); }
+  private readonly route = inject(ActivatedRoute);
+  ngOnInit() {
+    void this.loadBoards();
+    const q = this.route.snapshot.queryParamMap; // 11.2: من لوحة الإدارة بنفس الفترة
+    if (q.get('view') === 'comprehensive') { this.cc = { q: '', from: q.get('from') || '', to: q.get('to') || '' }; this.openComp(); }
+  }
   async loadBoards() { try { this.boards.set(await firstValueFrom(this.http.get<P>('/api/v1/costs/boards'))); } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); } }
   enterTab(id: string) { this.tab.set(id); this.section.set(null); this.f = { ...EMPTY }; this.fq = { ...EMPTY }; void this.loadTable(); }
   enterSection(id: string) { this.section.set(id); this.page.set(1); void this.loadTable(); }

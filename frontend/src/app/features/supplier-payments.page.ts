@@ -1,6 +1,7 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { legacyFmt, fmtDate, plain } from '../core/legacy-format';
 import { legacyUrl } from '../core/page-routes';
@@ -208,7 +209,8 @@ export class SupplierPaymentsPage implements OnInit {
   /** الخزاين الشغّالة (10.3، د-8): الاختيار إلزامي من أول ما تتعرّف خزنة */
   readonly treasuries = signal<{ id: string; code: string; name: string; kindLabel: string }[]>([]);
   private async loadTreasuries() { try { this.treasuries.set((await firstValueFrom(this.http.get<{ rows: { id: string; code: string; name: string; kindLabel: string }[] }>('/api/v1/gl/treasuries/options'))).rows); } catch { this.treasuries.set([]); } }
-  ngOnInit() { void this.load(); void this.loadSuppliers(); void this.loadTreasuries(); }
+  private readonly qroute = inject(ActivatedRoute);
+  ngOnInit() { const q = this.qroute.snapshot.queryParamMap; if (q.get('from')) this.f.from = q.get('from')!; if (q.get('to')) this.f.to = q.get('to')!; void this.load(); void this.loadSuppliers(); void this.loadTreasuries(); } // 11.2
   private async loadSuppliers() {
     try { this.suppliers.set((await firstValueFrom(this.http.get<{ suppliers: Sup[] }>('/api/v1/supplier-invoices/options'))).suppliers); } catch { /* القايمة بتفضل فاضية */ }
   }

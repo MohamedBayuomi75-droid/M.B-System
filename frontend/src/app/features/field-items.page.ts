@@ -1,6 +1,7 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { errorMessage, SessionService } from '../core/session.service';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
@@ -388,7 +389,12 @@ export class FieldItemsPage implements OnInit {
 
   /** إغلاق بالضغط على الخلفية بس. مابيرجّعش قيمة: Angular بيلغي الحدث (preventDefault) لو المعالج رجّع false — وده كان بيمنع الـ checkbox */
   backdrop(ev: Event, which: 'modal' | 'detail') { if (ev.target === ev.currentTarget) { if (which === 'modal') this.modal.set(false); else this.detail.set(null); } }
-  ngOnInit() { void this.loadOpts(); void this.load(); }
+  private readonly qroute = inject(ActivatedRoute);
+  ngOnInit() {
+    void this.loadOpts(); void this.load();
+    const q = this.qroute.snapshot.queryParamMap; // 11.2: تقرير البنود من لوحة الإدارة بنفس الفترة والمشروع
+    if (q.get('view') === 'report') { this.rf = { projectId: q.get('projectId') || '', from: q.get('from') || '', to: q.get('to') || '' }; this.view.set('report'); void this.loadReport(); }
+  }
   private async loadOpts() { try { this.opts.set(await firstValueFrom(this.http.get<P>('/api/v1/field-items/form-options'))); } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); } }
   reload(debounce = false) {
     clearTimeout(this.qTimer);

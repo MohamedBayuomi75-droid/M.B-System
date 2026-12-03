@@ -182,6 +182,9 @@ jobs:
       - name: General accounting foundation — chart of accounts (proposed template), cost centers, fiscal periods (DEC-0148)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/accounting-e2e.js
+      - name: Executive dashboard — KPI cards = KPI engine, period/project filter, open source screen with the same filter, permissions (DEC-0150)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/dashboard-e2e.js
       - name: XSS probe
         if: matrix.suite == 'web-app-security'
         run: node tools/security/xss-probe.js

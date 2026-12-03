@@ -1,7 +1,7 @@
 import { Routes } from '@angular/router';
 import { authGuard, financeRulesGuard, pageGuard } from './core/guards';
 import { ChangePasswordPage } from './features/change-password.page';
-import { ForbiddenPage, HomePage, NotFoundPage } from './features/home.page';
+import { ForbiddenPage, NotFoundPage } from './features/home.page';
 import { LoginPage } from './features/login.page';
 import { ShellComponent } from './features/shell.component';
 import { TwoFactorPage } from './features/two-factor.page';
@@ -12,7 +12,9 @@ export const routes: Routes = [
   { path: 'two-factor', component: TwoFactorPage, title: 'التحقق بخطوتين' },
   {
     path: '', component: ShellComponent, canActivate: [authGuard], children: [
-      { path: '', component: HomePage, title: 'النظام الموحد' },
+      // 11.2 (DEC-0150 د-1): اللوحة التنفيذية هي الصفحة الرئيسية. كل كارت بصلاحية مصدره (من السيرفر)، فمفيش حارس صفحة هنا
+      { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
+      { path: 'dashboard', loadComponent: () => import('./features/dashboard.page').then((m) => m.DashboardPage), title: 'لوحة الإدارة' },
       { path: 'workers', canActivate: [pageGuard], data: { page: 'workers', skin: 'legacy' }, loadComponent: () => import('./features/workers.page').then((m) => m.WorkersPage), title: 'العمال' },
       { path: 'supervisors', canActivate: [pageGuard], data: { page: 'supervisors', skin: 'legacy', kind: 'supervisor' }, loadComponent: () => import('./features/people.page').then((m) => m.PeoplePage), title: 'المشرفون' },
       { path: 'drivers', canActivate: [pageGuard], data: { page: 'drivers', skin: 'legacy', kind: 'driver' }, loadComponent: () => import('./features/people.page').then((m) => m.PeoplePage), title: 'السائقون' },

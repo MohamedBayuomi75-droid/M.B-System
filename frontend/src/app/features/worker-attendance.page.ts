@@ -1,7 +1,7 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { legacyUrl } from '../core/page-routes';
 import { errorMessage, SessionService } from '../core/session.service';
@@ -286,7 +286,12 @@ export class WorkerAttendancePage implements OnInit {
   private qTimer?: ReturnType<typeof setTimeout>;
   fmtNum = fmtNum; fmtMoney = fmtMoney; fmtDate = fmtDate; fmtDays = fmtDays; min = Math.min;
 
-  ngOnInit() { void this.load(); }
+  private readonly qroute = inject(ActivatedRoute);
+  ngOnInit() {
+    void this.load();
+    const q = this.qroute.snapshot.queryParamMap; // 11.2: من لوحة الإدارة — جدول العمال (كل الأقسام) بنفس الفترة والمشروع
+    if (q.get('from') || q.get('to')) { this.f.from = q.get('from') || ''; this.f.to = q.get('to') || ''; this.f.project = q.get('project') || ''; this.enterTab('workers'); this.enterDept(''); }
+  }
   async load() {
     this.error.set('');
     try { this.boards.set(await firstValueFrom(this.http.get<P>('/api/v1/dailies/boards'))); } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); }
