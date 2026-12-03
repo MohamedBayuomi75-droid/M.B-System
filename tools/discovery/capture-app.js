@@ -53,7 +53,9 @@ const PAGES = [['home', '/app/'], ['projects', '/app/projects'], ['suppliers', '
       await page.goto(srv.base + url);
       await page.waitForLoadState('networkidle');
       await page.waitForTimeout(400);
-      await page.screenshot({ path: path.join(OUT, `${name}.png`), animations: 'disabled', caret: 'hide' });
+      // 11.2: اللوحة فيها تاريخ النهارده ووقت الحساب — بيتغطّوا عشان اللقطة تفضل ثابتة من يوم ليوم
+      const mask = name === 'home' ? ['#dashSub', '#dashFrom', '#dashTo', '#dashFilter'].map((sel) => page.locator(sel)) : [];
+      await page.screenshot({ path: path.join(OUT, `${name}.png`), animations: 'disabled', caret: 'hide', mask });
     }
     // النماذج: تعديل أول سجل، وإضافة جديد (الموردين والعملاء)
     const shot = async (name) => { await page.waitForTimeout(400); await page.screenshot({ path: path.join(OUT, `${name}.png`), animations: 'disabled', caret: 'hide' }); };
