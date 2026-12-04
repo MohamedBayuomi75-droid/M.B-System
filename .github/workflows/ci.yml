@@ -185,6 +185,9 @@ jobs:
       - name: Executive dashboard — KPI cards = KPI engine, period/project filter, open source screen with the same filter, permissions (DEC-0150)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/dashboard-e2e.js
+      - name: Projects report — rows/totals = report API = KPI engine, dashboard link, filters, Excel export, print, permissions (DEC-0150 d-10)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/project-report-e2e.js
       - name: XSS probe
         if: matrix.suite == 'web-app-security'
         run: node tools/security/xss-probe.js

@@ -61,9 +61,7 @@ export class KpisService {
 
   async compute(u: AuthUser, q: KpisQuery) {
     const { asOf, today } = await this.repo.clock();
-    const to = q.to || today, from = q.from || `${to.slice(0, 7)}-01`;
-    const real = (d: string) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
-    if (!real(from) || !real(to) || from > to) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'الفترة مش صحيحة' });
+    const { from, to } = this.period(q, today);
     const c: Ctx = { u, from, to, today, project: null, memo: new Map() };
     if (q.projectId) {
       const rows = await this.projectRows(c).catch(() => null);
@@ -99,6 +97,63 @@ export class KpisService {
     if (c.project) rows = rows.filter((r) => r.name === String(c.project!.name || '').trim());
     else if (scoped(c.u)) { const names = new Set((await this.projectRows(c)).map((p) => String(p.name || '').trim())); rows = rows.filter((r) => names.has(r.name)); }
     return { res, rows, filtered: !!c.project || scoped(c.u) };
+  }
+
+  /**
+   * 11.3: تقرير المشاريع — صف لكل مشروع (في نطاقك): الموقف ونسبة التنفيذ، والتأخير، والتكلفة (الفترة وكل المدة) والميزانية،
+   * والربحية التقديرية، والمحاسبية (ظل). نفس قواعد المؤشرات K-01…K-08، فإجمالي المحفظة = اللوحة.
+   * التكلفة لو عندك صلاحية تكلفة المشاريع، والمحاسبية لو عندك صلاحية تقارير المحاسبة (وإلا null).
+   */
+  async projectsReport(u: AuthUser, q: KpisQuery) {
+    const { asOf, today } = await this.repo.clock();
+    const { from, to } = this.period(q, today);
+    const c: Ctx = { u, from, to, today, project: null, memo: new Map() };
+    const all = await this.projectRows(c);
+    if (q.projectId) { c.project = all.find((p) => p.id === q.projectId) ?? null; if (!c.project) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المشروع مش موجود أو خارج نطاقك' }); }
+    const projs = c.project ? [c.project] : all;
+    const soft = async <T>(f: () => Promise<T>): Promise<T | null> => { try { return await f(); } catch (e) { if (e instanceof ForbiddenException) return null; throw e; } };
+    const [per, life, st] = await Promise.all([soft(() => this.costRows(c, true)), soft(() => this.costRows(c, false)), soft(() => this.journals.statements(u, { from, to }))]);
+    const perBy = new Map((per?.rows ?? []).map((r) => [r.name, r])), lifeBy = new Map((life?.rows ?? []).map((r) => [r.name, r]));
+    const ccBy = new Map(((st?.byCostCenter ?? []) as J[]).map((x) => [x.code, x]));
+    const rows = projs.map((p) => {
+      const nm = String(p.name || '').trim(), L = lifeBy.get(nm), budget = Number(L?.new.budget ?? 0);
+      const costTotal = life ? m2(L?.new.total ?? 0) : null;
+      const ratio = costTotal !== null && budget > 0 ? Number(costTotal) / budget : null;
+      const cc = st ? ccBy.get(p.code) : undefined;
+      return {
+        id: p.id, code: p.code || '', name: p.name || '', stage: p.stage, active: !TERMINAL.includes(p.stage), progress: p.progress === null || p.progress === undefined || p.progress === '' ? null : Number(p.progress),
+        value: Number(p.value) > 0 ? m2(p.value) : null, shownValue: Number(p.shownValue || 0), end: p.end || '', late: !!(p.end && String(p.end) < today && !TERMINAL.includes(p.stage)), lateSteps: Number(p.lateSteps || 0),
+        costPeriod: per ? m2(perBy.get(nm)?.new.total ?? 0) : null, costTotal, budget: life ? (budget > 0 ? m2(budget) : null) : null,
+        budgetUse: ratio === null ? null : Math.round(ratio * 1000) / 10, budgetState: ratio === null ? (life ? 'none' : null) : ratio > 1 ? 'over' : ratio >= BUDGET_WARN ? 'warn' : 'ok',
+        estProfit: costTotal !== null && Number(p.value) > 0 ? Money.of(m2(p.value)).minus(costTotal).toFixed(2) : null,
+        accounting: st ? { revenue: m2(cc?.revenue), expenses: m2(cc?.expenses), profit: m2(cc?.profit) } : null,
+      };
+    });
+    const act = rows.filter((r) => r.active && r.progress !== null), w = act.reduce((s, r) => s + r.shownValue, 0);
+    const valued = rows.filter((r) => r.value !== null);
+    const names = new Set(projs.map((p) => String(p.name || '').trim()));
+    const unreg = per && !c.project && !scoped(u) ? per.rows.filter((r) => !names.has(r.name)) : [];
+    return {
+      asOf, today, filter: { from, to, projectId: c.project?.id || '', projectName: c.project?.name || '' }, shadow: st ? st.shadow : null,
+      can: { costs: !!life, accounting: !!st }, rows,
+      totals: {
+        projects: rows.length, active: rows.filter((r) => r.active).length, late: rows.filter((r) => r.late).length, lateSteps: rows.reduce((s, r) => s + r.lateSteps, 0),
+        weightedProgress: w ? Math.round((act.reduce((s, r) => s + (r.progress as number) * r.shownValue, 0) / w) * 10) / 10 : null,
+        costPeriod: per ? sum2(rows.map((r) => r.costPeriod)) : null, costTotal: life ? sum2(rows.map((r) => r.costTotal)) : null,
+        withBudget: life ? rows.filter((r) => r.budgetUse !== null).length : null, warn: life ? rows.filter((r) => r.budgetState === 'warn' || r.budgetState === 'over').length : null, over: life ? rows.filter((r) => r.budgetState === 'over').length : null,
+        value: sum2(valued.map((r) => r.value)), estProfit: life ? sum2(valued.map((r) => r.estProfit)) : null,
+        accounting: st ? { revenue: sum2(rows.map((r) => r.accounting!.revenue)), expenses: sum2(rows.map((r) => r.accounting!.expenses)), profit: sum2(rows.map((r) => r.accounting!.profit)) } : null,
+      },
+      // تكاليف على أسماء مشاريع مش مسجّلة (زي شاشة التكلفة الشاملة) — عشان إجمالي التكلفة = K-05
+      unregistered: per ? { names: unreg.map((r) => r.name), costPeriod: sum2(unreg.map((r) => r.new.total)) } : null,
+    };
+  }
+
+  private period(q: KpisQuery, today: string) {
+    const to = q.to || today, from = q.from || `${to.slice(0, 7)}-01`;
+    const real = (d: string) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
+    if (!real(from) || !real(to) || from > to) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'الفترة مش صحيحة' });
+    return { from, to };
   }
 
   private async one(id: string, c: Ctx): Promise<{ values: Values; shadow?: boolean }> {

@@ -12188,6 +12188,65 @@
     ]
    }
   },
+  "/api/v1/reports/projects": {
+   "get": {
+    "operationId": "ReportsController_projects",
+    "parameters": [
+     {
+      "description": "من (الافتراضي أول الشهر الحالي)",
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "example": "2027-01-01",
+       "type": "string"
+      }
+     },
+     {
+      "description": "لحد (الافتراضي النهارده)",
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "example": "2027-01-31",
+       "type": "string"
+      }
+     },
+     {
+      "description": "مشروع واحد (بيتطبق على المؤشرات اللي ليها فلتر مشروع)",
+      "in": "query",
+      "name": "projectId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "مؤشرات معيّنة مفصولة بفاصلة (K-01,K-05)",
+      "in": "query",
+      "name": "ids",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تقرير المشاريع: الموقف والتنفيذ والتأخير والتكلفة والميزانية والربحية لكل مشروع وللمحفظة (= مؤشرات K-01…K-08)",
+    "tags": [
+     "v1 reports"
+    ]
+   }
+  },
   "/api/v1/stock/adjustments": {
    "get": {
     "operationId": "StockController_list",

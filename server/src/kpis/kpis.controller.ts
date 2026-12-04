@@ -15,3 +15,13 @@ export class KpisController {
   list(@CurrentUser() u: AuthUser, @Query() q: KpisQuery) { return this.svc.compute(u, q); }
   @Get('catalog') @ApiOperation({ summary: 'كتالوج المؤشرات (التعريفات والمسؤول والمصدر)' }) catalog() { return this.svc.catalog(); }
 }
+
+/** 11.3: التقارير الإدارية (من نفس محرك المؤشرات) */
+@ApiTags('v1 reports')
+@ApiBearerAuth()
+@Controller('v1/reports')
+export class ReportsController {
+  constructor(private readonly svc: KpisService) {}
+  @Get('projects') @ApiOperation({ summary: 'تقرير المشاريع: الموقف والتنفيذ والتأخير والتكلفة والميزانية والربحية لكل مشروع وللمحفظة (= مؤشرات K-01…K-08)' })
+  projects(@CurrentUser() u: AuthUser, @Query() q: KpisQuery) { return this.svc.projectsReport(u, q); }
+}

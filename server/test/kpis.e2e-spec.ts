@@ -166,6 +166,51 @@ describe('11.1 KPI engine', () => {
     expect((await raw('/api/v1/kpis?projectId=nope')).status).toBe(404);
   });
 
+  it('11.3 projects report: rows = source screens, portfolio totals = KPIs K-01…K-08 (with and without a project)', async () => {
+    for (const pid of ['', 'pA']) {
+      const qs = `?from=${FROM}&to=${TO}${pid ? `&projectId=${pid}` : ''}`;
+      const rep = await get(`/api/v1/reports/projects${qs}`), K = await kpis(qs);
+      const T = rep.totals;
+      expect([T.active, T.projects]).toEqual([K['K-01'].values.active, K['K-01'].values.total]);
+      expect(T.weightedProgress).toBe(K['K-02'].values.weightedProgress);
+      expect(T.lateSteps).toBe(K['K-03'].values.lateSteps);
+      expect(T.late).toBe(K['K-04'].values.lateProjects);
+      expect((Number(T.costPeriod) + Number(rep.unregistered.costPeriod)).toFixed(2)).toBe(K['K-05'].values.total);
+      expect([T.withBudget, T.over]).toEqual([K['K-06'].values.withBudget, K['K-06'].values.over100]);
+      expect(T.warn).toBe(K['K-06'].values.over90);
+      expect([T.value, T.estProfit]).toEqual([K['K-07'].values.value, K['K-07'].values.profit]);
+      if (pid) expect(T.accounting).toEqual(K['K-08'].values);
+      expect(rep.shadow).toBe(true);
+      // كل صف = شاشة المشاريع وشاشة التكلفة الشاملة
+      const proj = ((await get('/api/v1/projects')).rows as R[]).filter((p) => !pid || p.id === pid);
+      const life = (await get('/api/v1/project-cost')).rows as R[], per = (await get(`/api/v1/project-cost?from=${FROM}&to=${TO}`)).rows as R[];
+      expect(rep.rows.map((r: R) => r.id)).toEqual(proj.map((p) => p.id));
+      for (const r of rep.rows as R[]) {
+        const p = proj.find((x) => x.id === r.id)!, L = life.find((x) => x.name === p.name), Pd = per.find((x) => x.name === p.name);
+        expect([r.stage, r.progress, r.lateSteps, r.end]).toEqual([p.stage, p.progress ?? null, p.lateSteps, p.end || '']);
+        expect([r.costTotal, r.costPeriod]).toEqual([Number(L?.new.total ?? 0).toFixed(2), Number(Pd?.new.total ?? 0).toFixed(2)]);
+        if (L && L.new.budget > 0) expect(r.budgetState === 'over').toBe(L.new.budgetStatus === 'over');
+      }
+    }
+    const pA = (await get(`/api/v1/reports/projects?from=${FROM}&to=${TO}&projectId=pA`)).rows[0];
+    expect(pA).toMatchObject({ code: 'PRJ-001', active: true, late: true, value: '100000.00', budget: '1000.00', budgetState: 'over' });
+    expect(pA.estProfit).toBe((100000 - Number(pA.costTotal)).toFixed(2));
+    expect((await raw('/api/v1/reports/projects?projectId=nope')).status).toBe(404);
+  });
+
+  it('11.3 projects report permissions: needs projects; costs and accounting columns follow their own permission; project scope', async () => {
+    const pm = await newUser(t, admin, 'kp_rep_pm', 'projectManager', { projectScope: ['pA'] });
+    const r = await raw('/api/v1/reports/projects', pm.token);
+    expect(r.status).toBe(200);
+    expect(r.body.rows.map((x: R) => x.id)).toEqual(['pA']);
+    const canCost = (await raw('/api/v1/project-cost', pm.token)).status === 200, canGl = (await raw('/api/v1/gl/reports/statements', pm.token)).status === 200;
+    expect(r.body.can).toEqual({ costs: canCost, accounting: canGl });
+    if (!canCost) expect(r.body.rows[0].costTotal).toBeNull();
+    if (!canGl) expect(r.body.rows[0].accounting).toBeNull();
+    const gl = await newUser(t, admin, 'kp_rep_gl', 'glAccountant');
+    expect((await raw('/api/v1/reports/projects', gl.token)).status).toBe((await raw('/api/v1/projects', gl.token)).status);
+  });
+
   /** مصادر كل مؤشر: المؤشر بيظهر ⇔ كل شاشات مصدره بترد 200 */
   const SOURCES: Record<string, string[]> = {
     'K-01': ['/api/v1/projects'], 'K-02': ['/api/v1/projects'], 'K-03': ['/api/v1/projects'], 'K-04': ['/api/v1/projects'],
