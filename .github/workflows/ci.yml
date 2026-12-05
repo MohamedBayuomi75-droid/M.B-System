@@ -191,6 +191,9 @@ jobs:
       - name: Suppliers and warehouses reports — totals = report API = KPI engine (K-09..K-12), dashboard links, filters, Excel export, print, permissions (DEC-0150 d-10)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/supplier-warehouse-reports-e2e.js
+      - name: Labor and equipment reports — totals = report API = KPI engine (K-13..K-15), dashboard links, filters, Excel export, print, permissions (DEC-0150 d-10)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/labor-equipment-reports-e2e.js
       - name: XSS probe
         if: matrix.suite == 'web-app-security'
         run: node tools/security/xss-probe.js

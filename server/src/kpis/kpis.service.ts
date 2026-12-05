@@ -224,6 +224,108 @@ export class KpisService {
     };
   }
 
+  /** مشروع من الفلتر (في نطاقك) أو 404 — للتقارير اللي ليها فلتر مشروع */
+  private async projectOf(c: Ctx, id?: string) {
+    if (!id) return null;
+    const p = (await this.projectRows(c)).find((x) => x.id === id);
+    if (!p) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المشروع مش موجود أو خارج نطاقك' });
+    return p;
+  }
+
+  /**
+   * 11.5: تقرير العمالة — صف لكل عامل ومشرف وسواق: أيام الحضور وعدد السجلات (والأجر الصافي لو مسموح لك بالأجور) في الفترة، والمستحق والمصروف في الفترة،
+   * والرصيد لحد النهارده. نفس قواعد K-13 (اليوميات) وK-14 (المستحقات)، فالإجمالي = اللوحة.
+   * فلتر المشروع على الحضور بس؛ المستحقات مش متقسمة بالمشروع، فبتختفي مع فلتر المشروع. اليوميات بصلاحيتها، والمستحقات بصلاحيتها (وإلا null).
+   */
+  async laborReport(u: AuthUser, q: KpisQuery) {
+    const { asOf, today } = await this.repo.clock();
+    const { from, to } = this.period(q, today);
+    const c: Ctx = { u, from, to, today, project: null, memo: new Map() };
+    if (q.projectId) {
+      c.project = await soft(() => this.projectOf(c, q.projectId));
+      if (!c.project) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المشروع مش موجود أو خارج نطاقك' });
+    }
+    const proj = c.project ? String(c.project.name || '') : '';
+    const tabs = [['workers', 'worker'], ['supervisors', 'supervisor'], ['drivers', 'driver']] as const;
+    const [att, life, per] = await Promise.all([
+      soft(() => this.dailies.list(u, { from, to, project: proj })),
+      c.project ? Promise.resolve(null) : soft(() => Promise.all(tabs.map(([tab]) => this.dues.table(u, { tab })))),
+      c.project ? Promise.resolve(null) : soft(() => Promise.all(tabs.map(([tab]) => this.dues.table(u, { tab, from, to })))),
+    ]);
+    if (!att && !life && !c.project) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية' });
+    if (!att && c.project) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية' });
+    const wages = !!att?.wages;
+    const key = (k: string, id: string) => `${k}:${id}`;
+    const people = new Map<string, J>();
+    const person = (kind: string, id: string, code: string, name: string) => {
+      const k = key(kind, id);
+      if (!people.has(k)) people.set(k, { kind, id, code, name, days: 0, records: 0, absent: 0, net: wages ? '0.00' : null, due: null, paid: null, balance: null });
+      return people.get(k)!;
+    };
+    tabs.forEach(([, kind], i) => {
+      for (const r of ((life?.[i]?.rows ?? []) as J[])) { const x = person(kind, r.id, r.code, r.name); x.balance = m2(r.bal); }
+      for (const r of ((per?.[i]?.rows ?? []) as J[])) { const x = person(kind, r.id, r.code, r.name); x.due = m2(kind === 'supervisor' ? r.totalDue : r.due); x.paid = m2(r.paid); }
+    });
+    for (const r of (att?.rows ?? []) as J[]) {
+      const kind = String(r.kind || 'worker'), id = String(r.personId || r.workerId || '');
+      const x = person(kind, id, '', r.personName || '');
+      if (!x.name) x.name = r.personName || '';
+      x.days = Math.round((x.days + Number(r.credit || 0)) * 100) / 100; x.records += 1;
+      if (r.status === 'absent') x.absent += 1;
+      if (wages) x.net = sum2([x.net, r.net]);
+    }
+    const order = { worker: 0, supervisor: 1, driver: 2 } as Record<string, number>;
+    const rows = [...people.values()].filter((x) => !c.project || x.records > 0)
+      .sort((a, b) => order[a.kind] - order[b.kind] || String(a.name).localeCompare(String(b.name), 'ar'));
+    const byKind = (k: string) => rows.filter((r) => r.kind === k);
+    return {
+      asOf, today, filter: { from, to, projectId: c.project?.id || '', projectName: c.project?.name || '' },
+      can: { attendance: !!att, wages, dues: !!life }, rows,
+      totals: {
+        people: rows.length, present: rows.filter((r) => r.records > 0).length,
+        attendanceDays: att ? Math.round(rows.reduce((s, r) => s + r.days, 0) * 100) / 100 : null, records: att ? rows.reduce((s, r) => s + r.records, 0) : null,
+        net: wages ? sum2(rows.map((r) => r.net)) : null,
+        due: per ? sum2(rows.map((r) => r.due)) : null, paid: per ? sum2(rows.map((r) => r.paid)) : null,
+        balance: life ? Object.fromEntries([...tabs.map(([tab, k]) => [tab, sum2(byKind(k).map((r) => r.balance))]), ['total', sum2(rows.map((r) => r.balance))]]) : null,
+      },
+    };
+  }
+
+  /**
+   * 11.5: تقرير المعدات — صف لكل معدة: الحالة، وأيام وساعات وسجلات التشغيل والوقود، وتكلفة التشغيل في الفترة (DEC-0140، والقديمة جنبها).
+   * نفس جدول يوميات المعدات وقواعد K-15، فالإجمالي = اللوحة. فلتر المشروع زي الجدول: المعدات اللي اشتغلت في المشروع بس.
+   */
+  async equipmentReport(u: AuthUser, q: KpisQuery) {
+    const { asOf, today } = await this.repo.clock();
+    const { from, to } = this.period(q, today);
+    const c: Ctx = { u, from, to, today, project: null, memo: new Map() };
+    if (q.projectId) {
+      c.project = await soft(() => this.projectOf(c, q.projectId));
+      if (!c.project) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المشروع مش موجود أو خارج نطاقك' });
+    }
+    const proj = c.project ? String(c.project.name || '') : '';
+    const [list, grid] = await Promise.all([this.equipment.list(u, {}), this.equipment.dailyGrid(u, { from, to, project: proj })]);
+    const info = new Map((list.rows as J[]).map((e) => [e.id, e]));
+    const rows = (grid.rows as J[]).map((g) => {
+      const e = info.get(g.id) ?? {};
+      const logs = (g.logs ?? []) as J[];
+      return {
+        id: g.id, code: g.code, name: g.name, typeLabel: g.typeLabel || '', status: e.status || '', statusLabel: e.statusLabel || '', outOfService: e.status === 'maintenance' || e.status === 'stopped',
+        records: g.records, days: g.days, dates: g.dates, hours: g.hours, workRecords: logs.filter((d) => (d.kind || 'work') === 'work').length, idleRecords: logs.filter((d) => d.kind && d.kind !== 'work').length,
+        fuel: Math.round(logs.reduce((s, d) => s + (Number(d.fuelLiters) || 0), 0) * 100) / 100, cost: m2(g.cost), legacyCost: g.legacyCost,
+        costPerHour: g.hours > 0 ? Money.of(m2(g.cost)).div(String(g.hours)).toFixed(2) : null,
+      };
+    });
+    return {
+      asOf, today, filter: { from, to, projectId: c.project?.id || '', projectName: c.project?.name || '' }, idlePercent: grid.idlePercent, rows,
+      totals: {
+        equipment: rows.length, total: (list.rows as J[]).length, outOfService: (list.rows as J[]).filter((e) => e.status === 'maintenance' || e.status === 'stopped').length,
+        operated: rows.filter((r) => r.records > 0).length, records: rows.reduce((s, r) => s + r.records, 0), days: Math.round(rows.reduce((s, r) => s + r.days, 0) * 100) / 100,
+        hours: grid.cards.hours, fuel: Math.round(rows.reduce((s, r) => s + r.fuel, 0) * 100) / 100, cost: m2(grid.cards.cost), legacyCost: grid.cards.legacyCost,
+      },
+    };
+  }
+
   private period(q: KpisQuery, today: string) {
     const to = q.to || today, from = q.from || `${to.slice(0, 7)}-01`;
     const real = (d: string) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;

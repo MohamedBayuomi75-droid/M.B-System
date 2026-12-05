@@ -45,7 +45,7 @@ describe('11.1 KPI engine', () => {
       up('warehouses.movements', 'MV-0001', { type: 'in', itemId: 'it1', locationId: 'l1', qty: 20, date: shift(-2) }),
       up('warehouses.movements', 'MV-0002', { type: 'transfer', itemId: 'it1', locationId: 'l1', toLocationId: 'l2', qty: 5, date: shift(-1) }),
       up('warehouses.movements', 'MV-0003', { type: 'in', itemId: 'it2', locationId: 'l1', qty: 9, date: shift(-100) }),
-      up('equipment', 'e1', { code: 'EQ-001', name: 'لودر', status: 'working', dailyRate: 1000 }),
+      up('equipment', 'e1', { code: 'EQ-001', name: 'لودر', status: 'working', dailyRate: 1000, dailyCost: 1000 }),
       up('equipment', 'e2', { code: 'EQ-002', name: 'هراس', status: 'maintenance', dailyRate: 500 }),
       up('equipmentDaily', 'ed1', { equipmentId: 'e1', date: shift(-1), project: 'مشروع الشروق', kind: 'work', hours: 8, days: 1 }),
       up('leaves', 'lv1', { personKind: 'worker', personId: 'w2', type: 'annual', status: 'pending', from: shift(3), to: shift(4) }),
@@ -261,6 +261,57 @@ describe('11.1 KPI engine', () => {
       const r = await raw('/api/v1/reports/suppliers', u.token);
       expect(r.status).toBe(canBal || canInv ? 200 : 403);
       if (r.status === 200) expect(r.body.can).toMatchObject({ balances: canBal, invoices: canInv });
+    }
+  });
+
+  it('11.5 labor report: attendance = dailies, balances = dues; totals = KPIs K-13 and K-14; project filter on attendance only', async () => {
+    const qs = `?from=${FROM}&to=${TO}`;
+    const [r, K, dl] = await Promise.all([get(`/api/v1/reports/labor${qs}`), kpis(qs), get(`/api/v1/dailies/list${qs}`)]);
+    expect(r.can).toEqual({ attendance: true, wages: true, dues: true });
+    expect([r.totals.attendanceDays, r.totals.records]).toEqual([K['K-13'].values.attendanceDays, K['K-13'].values.records]);
+    expect(r.totals.balance).toEqual(K['K-14'].values);
+    expect(r.totals.net).toBe(sum2((dl.rows as R[]).map((x) => x.net)));
+    const by = (x: R, id: string) => (x.rows as R[]).find((y) => y.kind === 'worker' && y.id === id)!;
+    expect(by(r, 'w1')).toMatchObject({ code: 'WRK-001', name: 'عامل أول', days: 1, records: 1 });
+    expect(by(r, 'w2')).toMatchObject({ days: 1.5, records: 1 });
+    const per = (await get(`/api/v1/dues/table?tab=workers&from=${FROM}&to=${TO}`)).rows as R[], life = (await get('/api/v1/dues/table?tab=workers')).rows as R[];
+    for (const id of ['w1', 'w2']) {
+      expect(by(r, id).due).toBe(Number(per.find((x) => x.id === id)!.due).toFixed(2));
+      expect(by(r, id).balance).toBe(Number(life.find((x) => x.id === id)!.bal).toFixed(2));
+    }
+    const pa = await get(`/api/v1/reports/labor${qs}&projectId=pA`), KA = await kpis(`${qs}&projectId=pA`);
+    expect(pa.filter).toMatchObject({ projectId: 'pA', projectName: 'مشروع الشروق' });
+    expect(pa.rows.map((x: R) => x.id)).toEqual(['w1']);
+    expect([pa.totals.attendanceDays, pa.totals.records, pa.totals.balance, pa.can.dues]).toEqual([KA['K-13'].values.attendanceDays, KA['K-13'].values.records, null, false]);
+    expect((await raw('/api/v1/reports/labor?projectId=nope')).status).toBe(404);
+  });
+
+  it('11.5 equipment report: rows = equipment daily grid, totals = KPI K-15, project filter', async () => {
+    const qs = `?from=${FROM}&to=${TO}`;
+    const [r, K, ed] = await Promise.all([get(`/api/v1/reports/equipment${qs}`), kpis(qs), get(`/api/v1/equipment/daily${qs}`)]);
+    const k15 = K['K-15'].values;
+    expect({ total: r.totals.total, outOfService: r.totals.outOfService, operated: r.totals.operated, hours: r.totals.hours, cost: r.totals.cost }).toEqual(k15);
+    expect(r.rows.map((x: R) => x.id)).toEqual((ed.rows as R[]).map((x) => x.id));
+    const e1 = (r.rows as R[]).find((x) => x.id === 'e1')!, e2 = (r.rows as R[]).find((x) => x.id === 'e2')!;
+    expect(e1).toMatchObject({ records: 1, days: 1, hours: 8, workRecords: 1, idleRecords: 0, outOfService: false, cost: Number((ed.rows as R[]).find((x) => x.id === 'e1')!.cost).toFixed(2) });
+    expect(e1.costPerHour).toBe((Number(e1.cost) / 8).toFixed(2));
+    expect(e2).toMatchObject({ records: 0, hours: 0, outOfService: true, costPerHour: null });
+    expect(Number(e1.cost)).toBeGreaterThan(0);
+    const pa = await get(`/api/v1/reports/equipment${qs}&projectId=pA`), pc = await get(`/api/v1/reports/equipment${qs}&projectId=pC`);
+    expect([pa.rows.map((x: R) => x.id), pc.rows.length, pa.totals.cost]).toEqual([['e1'], 0, (await kpis(`${qs}&projectId=pA`))['K-15'].values.cost]);
+    expect((await raw('/api/v1/reports/equipment?projectId=nope')).status).toBe(404);
+  });
+
+  it('11.5 reports permissions follow the source screens', async () => {
+    for (const [name, role, extra] of [['kp_r5_v', 'viewer', {}], ['kp_r5_wh', 'warehouse', {}], ['kp_r5_pm', 'projectManager', { projectScope: ['pA'] }], ['kp_r5_pay', 'payroll', {}]] as [string, string, R][]) {
+      const u = await newUser(t, admin, name, role, extra);
+      const st = async (p: string) => (await raw(p, u.token)).status;
+      const canAtt = (await st('/api/v1/dailies/list')) === 200, canDues = (await st('/api/v1/dues/table?tab=workers')) === 200;
+      const lr = await raw('/api/v1/reports/labor', u.token);
+      expect([name, lr.status]).toEqual([name, canAtt || canDues ? 200 : 403]);
+      if (lr.status === 200) expect(lr.body.can).toMatchObject({ attendance: canAtt, dues: canDues });
+      const canEq = (await st('/api/v1/equipment')) === 200 && (await st('/api/v1/equipment/daily')) === 200;
+      expect([name, await st('/api/v1/reports/equipment')]).toEqual([name, canEq ? 200 : 403]);
     }
   });
 

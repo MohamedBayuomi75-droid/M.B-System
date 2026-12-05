@@ -28,4 +28,8 @@ export class ReportsController {
   suppliers(@CurrentUser() u: AuthUser, @Query() q: KpisQuery) { return this.svc.suppliersReport(u, q); }
   @Get('warehouses') @ApiOperation({ summary: 'تقرير المخازن: الرصيد والحد الأدنى وحركة الفترة لكل صنف، كل المخازن أو مخزن واحد (= مؤشر K-12)' })
   warehouses(@CurrentUser() u: AuthUser, @Query() q: WarehousesReportQuery) { return this.svc.warehousesReport(u, q); }
+  @Get('labor') @ApiOperation({ summary: 'تقرير العمالة: الحضور والأجر في الفترة، والمستحق والمصروف، والرصيد لكل عامل ومشرف وسواق (= مؤشرات K-13 وK-14)' })
+  labor(@CurrentUser() u: AuthUser, @Query() q: KpisQuery) { return this.svc.laborReport(u, q); }
+  @Get('equipment') @ApiOperation({ summary: 'تقرير المعدات: الحالة وأيام وساعات التشغيل والوقود والتكلفة لكل معدة في الفترة (= مؤشر K-15)' })
+  equipment(@CurrentUser() u: AuthUser, @Query() q: KpisQuery) { return this.svc.equipmentReport(u, q); }
 }

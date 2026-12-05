@@ -19,6 +19,8 @@ const REPORTS = [
   { id: 'dashProjReport', section: 'projects', label: 'تقرير المشاريع', path: '/reports/projects', kpis: ['K-01', 'K-02', 'K-03', 'K-04'], project: true },
   { id: 'dashSupReport', section: 'suppliers', label: 'تقرير الموردين', path: '/reports/suppliers', kpis: ['K-09', 'K-10', 'K-11'], project: false },
   { id: 'dashWhReport', section: 'suppliers', label: 'تقرير المخازن', path: '/reports/warehouses', kpis: ['K-12'], project: false },
+  { id: 'dashLaborReport', section: 'people', label: 'تقرير العمالة', path: '/reports/labor', kpis: ['K-13', 'K-14'], project: true },
+  { id: 'dashEqReport', section: 'people', label: 'تقرير المعدات', path: '/reports/equipment', kpis: ['K-15'], project: true },
 ];
 const withProject = (k: Kpi, extra: Record<string, string>) => (k.filter.projectId ? { ...extra, projectId: k.filter.projectId } : extra);
 
