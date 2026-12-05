@@ -1,3 +1,4 @@
+import { bucket } from '../common/indexed';
 import { smartMatch } from '../common/smart-search';
 
 /**
@@ -109,7 +110,15 @@ export function normalizeWorkflow(raw: unknown): Stage[] {
 
 /** السياق اللي القواعد محتاجاه من برّه: مسار الإعدادات (clients.settings.projectWorkflow)، والنهارده، والوقت، واسم المستخدم، ومولّد المعرّفات */
 export interface WfCtx { settingsWorkflow: unknown; today: string; nowIso: string; userName: string; uid: () => string }
-const settingsWf = (c: Pick<WfCtx, 'settingsWorkflow'>) => normalizeWorkflow(c.settingsWorkflow);
+/** 11.8: مسار الإعدادات بيتطبّع مرة واحدة لكل قيمة إعدادات (كان بيتطبّع لكل مشروع) — النتيجة للقراية بس */
+const WF = new WeakMap<object, Stage[]>();
+const settingsWf = (c: Pick<WfCtx, 'settingsWorkflow'>) => {
+  const raw = c.settingsWorkflow;
+  const key: object = raw && typeof raw === 'object' ? raw : c; // من غير مسار في الإعدادات: مرة لكل سياق
+  let wf = WF.get(key);
+  if (!wf) WF.set(key, (wf = normalizeWorkflow(raw)));
+  return wf;
+};
 /** pwWorkflowOf: النسخة المثبّتة على المشروع لو موجودة، وإلا مسار الإعدادات */
 export function workflowOf(p: J, c: Pick<WfCtx, 'settingsWorkflow'>): Stage[] {
   if (p && p.workflowSnapshot && Array.isArray(p.workflowSnapshot.stages) && p.workflowSnapshot.stages.length) return normalizeWorkflow(p.workflowSnapshot.stages);
@@ -168,19 +177,20 @@ export function current(p: J, c: Pick<WfCtx, 'settingsWorkflow'>) {
 }
 const meta = (p: J, k: string): J => (p && p.stepMeta && p.stepMeta[k]) || {};
 /** pwStepStatus */
-export function stepStatus(p: J, stepKey: string, c: Pick<WfCtx, 'settingsWorkflow' | 'today'>): string {
+export function stepStatus(p: J, stepKey: string, c: Pick<WfCtx, 'settingsWorkflow' | 'today'>, curStepKey?: string): string {
   const m = meta(p, stepKey);
   if (m.status === 'rejected') return 'rejected';
   if (m.status === 'skipped' || (m.skipped && !m.status)) return 'skipped';
   if (m.status === 'done' || (!m.status && Array.isArray(p.completedSteps) && p.completedSteps.indexOf(stepKey) >= 0)) return 'done';
-  const isCur = current(p, c).stepKey === stepKey;
+  const isCur = (curStepKey ?? current(p, c).stepKey) === stepKey;
   const started = m.status === 'in_progress' || isCur;
   const due = m.dueDate || '';
   if (due && due < c.today) return 'late';
   return started ? 'in_progress' : 'pending';
 }
 /** pwLateSteps (عددها بس، للملاحظات) */
-export const lateSteps = (p: J, c: Pick<WfCtx, 'settingsWorkflow' | 'today'>) => workflowOf(p, c).flatMap((st) => st.steps.filter((sp) => stepStatus(p, sp.key, c) === 'late'));
+// 11.8: الخطوة الحالية بتتحسب مرة واحدة للمشروع (مش مرة لكل خطوة) — نفس النتيجة
+export const lateSteps = (p: J, c: Pick<WfCtx, 'settingsWorkflow' | 'today'>) => { const cur = current(p, c).stepKey; return workflowOf(p, c).flatMap((st) => st.steps.filter((sp) => stepStatus(p, sp.key, c, cur) === 'late')); };
 
 /** pwOnStatusChanged: بيعدّل p في مكانه (زي القديم) ويرجّع true لو المسار اتحرّك */
 export function onStatusChanged(p: J, label0: string, c: WfCtx): boolean {
@@ -215,11 +225,13 @@ export function resourcesOnProject(projectName: unknown, d: Hr) {
   const name = String(projectName || '').trim();
   if (!name) return { workers: [] as J[], equipment: [] as J[], drivers: [] as J[], employees: [] as J[], supervisors: [] as J[] };
   const match = (p: unknown) => String(p || '').trim() === name;
-  const workers = d.workers.filter((w) => w.status !== 'inactive' && match(w.project));
-  const equipment = d.equipment.filter((eq) => (eq.status || '') !== 'retired' && match(eq.project));
-  const drivers = d.drivers.filter((x) => x.status !== 'inactive' && match(x.project));
-  const employees = d.employees.filter((e) => e.status !== 'inactive' && match(e.project));
-  const supervisors = d.supervisors.filter((s) => s.status !== 'inactive' && match(s.project));
+  // 11.8: من فهرس بالمشروع (مرة واحدة لكل قايمة) وبعدها نفس الشرط
+  const on = (xs: J[]) => bucket(xs, 'project', (x: J) => [String(x.project || '').trim()], name);
+  const workers = on(d.workers).filter((w) => w.status !== 'inactive' && match(w.project));
+  const equipment = on(d.equipment).filter((eq) => (eq.status || '') !== 'retired' && match(eq.project));
+  const drivers = on(d.drivers).filter((x) => x.status !== 'inactive' && match(x.project));
+  const employees = on(d.employees).filter((e) => e.status !== 'inactive' && match(e.project));
+  const supervisors = on(d.supervisors).filter((s) => s.status !== 'inactive' && match(s.project));
   const supIds = new Set(workers.map((w) => w.supervisorId).filter(Boolean));
   for (const s of d.supervisors) { if (s.status === 'inactive') continue; if (supIds.has(s.id) && !supervisors.some((x) => x.id === s.id)) supervisors.push(s); }
   return { workers, equipment, drivers, employees, supervisors };

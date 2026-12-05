@@ -1,3 +1,4 @@
+import { coalesce } from '../common/coalesce';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { GlService } from '../gl/gl.service';
 import { randomBytes } from 'node:crypto';
@@ -7,7 +8,7 @@ import { Money } from '../common/money';
 import type { DocChangeDto, RecordChangeDto } from '../data/data.dto';
 import { DataService } from '../data/data.service';
 import { canRead } from '../data/policy';
-import { flagsOf, toInt } from '../dailies/dailies-rules';
+import { toInt } from '../dailies/dailies-rules';
 import { cairoTodayIso } from '../parties/parties.service';
 import { CORE_DEPTS_OF, J } from '../workers/worker-rules';
 import {
@@ -15,6 +16,7 @@ import {
 } from './dues-rules';
 import { DuesQuery, ItemsDto, PayDto } from './dues.dto';
 import { DuesRepository, Row } from './dues.repository';
+import { DUES_COLLECTIONS, sharedDuesCtx } from '../gl/accruals';
 
 type QueryRunner = Parameters<NonNullable<NonNullable<Parameters<DataService['sync']>[2]>['before']>>[0];
 type Em = QueryRunner['manager'];
@@ -51,15 +53,13 @@ const noDept = (p: J, kind: PKind) => (kind === 'equipment' ? !String(p.licenseC
 export class DuesService {
   constructor(private readonly data: DataService, private readonly repo: DuesRepository, private readonly gl: GlService) {}
 
-  private async ctx(em?: Em): Promise<Ctx & { rows: { pays: Row[]; pens: Row[] } }> {
-    const names = ['workers', 'supervisors', 'drivers', 'employees', 'equipment', 'workerAttendance', 'attendance', PAYS, PENS, 'costs', 'expenses', 'supervisorExpenses', 'equipmentDaily', 'payroll', 'departments'];
-    const r = await Promise.all(names.map((n) => this.repo.rows(n, em)));
-    const flat = (xs: Row[]) => xs.map((x) => ({ ...x.data, id: x.id, rev: x.rev }) as J);
-    const [w, s, d, e, q, att, eAtt, pays, pens, costs, exps, supExp, eqd, payroll, deps] = r.map(flat);
-    const settings = ((await this.repo.doc('settings', em))?.data || {}) as J;
-    const people = { worker: w, supervisor: s, driver: d, employee: e, equipment: q };
-    return { people, att, empAtt: eAtt, pays, empPens: pens, costs, expenses: exps, supExpenses: supExp, eqDaily: eqd, payroll, settings, departments: deps, idlePercent: settings.equipmentIdlePercent !== undefined && Number(settings.equipmentIdlePercent) >= 0 ? Number(settings.equipmentIdlePercent) : 50,
-      flags: flagsOf(att, { worker: w, supervisor: s, driver: d }), rows: { pays: r[7], pens: r[8] } };
+  /** 11.8: القراية اللي شغّالة في نفس اللحظة بتشارك سياق واحد (coalesce) — جوه transaction بيتحمّل لوحده */
+  private ctx(em?: Em): Promise<Ctx & { rows: { pays: Row[]; pens: Row[] } }> { return em ? this.buildCtx(em) : coalesce('dues:ctx', () => this.buildCtx()); }
+  private async buildCtx(em?: Em): Promise<Ctx & { rows: { pays: Row[]; pens: Row[] } }> {
+    const [r, doc] = await Promise.all([Promise.all(DUES_COLLECTIONS.map((n) => this.repo.rows(n, em))), this.repo.doc('settings', em)]);
+    // 11.8: نفس كائن السياق اللي المطابقة والاستحقاق بيستخدموه (sharedDuesCtx) — الفهارس والحسابات المحفوظة بتتعمل مرة
+    const c = sharedDuesCtx(Object.fromEntries(DUES_COLLECTIONS.map((n, i) => [n, r[i]])), doc);
+    return Object.assign(c, { rows: { pays: r[DUES_COLLECTIONS.indexOf(PAYS)], pens: r[DUES_COLLECTIONS.indexOf(PENS)] } });
   }
   private assert(u: AuthUser, action: 'view' | 'add' | 'edit' | 'delete') {
     const ok = action === 'view' ? canRead(u, PAYS) && hasPagePermission(u.permissions, PAGE, 'view') : hasPagePermission(u.permissions, PAGE, action);
@@ -100,9 +100,18 @@ export class DuesService {
   }
 
   /** المستوى 3 (renderWorkerDuesPage): الجدول، والكروت، وسجل الصرف والخصومات */
-  async table(u: AuthUser, q: DuesQuery) {
+  /** 11.8: كذا جدول من نفس البيانات (سياق واحد بدل سياق لكل جدول) — للمؤشرات والتقارير */
+  async tables(u: AuthUser, qs: DuesQuery[], opts: { noLog?: boolean } = {}) {
     this.assert(u, 'view');
     const c = await this.ctx();
+    return qs.map((q) => this.tableOf(c, q, opts.noLog));
+  }
+  async table(u: AuthUser, q: DuesQuery) {
+    this.assert(u, 'view');
+    return this.tableOf(await this.ctx(), q);
+  }
+  /** noLog: من غير سجل الصرف (المؤشرات والتقارير بتستخدم الصفوف والكروت بس) */
+  private tableOf(c: Awaited<ReturnType<DuesService['ctx']>>, q: DuesQuery, noLog = false) {
     const tab = q.tab || 'workers', kind = TAB_KIND[tab];
     const F = q.from || undefined, T = q.to || undefined, query = String(q.q || '').trim().toLowerCase();
     const byName = (xs: J[]) => xs.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar', { sensitivity: 'base' }));
@@ -120,7 +129,7 @@ export class DuesService {
       due: sumMoney(rows.map((r) => (kind === 'supervisor' ? r.totalDue : r.due))), paid: Math.round(rows.reduce((s, r) => s + r.paid, 0) * 100) / 100, bal: sumMoney(rows.map((r) => r.bal)),
       legacyDue: Math.round(rows.reduce((s, r) => s + (kind === 'supervisor' ? r.legacyTotalDue : r.legacyDue), 0) * 100) / 100, legacyBal: Math.round(rows.reduce((s, r) => s + r.legacyBal, 0) * 100) / 100,
     };
-    let log = paymentsLog(c, kind, F, T, this.nameOf(c));
+    let log = noLog ? [] : paymentsLog(c, kind, F, T, this.nameOf(c));
     if (query) log = log.filter((p) => smartMatch(p._name, query) || smartMatch(p.payCategory, query) || smartMatch(p.notes, query) || smartMatch(p.reason, query));
     const dn = dept === undefined ? '' : dept === '' ? 'الكل' : dept === '__none__' ? 'بدون قسم' : depName(dept) || dept;
     return {

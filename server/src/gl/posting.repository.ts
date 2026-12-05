@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
 import type { J } from './gl-rules';
+import { sharedDoc, sharedRows } from '../common/coalesce';
 
 const BCOLS = `id, doc_type, template_version, to_char(date_from, 'YYYY-MM-DD') AS date_from, to_char(date_to, 'YYYY-MM-DD') AS date_to, status, journal_count, total::text AS total,
   skipped, approval_request_id, created_by, posted_by, posted_at, cancel_reason, row_version, created_at`;
@@ -72,10 +73,15 @@ export class PostingRepository {
   async openingDate(em?: EntityManager): Promise<string | null> { return (await this.m(em).query(`SELECT to_char(min(as_of), 'YYYY-MM-DD') AS d FROM gl_opening_sets WHERE status = 'posted'`))[0]?.d ?? null; }
 
   // ---------- 10.5 الاستحقاق والمطابقة
+  /** 11.8: بترتيب الإنشاء زي شاشة المستحقات (المكررة = التانية وبعدها بترتيب الإنشاء)، وبرا الـ transaction القراية المتزامنة بتشارك استعلام واحد */
   rows(collection: string, em?: EntityManager): Promise<{ id: string; data: J; rev: number }[]> {
-    return this.m(em).query(`SELECT id, data, rev FROM legacy_records WHERE collection = $1 AND deleted_at IS NULL`, [collection]);
+    return !em ? sharedRows(this.ds, collection) : em.query(`SELECT id, data, rev FROM legacy_records WHERE collection = $1 AND deleted_at IS NULL ORDER BY created_at, id`, [collection]);
   }
-  async settings(em?: EntityManager): Promise<J> { return (await this.m(em).query(`SELECT data FROM docs WHERE key = 'settings'`))[0]?.data ?? {}; }
+  /** مستند الإعدادات (الصف نفسه — مفتاح مشاركة سياق المستحقات) */
+  settingsDoc(em?: EntityManager): Promise<{ data: unknown; rev: number } | null> {
+    return !em ? sharedDoc(this.ds, 'settings') : em.query(`SELECT data, rev FROM docs WHERE key = 'settings'`).then((r: { data: unknown; rev: number }[]) => (r[0] ? { data: r[0].data, rev: Number(r[0].rev) } : null));
+  }
+  async settings(em?: EntityManager): Promise<J> { return ((await this.settingsDoc(em))?.data ?? {}) as J; }
   /** معرّفات المستندات اللي ليها قيد (شغّال / مرحّل) من نوع معيّن */
   async sourceIds(sourceType: string, postedOnly: boolean, em?: EntityManager): Promise<Set<string>> {
     const rows = await this.m(em).query(`SELECT source_id FROM gl_journals WHERE source_type = $1 AND ${postedOnly ? "status = 'posted'" : "status <> 'cancelled'"}`, [sourceType]);

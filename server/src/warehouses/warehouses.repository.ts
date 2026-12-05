@@ -52,11 +52,28 @@ export class WarehousesRepository {
   async movementsCount(): Promise<number> {
     return (await this.ds.query(`SELECT count(*)::int AS n FROM legacy_records WHERE collection = 'warehouses.movements' AND deleted_at IS NULL`))[0].n;
   }
-  balances(): Promise<{ item_id: string; location_id: string; balance: string; reserved: string }[]> {
+  /**
+   * الرصيد والمحجوز لكل (صنف، مخزن). 11.8: تجميعة واحدة بدل wh_balance / wh_reserved لكل زوج (كل نداء كان بيمسح كل حركات الصنف) —
+   * **نفس قواعد الدالتين بالظبط** (أول شرط بيطابق: الوارد/التسوية بالزيادة +، والمنصرف/التسوية بالنقص/التحويل من المخزن −، والتحويل للمخزن +
+   * لو مش هو نفس مخزن المصدر)، ومن نفس المصدر (الجدول بعد النقل، وإلا records). الزوج اللي مخزنه أو صنفه فاضي (NULL) رصيده 0 زي الدالة.
+   */
+  async balances(): Promise<{ item_id: string; location_id: string; balance: string; reserved: string }[]> {
+    const cut = (await this.ds.query(`SELECT 1 FROM module_cutover WHERE collection = 'warehouses.movements'`)).length > 0;
+    const src = cut
+      ? `SELECT item_id AS item, coalesce(location_id, '') AS l, to_location_id AS tl, type AS t, qty AS q FROM wh_movements WHERE deleted_at IS NULL`
+      : `SELECT data->>'itemId' AS item, coalesce(data->>'locationId', '') AS l, coalesce(data->>'toLocationId', '') AS tl, data->>'type' AS t, (data->>'qty')::numeric AS q
+           FROM records WHERE collection = 'warehouses.movements' AND deleted_at IS NULL`;
     return this.ds.query(`WITH pairs AS (
         SELECT DISTINCT data->>'itemId' AS item_id, coalesce(data->>'locationId', '') AS location_id FROM legacy_records WHERE collection = 'warehouses.movements' AND deleted_at IS NULL
-        UNION SELECT DISTINCT data->>'itemId', data->>'toLocationId' FROM legacy_records WHERE collection = 'warehouses.movements' AND deleted_at IS NULL AND data->>'type' = 'transfer')
-      SELECT item_id, location_id, wh_balance(item_id, location_id)::text AS balance, wh_reserved(item_id, location_id)::text AS reserved FROM pairs`);
+        UNION SELECT DISTINCT data->>'itemId', data->>'toLocationId' FROM legacy_records WHERE collection = 'warehouses.movements' AND deleted_at IS NULL AND data->>'type' = 'transfer'),
+      m AS (${src}),
+      c AS (
+        SELECT item, l AS loc, CASE WHEN t IN ('in', 'adjust_in') THEN q WHEN t IN ('out', 'adjust_out', 'transfer') THEN -q ELSE 0 END AS v FROM m
+        UNION ALL SELECT item, tl, q FROM m WHERE t = 'transfer' AND tl IS NOT NULL AND tl <> l),
+      b AS (SELECT item, loc, sum(v) AS bal FROM c GROUP BY item, loc),
+      r AS (SELECT item_id, location_id, sum(qty) AS res FROM stock_reservations WHERE status = 'active' GROUP BY item_id, location_id)
+      SELECT p.item_id, p.location_id, coalesce(b.bal, 0)::text AS balance, coalesce(r.res, 0)::text AS reserved
+      FROM pairs p LEFT JOIN b ON b.item = p.item_id AND b.loc = p.location_id LEFT JOIN r ON r.item_id = p.item_id AND r.location_id = p.location_id`);
   }
   async settings(): Promise<Record<string, unknown>> {
     const [r] = await this.ds.query(`SELECT data FROM docs WHERE key = 'warehouses.settings'`);

@@ -1,3 +1,4 @@
+import { bucket } from '../common/indexed';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { GlService } from '../gl/gl.service';
 import { InjectDataSource } from '@nestjs/typeorm';
@@ -198,7 +199,7 @@ export class SupplierPaymentsService {
 
   private async ledger(supplierId?: string) {
     const [sups, invs, pays] = await Promise.all([this.all('ledger.suppliers'), this.all('ledger.invoices'), this.all(COLL)]);
-    const by = (xs: Rec[], sid: string): Pay[] => xs.filter((x) => x.data.supplierId === sid).map((x) => ({ ...x.data, id: x.id }));
+    const by = (xs: Rec[], sid: string): Pay[] => bucket(xs, 'supplier', (x: Rec) => [x.data.supplierId], sid).filter((x) => x.data.supplierId === sid).map((x) => ({ ...x.data, id: x.id })); // 11.8: من فهرس بالمورد
     const invNo = new Map(invs.map((i) => [i.id, s(i.data.invoiceNo)]));
     return { sups: supplierId ? sups.filter((x) => x.id === supplierId) : sups, inv: (sid: string) => by(invs, sid), pay: (sid: string) => by(pays, sid).map((p) => ({ ...p, _ref: p.invoiceId ? invNo.get(p.invoiceId) : '-' })) };
   }

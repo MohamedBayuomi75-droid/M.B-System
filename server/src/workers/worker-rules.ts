@@ -9,6 +9,7 @@
  * وتخصيص أعمدة الجدول (formLayouts)، والإجراءات الجماعية — كلها من الشاشة الكاملة.
  */
 import { normAr, smartPersonBlob, smartSearchList } from '../common/smart-search';
+import { bucket } from '../common/indexed';
 
 export type J = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -108,7 +109,8 @@ export interface Ctx {
 export const deptName = (c: Ctx, id: string) => { const d = c.departments.find((x) => x && x.id === id); return d ? d.name || id : '—'; };
 export const supName = (c: Ctx, id: string) => { const s = c.supervisors.find((x) => x.id === id); return s ? s.name || s.code || id : '—'; };
 /** activeLeaveOf: إجازة معتمدة سارية النهارده */
-export const activeLeaveOf = (c: Ctx, id: string, kind: PersonKind = 'worker') => c.leaves.find((l) => l && l.status === 'approved' && (l.personKind || l.kind || 'employee') === kind && (l.personId || l.employeeId) === id && (l.from || '') <= c.today && (!l.to || l.to >= c.today)) || null;
+/** 11.8: من فهرس بالشخص (مرة لكل مصفوفة) — وبعدها نفس الشرط بالظبط؛ والمعرّف الفاضي بالمسح الكامل */
+export const activeLeaveOf = (c: Ctx, id: string, kind: PersonKind = 'worker') => (id ? bucket(c.leaves, 'person', (l: J) => (l ? [l.personId || l.employeeId] : []), id) : c.leaves).find((l) => l && l.status === 'approved' && (l.personKind || l.kind || 'employee') === kind && (l.personId || l.employeeId) === id && (l.from || '') <= c.today && (!l.to || l.to >= c.today)) || null;
 
 // ---------------- الأوراق المطلوبة
 export function requiredDocs(c: Ctx, kind: PersonKind | 'resigned'): { code: string; label: string }[] {

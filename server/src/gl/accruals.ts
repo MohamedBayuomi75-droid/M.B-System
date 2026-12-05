@@ -1,3 +1,4 @@
+import { memoOn } from '../common/coalesce';
 import { Money } from '../common/money';
 import { flagsOf, newNet } from '../dailies/dailies-rules';
 import { attOf, Ctx, employeeRow, equipmentRow, laborRow, supervisorStatement } from '../dues/dues-rules';
@@ -25,8 +26,15 @@ export function duesCtx(rows: Record<string, { id: string; data: J; rev: number 
     people, att, empAtt: flat('attendance'), pays: flat('workerPayments'), empPens: flat('employeePenalties'), costs: flat('costs'), expenses: flat('expenses'),
     supExpenses: flat('supervisorExpenses'), eqDaily: flat('equipmentDaily'), payroll: flat('payroll'), settings, departments: flat('departments'),
     idlePercent: settings.equipmentIdlePercent !== undefined && Number(settings.equipmentIdlePercent) >= 0 ? Number(settings.equipmentIdlePercent) : 50,
-    flags: flagsOf(att, { worker: people.worker, supervisor: people.supervisor, driver: people.driver }),
+    flags: memoOn('flags', [rows.workerAttendance || [], rows.workers || [], rows.supervisors || [], rows.drivers || []], () => flagsOf(att, { worker: people.worker, supervisor: people.supervisor, driver: people.driver })),
   };
+}
+/**
+ * 11.8: سياق المستحقات واحد للمصفوفات المشتركة (sharedRows) — شاشة المستحقات (والمؤشرات) والمطابقة والاستحقاق بيستخدموا نفس الكائن،
+ * فالفهارس والحسابات المحفوظة عليه (attDue …) بتتعمل مرة. لو المصفوفات اتحمّلت لوحدها (جوه transaction) بيتبني سياق جديد.
+ */
+export function sharedDuesCtx(rows: Record<string, { id: string; data: J; rev: number }[]>, settingsDoc: { data: unknown } | null): Ctx {
+  return memoOn('duesCtx', [...DUES_COLLECTIONS.map((n) => rows[n] || []), settingsDoc ?? {}], () => duesCtx(rows, ((settingsDoc?.data as J) || {}) as J));
 }
 export const DUES_COLLECTIONS = ['workers', 'supervisors', 'drivers', 'employees', 'equipment', 'workerAttendance', 'attendance', 'workerPayments', 'employeePenalties', 'costs', 'expenses', 'supervisorExpenses', 'equipmentDaily', 'payroll', 'departments'];
 
@@ -61,7 +69,7 @@ export function accrualOf(c: Ctx, kind: AccKind, p: J, month: string, to: string
     base = Money.of(r.baseDue); extras = Money.of(String(r.extras)); deductions = Money.of(String(r.penalty)).plus(String(r.expenses));
     days(kind);
   } else if (kind === 'supervisor') {
-    const st = supervisorStatement(c, p, from, to);
+    const st = supervisorStatement(c, p, from, to, true);
     base = Money.of(st.ownBaseDue); extras = Money.of(String(st.ownExtras)); deductions = Money.of(String(st.ownPenalty)).plus(String(st.ownExpenses));
     days('supervisor');
   } else if (kind === 'employee') {

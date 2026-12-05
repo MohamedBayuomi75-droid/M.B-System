@@ -1,3 +1,4 @@
+import { coalesce, memoOn } from '../common/coalesce';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import type { AuthUser } from '../auth/auth.types';
@@ -36,12 +37,16 @@ const sum = (xs: string[]) => Money.sum(xs.length ? xs : ['0']).toFixed().replac
 export class DailiesService {
   constructor(private readonly data: DataService, private readonly repo: DailiesRepository) {}
 
-  private async ctx(em?: Em) {
+  /** 11.8: القراية اللي شغّالة في نفس اللحظة بتشارك سياق واحد (coalesce) — جوه transaction بيتحمّل لوحده */
+  private ctx(em?: Em) { return em ? this.buildCtx(em) : coalesce('dailies:ctx', () => this.buildCtx()); }
+  /** أسباب المراجعة: مرة واحدة لكل سياق (11.8) */
+  private flags(c: Awaited<ReturnType<DailiesService['buildCtx']>>) { return (c.flagsMemo ??= memoOn('flags', [c.rows, ...c.rawPeople], () => flagsOf(c.all, c.people))); }
+  private async buildCtx(em?: Em) {
     const [w, s, d, rows, projects, deps] = await Promise.all([this.repo.rows('workers', em), this.repo.rows('supervisors', em), this.repo.rows('drivers', em),
       this.repo.rows(COLL, em), this.repo.rows('projects', em), this.repo.rows('departments', em)]);
     const flat = (xs: Row[]) => xs.map((r) => ({ ...r.data, id: r.id }) as J);
     const people: People = { worker: flat(w), supervisor: flat(s), driver: flat(d) };
-    return { people, rows, all: rows.map((r) => ({ ...r.data, id: r.id, _rev: r.rev }) as J), projects: flat(projects), departments: flat(deps) };
+    return { people, rawPeople: [w, s, d], rows, all: rows.map((r) => ({ ...r.data, id: r.id, _rev: r.rev }) as J), projects: flat(projects), departments: flat(deps), flagsMemo: undefined as ReturnType<typeof flagsOf> | undefined };
   }
   private assert(u: AuthUser, page: string, action: 'view' | 'add' | 'edit' | 'delete') {
     const ok = action === 'view' ? canRead(u, page) : hasPagePermission(u.permissions, page, action);
@@ -96,7 +101,7 @@ export class DailiesService {
       }
     }
     const wages = this.wages(u);
-    const flags = flagsOf(c.all, c.people);
+    const flags = this.flags(c);
     let days = 0, multi = 0; const pays: string[] = [], legacyPays: number[] = [];
     const rows = people.map((p) => {
       const recs = recordsFor(all, c.people, p.kind, p.id, b.from, b.to, q);
@@ -138,7 +143,7 @@ export class DailiesService {
     const list = this.visible(u, c.all).filter((a) => (a.date || '') >= from && (a.date || '') <= to && !(proj && String(a.project || '').trim() !== proj) && !(sf && String(a.site || '').trim() !== sf)
       && !(tab === 'workers' && a.personType && a.personType !== 'worker') && !(tab === 'supervisors' && a.personType !== 'supervisor') && !(tab === 'drivers' && a.personType !== 'driver'))
       .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
-    const wages = this.wages(u), flags = flagsOf(c.all, c.people);
+    const wages = this.wages(u), flags = this.flags(c);
     return { wages, rows: list.map((a) => this.view(c, a, wages, flags)) };
   }
   /** نافذة مواقع اليوم الواحد (openWattDaySitesModal) */
@@ -146,7 +151,7 @@ export class DailiesService {
     this.assert(u, COLL, 'view');
     const c = await this.ctx();
     const recs = this.visible(u, c.all).filter((a) => a && a.date === date && (a.personType || 'worker') === kind && (kind === 'worker' ? a.workerId === id || a.personId === id : a.personId === id));
-    const wages = this.wages(u), flags = flagsOf(c.all, c.people);
+    const wages = this.wages(u), flags = this.flags(c);
     const rows = recs.map((a) => this.view(c, a, wages, flags));
     return { rows, totalDays: fmtDays(Math.round(recs.reduce((s, a) => s + daysCredit(a), 0) * 100) / 100), totalNet: wages ? sum(rows.map((r) => r.net)) : null, wages };
   }
@@ -155,7 +160,7 @@ export class DailiesService {
     const c = await this.ctx();
     const a = c.all.find((x) => x.id === id);
     if (!a || !inProjectScope(u, COLL, a)) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'اليومية غير موجودة' });
-    return { ...this.view(c, a, this.wages(u), flagsOf(c.all, c.people)), events: await this.repo.events('daily', id) };
+    return { ...this.view(c, a, this.wages(u), this.flags(c)), events: await this.repo.events('daily', id) };
   }
   /** خيارات النافذة: الأشخاص النشطين لكل نوع (بالأجر لو مسموح)، والمشاريع، والحالات */
   async formOptions(u: AuthUser) {
@@ -179,7 +184,7 @@ export class DailiesService {
   async review(u: AuthUser) {
     this.assert(u, COLL, 'view');
     const c = await this.ctx();
-    const flags = flagsOf(c.all, c.people), wages = this.wages(u);
+    const flags = this.flags(c), wages = this.wages(u);
     const rows = this.visible(u, c.all).filter((a) => flags.has(a.id)).map((a) => this.view(c, a, wages, flags));
     return { rows, pending: rows.filter((r) => !r.reviewDecision).length, canDecide: hasPagePermission(u.permissions, 'workerDues', 'edit') };
   }
@@ -188,7 +193,7 @@ export class DailiesService {
     this.assert(u, COLL, 'view');
     if (!this.wages(u)) throw new ForbiddenException({ statusCode: 403, code: 'FIELD_FORBIDDEN', message: 'مالكش صلاحية على الأجور' });
     const c = await this.ctx();
-    const flags = flagsOf(c.all, c.people);
+    const flags = this.flags(c);
     const list = this.visible(u, c.all).filter((a) => (!q.from || (a.date || '') >= q.from) && (!q.to || (a.date || '') <= q.to));
     let changed = 0; const olds: string[] = [], news: string[] = []; const byReason: Record<string, number> = {};
     for (const a of list) {

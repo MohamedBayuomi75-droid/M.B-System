@@ -94,7 +94,7 @@ export class OpeningService implements OnModuleInit {
     const add = (t: string, p: J, bal: string) => out.push({ partyType: t, partyId: p.id, name: String(p.name || p.code || p.id), code: String(p.code || ''), key: PAYABLE_KEY[t], balance: Money.of(bal) });
     for (const p of c.people.worker) add('worker', p, laborRow(c, 'worker', p, undefined, prev).bal);
     for (const p of c.people.driver) add('driver', p, laborRow(c, 'driver', p, undefined, prev).bal);
-    for (const p of c.people.supervisor) add('supervisor', p, supervisorStatement(c, p, undefined, prev).ownBal);
+    for (const p of c.people.supervisor) add('supervisor', p, supervisorStatement(c, p, undefined, prev, true).ownBal);
     for (const p of c.people.employee) add('employee', p, employeeRow(c, p, undefined, prev).bal);
     for (const p of c.people.equipment) add('equipment', p, equipmentRow(c, p, undefined, prev).bal);
     return out;

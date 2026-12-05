@@ -6,6 +6,7 @@
  *    (على أيام ½) = 1، وغائب/عطلة = 0، وأي حالة تانية ← مراجعة. واليوميات المعلّمة للمراجعة (DEC-0133) مستحقها 0 لحد القرار، و«تتحسب» بيرجّع الحساب.
  */
 import { Money } from '../common/money';
+import { firstById } from '../common/indexed';
 import { smartMatch } from '../common/smart-search';
 import type { J } from '../workers/worker-rules';
 
@@ -24,14 +25,14 @@ export function attType(a: J, people: People): DKind {
   if (t === 'worker' || t === 'supervisor' || t === 'driver') return t;
   const id = attPersonId(a);
   if (id) {
-    if (people.worker.some((x) => x.id === id)) return 'worker';
-    if (people.driver.some((x) => x.id === id)) return 'driver';
-    if (people.supervisor.some((x) => x.id === id)) return 'supervisor';
+    if (firstById(people.worker).has(id)) return 'worker';
+    if (firstById(people.driver).has(id)) return 'driver';
+    if (firstById(people.supervisor).has(id)) return 'supervisor';
   }
   if (a.driverId && !a.workerId) return 'driver';
   return 'worker';
 }
-export const ownerOf = (a: J, people: People): J | undefined => people[attType(a, people)].find((x) => x.id === attPersonId(a));
+export const ownerOf = (a: J, people: People): J | undefined => firstById(people[attType(a, people)]).get(attPersonId(a));
 
 // ---------------- القديم: الحساب (للمرجع وتقرير الفرق)
 export function round2(n: unknown): number { const x = Number(n); if (!Number.isFinite(x)) return 0; return Math.round((x + (x < 0 ? -Number.EPSILON : Number.EPSILON)) * 100) / 100; }

@@ -129,6 +129,20 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   ok(!(await p2.$('#alThSave')) && await p2.isDisabled('#alTh_budgetWarnPct'), 'الحدود للعرض بس');
   await ctx2.close();
 
+  console.log('[11.8] أداة مطابقة البروفة (بتقرا بس): كل مؤشر = تقريره، والتنبيهات = المؤشرات، وأعداد ومجاميع بس برّه المستودع');
+  const { spawnSync } = require('child_process');
+  const repTool = path.join(__dirname, '../tools/ops/kpi-rehearsal-report.js');
+  const repOut = path.join(require('os').tmpdir(), `kpi-rehearsal-${Date.now()}.md`);
+  const repEnv = { ...process.env, MB_URL: url, MB_TOKEN: adminTok };
+  const rr = spawnSync(process.execPath, [repTool, repOut], { env: repEnv, encoding: 'utf8' });
+  eq(rr.status, 0, 'كل فحوصات المطابقة متطابقة' + (rr.status ? ` (${rr.stderr || ''}${fs.existsSync(repOut) ? fs.readFileSync(repOut, 'utf8').split('\n').filter((l) => /❌/.test(l)).join(' | ') : ''})` : ''));
+  const rep = fs.readFileSync(repOut, 'utf8');
+  ok(/## 1\. /.test(rep) && /✅/.test(rep) && !/❌/.test(rep), 'التقرير فيه المطابقة وكلها ✅');
+  ok(!['أسمنت', 'برج النيل', 'عامل البطاقة', 'مشروع الشروق', 'مورد الحديد', 'المخزن الرئيسي'].some((n) => rep.includes(n)), 'التقرير أعداد ومجاميع بس (مفيش أسماء من البيانات)');
+  const rr2 = spawnSync(process.execPath, [repTool, path.join(__dirname, '../docs/kpi-rehearsal.md')], { env: repEnv, encoding: 'utf8' });
+  ok(rr2.status === 1 && /ممنوع يتكتب جوه المستودع/.test(rr2.stderr) && !fs.existsSync(path.join(__dirname, '../docs/kpi-rehearsal.md')), 'التقرير جوه المستودع: مرفوض');
+  fs.rmSync(repOut, { force: true });
+
   await browser.close();
   summary(errors);
 })().catch((e) => { console.error(e); process.exit(1); });

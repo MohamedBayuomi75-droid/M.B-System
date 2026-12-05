@@ -1,3 +1,4 @@
+import { coalesce, memoOn } from '../common/coalesce';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import type { AuthUser } from '../auth/auth.types';
@@ -10,7 +11,7 @@ import { DataService } from '../data/data.service';
 import { canRead } from '../data/policy';
 import { cairoTodayIso } from '../parties/parties.service';
 import {
-  addItem, COMP_COST_COLS, compRows, CostCtx, costItemText, costLines, costPayload, COST_ITEM_DEFAULTS, COST_TABS, itemsUsed, itemSuggestions, J, KIND_LABEL, legacySummary, newSummary,
+  addItem, COMP_COST_COLS, compRows, compRowsNew, CostCtx, costItemText, costLines, costPayload, COST_ITEM_DEFAULTS, COST_TABS, itemsUsed, itemSuggestions, J, KIND_LABEL, legacySummary, newSummary,
   personName, removeItem, renameItemChanges, sumAmounts, supplyLines, tableRows, toInt,
 } from './cost-rules';
 import { CostItemDto, CostSectionDto, CostTableQuery, ProjectCostOneQuery, ProjectCostQuery, SaveCostDto, UpdateCostDto } from './costs.dto';
@@ -48,14 +49,17 @@ export class CostsService {
     return { worker: flat(w), supervisor: flat(s), driver: flat(d), employee: flat(e), equipment: flat(q) };
   }
   /** كل مدخلات projectCostSummary */
-  async costCtx(em?: Em): Promise<CostCtx> {
+  /** 11.8: القراية اللي شغّالة في نفس اللحظة بتشارك سياق واحد (coalesce) — جوه transaction بيتحمّل لوحده */
+  costCtx(em?: Em): Promise<CostCtx> { return em ? this.buildCostCtx(em) : coalesce('costs:ctx', () => this.buildCostCtx()); }
+  private async buildCostCtx(em?: Em): Promise<CostCtx> {
     const names = ['projects', 'workerAttendance', 'equipmentDaily', 'fuelLogs', 'equipmentLogs', 'projectDaily', 'expenses', COLL, 'ledger.invoices', 'ledger.suppliers', 'warehouses.movements', 'warehouses.items', 'clients.invoices', 'clients.customers'];
-    const [r, p, settings] = await Promise.all([Promise.all(names.map((n) => this.repo.rows(n, em))), this.people(em), this.repo.doc('settings', em)]);
+    const [r, p, settings, rawPeople] = await Promise.all([Promise.all(names.map((n) => this.repo.rows(n, em))), this.people(em), this.repo.doc('settings', em),
+      Promise.all(['workers', 'supervisors', 'drivers'].map((n) => this.repo.rows(n, em)))]); // نفس المصفوفات المشتركة (sharedRows) — مفتاح memo بس
     const [projects, att, eqd, fuel, eqLogs, pDaily, exps, costs, invs, sups, mvs, items, cInv, custs] = r.map(flat);
     const st = objOf(settings?.data);
     const people = { worker: p.worker, supervisor: p.supervisor, driver: p.driver };
     return {
-      projects, people, employees: p.employee, equipment: p.equipment, att, flags: flagsOf(att, people), eqDaily: eqd, fuelLogs: fuel, equipmentLogs: eqLogs, projectDaily: pDaily, expenses: exps, costs,
+      projects, people, employees: p.employee, equipment: p.equipment, att, flags: memoOn('flags', [r[1], ...rawPeople], () => flagsOf(att, people)), eqDaily: eqd, fuelLogs: fuel, equipmentLogs: eqLogs, projectDaily: pDaily, expenses: exps, costs,
       invoices: invs, suppliers: sups, movements: mvs, items, clientInvoices: [...cInv, ...custs.flatMap((c) => (Array.isArray(c.invoices) ? c.invoices : []))],
       idlePercent: st.equipmentIdlePercent !== undefined && Number(st.equipmentIdlePercent) >= 0 ? Number(st.equipmentIdlePercent) : 50,
     };
@@ -75,6 +79,14 @@ export class CostsService {
       cols: COMP_COST_COLS.map(([key, label]) => ({ key, label })), rows, totals: { legacy: legacyTot, new: newTot },
       unregistered: rows.filter((r) => !r.registered).map((r) => r.name), pendingDailies: rows.reduce((acc, r) => acc + r.new.pendingDailies, 0),
     };
+  }
+  /** 11.8: الشاملة بالجديد بس (للمؤشرات): نفس الصفوف وترتيبها وإجمالي الجديد زي comprehensive، من غير حساب القديم لكل صف */
+  async comprehensiveNew(u: AuthUser, q: ProjectCostQuery) {
+    this.assertCostView(u);
+    const c = await this.costCtx();
+    const rows = compRowsNew(c, q.from || '', q.to || '');
+    const total = Money.sum(rows.map((r) => r.new.total).concat(['0'])).toFixed().replace(/\.?0+$/, '') || '0';
+    return { rows, totals: { new: { total } }, unregistered: rows.filter((r) => !r.registered).map((r) => r.name), pendingDailies: rows.reduce((acc, r) => acc + r.new.pendingDailies, 0) };
   }
   /** تكلفة مشروع واحد (صفحة المشروع وكشفه) بالحسابين وبنود الموردين والمخازن */
   async one(u: AuthUser, q: ProjectCostOneQuery) {

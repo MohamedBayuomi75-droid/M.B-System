@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
+import { sharedRows } from '../common/coalesce';
 
 export interface Row { id: string; data: Record<string, any>; rev: number } // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -8,8 +9,9 @@ export interface Row { id: string; data: Record<string, any>; rev: number } // e
 @Injectable()
 export class LeavesRepository {
   constructor(@InjectDataSource() private readonly ds: DataSource) {}
-  rows(collection: string, em: EntityManager = this.ds.manager): Promise<Row[]> {
-    return em.query(`SELECT id, data, rev FROM legacy_records WHERE collection = $1 AND deleted_at IS NULL ORDER BY created_at, id`, [collection]);
+  /** 11.8: برا الـ transaction القراية المتزامنة بتشارك استعلام واحد (sharedRows) */
+  rows(collection: string, em?: EntityManager): Promise<Row[]> {
+    return !em || em === this.ds.manager ? sharedRows(this.ds, collection) : em.query(`SELECT id, data, rev FROM legacy_records WHERE collection = $1 AND deleted_at IS NULL ORDER BY created_at, id`, [collection]);
   }
   async doc(key: string, em: EntityManager = this.ds.manager): Promise<Record<string, any>> { // eslint-disable-line @typescript-eslint/no-explicit-any
     const [r] = await em.query(`SELECT data FROM docs WHERE key = $1`, [key]);

@@ -1,3 +1,5 @@
+import { coalesce } from '../common/coalesce';
+import { bucket } from '../common/indexed';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import type { Request } from 'express';
 import { randomUUID } from 'node:crypto';
@@ -9,8 +11,8 @@ import { TransactionRunner } from '../common/transaction';
 import { ActivationRepository } from './activation.repository';
 import { NumberingService } from '../numbering/numbering.service';
 import { BatchActionDto, GenerateBatchDto, ReconciliationQuery } from './gl.dto';
-import { accrualOf, AccKind, DUES_COLLECTIONS, duesCtx, firstMonth, monthEnd, monthsBetween } from './accruals';
-import { employeeRow, equipmentRow, laborRow, supervisorStatement } from '../dues/dues-rules';
+import { accrualOf, AccKind, DUES_COLLECTIONS, firstMonth, monthEnd, monthsBetween, sharedDuesCtx } from './accruals';
+import { employeeRow, equipmentRow, laborRow, personMonths, supervisorStatement } from '../dues/dues-rules';
 import { statementF05 } from '../supplier-payments/payment-rules';
 import { cairoTodayIso } from '../parties/parties.service';
 import { J, labelOf } from './gl-rules';
@@ -142,9 +144,11 @@ export class PostingService implements OnModuleInit {
     }
     return out;
   }
-  private async duesContext(em?: Parameters<PostingRepository['rows']>[1]) {
-    const rows = Object.fromEntries(await Promise.all(DUES_COLLECTIONS.map(async (n) => [n, await this.repo.rows(n, em)] as const)));
-    return duesCtx(rows, await this.repo.settings(em));
+  /** 11.8: القراية اللي شغّالة في نفس اللحظة بتشارك سياق واحد (coalesce) — جوه transaction بيتحمّل لوحده */
+  private duesContext(em?: Parameters<PostingRepository['rows']>[1]) { return em ? this.buildDuesContext(em) : coalesce('posting:dues-ctx', () => this.buildDuesContext()); }
+  private async buildDuesContext(em?: Parameters<PostingRepository['rows']>[1]) {
+    const [rows, doc] = await Promise.all([Promise.all(DUES_COLLECTIONS.map(async (n) => [n, await this.repo.rows(n, em)] as const)).then(Object.fromEntries), this.repo.settingsDoc(em)]);
+    return sharedDuesCtx(rows, doc);
   }
 
   /**
@@ -199,9 +203,12 @@ export class PostingService implements OnModuleInit {
     simulate('supplier-invoice', upTo(invs).filter((x) => !x.data.isReturn), pInv, ['ap.control'], apUnposted);
     simulate('supplier-return', upTo(invs).filter((x) => x.data.isReturn), pRet, ['ap.control'], apUnposted);
     simulate('supplier-payment', upTo(pays), pPay, ['ap.control'], apUnposted);
+    // 11.8: الفواتير والمدفوعات متجمّعة بالمورد مرة واحدة (بدل نسخهم كلهم لكل مورد) — نفس الشرط ونفس الترتيب
+    const invF = invs.map((x) => ({ ...x.data, id: x.id }) as J), payF = pays.map((x) => ({ ...x.data, id: x.id }) as J);
+    const ofSupplier = (xs: J[], id: string) => bucket(xs, 'supplier', (x: J) => [x.supplierId], id).filter((x) => x.supplierId === id);
     const suppliers = sups.map((sp) => {
       const sv = { ...sp.data, id: sp.id };
-      const st = statementF05(sv, invs.map((x) => ({ ...x.data, id: x.id }) as J).filter((x) => x.supplierId === sp.id), pays.map((x) => ({ ...x.data, id: x.id }) as J).filter((x) => x.supplierId === sp.id), '', asOf);
+      const st = statementF05(sv, ofSupplier(invF, sp.id), ofSupplier(payF, sp.id), '', asOf);
       const k = key('supplier', sp.id);
       return row('supplier', sp.id, String(sp.data.name || sp.id), Money.of(st.closing), apGl.map.get(k) ?? Money.zero(), od ? Money.zero() : Money.of(String(Number(sp.data.openingBalance) || 0)), apUnposted.get(k) ?? Money.zero());
     });
@@ -219,9 +226,14 @@ export class PostingService implements OnModuleInit {
       for (const [docType, kinds] of Object.entries(ACCRUAL_TYPES)) {
         const posted = await this.repo.sourceIds(docType, true);
         const docs: { id: string; data: J }[] = [];
-        for (const kind of kinds as AccKind[]) for (const p of c.people[kind]) for (const m of monthsBetween(start, asOf.slice(0, 7))) {
-          const d = accrualOf(c, kind, p, m, monthEnd(m) <= asOf ? monthEnd(m) : asOf); // الشهر اللي ماخلصش: لحد التاريخ
-          if (d) docs.push({ id: d.id, data: d as unknown as J });
+        const months = monthsBetween(start, asOf.slice(0, 7));
+        for (const kind of kinds as AccKind[]) for (const p of c.people[kind]) {
+          const has = personMonths(c, kind, p.id); // الشهور اللي مفيهاش سجلات للشخص استحقاقها صفر (null) — بتتخطّى
+          for (const m of months) {
+            if (has && !has.has(m)) continue;
+            const d = accrualOf(c, kind, p, m, monthEnd(m) <= asOf ? monthEnd(m) : asOf); // الشهر اللي ماخلصش: لحد التاريخ
+            if (d) docs.push({ id: d.id, data: d as unknown as J });
+          }
         }
         simulate(docType, docs, posted, payKeys, prUnposted);
       }
@@ -234,7 +246,7 @@ export class PostingService implements OnModuleInit {
     };
     for (const p of c.people.worker) push('worker', p, laborRow(c, 'worker', p, undefined, asOf).bal);
     for (const p of c.people.driver) push('driver', p, laborRow(c, 'driver', p, undefined, asOf).bal);
-    for (const p of c.people.supervisor) push('supervisor', p, supervisorStatement(c, p, undefined, asOf).ownBal);
+    for (const p of c.people.supervisor) push('supervisor', p, supervisorStatement(c, p, undefined, asOf, true).ownBal);
     for (const p of c.people.employee) push('employee', p, employeeRow(c, p, undefined, asOf).bal);
     for (const p of c.people.equipment) push('equipment', p, equipmentRow(c, p, undefined, asOf).bal);
 

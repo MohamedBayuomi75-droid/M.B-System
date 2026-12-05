@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
+import { sharedRows } from '../common/coalesce';
 
 export interface ProjectRow { id: string; data: Record<string, unknown>; rev: number; updated_at: Date | null }
 
@@ -28,8 +29,9 @@ export class ProjectsRepository {
   }
 
   /** سجلات أي مجموعة بالشكل القديم (legacy_records) — القواعد بتقرا منها المشروعات والسجلات المربوطة (نشر الاسم، والموارد) */
-  rows(collection: string, em: EntityManager = this.ds.manager): Promise<{ id: string; data: Record<string, any>; rev: number }[]> { // eslint-disable-line @typescript-eslint/no-explicit-any
-    return em.query(`SELECT id, data, rev FROM legacy_records WHERE collection = $1 AND deleted_at IS NULL ORDER BY created_at, id`, [collection]);
+  /** 11.8: برا الـ transaction القراية المتزامنة بتشارك استعلام واحد (sharedRows) */
+  rows(collection: string, em?: EntityManager): Promise<{ id: string; data: Record<string, any>; rev: number }[]> { // eslint-disable-line @typescript-eslint/no-explicit-any
+    return !em || em === this.ds.manager ? sharedRows(this.ds, collection) : em.query(`SELECT id, data, rev FROM legacy_records WHERE collection = $1 AND deleted_at IS NULL ORDER BY created_at, id`, [collection]);
   }
   /** مسار المشروع المعتمد من إعدادات العملاء (clients.settings.projectWorkflow) — null = الافتراضي */
   async settingsWorkflow(em: EntityManager = this.ds.manager): Promise<unknown> {

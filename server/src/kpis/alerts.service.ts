@@ -1,13 +1,9 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
-import { ApprovalsService } from '../approvals/approvals.service';
 import type { AuthUser } from '../auth/auth.types';
 import { DataService } from '../data/data.service';
 import { FieldItemsService } from '../field-items/field-items.service';
 import { PeopleService } from '../people/people.service';
-import { SupplierInvoicesService } from '../supplier-invoices/supplier-invoices.service';
-import { WarehousesService } from '../warehouses/warehouses.service';
 import { expiryState } from '../workers/worker-rules';
-import { WorkersService } from '../workers/workers.service';
 import { THRESHOLD_KEYS, Thresholds, thresholdsOf } from './kpi-catalog';
 import type { AlertsQuery, ThresholdsDto } from './kpis.dto';
 import { KpisRepository } from './kpis.repository';
@@ -44,12 +40,8 @@ export class AlertsService {
   constructor(
     private readonly repo: KpisRepository,
     private readonly kpis: KpisService,
-    private readonly invoices: SupplierInvoicesService,
-    private readonly approvals: ApprovalsService,
     private readonly fieldItems: FieldItemsService,
-    private readonly workers: WorkersService,
     private readonly people: PeopleService,
-    private readonly warehouses: WarehousesService,
     private readonly data: DataService,
   ) {}
 
@@ -94,7 +86,7 @@ export class AlertsService {
         }));
       }
       case 'supplier-age': return soft(async () => {
-        const rows = ((await this.invoices.list(u, { mode: 'invoices' })).rows as J[]).filter((r) => Number(r.remaining) > 0);
+        const rows = ((await this.kpis.openInvoices(u)).rows as J[]).filter((r) => Number(r.remaining) > 0);
         return rows.map((r) => ({ r, age: days(String(r.date).slice(0, 10), today) })).filter((x) => x.age > th.supplierAgeDays).map(({ r, age }): Alert => ({
           key: `supplier-age:${r.id}`, rule: 'supplier-age', level: 'danger', title: `فاتورة مورد عدّى عليها أكتر من ${th.supplierAgeDays} يوم`,
           subject: `${r.supplierName || r.supplierId || ''} — فاتورة ${r.invoiceNo || r.internalNo || r.id}`, detail: `المتبقي ${Number(r.remaining).toFixed(2)} · عمرها ${age} يوم`, date: String(r.date).slice(0, 10), value: age,
@@ -102,7 +94,7 @@ export class AlertsService {
         }));
       });
       case 'approval': return soft(async () => {
-        const rows = (await this.approvals.inbox(u)) as J[];
+        const rows = (await this.kpis.inbox(u)) as J[];
         return rows.map((r) => ({ r, d: r.submittedAt ? new Date(r.submittedAt).toISOString().slice(0, 10) : '' })).filter((x) => x.d && days(x.d, today) > th.approvalDays).map(({ r, d }): Alert => ({
           key: `approval:${r.id}`, rule: 'approval', level: 'warn', title: `طلب اعتماد مستني أكتر من ${th.approvalDays} أيام`,
           subject: `${r.documentName || r.documentType} — ${r.documentId}`, detail: `مستني من ${days(d, today)} يوم`, date: d, value: days(d, today), link: { path: '/approvals', query: { open: r.id } },
@@ -124,7 +116,7 @@ export class AlertsService {
         }));
       });
       case 'person-doc': return (async () => {
-        const lists = await Promise.all(PEOPLE.map(([, , kind]) => soft(async () => (kind ? await this.people.list(kind, u, {} as never) : await this.workers.list(u, {} as never)).rows as J[])));
+        const lists = await Promise.all(PEOPLE.map(([, , kind]) => soft(async () => (kind ? await this.people.list(kind, u, {} as never) : await this.kpis.workersList(u)).rows as J[])));
         if (lists.every((x) => x === null)) return null;
         const out: Alert[] = [];
         PEOPLE.forEach(([path, label], i) => {
@@ -142,7 +134,7 @@ export class AlertsService {
         return out;
       })();
       case 'stock-min': return soft(async () => {
-        const ov = await this.warehouses.overview(u);
+        const ov = await this.kpis.whOverview(u);
         return ov.items.filter((i) => Number(i.minQty) > 0 && Number(i.total) < Number(i.minQty)).map((i): Alert => ({
           key: `stock-min:${i.id}`, rule: 'stock-min', level: Number(i.total) <= 0 ? 'danger' : 'warn', title: Number(i.total) <= 0 ? 'صنف خلص من المخزون' : 'صنف تحت الحد الأدنى',
           subject: `${i.code ? i.code + ' — ' : ''}${i.name}`, detail: `الرصيد ${Number(i.total)} ${i.unit || ''} · الحد الأدنى ${Number(i.minQty)}`, date: '', value: Number(i.total),

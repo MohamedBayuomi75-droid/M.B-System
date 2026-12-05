@@ -5,6 +5,7 @@
  * الجديد للأيام (DEC-0129/0130: newNet بـ Money، واليوميات المعلّمة صفر لحد قرار المراجعة — DEC-0133). باقي البنود (البدلات والتكاليف
  * والمصاريف والمدفوع والخصومات) واحدة في الحسابين.
  */
+import { bucket } from '../common/indexed';
 import { Money } from '../common/money';
 import { attPersonId, attType, daysCredit, DKind, Flag, legacyNet, newNet, round2, toInt } from '../dailies/dailies-rules';
 import { newCost } from '../equipment/equipment-rules';
@@ -20,6 +21,26 @@ const m = (v: Money) => v.toFixed().replace(/\.?0+$/, '') || '0';
 const inRange = (d: unknown, F?: string, T?: string) => !(F && String(d || '') < F) && !(T && String(d || '') > T);
 const sumInt = (xs: J[], f: (x: J) => unknown) => toInt(xs.reduce((s, x) => s + toInt(f(x)), 0));
 const getP = (c: Ctx, k: PKind, id: string) => c.people[k].find((x) => x.id === id);
+// 11.8: سجلات الشخص من فهرس (مرة واحدة لكل سياق) — وبعدها نفس الشرط الأصلي بالظبط، فالنتيجة زي المسح الكامل
+const attFor = (c: Ctx, id: string) => bucket(c.att, 'person', (a: J) => (a ? [a.workerId || a.personId, attPersonId(a)] : []), id);
+const paysFor = (c: Ctx, id: string) => bucket(c.pays, 'person', (p: J) => (p ? [p.workerId, p.personId] : []), id);
+const costsFor = (c: Ctx, id: string) => bucket(c.costs, 'person', (x: J) => (x ? [x.personId] : []), id);
+const expensesFor = (c: Ctx, id: string) => bucket(c.expenses, 'person', (e: J) => (e ? [e.personId, e.equipmentId] : []), id);
+const byEmployee = (xs: J[], id: string) => bucket(xs, 'employee', (x: J) => (x ? [x.employeeId] : []), id);
+const eqDailyFor = (c: Ctx, id: string) => bucket(c.eqDaily, 'equipment', (d: J) => (d ? [d.equipmentId] : []), id);
+/**
+ * 11.8: الشهور (YYYY-MM) اللي فيها أي سجل للشخص (يوميات، صرف وخصومات ومكافآت، تكاليف، مصروفات، يوميات معدة) — للاستحقاق الشهري: الشهر اللي
+ * مفيهوش ولا سجل مستحقه صفر أكيد (كل البنود بتتفلتر بتاريخ جوه الشهر)، فبيتخطّى. الموظف null (مستحقه من الراتب حتى من غير سجلات).
+ */
+export function personMonths(c: Ctx, kind: PKind, id: string): Set<string> | null {
+  if (kind === 'employee') return null;
+  const out = new Set<string>();
+  const add = (xs: J[]) => { for (const x of xs) if (x && x.date) out.add(String(x.date).slice(0, 7)); };
+  add(paysFor(c, id)); add(costsFor(c, id)); add(expensesFor(c, id));
+  if (kind === 'equipment') add(eqDailyFor(c, id)); else add(attFor(c, id));
+  if (kind === 'supervisor') add(c.supExpenses.filter((e) => e && e.supervisorId === id));
+  return out;
+}
 
 // ---------------- isActualPayment / isBonusEntitlement (helpers.js:4103)
 export function isActualPayment(p: J): boolean {
@@ -41,7 +62,7 @@ function belongs(p: J, kind: PKind, id: string): boolean {
 // ---------------- اليوميات في الفترة
 export function attOf(c: Ctx, kind: DKind, id: string, F?: string, T?: string): J[] {
   const pp = { worker: c.people.worker, supervisor: c.people.supervisor, driver: c.people.driver };
-  return c.att.filter((a) => {
+  return attFor(c, id).filter((a) => {
     if (attType(a, pp) !== kind) return false;
     if (kind === 'worker' ? (a.workerId || a.personId) !== id : attPersonId(a) !== id) return false;
     return inRange(a.date, F, T);
@@ -57,15 +78,26 @@ function dayDue(c: Ctx, list: J[], owner: J | undefined): { legacy: number; next
   };
 }
 
+/** 11.8: يوميات الشخص في الفترة وأجرها — مرة واحدة لكل (سياق، نوع، شخص، فترة): العامل بيتحسب في جدول العمال وتاني في كشف مشرفه */
+const ATT_DUE = new WeakMap<Ctx, Map<string, { list: J[]; base: { legacy: number; next: Money } }>>();
+function attDue(c: Ctx, kind: DKind, p: J, F?: string, T?: string) {
+  let m = ATT_DUE.get(c);
+  if (!m) ATT_DUE.set(c, (m = new Map()));
+  const k = `${kind}|${p.id}|${F ?? ''}|${T ?? ''}`;
+  let r = m.get(k);
+  if (!r) { const list = attOf(c, kind, p.id, F, T); r = { list, base: dayDue(c, list, p) }; m.set(k, r); }
+  return r;
+}
+
 // ---------------- المدفوع والخصم والبدلات والتكاليف والمصاريف
-export const paidTotal = (c: Ctx, kind: PKind, id: string, F?: string, T?: string) => sumInt(c.pays.filter((p) => belongs(p, kind, id) && isActualPayment(p) && inRange(p.date, F, T)), (p) => p.amount);
-export const penaltyTotal = (c: Ctx, kind: PKind, id: string, F?: string, T?: string) => sumInt(c.pays.filter((p) => belongs(p, kind, id) && isPenalty(p) && inRange(p.date, F, T)), (p) => p.amount);
-export const employeePenaltyTotal = (c: Ctx, id: string, F?: string, T?: string) => sumInt(c.empPens.filter((p) => p.employeeId === id && inRange(p.date, F, T)), (p) => p.amount);
-export const costsOf = (c: Ctx, kind: PKind, id: string, F?: string, T?: string) => c.costs.filter((x) => x && x.personKind === kind && x.personId === id && inRange(x.date, F, T)).sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+export const paidTotal = (c: Ctx, kind: PKind, id: string, F?: string, T?: string) => sumInt(paysFor(c, id).filter((p) => belongs(p, kind, id) && isActualPayment(p) && inRange(p.date, F, T)), (p) => p.amount);
+export const penaltyTotal = (c: Ctx, kind: PKind, id: string, F?: string, T?: string) => sumInt(paysFor(c, id).filter((p) => belongs(p, kind, id) && isPenalty(p) && inRange(p.date, F, T)), (p) => p.amount);
+export const employeePenaltyTotal = (c: Ctx, id: string, F?: string, T?: string) => sumInt(byEmployee(c.empPens, id).filter((p) => p.employeeId === id && inRange(p.date, F, T)), (p) => p.amount);
+export const costsOf = (c: Ctx, kind: PKind, id: string, F?: string, T?: string) => costsFor(c, id).filter((x) => x && x.personKind === kind && x.personId === id && inRange(x.date, F, T)).sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
 export const costsTotal = (c: Ctx, kind: PKind, id: string, F?: string, T?: string) => sumInt(costsOf(c, kind, id, F, T), (x) => x.amount);
 /** personExtrasTotal: التكاليف + المكافآت المستحقة (bonus/allowance) */
 export function extrasTotal(c: Ctx, kind: PKind, id: string, F?: string, T?: string): number {
-  const bonus = c.pays.filter((p) => {
+  const bonus = paysFor(c, id).filter((p) => {
     if (!isBonusEntitlement(p)) return false;
     const pt = p.personType || (p.workerId ? 'worker' : '');
     const pid = p.personId || p.workerId || '';
@@ -77,7 +109,7 @@ export function extrasTotal(c: Ctx, kind: PKind, id: string, F?: string, T?: str
 }
 /** personExpensesList / personExpensesTotal */
 export function expensesTotal(c: Ctx, kind: PKind, id: string, F?: string, T?: string): number {
-  const list = c.expenses.filter((e) => {
+  const list = expensesFor(c, id).filter((e) => {
     if (!e) return false;
     const pid = e.personId || e.equipmentId || '';
     if (!(pid === id || e.equipmentId === id)) return false;
@@ -93,7 +125,7 @@ export function expensesTotal(c: Ctx, kind: PKind, id: string, F?: string, T?: s
 }
 /** personUnpaidBonuses (للنافذة) */
 export function unpaidBonuses(c: Ctx, kind: PKind, id: string): J[] {
-  return c.pays.filter((p) => {
+  return paysFor(c, id).filter((p) => {
     if (!isBonusEntitlement(p) || p.status === 'paid') return false;
     const pt = p.personType || (p.workerId ? 'worker' : '');
     const pid = p.personId || p.workerId || '';
@@ -132,7 +164,7 @@ export function monthsInRange(from?: string, to?: string): number {
 }
 export function employeeDue(c: Ctx, e: J | undefined, F?: string, T?: string): number {
   if (!e) return 0;
-  const legacy = c.payroll.filter((p) => {
+  const legacy = byEmployee(c.payroll, e.id).filter((p) => {
     if (p.employeeId !== e.id) return false;
     if (F || T) {
       const ym = p.year != null && p.month != null ? `${p.year}-${String(p.month).padStart(2, '0')}` : '';
@@ -154,7 +186,7 @@ export function employeeDue(c: Ctx, e: J | undefined, F?: string, T?: string): n
   }
   return round2(due);
 }
-const empAtt = (c: Ctx, id: string, F?: string, T?: string) => c.empAtt.filter((a) => a.employeeId === id && inRange(a.date, F, T));
+const empAtt = (c: Ctx, id: string, F?: string, T?: string) => byEmployee(c.empAtt, id).filter((a) => a.employeeId === id && inRange(a.date, F, T));
 export function empDays(c: Ctx, id: string, F?: string, T?: string): number {
   let d = 0;
   empAtt(c, id, F, T).forEach((a) => { const st = String(a.status || 'present').toLowerCase(); if (st === 'absent' || st === 'holiday') return; d += daysCredit(a); });
@@ -173,8 +205,7 @@ const badge = (due: number | string, paid: number, bal: number | string) => {
 };
 /** صف عامل أو سواق (renderDuesWorkers / renderDuesDrivers + workerBalance / driverBalance) */
 export function laborRow(c: Ctx, kind: 'worker' | 'driver', p: J, F?: string, T?: string, supName = ''): DuesRow {
-  const list = attOf(c, kind, p.id, F, T);
-  const base = dayDue(c, list, p);
+  const { list, base } = attDue(c, kind, p, F, T);
   const extras = extrasTotal(c, kind, p.id, F, T), paid = paidTotal(c, kind, p.id, F, T), penalty = penaltyTotal(c, kind, p.id, F, T), expenses = expensesTotal(c, kind, p.id, F, T);
   const legacyDue = toInt(base.legacy + extras), legacyBal = toInt(base.legacy + extras - paid - penalty - expenses);
   const due = base.next.plus(String(extras)), bal = due.minus(String(paid)).minus(String(penalty)).minus(String(expenses));
@@ -192,11 +223,11 @@ export function employeeRow(c: Ctx, e: J, F?: string, T?: string, deptName = '')
     extras, penalty, expenses, paid, baseDue: String(base), due: String(due), bal: String(bal), legacyBaseDue: base, legacyDue: due, legacyBal: bal, paidBadge: badge(due, paid, bal) };
 }
 /** كشف المشرف من غير مشروع (supervisorWageStatement، helpers.js:2119) — بالحساب القديم والجديد */
-export function supervisorStatement(c: Ctx, s: J, F?: string, T?: string) {
-  const workers = c.people.worker.filter((w) => w.supervisorId === s.id).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar', { sensitivity: 'base' }));
+export function supervisorStatement(c: Ctx, s: J, F?: string, T?: string, ownOnly = false) {
+  // ownOnly (11.8): أرقام المشرف نفسه بس (own*) — مابتعتمدش على عماله، فبنتخطّى حساب العمال (الاستحقاق والمطابقة)
+  const workers = ownOnly ? [] : c.people.worker.filter((w) => w.supervisorId === s.id).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar', { sensitivity: 'base' }));
   const rows = workers.map((w) => {
-    const list = attOf(c, 'worker', w.id, F, T);
-    const base = dayDue(c, list, w);
+    const { list, base } = attDue(c, 'worker', w, F, T);
     const extras = extrasTotal(c, 'worker', w.id, F, T), costs = costsTotal(c, 'worker', w.id, F, T);
     const paid = paidTotal(c, 'worker', w.id, F, T), penalty = penaltyTotal(c, 'worker', w.id, F, T), expenses = expensesTotal(c, 'worker', w.id, F, T);
     return { id: w.id, days: daysOf(list), base, extras, costs, paid, penalty, expenses };
@@ -206,12 +237,11 @@ export function supervisorStatement(c: Ctx, s: J, F?: string, T?: string) {
   const wExtras = sum((r) => r.extras), wCosts = sum((r) => r.costs), wPaid = sum((r) => r.paid), wPen = sum((r) => r.penalty), wExp = sum((r) => r.expenses);
   const wDueL = sum((r) => toInt(r.base.legacy + r.extras));
   const wDueN = wBaseN.plus(String(wExtras));
-  const own = attOf(c, 'supervisor', s.id, F, T);
-  const ownBase = dayDue(c, own, s);
+  const { list: own, base: ownBase } = attDue(c, 'supervisor', s, F, T);
   const ownExtras = extrasTotal(c, 'supervisor', s.id, F, T), ownCosts = costsTotal(c, 'supervisor', s.id, F, T);
   const ownPaid = paidTotal(c, 'supervisor', s.id, F, T), ownPen = penaltyTotal(c, 'supervisor', s.id, F, T);
   const legacySup = c.supExpenses.filter((e) => e && e.supervisorId === s.id && inRange(e.date, F, T));
-  const unified = c.expenses.filter((e) => e && e.personKind === 'supervisor' && e.personId === s.id && inRange(e.date, F, T) && !legacySup.some((x) => x.id === e.id));
+  const unified = expensesFor(c, s.id).filter((e) => e && e.personKind === 'supervisor' && e.personId === s.id && inRange(e.date, F, T) && !legacySup.some((x) => x.id === e.id));
   const ownExp = toInt([...legacySup, ...unified].reduce((a, e) => a + toInt(e.amount), 0));
   const ownDueL = toInt(ownBase.legacy + ownExtras), ownDueN = ownBase.next.plus(String(ownExtras));
   const eqIds = new Set(c.people.equipment.filter((q) => q.supervisorId === s.id).map((q) => q.id));
@@ -244,7 +274,7 @@ export function supervisorRow(c: Ctx, s: J, F?: string, T?: string): DuesRow {
  * والقديمة (عدد السجلات) جنبها.
  */
 export function equipmentRow(c: Ctx, eq: J, F?: string, T?: string, supName = ''): DuesRow {
-  const logs = c.eqDaily.filter((d) => d.equipmentId === eq.id && inRange(d.date, F, T));
+  const logs = eqDailyFor(c, eq.id).filter((d) => d.equipmentId === eq.id && inRange(d.date, F, T));
   const hours = logs.reduce((s, d) => s + (Number(d.hours) || 0), 0);
   const baseL = toInt(logs.reduce((s, d) => s + equipmentDailyCost(d, eq), 0)), baseN = Money.sum(logs.map((d) => newCost(d, eq, c.idlePercent ?? 50)).concat(['0']));
   const paid = paidTotal(c, 'equipment', eq.id, F, T), penalty = penaltyTotal(c, 'equipment', eq.id, F, T), expenses = expensesTotal(c, 'equipment', eq.id, F, T), extras = extrasTotal(c, 'equipment', eq.id, F, T);

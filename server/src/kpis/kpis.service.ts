@@ -22,6 +22,7 @@ import { AGING_BUCKETS, KPI_CATALOG, KpiDef, Thresholds, thresholdsOf } from './
 import { actionLabel, entityLabel, SOURCE_LABEL } from './audit-labels';
 import type { AuditQuery, KpisQuery, WarehousesReportQuery } from './kpis.dto';
 import { KpisRepository } from './kpis.repository';
+import { coalesce } from '../common/coalesce';
 
 type J = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Values = Record<string, unknown>;
@@ -91,15 +92,30 @@ export class KpisService {
   }
 
   /** مرة واحدة لكل طلب */
+  /**
+   * 11.8: اللوحة بتتطلب بطلبات متوازية (المؤشرات والمالية والاعتمادات والتنبيهات) لنفس المستخدم — الحساب التقيل المتطابق اللي **شغّال دلوقتي**
+   * (المشاريع، والتكلفة الشاملة، والقوائم، وميزان المراجعة، والمطابقة) بيتشارك بدل ما يتحسب مرتين. **مفيش كاش**: أول ما يخلص بيتمسح، والطلب اللي
+   * بعده بيحسب من جديد. بمفتاح المستخدم (صلاحياته ونطاقه) والفلاتر. للقراية في التقارير بس — قفل الفترات والتفعيل بيحسبوا لوحدهم.
+   */
+  private flight<T>(key: string, f: () => Promise<T>): Promise<T> { return coalesce(`kpis:${key}`, f); } // مع جيل الكتابة (common/coalesce)
+  /** القوائم اللي المؤشرات والتنبيهات بيطلبوها مع بعض (11.8) */
+  openInvoices(u: AuthUser) { return this.flight(`inv-open|${u.id}`, () => this.invoices.list(u, { mode: 'invoices' })); }
+  workersList(u: AuthUser) { return this.flight(`workers|${u.id}`, () => this.workers.list(u, {} as never)); }
+  whOverview(u: AuthUser) { return this.flight(`wh-ov|${u.id}`, () => this.warehouses.overview(u)); }
+  inbox(u: AuthUser) { return this.flight(`inbox|${u.id}`, () => this.approvals.inbox(u)); }
+  private statements(u: AuthUser, from: string, to: string) { return this.flight(`st|${u.id}|${from}|${to}`, () => this.journals.statements(u, { from, to })); }
+  private trialBalance(u: AuthUser, to: string) { return this.flight(`tb|${u.id}|${to}`, () => this.journals.trialBalance(u, { to })); }
+  private reconciliation(u: AuthUser, asOf: string) { return this.flight(`rc|${u.id}|${asOf}`, () => this.posting.reconciliation(u, { asOf })); }
+
   private once<T>(c: Ctx, key: string, f: () => Promise<T>): Promise<T> {
     if (!c.memo.has(key)) c.memo.set(key, f());
     return c.memo.get(key) as Promise<T>;
   }
-  private projectRows(c: Ctx): Promise<J[]> { return this.once(c, 'projects', async () => (await this.projects.list(c.u, {})).rows as J[]); }
+  private projectRows(c: Ctx): Promise<J[]> { return this.once(c, 'projects', async () => (await this.flight(`projects|${c.u.id}`, () => this.projects.list(c.u, {}))).rows as J[]); }
   private async projOnly(c: Ctx) { const rows = await this.projectRows(c); return c.project ? rows.filter((p) => p.id === c.project!.id) : rows; }
   /** صفوف التكلفة الشاملة (بالاسم) في نطاقك وبفلتر المشروع */
   private async costRows(c: Ctx, period: boolean) {
-    const res = await this.once(c, `cost:${period}`, () => this.costs.comprehensive(c.u, period ? { from: c.from, to: c.to } : {}));
+    const res = await this.once(c, `cost:${period}`, () => this.flight(`cost|${c.u.id}|${period ? `${c.from}|${c.to}` : ''}`, () => this.costs.comprehensiveNew(c.u, period ? { from: c.from, to: c.to } : {})));
     let rows = res.rows as J[];
     if (c.project) rows = rows.filter((r) => r.name === String(c.project!.name || '').trim());
     else if (scoped(c.u)) { const names = new Set((await this.projectRows(c)).map((p) => String(p.name || '').trim())); rows = rows.filter((r) => names.has(r.name)); }
@@ -119,7 +135,7 @@ export class KpisService {
     const all = await this.projectRows(c);
     if (q.projectId) { c.project = all.find((p) => p.id === q.projectId) ?? null; if (!c.project) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المشروع مش موجود أو خارج نطاقك' }); }
     const projs = c.project ? [c.project] : all;
-    const [per, life, st] = await Promise.all([soft(() => this.costRows(c, true)), soft(() => this.costRows(c, false)), soft(() => this.journals.statements(u, { from, to }))]);
+    const [per, life, st] = await Promise.all([soft(() => this.costRows(c, true)), soft(() => this.costRows(c, false)), soft(() => this.statements(u, from, to))]);
     const perBy = new Map((per?.rows ?? []).map((r) => [r.name, r])), lifeBy = new Map((life?.rows ?? []).map((r) => [r.name, r]));
     const ccBy = new Map(((st?.byCostCenter ?? []) as J[]).map((x) => [x.code, x]));
     const rows = projs.map((p) => {
@@ -163,7 +179,7 @@ export class KpisService {
   async suppliersReport(u: AuthUser, q: KpisQuery) {
     const { asOf, today } = await this.repo.clock();
     const { from, to } = this.period(q, today);
-    const [bal, open, inv, pay] = await Promise.all([soft(() => this.payments.balances(u)), soft(() => this.invoices.list(u, { mode: 'invoices' })),
+    const [bal, open, inv, pay] = await Promise.all([soft(() => this.payments.balances(u)), soft(() => this.openInvoices(u)),
       soft(() => this.invoices.list(u, { from, to })), soft(() => this.payments.list(u, { from, to, direction: 'pay' }))]);
     if (!bal && !open) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية' });
     const group = <T extends J>(xs: T[], k: string) => { const g = new Map<string, T[]>(); for (const x of xs) { const id = String(x[k] || ''); g.set(id, [...(g.get(id) ?? []), x]); } return g; };
@@ -204,7 +220,7 @@ export class KpisService {
   async warehousesReport(u: AuthUser, q: WarehousesReportQuery) {
     const { asOf, today } = await this.repo.clock();
     const { from, to } = this.period(q, today);
-    const ov = await this.warehouses.overview(u);
+    const ov = await this.whOverview(u);
     const loc = q.locationId ? ov.locations.find((l) => l.id === q.locationId) : null;
     if (q.locationId && !loc) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المخزن مش موجود' });
     const pm = new Map((await this.warehouses.periodByItem(u, from, to, loc?.id)).map((r) => [r.item_id, r]));
@@ -252,11 +268,12 @@ export class KpisService {
     }
     const proj = c.project ? String(c.project.name || '') : '';
     const tabs = [['workers', 'worker'], ['supervisors', 'supervisor'], ['drivers', 'driver']] as const;
-    const [att, life, per] = await Promise.all([
+    const [att, dues] = await Promise.all([
       soft(() => this.dailies.list(u, { from, to, project: proj })),
-      c.project ? Promise.resolve(null) : soft(() => Promise.all(tabs.map(([tab]) => this.dues.table(u, { tab })))),
-      c.project ? Promise.resolve(null) : soft(() => Promise.all(tabs.map(([tab]) => this.dues.table(u, { tab, from, to })))),
+      // كل المدة والفترة من سياق مستحقات واحد
+      c.project ? Promise.resolve(null) : soft(() => this.dues.tables(u, [...tabs.map(([tab]) => ({ tab })), ...tabs.map(([tab]) => ({ tab, from, to }))], { noLog: true })),
     ]);
+    const life = dues ? dues.slice(0, tabs.length) : null, per = dues ? dues.slice(tabs.length) : null;
     if (!att && !life && !c.project) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية' });
     if (!att && c.project) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية' });
     const wages = !!att?.wages;
@@ -338,8 +355,8 @@ export class KpisService {
   async financeReport(u: AuthUser, q: KpisQuery) {
     const { asOf, today } = await this.repo.clock();
     const { from, to } = this.period(q, today);
-    const st = await this.journals.statements(u, { from, to });
-    const [tr, tb, rc] = await Promise.all([soft(() => this.gl.treasuries(u)), soft(() => this.journals.trialBalance(u, { to: today })), soft(() => this.posting.reconciliation(u, { asOf: today }))]);
+    const st = await this.statements(u, from, to);
+    const [tr, tb, rc] = await Promise.all([soft(() => this.gl.treasuries(u)), soft(() => this.trialBalance(u, today)), soft(() => this.reconciliation(u, today))]);
     const groups = (sec: J) => ((sec.groups ?? []) as J[]).map((g) => ({ code: g.code, name: g.name, total: m2(g.total) }));
     const bs = st.balanceSheet as J | null;
     const trs = tr ? (tr.rows as J[]).filter((x) => x.active) : [];
@@ -355,7 +372,7 @@ export class KpisService {
   /** 11.6: الاعتمادات المستنية قراري — الأقدم الأول، بعمر كل طلب، والمتأخر (أكتر من حد التأخير في الإعدادات، 11.7). العدد = K-20 */
   async approvalsReport(u: AuthUser) {
     const [{ asOf, today }, th] = await Promise.all([this.repo.clock(), this.thresholds()]);
-    const rows = ((await this.approvals.inbox(u)) as J[]).map((r) => {
+    const rows = ((await this.inbox(u)) as J[]).map((r) => {
       const d = r.submittedAt ? new Date(r.submittedAt).toISOString().slice(0, 10) : '';
       const age = d ? days(d, today) : null;
       return { id: r.id, documentType: r.documentType, documentName: r.documentName, documentId: r.documentId, amount: r.amount === null || r.amount === undefined ? null : m2(r.amount),
@@ -433,7 +450,7 @@ export class KpisService {
         return { values: { projects: valued.length, value, cost: spent, profit: Money.of(value).minus(spent).toFixed(2) } };
       }
       case 'K-08': {
-        const st = await this.journals.statements(c.u, { from: c.from, to: c.to });
+        const st = await this.statements(c.u, c.from, c.to);
         if (c.project) {
           const cc = (st.byCostCenter as J[]).find((x) => x.code === c.project!.code);
           return { shadow: st.shadow, values: { revenue: m2(cc?.revenue), expenses: m2(cc?.expenses), profit: m2(cc?.profit) } };
@@ -445,7 +462,7 @@ export class KpisService {
         return { values: { total: sum2(rows.map((r) => r.balance)), suppliers: rows.filter((r) => Number(r.balance) > 0).length, differs: rows.filter((r) => r.differs).length } };
       }
       case 'K-10': {
-        const rows = ((await this.invoices.list(c.u, { mode: 'invoices' })).rows as J[]).filter((r) => Number(r.remaining) > 0);
+        const rows = ((await this.openInvoices(c.u)).rows as J[]).filter((r) => Number(r.remaining) > 0);
         const v: Values = {};
         for (const [k, lo, hi] of AGING_BUCKETS) v[k] = sum2(rows.filter((r) => { const a = days(String(r.date).slice(0, 10), c.today); return a >= lo && a <= hi; }).map((r) => r.remaining));
         return { values: { ...v, total: sum2(rows.map((r) => r.remaining)), invoices: rows.length } };
@@ -455,20 +472,20 @@ export class KpisService {
         return { values: { invoices: inv.totals.count, invoicesNet: m2(inv.totals.net), payments: pay.totals.count, paid: m2(pay.totals.total) } };
       }
       case 'K-12': {
-        const [ov, pc] = await Promise.all([this.warehouses.overview(c.u), this.warehouses.periodCounts(c.u, c.from, c.to)]);
+        const [ov, pc] = await Promise.all([this.whOverview(c.u), this.warehouses.periodCounts(c.u, c.from, c.to)]);
         const below = ov.items.filter((i) => Number(i.minQty) > 0 && Number(i.total) < Number(i.minQty));
         return { values: { items: ov.items.length, belowMin: below.length, movements: pc.movements, transfers: pc.transfers, movementsAll: ov.movementsCount } };
       }
       case 'K-13': {
         const proj = c.project ? String(c.project.name || '') : '';
-        const [w, per, tod] = await Promise.all([this.workers.list(c.u, {}), this.dailies.list(c.u, { from: c.from, to: c.to, project: proj }), this.dailies.list(c.u, { from: c.today, to: c.today, project: proj })]);
+        const [w, per, tod] = await Promise.all([this.workersList(c.u), this.dailies.list(c.u, { from: c.from, to: c.to, project: proj }), this.dailies.list(c.u, { from: c.today, to: c.today, project: proj })]);
         const credit = (r: J) => Number(r.credit || 0);
         return { values: { activeWorkers: (w.rows as J[]).filter((x) => x.statusTone === 'ok').length, attendanceDays: Math.round((per.rows as J[]).reduce((s, r) => s + credit(r), 0) * 100) / 100,
           records: per.rows.length, presentToday: (tod.rows as J[]).filter((r) => credit(r) > 0).length } };
       }
       case 'K-14': {
         const tabs = ['workers', 'supervisors', 'drivers'] as const;
-        const res = await Promise.all(tabs.map((tab) => this.dues.table(c.u, { tab })));
+        const res = await this.dues.tables(c.u, tabs.map((tab) => ({ tab })), { noLog: true });
         const bal = res.map((r) => m2((r.cards as J | null)?.bal));
         return { values: { workers: bal[0], supervisors: bal[1], drivers: bal[2], total: sum2(bal) } };
       }
@@ -494,11 +511,11 @@ export class KpisService {
         return { shadow: t.shadow, values: { total: sum2(rows.map((x) => x.balance)), count: rows.length, rows: rows.map((x) => ({ id: x.id, code: x.code, name: x.name, kind: x.kind, balance: x.balance })) } };
       }
       case 'K-19': {
-        const [tb, rc] = await Promise.all([this.journals.trialBalance(c.u, { to: c.today }), this.posting.reconciliation(c.u, { asOf: c.today })]);
+        const [tb, rc] = await Promise.all([this.trialBalance(c.u, c.today), this.reconciliation(c.u, c.today)]);
         return { shadow: tb.shadow, values: { balanced: tb.balanced, reconciled: rc.reconciled, unexplained: rc.suppliers.summary.unexplainedCount + rc.people.summary.unexplainedCount } };
       }
       case 'K-20': {
-        const rows = await this.approvals.inbox(c.u) as J[];
+        const rows = await this.inbox(c.u) as J[];
         const stale = rows.filter((r) => r.submittedAt && days(new Date(r.submittedAt).toISOString().slice(0, 10), c.today) > c.th!.approvalDays);
         return { values: { pending: rows.length, stale: stale.length, staleDays: c.th!.approvalDays } };
       }
