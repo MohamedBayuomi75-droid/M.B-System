@@ -51,7 +51,7 @@ describe('11.8 dashboard volume (x10 production)', () => {
     await t?.close();
   });
 
-  const get = async (p: string) => { const r = await t.http().get(p).set(bearer(admin)); expect([p, r.status]).toEqual([p, 200]); return r.body; };
+  const get = async (p: string, h: Record<string, string> = {}) => { const r = await t.http().get(p).set({ ...bearer(admin), ...h }); expect([p, r.status]).toEqual([p, 200]); return r.body; };
   /** تسخين مرة، وبعدين median من 3 */
   const median = async (label: string, f: () => Promise<unknown>) => {
     await f();
@@ -72,7 +72,10 @@ describe('11.8 dashboard volume (x10 production)', () => {
   }, 120_000);
 
   it(`the full dashboard (KPIs + finance + approvals + alerts, in parallel) answers in under ${LIMIT_MS} ms`, async () => {
-    const ms = await median('dashboard', () => Promise.all([get('/api/v1/kpis'), get('/api/v1/reports/finance'), get('/api/v1/reports/approvals'), get('/api/v1/alerts')]));
+    // زي الشاشة: كل تحميل بمعرّف جديد (x-load-id) مع الطلبات الأربعة — المشاركة جوه التحميل بس، فمفيش تحميل بيستفيد من اللي قبله
+    let n = 0;
+    const load = () => { const h = { 'x-load-id': `perf-load-${Date.now()}-${++n}` }; return Promise.all([get('/api/v1/kpis', h), get('/api/v1/reports/finance', h), get('/api/v1/reports/approvals', h), get('/api/v1/alerts', h)]); };
+    const ms = await median('dashboard', load);
     expect(ms).toBeLessThan(LIMIT_MS);
   }, 120_000);
 

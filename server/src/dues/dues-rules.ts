@@ -85,7 +85,15 @@ function attDue(c: Ctx, kind: DKind, p: J, F?: string, T?: string) {
   if (!m) ATT_DUE.set(c, (m = new Map()));
   const k = `${kind}|${p.id}|${F ?? ''}|${T ?? ''}`;
   let r = m.get(k);
-  if (!r) { const list = attOf(c, kind, p.id, F, T); r = { list, base: dayDue(c, list, p) }; m.set(k, r); }
+  if (!r) {
+    const list = attOf(c, kind, p.id, F, T);
+    // نفس السجلات (بنفس الترتيب) = نفس المستحق — فالفترات اللي بتختار نفس الأيام بتتحسب مرة (زي «لحد النهارده» و«من غير نهاية»)
+    const byList = `${kind}|${p.id}#${list.map((a) => a.id).join(',')}`;
+    const same = m.get(byList);
+    r = { list, base: same ? same.base : dayDue(c, list, p) };
+    if (!same) m.set(byList, r);
+    m.set(k, r);
+  }
   return r;
 }
 

@@ -1,10 +1,13 @@
-import { Body, Controller, Get, Put, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, Headers, Put, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../authz/decorators';
 import { AlertsService } from './alerts.service';
 import { AlertsQuery, AuditQuery, KpisQuery, ThresholdsDto, WarehousesReportQuery } from './kpis.dto';
 import { KpisService } from './kpis.service';
+
+/** 11.8: معرّف تحميل اللوحة — الشاشة بتبعته مع طلباتها المتوازية عشان الحساب المشترك يتعمل مرة جوه التحميل ده بس */
+const LOAD_HEADER = { name: 'x-load-id', required: false, description: 'معرّف تحميل اللوحة (8–64 حرف/رقم/-/_): الطلبات بنفس المعرّف بتشارك الحساب المشترك جوه التحميل ده بس' };
 
 /** 11.1 (DEC-0150): محرك المؤشرات — وقت الطلب، وكل مؤشر بصلاحية شاشة مصدره ونطاق المشاريع */
 @ApiTags('v1 kpis')
@@ -12,8 +15,8 @@ import { KpisService } from './kpis.service';
 @Controller('v1/kpis')
 export class KpisController {
   constructor(private readonly svc: KpisService) {}
-  @Get() @ApiOperation({ summary: 'المؤشرات (K-01…K-22) بالفترة والمشروع: لكل مؤشر kpiId والقيم، وasOf والفلتر. اللي مالكش صلاحية على مصدره مابيرجعش' })
-  list(@CurrentUser() u: AuthUser, @Query() q: KpisQuery) { return this.svc.compute(u, q); }
+  @Get() @ApiHeader(LOAD_HEADER) @ApiOperation({ summary: 'المؤشرات (K-01…K-22) بالفترة والمشروع: لكل مؤشر kpiId والقيم، وasOf والفلتر. اللي مالكش صلاحية على مصدره مابيرجعش' })
+  list(@CurrentUser() u: AuthUser, @Query() q: KpisQuery, @Headers('x-load-id') load?: string) { this.svc.bindLoad(u, load); return this.svc.compute(u, q); }
   @Get('catalog') @ApiOperation({ summary: 'كتالوج المؤشرات (التعريفات والمسؤول والمصدر)' }) catalog() { return this.svc.catalog(); }
 }
 
@@ -33,8 +36,8 @@ export class ReportsController {
   labor(@CurrentUser() u: AuthUser, @Query() q: KpisQuery) { return this.svc.laborReport(u, q); }
   @Get('equipment') @ApiOperation({ summary: 'تقرير المعدات: الحالة وأيام وساعات التشغيل والوقود والتكلفة لكل معدة في الفترة (= مؤشر K-15)' })
   equipment(@CurrentUser() u: AuthUser, @Query() q: KpisQuery) { return this.svc.equipmentReport(u, q); }
-  @Get('finance') @ApiOperation({ summary: 'القوائم المالية للوحة (وضع ظل): ملخص قائمة الدخل والميزانية، والخزاين، وفحوص التوازن والمطابقة (= K-08 وK-18 وK-19)' })
-  finance(@CurrentUser() u: AuthUser, @Query() q: KpisQuery) { return this.svc.financeReport(u, q); }
+  @Get('finance') @ApiHeader(LOAD_HEADER) @ApiOperation({ summary: 'القوائم المالية للوحة (وضع ظل): ملخص قائمة الدخل والميزانية، والخزاين، وفحوص التوازن والمطابقة (= K-08 وK-18 وK-19)' })
+  finance(@CurrentUser() u: AuthUser, @Query() q: KpisQuery, @Headers('x-load-id') load?: string) { this.svc.bindLoad(u, load); return this.svc.financeReport(u, q); }
   @Get('approvals') @ApiOperation({ summary: 'الاعتمادات المستنية قراري: الأقدم الأول بعمر كل طلب والمتأخر (= K-20)' })
   approvals(@CurrentUser() u: AuthUser) { return this.svc.approvalsReport(u); }
   @Get('audit') @ApiOperation({ summary: 'تقرير سجل التدقيق: مين عمل إيه وإمتى (تعديلات البيانات، وأحداث الموديولات، وأحداث الأمان والإدارة) — للمدير' })
@@ -47,8 +50,8 @@ export class ReportsController {
 @Controller('v1/alerts')
 export class AlertsController {
   constructor(private readonly svc: AlertsService) {}
-  @Get() @ApiOperation({ summary: 'التنبيهات: الميزانية، ومستحقات الموردين القديمة، والاعتمادات المتأخرة، وخطوات المشاريع، وبنود السلامة والجودة، ومستندات الأشخاص، والأصناف تحت الحد الأدنى — كل قاعدة بصلاحية مصدرها' })
-  list(@CurrentUser() u: AuthUser, @Query() q: AlertsQuery) { return this.svc.list(u, q); }
+  @Get() @ApiHeader(LOAD_HEADER) @ApiOperation({ summary: 'التنبيهات: الميزانية، ومستحقات الموردين القديمة، والاعتمادات المتأخرة، وخطوات المشاريع، وبنود السلامة والجودة، ومستندات الأشخاص، والأصناف تحت الحد الأدنى — كل قاعدة بصلاحية مصدرها' })
+  list(@CurrentUser() u: AuthUser, @Query() q: AlertsQuery, @Headers('x-load-id') load?: string) { this.svc.bindLoad(u, load); return this.svc.list(u, q); }
   @Put('thresholds') @ApiOperation({ summary: 'حفظ حدود التنبيهات في الإعدادات (المدير أو المدير المالي)' })
   thresholds(@CurrentUser() u: AuthUser, @Body() dto: ThresholdsDto) { return this.svc.saveThresholds(u, dto); }
 }

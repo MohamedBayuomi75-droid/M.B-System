@@ -207,9 +207,11 @@ export class DashboardPage implements OnInit {
     let params = new HttpParams();
     for (const [k, v] of Object.entries(this.f)) if (v) params = params.set(k, v);
     try {
-      const soft = (u: string, p?: HttpParams) => firstValueFrom(this.http.get<P>(u, { params: p })).catch(() => null);
+      // 11.8: نفس معرّف التحميل مع الطلبات الأربعة — السيرفر بيحسب المشترك بينهم مرة واحدة جوه التحميل ده بس
+      const headers = { 'x-load-id': `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}` };
+      const soft = (u: string, p?: HttpParams) => firstValueFrom(this.http.get<P>(u, { params: p, headers })).catch(() => null);
       const fp = new HttpParams({ fromObject: Object.fromEntries(Object.entries({ from: this.f.from, to: this.f.to }).filter(([, v]) => v)) });
-      const [d, fin, appr, al] = await Promise.all([firstValueFrom(this.http.get<P>('/api/v1/kpis', { params })), soft('/api/v1/reports/finance', fp), soft('/api/v1/reports/approvals'), soft('/api/v1/alerts')]);
+      const [d, fin, appr, al] = await Promise.all([firstValueFrom(this.http.get<P>('/api/v1/kpis', { params, headers })), soft('/api/v1/reports/finance', fp), soft('/api/v1/reports/approvals'), soft('/api/v1/alerts')]);
       this.data.set(d); this.fin.set(fin); this.appr.set(appr); this.alerts.set(al); this.f.from = d.filter.from; this.f.to = d.filter.to;
     } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل المؤشرات')); }
     finally { this.loading.set(false); }

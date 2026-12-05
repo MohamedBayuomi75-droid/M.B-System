@@ -22,7 +22,11 @@ import { AGING_BUCKETS, KPI_CATALOG, KpiDef, Thresholds, thresholdsOf } from './
 import { actionLabel, entityLabel, SOURCE_LABEL } from './audit-labels';
 import type { AuditQuery, KpisQuery, WarehousesReportQuery } from './kpis.dto';
 import { KpisRepository } from './kpis.repository';
-import { coalesce } from '../common/coalesce';
+import { coalesce, withinLoad } from '../common/coalesce';
+
+/** 11.8: تحميل اللوحة اللي الطلب جزء منه (الطلب = كائن المستخدم بتاعه، اللي بيتبني من جديد في كل طلب) */
+const LOADS = new WeakMap<AuthUser, string>();
+const LOAD_ID = /^[A-Za-z0-9_-]{8,64}$/;
 
 type J = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Values = Record<string, unknown>;
@@ -97,25 +101,34 @@ export class KpisService {
    * (المشاريع، والتكلفة الشاملة، والقوائم، وميزان المراجعة، والمطابقة) بيتشارك بدل ما يتحسب مرتين. **مفيش كاش**: أول ما يخلص بيتمسح، والطلب اللي
    * بعده بيحسب من جديد. بمفتاح المستخدم (صلاحياته ونطاقه) والفلاتر. للقراية في التقارير بس — قفل الفترات والتفعيل بيحسبوا لوحدهم.
    */
-  private flight<T>(key: string, f: () => Promise<T>): Promise<T> { return coalesce(`kpis:${key}`, f); } // مع جيل الكتابة (common/coalesce)
+  private flight<T>(u: AuthUser, key: string, f: () => Promise<T>): Promise<T> {
+    const load = LOADS.get(u);
+    return load ? withinLoad(`${u.id}|${load}`, key, f) : coalesce(`kpis:${key}`, f); // مع جيل الكتابة (common/coalesce)
+  }
+  /**
+   * 11.8: الشاشة بتبعت نفس `x-load-id` مع طلبات تحميل اللوحة الواحد (المؤشرات والمالية والاعتمادات والتنبيهات) — الحساب المشترك بينهم بيتعمل
+   * مرة واحدة **جوه التحميل ده بس** (مش بين تحميلين، ولا بين مستخدمين)، حتى لو طلب خلص قبل التاني ما يبدأ. أي كتابة في النص بتلغي المشاركة.
+   */
+  bindLoad(u: AuthUser, loadId?: string) { if (u && loadId && LOAD_ID.test(loadId)) LOADS.set(u, loadId); }
+
   /** القوائم اللي المؤشرات والتنبيهات بيطلبوها مع بعض (11.8) */
-  openInvoices(u: AuthUser) { return this.flight(`inv-open|${u.id}`, () => this.invoices.list(u, { mode: 'invoices' })); }
-  workersList(u: AuthUser) { return this.flight(`workers|${u.id}`, () => this.workers.list(u, {} as never)); }
-  whOverview(u: AuthUser) { return this.flight(`wh-ov|${u.id}`, () => this.warehouses.overview(u)); }
-  inbox(u: AuthUser) { return this.flight(`inbox|${u.id}`, () => this.approvals.inbox(u)); }
-  private statements(u: AuthUser, from: string, to: string) { return this.flight(`st|${u.id}|${from}|${to}`, () => this.journals.statements(u, { from, to })); }
-  private trialBalance(u: AuthUser, to: string) { return this.flight(`tb|${u.id}|${to}`, () => this.journals.trialBalance(u, { to })); }
-  private reconciliation(u: AuthUser, asOf: string) { return this.flight(`rc|${u.id}|${asOf}`, () => this.posting.reconciliation(u, { asOf })); }
+  openInvoices(u: AuthUser) { return this.flight(u, `inv-open|${u.id}`, () => this.invoices.list(u, { mode: 'invoices' })); }
+  workersList(u: AuthUser) { return this.flight(u, `workers|${u.id}`, () => this.workers.list(u, {} as never)); }
+  whOverview(u: AuthUser) { return this.flight(u, `wh-ov|${u.id}`, () => this.warehouses.overview(u)); }
+  inbox(u: AuthUser) { return this.flight(u, `inbox|${u.id}`, () => this.approvals.inbox(u)); }
+  private statements(u: AuthUser, from: string, to: string) { return this.flight(u, `st|${u.id}|${from}|${to}`, () => this.journals.statements(u, { from, to })); }
+  private trialBalance(u: AuthUser, to: string) { return this.flight(u, `tb|${u.id}|${to}`, () => this.journals.trialBalance(u, { to })); }
+  private reconciliation(u: AuthUser, asOf: string) { return this.flight(u, `rc|${u.id}|${asOf}`, () => this.posting.reconciliation(u, { asOf })); }
 
   private once<T>(c: Ctx, key: string, f: () => Promise<T>): Promise<T> {
     if (!c.memo.has(key)) c.memo.set(key, f());
     return c.memo.get(key) as Promise<T>;
   }
-  private projectRows(c: Ctx): Promise<J[]> { return this.once(c, 'projects', async () => (await this.flight(`projects|${c.u.id}`, () => this.projects.list(c.u, {}))).rows as J[]); }
+  private projectRows(c: Ctx): Promise<J[]> { return this.once(c, 'projects', async () => (await this.flight(c.u, `projects|${c.u.id}`, () => this.projects.list(c.u, {}))).rows as J[]); }
   private async projOnly(c: Ctx) { const rows = await this.projectRows(c); return c.project ? rows.filter((p) => p.id === c.project!.id) : rows; }
   /** صفوف التكلفة الشاملة (بالاسم) في نطاقك وبفلتر المشروع */
   private async costRows(c: Ctx, period: boolean) {
-    const res = await this.once(c, `cost:${period}`, () => this.flight(`cost|${c.u.id}|${period ? `${c.from}|${c.to}` : ''}`, () => this.costs.comprehensiveNew(c.u, period ? { from: c.from, to: c.to } : {})));
+    const res = await this.once(c, `cost:${period}`, () => this.flight(c.u, `cost|${c.u.id}|${period ? `${c.from}|${c.to}` : ''}`, () => this.costs.comprehensiveNew(c.u, period ? { from: c.from, to: c.to } : {})));
     let rows = res.rows as J[];
     if (c.project) rows = rows.filter((r) => r.name === String(c.project!.name || '').trim());
     else if (scoped(c.u)) { const names = new Set((await this.projectRows(c)).map((p) => String(p.name || '').trim())); rows = rows.filter((r) => names.has(r.name)); }

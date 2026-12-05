@@ -18,6 +18,23 @@ export function coalesce<T>(key: string, f: () => Promise<T>): Promise<T> {
   return p;
 }
 
+/**
+ * 11.8: مشاركة جوه «تحميل» واحد (زي طلبات اللوحة الواحدة بنفس x-load-id): النتيجة بتفضل متاحة لباقي طلبات نفس التحميل حتى بعد ما تخلص
+ * (لحد 20 ثانية)، وأي commit بيلغيها (الجيل في المفتاح). التحميل مفتاحه فيه المستخدم، فمفيش مشاركة بين مستخدمين.
+ */
+const LOAD_TTL_MS = 20_000;
+const loads = new Map<string, { at: number; m: Map<string, Promise<unknown>> }>();
+export function withinLoad<T>(load: string, key: string, f: () => Promise<T>): Promise<T> {
+  const now = Date.now();
+  for (const [k, v] of loads) { if (now - v.at <= LOAD_TTL_MS && loads.size <= 500) break; loads.delete(k); } // الأقدم الأول (ترتيب الإضافة)
+  let L = loads.get(load);
+  if (!L) loads.set(load, (L = { at: now, m: new Map() }));
+  const k = `${generation}|${key}`;
+  let p = L.m.get(k) as Promise<T> | undefined;
+  if (!p) { const m = L.m; p = f(); m.set(k, p); p.catch(() => m.delete(k)); }
+  return p;
+}
+
 /** بيزوّد جيل الكتابة بعد أي commit (مسجّل في إعدادات TypeORM) */
 @EventSubscriber()
 export class WriteGeneration implements EntitySubscriberInterface {

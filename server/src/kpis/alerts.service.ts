@@ -45,6 +45,8 @@ export class AlertsService {
     private readonly data: DataService,
   ) {}
 
+  /** 11.8: الطلب جزء من تحميل اللوحة (x-load-id) — المشاركة مع المؤشرات جوه التحميل ده */
+  bindLoad(u: AuthUser, loadId?: string) { this.kpis.bindLoad(u, loadId); }
   /** مين يعدّل الحدود: المدير، أو المدير المالي، أو اللي معاه إدارة المستخدمين */
   canEdit(u: AuthUser) { return u.role === 'admin' || u.role === 'financeManager' || !!u.permissions.manageUsers; }
 

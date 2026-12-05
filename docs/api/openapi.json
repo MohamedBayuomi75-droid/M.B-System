@@ -5842,6 +5842,15 @@
        ],
        "type": "string"
       }
+     },
+     {
+      "description": "معرّف تحميل اللوحة (8–64 حرف/رقم/-/_): الطلبات بنفس المعرّف بتشارك الحساب المشترك جوه التحميل ده بس",
+      "in": "header",
+      "name": "x-load-id",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -11419,6 +11428,15 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "description": "معرّف تحميل اللوحة (8–64 حرف/رقم/-/_): الطلبات بنفس المعرّف بتشارك الحساب المشترك جوه التحميل ده بس",
+      "in": "header",
+      "name": "x-load-id",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -12517,6 +12535,15 @@
       "description": "مؤشرات معيّنة مفصولة بفاصلة (K-01,K-05)",
       "in": "query",
       "name": "ids",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "معرّف تحميل اللوحة (8–64 حرف/رقم/-/_): الطلبات بنفس المعرّف بتشارك الحساب المشترك جوه التحميل ده بس",
+      "in": "header",
+      "name": "x-load-id",
       "required": false,
       "schema": {
        "type": "string"

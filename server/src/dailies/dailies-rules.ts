@@ -35,11 +35,17 @@ export function attType(a: J, people: People): DKind {
 export const ownerOf = (a: J, people: People): J | undefined => firstById(people[attType(a, people)]).get(attPersonId(a));
 
 // ---------------- القديم: الحساب (للمرجع وتقرير الفرق)
-export function round2(n: unknown): number { const x = Number(n); if (!Number.isFinite(x)) return 0; return Math.round((x + (x < 0 ? -Number.EPSILON : Number.EPSILON)) * 100) / 100; }
+export function round2(n: unknown): number {
+  // 11.8: الرقم الصحيح (أغلب القيم) نتيجته هو نفسه بالظبط (و-0 ← 0) — من غير الحساب
+  if (typeof n === 'number' && Number.isInteger(n) && n < 1e12 && n > -1e12) return n + 0;
+  const x = Number(n); if (!Number.isFinite(x)) return 0; return Math.round((x + (x < 0 ? -Number.EPSILON : Number.EPSILON)) * 100) / 100;
+}
+const PLAIN_NUM = /^-?\d+(\.\d+)?$/;
 /** toInt (helpers.js): رقم ← round2، ونص بالأرقام العربية ← رقم */
 export function toInt(n: unknown): number {
   if (n == null || n === '') return 0;
   if (typeof n === 'number') return Number.isFinite(n) ? round2(n) : 0;
+  if (typeof n === 'string' && PLAIN_NUM.test(n)) return round2(Number(n)); // 11.8: رقم عادي كنص — التحويلات تحت مابتغيّرهوش
   let s = String(n).trim().replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
   s = s.replace(/٫/g, '.').replace(/[٬،]/g, '').replace(/,/g, '').replace(/[^\d.-]/g, '');
   const x = Number(s); return Number.isFinite(x) ? round2(x) : 0;
@@ -58,6 +64,14 @@ export function dayWage(a: J, owner: J | undefined): number {
   return toInt(owner && owner.dailyWage);
 }
 export function legacyNet(a: J, owner: J | undefined): number {
+  if (!a || typeof a !== 'object') return legacyNetOf(a, owner);
+  const hit = LEGACY_NET.get(a);
+  if (hit && hit.owner === owner) return hit.v;
+  const v = legacyNetOf(a, owner);
+  LEGACY_NET.set(a, { owner, v });
+  return v;
+}
+function legacyNetOf(a: J, owner: J | undefined): number {
   if (!a || !isPayable(a.status)) return 0;
   let total = round2(dayWage(a, owner) * daysCredit(a));
   const ded = toInt(a.deduction);
@@ -106,7 +120,22 @@ export function flagsOf(all: J[], people: People): Map<string, Flag[]> {
   return out;
 }
 /** F-08 الجديد: الأجر × الأيام × المعامل، مقرّب، ناقص الخصم، بحد أدنى صفر. pending = معلّمة ومستنية قرار */
+/**
+ * 11.8: صافي اليومية بيتحسب مرة لكل سجل (لنفس صاحبها ونفس أسباب المراجعة) — التكلفة (الفترة وكل المدة) والمستحقات والاستحقاق بيطلبوه أكتر من مرة.
+ * الدوال دي pure، والنتيجة للقراية بس.
+ */
+const NEW_NET = new WeakMap<J, { owner: J | undefined; flags: Flag[]; v: { net: string; pending: boolean } }>();
+const LEGACY_NET = new WeakMap<J, { owner: J | undefined; v: number }>();
+const sameFlags = (x: Flag[], y: Flag[]) => x === y || (!x.length && !y.length);
 export function newNet(a: J, owner: J | undefined, flags: Flag[] = []): { net: string; pending: boolean } {
+  if (!a || typeof a !== 'object') return newNetOf(a, owner, flags);
+  const hit = NEW_NET.get(a);
+  if (hit && hit.owner === owner && sameFlags(hit.flags, flags)) return hit.v;
+  const v = newNetOf(a, owner, flags);
+  NEW_NET.set(a, { owner, flags, v });
+  return v;
+}
+function newNetOf(a: J, owner: J | undefined, flags: Flag[]): { net: string; pending: boolean } {
   const decision = String(a.reviewDecision || '');
   if (decision === 'void') return { net: '0', pending: false };
   if (flags.length && decision !== 'count') return { net: '0', pending: true };
