@@ -15,6 +15,11 @@ const num = (n: unknown, d = 0) => (Number(n) || 0).toLocaleString('ar-EG', { ma
 const money = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ج.م`;
 const pct = (n: unknown) => (n === null || n === undefined ? '—' : `${num(n, 1)}%`);
 const period = (k: Kpi) => ({ from: k.filter.from, to: k.filter.to });
+const REPORTS = [
+  { id: 'dashProjReport', section: 'projects', label: 'تقرير المشاريع', path: '/reports/projects', kpis: ['K-01', 'K-02', 'K-03', 'K-04'], project: true },
+  { id: 'dashSupReport', section: 'suppliers', label: 'تقرير الموردين', path: '/reports/suppliers', kpis: ['K-09', 'K-10', 'K-11'], project: false },
+  { id: 'dashWhReport', section: 'suppliers', label: 'تقرير المخازن', path: '/reports/warehouses', kpis: ['K-12'], project: false },
+];
 const withProject = (k: Kpi, extra: Record<string, string>) => (k.filter.projectId ? { ...extra, projectId: k.filter.projectId } : extra);
 
 /** الأقسام بترتيب الكتالوج (KPI_CATALOG.md) */
@@ -92,7 +97,7 @@ const VIEWS: Record<string, (v: P) => View> = {
       @if (!d.kpis.length) { <div class="empty" id="dashEmpty">مفيش مؤشرات متاحة لصلاحياتك.</div> }
       @for (s of sections(); track s.id) {
         <section class="dash-section" [attr.data-section]="s.id" style="margin-bottom:16px;">
-          <h3 style="margin:6px 0 8px;font-size:15px;">{{ s.label }}@if (s.id === 'projects') { <a id="dashProjReport" routerLink="/reports/projects" [queryParams]="reportQp()" style="font-size:12px;font-weight:normal;margin-inline-start:8px;">📄 تقرير المشاريع</a> }</h3>
+          <h3 style="margin:6px 0 8px;font-size:15px;">{{ s.label }}@for (l of reportLinks(s); track l.id) { <a [id]="l.id" [routerLink]="l.path" [queryParams]="reportQp(l.project)" style="font-size:12px;font-weight:normal;margin-inline-start:8px;">📄 {{ l.label }}</a> }</h3>
           <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;">
             @for (k of s.kpis; track k.kpiId) {
               @if (k.status === 'deferred') {
@@ -142,7 +147,12 @@ export class DashboardPage implements OnInit {
     void this.load();
     firstValueFrom(this.http.get<P>('/api/v1/projects')).then((r) => this.projects.set((r.rows || []).map((p: P) => ({ id: p.id, name: p.name || p.code || p.id })))).catch(() => this.projects.set([]));
   }
-  reportQp() { const f = this.data()?.filter || {}; return Object.fromEntries(Object.entries({ from: f.from, to: f.to, projectId: f.projectId }).filter(([, v]) => v)); }
+  /** تقارير القسم (11.3/11.4): اللينك بيظهر لو مؤشرات التقرير راجعة لك (يعني عندك صلاحية مصدره) */
+  reportLinks(s: { id: string; kpis: Kpi[] }) {
+    const has = (...ids: string[]) => s.kpis.some((k) => ids.includes(k.kpiId) && k.status !== 'deferred');
+    return REPORTS.filter((r) => r.section === s.id && has(...r.kpis));
+  }
+  reportQp(project = false) { const f = this.data()?.filter || {}; return Object.fromEntries(Object.entries({ from: f.from, to: f.to, projectId: project ? f.projectId : '' }).filter(([, v]) => v)); }
   reset() { this.f = { from: '', to: '', projectId: '' }; void this.load(); }
   async load() {
     this.loading.set(true); this.error.set('');

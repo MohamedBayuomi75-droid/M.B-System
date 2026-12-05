@@ -13,12 +13,13 @@ import { PostingService } from '../gl/posting.service';
 import { LeavesService } from '../leaves/leaves.service';
 import { TERMINAL } from '../projects/project-rules';
 import { ProjectsService } from '../projects/projects.service';
+import { invoiceTotals } from '../supplier-invoices/invoice-rules';
 import { SupplierInvoicesService } from '../supplier-invoices/supplier-invoices.service';
 import { SupplierPaymentsService } from '../supplier-payments/supplier-payments.service';
 import { WarehousesService } from '../warehouses/warehouses.service';
 import { WorkersService } from '../workers/workers.service';
 import { AGING_BUCKETS, APPROVAL_STALE_DAYS, BUDGET_WARN, KPI_CATALOG, KpiDef } from './kpi-catalog';
-import type { KpisQuery } from './kpis.dto';
+import type { KpisQuery, WarehousesReportQuery } from './kpis.dto';
 import { KpisRepository } from './kpis.repository';
 
 type J = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -28,6 +29,8 @@ interface Ctx { u: AuthUser; from: string; to: string; today: string; project: J
 const m2 = (v: unknown) => Money.of(String(v ?? 0) || '0').toFixed(2);
 const sum2 = (xs: unknown[]) => Money.sum(xs.map((x) => String(x ?? 0) || '0')).toFixed(2);
 const days = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
+/** مصدر مالكش صلاحية عليه ⇒ null (الجزء بتاعه مابيظهرش) */
+const soft = async <T>(f: () => Promise<T>): Promise<T | null> => { try { return await f(); } catch (e) { if (e instanceof ForbiddenException) return null; throw e; } };
 const scoped = (u: AuthUser) => u.role !== 'admin' && !!u.projectScope;
 
 /**
@@ -111,7 +114,6 @@ export class KpisService {
     const all = await this.projectRows(c);
     if (q.projectId) { c.project = all.find((p) => p.id === q.projectId) ?? null; if (!c.project) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المشروع مش موجود أو خارج نطاقك' }); }
     const projs = c.project ? [c.project] : all;
-    const soft = async <T>(f: () => Promise<T>): Promise<T | null> => { try { return await f(); } catch (e) { if (e instanceof ForbiddenException) return null; throw e; } };
     const [per, life, st] = await Promise.all([soft(() => this.costRows(c, true)), soft(() => this.costRows(c, false)), soft(() => this.journals.statements(u, { from, to }))]);
     const perBy = new Map((per?.rows ?? []).map((r) => [r.name, r])), lifeBy = new Map((life?.rows ?? []).map((r) => [r.name, r]));
     const ccBy = new Map(((st?.byCostCenter ?? []) as J[]).map((x) => [x.code, x]));
@@ -146,6 +148,79 @@ export class KpisService {
       },
       // تكاليف على أسماء مشاريع مش مسجّلة (زي شاشة التكلفة الشاملة) — عشان إجمالي التكلفة = K-05
       unregistered: per ? { names: unreg.map((r) => r.name), costPeriod: sum2(unreg.map((r) => r.new.total)) } : null,
+    };
+  }
+
+  /**
+   * 11.4: تقرير الموردين — صف لكل مورد: الرصيد (F-05) والفرق عن الطريقة القديمة، وأعمار الفواتير المفتوحة (من تاريخ الفاتورة)، وفواتير ومدفوعات الفترة.
+   * نفس قواعد K-09/K-10/K-11، فالإجمالي = اللوحة. الأرصدة والمدفوعات بصلاحية المدفوعات، والأعمار والفواتير بصلاحية الفواتير (وإلا null).
+   */
+  async suppliersReport(u: AuthUser, q: KpisQuery) {
+    const { asOf, today } = await this.repo.clock();
+    const { from, to } = this.period(q, today);
+    const [bal, open, inv, pay] = await Promise.all([soft(() => this.payments.balances(u)), soft(() => this.invoices.list(u, { mode: 'invoices' })),
+      soft(() => this.invoices.list(u, { from, to })), soft(() => this.payments.list(u, { from, to, direction: 'pay' }))]);
+    if (!bal && !open) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية' });
+    const group = <T extends J>(xs: T[], k: string) => { const g = new Map<string, T[]>(); for (const x of xs) { const id = String(x[k] || ''); g.set(id, [...(g.get(id) ?? []), x]); } return g; };
+    const openRows = ((open?.rows ?? []) as J[]).filter((r) => Number(r.remaining) > 0);
+    const openBy = group(openRows, 'supplierId'), invBy = group((inv?.rows ?? []) as J[], 'supplierId'), payBy = group((pay?.rows ?? []) as J[], 'supplierId');
+    const names = new Map<string, string>();
+    for (const b of (bal ?? []) as J[]) names.set(b.supplierId, b.name);
+    for (const r of [...((open?.rows ?? []) as J[]), ...((inv?.rows ?? []) as J[])]) if (!names.has(String(r.supplierId || ''))) names.set(String(r.supplierId || ''), r.supplierName || '');
+    const balBy = new Map(((bal ?? []) as J[]).map((b) => [b.supplierId, b]));
+    const age = (r: J) => days(String(r.date).slice(0, 10), today);
+    const rows = [...names.entries()].map(([id, name]) => {
+      const b = balBy.get(id), o = openBy.get(id) ?? [], iv = invBy.get(id) ?? [], py = payBy.get(id) ?? [];
+      const aging: Values | null = open ? Object.fromEntries(AGING_BUCKETS.map(([k, lo, hi]) => [k, sum2(o.filter((r) => { const a = age(r); return a >= lo && a <= hi; }).map((r) => r.remaining))])) : null;
+      return {
+        supplierId: id, name: name || (id ? id : 'من غير مورد'),
+        balance: bal ? m2(b?.balance ?? 0) : null, legacyBalance: bal ? m2(b?.legacyBalance ?? 0) : null, differs: bal ? !!b?.differs : null, lastActivity: b?.lastActivity || '',
+        aging, openTotal: open ? sum2(o.map((r) => r.remaining)) : null, openInvoices: open ? o.length : null, oldestDays: open && o.length ? Math.max(...o.map(age)) : null,
+        invoices: inv ? iv.length : null, invoicesNet: inv ? m2(invoiceTotals(iv as never[]).net) : null, payments: pay ? py.length : null, paid: pay ? sum2(py.map((x) => x.amount)) : null,
+      };
+    }).filter((r) => r.supplierId || r.openInvoices || r.invoices).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+    return {
+      asOf, today, filter: { from, to }, buckets: AGING_BUCKETS.map(([k, lo, hi]) => ({ key: k, from: lo, to: Number.isFinite(hi) ? hi : null })),
+      can: { balances: !!bal, invoices: !!open, payments: !!pay }, rows,
+      totals: {
+        suppliers: rows.length, withBalance: bal ? rows.filter((r) => Number(r.balance) > 0).length : null, differs: bal ? rows.filter((r) => r.differs).length : null,
+        balance: bal ? sum2(rows.map((r) => r.balance)) : null,
+        aging: open ? Object.fromEntries(AGING_BUCKETS.map(([k]) => [k, sum2(rows.map((r) => (r.aging as Values)[k]))])) : null,
+        openTotal: open ? sum2(rows.map((r) => r.openTotal)) : null, openInvoices: open ? openRows.length : null,
+        invoices: inv ? inv.totals.count : null, invoicesNet: inv ? m2(inv.totals.net) : null, payments: pay ? pay.totals.count : null, paid: pay ? m2(pay.totals.total) : null,
+      },
+    };
+  }
+
+  /**
+   * 11.4: تقرير المخازن — صف لكل صنف: الرصيد الحالي (والمحجوز والمتاح)، والحد الأدنى وهل هو تحته، وحركة الفترة (أول المدة، والوارد، والمنصرف، والتسويات،
+   * والتحويلات، وآخر المدة). كل المخازن أو مخزن واحد. «تحت الحد الأدنى» على رصيد كل المخازن زي K-12، فالإجمالي = اللوحة. القيمة مؤجلة لحد B-20.
+   */
+  async warehousesReport(u: AuthUser, q: WarehousesReportQuery) {
+    const { asOf, today } = await this.repo.clock();
+    const { from, to } = this.period(q, today);
+    const ov = await this.warehouses.overview(u);
+    const loc = q.locationId ? ov.locations.find((l) => l.id === q.locationId) : null;
+    if (q.locationId && !loc) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المخزن مش موجود' });
+    const pm = new Map((await this.warehouses.periodByItem(u, from, to, loc?.id)).map((r) => [r.item_id, r]));
+    const N = (v: unknown) => Number(v || 0);
+    const rows = ov.items.map((i) => {
+      const b = loc ? i.balances.filter((x) => x.locationId === loc.id) : i.balances;
+      const qty = b.reduce((s, x) => s + N(x.balance), 0), reserved = b.reduce((s, x) => s + N(x.reserved), 0), p = pm.get(i.id);
+      const mv = { opening: N(p?.opening), in: N(p?.in_qty), out: N(p?.out_qty), adjIn: N(p?.adj_in), adjOut: N(p?.adj_out), trIn: N(p?.tr_in), trOut: N(p?.tr_out), moves: p?.moves ?? 0 };
+      return {
+        id: i.id, code: i.code, name: i.name, unit: i.unit, category: i.category, minQty: N(i.minQty) > 0 ? N(i.minQty) : null,
+        qty, reserved, available: qty - reserved, totalAll: N(i.total), belowMin: N(i.minQty) > 0 && N(i.total) < N(i.minQty), shortage: N(i.minQty) > 0 && N(i.total) < N(i.minQty) ? N(i.minQty) - N(i.total) : 0,
+        ...mv, closing: mv.opening + mv.in - mv.out + mv.adjIn - mv.adjOut + mv.trIn - mv.trOut,
+      };
+    });
+    return {
+      asOf, today, filter: { from, to, locationId: loc?.id || '', locationName: loc?.name || '' }, locations: ov.locations.map((l) => ({ id: l.id, name: l.name })), rows,
+      totals: {
+        items: rows.length, belowMin: rows.filter((r) => r.belowMin).length, withMovement: rows.filter((r) => r.moves > 0).length, movements: rows.reduce((s, r) => s + r.moves, 0),
+        in: rows.reduce((s, r) => s + r.in, 0), out: rows.reduce((s, r) => s + r.out, 0),
+      },
+      valueDeferred: 'القيمة مؤجلة لحد B-20 (تكلفة المخزون)',
     };
   }
 

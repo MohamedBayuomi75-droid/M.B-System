@@ -26,6 +26,29 @@ export class WarehousesRepository {
       WHERE collection = 'warehouses.movements' AND deleted_at IS NULL AND left(coalesce(data->>'date', ''), 10) BETWEEN $1 AND $2`, [from, to]);
     return r;
   }
+  /**
+   * 11.4: حركة كل صنف (كل المخازن، أو مخزن واحد) — رصيد أول المدة (قبل from)، والوارد والمنصرف في الفترة، ورصيد آخر المدة (لحد to).
+   * نفس قواعد wh_balance: in/adjust_in وارد، out/adjust_out منصرف، والتحويل منصرف من مخزنه ووارد للمخزن التاني (من غير مخزن: صافيه صفر فمابيتحسبش).
+   */
+  periodByItem(from: string, to: string, loc: string | null): Promise<{ item_id: string; opening: string; in_qty: string; out_qty: string; adj_in: string; adj_out: string; tr_in: string; tr_out: string; moves: number }[]> {
+    return this.ds.query(`WITH m AS (
+        SELECT data->>'itemId' AS item_id, data->>'type' AS t, coalesce(data->>'locationId', '') AS l, coalesce(data->>'toLocationId', '') AS tl,
+          coalesce((data->>'qty')::numeric, 0) AS q, left(coalesce(data->>'date', ''), 10) AS d
+        FROM legacy_records WHERE collection = 'warehouses.movements' AND deleted_at IS NULL),
+      s AS (SELECT item_id, d,
+          CASE WHEN t IN ('in','adjust_in') AND ($3::text IS NULL OR l = $3) THEN q WHEN t IN ('out','adjust_out') AND ($3::text IS NULL OR l = $3) THEN -q
+               WHEN t = 'transfer' AND $3::text IS NOT NULL AND tl = $3 THEN q WHEN t = 'transfer' AND $3::text IS NOT NULL AND l = $3 THEN -q ELSE 0 END AS net,
+          CASE WHEN t = 'in' AND ($3::text IS NULL OR l = $3) THEN q ELSE 0 END AS i, CASE WHEN t = 'out' AND ($3::text IS NULL OR l = $3) THEN q ELSE 0 END AS o,
+          CASE WHEN t = 'adjust_in' AND ($3::text IS NULL OR l = $3) THEN q ELSE 0 END AS ai, CASE WHEN t = 'adjust_out' AND ($3::text IS NULL OR l = $3) THEN q ELSE 0 END AS ao,
+          CASE WHEN t = 'transfer' AND $3::text IS NOT NULL AND tl = $3 THEN q ELSE 0 END AS ti, CASE WHEN t = 'transfer' AND $3::text IS NOT NULL AND l = $3 THEN q ELSE 0 END AS tout,
+          ($3::text IS NULL OR l = $3 OR (t = 'transfer' AND tl = $3)) AS touches FROM m)
+      SELECT item_id, coalesce(sum(net) FILTER (WHERE d < $1), 0)::text AS opening,
+        coalesce(sum(i) FILTER (WHERE d BETWEEN $1 AND $2), 0)::text AS in_qty, coalesce(sum(o) FILTER (WHERE d BETWEEN $1 AND $2), 0)::text AS out_qty,
+        coalesce(sum(ai) FILTER (WHERE d BETWEEN $1 AND $2), 0)::text AS adj_in, coalesce(sum(ao) FILTER (WHERE d BETWEEN $1 AND $2), 0)::text AS adj_out,
+        coalesce(sum(ti) FILTER (WHERE d BETWEEN $1 AND $2), 0)::text AS tr_in, coalesce(sum(tout) FILTER (WHERE d BETWEEN $1 AND $2), 0)::text AS tr_out,
+        (count(*) FILTER (WHERE d BETWEEN $1 AND $2 AND touches))::int AS moves
+      FROM s GROUP BY item_id`, [from, to, loc]);
+  }
   async movementsCount(): Promise<number> {
     return (await this.ds.query(`SELECT count(*)::int AS n FROM legacy_records WHERE collection = 'warehouses.movements' AND deleted_at IS NULL`))[0].n;
   }

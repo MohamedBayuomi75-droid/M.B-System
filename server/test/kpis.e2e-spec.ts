@@ -211,6 +211,59 @@ describe('11.1 KPI engine', () => {
     expect((await raw('/api/v1/reports/projects', gl.token)).status).toBe((await raw('/api/v1/projects', gl.token)).status);
   });
 
+  it('11.4 suppliers report: rows = source screens, totals = KPIs K-09…K-11', async () => {
+    const qs = `?from=${FROM}&to=${TO}`;
+    const [r, K, bal] = await Promise.all([get(`/api/v1/reports/suppliers${qs}`), kpis(qs), get('/api/v1/supplier-payments/balances')]);
+    expect(r.filter).toEqual({ from: FROM, to: TO });
+    expect(r.can).toEqual({ balances: true, invoices: true, payments: true });
+    expect(r.totals.balance).toBe(K['K-09'].values.total);
+    expect([r.totals.withBalance, r.totals.differs]).toEqual([K['K-09'].values.suppliers, K['K-09'].values.differs]);
+    expect({ ...r.totals.aging, total: r.totals.openTotal, invoices: r.totals.openInvoices }).toEqual(K['K-10'].values);
+    expect({ invoices: r.totals.invoices, invoicesNet: r.totals.invoicesNet, payments: r.totals.payments, paid: r.totals.paid }).toEqual(K['K-11'].values);
+    const sp1 = r.rows.find((x: R) => x.supplierId === 'sp1');
+    expect(sp1.balance).toBe(Number((bal as R[]).find((b) => b.supplierId === 'sp1')!.balance).toFixed(2));
+    expect(sp1).toMatchObject({ name: 'مورد الحديد', aging: { d0_30: '800.00', d31_60: '0.00', d61_90: '2000.00', d90p: '500.00' }, openTotal: '3300.00', openInvoices: 3, oldestDays: 200,
+      invoices: 1, invoicesNet: '1100.00', payments: 1, paid: '300.00' });
+    expect(r.buckets.map((b: R) => b.key)).toEqual(['d0_30', 'd31_60', 'd61_90', 'd90p']);
+    expect((await raw('/api/v1/reports/suppliers?from=2027-13-01')).status).toBe(400);
+  });
+
+  it('11.4 warehouses report: balance and min = warehouses screen, period movement, closing = balance, one location; totals = K-12', async () => {
+    const qs = `?from=${FROM}&to=${TO}`;
+    const [r, K, wh] = await Promise.all([get(`/api/v1/reports/warehouses${qs}`), kpis(qs), get('/api/v1/warehouses')]);
+    const k12 = K['K-12'].values;
+    expect([r.totals.items, r.totals.belowMin, r.totals.movements]).toEqual([k12.items, k12.belowMin, k12.movements]);
+    for (const row of r.rows as R[]) {
+      const i = (wh.items as R[]).find((x) => x.id === row.id)!;
+      expect([row.qty, row.minQty ?? 0, row.belowMin]).toEqual([Number(i.total), Number(i.minQty), Number(i.minQty) > 0 && Number(i.total) < Number(i.minQty)]);
+      expect(row.closing).toBe(row.qty); // الفترة لحد النهارده
+    }
+    const by = (x: R, id: string) => (x.rows as R[]).find((y) => y.id === id)!;
+    expect(by(r, 'it1')).toMatchObject({ qty: 20, opening: 0, in: 20, out: 0, trIn: 0, trOut: 0, closing: 20, belowMin: true, shortage: 30, moves: 2 });
+    expect(by(r, 'it2')).toMatchObject({ qty: 9, opening: 9, in: 0, closing: 9, moves: 0, minQty: null, belowMin: false });
+    const l1 = await get(`/api/v1/reports/warehouses${qs}&locationId=l1`), l2 = await get(`/api/v1/reports/warehouses${qs}&locationId=l2`);
+    expect(l1.filter).toMatchObject({ locationId: 'l1', locationName: 'المخزن الرئيسي' });
+    expect(by(l1, 'it1')).toMatchObject({ qty: 15, in: 20, trOut: 5, closing: 15, belowMin: true });
+    expect(by(l2, 'it1')).toMatchObject({ qty: 5, in: 0, trIn: 5, closing: 5 });
+    expect(by(l1, 'it1').qty + by(l2, 'it1').qty).toBe(by(r, 'it1').qty);
+    const old = await get(`/api/v1/reports/warehouses?from=${shift(-150)}&to=${shift(-50)}`);
+    expect(by(old, 'it2')).toMatchObject({ opening: 0, in: 9, closing: 9, moves: 1 });
+    expect(by(old, 'it1')).toMatchObject({ opening: 0, in: 0, closing: 0 });
+    expect((await raw('/api/v1/reports/warehouses?locationId=nope')).status).toBe(404);
+  });
+
+  it('11.4 reports permissions follow the source screens', async () => {
+    for (const [name, role] of [['kp_r4_wh', 'warehouse'], ['kp_r4_led', 'ledgerAccountant'], ['kp_r4_v', 'viewer']]) {
+      const u = await newUser(t, admin, name, role);
+      const st = async (p: string) => (await raw(p, u.token)).status;
+      expect(await st('/api/v1/reports/warehouses')).toBe(await st('/api/v1/warehouses'));
+      const canBal = (await st('/api/v1/supplier-payments/balances')) === 200, canInv = (await st('/api/v1/supplier-invoices')) === 200;
+      const r = await raw('/api/v1/reports/suppliers', u.token);
+      expect(r.status).toBe(canBal || canInv ? 200 : 403);
+      if (r.status === 200) expect(r.body.can).toMatchObject({ balances: canBal, invoices: canInv });
+    }
+  });
+
   /** مصادر كل مؤشر: المؤشر بيظهر ⇔ كل شاشات مصدره بترد 200 */
   const SOURCES: Record<string, string[]> = {
     'K-01': ['/api/v1/projects'], 'K-02': ['/api/v1/projects'], 'K-03': ['/api/v1/projects'], 'K-04': ['/api/v1/projects'],

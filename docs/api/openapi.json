@@ -12247,6 +12247,115 @@
     ]
    }
   },
+  "/api/v1/reports/suppliers": {
+   "get": {
+    "operationId": "ReportsController_suppliers",
+    "parameters": [
+     {
+      "description": "من (الافتراضي أول الشهر الحالي)",
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "example": "2027-01-01",
+       "type": "string"
+      }
+     },
+     {
+      "description": "لحد (الافتراضي النهارده)",
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "example": "2027-01-31",
+       "type": "string"
+      }
+     },
+     {
+      "description": "مشروع واحد (بيتطبق على المؤشرات اللي ليها فلتر مشروع)",
+      "in": "query",
+      "name": "projectId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "مؤشرات معيّنة مفصولة بفاصلة (K-01,K-05)",
+      "in": "query",
+      "name": "ids",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تقرير الموردين: الرصيد وأعمار الفواتير المفتوحة وفواتير ومدفوعات الفترة لكل مورد (= مؤشرات K-09…K-11)",
+    "tags": [
+     "v1 reports"
+    ]
+   }
+  },
+  "/api/v1/reports/warehouses": {
+   "get": {
+    "operationId": "ReportsController_warehouses",
+    "parameters": [
+     {
+      "description": "من (الافتراضي أول الشهر الحالي)",
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "example": "2027-01-01",
+       "type": "string"
+      }
+     },
+     {
+      "description": "لحد (الافتراضي النهارده)",
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "example": "2027-01-31",
+       "type": "string"
+      }
+     },
+     {
+      "description": "مخزن واحد (الافتراضي كل المخازن)",
+      "in": "query",
+      "name": "locationId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تقرير المخازن: الرصيد والحد الأدنى وحركة الفترة لكل صنف، كل المخازن أو مخزن واحد (= مؤشر K-12)",
+    "tags": [
+     "v1 reports"
+    ]
+   }
+  },
   "/api/v1/stock/adjustments": {
    "get": {
     "operationId": "StockController_list",

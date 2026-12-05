@@ -70,6 +70,11 @@ export class WarehousesService {
     this.assert(u, 'view');
     return this.repo.periodCounts(from, to);
   }
+  /** 11.4: حركة الأصناف في فترة (أول المدة، والوارد، والمنصرف، والتسويات، والتحويلات) — كل المخازن أو مخزن واحد */
+  async periodByItem(u: AuthUser, from: string, to: string, locationId?: string) {
+    this.assert(u, 'view');
+    return this.repo.periodByItem(from, to, locationId || null);
+  }
   async movements(u: AuthUser, itemId?: string) {
     this.assert(u, 'view');
     return (await this.repo.movements(itemId ?? null, 300)).map((m: Rec) => ({ id: m.id, ...m.data, rev: m.rev }));

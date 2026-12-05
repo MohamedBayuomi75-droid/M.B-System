@@ -2,7 +2,7 @@ import { Controller, Get, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../authz/decorators';
-import { KpisQuery } from './kpis.dto';
+import { KpisQuery, WarehousesReportQuery } from './kpis.dto';
 import { KpisService } from './kpis.service';
 
 /** 11.1 (DEC-0150): محرك المؤشرات — وقت الطلب، وكل مؤشر بصلاحية شاشة مصدره ونطاق المشاريع */
@@ -24,4 +24,8 @@ export class ReportsController {
   constructor(private readonly svc: KpisService) {}
   @Get('projects') @ApiOperation({ summary: 'تقرير المشاريع: الموقف والتنفيذ والتأخير والتكلفة والميزانية والربحية لكل مشروع وللمحفظة (= مؤشرات K-01…K-08)' })
   projects(@CurrentUser() u: AuthUser, @Query() q: KpisQuery) { return this.svc.projectsReport(u, q); }
+  @Get('suppliers') @ApiOperation({ summary: 'تقرير الموردين: الرصيد وأعمار الفواتير المفتوحة وفواتير ومدفوعات الفترة لكل مورد (= مؤشرات K-09…K-11)' })
+  suppliers(@CurrentUser() u: AuthUser, @Query() q: KpisQuery) { return this.svc.suppliersReport(u, q); }
+  @Get('warehouses') @ApiOperation({ summary: 'تقرير المخازن: الرصيد والحد الأدنى وحركة الفترة لكل صنف، كل المخازن أو مخزن واحد (= مؤشر K-12)' })
+  warehouses(@CurrentUser() u: AuthUser, @Query() q: WarehousesReportQuery) { return this.svc.warehousesReport(u, q); }
 }

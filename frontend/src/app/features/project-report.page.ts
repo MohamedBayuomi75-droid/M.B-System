@@ -3,6 +3,7 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { exportReport, xn } from '../core/report-export';
 import { errorMessage } from '../core/session.service';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -109,17 +110,11 @@ export class ProjectReportPage implements OnInit {
     catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل التقرير')); }
   }
   print() { window.print(); }
-  private xlsx(): Promise<P> {
-    const w = window as P;
-    if (w.XLSX) return Promise.resolve(w.XLSX);
-    return new Promise((resolve, reject) => { const sc = document.createElement('script'); sc.src = '/legacy/vendor/xlsx.full.min.js'; sc.onload = () => resolve(w.XLSX); sc.onerror = () => reject(new Error('تعذّر تحميل مكتبة Excel')); document.head.appendChild(sc); });
-  }
   /** نفس أعمدة الجدول، والأرقام كأرقام (مش نص) */
   async exportXlsx() {
     const d = this.r(); if (!d) return;
     try {
-      const X = await this.xlsx();
-      const n = (v: unknown) => (v === null || v === undefined || v === '' ? '' : Number(v));
+      const n = xn;
       const head = ['الكود', 'المشروع', 'المرحلة', 'التنفيذ %', 'ميعاد النهاية', 'متأخر', 'خطوات متأخرة', 'القيمة'];
       if (d.can.costs) head.push('تكلفة الفترة', 'التكلفة (كل المدة)', 'الميزانية', 'الاستهلاك %', 'حالة الميزانية', 'الربحية التقديرية');
       if (d.can.accounting) head.push('الربحية المحاسبية (ظل)');
@@ -132,11 +127,8 @@ export class ProjectReportPage implements OnInit {
       const tot: unknown[] = ['الإجمالي', '', '', n(d.totals.weightedProgress), '', d.totals.late, d.totals.lateSteps, n(d.totals.value)];
       if (d.can.costs) tot.push(n(d.totals.costPeriod), n(d.totals.costTotal), '', '', '', n(d.totals.estProfit));
       if (d.can.accounting) tot.push(n(d.totals.accounting.profit));
-      const meta = [[`تقرير المشاريع — الفترة ${d.filter.from} ← ${d.filter.to}${d.filter.projectName ? ' — ' + d.filter.projectName : ''} — اتحسب ${d.asOf}`], []];
-      const ws = X.utils.aoa_to_sheet([...meta, head, ...rows, tot]);
-      ws['!cols'] = head.map((h, i) => ({ wch: i === 1 ? 28 : Math.max(10, h.length + 2) }));
-      const wb = X.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] }; X.utils.book_append_sheet(wb, ws, 'المشاريع');
-      X.writeFile(wb, `projects-report-${d.filter.from}-${d.filter.to}.xlsx`);
+      await exportReport({ title: `تقرير المشاريع — الفترة ${d.filter.from} ← ${d.filter.to}${d.filter.projectName ? ' — ' + d.filter.projectName : ''} — اتحسب ${d.asOf}`,
+        sheet: 'المشاريع', file: `projects-report-${d.filter.from}-${d.filter.to}.xlsx`, head, rows, total: tot });
     } catch (err) { this.error.set(errorMessage(err, 'تعذّر التصدير')); }
   }
 }
