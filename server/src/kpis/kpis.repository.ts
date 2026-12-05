@@ -11,6 +11,12 @@ export class KpisRepository {
     return r;
   }
 
+  /** 11.7: الإعدادات (مستند settings) — حدود التنبيهات */
+  async settings(): Promise<{ data: Record<string, unknown>; rev: number }> {
+    const [r] = await this.ds.query(`SELECT data, rev FROM docs WHERE key = 'settings'`);
+    return { data: r?.data && typeof r.data === 'object' ? r.data : {}, rev: r?.rev ?? 0 };
+  }
+
   /**
    * 11.6: سجل التدقيق — 3 مصادر بترتيب الوقت (الأحدث الأول): تعديلات البيانات (changes)، وأحداث الموديولات (integration_events)،
    * وأحداث الأمان والإدارة (audit_log). اليوم بتوقيت القاهرة. تفاصيل الأحداث (payload) مابترجعش — النوع والسجل بس.

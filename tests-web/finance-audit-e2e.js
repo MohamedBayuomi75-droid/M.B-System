@@ -62,7 +62,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
 
   console.log('[11.6] الاعتمادات المعلّقة = /reports/approvals = K-20');
   const A = (await api('GET', '/api/v1/reports/approvals')).body;
-  eq(A.totals, K['K-20'].values, 'الإجمالي = K-20');
+  eq({ ...A.totals, staleDays: A.staleDays }, K['K-20'].values, 'الإجمالي = K-20');
   eq(A.rows.map((x) => x.documentId), ['fa-1', 'fa-2'], 'الأقدم الأول');
   const shown = await page.evaluate(() => [...document.querySelectorAll('#dashApprTable tbody tr[data-id]')].map((r) => r.getAttribute('data-id')));
   eq(shown, A.rows.slice(0, 5).map((x) => x.id), 'الجدول في اللوحة = السيرفر');

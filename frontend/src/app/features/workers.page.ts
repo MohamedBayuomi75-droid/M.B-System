@@ -1,6 +1,7 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { legacyUrl } from '../core/page-routes';
 import { errorCode, errorMessage, SessionService } from '../core/session.service';
@@ -211,6 +212,7 @@ export class WorkersPage implements OnInit {
   private readonly session = inject(SessionService);
   private readonly toast = new LegacyToast();
   readonly canAdd = this.session.can('workers', 'add');
+  private readonly openRoute = inject(ActivatedRoute);
   readonly canEdit = this.session.can('workers', 'edit');
   readonly canDelete = this.session.can('workers', 'delete');
   readonly full = legacyUrl('workers');
@@ -294,7 +296,11 @@ export class WorkersPage implements OnInit {
   cardValue = (c: Card) => (typeof c.value === 'number' ? (/إجمالي/.test(c.label) ? fmtMoney(c.value) : fmtNum(c.value)) : c.value);
   cardFromDate = () => { const d = String(this.e['idCardExpiry'] || ''); if (!d || !this.opts()) return ''; return d < this.opts()!.today ? 'expired' : 'valid'; };
 
-  ngOnInit() { void this.load(); }
+  ngOnInit() {
+    void this.load();
+    const open = this.openRoute.snapshot.queryParamMap.get('open'); // 11.7: التنبيه بيفتح الشخص نفسه (للي عنده تعديل)
+    if (open && this.canEdit) void this.openEditById(open);
+  }
   enter(id: string) { this.dept.set(id); this.f = { ...EMPTY }; this.page.set(1); void this.load(); }
   back() { this.dept.set(null); this.f = { ...EMPTY }; void this.load(); }
   reload(debounce = false) {

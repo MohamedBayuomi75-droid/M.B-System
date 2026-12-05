@@ -342,7 +342,7 @@ export class SupplierInvoicesPage implements OnInit {
   /** زي القديم: زرار التعديل بصلاحية «تعديل» على صفحة الفواتير */
   canEditRow = (_r: Inv) => this.session.can('ledger.invoices', 'edit');
 
-  ngOnInit() { const q = this.route.snapshot.queryParamMap; if (q.get('from')) this.f.from = q.get('from')!; if (q.get('to')) this.f.to = q.get('to')!; void this.loadOptions(); void this.load(); } // 11.2: الفترة من لوحة الإدارة
+  ngOnInit() { const q = this.route.snapshot.queryParamMap; if (q.get('from')) this.f.from = q.get('from')!; if (q.get('to')) this.f.to = q.get('to')!; void this.loadOptions(); void this.load(); if (q.get('open')) void this.openViewById(q.get('open')!); } // 11.2: الفترة من لوحة الإدارة — 11.7: التنبيه بيفتح الفاتورة نفسها
   private async loadOptions() {
     try { this.opts.set(await firstValueFrom(this.http.get<Options>('/api/v1/supplier-invoices/options'))); } catch (e) { this.error.set(errorMessage(e, 'تعذر تحميل الاختيارات')); }
   }

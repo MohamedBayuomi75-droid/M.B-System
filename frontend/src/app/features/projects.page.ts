@@ -161,6 +161,7 @@ export class ProjectsPage implements OnInit {
   private readonly session = inject(SessionService);
   private readonly toast = new LegacyToast();
   readonly canAdd = this.session.can('projects', 'add');
+  private readonly route = inject(ActivatedRoute);
   readonly canEdit = this.session.can('projects', 'edit');
   readonly canDelete = this.session.can('projects', 'delete');
   readonly full = legacyUrl('projects');
@@ -197,7 +198,14 @@ export class ProjectsPage implements OnInit {
   costOf = (id: string) => this.costs()[id] || { total: '0', legacyTotal: 0, budgetStatus: 'none' };
   min = Math.min;
 
-  ngOnInit() { void this.load(); }
+  ngOnInit() {
+    const open = this.route.snapshot.queryParamMap.get('open'); // 11.7: التنبيه بيفتح المشروع نفسه
+    void this.load().then(() => {
+      const p = open ? this.allRows().find((x) => x.id === open) : undefined;
+      if (!p) return;
+      if (this.canEdit) this.openEdit(p); else { this.f.q = p.name || p.code || ''; this.reload(); }
+    });
+  }
 
   reload(debounce = false) {
     clearTimeout(this.qTimer);

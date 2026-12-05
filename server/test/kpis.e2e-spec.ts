@@ -100,7 +100,7 @@ describe('11.1 KPI engine', () => {
     expect(K['K-05'].values.total).toBe(pj ? sum2(compRows.map((r) => r.new.total)) : Number(comp.totals.new.total).toFixed(2));
     const all = ((await get('/api/v1/project-cost')).rows as R[]).filter((r) => !pj || r.name === pj.name);
     const wb = all.filter((r) => r.registered && r.new.budget > 0);
-    expect(K['K-06'].values).toEqual({ withBudget: wb.length, over90: wb.filter((r) => r.new.total / r.new.budget >= 0.9).length, over100: wb.filter((r) => r.new.budgetStatus === 'over').length });
+    expect(K['K-06'].values).toEqual({ withBudget: wb.length, over90: wb.filter((r) => r.new.total / r.new.budget >= 0.9).length, over100: wb.filter((r) => r.new.budgetStatus === 'over').length, warnPct: 90 });
     const valued = projRows.filter((p) => Number(p.value) > 0);
     const cost = sum2(valued.map((p) => all.find((r) => r.name === p.name)?.new.total ?? 0));
     expect(K['K-07'].values).toEqual({ projects: valued.length, value: sum2(valued.map((p) => p.value)), cost, profit: (Number(sum2(valued.map((p) => p.value))) - Number(cost)).toFixed(2) });
@@ -147,7 +147,7 @@ describe('11.1 KPI engine', () => {
     expect(K['K-01'].values).toEqual({ active: 2, total: 3 });
     expect(K['K-02'].values.weightedProgress).toBe(17.5); // (40×100000 + 10×300000) ÷ 400000
     expect(K['K-04'].values.lateProjects).toBe(1);
-    expect(K['K-06'].values).toEqual({ withBudget: 2, over90: 1, over100: 1 });
+    expect(K['K-06'].values).toEqual({ withBudget: 2, over90: 1, over100: 1, warnPct: 90 });
     expect(K['K-10'].values).toMatchObject({ d0_30: '800.00', d61_90: '2000.00', d90p: '500.00', total: '3300.00', invoices: 3 });
     expect(K['K-11'].values).toEqual({ invoices: 1, invoicesNet: '1100.00', payments: 1, paid: '300.00' });
     expect(K['K-12'].values).toEqual({ items: 2, belowMin: 1, movements: 2, transfers: 1, movementsAll: 3 });
@@ -342,7 +342,7 @@ describe('11.1 KPI engine', () => {
     }
     await t.ds.query(`UPDATE approval_requests SET submitted_at = now() - interval '6 days' WHERE document_id = 'kp-1'`);
     const [r, K, inbox] = await Promise.all([get('/api/v1/reports/approvals'), kpis(), get('/api/v1/approvals/inbox')]);
-    expect(r.totals).toEqual(K['K-20'].values);
+    expect({ ...r.totals, staleDays: r.staleDays }).toEqual(K['K-20'].values);
     expect(r.rows.length).toBe((inbox as R[]).length);
     expect(r.rows.map((x: R) => x.documentId).slice(0, 2)).toEqual(['kp-1', 'kp-2']);
     expect(r.rows[0]).toMatchObject({ documentName: 'مستند تجريبي', amount: '100.00', ageDays: 6, stale: true });
@@ -379,6 +379,88 @@ describe('11.1 KPI engine', () => {
     for (const [name, role, want] of [['kp_r6_v2', 'viewer', 200], ['kp_r6_gl2', 'glAccountant', 403], ['kp_r6_wh2', 'warehouse', 403]] as [string, string, number][]) {
       const x = await newUser(t, admin, name, role);
       expect([name, (await raw('/api/v1/reports/audit', x.token)).status]).toEqual([name, want]);
+    }
+  });
+
+  it('11.7 alerts: every rule = its source with the default thresholds (d-9); danger first; each alert opens its document', async () => {
+    expect((await sync(t, admin, { changes: [
+      up('workers', 'w3', { code: 'WRK-003', name: 'عامل البطاقة المنتهية', status: 'active', dailyWage: 200, idCardExpiry: shift(-2) }),
+      up('workers', 'w4', { code: 'WRK-004', name: 'عامل البطاقة القريبة', status: 'active', dailyWage: 200, idCardExpiry: shift(10) }),
+      up('workers', 'w5', { code: 'WRK-005', name: 'عامل البطاقة السليمة', status: 'active', dailyWage: 200, idCardExpiry: shift(100) }),
+    ] })).status).toBe(200);
+    const a = await get('/api/v1/alerts');
+    expect(a.thresholds).toEqual({ budgetWarnPct: 90, supplierAgeDays: 90, approvalDays: 3, docSoonDays: 30 });
+    expect(a.canEditThresholds).toBe(true);
+    const by = (rule: string) => (a.rows as R[]).filter((x) => x.rule === rule);
+    const K = await kpis();
+    expect([by('budget').length, by('budget').filter((x) => x.level === 'danger').length]).toEqual([K['K-06'].values.over90, K['K-06'].values.over100]);
+    expect(by('budget').find((x) => x.key === 'budget:pA')).toMatchObject({ level: 'danger', link: { path: '/projects', query: { open: 'pA' } } });
+    const inv = ((await get('/api/v1/supplier-invoices?mode=invoices')).rows as R[]).filter((r) => Number(r.remaining) > 0);
+    const old = (days: number) => inv.filter((r) => (Date.parse(`${today}T12:00:00Z`) - Date.parse(`${String(r.date).slice(0, 10)}T12:00:00Z`)) / 86400000 > days).map((r) => `supplier-age:${r.id}`).sort();
+    expect(by('supplier-age').map((x) => x.key).sort()).toEqual(old(90));
+    expect(old(90)).toEqual(['supplier-age:i3']);
+    expect(by('supplier-age')[0].link).toEqual({ path: '/supplier-invoices', query: { open: 'i3' } });
+    expect(by('approval').length).toBe(K['K-20'].values.stale);
+    expect(by('approval').length).toBeGreaterThan(0); // طلب kp-1 (من 6 أيام)
+    expect(by('approval')[0].link.path).toBe('/approvals');
+    expect(by('project-steps').length).toBe(K['K-03'].values.projects);
+    expect(by('field-item').length).toBe(((await get('/api/v1/field-items?overdue=1')).rows as R[]).length);
+    expect(by('person-doc').map((x) => [x.key, x.level])).toEqual(expect.arrayContaining([['person-doc:workers:w3:idCardExpiry', 'danger'], ['person-doc:workers:w4:idCardExpiry', 'warn']]));
+    expect(by('person-doc').some((x) => x.key.includes(':w5:'))).toBe(false);
+    expect(by('person-doc').find((x) => x.key.includes(':w3:'))!.link).toEqual({ path: '/workers', query: { open: 'w3' } });
+    expect(by('stock-min').map((x) => x.key)).toEqual(['stock-min:it1']);
+    expect(by('stock-min').length).toBe(K['K-12'].values.belowMin);
+    const lv = (a.rows as R[]).map((x) => x.level);
+    expect(lv).toEqual([...lv].sort((x, y) => (x === y ? 0 : x === 'danger' ? -1 : 1)));
+    expect(a.totals).toMatchObject({ total: a.rows.length, danger: lv.filter((x) => x === 'danger').length, warn: lv.filter((x) => x === 'warn').length });
+    expect((a.rules as R[]).map((r) => [r.id, r.available, r.count])).toEqual((a.rules as R[]).map((r) => [r.id, true, by(r.id).length]));
+    const f = await get('/api/v1/alerts?rule=person-doc&level=warn');
+    expect((f.rows as R[]).every((x) => x.rule === 'person-doc' && x.level === 'warn') && f.rows.length > 0).toBe(true);
+    expect(f.totals.total).toBe(a.totals.total);
+    expect((await raw('/api/v1/alerts?rule=bad')).status).toBe(400);
+  });
+
+  it('11.7 thresholds: saved in settings (admin / finance manager), drive both the alerts and the KPIs, audited; validation', async () => {
+    const put = (body: unknown, tok = admin) => t.http().put('/api/v1/alerts/thresholds').set(bearer(tok)).send(body as object);
+    const v = await newUser(t, admin, 'kp_r7_v', 'viewer');
+    expect((await put({ approvalDays: 10 }, v.token)).status).toBe(403);
+    expect((await get('/api/v1/alerts', v.token)).canEditThresholds).toBe(false);
+    expect((await put({ budgetWarnPct: 10 })).status).toBe(400);
+    expect((await put({ supplierAgeDays: 'x' })).status).toBe(400);
+    const s = await put({ budgetWarnPct: 95, supplierAgeDays: 60, approvalDays: 10, docSoonDays: 5 });
+    expect(s.status).toBe(200);
+    expect(s.body.thresholds).toEqual({ budgetWarnPct: 95, supplierAgeDays: 60, approvalDays: 10, docSoonDays: 5 });
+    const a = await get('/api/v1/alerts');
+    const keys = (rule: string) => (a.rows as R[]).filter((x) => x.rule === rule).map((x) => x.key).sort();
+    expect(keys('supplier-age')).toEqual(['supplier-age:i2', 'supplier-age:i3']);
+    expect(keys('approval')).toEqual([]);
+    expect(keys('person-doc').some((k) => k.includes(':w4:'))).toBe(false); // باقي 10 أيام > 5
+    const K = await kpis();
+    expect([K['K-20'].values.stale, K['K-20'].values.staleDays, K['K-06'].values.warnPct]).toEqual([0, 10, 95]);
+    expect((await get('/api/v1/reports/approvals')).staleDays).toBe(10);
+    const fm = await newUser(t, admin, 'kp_r7_fm', 'financeManager');
+    expect((await put({ approvalDays: 3 }, fm.token)).status).toBe(200);
+    const au = await get(`/api/v1/reports/audit?source=data&entity=%24doc&q=settings&from=${today}&to=${today}`);
+    expect((au.rows as R[]).every((x) => x.entityId === 'settings' && x.entityLabel === 'الإعدادات والقوائم')).toBe(true);
+    expect((au.rows as R[]).some((x) => x.fields.includes('alertSupplierAgeDays') && x.username === 'admin')).toBe(true);
+    expect((au.rows as R[]).some((x) => x.fields.includes('alertApprovalDays') && x.username === 'kp_r7_fm')).toBe(true);
+    expect((await put({ budgetWarnPct: 90, supplierAgeDays: 90, approvalDays: 3, docSoonDays: 30 })).body.thresholds).toEqual({ budgetWarnPct: 90, supplierAgeDays: 90, approvalDays: 3, docSoonDays: 30 });
+  });
+
+  it('11.7 alerts permissions: a rule is available only when its source screens open; scope applies', async () => {
+    const SRC: Record<string, string[][]> = {
+      budget: [['/api/v1/projects', '/api/v1/project-cost']], 'supplier-age': [['/api/v1/supplier-invoices']], approval: [['/api/v1/approvals/inbox']],
+      'project-steps': [['/api/v1/projects']], 'field-item': [['/api/v1/field-items']], 'stock-min': [['/api/v1/warehouses']],
+      'person-doc': [['/api/v1/workers'], ['/api/v1/supervisors'], ['/api/v1/drivers'], ['/api/v1/employees']],
+    };
+    for (const [name, role, extra] of [['kp_r7_wh', 'warehouse', {}], ['kp_r7_gl', 'glAccountant', {}], ['kp_r7_pm', 'projectManager', { projectScope: ['pC'] }], ['kp_r7_hr', 'hr', {}]] as [string, string, R][]) {
+      const u = await newUser(t, admin, name, role, extra);
+      const a = await get('/api/v1/alerts', u.token);
+      for (const r of a.rules as R[]) {
+        const any = (await Promise.all(SRC[r.id].map(async (grp) => (await Promise.all(grp.map(async (p) => (await raw(p, u.token)).status === 200))).every(Boolean)))).some(Boolean);
+        expect([name, r.id, r.available]).toEqual([name, r.id, any]);
+      }
+      if (extra.projectScope) expect((a.rows as R[]).filter((x) => x.rule === 'budget' || x.rule === 'project-steps').every((x) => x.link.query.open === 'pC')).toBe(true);
     }
   });
 

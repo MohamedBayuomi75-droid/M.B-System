@@ -1,5 +1,6 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Component, inject, OnInit, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -21,7 +22,7 @@ import { errorMessage } from '../core/session.service';
     @if (!loading() && !items().length) { <p class="muted" id="inboxEmpty">مفيش طلبات بانتظار قرارك</p> }
     <div id="inbox">
       @for (r of items(); track r.id) {
-        <section class="card" [attr.data-id]="r.id">
+        <section class="card" [attr.data-id]="r.id" [class.focus]="r.id === focus" [style.outline]="r.id === focus ? '2px solid #f59e0b' : null">
           <div><b>{{ r.documentName }}</b> · {{ r.documentId }} · المستوى {{ r.currentLevel }} @if (r.amount) { · <span class="num">{{ money(r.amount) }}</span> }</div>
           <mat-form-field appearance="outline" class="comment"><mat-label>ملاحظة (إلزامية للرفض والإرجاع)</mat-label>
             <input matInput [(ngModel)]="comments[r.id]" [attr.data-comment]="r.id" /></mat-form-field>
@@ -38,7 +39,9 @@ export class ApprovalsPage implements OnInit {
   readonly loading = signal(false); readonly busy = signal(false); readonly error = signal('');
   comments: Record<string, string> = {};
   money = formatMoney;
-  ngOnInit() { void this.load(); }
+  /** 11.7: التنبيه بيفتح الطلب نفسه (?open=) */
+  readonly focus = inject(ActivatedRoute).snapshot.queryParamMap.get('open') || '';
+  ngOnInit() { void this.load().then(() => { if (this.focus) setTimeout(() => document.querySelector(`#inbox [data-id="${CSS.escape(this.focus)}"]`)?.scrollIntoView({ block: 'center' }), 50); }); }
   async load() {
     this.loading.set(true); this.error.set('');
     try { this.items.set(await firstValueFrom(this.http.get<InboxItem[]>('/api/v1/approvals/inbox'))); }

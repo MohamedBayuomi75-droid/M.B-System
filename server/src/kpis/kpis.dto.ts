@@ -28,3 +28,18 @@ export class AuditQuery {
   @ApiPropertyOptional({ default: 200, maximum: 1000 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(1000) limit?: number;
   @ApiPropertyOptional({ default: 0 }) @IsOptional() @Type(() => Number) @IsInt() @Min(0) offset?: number;
 }
+
+/** 11.7: فلتر مركز التنبيهات */
+export class AlertsQuery {
+  @ApiPropertyOptional({ enum: ['', 'budget', 'supplier-age', 'approval', 'project-steps', 'field-item', 'person-doc', 'stock-min'] })
+  @IsOptional() @IsIn(['', 'budget', 'supplier-age', 'approval', 'project-steps', 'field-item', 'person-doc', 'stock-min']) rule?: string;
+  @ApiPropertyOptional({ enum: ['', 'danger', 'warn'] }) @IsOptional() @IsIn(['', 'danger', 'warn']) level?: string;
+}
+
+/** 11.7: حدود التنبيهات (بتتحفظ في الإعدادات) */
+export class ThresholdsDto {
+  @ApiPropertyOptional({ minimum: 50, maximum: 100, description: 'تحذير الميزانية (% من الميزانية)' }) @IsOptional() @IsInt() @Min(50) @Max(100) budgetWarnPct?: number;
+  @ApiPropertyOptional({ minimum: 1, maximum: 3650, description: 'عمر مستحق المورد (يوم)' }) @IsOptional() @IsInt() @Min(1) @Max(3650) supplierAgeDays?: number;
+  @ApiPropertyOptional({ minimum: 1, maximum: 365, description: 'تأخير طلب الاعتماد (يوم)' }) @IsOptional() @IsInt() @Min(1) @Max(365) approvalDays?: number;
+  @ApiPropertyOptional({ minimum: 1, maximum: 365, description: 'قرب انتهاء المستندات (يوم)' }) @IsOptional() @IsInt() @Min(1) @Max(365) docSoonDays?: number;
+}

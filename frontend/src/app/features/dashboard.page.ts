@@ -43,7 +43,7 @@ const VIEWS: Record<string, (v: P) => View> = {
   'K-04': (v) => ({ main: num(v.lateProjects), mainLabel: 'مشروع فات ميعاد نهايته', tone: v.lateProjects ? 'warn' : '', lines: [], path: '/projects', qp: () => ({}) }),
   'K-05': (v) => ({ main: money(v.total), mainLabel: 'تكلفة الفترة (الحساب الجديد)', lines: [{ label: 'مشاريع', value: num(v.projects) }, { label: 'يوميات مستنية مراجعة', value: num(v.pendingDailies), tone: v.pendingDailies ? 'warn' : '' }],
     path: '/costs', qp: (k) => ({ view: 'comprehensive', ...period(k) }) }),
-  'K-06': (v) => ({ main: num(v.over100), mainLabel: 'مشروع متجاوز الميزانية', tone: v.over100 ? 'err' : '', lines: [{ label: '90% أو أكتر', value: num(v.over90), tone: v.over90 ? 'warn' : '' }, { label: 'ليها ميزانية', value: num(v.withBudget) }],
+  'K-06': (v) => ({ main: num(v.over100), mainLabel: 'مشروع متجاوز الميزانية', tone: v.over100 ? 'err' : '', lines: [{ label: `${v.warnPct ?? 90}% أو أكتر`, value: num(v.over90), tone: v.over90 ? 'warn' : '' }, { label: 'ليها ميزانية', value: num(v.withBudget) }],
     path: '/costs', qp: () => ({ view: 'comprehensive' }) }),
   'K-07': (v) => ({ main: money(v.profit), mainLabel: 'القيمة − التكلفة', tone: Number(v.profit) < 0 ? 'err' : '', lines: [{ label: 'قيمة المشاريع', value: money(v.value) }, { label: 'التكلفة', value: money(v.cost) }],
     path: '/costs', qp: () => ({ view: 'comprehensive' }) }),
@@ -69,7 +69,7 @@ const VIEWS: Record<string, (v: P) => View> = {
   'K-18': (v) => ({ main: money(v.total), mainLabel: 'رصيد الخزاين والبنوك', lines: (v.rows || []).slice(0, 4).map((r: P) => ({ label: r.name, value: money(r.balance) })), path: '/accounting/treasury', qp: () => ({}) }),
   'K-19': (v) => ({ main: v.balanced && v.reconciled ? 'سليمة' : 'فيها فروق', mainLabel: 'الميزان والمطابقة', tone: v.balanced && v.reconciled ? 'ok' : 'err',
     lines: [{ label: 'الميزان', value: v.balanced ? 'متوازن' : 'مش متوازن', tone: v.balanced ? '' : 'err' }, { label: 'فروق مش مفسّرة', value: num(v.unexplained), tone: v.unexplained ? 'err' : '' }], path: '/accounting/reconciliation', qp: () => ({}) }),
-  'K-20': (v) => ({ main: num(v.pending), mainLabel: 'طلب مستني قرارك', tone: v.pending ? 'warn' : '', lines: [{ label: 'أقدم من 3 أيام', value: num(v.stale), tone: v.stale ? 'err' : '' }], path: '/approvals', qp: () => ({}) }),
+  'K-20': (v) => ({ main: num(v.pending), mainLabel: 'طلب مستني قرارك', tone: v.pending ? 'warn' : '', lines: [{ label: `أقدم من ${v.staleDays ?? 3} أيام`, value: num(v.stale), tone: v.stale ? 'err' : '' }], path: '/approvals', qp: () => ({}) }),
 };
 
 /**
@@ -98,6 +98,14 @@ const VIEWS: Record<string, (v: P) => View> = {
     @if (data(); as d) {
       <p style="font-size:12px;color:#666;margin:0 0 10px;" id="dashFilter">الفترة: {{ d.filter.from }} ← {{ d.filter.to }}@if (d.filter.projectName) { · المشروع: <strong>{{ d.filter.projectName }}</strong> }</p>
       @if (!d.kpis.length) { <div class="empty" id="dashEmpty">مفيش مؤشرات متاحة لصلاحياتك.</div> }
+      @if (alerts()?.totals?.total) {
+        <a id="dashAlerts" routerLink="/alerts" class="dash-alerts" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:8px 12px;margin-bottom:12px;border-radius:8px;border:1px solid #f5c26b;background:#fff8e6;color:inherit;text-decoration:none;">
+          <b>🔔 التنبيهات ({{ num(alerts().totals.total) }})</b>
+          @if (alerts().totals.danger) { <span data-lvl="danger" style="color:#c62828;">🔴 {{ num(alerts().totals.danger) }} محتاج تصرف</span> }
+          @if (alerts().totals.warn) { <span data-lvl="warn" style="color:#b26a00;">🟠 {{ num(alerts().totals.warn) }} تحذير</span> }
+          <span style="margin-inline-start:auto;font-size:12px;">فتح مركز التنبيهات ←</span>
+        </a>
+      }
       @for (s of sections(); track s.id) {
         <section class="dash-section" [attr.data-section]="s.id" style="margin-bottom:16px;">
           <h3 style="margin:6px 0 8px;font-size:15px;">{{ s.label }}@for (l of reportLinks(s); track l.id) { <a [id]="l.id" [routerLink]="l.path" [queryParams]="reportQp(l.project)" style="font-size:12px;font-weight:normal;margin-inline-start:8px;">📄 {{ l.label }}</a> }</h3>
@@ -166,6 +174,7 @@ export class DashboardPage implements OnInit {
   readonly data = signal<{ asOf: string; today: string; filter: P; kpis: Kpi[] } | null>(null);
   readonly projects = signal<{ id: string; name: string }[]>([]);
   readonly fin = signal<P>(null);
+  readonly alerts = signal<P>(null);
   readonly appr = signal<P>(null);
   readonly loading = signal(false);
   num = num; money = money;
@@ -200,8 +209,8 @@ export class DashboardPage implements OnInit {
     try {
       const soft = (u: string, p?: HttpParams) => firstValueFrom(this.http.get<P>(u, { params: p })).catch(() => null);
       const fp = new HttpParams({ fromObject: Object.fromEntries(Object.entries({ from: this.f.from, to: this.f.to }).filter(([, v]) => v)) });
-      const [d, fin, appr] = await Promise.all([firstValueFrom(this.http.get<P>('/api/v1/kpis', { params })), soft('/api/v1/reports/finance', fp), soft('/api/v1/reports/approvals')]);
-      this.data.set(d); this.fin.set(fin); this.appr.set(appr); this.f.from = d.filter.from; this.f.to = d.filter.to;
+      const [d, fin, appr, al] = await Promise.all([firstValueFrom(this.http.get<P>('/api/v1/kpis', { params })), soft('/api/v1/reports/finance', fp), soft('/api/v1/reports/approvals'), soft('/api/v1/alerts')]);
+      this.data.set(d); this.fin.set(fin); this.appr.set(appr); this.alerts.set(al); this.f.from = d.filter.from; this.f.to = d.filter.to;
     } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل المؤشرات')); }
     finally { this.loading.set(false); }
   }

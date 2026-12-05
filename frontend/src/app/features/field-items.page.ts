@@ -393,6 +393,7 @@ export class FieldItemsPage implements OnInit {
   ngOnInit() {
     void this.loadOpts(); void this.load();
     const q = this.qroute.snapshot.queryParamMap; // 11.2: تقرير البنود من لوحة الإدارة بنفس الفترة والمشروع
+    if (q.get('open')) void this.openDetail(q.get('open')!); // 11.7: التنبيه بيفتح البند نفسه
     if (q.get('view') === 'report') { this.rf = { projectId: q.get('projectId') || '', from: q.get('from') || '', to: q.get('to') || '' }; this.view.set('report'); void this.loadReport(); }
   }
   private async loadOpts() { try { this.opts.set(await firstValueFrom(this.http.get<P>('/api/v1/field-items/form-options'))); } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); } }

@@ -2,6 +2,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { legacyUrl } from '../core/page-routes';
 import { errorMessage, SessionService } from '../core/session.service';
@@ -207,7 +208,7 @@ export class WarehousesPage implements OnInit {
   readonly tab = signal<Tab>('stock'); readonly page = signal(1); readonly error = signal(''); readonly busy = signal(false);
   readonly modal = signal<{ kind: 'item' | 'loc' | 'transfer' | 'adj'; title: string; id?: string; rev?: number } | null>(null);
   private readonly tick = signal(0);
-  q = ''; loc = ''; f: Record<string, string> = {};
+  q = inject(ActivatedRoute).snapshot.queryParamMap.get('q') || ''; loc = ''; f: Record<string, string> = {}; // 11.7: تنبيه الصنف بيفتح الأرصدة متفلترة عليه
   readonly title = computed(() => TITLES[this.tab()]);
 
   readonly stockRows = computed(() => { this.tick(); this.page(); return this.items().filter((i) => matches(this.q, [i.code, i.name, i.unit, i.category])); });

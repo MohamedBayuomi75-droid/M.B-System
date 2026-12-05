@@ -12,7 +12,7 @@ export const ENTITY_LABEL: Record<string, string> = {
   'warehouses.items': 'أصناف المخازن', 'warehouses.locations': 'المخازن', 'warehouses.movements': 'حركات المخازن', 'warehouses.stocktakes': 'الجرد', 'warehouses.settings': 'إعدادات المخازن',
   'clients.customers': 'العملاء', 'clients.contracts': 'عقود العملاء', 'clients.invoices': 'فواتير العملاء', 'clients.collections': 'تحصيلات العملاء', 'clients.guarantees': 'خطابات الضمان',
   departments: 'الأقسام', settings: 'الإعدادات', transfers: 'النقل بين المشاريع', resourceTransfers: 'نقل الموارد', performanceReviews: 'تقييم الأداء', personDocuments: 'مستندات الأشخاص',
-  attachments: 'المرفقات', dailyTasks: 'المهام اليومية',
+  attachments: 'المرفقات', dailyTasks: 'المهام اليومية', $doc: 'الإعدادات والقوائم',
   // أحداث الموديولات (aggregate_type)
   project: 'المشاريع', worker: 'العمال', leave: 'الإجازات', cost: 'التكاليف', payment: 'صرف العمالة', daily: 'اليوميات', 'field-item': 'بنود السلامة والجودة',
   'supplier-invoice': 'فواتير الموردين', 'supplier-payment': 'مدفوعات الموردين', 'gl-journal': 'قيود المحاسبة', 'gl-opening': 'الأرصدة الافتتاحية', 'gl-posting-batch': 'الترحيل للمحاسبة',

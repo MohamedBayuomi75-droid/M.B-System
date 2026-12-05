@@ -19,14 +19,14 @@ import { SupplierInvoicesService } from '../supplier-invoices/supplier-invoices.
 import { SupplierPaymentsService } from '../supplier-payments/supplier-payments.service';
 import { WarehousesService } from '../warehouses/warehouses.service';
 import { WorkersService } from '../workers/workers.service';
-import { AGING_BUCKETS, APPROVAL_STALE_DAYS, BUDGET_WARN, KPI_CATALOG, KpiDef } from './kpi-catalog';
+import { AGING_BUCKETS, KPI_CATALOG, KpiDef, Thresholds, thresholdsOf } from './kpi-catalog';
 import { actionLabel, entityLabel, SOURCE_LABEL } from './audit-labels';
 import type { AuditQuery, KpisQuery, WarehousesReportQuery } from './kpis.dto';
 import { KpisRepository } from './kpis.repository';
 
 type J = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Values = Record<string, unknown>;
-interface Ctx { u: AuthUser; from: string; to: string; today: string; project: J | null; memo: Map<string, Promise<unknown>> }
+interface Ctx { u: AuthUser; from: string; to: string; today: string; project: J | null; memo: Map<string, Promise<unknown>>; th?: Thresholds }
 
 const m2 = (v: unknown) => Money.of(String(v ?? 0) || '0').toFixed(2);
 const sum2 = (xs: unknown[]) => Money.sum(xs.map((x) => String(x ?? 0) || '0')).toFixed(2);
@@ -64,10 +64,13 @@ export class KpisService {
 
   catalog() { return { rows: KPI_CATALOG }; }
 
+  /** 11.7: حدود التنبيهات من الإعدادات (والافتراضي لو مش متضبطة) */
+  async thresholds(): Promise<Thresholds> { return thresholdsOf((await this.repo.settings()).data); }
+
   async compute(u: AuthUser, q: KpisQuery) {
     const { asOf, today } = await this.repo.clock();
     const { from, to } = this.period(q, today);
-    const c: Ctx = { u, from, to, today, project: null, memo: new Map() };
+    const c: Ctx = { u, from, to, today, project: null, memo: new Map(), th: await this.thresholds() };
     if (q.projectId) {
       const rows = await this.projectRows(c).catch(() => null);
       c.project = rows?.find((p) => p.id === q.projectId) ?? null;
@@ -113,6 +116,7 @@ export class KpisService {
     const { asOf, today } = await this.repo.clock();
     const { from, to } = this.period(q, today);
     const c: Ctx = { u, from, to, today, project: null, memo: new Map() };
+    const warn = (await this.thresholds()).budgetWarnPct / 100;
     const all = await this.projectRows(c);
     if (q.projectId) { c.project = all.find((p) => p.id === q.projectId) ?? null; if (!c.project) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المشروع مش موجود أو خارج نطاقك' }); }
     const projs = c.project ? [c.project] : all;
@@ -128,7 +132,7 @@ export class KpisService {
         id: p.id, code: p.code || '', name: p.name || '', stage: p.stage, active: !TERMINAL.includes(p.stage), progress: p.progress === null || p.progress === undefined || p.progress === '' ? null : Number(p.progress),
         value: Number(p.value) > 0 ? m2(p.value) : null, shownValue: Number(p.shownValue || 0), end: p.end || '', late: !!(p.end && String(p.end) < today && !TERMINAL.includes(p.stage)), lateSteps: Number(p.lateSteps || 0),
         costPeriod: per ? m2(perBy.get(nm)?.new.total ?? 0) : null, costTotal, budget: life ? (budget > 0 ? m2(budget) : null) : null,
-        budgetUse: ratio === null ? null : Math.round(ratio * 1000) / 10, budgetState: ratio === null ? (life ? 'none' : null) : ratio > 1 ? 'over' : ratio >= BUDGET_WARN ? 'warn' : 'ok',
+        budgetUse: ratio === null ? null : Math.round(ratio * 1000) / 10, budgetState: ratio === null ? (life ? 'none' : null) : ratio > 1 ? 'over' : ratio >= warn ? 'warn' : 'ok',
         estProfit: costTotal !== null && Number(p.value) > 0 ? Money.of(m2(p.value)).minus(costTotal).toFixed(2) : null,
         accounting: st ? { revenue: m2(cc?.revenue), expenses: m2(cc?.expenses), profit: m2(cc?.profit) } : null,
       };
@@ -349,16 +353,16 @@ export class KpisService {
     };
   }
 
-  /** 11.6: الاعتمادات المستنية قراري — الأقدم الأول، بعمر كل طلب، والمتأخر (أكتر من APPROVAL_STALE_DAYS). العدد = K-20 */
+  /** 11.6: الاعتمادات المستنية قراري — الأقدم الأول، بعمر كل طلب، والمتأخر (أكتر من حد التأخير في الإعدادات، 11.7). العدد = K-20 */
   async approvalsReport(u: AuthUser) {
-    const { asOf, today } = await this.repo.clock();
+    const [{ asOf, today }, th] = await Promise.all([this.repo.clock(), this.thresholds()]);
     const rows = ((await this.approvals.inbox(u)) as J[]).map((r) => {
       const d = r.submittedAt ? new Date(r.submittedAt).toISOString().slice(0, 10) : '';
       const age = d ? days(d, today) : null;
       return { id: r.id, documentType: r.documentType, documentName: r.documentName, documentId: r.documentId, amount: r.amount === null || r.amount === undefined ? null : m2(r.amount),
-        level: r.currentLevel, submittedBy: r.submittedBy, submittedAt: r.submittedAt, ageDays: age, stale: age !== null && age > APPROVAL_STALE_DAYS };
+        level: r.currentLevel, submittedBy: r.submittedBy, submittedAt: r.submittedAt, ageDays: age, stale: age !== null && age > th.approvalDays };
     }).sort((a, b) => (b.ageDays ?? -1) - (a.ageDays ?? -1));
-    return { asOf, today, staleDays: APPROVAL_STALE_DAYS, rows, totals: { pending: rows.length, stale: rows.filter((r) => r.stale).length } };
+    return { asOf, today, staleDays: th.approvalDays, rows, totals: { pending: rows.length, stale: rows.filter((r) => r.stale).length } };
   }
 
   /**
@@ -420,7 +424,7 @@ export class KpisService {
         const { rows } = await this.costRows(c, false);
         const withBudget = rows.filter((r) => r.registered && Number(r.new.budget) > 0);
         const ratio = (r: J) => Number(r.new.total) / Number(r.new.budget);
-        return { values: { withBudget: withBudget.length, over90: withBudget.filter((r) => ratio(r) >= BUDGET_WARN).length, over100: withBudget.filter((r) => ratio(r) > 1).length } };
+        return { values: { withBudget: withBudget.length, over90: withBudget.filter((r) => ratio(r) >= c.th!.budgetWarnPct / 100).length, warnPct: c.th!.budgetWarnPct, over100: withBudget.filter((r) => ratio(r) > 1).length } };
       }
       case 'K-07': {
         const [projs, { rows }] = await Promise.all([this.projOnly(c), this.costRows(c, false)]);
@@ -496,8 +500,8 @@ export class KpisService {
       }
       case 'K-20': {
         const rows = await this.approvals.inbox(c.u) as J[];
-        const stale = rows.filter((r) => r.submittedAt && days(new Date(r.submittedAt).toISOString().slice(0, 10), c.today) > APPROVAL_STALE_DAYS);
-        return { values: { pending: rows.length, stale: stale.length } };
+        const stale = rows.filter((r) => r.submittedAt && days(new Date(r.submittedAt).toISOString().slice(0, 10), c.today) > c.th!.approvalDays);
+        return { values: { pending: rows.length, stale: stale.length, staleDays: c.th!.approvalDays } };
       }
     }
     throw new Error(`KPI ${id} مالوش حساب`);

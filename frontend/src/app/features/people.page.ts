@@ -278,6 +278,7 @@ export class PeoplePage implements OnInit {
   readonly t = T[this.kind];
   readonly ext = EXT;
   readonly canAdd = this.session.can(this.t.page, 'add');
+  private readonly openRoute = inject(ActivatedRoute);
   readonly canEdit = this.session.can(this.t.page, 'edit');
   readonly canDelete = this.session.can(this.t.page, 'delete');
   readonly full = legacyUrl(this.t.page);
@@ -390,7 +391,11 @@ export class PeoplePage implements OnInit {
     return layoutTable(ent, extMode, head, body, layout, this.byId(), { date: fmtDate }, noWage);
   });
 
-  ngOnInit() { void this.load(); }
+  ngOnInit() {
+    void this.load();
+    const open = this.openRoute.snapshot.queryParamMap.get('open'); // 11.7: التنبيه بيفتح الشخص نفسه (للي عنده تعديل)
+    if (open && this.canEdit) void this.openEditById(open);
+  }
   enter(id: string) { this.dept.set(id); this.f = { ...EMPTY }; this.page.set(1); void this.load(); }
   back() { this.dept.set(null); this.f = { ...EMPTY }; void this.load(); }
   reload(debounce = false) {

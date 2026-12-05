@@ -1,8 +1,9 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Body, Controller, Get, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../authz/decorators';
-import { AuditQuery, KpisQuery, WarehousesReportQuery } from './kpis.dto';
+import { AlertsService } from './alerts.service';
+import { AlertsQuery, AuditQuery, KpisQuery, ThresholdsDto, WarehousesReportQuery } from './kpis.dto';
 import { KpisService } from './kpis.service';
 
 /** 11.1 (DEC-0150): محرك المؤشرات — وقت الطلب، وكل مؤشر بصلاحية شاشة مصدره ونطاق المشاريع */
@@ -38,4 +39,16 @@ export class ReportsController {
   approvals(@CurrentUser() u: AuthUser) { return this.svc.approvalsReport(u); }
   @Get('audit') @ApiOperation({ summary: 'تقرير سجل التدقيق: مين عمل إيه وإمتى (تعديلات البيانات، وأحداث الموديولات، وأحداث الأمان والإدارة) — للمدير' })
   audit(@CurrentUser() u: AuthUser, @Query() q: AuditQuery) { return this.svc.auditReport(u, q); }
+}
+
+/** 11.7 (د-9): مركز التنبيهات — القواعد بحدودها من الإعدادات، وكل تنبيه بيفتح المستند */
+@ApiTags('v1 alerts')
+@ApiBearerAuth()
+@Controller('v1/alerts')
+export class AlertsController {
+  constructor(private readonly svc: AlertsService) {}
+  @Get() @ApiOperation({ summary: 'التنبيهات: الميزانية، ومستحقات الموردين القديمة، والاعتمادات المتأخرة، وخطوات المشاريع، وبنود السلامة والجودة، ومستندات الأشخاص، والأصناف تحت الحد الأدنى — كل قاعدة بصلاحية مصدرها' })
+  list(@CurrentUser() u: AuthUser, @Query() q: AlertsQuery) { return this.svc.list(u, q); }
+  @Put('thresholds') @ApiOperation({ summary: 'حفظ حدود التنبيهات في الإعدادات (المدير أو المدير المالي)' })
+  thresholds(@CurrentUser() u: AuthUser, @Body() dto: ThresholdsDto) { return this.svc.saveThresholds(u, dto); }
 }

@@ -197,6 +197,9 @@ jobs:
       - name: Finance and audit — dashboard finance panel (shadow) = report API = KPI engine (K-08, K-18..K-20), pending approvals, audit log report filters, Excel, print, permissions (DEC-0150)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/finance-audit-e2e.js
+      - name: Alerts center — rules = alerts API = KPI engine (K-06, K-12), dashboard strip, rule/level filters, open the document, thresholds from settings, Excel, print, permissions (DEC-0150 d-9)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/alerts-e2e.js
       - name: XSS probe
         if: matrix.suite == 'web-app-security'
         run: node tools/security/xss-probe.js

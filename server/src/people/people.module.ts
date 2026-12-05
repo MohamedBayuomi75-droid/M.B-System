@@ -6,5 +6,5 @@ import { PeopleRepository } from './people.repository';
 import { PeopleService } from './people.service';
 
 /** 8.2.4 (DEC-0123) و8.3.4 (DEC-0125): المشرفين والسواقين والموظفين — القراية من legacy_records، والكتابة عبر DataService.sync (معاملة واحدة، بنفس الصلاحيات وحماية الأجور) */
-@Module({ imports: [DataModule, LeavesModule], controllers: [SupervisorsController, DriversController, EmployeesController], providers: [PeopleService, PeopleRepository] })
+@Module({ imports: [DataModule, LeavesModule], controllers: [SupervisorsController, DriversController, EmployeesController], providers: [PeopleService, PeopleRepository], exports: [PeopleService] })
 export class PeopleModule {}

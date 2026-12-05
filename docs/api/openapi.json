@@ -3317,6 +3317,35 @@
     ],
     "type": "object"
    },
+   "ThresholdsDto": {
+    "properties": {
+     "approvalDays": {
+      "description": "تأخير طلب الاعتماد (يوم)",
+      "maximum": 365,
+      "minimum": 1,
+      "type": "number"
+     },
+     "budgetWarnPct": {
+      "description": "تحذير الميزانية (% من الميزانية)",
+      "maximum": 100,
+      "minimum": 50,
+      "type": "number"
+     },
+     "docSoonDays": {
+      "description": "قرب انتهاء المستندات (يوم)",
+      "maximum": 365,
+      "minimum": 1,
+      "type": "number"
+     },
+     "supplierAgeDays": {
+      "description": "عمر مستحق المورد (يوم)",
+      "maximum": 3650,
+      "minimum": 1,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
    "TokenResponseDto": {
     "properties": {
      "accessToken": {
@@ -5776,6 +5805,88 @@
     "summary": "إعادة تعيين كلمة مرور مستخدم",
     "tags": [
      "users"
+    ]
+   }
+  },
+  "/api/v1/alerts": {
+   "get": {
+    "operationId": "AlertsController_list",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "rule",
+      "required": false,
+      "schema": {
+       "enum": [
+        "",
+        "budget",
+        "supplier-age",
+        "approval",
+        "project-steps",
+        "field-item",
+        "person-doc",
+        "stock-min"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "level",
+      "required": false,
+      "schema": {
+       "enum": [
+        "",
+        "danger",
+        "warn"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "التنبيهات: الميزانية، ومستحقات الموردين القديمة، والاعتمادات المتأخرة، وخطوات المشاريع، وبنود السلامة والجودة، ومستندات الأشخاص، والأصناف تحت الحد الأدنى — كل قاعدة بصلاحية مصدرها",
+    "tags": [
+     "v1 alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/thresholds": {
+   "put": {
+    "operationId": "AlertsController_thresholds",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ThresholdsDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حفظ حدود التنبيهات في الإعدادات (المدير أو المدير المالي)",
+    "tags": [
+     "v1 alerts"
     ]
    }
   },
