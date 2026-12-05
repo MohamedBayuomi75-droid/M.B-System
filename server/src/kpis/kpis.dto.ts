@@ -1,5 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 
 const DATE_OR_EMPTY = /^(\d{4}-\d{2}-\d{2})?$/;
 export class KpisQuery {
@@ -14,4 +15,16 @@ export class WarehousesReportQuery {
   @ApiPropertyOptional({ description: 'من (الافتراضي أول الشهر الحالي)', example: '2027-01-01' }) @IsOptional() @Matches(DATE_OR_EMPTY) from?: string;
   @ApiPropertyOptional({ description: 'لحد (الافتراضي النهارده)', example: '2027-01-31' }) @IsOptional() @Matches(DATE_OR_EMPTY) to?: string;
   @ApiPropertyOptional({ description: 'مخزن واحد (الافتراضي كل المخازن)' }) @IsOptional() @IsString() @MaxLength(80) locationId?: string;
+}
+
+/** 11.6: تقرير سجل التدقيق */
+export class AuditQuery {
+  @ApiPropertyOptional({ description: 'من (الافتراضي أول الشهر الحالي)', example: '2027-01-01' }) @IsOptional() @Matches(DATE_OR_EMPTY) from?: string;
+  @ApiPropertyOptional({ description: 'لحد (الافتراضي النهارده)', example: '2027-01-31' }) @IsOptional() @Matches(DATE_OR_EMPTY) to?: string;
+  @ApiPropertyOptional({ description: 'المصدر: data (تعديل بيانات) / event (حدث في موديول) / security (أمان وإدارة)', enum: ['', 'data', 'event', 'security'] }) @IsOptional() @IsIn(['', 'data', 'event', 'security']) source?: string;
+  @ApiPropertyOptional({ description: 'مستخدم واحد' }) @IsOptional() @IsString() @MaxLength(64) userId?: string;
+  @ApiPropertyOptional({ description: 'السجل (collection أو نوع الحدث)' }) @IsOptional() @IsString() @MaxLength(80) entity?: string;
+  @ApiPropertyOptional({ description: 'بحث في رقم السجل والعملية والتفاصيل' }) @IsOptional() @IsString() @MaxLength(100) q?: string;
+  @ApiPropertyOptional({ default: 200, maximum: 1000 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(1000) limit?: number;
+  @ApiPropertyOptional({ default: 0 }) @IsOptional() @Type(() => Number) @IsInt() @Min(0) offset?: number;
 }

@@ -194,6 +194,9 @@ jobs:
       - name: Labor and equipment reports — totals = report API = KPI engine (K-13..K-15), dashboard links, filters, Excel export, print, permissions (DEC-0150 d-10)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/labor-equipment-reports-e2e.js
+      - name: Finance and audit — dashboard finance panel (shadow) = report API = KPI engine (K-08, K-18..K-20), pending approvals, audit log report filters, Excel, print, permissions (DEC-0150)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/finance-audit-e2e.js
       - name: XSS probe
         if: matrix.suite == 'web-app-security'
         run: node tools/security/xss-probe.js

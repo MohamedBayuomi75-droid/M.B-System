@@ -22,6 +22,7 @@ const REPORTS = [
   { id: 'dashLaborReport', section: 'people', label: 'تقرير العمالة', path: '/reports/labor', kpis: ['K-13', 'K-14'], project: true },
   { id: 'dashEqReport', section: 'people', label: 'تقرير المعدات', path: '/reports/equipment', kpis: ['K-15'], project: true },
 ];
+const AUDIT = { id: 'dashAuditReport', section: 'control', label: 'سجل التدقيق', path: '/reports/audit', kpis: [] as string[], project: false };
 const withProject = (k: Kpi, extra: Record<string, string>) => (k.filter.projectId ? { ...extra, projectId: k.filter.projectId } : extra);
 
 /** الأقسام بترتيب الكتالوج (KPI_CATALOG.md) */
@@ -127,14 +128,47 @@ const VIEWS: Record<string, (v: P) => View> = {
           </div>
         </section>
       }
+      @if (fin(); as fz) {
+        <section class="dash-section" data-section="finance" id="dashFinance" style="margin-bottom:16px;">
+          <h3 style="margin:6px 0 8px;font-size:15px;">📑 القوائم المالية <span class="badge badge-warn fin-shadow" title="المحاسبة لسه في وضع الظل — الأرقام للمتابعة لحد التفعيل">وضع ظل</span>
+            <a id="dashFinLink" routerLink="/accounting/statements" [queryParams]="{ from: fz.filter.from, to: fz.filter.to }" style="font-size:12px;font-weight:normal;margin-inline-start:8px;">📄 فتح القوائم</a></h3>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;">
+            <div class="stat-card" data-fin="revenue"><div class="num">{{ money(fz.income.revenue) }}</div><div class="lbl">الإيرادات (الفترة)</div></div>
+            <div class="stat-card" data-fin="expenses"><div class="num">{{ money(fz.income.expenses) }}</div><div class="lbl">المصروفات (الفترة)</div></div>
+            <div class="stat-card" data-fin="netProfit" [class.debt]="+fz.income.netProfit < 0"><div class="num">{{ money(fz.income.netProfit) }}</div><div class="lbl">صافي الربح (الفترة)</div></div>
+            @if (fz.balanceSheet; as bs) {
+              <div class="stat-card" data-fin="assets"><div class="num">{{ money(bs.assets) }}</div><div class="lbl">الأصول (لحد {{ bs.asOf }})</div></div>
+              <div class="stat-card" data-fin="balanced" [class.debt]="!bs.balanced"><div class="num">{{ money(bs.totalLiabilitiesAndEquity) }}</div><div class="lbl">الالتزامات وحقوق الملكية · {{ bs.balanced ? 'متوازنة ✓' : 'مش متوازنة ✗' }}</div></div>
+            }
+            @if (fz.treasuries; as tr) { <div class="stat-card" data-fin="treasuries"><div class="num">{{ money(tr.total) }}</div><div class="lbl">الخزاين والبنوك ({{ num(tr.count) }})</div></div> }
+            @if (fz.checks; as ck) { <div class="stat-card" data-fin="checks" [class.debt]="!ck.trialBalanced || !ck.reconciled"><div class="num">{{ ck.trialBalanced && ck.reconciled ? '✓' : '✗' }}</div><div class="lbl">ميزان المراجعة {{ ck.trialBalanced ? 'متوازن' : 'مش متوازن' }} · المطابقة {{ ck.reconciled ? 'تمام' : num(ck.unexplained) + ' فرق' }}</div></div> }
+          </div>
+        </section>
+      }
+      @if (appr()?.rows?.length) {
+        <section class="dash-section" data-section="approvals" id="dashApprovals" style="margin-bottom:16px;">
+          <h3 style="margin:6px 0 8px;font-size:15px;">⏳ بانتظار اعتمادي ({{ num(appr().totals.pending) }}@if (appr().totals.stale) { · <span style="color:#c62828;">{{ num(appr().totals.stale) }} أقدم من {{ num(appr().staleDays) }} أيام</span> })
+            <a routerLink="/approvals" style="font-size:12px;font-weight:normal;margin-inline-start:8px;">فتح الصندوق</a></h3>
+          <table class="data-table" id="dashApprTable"><thead><tr><th>المستند</th><th>الرقم</th><th>المبلغ</th><th>المستوى</th><th>من</th></tr></thead><tbody>
+            @for (a of appr().rows.slice(0, 5); track a.id) {
+              <tr [attr.data-id]="a.id" [attr.data-stale]="a.stale"><td>{{ a.documentName || a.documentType }}</td><td>{{ a.documentId }}</td><td>{{ a.amount === null ? '—' : money(a.amount) }}</td><td>{{ num(a.level) }}</td>
+                <td [style.color]="a.stale ? '#c62828' : null">{{ a.ageDays === null ? '—' : a.ageDays === 0 ? 'النهارده' : num(a.ageDays) + ' يوم' }}</td></tr>
+            }
+          </tbody></table>
+        </section>
+      }
     } @else if (loading()) { <p>جاري التحميل…</p> }`,
 })
 export class DashboardPage implements OnInit {
   private readonly http = inject(HttpClient);
-  readonly me = inject(SessionService).me;
+  private readonly session = inject(SessionService);
+  readonly me = this.session.me;
   readonly data = signal<{ asOf: string; today: string; filter: P; kpis: Kpi[] } | null>(null);
   readonly projects = signal<{ id: string; name: string }[]>([]);
+  readonly fin = signal<P>(null);
+  readonly appr = signal<P>(null);
   readonly loading = signal(false);
+  num = num; money = money;
   readonly error = signal('');
   f = { from: '', to: '', projectId: '' };
 
@@ -152,8 +186,11 @@ export class DashboardPage implements OnInit {
   /** تقارير القسم (11.3/11.4): اللينك بيظهر لو مؤشرات التقرير راجعة لك (يعني عندك صلاحية مصدره) */
   reportLinks(s: { id: string; kpis: Kpi[] }) {
     const has = (...ids: string[]) => s.kpis.some((k) => ids.includes(k.kpiId) && k.status !== 'deferred');
-    return REPORTS.filter((r) => r.section === s.id && has(...r.kpis));
+    const out = REPORTS.filter((r) => r.section === s.id && has(...r.kpis));
+    return s.id === 'control' && this.canAudit() ? [...out, AUDIT] : out;
   }
+  /** سجل التدقيق (11.6): نفس قاعدة السيرفر — المدير، أو إدارة المستخدمين، أو عرض شاشة النسخ الاحتياطي (للعرض بس؛ القرار على السيرفر) */
+  canAudit() { const m = this.me(); return !!m && (m.role === 'admin' || !!m.permissions.manageUsers || this.session.can('backup', 'view')); }
   reportQp(project = false) { const f = this.data()?.filter || {}; return Object.fromEntries(Object.entries({ from: f.from, to: f.to, projectId: project ? f.projectId : '' }).filter(([, v]) => v)); }
   reset() { this.f = { from: '', to: '', projectId: '' }; void this.load(); }
   async load() {
@@ -161,8 +198,10 @@ export class DashboardPage implements OnInit {
     let params = new HttpParams();
     for (const [k, v] of Object.entries(this.f)) if (v) params = params.set(k, v);
     try {
-      const d = await firstValueFrom(this.http.get<P>('/api/v1/kpis', { params }));
-      this.data.set(d); this.f.from = d.filter.from; this.f.to = d.filter.to;
+      const soft = (u: string, p?: HttpParams) => firstValueFrom(this.http.get<P>(u, { params: p })).catch(() => null);
+      const fp = new HttpParams({ fromObject: Object.fromEntries(Object.entries({ from: this.f.from, to: this.f.to }).filter(([, v]) => v)) });
+      const [d, fin, appr] = await Promise.all([firstValueFrom(this.http.get<P>('/api/v1/kpis', { params })), soft('/api/v1/reports/finance', fp), soft('/api/v1/reports/approvals')]);
+      this.data.set(d); this.fin.set(fin); this.appr.set(appr); this.f.from = d.filter.from; this.f.to = d.filter.to;
     } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل المؤشرات')); }
     finally { this.loading.set(false); }
   }

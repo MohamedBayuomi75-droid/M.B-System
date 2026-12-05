@@ -315,6 +315,73 @@ describe('11.1 KPI engine', () => {
     }
   });
 
+  it('11.6 finance panel: income statement and balance sheet = statements screen; totals = KPIs K-08, K-18, K-19; shadow; permissions', async () => {
+    const qs = `?from=${FROM}&to=${TO}`;
+    const [r, K, st] = await Promise.all([get(`/api/v1/reports/finance${qs}`), kpis(qs), get(`/api/v1/gl/reports/statements${qs}`)]);
+    expect(r.shadow).toBe(K['K-08'].shadow);
+    expect({ revenue: r.income.revenue, expenses: r.income.expenses, profit: r.income.netProfit }).toEqual(K['K-08'].values);
+    expect(r.income.revenueGroups.map((g: R) => g.code)).toEqual((st.income.revenue.groups as R[]).map((g) => g.code));
+    expect(r.balanceSheet).toMatchObject({ assets: Number(st.balanceSheet.assets.total).toFixed(2), balanced: st.balanceSheet.balanced });
+    expect(r.treasuries).toEqual({ total: K['K-18'].values.total, count: K['K-18'].values.count });
+    expect([r.checks.trialBalanced, r.checks.reconciled, r.checks.unexplained]).toEqual([K['K-19'].values.balanced, K['K-19'].values.reconciled, K['K-19'].values.unexplained]);
+    for (const [name, role] of [['kp_r6_v', 'viewer'], ['kp_r6_wh', 'warehouse'], ['kp_r6_gl', 'glAccountant']]) {
+      const x = await newUser(t, admin, name, role);
+      expect([name, (await raw('/api/v1/reports/finance', x.token)).status]).toEqual([name, (await raw('/api/v1/gl/reports/statements', x.token)).status]);
+    }
+  });
+
+  it('11.6 pending approvals: my inbox oldest first with age and stale flag; totals = K-20', async () => {
+    const [adm] = await t.ds.query(`SELECT id FROM users WHERE username = 'admin'`);
+    const sub = await newUser(t, admin, 'kp_ap_sub', 'ledgerAccountant');
+    const post = (tok: string, p: string, body: unknown, idem?: string) => { const q = t.http().post(p).set(bearer(tok)); if (idem) q.set('idempotency-key', idem); return q.send(body as object); };
+    expect((await post(admin, '/api/v1/approvals/config/document-types', { code: 'kp-doc', name: 'مستند تجريبي', module: 'ledger.invoices' })).status).toBe(201);
+    expect((await post(admin, '/api/v1/approvals/config/workflows', { documentType: 'kp-doc', allowSelfApproval: false, allowSameApproverAcrossLevels: false, levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: adm.id }] }] })).status).toBe(201);
+    for (const [doc, amount] of [['kp-1', '100'], ['kp-2', '250']]) {
+      const s = await post(sub.token, '/api/v1/approvals/requests', { documentType: 'kp-doc', documentId: doc, amount }, `kp-ap-${doc}-${Date.now()}`);
+      expect(s.status).toBe(201);
+    }
+    await t.ds.query(`UPDATE approval_requests SET submitted_at = now() - interval '6 days' WHERE document_id = 'kp-1'`);
+    const [r, K, inbox] = await Promise.all([get('/api/v1/reports/approvals'), kpis(), get('/api/v1/approvals/inbox')]);
+    expect(r.totals).toEqual(K['K-20'].values);
+    expect(r.rows.length).toBe((inbox as R[]).length);
+    expect(r.rows.map((x: R) => x.documentId).slice(0, 2)).toEqual(['kp-1', 'kp-2']);
+    expect(r.rows[0]).toMatchObject({ documentName: 'مستند تجريبي', amount: '100.00', ageDays: 6, stale: true });
+    expect(r.rows[1]).toMatchObject({ ageDays: 0, stale: false });
+    expect((await get('/api/v1/reports/approvals', sub.token)).totals.pending).toBe(0); // مش هو المعتمد
+  });
+
+  it('11.6 audit report: data changes, module events and security events; filters, paging, labels; admin only', async () => {
+    const qs = `?from=${FROM}&to=${TO}`;
+    const r = await get(`/api/v1/reports/audit${qs}`);
+    expect(r.totals.bySource.data).toBeGreaterThan(0);
+    expect(r.totals.bySource.security).toBeGreaterThan(0);
+    expect(r.totals.entries).toBe(r.totals.bySource.data + r.totals.bySource.event + r.totals.bySource.security);
+    const at = (r.rows as R[]).map((x) => x.at);
+    expect(at).toEqual([...at].sort().reverse());
+    const pA = await get(`/api/v1/reports/audit${qs}&source=data&entity=projects&q=pA`);
+    expect(pA.rows.length).toBeGreaterThan(0);
+    expect((pA.rows as R[]).every((x) => x.source === 'data' && x.entity === 'projects' && x.entityId === 'pA')).toBe(true);
+    expect(pA.rows[pA.rows.length - 1]).toMatchObject({ sourceLabel: 'تعديل بيانات', actionLabel: 'إضافة', entityLabel: 'المشاريع', username: 'admin' });
+    expect(pA.rows[pA.rows.length - 1].fields).toEqual(expect.arrayContaining(['name', 'code']));
+    await newUser(t, admin, 'kp_r6_audit', 'viewer');
+    const sec = await get(`/api/v1/reports/audit${qs}&source=security&q=kp_r6_audit`);
+    expect((sec.rows as R[]).some((x) => x.action === 'users.create' && x.actionLabel === 'إضافة مستخدم')).toBe(true);
+    const [adm] = await t.ds.query(`SELECT id FROM users WHERE username = 'admin'`);
+    const mine = await get(`/api/v1/reports/audit${qs}&userId=${adm.id}`);
+    expect((mine.rows as R[]).every((x) => x.userId === adm.id)).toBe(true);
+    const p1 = await get(`/api/v1/reports/audit${qs}&limit=2`), p2 = await get(`/api/v1/reports/audit${qs}&limit=2&offset=2`);
+    expect([p1.rows.length, p2.rows.length]).toEqual([2, 2]);
+    expect(p1.rows.map((x: R) => x.key)).not.toEqual(expect.arrayContaining([p2.rows[0].key]));
+    expect((await raw(`/api/v1/reports/audit?source=bad`)).status).toBe(400);
+    const empty = await get(`/api/v1/reports/audit?from=2001-01-01&to=2001-01-31`);
+    expect(empty.totals.entries).toBe(0);
+    // نفس قاعدة سجل التدقيق في البرنامج: المدير، أو إدارة المستخدمين، أو عرض شاشة النسخ الاحتياطي (المشاهد عنده عرض كل الشاشات)
+    for (const [name, role, want] of [['kp_r6_v2', 'viewer', 200], ['kp_r6_gl2', 'glAccountant', 403], ['kp_r6_wh2', 'warehouse', 403]] as [string, string, number][]) {
+      const x = await newUser(t, admin, name, role);
+      expect([name, (await raw('/api/v1/reports/audit', x.token)).status]).toEqual([name, want]);
+    }
+  });
+
   /** مصادر كل مؤشر: المؤشر بيظهر ⇔ كل شاشات مصدره بترد 200 */
   const SOURCES: Record<string, string[]> = {
     'K-01': ['/api/v1/projects'], 'K-02': ['/api/v1/projects'], 'K-03': ['/api/v1/projects'], 'K-04': ['/api/v1/projects'],

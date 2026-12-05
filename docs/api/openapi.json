@@ -12188,6 +12188,128 @@
     ]
    }
   },
+  "/api/v1/reports/approvals": {
+   "get": {
+    "operationId": "ReportsController_approvals",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "الاعتمادات المستنية قراري: الأقدم الأول بعمر كل طلب والمتأخر (= K-20)",
+    "tags": [
+     "v1 reports"
+    ]
+   }
+  },
+  "/api/v1/reports/audit": {
+   "get": {
+    "operationId": "ReportsController_audit",
+    "parameters": [
+     {
+      "description": "من (الافتراضي أول الشهر الحالي)",
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "example": "2027-01-01",
+       "type": "string"
+      }
+     },
+     {
+      "description": "لحد (الافتراضي النهارده)",
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "example": "2027-01-31",
+       "type": "string"
+      }
+     },
+     {
+      "description": "المصدر: data (تعديل بيانات) / event (حدث في موديول) / security (أمان وإدارة)",
+      "in": "query",
+      "name": "source",
+      "required": false,
+      "schema": {
+       "enum": [
+        "",
+        "data",
+        "event",
+        "security"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "description": "مستخدم واحد",
+      "in": "query",
+      "name": "userId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "السجل (collection أو نوع الحدث)",
+      "in": "query",
+      "name": "entity",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "بحث في رقم السجل والعملية والتفاصيل",
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 200,
+       "maximum": 1000,
+       "type": "number"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "type": "number"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تقرير سجل التدقيق: مين عمل إيه وإمتى (تعديلات البيانات، وأحداث الموديولات، وأحداث الأمان والإدارة) — للمدير",
+    "tags": [
+     "v1 reports"
+    ]
+   }
+  },
   "/api/v1/reports/equipment": {
    "get": {
     "operationId": "ReportsController_equipment",
@@ -12242,6 +12364,65 @@
      }
     ],
     "summary": "تقرير المعدات: الحالة وأيام وساعات التشغيل والوقود والتكلفة لكل معدة في الفترة (= مؤشر K-15)",
+    "tags": [
+     "v1 reports"
+    ]
+   }
+  },
+  "/api/v1/reports/finance": {
+   "get": {
+    "operationId": "ReportsController_finance",
+    "parameters": [
+     {
+      "description": "من (الافتراضي أول الشهر الحالي)",
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "example": "2027-01-01",
+       "type": "string"
+      }
+     },
+     {
+      "description": "لحد (الافتراضي النهارده)",
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "example": "2027-01-31",
+       "type": "string"
+      }
+     },
+     {
+      "description": "مشروع واحد (بيتطبق على المؤشرات اللي ليها فلتر مشروع)",
+      "in": "query",
+      "name": "projectId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "مؤشرات معيّنة مفصولة بفاصلة (K-01,K-05)",
+      "in": "query",
+      "name": "ids",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "القوائم المالية للوحة (وضع ظل): ملخص قائمة الدخل والميزانية، والخزاين، وفحوص التوازن والمطابقة (= K-08 وK-18 وK-19)",
     "tags": [
      "v1 reports"
     ]

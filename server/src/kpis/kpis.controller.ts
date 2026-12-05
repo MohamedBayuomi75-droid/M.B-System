@@ -2,7 +2,7 @@ import { Controller, Get, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../authz/decorators';
-import { KpisQuery, WarehousesReportQuery } from './kpis.dto';
+import { AuditQuery, KpisQuery, WarehousesReportQuery } from './kpis.dto';
 import { KpisService } from './kpis.service';
 
 /** 11.1 (DEC-0150): محرك المؤشرات — وقت الطلب، وكل مؤشر بصلاحية شاشة مصدره ونطاق المشاريع */
@@ -32,4 +32,10 @@ export class ReportsController {
   labor(@CurrentUser() u: AuthUser, @Query() q: KpisQuery) { return this.svc.laborReport(u, q); }
   @Get('equipment') @ApiOperation({ summary: 'تقرير المعدات: الحالة وأيام وساعات التشغيل والوقود والتكلفة لكل معدة في الفترة (= مؤشر K-15)' })
   equipment(@CurrentUser() u: AuthUser, @Query() q: KpisQuery) { return this.svc.equipmentReport(u, q); }
+  @Get('finance') @ApiOperation({ summary: 'القوائم المالية للوحة (وضع ظل): ملخص قائمة الدخل والميزانية، والخزاين، وفحوص التوازن والمطابقة (= K-08 وK-18 وK-19)' })
+  finance(@CurrentUser() u: AuthUser, @Query() q: KpisQuery) { return this.svc.financeReport(u, q); }
+  @Get('approvals') @ApiOperation({ summary: 'الاعتمادات المستنية قراري: الأقدم الأول بعمر كل طلب والمتأخر (= K-20)' })
+  approvals(@CurrentUser() u: AuthUser) { return this.svc.approvalsReport(u); }
+  @Get('audit') @ApiOperation({ summary: 'تقرير سجل التدقيق: مين عمل إيه وإمتى (تعديلات البيانات، وأحداث الموديولات، وأحداث الأمان والإدارة) — للمدير' })
+  audit(@CurrentUser() u: AuthUser, @Query() q: AuditQuery) { return this.svc.auditReport(u, q); }
 }

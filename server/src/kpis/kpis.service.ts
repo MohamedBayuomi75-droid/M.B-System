@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ApprovalsService } from '../approvals/approvals.service';
 import type { AuthUser } from '../auth/auth.types';
+import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
 import { CostsService } from '../costs/costs.service';
 import { DailiesService } from '../dailies/dailies.service';
@@ -19,7 +20,8 @@ import { SupplierPaymentsService } from '../supplier-payments/supplier-payments.
 import { WarehousesService } from '../warehouses/warehouses.service';
 import { WorkersService } from '../workers/workers.service';
 import { AGING_BUCKETS, APPROVAL_STALE_DAYS, BUDGET_WARN, KPI_CATALOG, KpiDef } from './kpi-catalog';
-import type { KpisQuery, WarehousesReportQuery } from './kpis.dto';
+import { actionLabel, entityLabel, SOURCE_LABEL } from './audit-labels';
+import type { AuditQuery, KpisQuery, WarehousesReportQuery } from './kpis.dto';
 import { KpisRepository } from './kpis.repository';
 
 type J = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -323,6 +325,61 @@ export class KpisService {
         operated: rows.filter((r) => r.records > 0).length, records: rows.reduce((s, r) => s + r.records, 0), days: Math.round(rows.reduce((s, r) => s + r.days, 0) * 100) / 100,
         hours: grid.cards.hours, fuel: Math.round(rows.reduce((s, r) => s + r.fuel, 0) * 100) / 100, cost: m2(grid.cards.cost), legacyCost: grid.cards.legacyCost,
       },
+    };
+  }
+
+  /**
+   * 11.6: القوائم المالية للوحة (وضع ظل، DEC-0149) — ملخص قائمة الدخل (بمجموعاتها) والميزانية من نفس خدمة القوائم (10.7)، والخزاين (K-18)
+   * وفحوص التوازن والمطابقة (K-19). محتاج صلاحية تقارير المحاسبة؛ الخزاين والفحوص بصلاحيتها (وإلا null).
+   */
+  async financeReport(u: AuthUser, q: KpisQuery) {
+    const { asOf, today } = await this.repo.clock();
+    const { from, to } = this.period(q, today);
+    const st = await this.journals.statements(u, { from, to });
+    const [tr, tb, rc] = await Promise.all([soft(() => this.gl.treasuries(u)), soft(() => this.journals.trialBalance(u, { to: today })), soft(() => this.posting.reconciliation(u, { asOf: today }))]);
+    const groups = (sec: J) => ((sec.groups ?? []) as J[]).map((g) => ({ code: g.code, name: g.name, total: m2(g.total) }));
+    const bs = st.balanceSheet as J | null;
+    const trs = tr ? (tr.rows as J[]).filter((x) => x.active) : [];
+    return {
+      asOf, today, filter: { from, to }, shadow: st.shadow,
+      income: { revenue: m2(st.income.revenue.total), expenses: m2(st.income.expenses.total), netProfit: m2(st.income.netProfit), revenueGroups: groups(st.income.revenue), expenseGroups: groups(st.income.expenses) },
+      balanceSheet: bs ? { asOf: bs.asOf, assets: m2(bs.assets.total), liabilities: m2(bs.liabilities.total), equity: m2(bs.equity.total), unclosedProfit: m2(bs.unclosedProfit), totalLiabilitiesAndEquity: m2(bs.totalLiabilitiesAndEquity), balanced: !!bs.balanced } : null,
+      treasuries: tr ? { total: sum2(trs.map((x) => x.balance)), count: trs.length } : null,
+      checks: tb && rc ? { trialBalanced: !!tb.balanced, reconciled: !!rc.reconciled, unexplained: rc.suppliers.summary.unexplainedCount + rc.people.summary.unexplainedCount } : null,
+    };
+  }
+
+  /** 11.6: الاعتمادات المستنية قراري — الأقدم الأول، بعمر كل طلب، والمتأخر (أكتر من APPROVAL_STALE_DAYS). العدد = K-20 */
+  async approvalsReport(u: AuthUser) {
+    const { asOf, today } = await this.repo.clock();
+    const rows = ((await this.approvals.inbox(u)) as J[]).map((r) => {
+      const d = r.submittedAt ? new Date(r.submittedAt).toISOString().slice(0, 10) : '';
+      const age = d ? days(d, today) : null;
+      return { id: r.id, documentType: r.documentType, documentName: r.documentName, documentId: r.documentId, amount: r.amount === null || r.amount === undefined ? null : m2(r.amount),
+        level: r.currentLevel, submittedBy: r.submittedBy, submittedAt: r.submittedAt, ageDays: age, stale: age !== null && age > APPROVAL_STALE_DAYS };
+    }).sort((a, b) => (b.ageDays ?? -1) - (a.ageDays ?? -1));
+    return { asOf, today, staleDays: APPROVAL_STALE_DAYS, rows, totals: { pending: rows.length, stale: rows.filter((r) => r.stale).length } };
+  }
+
+  /**
+   * 11.6: تقرير سجل التدقيق — مين عمل إيه وإمتى: تعديلات البيانات، وأحداث الموديولات، وأحداث الأمان والإدارة، في فترة، بفلتر المستخدم والمصدر والسجل والبحث.
+   * نفس صلاحية سجل التدقيق في البرنامج (المدير، أو إدارة المستخدمين، أو شاشة النسخ الاحتياطي).
+   */
+  async auditReport(u: AuthUser, q: AuditQuery) {
+    if (!(u.role === 'admin' || u.permissions.manageUsers || hasPagePermission(u.permissions, 'backup', 'view'))) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 سجل التدقيق للمدير بس' });
+    const { asOf, today } = await this.repo.clock();
+    const { from, to } = this.period(q, today);
+    const limit = Math.min(Math.max(Number(q.limit) || 200, 1), 1000), offset = Math.max(Number(q.offset) || 0, 0);
+    const r = await this.repo.auditEntries({ from, to, source: q.source || undefined, userId: q.userId || undefined, entity: q.entity || undefined, q: (q.q || '').trim() || undefined, limit, offset });
+    const userOf = (x: { username: string | null; user_name: string | null; user_id: string | null }) => x.user_name || x.username || (x.user_id ? x.user_id : 'النظام');
+    return {
+      asOf, today, filter: { from, to, source: q.source || '', userId: q.userId || '', entity: q.entity || '', q: q.q || '' }, limit, offset, sources: SOURCE_LABEL,
+      totals: { entries: r.total, bySource: r.bySource, byUser: r.byUser.map((x) => ({ userId: x.user_id, user: userOf(x), username: x.username || '', count: x.n })) },
+      rows: r.rows.map((x) => ({
+        key: x.key, at: new Date(x.at).toISOString(), source: x.source, sourceLabel: SOURCE_LABEL[x.source] || x.source, userId: x.user_id, user: userOf(x), username: x.username || '',
+        action: x.action, actionLabel: actionLabel(x.source, x.action), entity: x.entity || '', entityLabel: entityLabel(x.entity), entityId: x.entity_id || '',
+        fields: x.source === 'data' ? ((x.details?.fields as string[] | undefined) ?? []) : [], details: x.source === 'security' ? x.details : null,
+      })),
     };
   }
 
