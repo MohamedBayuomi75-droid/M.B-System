@@ -1,7 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ApprovalsService } from '../approvals/approvals.service';
 import type { AuthUser } from '../auth/auth.types';
-import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
 import { CostsService } from '../costs/costs.service';
 import { DailiesService } from '../dailies/dailies.service';
@@ -367,10 +366,10 @@ export class KpisService {
 
   /**
    * 11.6: تقرير سجل التدقيق — مين عمل إيه وإمتى: تعديلات البيانات، وأحداث الموديولات، وأحداث الأمان والإدارة، في فترة، بفلتر المستخدم والمصدر والسجل والبحث.
-   * نفس صلاحية سجل التدقيق في البرنامج (المدير، أو إدارة المستخدمين، أو شاشة النسخ الاحتياطي).
+   * للمدير بس (قرار 11.7 — أضيق من شرط البرنامج القديم اللي كان بيفتحه لإدارة المستخدمين وشاشة النسخ الاحتياطي).
    */
   async auditReport(u: AuthUser, q: AuditQuery) {
-    if (!(u.role === 'admin' || u.permissions.manageUsers || hasPagePermission(u.permissions, 'backup', 'view'))) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 سجل التدقيق للمدير بس' });
+    if (u.role !== 'admin') throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 سجل التدقيق للمدير بس' });
     const { asOf, today } = await this.repo.clock();
     const { from, to } = this.period(q, today);
     const limit = Math.min(Math.max(Number(q.limit) || 200, 1), 1000), offset = Math.max(Number(q.offset) || 0, 0);

@@ -375,8 +375,8 @@ describe('11.1 KPI engine', () => {
     expect((await raw(`/api/v1/reports/audit?source=bad`)).status).toBe(400);
     const empty = await get(`/api/v1/reports/audit?from=2001-01-01&to=2001-01-31`);
     expect(empty.totals.entries).toBe(0);
-    // نفس قاعدة سجل التدقيق في البرنامج: المدير، أو إدارة المستخدمين، أو عرض شاشة النسخ الاحتياطي (المشاهد عنده عرض كل الشاشات)
-    for (const [name, role, want] of [['kp_r6_v2', 'viewer', 200], ['kp_r6_gl2', 'glAccountant', 403], ['kp_r6_wh2', 'warehouse', 403]] as [string, string, number][]) {
+    // للمدير بس (قرار 11.7): المشاهد والمدير المالي والمحاسب والمخازن لأ
+    for (const [name, role, want] of [['kp_r6_v2', 'viewer', 403], ['kp_r6_fm2', 'financeManager', 403], ['kp_r6_gl2', 'glAccountant', 403], ['kp_r6_wh2', 'warehouse', 403]] as [string, string, number][]) {
       const x = await newUser(t, admin, name, role);
       expect([name, (await raw('/api/v1/reports/audit', x.token)).status]).toEqual([name, want]);
     }

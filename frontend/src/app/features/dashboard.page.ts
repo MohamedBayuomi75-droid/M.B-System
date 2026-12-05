@@ -198,8 +198,8 @@ export class DashboardPage implements OnInit {
     const out = REPORTS.filter((r) => r.section === s.id && has(...r.kpis));
     return s.id === 'control' && this.canAudit() ? [...out, AUDIT] : out;
   }
-  /** سجل التدقيق (11.6): نفس قاعدة السيرفر — المدير، أو إدارة المستخدمين، أو عرض شاشة النسخ الاحتياطي (للعرض بس؛ القرار على السيرفر) */
-  canAudit() { const m = this.me(); return !!m && (m.role === 'admin' || !!m.permissions.manageUsers || this.session.can('backup', 'view')); }
+  /** سجل التدقيق: للمدير بس (قرار 11.7؛ القرار على السيرفر) */
+  canAudit() { return this.me()?.role === 'admin'; }
   reportQp(project = false) { const f = this.data()?.filter || {}; return Object.fromEntries(Object.entries({ from: f.from, to: f.to, projectId: project ? f.projectId : '' }).filter(([, v]) => v)); }
   reset() { this.f = { from: '', to: '', projectId: '' }; void this.load(); }
   async load() {
