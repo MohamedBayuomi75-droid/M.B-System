@@ -37,9 +37,14 @@ export class WarehousesService {
       : hasPagePermission(u.permissions, 'warehouses.home', action);
     if (!ok) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'ليس لديك صلاحية على المخازن' });
   }
-  private async write(u: AuthUser, collection: string, id: string, baseRev: number, set: Record<string, unknown>) {
+  private async write(u: AuthUser, collection: string, id: string, baseRev: number, set: Record<string, unknown>, createOnly = false) {
     const r = await this.data.sync(u, { changes: [{ collection, id, op: 'upsert', baseRev, set }] });
     const c = r.conflicts[0];
+    // 12.3 (D-0022): الإضافة لازم تبقى سجل جديد فعلًا. لو الكود اتاخد من طلب متزامن بنفس القيم، المزامنة بتعتبره «مفيش تغيير» (noop)
+    // فالحركة كانت بتضيع والطلب بيرجع 201. دلوقتي ده تعارض، والتحويل بيعيد الحساب برقم جديد
+    if (!c && createOnly && r.applied.find((a) => a.collection === collection && a.id === id)?.op !== 'insert') {
+      throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'الكود اتاخد من عملية تانية في نفس اللحظة — حاول تاني' });
+    }
     if (!c) return;
     const f = s(c.fields?.[0]);
     if (f.startsWith('negative_stock')) throw new ConflictException({ statusCode: 409, code: 'NEGATIVE_STOCK', message: 'الرصيد المتاح مايكفيش — ممنوع الرصيد المخزني السالب (B-50). كمّل الاستلام أو اعمل تسوية معتمدة الأول' });
@@ -122,13 +127,23 @@ export class WarehousesService {
   async createLocation(u: AuthUser, dto: CreateLocationDto) {
     this.assert(u, 'add');
     if (!dto.name.trim()) throw new BadRequestException({ statusCode: 400, code: 'NAME_REQUIRED', message: 'اسم المخزن مطلوب' });
-    const existing = new Set((await this.repo.all('warehouses.locations')).map((l) => l.id));
-    let id = dto.code?.trim() ?? '';
-    if (id && existing.has(id)) throw new ConflictException({ statusCode: 409, code: 'DUPLICATE_CODE', message: 'كود المخزن مستخدم' });
-    // الكود الافتراضي زي الواجهة القديمة: LOC- + (عدد المخازن + 1) بخانتين (openWhLocationModal)، وأول رقم فاضي لو اتاخد
-    for (let n = existing.size + 1; !id || existing.has(id); n++) id = `LOC-${String(n).padStart(2, '0')}`;
-    await this.write(u, 'warehouses.locations', id, 0, { id, name: dto.name.trim(), notes: dto.notes?.trim() ?? '' });
-    return (await this.overview(u)).locations.find((l) => l.id === id);
+    const given = dto.code?.trim() ?? '';
+    for (let attempt = 0; ; attempt++) {
+      const existing = new Set((await this.repo.all('warehouses.locations')).map((l) => l.id));
+      if (given && existing.has(given)) throw new ConflictException({ statusCode: 409, code: 'DUPLICATE_CODE', message: 'كود المخزن مستخدم' });
+      // الكود الافتراضي زي الواجهة القديمة: LOC- + (عدد المخازن + 1) بخانتين (openWhLocationModal)، وأول رقم فاضي لو اتاخد
+      let id = given;
+      for (let n = existing.size + 1; !id || existing.has(id); n++) id = `LOC-${String(n).padStart(2, '0')}`;
+      try {
+        // D-0022: لازم سجل جديد — مخزنين بيتعملوا في نفس اللحظة كانوا بياخدوا نفس الكود، والتاني بيكتب اسمه على الأول
+        await this.write(u, 'warehouses.locations', id, 0, { id, name: dto.name.trim(), notes: dto.notes?.trim() ?? '' }, true);
+        return (await this.overview(u)).locations.find((l) => l.id === id);
+      } catch (e) {
+        const code = (e as { response?: { code?: string } }).response?.code;
+        if (given && code === 'CONFLICT') throw new ConflictException({ statusCode: 409, code: 'DUPLICATE_CODE', message: 'كود المخزن مستخدم' });
+        if (code !== 'CONFLICT' || attempt >= 9) throw e;
+      }
+    }
   }
 
   async updateLocation(u: AuthUser, id: string, dto: UpdateLocationDto) {
@@ -147,16 +162,16 @@ export class WarehousesService {
     if (dto.fromLocationId === dto.toLocationId) throw new BadRequestException({ statusCode: 400, code: 'BAD_TRANSFER', message: 'اختر مخزناً مختلفاً للتحويل' });
     if (!(await this.repo.one('warehouses.items', dto.itemId))) throw new BadRequestException({ statusCode: 400, code: 'UNKNOWN_ITEM', message: 'الصنف غير موجود' });
     for (const l of [dto.fromLocationId, dto.toLocationId]) if (!(await this.repo.one('warehouses.locations', l))) throw new BadRequestException({ statusCode: 400, code: 'UNKNOWN_LOCATION', message: 'المخزن غير موجود' });
-    // كود الحركة بنفس صيغة الواجهة القديمة (MV-NNNN). لو طلبين اتزامنوا على نفس الرقم، التاني بيرفض بتعارض فبنعيد الحساب (لحد 3 مرات)
+    // كود الحركة بنفس صيغة الواجهة القديمة (MV-NNNN). لو طلبين اتزامنوا على نفس الرقم، التاني بيرفض بتعارض فبنعيد الحساب (لحد 10 مرات، D-0022)
     for (let attempt = 0; ; attempt++) {
       const id = await this.nextMovementId();
       try {
         await this.write(u, 'warehouses.movements', id, 0, { id, type: 'transfer', itemId: dto.itemId, qty: qtyNumber(dto.qty), locationId: dto.fromLocationId, toLocationId: dto.toLocationId,
-          date: dto.date ?? new Date().toISOString().slice(0, 10), notes: dto.notes?.trim() ?? '' });
+          date: dto.date ?? new Date().toISOString().slice(0, 10), notes: dto.notes?.trim() ?? '' }, true);
         return { id };
       } catch (e) {
         const code = (e as { response?: { code?: string } }).response?.code;
-        if (code !== 'CONFLICT' || attempt >= 2) throw e;
+        if (code !== 'CONFLICT' || attempt >= 9) throw e;
       }
     }
   }
