@@ -245,9 +245,13 @@ export class DailiesService {
   private payload(u: AuthUser, dto: SaveDailyDto, c: Awaited<ReturnType<DailiesService['ctx']>>, cur: J | null) {
     // من غير صلاحية الأجور: الأجر بييجي من المخزّن (التعديل) أو من الشخص (الإضافة — زي fillWage في النافذة)
     const form = { ...dto };
+    const owner = c.people[dto.personType as DKind]?.find((x) => x.id === dto.personId);
     if (!this.wages(u)) {
-      const owner = c.people[dto.personType as DKind]?.find((x) => x.id === dto.personId);
       form.dayWage = String(cur ? cur.dayWage ?? '' : owner?.dailyWage ?? ''); form.deduction = String(cur ? cur.deduction ?? '' : '');
+    } else if (dto.dayWage === undefined || (dto.dayWage === '' && !cur)) {
+      // 12.2 (D-0021): من غير خانة الأجر: الإضافة = أجر الشخص (زي fillWage في النافذة)، والتعديل = الأجر المخزّن.
+      // قبل كده كانت بتتحفظ صفر وتضيّع التكلفة من غير ما حد ياخد باله. صفر صريح ("0") بيفضل صفر
+      form.dayWage = String(cur ? cur.dayWage ?? '' : owner?.dailyWage ?? '');
     }
     const p = dailyPayload(form, c.people, (name) => (c.projects.find((x) => String(x.name || x.title || '').trim() === name) || { id: '' }).id);
     if (typeof p === 'string') throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: p });
