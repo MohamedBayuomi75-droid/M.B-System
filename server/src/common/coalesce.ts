@@ -1,4 +1,4 @@
-import { DataSource, EntitySubscriberInterface, EventSubscriber } from 'typeorm';
+import { DataSource, EntityManager, EntitySubscriberInterface, EventSubscriber } from 'typeorm';
 
 /**
  * 11.8: طلبات قراية متطابقة **شغّالة في نفس اللحظة** بتشارك تحميل واحد (زي لوحة الإدارة: المؤشرات والتقارير والتنبيهات بالتوازي، وكل واحد
@@ -85,14 +85,47 @@ async function cached<T>(ds: DataSource, key: string, collection: string, load: 
   return value;
 }
 
-/** سجلات مجموعة (legacy_records) — نفس الاستعلام في كل الـ repositories، وبكاش لحد ما المجموعة تتغير (للقراية بس، برا الـ transaction) */
-export function sharedRows(ds: DataSource, collection: string): Promise<RawRow[]> {
-  return cached(ds, `rows:${collection}`, collection, () => ds.query(`SELECT id, data, rev FROM legacy_records WHERE collection = $1 AND deleted_at IS NULL ORDER BY created_at, id`, [collection]));
+/**
+ * 12.5ب: القراية جوه الحفظ. الحفظ (DataService.sync) بياخد قفل الكتابة الواحد، وبعدين خطوة «before» بتاعة الموديول بتقرا المجموعات عشان تحسب.
+ * قبل كده كانت بتحمّل المجموعات كاملة من القاعدة وهي ماسكة القفل، فكل حفظ بيستنى اللي قبله. دلوقتي في الفترة دي بس (بعد القفل وقبل أي كتابة
+ * في نفس الـ transaction) القراية بتستخدم الكاش **بعد ما تتأكد من نسخة المجموعة بنفس الاتصال**: مع القفل مفيش حد تاني بيكتب، فلو النسخة زي
+ * اللي في الكاش يبقى الكاش = اللي في القاعدة بالظبط. ولو مختلفة بتحمّل بالاتصال ده وتحدّث الكاش.
+ */
+const FRESH_TX = new WeakSet<object>();
+export function markFreshTx(em: EntityManager): void { FRESH_TX.add(em); }
+export function unmarkFreshTx(em: EntityManager): void { FRESH_TX.delete(em); }
+async function lockedCached<T>(ds: DataSource, em: EntityManager, key: string, collection: string, load: () => Promise<T>): Promise<T> {
+  const [r] = await em.query(`SELECT max(seq)::text AS v FROM changes WHERE collection = $1`, [collection]);
+  const ver: string = r?.v ?? '0';
+  const m = cacheOf(ds);
+  const hit = m.get(key) as Cached<T> | undefined;
+  if (hit && hit.ver === ver) { try { const v = await hit.value; cacheStats.hits++; return v; } catch { /* التحميل اللي برا فشل — نحمّل هنا */ } }
+  cacheStats.loads++;
+  const v = deepFreeze(await load());
+  m.set(key, { ver, value: Promise.resolve(v) });
+  return v;
+}
+
+const ROWS_SQL = `SELECT id, data, rev FROM legacy_records WHERE collection = $1 AND deleted_at IS NULL ORDER BY created_at, id`;
+/**
+ * سجلات مجموعة (legacy_records) — نفس الاستعلام في كل الـ repositories:
+ *  - برا الـ transaction: من الكاش لحد ما المجموعة تتغير.
+ *  - جوه الحفظ قبل أي كتابة (markFreshTx): من الكاش بعد التأكد من النسخة بنفس الاتصال.
+ *  - جوه أي transaction تاني: من القاعدة مباشرة (ممكن يكون فيه كتابة لسه ماتعملهاش commit).
+ */
+export function sharedRows(ds: DataSource, collection: string, em?: EntityManager): Promise<RawRow[]> {
+  const load = (m: EntityManager) => () => m.query(ROWS_SQL, [collection]) as Promise<RawRow[]>;
+  if (!em || em === ds.manager) return cached(ds, `rows:${collection}`, collection, load(ds.manager));
+  if (FRESH_TX.has(em)) return lockedCached(ds, em, `rows:${collection}`, collection, load(em));
+  return load(em)();
 }
 
 /** مستند إعدادات (docs) — نفس الكاش (أي تغيير في أي مستند بيمسح كاش المستندات كلها) */
-export function sharedDoc(ds: DataSource, key: string): Promise<{ data: unknown; rev: number } | null> {
-  return cached(ds, `doc:${key}`, DOC_VERSION_COLLECTION, async () => { const [r] = await ds.query(`SELECT data, rev FROM docs WHERE key = $1`, [key]); return r ? { data: r.data, rev: Number(r.rev) } : null; });
+export function sharedDoc(ds: DataSource, key: string, em?: EntityManager): Promise<{ data: unknown; rev: number } | null> {
+  const load = (m: EntityManager) => async () => { const [r] = await m.query(`SELECT data, rev FROM docs WHERE key = $1`, [key]); return r ? { data: r.data, rev: Number(r.rev) } : null; };
+  if (!em || em === ds.manager) return cached(ds, `doc:${key}`, DOC_VERSION_COLLECTION, load(ds.manager));
+  if (FRESH_TX.has(em)) return lockedCached(ds, em, `doc:${key}`, DOC_VERSION_COLLECTION, load(em));
+  return load(em)();
 }
 
 /** حساب مشتق من مصفوفات مشتركة بيتعمل مرة واحدة طول ما نفس المصفوفات (بالهوية) موجودة — المفتاح أول مصفوفة، والباقي لازم يطابق */

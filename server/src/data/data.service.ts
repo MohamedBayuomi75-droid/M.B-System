@@ -1,3 +1,4 @@
+import { markFreshTx, unmarkFreshTx } from '../common/coalesce';
 import { createHash } from 'node:crypto';
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
@@ -178,7 +179,9 @@ export class DataService {
     try {
       await qr.query(`SELECT pg_advisory_xact_lock($1)`, [WRITE_LOCK_KEY]);
       const system = new Set<string>();
-      const extra = opts.before ? await opts.before(qr) : undefined;
+      // 12.5ب: بين القفل وأول كتابة، قراية المجموعات في «before» من الكاش بعد التأكد من نسختها بنفس الاتصال (common/coalesce.ts)
+      let extra: Awaited<ReturnType<NonNullable<typeof opts.before>>> | undefined;
+      if (opts.before) { markFreshTx(qr.manager); try { extra = await opts.before(qr); } finally { unmarkFreshTx(qr.manager); } }
       const extraRecords = Array.isArray(extra) ? extra : extra?.records ?? [];
       for (const c of extraRecords) { changes.push(c); system.add(`${c.collection}\u0000${c.id}`); }
       // مستندات مشتقة (system): مثلًا عدّاد أرقام الدفعات في الإعدادات (nextPaymentNo) — زي ما الواجهة القديمة بتحدّثه مع الحفظ

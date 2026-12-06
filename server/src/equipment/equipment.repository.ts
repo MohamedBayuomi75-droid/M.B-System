@@ -11,7 +11,7 @@ export class EquipmentRepository {
   constructor(@InjectDataSource() private readonly ds: DataSource) {}
   /** 11.8: برا الـ transaction القراية المتزامنة بتشارك استعلام واحد (sharedRows) */
   rows(collection: string, em?: EntityManager): Promise<Row[]> {
-    return !em || em === this.ds.manager ? sharedRows(this.ds, collection) : em.query(`SELECT id, data, rev FROM legacy_records WHERE collection = $1 AND deleted_at IS NULL ORDER BY created_at, id`, [collection]);
+    return sharedRows(this.ds, collection, em); // 12.5ب: الكاش برا الـ transaction وجوه الحفظ قبل الكتابة (common/coalesce.ts)
   }
   async doc(key: string, em: EntityManager = this.ds.manager): Promise<Record<string, any>> { // eslint-disable-line @typescript-eslint/no-explicit-any
     const [r] = await em.query(`SELECT data FROM docs WHERE key = $1`, [key]);

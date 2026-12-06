@@ -100,4 +100,23 @@ describe('12.5b read cache: fresh after every write', () => {
     await write([up('costs', `c${++n}`, { personKind: 'worker', personId: 'w1', date: '2026-03-03', amount: 500, item: 'مواصلات', project: 'مشروع أ' })]);
     expect([await total(), await one(), await comp()]).toEqual([t0 + 500, o0 + 500, c0 + 500]);
   });
+
+  it('saves (inside the write lock): rev checks see the latest version, never a cached older one', async () => {
+    const D = '/api/v1/dailies';
+    const created = await t.http().post(D).set(bearer(admin)).set('Idempotency-Key', `read-cache-key-${++n}`).send({ personType: 'worker', personId: 'w1', date: '2026-03-20', project: 'مشروع أ', days: '1' });
+    expect([created.status, created.body.message]).toEqual([201, undefined]);
+    const id = created.body.id as string;
+    const rev1 = await revOf('workerAttendance', id);
+    await t.http().get('/api/v1/dailies/grid?tab=workers&from=2026-03-01&to=2026-03-31').set(bearer(admin)).expect(200); // الكاش فيه النسخة دي
+    // كتابة من مكان تاني (المزامنة) بعد ما الكاش اتملى
+    await write([up('workerAttendance', id, { notes: 'من المزامنة' }, rev1)]);
+    const rev2 = await revOf('workerAttendance', id);
+    expect(rev2).toBe(rev1 + 1);
+    // الحفظ بالنسخة القديمة لازم يترفض (لو كان شايف الكاش القديم كان هيقبلها ويضيّع تعديل المزامنة)
+    expect((await t.http().patch(`${D}/${id}`).set(bearer(admin)).send({ rev: rev1, personType: 'worker', personId: 'w1', date: '2026-03-20', project: 'مشروع أ', days: '1', notes: 'قديم' })).status).toBe(409);
+    // وبالنسخة الجديدة يتقبل، وتعديل المزامنة مايضيعش في الحفظ اللي بعده
+    const ok = await t.http().patch(`${D}/${id}`).set(bearer(admin)).send({ rev: rev2, personType: 'worker', personId: 'w1', date: '2026-03-20', project: 'مشروع أ', days: '0.5', status: 'half', notes: 'من المزامنة' }).expect(200);
+    expect([ok.body.rev, ok.body.notes, ok.body.days]).toEqual([rev2 + 1, 'من المزامنة', 0.5]);
+    expect((await gridRow('w1'))!.records.length).toBe(2);
+  });
 });

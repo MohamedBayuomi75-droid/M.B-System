@@ -75,11 +75,11 @@ export class PostingRepository {
   // ---------- 10.5 الاستحقاق والمطابقة
   /** 11.8: بترتيب الإنشاء زي شاشة المستحقات (المكررة = التانية وبعدها بترتيب الإنشاء)، وبرا الـ transaction القراية المتزامنة بتشارك استعلام واحد */
   rows(collection: string, em?: EntityManager): Promise<{ id: string; data: J; rev: number }[]> {
-    return !em ? sharedRows(this.ds, collection) : em.query(`SELECT id, data, rev FROM legacy_records WHERE collection = $1 AND deleted_at IS NULL ORDER BY created_at, id`, [collection]);
+    return sharedRows(this.ds, collection, em); // 12.5ب: الكاش برا الـ transaction وجوه الحفظ قبل الكتابة (common/coalesce.ts)
   }
   /** مستند الإعدادات (الصف نفسه — مفتاح مشاركة سياق المستحقات) */
   settingsDoc(em?: EntityManager): Promise<{ data: unknown; rev: number } | null> {
-    return !em ? sharedDoc(this.ds, 'settings') : em.query(`SELECT data, rev FROM docs WHERE key = 'settings'`).then((r: { data: unknown; rev: number }[]) => (r[0] ? { data: r[0].data, rev: Number(r[0].rev) } : null));
+    return sharedDoc(this.ds, 'settings', em);
   }
   async settings(em?: EntityManager): Promise<J> { return ((await this.settingsDoc(em))?.data ?? {}) as J; }
   /** معرّفات المستندات اللي ليها قيد (شغّال / مرحّل) من نوع معيّن */
