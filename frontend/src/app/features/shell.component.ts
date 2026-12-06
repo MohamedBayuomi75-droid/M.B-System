@@ -110,7 +110,9 @@ export class ShellComponent {
     return a ? { key, label, path: a.path } : { key, label, href: legacyUrl(key) };
   }
   private pagesOf(s: LegacyNavSection): NavLink[] {
-    const pages = s.pages.filter(([k]) => k !== 'hrHome' && this.visible(k)).map(([k, l]) => this.link(k, l));
+    const admin = !!this.me()?.permissions?.manageUsers;
+    const adminOnly = (k: string) => PAGE_ROUTES.some((p) => p.key === k && p.target === 'angular' && p.manageUsers);
+    const pages = s.pages.filter(([k]) => k !== 'hrHome' && this.visible(k) && (admin || !adminOnly(k))).map(([k, l]) => this.link(k, l));
     const extra = EXTRA_PAGES.filter((x) => x.section === s.id && (x.show === 'finance' ? this.finance() : this.visible(x.key))).map((x) => ({ key: x.key, label: x.label, path: x.path }));
     return [...pages, ...extra];
   }

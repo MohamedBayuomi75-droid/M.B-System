@@ -109,6 +109,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   await p2.goto(url + '/app/login'); await p2.waitForSelector('input[type="password"]');
   await p2.fill('#username', 'ad_v'); await p2.fill('#password', 'Data#User#2026'); await p2.click('#loginBtn');
   await p2.waitForSelector('#dashFrom', { timeout: 20000 }); await p2.waitForTimeout(400);
+  await p2.goto(url + '/app/dashboard'); await p2.waitForTimeout(600);
+  ok(!(await p2.evaluate(() => [...document.querySelectorAll('a[href]')].some((a) => /\/app\/(users|settings)$/.test(a.getAttribute('href'))))), 'غير المدير: مفيش روابط للمستخدمين والإعدادات في القايمة');
   for (const s of ['users', 'settings']) { await p2.goto(url + '/app/' + s); await p2.waitForTimeout(800); ok(p2.url().includes('/forbidden'), `/app/${s}: ممنوع`); }
   await ctx2.close();
 

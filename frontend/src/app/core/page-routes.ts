@@ -21,7 +21,8 @@
  * 13م.1 (قلب التوجيه بموافقة 2026-12-06، DEC-0156): «المستخدمون» → /users و«الإعدادات العامة» → /settings. مفيش شاشة كاملة:
  *   باقي تبويبات الإعدادات للديسكتوب بس أو مع موديولاتها (PHASE_13M_1_AFTER_REPORT). الرجوع: السطرين دول.
  */
-export interface PageRoute { key: string; label: string; icon: string; target: 'legacy' | 'angular'; path?: string; pilot?: boolean }
+/** `manageUsers`: الرابط بيظهر لمدير النظام بس (نفس حماية الشاشة — manageUsersGuard) */
+export interface PageRoute { key: string; label: string; icon: string; target: 'legacy' | 'angular'; path?: string; pilot?: boolean; manageUsers?: boolean }
 
 export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'dashboard', label: 'مركز المتابعة', icon: 'dashboard', target: 'legacy' },
@@ -67,8 +68,8 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'clients.customers', label: 'العملاء — الشاشة الكاملة', icon: 'contact_page', target: 'legacy' },
   { key: 'warehouses.home', label: 'المخازن', icon: 'inventory_2', target: 'angular', path: '/warehouses' },
   { key: 'warehouses.home', label: 'المخازن — الشاشة الكاملة', icon: 'warehouse', target: 'legacy' },
-  { key: 'users', label: 'المستخدمون', icon: 'manage_accounts', target: 'angular', path: '/users' },
-  { key: 'backup', label: 'الإعدادات العامة', icon: 'settings', target: 'angular', path: '/settings' },
+  { key: 'users', label: 'المستخدمون', icon: 'manage_accounts', target: 'angular', path: '/users', manageUsers: true },
+  { key: 'backup', label: 'الإعدادات العامة', icon: 'settings', target: 'angular', path: '/settings', manageUsers: true },
 ];
 
 /** رابط الصفحة القديمة: نفس الجلسة، والواجهة القديمة بتفتح الصفحة من hash */
