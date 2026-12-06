@@ -8,6 +8,11 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9, projects: [{ id: 'pA', code: 'PRJ-001', name: 'مشروع الشروق', status: 'active' }, { id: 'pB', code: 'PRJ-002', name: 'برج النيل', status: 'active' }] };
   const { browser, page, base: url, errors } = await openWebApp(seed);
+  // الرد بيتقري فور وصوله: لو الصفحة اتنقّلت بعدها، playwright بيضيّع جسمه (كان بيوقع الاختبار أحيانًا في CI)
+  const waitRes = (pred) => page.waitForResponse(pred).then(async (r) => {
+    let body; let err = null; try { body = await r.json(); } catch (e) { err = e; }
+    return { status: () => r.status(), url: () => r.url(), request: () => r.request(), json: async () => { if (err) throw err; return body; } };
+  });
   const settle = (ms = 400) => page.waitForTimeout(ms);
   let adminTok = await page.evaluate(() => WebSession.token());
   page.on('request', (r) => { const h = r.headers().authorization; if (h && /\/api\//.test(r.url()) && h.startsWith('Bearer ')) adminTok = h.slice(7); });
@@ -23,7 +28,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   ok(/وضع ظل/.test(await page.innerText('.page-sub')), 'الشاشة بتقول إنها وضع ظل');
 
   console.log('[الدليل المقترح]');
-  const [l] = await Promise.all([page.waitForResponse((x) => /load-template$/.test(x.url())), page.click('#btnLoadTemplate')]);
+  const [l] = await Promise.all([waitRes((x) => /load-template$/.test(x.url())), page.click('#btnLoadTemplate')]);
   eq(l.status(), 201, 'اتحمّل الدليل المقترح'); await page.waitForSelector('#glAccTable'); await settle(400);
   const total = (await l.json()).loaded;
   eq(await page.evaluate(() => document.querySelector('#glAccCards .stat-card .num').innerText.trim()), String(total), 'كارت عدد الحسابات');
@@ -39,37 +44,37 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   await page.click('.btn-add-child[data-code="121"]'); await page.waitForSelector('#appModal #btnSaveAcc');
   eq(await page.inputValue('#glFCode'), '121', 'الكود بيبدأ بكود الأب');
   await page.fill('#glFCode', '1311'); await page.fill('#glFName', 'خزينة موقع الشروق');
-  const [a1] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/gl\/accounts$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveAcc')]);
+  const [a1] = await Promise.all([waitRes((x) => /\/api\/v1\/gl\/accounts$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveAcc')]);
   eq([a1.status(), (await a1.json()).message], [400, 'كود الحساب لازم يبدأ بكود الحساب الأب (121) ويبقى أطول منه'], 'كود مش تحت الأب: مرفوض'); await settle(200);
   await page.fill('#glFCode', '1215');
-  const [a2] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/gl\/accounts$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveAcc')]);
+  const [a2] = await Promise.all([waitRes((x) => /\/api\/v1\/gl\/accounts$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveAcc')]);
   eq(a2.status(), 201, 'الحساب الفرعي اتضاف'); await settle(500);
   ok(/1215 خزينة موقع الشروق أصول مدين 4/.test(await rowText('1215')), 'الحساب الجديد ورث النوع والطبيعة');
   await page.click('.btn-edit-acc[data-code="1215"]'); await page.waitForSelector('#appModal #btnSaveAcc');
   await page.fill('#glFName', 'عهدة موقع الشروق'); await page.uncheck('#glFActive');
-  const [a3] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/gl\/accounts\//.test(x.url()) && x.request().method() === 'PATCH'), page.click('#btnSaveAcc')]);
+  const [a3] = await Promise.all([waitRes((x) => /\/api\/v1\/gl\/accounts\//.test(x.url()) && x.request().method() === 'PATCH'), page.click('#btnSaveAcc')]);
   eq(a3.status(), 200, 'التعديل والإيقاف'); await settle(400);
   ok(/عهدة موقع الشروق .* موقوف/.test(await rowText('1215')), 'الاسم الجديد والحالة «موقوف»');
 
   console.log('[مراكز التكلفة]');
   await page.click('#glTabs [data-tab="costCenters"]'); await page.waitForSelector('#btnSyncProjects'); await settle(300);
   ok(/2 من غير مركز/.test(await page.innerText('#btnSyncProjects')), 'المشاريع اللي مالهاش مركز');
-  await Promise.all([page.waitForResponse((x) => /sync-projects$/.test(x.url())), page.click('#btnSyncProjects')]); await settle(500);
+  await Promise.all([waitRes((x) => /sync-projects$/.test(x.url())), page.click('#btnSyncProjects')]); await settle(500);
   eq(await page.evaluate(() => [...document.querySelectorAll('#glCcTable tbody tr[data-code]')].map((tr) => tr.getAttribute('data-code'))), ['ADM', 'EQP', 'PRJ-001', 'PRJ-002'], 'مركز لكل مشروع + الإدارة العامة والمعدات');
 
   console.log('[السنة المالية والفترات]');
   await page.click('#glTabs [data-tab="periods"]'); await page.waitForSelector('#glNoYears'); await settle(300);
-  await Promise.all([page.waitForResponse((x) => /fiscal-years$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnAddYear')]); await page.waitForSelector('.glPeriods[data-year="2027"]'); await settle(300);
+  await Promise.all([waitRes((x) => /fiscal-years$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnAddYear')]); await page.waitForSelector('.glPeriods[data-year="2027"]'); await settle(300);
   eq(await page.evaluate(() => document.querySelectorAll('.glPeriods[data-year="2027"] tbody tr').length), 12, '12 فترة شهرية');
-  const [c1] = await Promise.all([page.waitForResponse((x) => /\/close$/.test(x.url())), page.click('.btn-close-period[data-id="2027-02"]')]);
+  const [c1] = await Promise.all([waitRes((x) => /\/close$/.test(x.url())), page.click('.btn-close-period[data-id="2027-02"]')]);
   eq([c1.status(), (await c1.json()).message], [400, 'اقفل الفترات اللي قبلها الأول (يناير)'], 'القفل بالترتيب'); await settle(200);
-  await Promise.all([page.waitForResponse((x) => /\/close$/.test(x.url())), page.click('.btn-close-period[data-id="2027-01"]')]); await settle(400);
+  await Promise.all([waitRes((x) => /\/close$/.test(x.url())), page.click('.btn-close-period[data-id="2027-01"]')]); await settle(400);
   ok(/يناير 2027 .* مقفولة/.test(await page.evaluate(() => document.querySelector('.glPeriods tr[data-id="2027-01"]').innerText.replace(/\s+/g, ' '))), 'يناير اتقفلت');
   await page.click('.btn-reopen-period[data-id="2027-01"]'); await page.waitForSelector('#appModal #btnReopen');
-  const [r1] = await Promise.all([page.waitForResponse((x) => /\/reopen$/.test(x.url())), page.click('#btnReopen')]);
+  const [r1] = await Promise.all([waitRes((x) => /\/reopen$/.test(x.url())), page.click('#btnReopen')]);
   eq([r1.status(), (await r1.json()).message], [400, 'اكتب سبب فتح الفترة تاني'], 'الفتح تاني من غير سبب: مرفوض');
   await page.fill('#glReopenReason', 'فاتورة اتسجلت متأخر');
-  await Promise.all([page.waitForResponse((x) => /\/reopen$/.test(x.url())), page.click('#btnReopen')]); await settle(400);
+  await Promise.all([waitRes((x) => /\/reopen$/.test(x.url())), page.click('#btnReopen')]); await settle(400);
   ok(await page.isVisible('.btn-close-period[data-id="2027-01"]'), 'يناير اتفتحت تاني');
   ok(/فاتورة اتسجلت متأخر/.test(await page.evaluate(() => document.querySelector('.glHistory').textContent)), 'السبب في سجل القفل والفتح');
 
@@ -104,16 +109,16 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   ok(/الفرق 10,000.00/.test(await page.innerText('#glJDiff')), 'الفرق بيظهر وانت بتكتب');
   await page.locator('.gl-line-cr').nth(1).fill('50000'); await settle(150);
   eq(await page.innerText('#glJDiff'), 'متوازن', 'متوازن');
-  const [j1] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/gl\/journals$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveJournal')]);
+  const [j1] = await Promise.all([waitRes((x) => /\/api\/v1\/gl\/journals$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveJournal')]);
   eq(j1.status(), 201, 'القيد اتحفظ (مسودة)'); await page.waitForSelector('#btnJSubmit'); await settle(200);
   const jid = (await j1.json()).id;
-  await Promise.all([page.waitForResponse((x) => /\/submit$/.test(x.url())), page.click('#btnJSubmit')]); await settle(400);
+  await Promise.all([waitRes((x) => /\/submit$/.test(x.url())), page.click('#btnJSubmit')]); await settle(400);
   eq(await page.innerText('#glJStatusNow'), 'في الاعتماد', 'اتبعت للاعتماد');
   const reqId = (await api('GET', `/api/v1/gl/journals/${jid}`)).body.approvalRequestId;
   eq((await fmApi('POST', `/api/v1/approvals/requests/${reqId}/approve`, {})).status, 200, 'المدير المالي اعتمده');
   await page.click('#appModal .modal-close'); await settle(200);
   await page.click(`.btn-view-j[data-id="${jid}"]`); await page.waitForSelector('#btnJPost'); await settle(200);
-  const [p1] = await Promise.all([page.waitForResponse((x) => /\/post$/.test(x.url())), page.click('#btnJPost')]);
+  const [p1] = await Promise.all([waitRes((x) => /\/post$/.test(x.url())), page.click('#btnJPost')]);
   eq([p1.status(), (await p1.json()).message], [400, 'الترحيل لازم يكون من شخص غير اللي عمل القيد'], 'اللي عمل القيد مايرحّلوش (فصل المهام)'); await settle(200);
   await page.click('#appModal .modal-close'); await settle(200);
   // قيد من المحاسب ← المدير المالي يعتمده ← الأدمن يرحّله من الشاشة
@@ -123,12 +128,12 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   eq((await fmApi('POST', `/api/v1/approvals/requests/${aj.approvalRequestId}/approve`, {})).status, 200, 'قيد المحاسب اتعتمد');
   await page.fill('#glJSearch', 'سحب'); await settle(500);
   await page.click(`.btn-view-j[data-id="${aj.id}"]`); await page.waitForSelector('#btnJPost'); await settle(200);
-  const [p2] = await Promise.all([page.waitForResponse((x) => /\/post$/.test(x.url())), page.click('#btnJPost')]);
+  const [p2] = await Promise.all([waitRes((x) => /\/post$/.test(x.url())), page.click('#btnJPost')]);
   eq([p2.status(), (await p2.json()).number], [201, 'JV-2027-00001'], 'اترحّل والرقم طلع وقت الترحيل'); await settle(300);
   eq(await page.innerText('#glJStatusNow'), 'مرحّل', 'الحالة «مرحّل»');
   ok(!(await page.isVisible('#btnJEdit')) && (await page.isVisible('#btnJReverse')), 'المرحّل مايتعدّلش — التصحيح بقيد عكسي');
   await page.fill('#glJRevReason', 'اتسحب بالغلط');
-  const [rv] = await Promise.all([page.waitForResponse((x) => /\/reverse$/.test(x.url())), page.click('#btnJReverse')]);
+  const [rv] = await Promise.all([waitRes((x) => /\/reverse$/.test(x.url())), page.click('#btnJReverse')]);
   eq(rv.status(), 201, 'القيد العكسي اتعمل (مسودة)'); await settle(300);
   ok(/عكس القيد: JV-2027-00001/.test(await page.innerText('#glJInfo')), 'العكسي مربوط بالأصل');
   await page.click('#appModal .modal-close'); await settle(200);
@@ -145,7 +150,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   await page.click('#btnAddTreasury'); await page.waitForSelector('#appModal #btnSaveTreasury');
   await page.fill('#glTrCode', 'CASH-1'); await page.fill('#glTrName', 'الخزينة الرئيسية');
   await page.selectOption('#glTrAccount', { label: '1211 — الخزينة الرئيسية' });
-  const [t1] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/gl\/treasuries$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveTreasury')]);
+  const [t1] = await Promise.all([waitRes((x) => /\/api\/v1\/gl\/treasuries$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveTreasury')]);
   eq(t1.status(), 201, 'الخزنة اتضافت'); await settle(500);
   ok(/CASH-1 الخزينة الرئيسية خزنة 1211 — الخزينة الرئيسية .* 8,000.00 شغّالة/.test(await page.evaluate(() => document.querySelector('#glTrTable tr[data-code="CASH-1"]').innerText.replace(/\s+/g, ' '))), 'الرصيد من القيود المرحّلة (8,000)');
   await page.click('#glTrTable tr[data-code="CASH-1"] a'); await page.waitForSelector('#glStTable'); await settle(300);
@@ -165,20 +170,20 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   ] })).status, 200, 'تكاليف تجريبية');
   await page.goto(url + '/app/accounting/posting'); await page.waitForSelector('#glTplTable'); await settle(300);
   ok(/مستني اعتماد/.test(await page.innerText('#glTplTable tr[data-doc="cost"]')), 'القالب مستني اعتماد');
-  await Promise.all([page.waitForResponse((x) => /\/templates\/cost\/approve$/.test(x.url())), page.click('.btn-approve-tpl[data-doc="cost"]')]); await settle(400);
+  await Promise.all([waitRes((x) => /\/templates\/cost\/approve$/.test(x.url())), page.click('.btn-approve-tpl[data-doc="cost"]')]); await settle(400);
   ok(/معتمد/.test(await page.innerText('#glTplTable tr[data-doc="cost"]')), 'القالب اتعتمد');
   await page.selectOption('#glGenDoc', 'cost'); await page.fill('#glGenFrom', '2027-01-01'); await page.fill('#glGenTo', '2027-01-25');
-  const [g1] = await Promise.all([page.waitForResponse((x) => /\/posting\/batches$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnGenerate')]);
+  const [g1] = await Promise.all([waitRes((x) => /\/posting\/batches$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnGenerate')]);
   eq(g1.status(), 201, 'اتولّدت دفعة'); await page.waitForSelector('#glBJournals'); await settle(300);
   eq(await page.evaluate(() => document.querySelectorAll('#glBJournals tbody tr').length), 1, 'قيد واحد للمستند');
-  await Promise.all([page.waitForResponse((x) => /\/submit$/.test(x.url())), page.click('#btnBSubmit')]); await settle(400);
+  await Promise.all([waitRes((x) => /\/submit$/.test(x.url())), page.click('#btnBSubmit')]); await settle(400);
   eq(await page.innerText('#glBStatus'), 'في الاعتماد', 'الدفعة اتبعتت للاعتماد');
   const b1 = await g1.json();
   const b1now = (await api('GET', `/api/v1/gl/posting/batches/${b1.id}`)).body;
   eq((await fmApi('POST', `/api/v1/approvals/requests/${b1now.approvalRequestId}/approve`, {})).status, 200, 'المدير المالي اعتمد الدفعة');
   await page.click('#appModal .modal-close'); await settle(200); await page.goto(url + '/app/accounting/posting'); await page.waitForSelector('#glBatchTable'); await settle(300);
   await page.click(`.btn-view-batch[data-id="${b1.id}"]`); await page.waitForSelector('#btnBPost'); await settle(200);
-  const [bp1] = await Promise.all([page.waitForResponse((x) => /\/post$/.test(x.url())), page.click('#btnBPost')]);
+  const [bp1] = await Promise.all([waitRes((x) => /\/post$/.test(x.url())), page.click('#btnBPost')]);
   eq([bp1.status(), (await bp1.json()).message], [400, 'الترحيل لازم يكون من شخص غير اللي ولّد الدفعة'], 'اللي ولّد الدفعة مايرحّلهاش'); await settle(200);
   await page.click('#appModal .modal-close'); await settle(200);
   // دفعة من المحاسب ← اعتماد ← الأدمن يرحّلها من الشاشة
@@ -187,7 +192,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   eq((await fmApi('POST', `/api/v1/approvals/requests/${b2.approvalRequestId}/approve`, {})).status, 200, 'دفعة المحاسب اتعتمدت');
   await page.goto(url + '/app/accounting/posting'); await page.waitForSelector('#glBatchTable'); await settle(300);
   await page.click(`.btn-view-batch[data-id="${b2.id}"]`); await page.waitForSelector('#btnBPost'); await settle(200);
-  const [bp2] = await Promise.all([page.waitForResponse((x) => /\/post$/.test(x.url())), page.click('#btnBPost')]);
+  const [bp2] = await Promise.all([waitRes((x) => /\/post$/.test(x.url())), page.click('#btnBPost')]);
   eq(bp2.status(), 201, 'الدفعة اترحّلت'); await settle(300);
   eq(await page.innerText('#glBStatus'), 'مرحّل', 'حالة الدفعة «مرحّل»');
   ok(/^JV-2027-\d{5}$/.test(await page.evaluate(() => document.querySelector('#glBJournals tbody tr a').textContent.trim())), 'القيد اخد رقم JV');
@@ -208,7 +213,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   eq((await api('POST', '/api/v1/approvals/config/document-types', { code: 'gl-opening', name: 'الأرصدة الافتتاحية', module: 'gl.journals' })).status, 201, 'نوع المستند «الأرصدة الافتتاحية»');
   eq((await api('POST', '/api/v1/approvals/config/workflows', { documentType: 'gl-opening', levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: fmId || fmUser.id }] }] })).status, 201, 'مسار اعتماد الأرصدة الافتتاحية');
   await page.goto(url + '/app/accounting/opening'); await page.waitForSelector('#btnNewOpening'); await settle(300);
-  await Promise.all([page.waitForResponse((x) => /\/api\/v1\/gl\/opening$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnNewOpening')]); await page.waitForSelector('#glOpCards'); await settle(300);
+  await Promise.all([waitRes((x) => /\/api\/v1\/gl\/opening$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnNewOpening')]); await page.waitForSelector('#glOpCards'); await settle(300);
   ok(/مسودة/.test(await page.innerText('#glOpStatus')), 'المجموعة اتعملت (مسودة)');
   const XLSX = require(path.join(__dirname, '../vendor/xlsx.full.min.js'));
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btnOpTemplate')]);
@@ -222,7 +227,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   await page.setInputFiles('#glOpUpload', { name: 'opening.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(XLSX.write(wb, { type: 'array', bookType: 'xlsx' })) });
   await page.waitForSelector('#glOpLines'); await settle(400);
   eq([await page.evaluate(() => document.querySelectorAll('#glOpLines tbody tr').length), await page.innerText('#glOpBalanced')], [2, 'متوازن'], 'الملف اترفع (سطرين، متوازن، والفاصلة في المبلغ اتقرت)');
-  await Promise.all([page.waitForResponse((x) => /\/opening\/[^/]+\/submit$/.test(x.url())), page.click('#btnOpSubmit')]); await settle(400);
+  await Promise.all([waitRes((x) => /\/opening\/[^/]+\/submit$/.test(x.url())), page.click('#btnOpSubmit')]); await settle(400);
   ok(/في الاعتماد/.test(await page.innerText('#glOpStatus')), 'اتبعتت للاعتماد');
   const opSet = (await api('GET', '/api/v1/gl/opening')).body.rows[0];
   const opNow = (await api('GET', `/api/v1/gl/opening/${opSet.id}`)).body;
@@ -247,7 +252,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
 
   await page.goto(url + '/app/accounting/periods'); await page.waitForSelector('.glPeriods[data-year="2027"]'); await settle(300);
   const rec1 = (await api('GET', '/api/v1/gl/posting/reconciliation?asOf=2027-01-31')).body;
-  const [cj] = await Promise.all([page.waitForResponse((x) => /\/periods\/2027-01\/close$/.test(x.url())), page.click('.btn-close-period[data-id="2027-01"]')]);
+  const [cj] = await Promise.all([waitRes((x) => /\/periods\/2027-01\/close$/.test(x.url())), page.click('.btn-close-period[data-id="2027-01"]')]);
   const cjBody = await cj.json(); console.log('   close Jan:', cj.status(), cjBody.code || '', cjBody.message || '', 'reconciled=', rec1.reconciled);
   eq([cj.status(), cjBody.code], [400, 'PENDING'], 'فيه قيود / دفعات في الاعتماد في يناير: القفل اترفض');
   ok(/مستنية ترحيل/.test(await page.innerText('.err, [role=alert]').catch(() => '')), 'السبب ظاهر في الشاشة');
@@ -263,7 +268,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   }
   const fsMid = (await api('GET', '/api/v1/gl/reports/statements?from=2027-01-01&to=2027-12-31')).body;
   await page.reload(); await page.waitForSelector('.glPeriods[data-year="2027"]'); await settle(300);
-  const [cj2] = await Promise.all([page.waitForResponse((x) => /\/periods\/2027-01\/close$/.test(x.url())), page.click('.btn-close-period[data-id="2027-01"]')]);
+  const [cj2] = await Promise.all([waitRes((x) => /\/periods\/2027-01\/close$/.test(x.url())), page.click('.btn-close-period[data-id="2027-01"]')]);
   const cj2Body = await cj2.json();
   if (!rec1.reconciled) {
     eq([cj2.status(), cj2Body.code], [400, 'RECON'], 'المطابقة فيها فروق: القفل اترفض');
@@ -271,17 +276,17 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
     ok(/فروق مش مفسّرة/.test(await page.innerText('#glCloseRecon')), 'نافذة القفل بقبول الفروق بتعرض الفروق');
     ok(await page.isDisabled('#btnCloseAccept'), 'من غير سبب: الزرار مقفول');
     await page.fill('#glCloseReason', 'فرق توقيت — هيتسوّى الشهر الجاي');
-    const [ca] = await Promise.all([page.waitForResponse((x) => /\/periods\/2027-01\/close$/.test(x.url())), page.click('#btnCloseAccept')]);
+    const [ca] = await Promise.all([waitRes((x) => /\/periods\/2027-01\/close$/.test(x.url())), page.click('#btnCloseAccept')]);
     eq(ca.status(), 201, 'اتقفلت بقبول الفروق'); await settle(400);
     ok(/قبول فروق: .*فرق توقيت/.test(await page.evaluate(() => document.querySelector('.glHistory').textContent)), 'سبب قبول الفروق في سجل القفل');
   } else eq(cj2.status(), 201, 'مفيش معلّق والمطابقة نظيفة: يناير اتقفلت');
 
-  const [yc] = await Promise.all([page.waitForResponse((x) => /\/fiscal-years\/2027\/closing-entry$/.test(x.url())), page.click('.btn-year-closing[data-year="2027"]')]);
+  const [yc] = await Promise.all([waitRes((x) => /\/fiscal-years\/2027\/closing-entry$/.test(x.url())), page.click('.btn-year-closing[data-year="2027"]')]);
   const ycBody = await yc.json();
   eq([yc.status(), ycBody.status, ycBody.date, ycBody.sourceType], [201, 'draft', '2027-12-31', 'year-closing'], 'قيد إقفال السنة اتعمل مسودة');
   await page.waitForSelector('#appModal #btnJSubmit'); await settle(200);
   ok(ycBody.lines.some((x) => x.accountCode === '3131'), 'الفرق رايح للأرباح المرحّلة');
-  const [ys] = await Promise.all([page.waitForResponse((x) => /\/submit$/.test(x.url())), page.click('#btnJSubmit')]);
+  const [ys] = await Promise.all([waitRes((x) => /\/submit$/.test(x.url())), page.click('#btnJSubmit')]);
   eq(ys.status(), 201, 'قيد الإقفال اتبعت للاعتماد');
   eq((await fmApi('POST', `/api/v1/approvals/requests/${(await ys.json()).approvalRequestId}/approve`, {})).status, 200, 'المدير المالي اعتمده');
   const ycNow = (await api('GET', `/api/v1/gl/journals/${ycBody.id}`)).body;
@@ -289,7 +294,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   const fs2 = (await api('GET', '/api/v1/gl/reports/statements?from=2027-01-01&to=2027-12-31')).body;
   eq([fs2.income.netProfit, fs2.balanceSheet.unclosedProfit, fs2.balanceSheet.balanced], [fsMid.income.netProfit, '0.00', true], 'بعد الإقفال: قايمة الدخل زي ما هي، والربح اتنقل لحقوق الملكية');
   await page.click('#appModal .modal-close'); await settle(200);
-  const [yc2] = await Promise.all([page.waitForResponse((x) => /closing-entry$/.test(x.url())), page.click('.btn-year-closing[data-year="2027"]')]);
+  const [yc2] = await Promise.all([waitRes((x) => /closing-entry$/.test(x.url())), page.click('.btn-year-closing[data-year="2027"]')]);
   // Playwright أحيانًا بيضيّع جسم الرد لو الصفحة اتحركت (زي D-0001): لو ضاع، نفس الطلب تاني من الـ API (مرفوض برضه فمفيش أثر)
   const yc2Code = (await yc2.json().catch(() => null))?.code ?? (await api('POST', new URL(yc2.url()).pathname, JSON.parse(yc2.request().postData() || '{}'))).body?.code;
   eq([yc2.status(), yc2Code], [400, 'EXISTS'], 'قيد إقفال واحد شغّال للسنة');
@@ -313,12 +318,12 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   ok(run2.status === 1 && /ممنوع يتكتب جوه المستودع/.test(run2.stderr) && !require('fs').existsSync(path.join(__dirname, '../docs/rehearsal-report.md')), 'التقرير جوه المستودع: مرفوض');
   // السجل من الشاشة
   await page.selectOption('#glActKind', 'rehearsal'); await page.fill('#glActRef', 'تقرير البروفة R-1'); await page.fill('#glActNotes', 'نسخة تجريبية');
-  const [ar1] = await Promise.all([page.waitForResponse((x) => /\/activation\/records$/.test(x.url())), page.click('#btnActRecord')]);
+  const [ar1] = await Promise.all([waitRes((x) => /\/activation\/records$/.test(x.url())), page.click('#btnActRecord')]);
   eq(ar1.status(), 201, 'البروفة اتسجّلت'); await settle(400);
   ok(/تقرير البروفة R-1/.test(await page.innerText('#glActLog')), 'البروفة في سجل البوابة');
   ok(!(await page.evaluate(() => [...document.querySelectorAll('#glActKind option')].some((o) => o.value === 'cfo-signoff'))), 'الأدمن مايقدرش يسجّل توقيع المدير المالي');
   await page.selectOption('#glActKind', 'professional'); await page.fill('#glActRef', 'خطاب المستشار الضريبي 7');
-  await Promise.all([page.waitForResponse((x) => /\/activation\/records$/.test(x.url())), page.click('#btnActRecord')]); await settle(300);
+  await Promise.all([waitRes((x) => /\/activation\/records$/.test(x.url())), page.click('#btnActRecord')]); await settle(300);
   eq((await fmApi('POST', '/api/v1/gl/activation/records', { kind: 'cfo-signoff', reference: 'إقرار التفعيل الموقّع 1' })).status, 201, 'المدير المالي سجّل توقيعه');
   // باقي الفحوصات: القوالب، وأنواع الاعتماد
   for (const r of (await api('GET', '/api/v1/gl/posting/templates')).body.rows) if (!r.approved) await fmApi('POST', `/api/v1/gl/posting/templates/${r.docType}/approve`, {});
@@ -334,14 +339,14 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   eq(actApi.gates.filter((g) => !g.ok).map((g) => `${g.code}: ${g.detail}`), [], 'كل الفحوصات عدّت');
   eq(await page.innerText('#glActReady'), 'جاهز للتفعيل', 'الشاشة: «جاهز للتفعيل»');
   await page.fill('#glActReason', 'إقرار المدير المالي 1');
-  const [aa] = await Promise.all([page.waitForResponse((x) => /\/activation\/activate$/.test(x.url())), page.click('#btnActivate')]);
+  const [aa] = await Promise.all([waitRes((x) => /\/activation\/activate$/.test(x.url())), page.click('#btnActivate')]);
   eq(aa.status(), 201, 'الأدمن فعّل المحاسبة'); await settle(500);
   eq(await page.innerText('#glActMode'), 'مفعّلة', 'الحالة «مفعّلة»');
   await page.reload(); await page.waitForSelector('#glActGates'); await settle(400);
   ok(/^مفعّلة/.test((await page.innerText('#glModeSub')).trim()), 'عنوان الشاشة: «مفعّلة»');
   eq((await api('GET', '/api/v1/gl/reports/trial-balance')).body.shadow, false, 'التقارير مابقتش «وضع ظل»');
   await page.fill('#glActReason', 'رجوع للمراجعة');
-  const [ad] = await Promise.all([page.waitForResponse((x) => /\/activation\/deactivate$/.test(x.url())), page.click('#btnDeactivate')]);
+  const [ad] = await Promise.all([waitRes((x) => /\/activation\/deactivate$/.test(x.url())), page.click('#btnDeactivate')]);
   eq(ad.status(), 201, 'رجعت لوضع الظل'); await settle(400);
   eq(await page.evaluate(() => [...document.querySelectorAll('#glActLog tbody tr')].map((tr) => tr.getAttribute('data-kind'))), ['rehearsal', 'professional', 'cfo-signoff', 'activated', 'deactivated'], 'السجل بالترتيب');
   await fmCtx.dispose();
