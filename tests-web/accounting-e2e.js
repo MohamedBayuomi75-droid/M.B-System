@@ -290,7 +290,9 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   eq([fs2.income.netProfit, fs2.balanceSheet.unclosedProfit, fs2.balanceSheet.balanced], [fsMid.income.netProfit, '0.00', true], 'بعد الإقفال: قايمة الدخل زي ما هي، والربح اتنقل لحقوق الملكية');
   await page.click('#appModal .modal-close'); await settle(200);
   const [yc2] = await Promise.all([page.waitForResponse((x) => /closing-entry$/.test(x.url())), page.click('.btn-year-closing[data-year="2027"]')]);
-  eq([yc2.status(), (await yc2.json()).code], [400, 'EXISTS'], 'قيد إقفال واحد شغّال للسنة');
+  // Playwright أحيانًا بيضيّع جسم الرد لو الصفحة اتحركت (زي D-0001): لو ضاع، نفس الطلب تاني من الـ API (مرفوض برضه فمفيش أثر)
+  const yc2Code = (await yc2.json().catch(() => null))?.code ?? (await api('POST', new URL(yc2.url()).pathname, JSON.parse(yc2.request().postData() || '{}'))).body?.code;
+  eq([yc2.status(), yc2Code], [400, 'EXISTS'], 'قيد إقفال واحد شغّال للسنة');
 
   console.log('[10.8] بوابة التفعيل: الفحوصات، وتقرير البروفة، والسجل، ومفتاح التفعيل');
   await page.goto(url + '/app/accounting/activation'); await page.waitForSelector('#glActGates'); await settle(400);
