@@ -51,6 +51,9 @@ export class SessionService {
         } catch (e) {
           const err = (e as HttpErrorResponse).error as ApiError | undefined;
           if (err?.code === 'REFRESH_RACE') { await new Promise((r) => setTimeout(r, 400)); continue; } // تاب تاني (أو /legacy/) جدّد في نفس اللحظة
+          // 12.6: السيرفر أو قاعدة البيانات مش متاحين (مفيش رد أو 5xx) — الجلسة مش مرفوضة، فمانطلّعش المستخدم ونضيّع شغله
+          const st = (e as HttpErrorResponse).status;
+          if (st === 0 || st >= 500) return false;
           this.clear();
           return false;
         }

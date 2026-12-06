@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, HttpException, Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
 import { AuthErrorCode, AuthUser } from '../auth/auth.types';
@@ -16,6 +16,8 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
     return super.canActivate(ctx);
   }
   handleRequest<T>(err: unknown, user: T): T {
+    // 12.6: خطأ مش من التوثيق (زي إن قاعدة البيانات واقعة وإحنا بنحمّل المستخدم) = الخدمة مش متاحة، مش «سجّل دخول» — عشان الشاشة ماتطلّعش المستخدم
+    if (err && !(err instanceof HttpException)) throw new ServiceUnavailableException({ statusCode: 503, code: 'SERVICE_UNAVAILABLE', message: 'السيرفر مش قادر يوصل لقاعدة البيانات دلوقتي — حاول تاني بعد شوية' });
     if (err || !user) throw new UnauthorizedException({ statusCode: 401, code: AuthErrorCode.UNAUTHENTICATED, message: 'لازم تسجّل دخول' });
     return user;
   }

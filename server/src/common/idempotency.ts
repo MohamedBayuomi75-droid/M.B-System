@@ -15,6 +15,8 @@ import { DataSource } from 'typeorm';
 const IDEMPOTENT = 'idempotent';
 const KEY_RE = /^[A-Za-z0-9_.:-]{8,200}$/;
 
+/** الطلب اللي مفتاحه لسه «بيتنفذ» بعد المدة دي يبقى السيرفر وقع وهو شغّال (مفيش عملية بتاخد 5 دقايق) */
+const STALE_SECONDS = 300;
 @Injectable()
 export class IdempotencyInterceptor implements NestInterceptor {
   constructor(@InjectDataSource() private readonly ds: DataSource, private readonly reflector: Reflector) {}
@@ -33,7 +35,13 @@ export class IdempotencyInterceptor implements NestInterceptor {
     const hash = createHash('sha256').update(`${req.method} ${req.originalUrl.split('?')[0]}\n${JSON.stringify(req.body ?? {})}`).digest('hex');
     const [rows] = await this.ds.query(`INSERT INTO idempotency_keys (user_id, key, method, path, request_hash) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING key`, [userId, key, req.method, req.originalUrl.split('?')[0], hash]).then((r: unknown) => (Array.isArray(r) && Array.isArray(r[0]) ? r : [r]));
     if (!rows || !rows.length) {
-      const [prev] = await this.ds.query(`SELECT request_hash, status_code, response FROM idempotency_keys WHERE user_id = $1 AND key = $2`, [userId, key]);
+      const [prev] = await this.ds.query(`SELECT request_hash, status_code, response, created_at < now() - make_interval(secs => $3) AS stale FROM idempotency_keys WHERE user_id = $1 AND key = $2`, [userId, key, STALE_SECONDS]);
+      if (prev.status_code == null && prev.stale) {
+        // 12.6: الطلب الأول ماخلصش من زمان — السيرفر وقع وهو شغّال. ممكن تكون العملية اتسجّلت قبل ما يقع، فمانعيدهاش؛ والمفتاح بيتشال عشان
+        // المحاولة الجاية (بعد ما المستخدم يتأكد) تبقى بمفتاح جديد. قبل كده كان بيفضل «لسه بيتنفذ» للأبد.
+        await this.ds.query(`DELETE FROM idempotency_keys WHERE user_id = $1 AND key = $2 AND status_code IS NULL`, [userId, key]);
+        throw new ConflictException({ statusCode: 409, code: 'IDEMPOTENCY_UNKNOWN', message: 'العملية دي اتقطعت قبل ما تخلص ومش معروف إذا كانت اتسجّلت — حدّث الصفحة واتأكد قبل ما تعيدها' });
+      }
       if (prev.request_hash !== hash) throw new UnprocessableEntityException({ statusCode: 422, code: 'IDEMPOTENCY_KEY_REUSED', message: 'المفتاح ده اتستخدم لطلب مختلف' });
       if (prev.status_code == null) throw new ConflictException({ statusCode: 409, code: 'IDEMPOTENCY_IN_PROGRESS', message: 'نفس الطلب لسه بيتنفذ' });
       res.status(prev.status_code).setHeader('Idempotent-Replay', 'true');
