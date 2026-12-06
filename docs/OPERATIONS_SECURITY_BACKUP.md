@@ -81,6 +81,8 @@ docker compose -f docker/docker-compose.yml exec -e RESTORE_FROM=offsite backup 
 قارن الأعداد بالنظام الشغال (`records`، `docs`، `users`، `audit_log`، `attachments`، آخر `changes.seq`).
 **B-67:** مسؤول الـ IT بيعمل اختبار استعادة كامل **شهريًا** ويوثّق النتيجة (التاريخ، النسخة، الأعداد قبل وبعد، المدة مقارنة بالـ 4 ساعات). مفتاح التشفير مع مدير الشركة أو المفوّض منه.
 
+**تمرين الاستعادة الشهري الكامل (12.7):** على **جهاز معزول بس**، من النسخة الخارجية والمفتاح من مكانه المحفوظ، ومعاه الأسرار والدخول والمطابقة وقياس RPO وRTO — `docs/DR_DRILL_RUNBOOK.md` (`tools/ops/restore-drill.js`). **علّم سيرفر الإنتاج وقت التركيب** بـ `sudo mkdir -p /etc/unified-erp && sudo touch /etc/unified-erp/production` عشان التمرين يرفض يشتغل عليه.
+
 ### 5.2 استعادة فعلية بعد عطل (الهدف: 4 ساعات — B-64)
 1. أوقف السيرفر: `docker compose stop server nginx`.
 2. استعِد في مجلد جديد (لنقطة زمنية اختيارية):
