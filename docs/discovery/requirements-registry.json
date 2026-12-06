@@ -6,7 +6,7 @@
   "TECH": 19,
   "NEW": 10,
   "CHG": 15,
-  "DEC": 155
+  "DEC": 156
  },
  "entries": [
   {
@@ -3263,6 +3263,24 @@
    "classification": "OPEN-DECISION",
    "kind": "decision",
    "title": "المرحلة 12 Accepted بشرط (أ) (التحقق الشامل والجاهزية): الحزم 12.1–12.8 مقبولة، وتقرير الجاهزية معتمد، والاستثناءات E-01…E-10 والمخاطر العالية مقبولة. G-5 (الاس",
+   "module": "قرارات",
+   "priority": "—",
+   "evidence": "docs/OPEN_BUSINESS_DECISIONS.md",
+   "tests": [],
+   "target": "—",
+   "notes": "محسوم",
+   "aliases": [],
+   "decisionStatus": "resolved",
+   "priorityStatus": "—",
+   "status": "resolved"
+  },
+  {
+   "id": "DEC-0155",
+   "key": "decision:DEC-0155",
+   "prefix": "DEC",
+   "classification": "OPEN-DECISION",
+   "kind": "decision",
+   "title": "نطاق المرحلة 13 معتمد (النشر المضبوط وبدء التشغيل): د-1…د-10 والحزم 13.0–13.7، بتعديلين من المستخدم: (1) التشغيل نهائي على البرنامج الجديد، والبرنامج القديم (ال",
    "module": "قرارات",
    "priority": "—",
    "evidence": "docs/OPEN_BUSINESS_DECISIONS.md",

@@ -20,6 +20,11 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
+// 13.1: ممنوع على الإنتاج. الأداة بتكتب بيانات تجريبية، فالجهاز المتعلّم إنتاج بيرفضها (القياس الملزم E-07 قبل وضع العلامة، على قاعدة تجريبية)
+if (fs.existsSync(process.env.PREFLIGHT_PRODUCTION_MARKER || '/etc/unified-erp/production') || process.env.ERP_PRODUCTION === '1') {
+  console.error('✗ الجهاز ده متعلّم إنتاج: اختبار الحِمل ممنوع هنا (بيكتب بيانات تجريبية).');
+  process.exit(2);
+}
 const args = Object.fromEntries(process.argv.slice(2).reduce((a, x, i, all) => { if (x.startsWith('--')) a.push([x.slice(2), all[i + 1] && !all[i + 1].startsWith('--') ? all[i + 1] : 'true']); return a; }, []));
 const URL0 = (args.url || 'http://127.0.0.1:3000').replace(/\/$/, '');
 const USERS = Number(args.users || 20);

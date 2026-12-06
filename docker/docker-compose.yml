@@ -66,7 +66,7 @@ services:
       LOGIN_MAX_FAILURES: ${LOGIN_MAX_FAILURES:-10}
       LOGIN_LOCK_MINUTES: ${LOGIN_LOCK_MINUTES:-15}
       # المرحلة 2
-      REQUIRE_2FA_ROLES: ${REQUIRE_2FA_ROLES:-admin}
+      REQUIRE_2FA_ROLES: ${REQUIRE_2FA_ROLES:-admin,financeManager}
       TOTP_ENC_KEY: ${TOTP_ENC_KEY:-}
       ATTACH_MAX_MB: ${ATTACH_MAX_MB:-25}
       TRUST_PROXY: ${TRUST_PROXY:-loopback, uniquelocal}
