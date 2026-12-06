@@ -71,7 +71,19 @@ const { ok, eq, summary, baseUser } = require('./lib');
     console.log('[3] لكل فاتورة: الاستحقاق والباقي والمتأخرة والحالة و«بيانات ناقصة»');
     const all = await page.evaluate(() => WebSession.api('GET', '/api/v1/supplier-invoices?mode='));
     const server = all.body.rows.map((x) => ({ id: x.id, due: x.dueDateEffective, remaining: x.remaining, overdue: x.overdue, status: x.status, missing: x.missing })).sort((a, b) => (a.id < b.id ? -1 : 1));
-    eq(server, perRow, 'نفس القيم لكل الفواتير والمرتجعات');
+    // D-0020 (DEC-0153): السيرفر بيطرح المرتجعات المربوطة من باقي الفاتورة (القديم مابيطرحهاش). المتوقّع = القديم بعد الفرق ده بالظبط
+    const returned = await page.evaluate(() => DATA.ledger.invoices.filter((r) => r.isReturn && r.linkedInvoiceId).reduce((m, r) => { m[r.linkedInvoiceId] = (m[r.linkedInvoiceId] || 0) + Number(r.netInvoice || 0); return m; }, {}));
+    const net = await page.evaluate(() => Object.fromEntries(DATA.ledger.invoices.map((i) => [i.id, Number(i.netInvoice || 0)])));
+    const voided = await page.evaluate(() => DATA.ledger.invoices.filter((i) => i.cancelled || i.isReturn).map((i) => i.id));
+    const expected = perRow.map((r) => {
+      const ret = returned[r.id] || 0;
+      if (!ret || voided.includes(r.id)) return r; // الملغاة والمرتجعات باقيها صفر في الاتنين
+      const remaining = Math.round((r.remaining - ret) * 1e6) / 1e6;
+      const status = remaining <= 0.005 ? 'paid' : Math.abs(remaining - (net[r.id] - ret)) < 0.005 ? 'unpaid' : 'partial';
+      return { ...r, remaining, overdue: r.overdue && remaining > 0, status };
+    });
+    eq(Object.keys(returned).length > 0, true, 'فيه فواتير عليها مرتجعات في بيانات الاختبار (عشان الفرق يتجرّب)');
+    eq(server, expected, 'نفس القيم لكل الفواتير والمرتجعات (والباقي بعد المرتجعات — D-0020)');
   } else ok(true, 'وضع الملف: مقارنة السيرفر بتتعمل في WEB_MODE=1');
 
   eq(errors, [], 'no JS errors');
