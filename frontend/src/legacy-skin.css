@@ -5247,11 +5247,3 @@
       .lx .page{box-shadow:none;border:none;}
     }
   
-
-/* 12.6 (د-3، مقاس الموبايل): شريط الفلاتر متصمم صف واحد بيسكرول جواه، بس قاعدة قديمة (overflow:visible !important) كانت بتلغي السكرول
-   فالصفحة كلها كانت بتتسحب بالعرض على الموبايل لما الفلاتر تكتر (المشاريع، سجل البنود). على الموبايل بس: الفلاتر بتنزل في عمودين. الديسكتوب زي ما هو. */
-@media (max-width:560px){
-  .lx .filters-bar, .lx .filters-bar-inline, .lx .filters-row, .lx .dly-filters{ flex-wrap:wrap !important; }
-  .lx .filters-bar > *, .lx .filters-bar-inline > *, .lx .filters-row > *, .lx .dly-filters > *{ flex:1 1 calc(50% - 5px) !important; }
-  .lx .filters-bar > .btn, .lx .filters-row > .btn, .lx .dly-filters > .btn, .lx .filters-bar-inline > .btn{ flex:1 1 calc(50% - 5px) !important; }
-}

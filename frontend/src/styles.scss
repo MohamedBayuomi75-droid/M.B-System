@@ -83,3 +83,12 @@ body { color-scheme: light; background: var(--mat-sys-surface); color: var(--mat
 // روابط بشكل أزرار (الواجهة القديمة بتستخدم <button>، وهنا رابط للشاشة الكاملة)
 .lx a.btn, .lx a.nav-btn, .lx a.tab-btn, .lx a.icon-btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
 
+
+/* 12.6 (د-3، مقاس الموبايل، D-0029): شريط الفلاتر في الجلد القديم صف واحد بيسكرول جواه، بس قاعدة قديمة (overflow:visible !important)
+   بتلغي السكرول، فالصفحة كلها كانت بتتسحب بالعرض على الموبايل لما الفلاتر تكتر. على الموبايل بس: الفلاتر بتنزل في عمودين. الديسكتوب زي ما هو.
+   هنا مش في legacy-skin.css لأنه مولَّد من CSS القديمة زي ما هي. */
+@media (max-width: 560px) {
+  .lx .filters-bar, .lx .filters-bar-inline, .lx .filters-row, .lx .dly-filters { flex-wrap: wrap !important; }
+  .lx .filters-bar > *, .lx .filters-bar-inline > *, .lx .filters-row > *, .lx .dly-filters > *,
+  .lx .filters-bar > .btn, .lx .filters-row > .btn, .lx .dly-filters > .btn, .lx .filters-bar-inline > .btn { flex: 1 1 calc(50% - 5px) !important; }
+}
