@@ -70,6 +70,14 @@ describe('12.3 integrity under concurrency', () => {
     const keeper = (await newUser(t, admin, 'conc_keeper', 'warehouse')).token;
     const W = '/api/v1/warehouses';
     // D-0022: مخزنين في نفس اللحظة بياخدوا كودين مختلفين (قبل كده نفس الكود، والتاني كان بيكتب اسمه على الأول)
+    // (بقيم مختلفة كمان: التاني كان بيكتب فوق اسم الأول قبل ما التعارض يتكشف — الفحص بقى جوه الـ transaction). 5 جولات عشان السباق يبان
+    for (let round = 0; round < 5; round++) {
+      const names = [`سباق ${round} أ`, `سباق ${round} ب`];
+      const rs0 = await Promise.all(names.map((name) => t.http().post(`${W}/locations`).set(bearer(keeper)).send({ name })));
+      expect([rs0[0].status, rs0[1].status, rs0[0].body.id !== rs0[1].body.id, rs0[0].body.name, rs0[1].body.name]).toEqual([201, 201, true, ...names]);
+    }
+    const locs = (await t.http().get(`${W}`).set(bearer(keeper)).expect(200)).body.locations as { name: string }[];
+    expect(locs.filter((l) => l.name.startsWith('سباق')).map((l) => l.name).sort()).toEqual(Array.from({ length: 5 }, (_, i) => [`سباق ${i} أ`, `سباق ${i} ب`]).flat().sort());
     const [r1, r2] = await Promise.all(['مخزن أ', 'مخزن ب'].map((name) => t.http().post(`${W}/locations`).set(bearer(keeper)).send({ name })));
     const l1 = r1.body, l2 = r2.body;
     expect([r1.status, r2.status, l1.id !== l2.id, l1.name, l2.name]).toEqual([201, 201, true, 'مخزن أ', 'مخزن ب']);

@@ -38,13 +38,15 @@ export class WarehousesService {
     if (!ok) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'ليس لديك صلاحية على المخازن' });
   }
   private async write(u: AuthUser, collection: string, id: string, baseRev: number, set: Record<string, unknown>, createOnly = false) {
-    const r = await this.data.sync(u, { changes: [{ collection, id, op: 'upsert', baseRev, set }] });
+    // 12.3 (D-0022): الإضافة لازم تبقى سجل جديد فعلًا. لو الكود اتاخد من طلب متزامن، المزامنة كانت بتعتبره «مفيش تغيير» (نفس القيم)
+    // أو بتكتب فوق الحقول (قيم مختلفة). الفحص جوه نفس الـ transaction، فأي حاجة غير insert بترجع كاملة (rollback) وبنعيد برقم جديد
+    const after = createOnly ? async (_qr: unknown, res: { applied: { collection: string; id: string; op: string }[]; conflicts: unknown[] }) => {
+      if (!res.conflicts.length && res.applied.find((a) => a.collection === collection && a.id === id)?.op !== 'insert') {
+        throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'الكود اتاخد من عملية تانية في نفس اللحظة — حاول تاني' });
+      }
+    } : undefined;
+    const r = await this.data.sync(u, { changes: [{ collection, id, op: 'upsert', baseRev, set }] }, after ? { after } : {});
     const c = r.conflicts[0];
-    // 12.3 (D-0022): الإضافة لازم تبقى سجل جديد فعلًا. لو الكود اتاخد من طلب متزامن بنفس القيم، المزامنة بتعتبره «مفيش تغيير» (noop)
-    // فالحركة كانت بتضيع والطلب بيرجع 201. دلوقتي ده تعارض، والتحويل بيعيد الحساب برقم جديد
-    if (!c && createOnly && r.applied.find((a) => a.collection === collection && a.id === id)?.op !== 'insert') {
-      throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'الكود اتاخد من عملية تانية في نفس اللحظة — حاول تاني' });
-    }
     if (!c) return;
     const f = s(c.fields?.[0]);
     if (f.startsWith('negative_stock')) throw new ConflictException({ statusCode: 409, code: 'NEGATIVE_STOCK', message: 'الرصيد المتاح مايكفيش — ممنوع الرصيد المخزني السالب (B-50). كمّل الاستلام أو اعمل تسوية معتمدة الأول' });
