@@ -94,6 +94,10 @@ jobs:
         run: npm --prefix server run build
       - name: Server e2e tests (incl. the OpenAPI contract)
         run: npm --prefix server run test:e2e
+      - name: Restore drill self-test (12.7) — synthetic data, PostgreSQL 16 with WAL archiving, the real backup scripts
+        run: |
+          if [ ! -x /usr/lib/postgresql/16/bin/pg_ctl ]; then sudo apt-get update -q && sudo apt-get install -y -q postgresql-16; fi
+          node tools/ops/restore-drill-selftest.js
 
   # (3) المتصفح: الواجهة القديمة في أوضاعها التلاتة + اختبارات الويب والواجهة الجديدة والأمان والمعادلات
   browser:
