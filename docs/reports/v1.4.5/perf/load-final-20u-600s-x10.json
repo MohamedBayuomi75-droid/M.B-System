@@ -1,0 +1,358 @@
+{
+  "label": "final-20u-600s-x10",
+  "at": "2026-12-06T11:03:24.367Z",
+  "target": "http://127.0.0.1:3102",
+  "users": 20,
+  "durationSec": 601,
+  "thinkMs": 1000,
+  "writeRatio": 0.2,
+  "machine": {
+    "host": "vm",
+    "platform": "Linux 6.18.44-fc-v1252",
+    "cpus": 4,
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "memGb": 16,
+    "node": "v22.23.4"
+  },
+  "seed": {
+    "size": "x10",
+    "records": 26332,
+    "counts": {
+      "projects": 300,
+      "workers": 1800,
+      "supervisors": 60,
+      "drivers": 40,
+      "employees": 150,
+      "attendance": 9000,
+      "suppliers": 200,
+      "invoices": 3000,
+      "payments": 1500,
+      "items": 400,
+      "movements": 4000,
+      "equipment": 80,
+      "equipmentDaily": 2400,
+      "expenses": 3000,
+      "leaves": 400
+    }
+  },
+  "visibleCounts": {
+    "projects": 301,
+    "workers": 1805,
+    "supplier-invoices": 3000,
+    "warehouses": 401
+  },
+  "readsByRole": {
+    "accountant": 10,
+    "hr": 26,
+    "keeper": 8,
+    "safety": 14,
+    "finance": 24,
+    "viewer": 26
+  },
+  "readsTotal": 27,
+  "totals": {
+    "n": 10000,
+    "errors": 0,
+    "p50": 102,
+    "p95": 765,
+    "p99": 1244,
+    "max": 2344,
+    "rps": 16.6,
+    "errorRate": 0,
+    "writes": 1999
+  },
+  "groups": {
+    "screen": {
+      "n": 5202,
+      "errors": 0,
+      "p50": 61,
+      "p95": 501,
+      "p99": 711,
+      "max": 1383,
+      "targetP95": 1000,
+      "pass": true
+    },
+    "save": {
+      "n": 1999,
+      "errors": 0,
+      "p50": 121,
+      "p95": 1076,
+      "p99": 1504,
+      "max": 2344,
+      "targetP95": 1000,
+      "pass": false
+    },
+    "dashboard": {
+      "n": 158,
+      "errors": 0,
+      "p50": 977,
+      "p95": 1622,
+      "p99": 2033,
+      "max": 2096,
+      "targetP95": 2000,
+      "pass": true
+    },
+    "report": {
+      "n": 2641,
+      "errors": 0,
+      "p50": 146,
+      "p95": 655,
+      "p99": 1039,
+      "max": 2139,
+      "targetP95": 2000,
+      "pass": true
+    }
+  },
+  "endpoints": {
+    "approvals.inbox": {
+      "n": 528,
+      "errors": 0,
+      "p50": 35,
+      "p95": 412,
+      "p99": 541,
+      "max": 740
+    },
+    "dailies.grid": {
+      "n": 229,
+      "errors": 0,
+      "p50": 53,
+      "p95": 510,
+      "p99": 621,
+      "max": 945
+    },
+    "dailies.list": {
+      "n": 251,
+      "errors": 0,
+      "p50": 48,
+      "p95": 458,
+      "p99": 651,
+      "max": 715
+    },
+    "dashboard": {
+      "n": 158,
+      "errors": 0,
+      "p50": 977,
+      "p95": 1622,
+      "p99": 2033,
+      "max": 2096
+    },
+    "dues": {
+      "n": 178,
+      "errors": 0,
+      "p50": 110,
+      "p95": 526,
+      "p99": 650,
+      "max": 690
+    },
+    "employees": {
+      "n": 266,
+      "errors": 0,
+      "p50": 53,
+      "p95": 635,
+      "p99": 825,
+      "max": 1383
+    },
+    "equipment": {
+      "n": 261,
+      "errors": 0,
+      "p50": 49,
+      "p95": 502,
+      "p99": 874,
+      "max": 899
+    },
+    "equipment.daily": {
+      "n": 251,
+      "errors": 0,
+      "p50": 38,
+      "p95": 346,
+      "p99": 535,
+      "max": 711
+    },
+    "field-items": {
+      "n": 205,
+      "errors": 0,
+      "p50": 18,
+      "p95": 423,
+      "p99": 604,
+      "max": 966
+    },
+    "leaves": {
+      "n": 101,
+      "errors": 0,
+      "p50": 48,
+      "p95": 479,
+      "p99": 590,
+      "max": 668
+    },
+    "notifications": {
+      "n": 517,
+      "errors": 0,
+      "p50": 40,
+      "p95": 532,
+      "p99": 728,
+      "max": 882
+    },
+    "project-cost": {
+      "n": 532,
+      "errors": 0,
+      "p50": 127,
+      "p95": 489,
+      "p99": 674,
+      "max": 826
+    },
+    "projects": {
+      "n": 551,
+      "errors": 0,
+      "p50": 43,
+      "p95": 542,
+      "p99": 681,
+      "max": 838
+    },
+    "reports.equipment": {
+      "n": 230,
+      "errors": 0,
+      "p50": 45,
+      "p95": 573,
+      "p99": 852,
+      "max": 956
+    },
+    "reports.finance": {
+      "n": 166,
+      "errors": 0,
+      "p50": 310,
+      "p95": 1292,
+      "p99": 1674,
+      "max": 2139
+    },
+    "reports.labor": {
+      "n": 244,
+      "errors": 0,
+      "p50": 154,
+      "p95": 590,
+      "p99": 805,
+      "max": 1076
+    },
+    "reports.projects": {
+      "n": 513,
+      "errors": 0,
+      "p50": 168,
+      "p95": 797,
+      "p99": 1173,
+      "max": 1543
+    },
+    "reports.suppliers": {
+      "n": 291,
+      "errors": 0,
+      "p50": 169,
+      "p95": 625,
+      "p99": 1038,
+      "max": 1393
+    },
+    "reports.warehouses": {
+      "n": 333,
+      "errors": 0,
+      "p50": 119,
+      "p95": 724,
+      "p99": 984,
+      "max": 1326
+    },
+    "save.daily": {
+      "n": 569,
+      "errors": 0,
+      "p50": 101,
+      "p95": 1093,
+      "p99": 1427,
+      "max": 1759
+    },
+    "save.fieldItem": {
+      "n": 422,
+      "errors": 0,
+      "p50": 109,
+      "p95": 1000,
+      "p99": 1300,
+      "max": 1691
+    },
+    "save.invoice": {
+      "n": 295,
+      "errors": 0,
+      "p50": 141,
+      "p95": 1087,
+      "p99": 1459,
+      "max": 1909
+    },
+    "save.payment": {
+      "n": 290,
+      "errors": 0,
+      "p50": 117,
+      "p95": 1064,
+      "p99": 1640,
+      "max": 2061
+    },
+    "save.transfer": {
+      "n": 423,
+      "errors": 0,
+      "p50": 141,
+      "p95": 1130,
+      "p99": 1634,
+      "max": 2344
+    },
+    "stock-adjustments": {
+      "n": 297,
+      "errors": 0,
+      "p50": 38,
+      "p95": 444,
+      "p99": 644,
+      "max": 784
+    },
+    "supplier-balances": {
+      "n": 332,
+      "errors": 0,
+      "p50": 74,
+      "p95": 477,
+      "p99": 636,
+      "max": 977
+    },
+    "supplier-invoices": {
+      "n": 328,
+      "errors": 0,
+      "p50": 98,
+      "p95": 518,
+      "p99": 694,
+      "max": 862
+    },
+    "supplier-payments": {
+      "n": 317,
+      "errors": 0,
+      "p50": 55,
+      "p95": 489,
+      "p99": 740,
+      "max": 894
+    },
+    "suppliers": {
+      "n": 325,
+      "errors": 0,
+      "p50": 55,
+      "p95": 470,
+      "p99": 752,
+      "max": 893
+    },
+    "warehouses": {
+      "n": 317,
+      "errors": 0,
+      "p50": 75,
+      "p95": 566,
+      "p99": 828,
+      "max": 932
+    },
+    "workers": {
+      "n": 280,
+      "errors": 0,
+      "p50": 63,
+      "p95": 554,
+      "p99": 890,
+      "max": 937
+    }
+  },
+  "errors": {},
+  "pass": false
+}
