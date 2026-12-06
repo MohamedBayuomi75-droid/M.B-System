@@ -119,4 +119,40 @@ describe('12.5b read cache: fresh after every write', () => {
     expect([ok.body.rev, ok.body.notes, ok.body.days]).toEqual([rev2 + 1, 'من المزامنة', 0.5]);
     expect((await gridRow('w1'))!.records.length).toBe(2);
   });
+
+  it('incremental refresh (changes only) always equals a full reload: insert, edit, delete, restore, batches', async () => {
+    const full = async (c: string) => (await t.ds.query(`SELECT id, data, rev FROM legacy_records WHERE collection = $1 AND deleted_at IS NULL ORDER BY created_at, id`, [c])) as { id: string; data: unknown; rev: number }[];
+    const C = 'departments';
+    await write([up(C, 'd-seed', { name: 'بذرة' })]);
+    await sharedRows(t.ds, C); // الكاش فيه نسخة
+    let seed = 7;
+    const rnd = (k: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % k; };
+    const live = new Set<string>(['d-seed']), dead = new Set<string>();
+    let restores = 0;
+    resetRowCacheStats();
+    for (let step = 0; step < 40; step++) {
+      const batch: Record<string, unknown>[] = [];
+      for (let j = 0, n2 = 1 + rnd(3); j < n2; j++) {
+        const op = rnd(4), pick = (xs: Set<string>) => [...xs][rnd(xs.size)];
+        if (op === 0 || !live.size) { const id = `d${step}-${j}`; if (!batch.some((b) => b.id === id)) { batch.push(up(C, id, { name: `قسم ${step}` })); live.add(id); } }
+        else if (op === 1) { const id = pick(live); if (!batch.some((b) => b.id === id)) batch.push(up(C, id, { name: `تعديل ${step}` }, await revOf(C, id))); }
+        else if (op === 2) { const id = pick(live); if (!batch.some((b) => b.id === id)) { batch.push(del(C, id, await revOf(C, id))); live.delete(id); dead.add(id); } }
+        else if (dead.size) { const id = pick(dead); if (!batch.some((b) => b.id === id)) { batch.push(up(C, id, { name: `استرجاع ${step}` })); dead.delete(id); live.add(id); restores++; } } // الاسترجاع بـ baseRev 0
+      }
+      if (batch.length) await write(batch);
+      const cachedRows = await sharedRows(t.ds, C);
+      expect(cachedRows.map((r) => [r.id, r.rev, r.data])).toEqual((await full(C)).map((r) => [r.id, r.rev, r.data]));
+    }
+    expect(restores).toBeGreaterThan(3);
+    expect(rowCacheStats().deltas).toBeGreaterThan(20); // فعلًا اتحدّث بالتغييرات مش بتحميل كامل
+    // حالة صريحة: استرجاع سجل من النص بيتنقل لآخر الترتيب (created_at بيتجدد) — في الاستعلام الكامل وفي الكاش
+    await write([up(C, 'r-a', { name: 'أ' }), up(C, 'r-b', { name: 'ب' })]);
+    await write([up(C, 'r-c', { name: 'ج' })]);
+    await sharedRows(t.ds, C);
+    await write([del(C, 'r-a', await revOf(C, 'r-a'))]);
+    await write([up(C, 'r-a', { name: 'أ راجع' })]); // استرجاع من غير قراية في النص: الكاش لسه فيه السجل في مكانه القديم
+    const ids = (await sharedRows(t.ds, C)).map((r) => r.id);
+    expect((await full(C)).map((r) => r.id)).toEqual(ids);
+    expect(ids[ids.length - 1]).toBe('r-a');
+  });
 });
