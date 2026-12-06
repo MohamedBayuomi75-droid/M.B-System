@@ -6,8 +6,23 @@ const path = require('path');
 const { openWebApp } = require(path.join(__dirname, '../tests-merge/harness'));
 const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-merge/lib'));
 // بيقرا الرد أول ما يوصل: لو الشاشة اتنقلت بعده، الـ body بيضيع (Network.getResponseBody)
+// جسم رد الكتابة بيتحفظ في Node قبل ما يوصل للصفحة (نفس تصليح D-0001): Playwright أحيانًا بيضيّعه في CI
+const BODIES = [];
+async function captureBodies(page) {
+  await page.context().route(/\/api\//, async (route) => {
+    const rq = route.request();
+    if (rq.method() === 'GET' || /\/auth\//.test(rq.url())) return route.continue();
+    const resp = await route.fetch(); const text = await resp.text();
+    BODIES.push({ rq, t: text }); if (BODIES.length > 300) BODIES.shift();
+    return route.fulfill({ response: resp, body: text });
+  });
+}
 function readResponse(page, pred) {
-  return page.waitForResponse(pred).then(async (r) => { let body = null; try { body = await r.json(); } catch (e) { /* */ } return { status: () => r.status(), body }; });
+  return page.waitForResponse(pred).then(async (r) => {
+    let body = null; const net = BODIES.find((y) => y.rq === r.request());
+    try { body = net ? (net.t ? JSON.parse(net.t) : null) : await r.json(); } catch (e) { /* */ }
+    return { status: () => r.status(), body };
+  });
 }
 
 // صورة PNG صغيرة صالحة (1×1) للدليل
@@ -15,6 +30,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9, projects: [{ id: 'pA', code: 'PRJ-001', name: 'مشروع الشروق', status: 'active' }, { id: 'pB', code: 'PRJ-002', name: 'برج النيل', status: 'active' }] };
   const { browser, page, base: url, errors } = await openWebApp(seed);
+  await captureBodies(page);
   const settle = (ms = 400) => page.waitForTimeout(ms);
   // توكن الأدمن الحالي: من الواجهة القديمة في الأول، وبعدين من آخر طلب API عملته الصفحة نفسها (الشاشة الجديدة بتجدّد الجلسة)
   let adminTok = await page.evaluate(() => WebSession.token());
