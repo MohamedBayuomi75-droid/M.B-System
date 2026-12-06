@@ -1,3 +1,4 @@
+import { arBase } from '../common/collate';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * 8.6.3 — قواعد المستحقات والصرف: نقل حرفي من الواجهة القديمة (renderer/core/helpers.js، وpages-worker-dues.js) — DEC-0137.
@@ -233,7 +234,7 @@ export function employeeRow(c: Ctx, e: J, F?: string, T?: string, deptName = '')
 /** كشف المشرف من غير مشروع (supervisorWageStatement، helpers.js:2119) — بالحساب القديم والجديد */
 export function supervisorStatement(c: Ctx, s: J, F?: string, T?: string, ownOnly = false) {
   // ownOnly (11.8): أرقام المشرف نفسه بس (own*) — مابتعتمدش على عماله، فبنتخطّى حساب العمال (الاستحقاق والمطابقة)
-  const workers = ownOnly ? [] : c.people.worker.filter((w) => w.supervisorId === s.id).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar', { sensitivity: 'base' }));
+  const workers = ownOnly ? [] : c.people.worker.filter((w) => w.supervisorId === s.id).sort((a, b) => arBase(a.name || '', b.name || ''));
   const rows = workers.map((w) => {
     const { list, base } = attDue(c, 'worker', w, F, T);
     const extras = extrasTotal(c, 'worker', w.id, F, T), costs = costsTotal(c, 'worker', w.id, F, T);

@@ -1,3 +1,4 @@
+import { deepFreeze } from '../common/coalesce';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { bucket, firstById, groupBy } from '../common/indexed';
 import { Money } from '../common/money';
@@ -66,7 +67,7 @@ const projectByName = (c: CostCtx, name: string) => (name ? bucket(c.projects, '
 const budgetOf = (c: CostCtx, name: string) => { const p = projectByName(c, name); return toInt(p && p.budget); };
 const statusOf = (total: number, budget: number) => { if (!(budget > 0)) return 'none'; const r = total / budget; return r < 0.85 ? 'ok' : r <= 1 ? 'warn' : 'over'; };
 /** projectCostSummary (helpers.js:7887) — بالظبط */
-export function legacySummary(c: CostCtx, projectName: string, from?: string, to?: string): Summary {
+function legacySummaryCalc(c: CostCtx, projectName: string, from?: string, to?: string): Summary {
   const name = s(projectName);
   let labor = 0, equip = 0, fuel = 0, maint = 0; const advances = 0;
   for (const a of onP(c.att, name)) if (onProject(a, name) && inRange(a.date, from, to)) labor += legacyNet(a, ownerOf(a, c.people));
@@ -90,7 +91,7 @@ export function legacySummary(c: CostCtx, projectName: string, from?: string, to
 export interface NewSummary { labor: string; equip: string; fuel: string; maint: string; advances: string; expenses: string; costs: string; suppliers: string; warehouse: string; total: string; budget: number; budgetStatus: string; pendingDailies: number }
 /** المصروف بكل سطوره (تصليح F-10): السطور لو موجودة، وإلا المبلغ */
 export const expenseAmount = (e: J): string => (Array.isArray(e.lines) && e.lines.length ? m(Money.sum(e.lines.map((l: J) => String(toInt(l && l.amount))).concat(['0']))) : String(toInt(e.amount)));
-export function newSummary(c: CostCtx, projectName: string, from?: string, to?: string): NewSummary {
+function newSummaryCalc(c: CostCtx, projectName: string, from?: string, to?: string): NewSummary {
   const name = s(projectName);
   const z = () => Money.zero();
   let labor = z(), equip = z(), fuel = z(), maint = z(), expenses = z(), costsAmt = z(), suppliers = z(), warehouse = z(); let pendingDailies = 0;
@@ -222,3 +223,24 @@ export function renameItemChanges(costs: J[], kind: string, o: string, n: string
 }
 export { attType, round2, toInt };
 export type { DKind };
+
+/**
+ * 12.5ب (D-0025): ملخص المشروع (الجديد والقديم) مرة لكل سياق بيانات ولكل (مشروع، فترة) — نفس الملخص كان بيتحسب في عمود المشاريع وفي الشاملة
+ * وفي صفحة المشروع. السياق بيتبني من جديد مع أي تغيير في مدخلاته (costCtx)، فالمحفوظ بيروح معاه. النتيجة متجمّدة (مشتركة).
+ */
+const SUMMARIES = new WeakMap<CostCtx, Map<string, unknown>>();
+function summaryMemo<T>(c: CostCtx, kind: string, projectName: string, from: string | undefined, to: string | undefined, f: () => T): T {
+  let m = SUMMARIES.get(c);
+  if (!m) SUMMARIES.set(c, (m = new Map()));
+  const k = `${kind}\u0000${projectName}\u0000${from || ''}\u0000${to || ''}`;
+  if (m.has(k)) return m.get(k) as T;
+  const v = deepFreeze(f());
+  m.set(k, v);
+  return v;
+}
+export function newSummary(c: CostCtx, projectName: string, from?: string, to?: string): NewSummary {
+  return summaryMemo(c, 'new', projectName, from, to, () => newSummaryCalc(c, projectName, from, to));
+}
+export function legacySummary(c: CostCtx, projectName: string, from?: string, to?: string): ReturnType<typeof legacySummaryCalc> {
+  return summaryMemo(c, 'legacy', projectName, from, to, () => legacySummaryCalc(c, projectName, from, to));
+}

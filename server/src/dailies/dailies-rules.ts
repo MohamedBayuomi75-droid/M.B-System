@@ -1,3 +1,4 @@
+import { arBase } from '../common/collate';
 /**
  * قواعد اليوميات وحضور الموظفين (8.5.4، DEC-0135) — **نقل حرفي من الواجهة القديمة** للعرض والحفظ (pages-worker-attendance.js،
  * pages-attendance.js، helpers.js)، والمقارنة بالدوال القديمة نفسها في tests-merge/phase82.js. **والحساب الجديد بقرارك** (DEC-0129/0130):
@@ -6,7 +7,7 @@
  *    (على أيام ½) = 1، وغائب/عطلة = 0، وأي حالة تانية ← مراجعة. واليوميات المعلّمة للمراجعة (DEC-0133) مستحقها 0 لحد القرار، و«تتحسب» بيرجّع الحساب.
  */
 import { Money } from '../common/money';
-import { firstById } from '../common/indexed';
+import { bucket, firstById } from '../common/indexed';
 import { smartMatch } from '../common/smart-search';
 import type { J } from '../workers/worker-rules';
 
@@ -148,10 +149,12 @@ function newNetOf(a: J, owner: J | undefined, flags: Flag[]): { net: string; pen
 
 // ---------------- الجدول (wattPeopleList / wattRecordsForPerson)
 export interface GridFilters { tab?: string; dept?: string; from?: string; to?: string; supervisorId?: string; project?: string; site?: string; status?: string; q?: string }
-const sortAr = (xs: J[]) => xs.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar', { sensitivity: 'base' }));
+const sortAr = (xs: J[]) => xs.slice().sort((a, b) => arBase(a.name || '', b.name || ''));
 export function recordsFor(all: J[], people: People, kind: DKind, id: string, from: string, to: string, f: GridFilters): J[] {
   const proj = String(f.project || '').trim(), sf = String(f.site || '').trim(), stF = String(f.status || '');
-  return all.filter((a) => {
+  // 12.5ب: سجلات الشخص من فهرس (مرة لكل مصفوفة) بدل مسح كل السجلات لكل شخص — ونفس الشرط تحت، فالنتيجة وترتيبها زي ما هي
+  const src = id ? bucket(all, 'dailies:person', (a: J) => [a.workerId, a.personId], id) : all;
+  return src.filter((a) => {
     if ((a.date || '') < from || (a.date || '') > to) return false;
     if (proj && String(a.project || '').trim() !== proj) return false;
     if (sf && String(a.site || '').trim() !== sf) return false;

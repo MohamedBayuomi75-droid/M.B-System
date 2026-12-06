@@ -1,3 +1,4 @@
+import { arBase } from '../common/collate';
 import { coalesce, memoOn, memoResult } from '../common/coalesce';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
@@ -146,7 +147,7 @@ export class CostsService {
     this.assert(u, 'view');
     const [rows, ppl, secDoc, pools, hidden, projects] = await Promise.all([this.repo.rows(COLL), this.people(), this.repo.doc('costSections'), this.repo.doc('costItemPools'), this.repo.doc('costItemHidden'), this.repo.rows('projects')]);
     const costs = flat(rows);
-    const byName = (xs: J[]) => xs.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar', { sensitivity: 'base' }));
+    const byName = (xs: J[]) => xs.slice().sort((a, b) => arBase(a.name || '', b.name || ''));
     return {
       today: cairoTodayIso(),
       people: Object.fromEntries(Object.entries(ppl).map(([k, xs]) => [k, byName(xs).map((p) => ({ id: p.id, code: p.code || '', name: p.name || '' }))])),

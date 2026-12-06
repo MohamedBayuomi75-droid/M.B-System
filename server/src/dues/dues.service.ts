@@ -1,3 +1,4 @@
+import { arBase } from '../common/collate';
 import { coalesce, memoResult } from '../common/coalesce';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { GlService } from '../gl/gl.service';
@@ -74,7 +75,7 @@ export class DuesService {
     const used = new Set(c.people[kind].map(deptOf).filter(Boolean));
     const matched = c.departments.filter((d) => d && (!d.kind || d.kind === 'all' || d.kind === coll || (Array.isArray(d.kinds) && d.kinds.includes(coll)) || used.has(d.id)));
     const core = (CORE_DEPTS_OF as Record<string, { id: string }[]>)[kind];
-    if (!core) return matched.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar', { sensitivity: 'base' }));
+    if (!core) return matched.slice().sort((a, b) => arBase(a.name || '', b.name || ''));
     const order = core.map((x) => x.id);
     return matched.filter((d) => d.system && !d.jobDept).sort((a, b) => {
       const ia = order.indexOf(a.id), ib = order.indexOf(b.id);
@@ -118,7 +119,7 @@ export class DuesService {
   private tableOf(c: Awaited<ReturnType<DuesService['ctx']>>, q: DuesQuery, noLog = false) {
     const tab = q.tab || 'workers', kind = TAB_KIND[tab];
     const F = q.from || undefined, T = q.to || undefined, query = String(q.q || '').trim().toLowerCase();
-    const byName = (xs: J[]) => xs.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar', { sensitivity: 'base' }));
+    const byName = (xs: J[]) => xs.slice().sort((a, b) => arBase(a.name || '', b.name || ''));
     let list = byName(kind === 'driver' ? c.people.driver.filter((d) => d.status !== 'inactive') : c.people[kind]);
     const dept = q.dept;
     if (dept !== undefined && dept !== '') list = dept === '__none__' || dept === 'none' ? list.filter((p) => noDept(p, kind)) : list.filter((p) => deptOf(p) === dept);
@@ -147,7 +148,7 @@ export class DuesService {
     this.assert(u, 'view');
     const c = await this.ctx();
     const k = (['worker', 'supervisor', 'driver', 'employee', 'equipment'].includes(kind) ? kind : 'worker') as PKind;
-    const byName = (xs: J[]) => xs.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar', { sensitivity: 'base' }));
+    const byName = (xs: J[]) => xs.slice().sort((a, b) => arBase(a.name || '', b.name || ''));
     const people = Object.fromEntries((['employee', 'supervisor', 'worker', 'driver', 'equipment'] as PKind[]).map((pk) => [pk, byName(c.people[pk]).map((p) => ({ id: p.id, name: p.name || '', code: p.code || '', departmentId: deptOf(p) }))]));
     const pools = Object.fromEntries(await Promise.all(Object.entries(DEFAULT_POOLS).map(async ([key, def]) => {
       const cur = (await this.repo.doc(key))?.data; const seeded = (await this.repo.doc(def.seed))?.data;

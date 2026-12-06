@@ -1,3 +1,5 @@
+import { firstById } from '../common/indexed';
+import { arBase } from '../common/collate';
 import { coalesce, memoOn, memoResult } from '../common/coalesce';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
@@ -57,7 +59,8 @@ export class DailiesService {
   }
   /** الأجور والمستحق (DEC-0134): نفس حارس الحقول على اليوميات (dayWage / deduction) */
   private wages(u: AuthUser) { return !hiddenFields(u, COLL).includes('dayWage'); }
-  private visible(u: AuthUser, all: J[]) { return all.filter((a) => inProjectScope(u, COLL, a)); }
+  /** 12.5ب: اللي شايف كل المشاريع بياخد نفس المصفوفة (مش نسخة) عشان فهارسها تتبني مرة */
+  private visible(u: AuthUser, all: J[]) { return scopeKey(u) === '*' ? all : all.filter((a) => inProjectScope(u, COLL, a)); }
   private supName(people: People) { return (id: string) => { const s = people.supervisor.find((x) => x.id === id); return s ? s.name || s.code || id : '—'; }; }
 
   /** departmentsForKind (helpers.js) لأقسام الأشخاص: أقسام النظام بس، بترتيب الأقسام الأساسية */
@@ -114,7 +117,7 @@ export class DailiesService {
     let days = 0, multi = 0; const pays: string[] = [], legacyPays: number[] = [];
     const rows = people.map((p) => {
       const recs = recordsFor(all, c.people, p.kind, p.id, b.from, b.to, q);
-      const owner = c.people[p.kind].find((x) => x.id === p.id);
+      const owner = firstById(c.people[p.kind]).get(p.id); // = find بالـ id (أول واحد)
       const byDate: Record<string, J[]> = {};
       for (const a of recs) { days += daysCredit(a); pays.push(newNet(a, owner, flags.get(a.id)).net); legacyPays.push(legacyNet(a, owner)); (byDate[a.date] = byDate[a.date] || []).push(a); }
       for (const g of Object.values(byDate)) if (g.length > 1) g.slice(1).forEach((a) => { multi += daysCredit(a); });
@@ -130,7 +133,7 @@ export class DailiesService {
   private filterOptions(c: Awaited<ReturnType<DailiesService['ctx']>>, all: J[]) {
     const byAr = (xs: string[]) => Array.from(new Set(xs.map((x) => String(x || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'ar'));
     return { projects: byAr(c.projects.map((p) => p.name || p.title)), sites: byAr(all.map((a) => a.site)), statuses: ATTENDANCE_STATUS,
-      supervisors: c.people.supervisor.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar', { sensitivity: 'base' })).map((s) => ({ id: s.id, name: s.name || '', code: s.code || '' })) };
+      supervisors: c.people.supervisor.slice().sort((a, b) => arBase(a.name || '', b.name || '')).map((s) => ({ id: s.id, name: s.name || '', code: s.code || '' })) };
   }
   private view(c: Awaited<ReturnType<DailiesService['ctx']>>, a: J, wages: boolean, flags: Map<string, ReturnType<typeof flagsOf> extends Map<string, infer F> ? F : never>) {
     const { _rev, ...rec } = a;
@@ -176,7 +179,7 @@ export class DailiesService {
     this.assert(u, COLL, 'view');
     const c = await this.ctx();
     const wages = this.wages(u);
-    const sorted = (xs: J[]) => xs.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar', { sensitivity: 'base' }));
+    const sorted = (xs: J[]) => xs.slice().sort((a, b) => arBase(a.name || '', b.name || ''));
     const pick = (p: J) => ({ id: p.id, name: p.name || '', code: p.code || '', ...(wages ? { dailyWage: p.dailyWage ?? null } : {}) });
     return { today: cairoTodayIso(), wages, statuses: ATTENDANCE_STATUS, projects: this.filterOptions(c, c.all).projects,
       people: { worker: sorted(c.people.worker.filter((w) => w.status === 'active' || !w.status)).map(pick), supervisor: sorted(c.people.supervisor.filter((s) => s.status !== 'inactive')).map(pick),
@@ -302,13 +305,13 @@ export class DailiesService {
     const list = filterAttendance(rows.map((r) => ({ ...r.data, id: r.id, _rev: r.rev })), employees, q);
     const name = (id: string) => { const e = employees.find((x) => x.id === id); return e ? e.name || e.code || id : '—'; };
     const label = (s: string) => (ATTENDANCE_STATUS.find((x) => x.code === s) || { label: s || '' }).label;
-    const dl = deps.map((r) => ({ ...r.data, id: r.id }) as J).filter((d) => !d.kind || d.kind === 'employees' || d.kind === 'all').sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar', { sensitivity: 'base' }));
+    const dl = deps.map((r) => ({ ...r.data, id: r.id }) as J).filter((d) => !d.kind || d.kind === 'employees' || d.kind === 'all').sort((a, b) => arBase(a.name || '', b.name || ''));
     return {
       source: await this.repo.source(ATT),
       cards: { total: list.length, present: list.filter((a) => a.status === 'present').length, absent: list.filter((a) => a.status === 'absent').length, late: list.filter((a) => a.status === 'late').length, half: list.filter((a) => a.status === 'half').length },
       rows: list.map(({ _rev, ...a }) => ({ ...a, rev: _rev, employeeName: name(a.employeeId), statusLabel: label(a.status) })),
       options: { departments: dl.map((d) => ({ id: d.id, name: d.name })), statuses: ATTENDANCE_STATUS,
-        employees: employees.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar', { sensitivity: 'base' })).map((e) => ({ id: e.id, name: e.name || '', code: e.code || '', departmentId: e.departmentId || '' })) },
+        employees: employees.slice().sort((a, b) => arBase(a.name || '', b.name || '')).map((e) => ({ id: e.id, name: e.name || '', code: e.code || '', departmentId: e.departmentId || '' })) },
       layout: await this.layoutDocs(ATT),
     };
   }

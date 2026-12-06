@@ -1,3 +1,4 @@
+import { arBase } from '../common/collate';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * 8.7.3 — قواعد المعدات ويومياتها: نقل حرفي من الواجهة القديمة (pages-equipment.js، وhelpers.js، وsmart-tools.js) — DEC-0139.
@@ -84,7 +85,7 @@ export function filterEquipment(c: Ctx, all: J[], f: EqFilters): J[] {
   if (f.xDocs) list = list.filter((p) => { const has = requiredEqDocs(c).some((d) => !eqHasDoc(c, p, d)); return f.xDocs === 'missing' ? has : !has; });
   const d = f.departmentId || '';
   if (d) list = d === '__none__' || d === 'none' ? list.filter((e) => !String(e.licenseCategory || '').trim()) : list.filter((e) => deptOf(e) === d);
-  return f.q && String(f.q).trim() ? list : list.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar', { sensitivity: 'base' }));
+  return f.q && String(f.q).trim() ? list : list.slice().sort((a, b) => arBase(a.name || '', b.name || ''));
 }
 
 // ---------------- التكلفة

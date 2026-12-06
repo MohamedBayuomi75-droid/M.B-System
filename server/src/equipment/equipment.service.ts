@@ -1,3 +1,4 @@
+import { arBase } from '../common/collate';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import type { AuthUser } from '../auth/auth.types';
@@ -114,7 +115,7 @@ export class EquipmentService {
   async formOptions(u: AuthUser) {
     this.assert(u, COLL, 'view');
     const [rows, c, types] = await Promise.all([this.repo.rows(COLL), this.ctx(), this.repo.docValue('equipmentTypes')]);
-    const byName = (xs: J[]) => xs.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar', { sensitivity: 'base' }));
+    const byName = (xs: J[]) => xs.slice().sort((a, b) => arBase(a.name || '', b.name || ''));
     return {
       nextCode: nextCode('EQ-', rows.map((r) => r.data)), today: c.today, statuses: EQUIPMENT_STATUS, ownership: EQUIPMENT_OWNERSHIP, insuranceStatuses: INSURANCE_STATUS_OPTS, dayKinds: DAY_KINDS,
       departments: c.deps.map((d) => ({ id: d.id, name: d.name || '' })), drivers: byName(c.drivers).map((d) => ({ id: d.id, name: d.name || '', code: d.code || '', licenseExpiry: d.licenseExpiry || '' })),
@@ -188,7 +189,7 @@ export class EquipmentService {
     const [rows, c] = await Promise.all([this.repo.rows(COLL), this.ctx()]);
     const all = this.visible(u, rows), eqOf = this.eqOf(all);
     const from = q.from || `${c.today.slice(0, 8)}01`, to = q.to || c.today;
-    let list = all.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar', { sensitivity: 'base' }));
+    let list = all.slice().sort((a, b) => arBase(a.name || '', b.name || ''));
     if (q.dept) list = q.dept === '__none__' ? list.filter((e) => !String(e.licenseCategory || '').trim()) : list.filter((e) => deptOf(e) === q.dept);
     if (q.status) list = list.filter((e) => e.status === q.status);
     const qs = String(q.q || '').trim().toLowerCase();

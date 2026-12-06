@@ -1,3 +1,4 @@
+import { arBase } from '../common/collate';
 /**
  * قواعد العمال (8.1.4، DEC-0121) — **نقل حرفي من الواجهة القديمة**، والمقارنة بالدوال القديمة نفسها في tests-merge/phase74.js:
  *  - النوع والقسم الأساسي (isTemporaryWorker، coreDeptIdFor، personDeptOnSave)، والاستقالة (isResignedStatus، movePersonToResignedArchive).
@@ -189,7 +190,7 @@ export function warning(c: Ctx, p: J, kind: PersonKind = 'worker'): string {
 // ---------------- القايمة (filteredWorkers + applyExtraPersonFilters)
 export interface WorkerFilters { q?: string; status?: string; type?: string; supervisorId?: string; project?: string; departmentId?: string; xCard?: string; xIns?: string; xDocs?: string; xData?: string }
 export const xInsNorm = (v0: unknown) => { const v = String(v0 || '').toLowerCase().trim(); if (!v) return 'empty'; if (v === 'none' || v === 'uninsured' || v.indexOf('غير') >= 0 || v === 'لا يوجد') return 'none'; if (v === 'pending' || v.indexOf('قيد') >= 0) return 'pending'; if (v === 'insured' || v.indexOf('مؤم') >= 0) return 'insured'; return v; };
-export const byNameAr = <T extends J>(list: T[]) => list.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar', { sensitivity: 'base' }));
+export const byNameAr = <T extends J>(list: T[]) => list.slice().sort((a, b) => arBase(a.name || '', b.name || ''));
 export function filterWorkers(c: Ctx, all: J[], f: WorkerFilters): J[] {
   let list = all.slice();
   if (f.status === 'temporary') list = list.filter((w) => isTemporaryWorker(w)); else if (f.status) list = list.filter((w) => w.status === f.status);
