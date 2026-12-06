@@ -79,8 +79,8 @@ const PAGES = {
   archive: { group: 'م-2', data: ['archiveTrash', 'personDocuments'] },
   'ledger.archive': { group: 'م-3', data: ['ledger.archiveFolders', 'ledger.archiveTrash'] },
   'clients.archive': { group: 'م-4', data: ['clients.docs'] },
-  backup: { group: 'م-1', data: ['settings'], note: 'شاشة `/app/settings` جاهزة (13م.1): الشركة والأوراق المطلوبة. باقي التبويبات: للديسكتوب، أو مع موديولاتها' },
-  users: { group: 'م-1', data: ['users'], note: 'شاشة `/app/users` جاهزة (13م.1)، والقايمة بتتقلب بعد الموافقة' },
+  backup: { group: 'م-1', data: ['settings'], note: 'شاشة `/app/settings` (13م.1، القايمة اتقلبت 2026-12-06): الشركة والأوراق المطلوبة. باقي التبويبات: للديسكتوب، أو مع موديولاتها' },
+  users: { group: 'م-1', data: ['users'], note: 'شاشة `/app/users` (13م.1)، والقايمة اتقلبت 2026-12-06' },
   'ledger.categories': { group: 'م-3', data: ['ledger.customCategories', 'ledger.customItemNames', 'ledger.customItemDescriptions', 'ledger.customSupplierItemCodes', 'ledger.hiddenSuggestions'] },
   // صفحات الموارد البشرية الفرعية (HR_HIDDEN_PAGES): مش أزرار، بتتفتح من جوّه الصفحات
   employeeDetail: { group: 'م-2', data: [], note: 'صفحة الموظف' },

@@ -8,14 +8,14 @@
 ## 1. التغطية حسب النوع (LEG)
 | النوع | العدد | ليه اختبار بيلمسه | اتنقل للنظام الجديد |
 |---|---|---|---|
-| page | 54 | 54 (100%) | 17 |
+| page | 54 | 54 (100%) | 19 |
 | calc | 120 | 70 (58%) | 0 |
 | data-write | 30 | 30 (100%) | 0 |
 | modal | 63 | 28 (44%) | 0 |
 | export/print | 37 | 5 (14%) | 0 |
 | permission | 8 | 7 (88%) | 8 |
 | electron-capability | 42 | 18 (43%) | 0 |
-| **الإجمالي** | **354** | **212 (60%)** | **25** |
+| **الإجمالي** | **354** | **212 (60%)** | **27** |
 
 ## 2. التغطية حسب الموديول (LEG)
 | الموديول | العدد | منها P0 (مقترح) | ليه اختبار | اتنقل | قرارات مفتوحة بتمنعه |
@@ -26,7 +26,7 @@
 | ديسكتوب | 42 | 15 | 18 (43%) | 0 | — |
 | العملاء والمشاريع | 38 | 11 | 30 (79%) | 2 | DEC-0035 (B-35) |
 | المخازن | 13 | 8 | 11 (85%) | 1 | DEC-0077 (B-77) |
-| الإعدادات | 11 | 1 | 10 (91%) | 8 | DEC-0035 (B-35) |
+| الإعدادات | 11 | 1 | 10 (91%) | 10 | DEC-0035 (B-35) |
 | (خارج القايمة) | 10 | 0 | 10 (100%) | 0 | — |
 | الحسابات | 6 | 0 | 6 (100%) | 3 | DEC-0013 (B-13)، DEC-0014 (B-14)، DEC-0015 (B-15)، DEC-0016 (B-16) |
 | التقارير | 4 | 0 | 4 (100%) | 0 | — |
@@ -130,8 +130,8 @@
 | LEG-0039 | page | الأرشيف | صفحة «أرشيف الموارد البشرية» (archive) | renderer/core/pages-archive.js:54 | legacy /legacy/ | phase22.js، phase61.js، phase14.js، phase3.js، phase74.js، phase75.js (+7) | Verified (باختبار) | DEC-0061 (B-61) |
 | LEG-0040 | page | الأرشيف | صفحة «أرشيف الموردين» (ledger.archive) | renderer/modules/ledger/pages-archive.js:215 | legacy /legacy/ | phase61.js | Verified (باختبار) | DEC-0061 (B-61) |
 | LEG-0041 | page | الأرشيف | صفحة «أرشيف العملاء والمشاريع» (clients.archive) | renderer/modules/clients/pages-archive.js:36 | legacy /legacy/ | phase8.js | Verified (باختبار) | DEC-0061 (B-61) |
-| LEG-0042 | page | الإعدادات | صفحة «الإعدادات العامة» (backup) | renderer/core/pages-backup.js:5 | legacy /legacy/ | phase10.js، phase29.js، phase32.js، phase34.js، phase35.js، phase36.js (+7) | Verified (باختبار) | DEC-0035 (B-35) |
-| LEG-0043 | page | الإعدادات | صفحة «المستخدمون» (users) | renderer/core/pages-users.js:16 | legacy /legacy/ | phase61.js، pages-smoke.js، phase10.js، phase11.js، phase12.js، phase13.js (+126) | Verified (باختبار) | DEC-0035 (B-35) |
+| LEG-0042 | page | الإعدادات | صفحة «الإعدادات العامة» (backup) | renderer/core/pages-backup.js:5 | angular /settings | phase10.js، phase29.js، phase32.js، phase34.js، phase35.js، phase36.js (+8) | Implemented (اتنقل) | DEC-0035 (B-35) |
+| LEG-0043 | page | الإعدادات | صفحة «المستخدمون» (users) | renderer/core/pages-users.js:16 | angular /users | phase61.js، pages-smoke.js، phase10.js، phase11.js، phase12.js، phase13.js (+126) | Implemented (اتنقل) | DEC-0035 (B-35) |
 | LEG-0044 | page | الإعدادات | صفحة «الاقتراحات» (ledger.categories) | renderer/modules/ledger/pages-categories.js:4 | legacy /legacy/ | phase61.js | Verified (باختبار) | DEC-0035 (B-35) |
 | LEG-0045 | page | (خارج القايمة) | صفحة «clients.dashboard» (clients.dashboard) — اسم بديل لـ dashboard | renderer/modules/hr/pages-dashboard.js:28 | legacy /legacy/ | phase20.js | Verified (باختبار) | — |
 | LEG-0046 | page | (خارج القايمة) | صفحة «fuel» (fuel) — اسم بديل لـ equipment | renderer/modules/hr/pages-equipment.js:32 | legacy /legacy/ | phase61.js، phase18.js، phase26.js، phase91.js، labor-equipment-reports-e2e.js، legacy-runner.js (+1) | Verified (باختبار) | — |

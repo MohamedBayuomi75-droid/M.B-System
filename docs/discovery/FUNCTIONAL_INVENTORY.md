@@ -63,8 +63,8 @@
 | LEG-0039 | [أرشيف الموارد البشرية](#archive) | الأرشيف | legacy /legacy/ | 9 | 1 | [ديسكتوب](visual-baseline/desktop/archive.png) · [موبايل](visual-baseline/mobile/archive.png) |
 | LEG-0040 | [أرشيف الموردين](#ledgerarchive) | الأرشيف | legacy /legacy/ | 5 | 1 | [ديسكتوب](visual-baseline/desktop/ledger.archive.png) · [موبايل](visual-baseline/mobile/ledger.archive.png) |
 | LEG-0041 | [أرشيف العملاء والمشاريع](#clientsarchive) | الأرشيف | legacy /legacy/ | 4 | 0 | [ديسكتوب](visual-baseline/desktop/clients.archive.png) · [موبايل](visual-baseline/mobile/clients.archive.png) |
-| LEG-0042 | [الإعدادات العامة](#backup) | الإعدادات | legacy /legacy/ | 115 | 6 | [ديسكتوب](visual-baseline/desktop/backup.png) · [موبايل](visual-baseline/mobile/backup.png) |
-| LEG-0043 | [المستخدمون](#users) | الإعدادات | legacy /legacy/ | 6 | 2 | [ديسكتوب](visual-baseline/desktop/users.png) · [موبايل](visual-baseline/mobile/users.png) |
+| LEG-0042 | [الإعدادات العامة](#backup) | الإعدادات | angular /settings | 115 | 6 | [ديسكتوب](visual-baseline/desktop/backup.png) · [موبايل](visual-baseline/mobile/backup.png) |
+| LEG-0043 | [المستخدمون](#users) | الإعدادات | angular /users | 6 | 2 | [ديسكتوب](visual-baseline/desktop/users.png) · [موبايل](visual-baseline/mobile/users.png) |
 | LEG-0044 | [الاقتراحات](#ledgercategories) | الإعدادات | legacy /legacy/ | 8 | 2 | [ديسكتوب](visual-baseline/desktop/ledger.categories.png) · [موبايل](visual-baseline/mobile/ledger.categories.png) |
 | LEG-0045 | [clients.dashboard](#clientsdashboard) | — | legacy /legacy/ | 53 | 1 | [ديسكتوب](visual-baseline/desktop/clients.dashboard.png) |
 | LEG-0046 | [fuel](#fuel) | — | legacy /legacy/ | 7 | 0 | [ديسكتوب](visual-baseline/desktop/fuel.png) |
@@ -930,7 +930,7 @@
 
 ### <a id="backup"></a>الإعدادات العامة — `backup` — LEG-0042
 - **القسم:** الإعدادات · **في القايمة:** أيوه · **دالة الرسم:** `renderBackupPage` (renderer/core/pages-backup.js:5)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase10.js، phase29.js، phase32.js، phase34.js، phase35.js، phase36.js، phase38.js، phase45.js
+- **المكان المستهدف:** angular /settings · **الاختبارات:** phase10.js، phase29.js، phase32.js، phase34.js، phase35.js، phase36.js، phase38.js، phase45.js
 - **العنوان الظاهر:** إعدادات النظام الموحد · **التبويبات:** 🏢 الشركة، 🔒 الأمان، 💾 النسخ الاحتياطي، 📤 الاستيراد والتصدير، 🧾 الموردون، 🏗️ العملاء، 📦 المخازن، ⚙️ التخزين والتحديث، 🧩 تعديلات مخصصة، 📋 أوراق العمل، 🌐 الشبكة، 🧾 سجل التدقيق، ⚠️ منطقة الخطر
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/backup.png) · [موبايل](visual-baseline/mobile/backup.png)
 
@@ -964,7 +964,7 @@
 
 ### <a id="users"></a>المستخدمون — `users` — LEG-0043
 - **القسم:** الإعدادات · **في القايمة:** أيوه · **دالة الرسم:** `renderUsersPage` (renderer/core/pages-users.js:16)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase61.js
+- **المكان المستهدف:** angular /users · **الاختبارات:** phase61.js
 - **العنوان الظاهر:** المستخدمون والصلاحيات · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/users.png) · [موبايل](visual-baseline/mobile/users.png)
 

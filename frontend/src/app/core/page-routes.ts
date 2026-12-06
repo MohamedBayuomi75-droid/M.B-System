@@ -18,6 +18,8 @@
  * المرحلة 8.4 (قلب التوجيه بموافقة 2026-11-24، DEC-0128): «الإجازات» → Angular. الشاشة الكاملة للطباعة والتقارير والتصدير (DEC-0127). الرجوع: السطرين دول.
  * بوابة المرحلة 8 (قلب التوجيه مرة واحدة بموافقة 2026-11-28، DEC-0145): «اليوميات» و«حضور الموظفين» و«المستحقات» و«المعدات» و«التكاليف» → Angular
  *   بعد البروفة المجمّعة (DEC-0136). الشاشة الكاملة لكشوف الحساب وصفحة المعدة والتصدير والطباعة. الرجوع: العشر سطور دول.
+ * 13م.1 (قلب التوجيه بموافقة 2026-12-06، DEC-0156): «المستخدمون» → /users و«الإعدادات العامة» → /settings. مفيش شاشة كاملة:
+ *   باقي تبويبات الإعدادات للديسكتوب بس أو مع موديولاتها (PHASE_13M_1_AFTER_REPORT). الرجوع: السطرين دول.
  */
 export interface PageRoute { key: string; label: string; icon: string; target: 'legacy' | 'angular'; path?: string; pilot?: boolean }
 
@@ -65,6 +67,8 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'clients.customers', label: 'العملاء — الشاشة الكاملة', icon: 'contact_page', target: 'legacy' },
   { key: 'warehouses.home', label: 'المخازن', icon: 'inventory_2', target: 'angular', path: '/warehouses' },
   { key: 'warehouses.home', label: 'المخازن — الشاشة الكاملة', icon: 'warehouse', target: 'legacy' },
+  { key: 'users', label: 'المستخدمون', icon: 'manage_accounts', target: 'angular', path: '/users' },
+  { key: 'backup', label: 'الإعدادات العامة', icon: 'settings', target: 'angular', path: '/settings' },
 ];
 
 /** رابط الصفحة القديمة: نفس الجلسة، والواجهة القديمة بتفتح الصفحة من hash */

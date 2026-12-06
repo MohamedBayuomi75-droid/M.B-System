@@ -23,6 +23,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
 
   console.log('[13م.1] المستخدمين: الشاشة = API');
   await gotoUsers();
+  const navHrefs = await page.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')));
+  ok(navHrefs.some((h) => /\/app\/users$/.test(h)) && navHrefs.some((h) => /\/app\/settings$/.test(h)) && !navHrefs.some((h) => /#(users|backup)$/.test(h)), 'القايمة: المستخدمون والإعدادات بيفتحوا الشاشات الجديدة');
   let U = (await api('GET', '/api/users')).body;
   eq((await cards()).sort(), U.map((u) => u.username).sort(), 'الكروت = المستخدمين');
   eq((await page.innerText('#usTotal')).trim(), String(U.length), 'الإجمالي');
