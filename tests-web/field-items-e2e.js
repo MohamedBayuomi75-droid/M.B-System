@@ -5,6 +5,11 @@
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, '../tests-merge/harness'));
 const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-merge/lib'));
+// بيقرا الرد أول ما يوصل: لو الشاشة اتنقلت بعده، الـ body بيضيع (Network.getResponseBody)
+function readResponse(page, pred) {
+  return page.waitForResponse(pred).then(async (r) => { let body = null; try { body = await r.json(); } catch (e) { /* */ } return { status: () => r.status(), body }; });
+}
+
 // صورة PNG صغيرة صالحة (1×1) للدليل
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 (async () => {
@@ -105,12 +110,12 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.click('#btnNewCar'); await page.waitForSelector('#appModal #fiCar'); await settle(300);
   eq([await page.inputValue('#fiFKind'), await page.inputValue('#fiCarSource'), await page.inputValue('#fiFProject')], ['car', rskId, 'pA'], 'النوع والمصدر والمشروع جاهزين من الخطر');
   await page.fill('#fiCarAction', 'حزام أمان وخط حياة لكل عامل على ارتفاع');
-  const [c1] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
-  eq([c1.status(), (await c1.json()).message], [400, 'الإجراء التصحيحي لازم يبقى ليه مسؤول وموعد'], 'من غير مسؤول وموعد: مرفوض'); await settle(300);
+  const [c1] = await Promise.all([readResponse(page, (x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
+  eq([c1.status(), c1.body.message], [400, 'الإجراء التصحيحي لازم يبقى ليه مسؤول وموعد'], 'من غير مسؤول وموعد: مرفوض'); await settle(300);
   await page.selectOption('#fiFOwner', { label: 'مسؤول السلامة' }); await page.fill('#fiFDue', '2026-12-10');
-  const [c2] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
+  const [c2] = await Promise.all([readResponse(page, (x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
   eq(c2.status(), 201, 'الإجراء اتسجّل'); await settle(600);
-  const carId = (await c2.json()).id;
+  const carId = c2.body.id;
   ok(await page.evaluate((id) => /CAR-\d{4}-00001/.test(document.querySelector(`#fiTable tr[data-id="${id}"]`).innerText) && /من RSK-\d{4}-00001/.test(document.querySelector(`#fiTable tr[data-id="${id}"] .fi-src`).innerText), carId), 'الجدول بيبيّن رقم المصدر');
   await page.click(`.btn-view-fi[data-id="${carId}"]`); await page.waitForSelector('#fiCarInfo'); await settle(200);
   ok(/RSK-\d{4}-00001/.test(await page.innerText('#fiCarSourceLink')) && /لسه/.test(await page.innerText('#fiCarVerification')), 'التفاصيل: المصدر برابط، والتحقق لسه');
@@ -138,12 +143,12 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.selectOption('#fiFKind', 'ir'); await settle(200);
   await page.selectOption('#fiFProject', 'pA'); await page.fill('#fiFTitle', 'فحص شدة عمود'); await page.fill('#fiIrElement', 'شدة العمود C3');
   await page.selectOption('#fiIrResult', 'rejected');
-  const [q1] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
-  eq([q1.status(), (await q1.json()).message], [400, 'اكتب ملاحظات الفحص'], '«مرفوض» من غير ملاحظات: مرفوض'); await settle(300);
+  const [q1] = await Promise.all([readResponse(page, (x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
+  eq([q1.status(), q1.body.message], [400, 'اكتب ملاحظات الفحص'], '«مرفوض» من غير ملاحظات: مرفوض'); await settle(300);
   await page.fill('#fiIrNote', 'الشدة مش رأسية');
-  const [q2] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
+  const [q2] = await Promise.all([readResponse(page, (x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
   eq(q2.status(), 201, 'طلب الفحص اتسجّل'); await settle(600);
-  const irId = (await q2.json()).id;
+  const irId = q2.body.id;
   await page.click(`.btn-view-fi[data-id="${irId}"]`); await page.waitForSelector('#fiChildren li'); await settle(200);
   ok(/مرفوض/.test(await page.innerText('#fiIrInfo')) && /NCR-\d{4}-00001 — عدم مطابقة — عدم مطابقة: شدة العمود C3 — مفتوح/.test(await page.innerText('#fiChildren')), 'الطلب بيبيّن النتيجة وعدم المطابقة المربوطة');
   await page.click('#fiChildren li a'); await page.waitForSelector('#fiNcrInfo'); await settle(200);
@@ -156,9 +161,9 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.selectOption('#fiFProject', 'pA'); await page.fill('#fiFTitle', 'الاستلام الابتدائي'); await page.selectOption('#fiHoType', 'preliminary'); await page.selectOption('#fiHoResult', 'accepted_with_remarks');
   await page.click('#fiAddRemark'); await page.locator('#fiRemarks .fi-remark-text').nth(0).fill('تشطيب الدرج'); await page.locator('#fiRemarks .fi-remark-sev').nth(0).selectOption('major');
   await page.click('#fiAddRemark'); await page.locator('#fiRemarks .fi-remark-text').nth(1).fill('دهان باب المدخل');
-  const [h1] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
+  const [h1] = await Promise.all([readResponse(page, (x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
   eq(h1.status(), 201, 'المحضر اتسجّل'); await settle(600);
-  const hoId = (await h1.json()).id;
+  const hoId = h1.body.id;
   await page.click(`.btn-view-fi[data-id="${hoId}"]`); await page.waitForSelector('#fiChildren li'); await settle(200);
   ok(/الملاحظات: 2 \(1 مهمة\)/.test(await page.innerText('#fiHoInfo')) && (await page.$$('#fiChildren li')).length === 2, 'المحضر: ملاحظتين (1 مهمة) واتفتحلهم بنود متابعة');
   await page.click('#appModal .modal-close'); await settle(200);
