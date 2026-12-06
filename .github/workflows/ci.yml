@@ -200,6 +200,9 @@ jobs:
       - name: Mobile size — core screens at 1300 and 390 widths, no sideways page scroll, add button and form save reachable (12.6)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/mobile-e2e.js
+      - name: Role guides — every role reaches every screen in its training guide, no JS errors (12.8, written to a temp folder)
+        if: matrix.suite == 'web-app-security'
+        run: GUIDES_OUT="$RUNNER_TEMP/role-guides" node tools/ui/role-guides.js
       - name: Executive dashboard — KPI cards = KPI engine, period/project filter, open source screen with the same filter, permissions (DEC-0150)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/dashboard-e2e.js
