@@ -229,12 +229,49 @@ export type { DKind };
  * وفي صفحة المشروع. السياق بيتبني من جديد مع أي تغيير في مدخلاته (costCtx)، فالمحفوظ بيروح معاه. النتيجة متجمّدة (مشتركة).
  */
 const SUMMARIES = new WeakMap<CostCtx, Map<string, unknown>>();
+/**
+ * 12.5ج (D-0025): وكمان **بين السياقات**: الملخص بيترجع زي ما هو لو كل مدخلاته للمشروع ده هي هي بالهوية (projectDeps) — فالحفظ في مشروع
+ * مابيعيدش حساب باقي المشاريع. السجلات ثابتة الهوية لحد ما تتغير (stableMap في costs.service)، فأي تعديل أو إضافة أو حذف بيغيّر المدخلات.
+ * **projectDeps لازم تغطي كل حاجة newSummaryCalc وlegacySummaryCalc بيقروها** (والاختبار بيقارن بالحساب المباشر بعد تغييرات عشوائية).
+ */
+const ACROSS = new Map<string, { deps: unknown[]; v: unknown }>();
+const ACROSS_MAX = 4000;
+const DEPS = new WeakMap<CostCtx, Map<string, unknown[]>>();
+function projectDeps(c: CostCtx, name: string): unknown[] {
+  let m = DEPS.get(c);
+  if (!m) DEPS.set(c, (m = new Map()));
+  let d = m.get(name);
+  if (!d) m.set(name, (d = projectDepsOf(c, name)));
+  return d;
+}
+function projectDepsOf(c: CostCtx, name: string): unknown[] {
+  const d: unknown[] = [c.idlePercent, projectByName(c, name)];
+  for (const a of onP(c.att, name)) { const f = a ? c.flags.get(a.id) : undefined; d.push(a, a && ownerOf(a, c.people), f ? f.join(',') : ''); }
+  d.push('|eq');
+  const eqById = firstById(c.equipment);
+  for (const x of onP(c.eqDaily, name)) d.push(x, x && eqById.get(x.equipmentId));
+  for (const xs of [c.fuelLogs, c.equipmentLogs, c.projectDaily, c.expenses, c.costs]) { d.push('|'); for (const x of onP(xs, name)) d.push(x); }
+  d.push('|inv');
+  const stocked = groupBy(c.movements, 'stocked', (mv: J) => (mv && (mv.type === 'in' || mv.type === 'adjust_in') && mv.supplierInvoiceId ? [mv.supplierInvoiceId] : []));
+  for (const inv of onP(c.invoices, name)) d.push(inv, !!inv && stocked.has(inv.id));
+  d.push('|mv');
+  const itemById = firstById(c.items);
+  for (const mv of onP(c.movements, name)) d.push(mv, mv && itemById.get(mv.itemId));
+  return d;
+}
+const sameDeps = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 function summaryMemo<T>(c: CostCtx, kind: string, projectName: string, from: string | undefined, to: string | undefined, f: () => T): T {
   let m = SUMMARIES.get(c);
   if (!m) SUMMARIES.set(c, (m = new Map()));
   const k = `${kind}\u0000${projectName}\u0000${from || ''}\u0000${to || ''}`;
   if (m.has(k)) return m.get(k) as T;
-  const v = deepFreeze(f());
+  const deps = projectDeps(c, s(projectName));
+  const prev = ACROSS.get(k);
+  let v: T;
+  if (prev && (prev.deps === deps || sameDeps(prev.deps, deps))) { v = prev.v as T; ACROSS.delete(k); } // للترتيب (الأحدث استخدامًا في الآخر)
+  else v = deepFreeze(f());
+  ACROSS.set(k, { deps, v });
+  if (ACROSS.size > ACROSS_MAX) ACROSS.delete(ACROSS.keys().next().value as string);
   m.set(k, v);
   return v;
 }
@@ -244,3 +281,5 @@ export function newSummary(c: CostCtx, projectName: string, from?: string, to?: 
 export function legacySummary(c: CostCtx, projectName: string, from?: string, to?: string): ReturnType<typeof legacySummaryCalc> {
   return summaryMemo(c, 'legacy', projectName, from, to, () => legacySummaryCalc(c, projectName, from, to));
 }
+/** للاختبار بس: الحساب المباشر من غير أي حفظ */
+export const summaryDirect = { newSummary: newSummaryCalc, legacySummary: legacySummaryCalc };

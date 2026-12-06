@@ -1,5 +1,5 @@
 import { arBase } from '../common/collate';
-import { coalesce, memoOn, memoResult } from '../common/coalesce';
+import { coalesce, memoOn, memoResult, stableMap } from '../common/coalesce';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import type { AuthUser } from '../auth/auth.types';
@@ -23,7 +23,8 @@ type Em = QueryRunner['manager'];
 const uid = () => `id_${Date.now().toString(36)}${randomBytes(4).toString('hex').slice(0, 7)}`;
 const COLL = 'costs';
 const fmtNum = (n: unknown) => toInt(n).toLocaleString('ar-EG', { maximumFractionDigits: 2 });
-const flat = (xs: Row[]) => xs.map((r) => ({ ...r.data, id: r.id, _rev: r.rev }) as J);
+/** 12.5ج: نفس الصف ← نفس الكائن (stableMap) عشان ملخص المشروع اللي ماتغيرتش بياناته يفضل محفوظ */
+const flat = (xs: Row[]) => stableMap(xs, 'costs:flat', (r) => ({ ...r.data, id: r.id, _rev: r.rev }) as J);
 const objOf = (v: unknown): J => (v && typeof v === 'object' && !Array.isArray(v) ? (v as J) : {});
 const tabOf = (kind: string) => (COST_TABS.find((t) => t.kind === kind) || COST_TABS[0]).id;
 

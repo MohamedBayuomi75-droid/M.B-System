@@ -179,6 +179,24 @@ export function sharedDoc(ds: DataSource, key: string, em?: EntityManager): Prom
   return load(em)();
 }
 
+/**
+ * 12.5ج (D-0025): نسخة ثابتة لكل صف مشترك (زي `{ ...r.data, id: r.id }`): نفس الصف (بالهوية) ← نفس الكائن، حتى بعد ما المجموعة تتغير
+ * (التحديث بالتغييرات بيسيب الصفوف اللي ماتغيرتش زي ما هي). كده الحسابات المحفوظة بالسجل (صافي اليومية مثلًا) وملخص المشروع بيفضلوا
+ * صالحين للي ماتغيرش. `tag` لازم يبقى ثابت ومختلف لكل شكل. النسخة متجمّدة (سطحيًا؛ والبيانات جوه متجمّدة من الكاش).
+ */
+const STABLE = new Map<string, WeakMap<object, unknown>>();
+export function stableMap<R extends object, T>(rows: readonly R[], tag: string, f: (r: R) => T): T[] {
+  let m = STABLE.get(tag);
+  if (!m) STABLE.set(tag, (m = new WeakMap()));
+  const wm = m;
+  return rows.map((r) => {
+    if (!r || typeof r !== 'object') return f(r);
+    let v = wm.get(r) as T | undefined;
+    if (v === undefined) { v = f(r); if (v && typeof v === 'object') Object.freeze(v); wm.set(r, v); }
+    return v;
+  });
+}
+
 /** حساب مشتق من مصفوفات مشتركة بيتعمل مرة واحدة طول ما نفس المصفوفات (بالهوية) موجودة — المفتاح أول مصفوفة، والباقي لازم يطابق */
 const MEMO = new WeakMap<object, Map<string, { deps: object[]; v: unknown }>>();
 export function memoOn<T>(name: string, deps: object[], f: () => T): T {

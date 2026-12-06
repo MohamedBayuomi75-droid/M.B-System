@@ -6,6 +6,7 @@ import { arBase } from '../common/collate';
  * الجديد للأيام (DEC-0129/0130: newNet بـ Money، واليوميات المعلّمة صفر لحد قرار المراجعة — DEC-0133). باقي البنود (البدلات والتكاليف
  * والمصاريف والمدفوع والخصومات) واحدة في الحسابين.
  */
+import { deepFreeze } from '../common/coalesce';
 import { bucket } from '../common/indexed';
 import { Money } from '../common/money';
 import { attPersonId, attType, daysCredit, DKind, Flag, legacyNet, newNet, round2, toInt } from '../dailies/dailies-rules';
@@ -91,12 +92,31 @@ function attDue(c: Ctx, kind: DKind, p: J, F?: string, T?: string) {
     // نفس السجلات (بنفس الترتيب) = نفس المستحق — فالفترات اللي بتختار نفس الأيام بتتحسب مرة (زي «لحد النهارده» و«من غير نهاية»)
     const byList = `${kind}|${p.id}#${list.map((a) => a.id).join(',')}`;
     const same = m.get(byList);
-    r = { list, base: same ? same.base : dayDue(c, list, p) };
+    r = { list, base: same ? same.base : dayDueAcross(c, kind, p, list) };
     if (!same) m.set(byList, r);
     m.set(k, r);
   }
   return r;
 }
+
+/**
+ * 12.5ج (D-0025): أجر الأيام بيتساب زي ما هو بين نسخ البيانات لو صاحبها وسجلاتها (بالهوية، بنفس الترتيب) وأسباب مراجعتها هي هي.
+ * الصفوف ثابتة الهوية لحد ما تتغير (stableMap في duesCtx)، فأي تعديل بيغيّر المدخلات ويتحسب من جديد.
+ */
+const DAY_DUE = new Map<string, { deps: unknown[]; v: { legacy: number; next: Money } }>();
+function dayDueAcross(c: Ctx, kind: DKind, p: J, list: J[]): { legacy: number; next: Money } {
+  const deps: unknown[] = [p];
+  for (const a of list) deps.push(a, (c.flags.get(a.id) || []).join(','));
+  const k = `${kind}|${p.id}#${list.map((a) => a.id).join(',')}`;
+  const hit = DAY_DUE.get(k);
+  if (hit && sameList(hit.deps, deps)) { DAY_DUE.delete(k); DAY_DUE.set(k, hit); return hit.v; }
+  const v = dayDue(c, list, p);
+  DAY_DUE.set(k, { deps, v });
+  if (DAY_DUE.size > ACROSS_MAX) DAY_DUE.delete(DAY_DUE.keys().next().value as string);
+  return v;
+}
+const ACROSS_MAX = 20000;
+const sameList = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 // ---------------- المدفوع والخصم والبدلات والتكاليف والمصاريف
 export const paidTotal = (c: Ctx, kind: PKind, id: string, F?: string, T?: string) => sumInt(paysFor(c, id).filter((p) => belongs(p, kind, id) && isActualPayment(p) && inRange(p.date, F, T)), (p) => p.amount);
@@ -213,7 +233,7 @@ const badge = (due: number | string, paid: number, bal: number | string) => {
   return (paid > 0 && b <= 0) || (d > 0 && b <= 0 && paid >= d);
 };
 /** صف عامل أو سواق (renderDuesWorkers / renderDuesDrivers + workerBalance / driverBalance) */
-export function laborRow(c: Ctx, kind: 'worker' | 'driver', p: J, F?: string, T?: string, supName = ''): DuesRow {
+function laborRowCalc(c: Ctx, kind: 'worker' | 'driver', p: J, F?: string, T?: string, supName = ''): DuesRow {
   const { list, base } = attDue(c, kind, p, F, T);
   const extras = extrasTotal(c, kind, p.id, F, T), paid = paidTotal(c, kind, p.id, F, T), penalty = penaltyTotal(c, kind, p.id, F, T), expenses = expensesTotal(c, kind, p.id, F, T);
   const legacyDue = toInt(base.legacy + extras), legacyBal = toInt(base.legacy + extras - paid - penalty - expenses);
@@ -222,7 +242,7 @@ export function laborRow(c: Ctx, kind: 'worker' | 'driver', p: J, F?: string, T?
     extras, penalty, expenses, paid, baseDue: m(base.next), due: m(due), bal: m(bal), legacyBaseDue: base.legacy, legacyDue, legacyBal, paidBadge: badge(m(due), paid, m(bal)) };
 }
 /** صف موظف (renderDuesEmployees): الخصم = employeePenalties + خصومات workerPayments للموظف */
-export function employeeRow(c: Ctx, e: J, F?: string, T?: string, deptName = ''): DuesRow {
+function employeeRowCalc(c: Ctx, e: J, F?: string, T?: string, deptName = ''): DuesRow {
   const base = employeeDue(c, e, F, T);
   const paid = paidTotal(c, 'employee', e.id, F, T);
   const penalty = toInt(employeePenaltyTotal(c, e.id, F, T) + penaltyTotal(c, 'employee', e.id, F, T));
@@ -232,7 +252,7 @@ export function employeeRow(c: Ctx, e: J, F?: string, T?: string, deptName = '')
     extras, penalty, expenses, paid, baseDue: String(base), due: String(due), bal: String(bal), legacyBaseDue: base, legacyDue: due, legacyBal: bal, paidBadge: badge(due, paid, bal) };
 }
 /** كشف المشرف من غير مشروع (supervisorWageStatement، helpers.js:2119) — بالحساب القديم والجديد */
-export function supervisorStatement(c: Ctx, s: J, F?: string, T?: string, ownOnly = false) {
+function supervisorStatementCalc(c: Ctx, s: J, F?: string, T?: string, ownOnly = false) {
   // ownOnly (11.8): أرقام المشرف نفسه بس (own*) — مابتعتمدش على عماله، فبنتخطّى حساب العمال (الاستحقاق والمطابقة)
   const workers = ownOnly ? [] : c.people.worker.filter((w) => w.supervisorId === s.id).sort((a, b) => arBase(a.name || '', b.name || ''));
   const rows = workers.map((w) => {
@@ -282,7 +302,7 @@ export function supervisorRow(c: Ctx, s: J, F?: string, T?: string): DuesRow {
  * صف معدة (renderDuesEquipment): التكلفة القديمة (equipmentDailyCost) والجديدة (DEC-0140)، و«أيام التشغيل» = **مجموع الأيام** (DEC-0139 د-3)
  * والقديمة (عدد السجلات) جنبها.
  */
-export function equipmentRow(c: Ctx, eq: J, F?: string, T?: string, supName = ''): DuesRow {
+function equipmentRowCalc(c: Ctx, eq: J, F?: string, T?: string, supName = ''): DuesRow {
   const logs = eqDailyFor(c, eq.id).filter((d) => d.equipmentId === eq.id && inRange(d.date, F, T));
   const hours = logs.reduce((s, d) => s + (Number(d.hours) || 0), 0);
   const baseL = toInt(logs.reduce((s, d) => s + equipmentDailyCost(d, eq), 0)), baseN = Money.sum(logs.map((d) => newCost(d, eq, c.idlePercent ?? 50)).concat(['0']));
@@ -324,3 +344,59 @@ export function logTotals(list: J[]) {
   };
 }
 export { smartMatch } from '../common/smart-search';
+
+/**
+ * 12.5ج (D-0025): صف الشخص (العامل والسواق والموظف والمعدة، وأرقام المشرف نفسه) **بين نسخ البيانات**: بيترجع زي ما هو لو كل مدخلاته هي هي
+ * بالهوية (personSig)، فحفظ يومية أو دفعة لشخص مابيعيدش حساب باقي الناس (في المستحقات والاستحقاق والمطابقة).
+ * **personSig لازم تغطي كل حاجة الحساب بيقراها للشخص ده** — والاختبار بيقارن بالحساب المباشر بعد تغييرات عشوائية.
+ */
+const SIGS = new WeakMap<Ctx, Map<string, unknown[]>>();
+function personSig(c: Ctx, kind: PKind, p: J): unknown[] {
+  let m = SIGS.get(c);
+  if (!m) SIGS.set(c, (m = new Map()));
+  const key = `${kind}|${p.id}`;
+  const hit = m.get(key);
+  if (hit && hit[0] === p) return hit;
+  const id = p.id, pp = { worker: c.people.worker, supervisor: c.people.supervisor, driver: c.people.driver };
+  // الإعدادات: الحقلين اللي employeeDue بيقراهم بس (مش كائن الإعدادات كله، عشان أي حفظ لمستند تاني مايلغيش المحفوظ)
+  const d: unknown[] = [p, String(c.settings.employeeSalaryMode || 'fixed'), String(c.settings.workDaysPerMonth), c.idlePercent, '|a'];
+  for (const a of attFor(c, id)) d.push(a, a && attType(a, pp), a ? (c.flags.get(a.id) || []).join(',') : '');
+  const add = (tag: string, xs: J[]) => { d.push(tag); for (const x of xs) d.push(x); };
+  add('|p', paysFor(c, id)); add('|c', costsFor(c, id)); add('|e', expensesFor(c, id)); add('|q', eqDailyFor(c, id));
+  add('|ep', byEmployee(c.empPens, id)); add('|ea', byEmployee(c.empAtt, id)); add('|pr', byEmployee(c.payroll, id));
+  if (kind === 'supervisor') {
+    add('|se', c.supExpenses.filter((e) => e && e.supervisorId === id));
+    for (const q of c.people.equipment) if (q && q.supervisorId === id) { d.push('|eq', q); add('|eqd', eqDailyFor(c, q.id)); add('|eqp', paysFor(c, q.id)); }
+  }
+  m.set(key, d);
+  return d;
+}
+const ROWS = new Map<string, { sig: unknown[]; v: unknown }>();
+export function acrossPerson<T>(c: Ctx, fn: string, kind: PKind, p: J, F: string | undefined, T: string | undefined, extra: string, f: () => T): T {
+  if (!p || typeof p !== 'object' || !p.id) return f();
+  const k = `${fn}|${kind}|${p.id}|${F ?? ''}|${T ?? ''}|${extra}`;
+  const sig = personSig(c, kind, p);
+  const hit = ROWS.get(k);
+  if (hit && (hit.sig === sig || sameList(hit.sig, sig))) { ROWS.delete(k); ROWS.set(k, { sig, v: hit.v }); return hit.v as T; }
+  const v = f();
+  ROWS.set(k, { sig, v });
+  if (ROWS.size > ACROSS_MAX) ROWS.delete(ROWS.keys().next().value as string);
+  return v;
+}
+const frozen = <T>(v: T): T => deepFreeze(v);
+export function laborRow(c: Ctx, kind: 'worker' | 'driver', p: J, F?: string, T?: string, supName = ''): DuesRow {
+  return acrossPerson(c, 'labor', kind, p, F, T, supName, () => frozen(laborRowCalc(c, kind, p, F, T, supName)));
+}
+export function employeeRow(c: Ctx, e: J, F?: string, T?: string, deptName = ''): DuesRow {
+  return acrossPerson(c, 'employee', 'employee', e, F, T, deptName, () => frozen(employeeRowCalc(c, e, F, T, deptName)));
+}
+export function equipmentRow(c: Ctx, eq: J, F?: string, T?: string, supName = ''): DuesRow {
+  return acrossPerson(c, 'equipment', 'equipment', eq, F, T, supName, () => frozen(equipmentRowCalc(c, eq, F, T, supName)));
+}
+/** أرقام المشرف نفسه (ownOnly) بتتحفظ بين النسخ؛ والكشف الكامل (معاه عماله) بيتحسب كل مرة (وأجر أيام العمال محفوظ في attDue) */
+export function supervisorStatement(c: Ctx, s: J, F?: string, T?: string, ownOnly = false): ReturnType<typeof supervisorStatementCalc> {
+  if (!ownOnly) return supervisorStatementCalc(c, s, F, T, false);
+  return acrossPerson(c, 'supOwn', 'supervisor', s, F, T, '', () => frozen(supervisorStatementCalc(c, s, F, T, true)));
+}
+/** للاختبار بس: الحساب المباشر من غير حفظ بين النسخ */
+export const duesDirect = { laborRow: laborRowCalc, employeeRow: employeeRowCalc, equipmentRow: equipmentRowCalc, supervisorStatement: supervisorStatementCalc };

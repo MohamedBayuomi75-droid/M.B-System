@@ -101,6 +101,21 @@ describe('12.5b read cache: fresh after every write', () => {
     expect([await total(), await one(), await comp()]).toEqual([t0 + 500, o0 + 500, c0 + 500]);
   });
 
+  it('supplier balances (12.5c, kept per supplier across versions): an invoice, an edit and a payment delete each change only that supplier', async () => {
+    const bal = async (sid: string) => ((await get('/api/v1/supplier-payments/balances')) as { supplierId: string; balance: string }[]).find((b) => b.supplierId === sid)!.balance.replace(/\.?0+$/, '');
+    await write([up('ledger.suppliers', 'spA', { name: 'مورد أ', openingBalance: 0 }), up('ledger.suppliers', 'spB', { name: 'مورد ب', openingBalance: 0 }),
+      up('ledger.invoices', 'iB', { supplierId: 'spB', invoiceNo: 'B-1', date: '2026-03-01', totalInvoice: 700, netInvoice: 700 })]);
+    expect([await bal('spA'), await bal('spB')]).toEqual(['0', '700']);
+    await write([up('ledger.invoices', 'iA', { supplierId: 'spA', invoiceNo: 'A-1', date: '2026-03-02', totalInvoice: 1000, netInvoice: 1000 })]);
+    expect([await bal('spA'), await bal('spB')]).toEqual(['1000', '700']);
+    await write([up('ledger.invoices', 'iA', { netInvoice: 1200, totalInvoice: 1200 }, await revOf('ledger.invoices', 'iA'))]);
+    expect(await bal('spA')).toBe('1200');
+    await write([up('ledger.payments', 'pyA', { supplierId: 'spA', date: '2026-03-03', amount: 200, direction: 'pay' })]);
+    expect(await bal('spA')).toBe('1000');
+    await write([del('ledger.payments', 'pyA', await revOf('ledger.payments', 'pyA'))]);
+    expect([await bal('spA'), await bal('spB')]).toEqual(['1200', '700']);
+  });
+
   it('saves (inside the write lock): rev checks see the latest version, never a cached older one', async () => {
     const D = '/api/v1/dailies';
     const created = await t.http().post(D).set(bearer(admin)).set('Idempotency-Key', `read-cache-key-${++n}`).send({ personType: 'worker', personId: 'w1', date: '2026-03-20', project: 'مشروع أ', days: '1' });

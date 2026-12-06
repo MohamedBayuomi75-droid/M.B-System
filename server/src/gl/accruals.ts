@@ -1,7 +1,7 @@
-import { memoOn } from '../common/coalesce';
+import { memoOn, stableMap } from '../common/coalesce';
 import { Money } from '../common/money';
 import { flagsOf, newNet } from '../dailies/dailies-rules';
-import { attOf, Ctx, employeeRow, equipmentRow, laborRow, supervisorStatement } from '../dues/dues-rules';
+import { acrossPerson, attOf, Ctx, employeeRow, equipmentRow, laborRow, supervisorStatement } from '../dues/dues-rules';
 import type { J } from './gl-rules';
 
 /**
@@ -19,7 +19,8 @@ export interface AccrualDoc {
 }
 
 export function duesCtx(rows: Record<string, { id: string; data: J; rev: number }[]>, settings: J): Ctx {
-  const flat = (n: string) => (rows[n] || []).map((x) => ({ ...x.data, id: x.id, rev: x.rev }) as J);
+  // 12.5ج: نفس الصف ← نفس الكائن (stableMap)، عشان صفوف المستحقات المحفوظة بين النسخ (personSig) تفضل صالحة للي ماتغيرش
+  const flat = (n: string) => stableMap(rows[n] || [], 'dues:flat', (x) => ({ ...x.data, id: x.id, rev: x.rev }) as J);
   const people = { worker: flat('workers'), supervisor: flat('supervisors'), driver: flat('drivers'), employee: flat('employees'), equipment: flat('equipment') };
   const att = flat('workerAttendance');
   return {
@@ -53,7 +54,13 @@ export function firstMonth(c: Ctx): string | null {
 }
 
 /** استحقاق شخص في فترة (من الشهر لحد `to`) — أو null لو مفيش حاجة */
+/** 12.5ج (D-0025): استحقاق الشخص في الشهر بيتساب زي ما هو بين نسخ البيانات لو مدخلات الشخص ماتغيرتش (acrossPerson / personSig). للقراية بس */
 export function accrualOf(c: Ctx, kind: AccKind, p: J, month: string, to: string): AccrualDoc | null {
+  return acrossPerson(c, 'accrual', kind, p, `${month}-01`, to, '', () => { const d = accrualCalc(c, kind, p, month, to); return d ? Object.freeze(d) : d; });
+}
+/** للاختبار بس: الحساب المباشر من غير حفظ بين النسخ */
+export const accrualDirect = (c: Ctx, kind: AccKind, p: J, month: string, to: string) => accrualCalc(c, kind, p, month, to);
+function accrualCalc(c: Ctx, kind: AccKind, p: J, month: string, to: string): AccrualDoc | null {
   const from = `${month}-01`;
   let base = Money.zero(), extras = Money.zero(), deductions = Money.zero();
   const byProject = new Map<string, Money>();

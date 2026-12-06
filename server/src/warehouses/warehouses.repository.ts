@@ -1,3 +1,4 @@
+import { sharedRows } from '../common/coalesce';
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
@@ -9,7 +10,7 @@ export interface Rec { id: string; data: Record<string, unknown>; rev: number }
 export class WarehousesRepository {
   constructor(@InjectDataSource() private readonly ds: DataSource) {}
   all(collection: string): Promise<Rec[]> {
-    return this.ds.query(`SELECT id, data, rev FROM legacy_records WHERE collection = $1 AND deleted_at IS NULL ORDER BY created_at, id`, [collection]);
+    return sharedRows(this.ds, collection) as Promise<Rec[]>; // 12.5ج: نفس كاش الصفوف المشترك (متجمّد — للقراية بس)
   }
   async one(collection: string, id: string): Promise<Rec | null> {
     return (await this.ds.query(`SELECT id, data, rev FROM legacy_records WHERE collection = $1 AND id = $2 AND deleted_at IS NULL`, [collection, id]))[0] ?? null;

@@ -1,3 +1,4 @@
+import { deepFreeze, sharedRows } from '../common/coalesce';
 import { bucket } from '../common/indexed';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { GlService } from '../gl/gl.service';
@@ -33,12 +34,13 @@ const amt = (v: unknown) => Money.fromNumberUnsafe(Number(v) || 0);
  *  - التعديل سجل واحد زي القديم (س2). ومراجعة الدفعات من غير اتجاه دفعة بدفعة (B-53).
  *  - الرصيد وكشف الحساب بقاعدة F-05، ومعاهم الرصيد بالطريقة الحالية وعلامة الفرق (DEC-0113 د-2).
  */
+const BAL_MEMO = new Map<string, { deps: unknown[]; v: ReturnType<typeof balanceDiff> }>();
 @Injectable()
 export class SupplierPaymentsService {
   constructor(@InjectDataSource() private readonly ds: DataSource, private readonly data: DataService, private readonly numbering: NumberingService, private readonly gl: GlService) {}
 
   private all(c: string, qr?: QueryRunner): Promise<Rec[]> {
-    return (qr ?? this.ds).query(`SELECT id, data, rev FROM legacy_records WHERE collection = $1 AND deleted_at IS NULL ORDER BY created_at, id`, [c]);
+    return sharedRows(this.ds, c, qr?.manager) as Promise<Rec[]>; // 12.5ج: نفس كاش الصفوف المشترك (متجمّد — للقراية بس)
   }
   private async doc(key: string, qr: QueryRunner): Promise<{ data: Record<string, unknown>; rev: number }> {
     const [r] = await qr.query(`SELECT data, rev FROM docs WHERE key = $1`, [key]);
@@ -203,9 +205,11 @@ export class SupplierPaymentsService {
 
   private async ledger(supplierId?: string) {
     const [sups, invs, pays] = await Promise.all([this.all('ledger.suppliers'), this.all('ledger.invoices'), this.all(COLL)]);
-    const by = (xs: Rec[], sid: string): Pay[] => bucket(xs, 'supplier', (x: Rec) => [x.data.supplierId], sid).filter((x) => x.data.supplierId === sid).map((x) => ({ ...x.data, id: x.id })); // 11.8: من فهرس بالمورد
+    const rowsOf = (xs: Rec[], sid: string): Rec[] => bucket(xs, 'supplier', (x: Rec) => [x.data.supplierId], sid).filter((x) => x.data.supplierId === sid);
+    const by = (xs: Rec[], sid: string): Pay[] => rowsOf(xs, sid).map((x) => ({ ...x.data, id: x.id })); // 11.8: من فهرس بالمورد
     const invNo = new Map(invs.map((i) => [i.id, s(i.data.invoiceNo)]));
-    return { sups: supplierId ? sups.filter((x) => x.id === supplierId) : sups, inv: (sid: string) => by(invs, sid), pay: (sid: string) => by(pays, sid).map((p) => ({ ...p, _ref: p.invoiceId ? invNo.get(p.invoiceId) : '-' })) };
+    return { sups: supplierId ? sups.filter((x) => x.id === supplierId) : sups, inv: (sid: string) => by(invs, sid), pay: (sid: string) => by(pays, sid).map((p) => ({ ...p, _ref: p.invoiceId ? invNo.get(p.invoiceId) : '-' })),
+      invRows: (sid: string) => rowsOf(invs, sid), payRows: (sid: string) => rowsOf(pays, sid) };
   }
   /** كشف الحساب بـ F-05 (نفس حركات الرصيد) + الرصيد بالطريقة الحالية للعلامة */
   async statement(u: AuthUser, supplierId: string, q: StatementQuery) {
@@ -222,7 +226,20 @@ export class SupplierPaymentsService {
     const L = await this.ledger();
     // lastActivity: لترتيب «آخر نشاط» في شاشة الموردين (supplierListView القديمة: أحدث تاريخ فاتورة أو دفعة)
     const last = (sid: string) => ([...L.inv(sid), ...L.pay(sid)] as Pay[]).reduce((m, x) => { const d = s(x.date).slice(0, 10); return d > m ? d : m; }, '');
-    return L.sups.map((sp) => ({ supplierId: sp.id, name: s(sp.data.name), lastActivity: last(sp.id), ...balanceDiff({ ...sp.data, id: sp.id }, L.inv(sp.id), L.pay(sp.id)) }))
+    return L.sups.map((sp) => ({ supplierId: sp.id, name: s(sp.data.name), lastActivity: last(sp.id), ...this.diffOf(sp, L) }))
       .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  }
+  /**
+   * 12.5ج (D-0025): رصيد المورد (balanceDiff) بيتساب زي ما هو بين نسخ البيانات لو صف المورد وفواتيره ومدفوعاته (بالهوية وبنفس الترتيب)
+   * هي هي — فالحفظ لمورد مابيعيدش حساب كل الموردين. الصفوف المشتركة ثابتة الهوية لحد ما تتغير.
+   */
+  private diffOf(sp: Rec, L: Awaited<ReturnType<SupplierPaymentsService['ledger']>>) {
+    const deps: unknown[] = [sp, '|i', ...L.invRows(sp.id), '|p', ...L.payRows(sp.id)];
+    const hit = BAL_MEMO.get(sp.id);
+    if (hit && hit.deps.length === deps.length && hit.deps.every((x, i) => x === deps[i])) return hit.v;
+    const v = deepFreeze(balanceDiff({ ...sp.data, id: sp.id }, L.inv(sp.id), L.pay(sp.id)));
+    BAL_MEMO.set(sp.id, { deps, v });
+    if (BAL_MEMO.size > 20000) BAL_MEMO.delete(BAL_MEMO.keys().next().value as string);
+    return v;
   }
 }
