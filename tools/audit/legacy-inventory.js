@@ -1,0 +1,212 @@
+#!/usr/bin/env node
+/* eslint-disable no-console */
+// حصر الصفحات القديمة — خطة v1.4.5، الحزمة 13م.0 (DEC-0156).
+//
+// بيقرا الصفحات من renderer/core/modules.js (NAV_SECTIONS + HR_HIDDEN_PAGES)، والتوجيه من frontend/src/app/core/page-routes.ts،
+// وأعداد السجلات الحقيقية (مجاميع بس) من docs/discovery/DATA_DICTIONARY.md، ويكتب docs/reports/v1.4.5/LEGACY_INVENTORY.md.
+// التصنيف (م-1…م-6) و«الشاشة الكاملة» من القرارات (PHASE_13M_BEFORE_REPORT.md وتعليقات page-routes.ts) ومتسجّلين هنا.
+//
+//   node tools/audit/legacy-inventory.js          ← يكتب الملف
+//   node tools/audit/legacy-inventory.js --check  ← يفشل لو الملف قديم، أو فيه صفحة قديمة مالهاش تصنيف (بوابة 13م.7)
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.resolve(__dirname, '../..');
+const OUT = path.join(ROOT, 'docs/reports/v1.4.5/LEGACY_INVENTORY.md');
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+
+/** المجموعات (PHASE_13M_BEFORE_REPORT.md §ب، والترتيب ق-2) */
+const GROUPS = {
+  'م-1': { pkg: '13م.1', title: 'الإدارة والإعدادات' },
+  'م-6': { pkg: '13م.2', title: 'اللوحة و«مهامي»' },
+  'م-3': { pkg: '13م.3', title: 'بقية الموردين' },
+  'م-2': { pkg: '13م.4', title: 'بقية الموارد البشرية' },
+  'م-5': { pkg: '13م.5', title: '«الشاشة الكاملة» والتقارير' },
+  'م-4': { pkg: '13م.6', title: 'العملاء والعقود' },
+};
+
+/**
+ * لكل صفحة قديمة: المجموعة اللي هتتبني فيها (لو لسه قديمة أو ليها شاشة كاملة)، ومجموعات البيانات، وإيه اللي لسه بيفتح القديمة.
+ * full: الحاجات اللي الشاشة الجديدة لسه بتفتح «الشاشة الكاملة» عشانها (من قرارات قلب التوجيه).
+ */
+const PAGES = {
+  dashboard: { group: 'م-6', data: [], note: '`/app/dashboard` موجودة من المرحلة 11. قلب سطر في page-routes.ts' },
+  'tasks.my': { group: 'م-6', data: ['dailyTasks'], note: 'من الاعتمادات والتنبيهات الموجودين' },
+  hrHome: { group: 'م-2', data: [], note: 'لوحات الموارد البشرية' },
+  employees: { group: 'م-5', data: ['employees', 'resignedArchive', 'employeePenalties'], full: ['صفحة الموظف', 'الحضور', 'الحذف', 'الإجراءات الجماعية', 'التصدير', '«إضافة مستقيل»', 'تعديل التخطيط'], dec: 'DEC-0125' },
+  supervisors: { group: 'م-5', data: ['supervisors', 'supervisorExpenses', 'supervisorPayments'], full: ['كشف الحساب', 'صفحة الشخص', 'الحذف', 'الإجراءات الجماعية', 'التصدير', 'تعديل التخطيط'], dec: 'DEC-0123' },
+  workers: { group: 'م-5', data: ['workers', 'workerPenalties'], full: ['صفحة العامل', 'كشف المستحقات', 'الحذف', 'الإجراءات الجماعية', 'التصدير', 'تعديل التخطيط'], dec: 'DEC-0121' },
+  drivers: { group: 'م-5', data: ['drivers'], full: ['كشف الحساب', 'صفحة الشخص', 'الحذف', 'الإجراءات الجماعية', 'التصدير', 'تعديل التخطيط'], dec: 'DEC-0123' },
+  equipment: { group: 'م-5', data: ['equipment', 'equipmentDaily', 'equipmentLogs', 'fuelLogs'], full: ['صفحة المعدة', 'كشف الحساب', 'التصدير', 'الطباعة'], dec: 'DEC-0145' },
+  attendance: { group: 'م-5', data: ['attendance'], full: ['التصدير', 'الطباعة'], dec: 'DEC-0145' },
+  workerAttendance: { group: 'م-5', data: ['workerAttendance'], full: ['التصدير', 'الطباعة'], dec: 'DEC-0145' },
+  leaves: { group: 'م-5', data: ['leaves'], full: ['الطباعة', 'التقارير', 'التصدير'], dec: 'DEC-0127' },
+  performance: { group: 'م-2', data: ['performanceReviews'] },
+  'clients.customers': { group: 'م-4', data: ['clients.customers'], full: ['الأرصدة', 'كشف الحساب', 'الحذف'], dec: '6.1' },
+  projects: { group: 'م-5', data: ['projects', 'projectDaily', 'projectPlans'], full: ['عرض المشروع', 'التكلفة', 'المسار', 'الحذف', 'التصدير'], dec: 'DEC-0117' },
+  'clients.workSurveys': { group: 'م-4', data: ['clients.workSurveys'] },
+  'clients.boqs': { group: 'م-4', data: ['clients.boqs'] },
+  'clients.contracts': { group: 'م-4', data: ['clients.contracts'] },
+  'clients.invoices': { group: 'م-4', data: ['clients.invoices'] },
+  'clients.guarantees': { group: 'م-4', data: ['clients.guarantees'] },
+  'clients.comparison': { group: 'م-4', data: [] },
+  'clients.crm': { group: 'م-4', data: ['clients.opportunities', 'clients.activities'] },
+  'ledger.suppliers': { group: 'م-5', data: ['ledger.suppliers'], full: ['الأرصدة', 'الفواتير', 'كشف الحساب', 'الحذف'], dec: '6.1' },
+  'ledger.invoices': { group: 'م-5', data: ['ledger.invoices'], full: ['الحذف', 'التصدير', 'المرفقات'], dec: 'DEC-0108' },
+  'ledger.quarterly': { group: 'م-3', data: [], note: 'إشعارات الخصم (DEC-0108 كانت على الشاشة الكاملة للفواتير)' },
+  'ledger.returns': { group: 'م-5', data: [], full: ['الحذف', 'التصدير', 'المرفقات'], dec: 'DEC-0108' },
+  'warehouses.home': { group: 'م-5', data: ['warehouses.items', 'warehouses.locations', 'warehouses.movements', 'warehouses.stocktakes'], full: ['الاستلام والصرف بتكلفتهم', 'الجرد'], dec: '6.2-ب', note: 'التكلفة مستنية B-20 (E-03)' },
+  'warehouses.reports': { group: 'م-5', data: [], note: 'تقارير المخازن. التقييم مستني B-20 (E-03)' },
+  transfers: { group: 'م-2', data: ['resourceTransfers', 'transfers'] },
+  workerDues: { group: 'م-5', data: ['workerPayments', 'payments'], full: ['كشوف الحساب', 'التصدير', 'الطباعة'], dec: 'DEC-0145' },
+  'ledger.payments': { group: 'م-5', data: ['ledger.payments'], full: ['الحذف', 'التصدير', 'طباعة الكشف', 'المرفقات'], dec: '7.3' },
+  expenses: { group: 'م-2', data: ['expenses', 'licenseExpenses'] },
+  costs: { group: 'م-5', data: ['costs'], full: ['التصدير', 'الطباعة'], dec: 'DEC-0145' },
+  'clients.collections': { group: 'م-4', data: ['clients.collections'] },
+  'clients.accounts': { group: 'م-4', data: [] },
+  'safety.items': { data: [] },
+  'gl.accounts': { data: [] },
+  'gl.costCenters': { data: [] },
+  'gl.periods': { data: [] },
+  'gl.journals': { data: [] },
+  'gl.treasury': { data: [] },
+  'gl.reports': { data: [] },
+  reports: { group: 'م-2', data: [], note: 'تقارير الموارد البشرية' },
+  'clients.reports': { group: 'م-4', data: [] },
+  'ledger.reports': { group: 'م-3', data: [] },
+  'accounts.reports': { group: 'م-5', data: [], note: 'جزء منها في `/app/accounting/reports` (المرحلة 10)' },
+  archive: { group: 'م-2', data: ['archiveTrash', 'personDocuments'] },
+  'ledger.archive': { group: 'م-3', data: ['ledger.archiveFolders', 'ledger.archiveTrash'] },
+  'clients.archive': { group: 'م-4', data: ['clients.docs'] },
+  backup: { group: 'م-1', data: ['settings'], note: 'الإعدادات العامة (الشركة والترقيم). النسخ نفسها بقت على السيرفر (H-4)، مش من الصفحة دي' },
+  users: { group: 'م-1', data: ['users', 'departments'], note: 'المستخدمين والأدوار والأقسام (`departments`)' },
+  'ledger.categories': { group: 'م-3', data: ['ledger.customCategories', 'ledger.customItemNames', 'ledger.customItemDescriptions', 'ledger.customSupplierItemCodes', 'ledger.hiddenSuggestions'] },
+  // صفحات الموارد البشرية الفرعية (HR_HIDDEN_PAGES): مش أزرار، بتتفتح من جوّه الصفحات
+  employeeDetail: { group: 'م-2', data: [], note: 'صفحة الموظف' },
+  personDetail: { group: 'م-2', data: [], note: 'صفحة الشخص (عامل/مشرف/سائق)' },
+  fuel: { group: 'م-2', data: ['fuelLogs'] },
+  documents: { group: 'م-2', data: ['personDocuments'] },
+  assistant: { group: 'م-2', data: [], note: 'المساعد' },
+  payroll: { group: 'م-2', data: ['payroll'] },
+};
+
+function legacyPages() {
+  const s = read('renderer/core/modules.js');
+  const nav = Function(`return ${s.match(/const NAV_SECTIONS = (\[[\s\S]*?\n\]);/)[1]}`)();
+  const hidden = Function(`return ${s.match(/const HR_HIDDEN_PAGES = (\[[^\]]*\]);/)[1]}`)();
+  const out = [];
+  for (const sec of nav) for (const [key, label] of sec.pages) out.push({ key, label, section: sec.label });
+  for (const key of hidden) out.push({ key, label: key, section: 'الموارد البشرية (صفحة فرعية)', hidden: true });
+  return out;
+}
+
+function routes() {
+  const s = read('frontend/src/app/core/page-routes.ts');
+  const r = {};
+  for (const m of s.matchAll(/\{ key: '([^']+)', label: '([^']+)', icon: '[^']+', target: '(legacy|angular)'(?:, path: '([^']+)')?/g)) {
+    (r[m[1]] ??= { angular: null, full: false });
+    if (m[3] === 'angular') r[m[1]].angular = `/app${m[4]}`;
+    else r[m[1]].full = true;
+  }
+  return r;
+}
+
+function realCounts() {
+  const s = read('docs/discovery/DATA_DICTIONARY.md');
+  const c = {};
+  for (const m of s.matchAll(/^\| `([^`]+)` \| [^|]+ \| [^|]+ \| ([0-9,]+|—) \|/gm)) c[m[1]] = m[2] === '—' ? null : Number(m[2].replace(/,/g, ''));
+  return c;
+}
+
+function build() {
+  const pages = legacyPages();
+  const rt = routes();
+  const counts = realCounts();
+  const problems = [];
+  const rows = pages.map((p) => {
+    const def = PAGES[p.key];
+    if (!def) { problems.push(`صفحة قديمة مالهاش تصنيف: ${p.key}`); return { ...p, status: '❓' }; }
+    const r = rt[p.key] || { angular: null, full: false };
+    const status = r.angular && !r.full ? 'new' : r.angular ? 'new+full' : 'legacy';
+    if (status !== 'new' && !def.group) problems.push(`صفحة لسه بتفتح القديمة ومالهاش مجموعة: ${p.key}`);
+    if (status === 'new+full' && !(def.full && def.full.length)) problems.push(`شاشة كاملة من غير بنود: ${p.key}`);
+    if (status === 'legacy' && def.full) problems.push(`بنود شاشة كاملة لصفحة مالهاش شاشة جديدة: ${p.key}`);
+    const data = def.data.map((d) => ({ d, n: Object.prototype.hasOwnProperty.call(counts, d) ? counts[d] : undefined }));
+    for (const x of data) if (x.n === undefined) problems.push(`مجموعة بيانات مش في قاموس البيانات: ${x.d} (${p.key})`);
+    return { ...p, ...def, status, angular: r.angular, data };
+  });
+  for (const k of Object.keys(PAGES)) if (!pages.some((p) => p.key === k)) problems.push(`تصنيف لصفحة مش موجودة في القديم: ${k}`);
+  return { rows, problems };
+}
+
+const sum = (data) => data.reduce((a, x) => a + (x.n || 0), 0);
+const fmtData = (data) => (data.length ? data.map((x) => `\`${x.d}\` ${x.n === null ? '—' : x.n}`).join('، ') : '—');
+const ST = { new: '✅ جديدة', 'new+full': '🟡 جديدة + شاشة كاملة', legacy: '⬜ قديمة بس' };
+
+function render({ rows }) {
+  const L = [];
+  const by = (s) => rows.filter((r) => r.status === s);
+  L.push('# حصر الصفحات القديمة — الحزمة 13م.0 (خطة v1.4.5، DEC-0156)', '');
+  L.push('> **مولَّد** بـ `node tools/audit/legacy-inventory.js`. ماتعدّلش الملف باليد. CI بيتأكد إنه محدّث، وإن كل صفحة قديمة ليها مكان (بوابة 13م.7).');
+  L.push('> **أعداد السجلات** مجاميع بس، من آخر زحف على الملف الحقيقي (`DATA_DICTIONARY.md`). الأعداد النهائية بتطلع من المطابقة النهائية (`final-reconcile`) على البروفة. «—» معناها إن الزحف ماعدّهاش.', '');
+  L.push('## 1. الملخص', '');
+  L.push('| الحالة | العدد | المعنى |', '|---|---|---|');
+  L.push(`| ${ST.new} | ${by('new').length} | ليها شاشة في \`/app/\` ومش بتفتح القديمة |`);
+  L.push(`| ${ST['new+full']} | ${by('new+full').length} | ليها شاشة في \`/app/\`، بس لسه فيه حاجات بتفتح «الشاشة الكاملة» القديمة |`);
+  L.push(`| ${ST.legacy} | ${by('legacy').length} | مالهاش شاشة جديدة لسه |`);
+  L.push(`| **المجموع** | **${rows.length}** | ${rows.filter((r) => !r.hidden).length} في القايمة + ${rows.filter((r) => r.hidden).length} صفحة فرعية |`, '');
+  L.push('**الديسكتوب مش محتاج لأي واحدة فيهم:** كلهم شغّالين على الويب (`/legacy/`) على بيانات السيرفر. الحصر ده لقفل `/legacy/` نفسها (ق-7).', '');
+
+  L.push('## 2. حسب المجموعة (بترتيب البناء، ق-2)', '');
+  L.push('| المجموعة | الحزمة | قديمة بس | شاشة كاملة | سجلات حقيقية |', '|---|---|---|---|---|');
+  for (const [g, info] of Object.entries(GROUPS)) {
+    const rs = rows.filter((r) => r.group === g && r.status !== 'new');
+    L.push(`| **${g}** ${info.title} | ${info.pkg} | ${rs.filter((r) => r.status === 'legacy').length} | ${rs.filter((r) => r.status === 'new+full').length} | ${rs.reduce((a, r) => a + sum(r.data), 0).toLocaleString('en-US')} |`);
+  }
+  L.push('');
+
+  for (const [g, info] of Object.entries(GROUPS)) {
+    const rs = rows.filter((r) => r.group === g && r.status !== 'new');
+    L.push(`### ${g} — ${info.title} (${info.pkg})`, '');
+    L.push('| الصفحة | المفتاح | الحالة | البيانات (سجلات) | ملاحظات |', '|---|---|---|---|---|');
+    for (const r of rs) L.push(`| ${r.label}${r.hidden ? ' (فرعية)' : ''} | \`${r.key}\` | ${ST[r.status]}${r.angular ? ` \`${r.angular}\`` : ''} | ${fmtData(r.data)} | ${r.note || ''} |`);
+    L.push('');
+  }
+
+  L.push('## 3. «الشاشة الكاملة»: بند بند (م-5، 13م.5)', '');
+  L.push('كل بند هنا لازم يبقى في الشاشة الجديدة قبل ما الرابط «— الشاشة الكاملة» يتشال من `page-routes.ts`.');
+  L.push('**البنود من قرارات قلب التوجيه وقتها.** شوية منهم ممكن يكونوا اتعملوا بعدها في تقارير أو شاشات تانية (زي كشف حساب المورد). أول خطوة في 13م.5 إن كل بند يتراجع على الشاشة دلوقتي ويتعلّم.', '');
+  L.push('| الشاشة الجديدة | القرار | البنود اللي لسه بتفتح القديمة | العدد |', '|---|---|---|---|');
+  let total = 0;
+  for (const r of by('new+full')) { total += r.full.length; L.push(`| ${r.label} \`${r.angular}\` | ${r.dec || ''} | ${r.full.join('، ')} | ${r.full.length} |`); }
+  L.push(`| **المجموع** | | | **${total}** |`, '');
+  const feat = {};
+  for (const r of by('new+full')) for (const f of r.full) (feat[f] ??= []).push(r.label);
+  L.push('**نفس البند في أكتر من شاشة** (بيتعمل مرة واحدة كمكوّن مشترك):', '');
+  for (const [f, ss] of Object.entries(feat).filter(([, ss]) => ss.length > 1).sort((a, b) => b[1].length - a[1].length)) L.push(`- **${f}** (${ss.length}): ${ss.join('، ')}`);
+  L.push('');
+
+  L.push('## 4. اللي خلص (مش محتاج حاجة)', '');
+  L.push('| الصفحة | الشاشة الجديدة |', '|---|---|');
+  for (const r of by('new')) L.push(`| ${r.label} | \`${r.angular}\` |`);
+  L.push('');
+  return L.join('\n');
+}
+
+function main() {
+  const res = build();
+  const md = render(res);
+  if (res.problems.length) { for (const p of res.problems) console.error(`✗ ${p}`); process.exit(1); }
+  if (process.argv.includes('--check')) {
+    const cur = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8') : '';
+    if (cur !== md) { console.error(`stale: ${path.relative(ROOT, OUT)}`); process.exit(1); }
+    console.log('✓ legacy inventory up to date');
+    return;
+  }
+  fs.writeFileSync(OUT, md);
+  console.log(`✓ ${path.relative(ROOT, OUT)}`);
+}
+
+if (require.main === module) main();
+module.exports = { build, render };

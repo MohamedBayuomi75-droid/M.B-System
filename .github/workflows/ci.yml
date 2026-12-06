@@ -54,6 +54,7 @@ jobs:
             node tools/discovery/$t.js --check
           done
           node tools/ui/build-legacy-skin.js --check
+          node tools/audit/legacy-inventory.js --check
       - name: Server lint
         run: npm --prefix server run lint
       - name: Server build
