@@ -188,6 +188,9 @@ jobs:
       - name: General accounting foundation — chart of accounts (proposed template), cost centers, fiscal periods (DEC-0148)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/accounting-e2e.js
+      - name: Mobile size — core screens at 1300 and 390 widths, no sideways page scroll, add button and form save reachable (12.6)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/mobile-e2e.js
       - name: Executive dashboard — KPI cards = KPI engine, period/project filter, open source screen with the same filter, permissions (DEC-0150)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/dashboard-e2e.js
