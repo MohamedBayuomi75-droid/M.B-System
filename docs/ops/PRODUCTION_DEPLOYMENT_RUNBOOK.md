@@ -98,7 +98,12 @@ node tools/ops/preflight.js --env docker/.env --base https://erp.company.local -
 ## 10. بعد كده
 - **يوم التشغيل** (النقل النهائي وقفل الديسكتوب): `docs/ops/GO_LIVE_RUNBOOK.md` (الحزمة 13.4).
 - **المستخدمين:** الحزمة 13.3.
-- **المتابعة الأسبوعية:** الحزمة 13.2.
+- **المتابعة الأسبوعية (13.2):** `docs/ops/SUPPORT_AND_ESCALATION.md` §د. كل أسبوع:
+  ```bash
+  MB_URL=https://erp.company.local MB_TOKEN=<توكن مدير النظام> NODE_EXTRA_CA_CERTS=/srv/erp/certs/ca/ca.crt node tools/ops/weekly-ops-report.js /srv/erp/reports
+  ```
+  التقرير بيتكتب برّه المستودع. الخروج 1 معناه إن فيه بند محتاج مراجعة.
+- **الدعم والتصعيد (H-6):** املا أسامي الجدول (أ) في `SUPPORT_AND_ESCALATION.md` على نسخة الشركة قبل الفتح.
 
 ## لو حاجة فشلت
 | المشكلة | الحل |
@@ -106,5 +111,6 @@ node tools/ops/preflight.js --env docker/.env --base https://erp.company.local -
 | ❌ في الإعدادات (S*) | صلّح `docker/.env` وأعد الفحص. **ماتشغّلش بقيم افتراضية** |
 | ❌ في الشهادة (C*) | أعد `internal-ca.sh` بنفس المجلد (نفس السلطة، فمفيش إعادة تثبيت على الأجهزة) |
 | ❌ في النسخ (B*) | راجع تركيب الأقراص والمفتاح، و`check.sh` |
+| ⚠️ تدوير اللوجات (K3) | ارجع لـ `docker/docker-compose.yml` من المستودع (`x-logging`): من غيره اللوجات بتملا القرص |
 | ❌ منفذ مكشوف (K2) | ارجع لـ `docker/docker-compose.yml` من المستودع. مفيش تعديل محلي عليه |
 | ❌ في التشغيل (L*) | `docker compose logs server migrate`. الـ migrations الناقصة معناها إن migrate ماخلصش |

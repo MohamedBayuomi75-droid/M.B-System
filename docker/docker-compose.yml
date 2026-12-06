@@ -7,8 +7,16 @@
 # المنشور للشبكة: nginx بس (80 → تحويل لـ 443). السيرفر والقاعدة جوه شبكة Compose.
 name: unified
 
+# 13.2: تدوير اللوجات لكل خدمة (من غيره لوج الحاويات بيكبر لحد ما يملا القرص). 5 ملفات × 20MB لكل خدمة.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   db:
+    logging: *default-logging
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
@@ -43,6 +51,7 @@ services:
     # مفيش ports: القاعدة مش مكشوفة برّه شبكة Compose
 
   migrate:
+    logging: *default-logging
     build: { context: .., dockerfile: docker/server.Dockerfile }
     image: unified-server:local
     init: true
@@ -75,6 +84,7 @@ services:
     restart: "no"
 
   server:
+    logging: *default-logging
     image: unified-server:local
     init: true
     restart: unless-stopped
@@ -95,6 +105,7 @@ services:
       migrate: { condition: service_completed_successfully }
 
   nginx:
+    logging: *default-logging
     image: nginx:1.27-alpine
     restart: unless-stopped
     environment:
@@ -111,6 +122,7 @@ services:
       server: { condition: service_started }
 
   backup:
+    logging: *default-logging
     build: { context: .., dockerfile: docker/backup.Dockerfile }
     image: unified-backup:local
     restart: unless-stopped

@@ -62,7 +62,7 @@ describe('13.1 preflight (production readiness check)', () => {
     const j = JSON.parse(readFileSync(join(dir, 'out.json'), 'utf8'));
     expect(j.ok).toBe(true);
     // كل المجالات اتفحصت فعلًا
-    for (const id of ['P1', 'S1', 'S2', 'S3', 'S4', 'S5', 'C2', 'C3', 'C4', 'B1', 'B4', 'B5', 'K2', 'L1', 'L2', 'L3', 'L4', 'L5']) expect(j.checks.some((c: { id: string; status: string }) => c.id === id && c.status === 'ok')).toBe(true);
+    for (const id of ['P1', 'S1', 'S2', 'S3', 'S4', 'S5', 'C2', 'C3', 'C4', 'B1', 'B4', 'B5', 'K2', 'K3', 'L1', 'L2', 'L3', 'L4', 'L5']) expect(j.checks.some((c: { id: string; status: string }) => c.id === id && c.status === 'ok')).toBe(true);
     for (const v of Object.values(SECRETS)) { expect(r.out).not.toContain(v); expect(JSON.stringify(j)).not.toContain(v); }
   });
 
@@ -125,6 +125,10 @@ describe('13.1 preflight (production readiness check)', () => {
     const exposed = real.replace('    # مفيش ports: القاعدة مش مكشوفة برّه شبكة Compose', '    ports:\n      - "5432:5432"');
     expect(exposed).not.toBe(real);
     expect(pf.checkCompose(exposed).find((c: { status: string }) => c.status === 'fail').msg).toContain('db');
+    // من غير تدوير اللوجات: تنبيه
+    const noLog = real.replace(/\n {4}logging: \*default-logging/g, '');
+    expect(noLog).not.toBe(real);
+    expect(pf.checkCompose(noLog).find((c: { id: string }) => c.id === 'K3')).toMatchObject({ status: 'warn' });
   });
 
   it('live checks: open swagger, clock skew and a dead server are caught', async () => {

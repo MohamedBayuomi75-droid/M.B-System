@@ -25,6 +25,7 @@ import { KpisModule } from './kpis/kpis.module';
 import { GlModule } from './gl/gl.module';
 import { NumberingModule } from './numbering/numbering.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { OpsModule } from './ops/ops.module';
 import { ApprovalsModule } from './approvals/approvals.module';
 import { PartiesModule } from './parties/parties.module';
 import { ReferenceModule } from './reference/reference.module';
@@ -73,6 +74,7 @@ import { HistoryModule } from './history/history.module';
     WorkersModule, PeopleModule, LeavesModule, DailiesModule, DuesModule, EquipmentModule, CostsModule, FieldItemsModule, GlModule, KpisModule,
     NumberingModule,
     NotificationsModule,
+    OpsModule,
     ApprovalsModule,
     HistoryModule, PartiesModule, ReferenceModule, FinanceRulesModule, StockModule, WarehousesModule, SupplierInvoicesModule, SupplierPaymentsModule,
   ],

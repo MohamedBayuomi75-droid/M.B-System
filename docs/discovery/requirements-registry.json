@@ -6,7 +6,7 @@
   "TECH": 19,
   "NEW": 10,
   "CHG": 15,
-  "DEC": 156
+  "DEC": 157
  },
  "entries": [
   {
@@ -3281,6 +3281,24 @@
    "classification": "OPEN-DECISION",
    "kind": "decision",
    "title": "نطاق المرحلة 13 معتمد (النشر المضبوط وبدء التشغيل): د-1…د-10 والحزم 13.0–13.7، بتعديلين من المستخدم: (1) التشغيل نهائي على البرنامج الجديد، والبرنامج القديم (ال",
+   "module": "قرارات",
+   "priority": "—",
+   "evidence": "docs/OPEN_BUSINESS_DECISIONS.md",
+   "tests": [],
+   "target": "—",
+   "notes": "محسوم",
+   "aliases": [],
+   "decisionStatus": "resolved",
+   "priorityStatus": "—",
+   "status": "resolved"
+  },
+  {
+   "id": "DEC-0156",
+   "key": "decision:DEC-0156",
+   "prefix": "DEC",
+   "classification": "OPEN-DECISION",
+   "kind": "decision",
+   "title": "استكمال الموديولات الناقصة (13م) معتمد عشان الديسكتوب والشاشات القديمة يقفوا: ق-1…ق-7 والحزم 13م.0–13م.7 زي المقترح (الديسكتوب بيقف يوم النقل، والموديولات بتتبن",
    "module": "قرارات",
    "priority": "—",
    "evidence": "docs/OPEN_BUSINESS_DECISIONS.md",

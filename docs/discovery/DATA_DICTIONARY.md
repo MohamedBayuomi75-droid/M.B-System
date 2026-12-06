@@ -11,7 +11,7 @@
 | المسارات في DATA | 117 (doc 27، meta-flag 5، legacy-ref 3، collection 53، system-table 2، lookup 27) |
 | مجموعات ليها شكل حقول من البيانات الحقيقية | 20 |
 | مجموع السجلات الحقيقية (من الزحف السابق) | 4,900 في 29 مسار فيه بيانات |
-| جداول السيرفر | 61 من الـ migrations + جدول `migrations` بتاع TypeORM = 62 (نفس العدد اللي المرحلة 2 قاسته) |
+| جداول السيرفر | 62 من الـ migrations + جدول `migrations` بتاع TypeORM = 63 (نفس العدد اللي المرحلة 2 قاسته) |
 
 ## 2. ترحيلات شكل البيانات في الواجهة القديمة (1 ← 9)
 | الإصدار | الوصف | الدالة |
@@ -1262,6 +1262,26 @@
 | `entity_id` | `text` | — |
 | `read_at` | `timestamptz` | — |
 | `created_at` | `timestamptz` | NOT NULL DEFAULT now() |
+
+### `ops_request_stats` — `1767000000000-OpsRequestStats`
+| العمود | النوع | قيود |
+|---|---|---|
+| `hour` | `timestamptz` | NOT NULL |
+| `method` | `text` | NOT NULL |
+| `route` | `text` | NOT NULL |
+| `requests` | `int` | NOT NULL DEFAULT 0 |
+| `client_errors` | `int` | NOT NULL DEFAULT 0 |
+| `server_errors` | `int` | NOT NULL DEFAULT 0 |
+| `total_ms` | `bigint` | NOT NULL DEFAULT 0 |
+| `b0` | `int` | NOT NULL DEFAULT 0 |
+| `b1` | `int` | NOT NULL DEFAULT 0 |
+| `b2` | `int` | NOT NULL DEFAULT 0 |
+| `b3` | `int` | NOT NULL DEFAULT 0 |
+| `b4` | `int` | NOT NULL DEFAULT 0 |
+| `b5` | `int` | NOT NULL DEFAULT 0 |
+| `b6` | `int` | NOT NULL DEFAULT 0 |
+
+**قيود الجدول:** `PRIMARY KEY ("hour", "method", "route")`
 
 ### `projects` — `1763800000000-Foundation`
 | العمود | النوع | قيود |

@@ -145,13 +145,16 @@ function checkCompose(text) {
     if (/^\S/.test(line)) { inServices = false; cur = null; continue; }
     if (!inServices) continue;
     const m = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(line);
-    if (m) { cur = m[1]; services[cur] = { ports: false }; continue; }
+    if (m) { cur = m[1]; services[cur] = { ports: false, logging: false }; continue; }
     if (cur && /^ {4}ports:/.test(line)) services[cur].ports = true;
+    if (cur && /^ {4}logging:/.test(line)) services[cur].logging = true;
   }
   for (const s of ['db', 'server', 'nginx', 'backup']) if (!services[s]) add('K1', FAIL, `الخدمة ${s} مش موجودة في الـ compose`);
   for (const [s, v] of Object.entries(services)) if (v.ports && s !== 'nginx') add('K2', FAIL, `الخدمة ${s} بتنشر منفذ برّه: Nginx بس اللي ينشر`);
   if (services.nginx && !services.nginx.ports) add('K2', FAIL, 'Nginx مش بينشر 443');
-  if (!r.length) add('K2', OK, 'Nginx بس اللي بينشر، والقاعدة والسيرفر جوّه شبكة الحاويات');
+  if (!r.some((c) => c.id === 'K2')) add('K2', OK, 'Nginx بس اللي بينشر، والقاعدة والسيرفر جوّه شبكة الحاويات');
+  const noRotate = ['db', 'server', 'nginx', 'backup'].filter((s) => services[s] && !services[s].logging);
+  add('K3', noRotate.length ? WARN : OK, noRotate.length ? `تدوير اللوجات مش متضبط لـ: ${noRotate.join('، ')} (اللوج هيكبر لحد ما يملا القرص)` : 'تدوير اللوجات متضبط لكل الخدمات');
   return r;
 }
 
