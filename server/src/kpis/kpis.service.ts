@@ -158,14 +158,14 @@ export class KpisService {
       const cc = st ? ccBy.get(p.code) : undefined;
       return {
         id: p.id, code: p.code || '', name: p.name || '', stage: p.stage, active: !TERMINAL.includes(p.stage), progress: p.progress === null || p.progress === undefined || p.progress === '' ? null : Number(p.progress),
-        value: Number(p.value) > 0 ? m2(p.value) : null, shownValue: Number(p.shownValue || 0), end: p.end || '', late: !!(p.end && String(p.end) < today && !TERMINAL.includes(p.stage)), lateSteps: Number(p.lateSteps || 0),
+        value: Number(p.value) > 0 ? m2(p.value) : null, shownValue: p.shownValue === null || p.shownValue === undefined ? null : Number(p.shownValue || 0), end: p.end || '', late: !!(p.end && String(p.end) < today && !TERMINAL.includes(p.stage)), lateSteps: Number(p.lateSteps || 0),
         costPeriod: per ? m2(perBy.get(nm)?.new.total ?? 0) : null, costTotal, budget: life ? (budget > 0 ? m2(budget) : null) : null,
         budgetUse: ratio === null ? null : Math.round(ratio * 1000) / 10, budgetState: ratio === null ? (life ? 'none' : null) : ratio > 1 ? 'over' : ratio >= warn ? 'warn' : 'ok',
         estProfit: costTotal !== null && Number(p.value) > 0 ? Money.of(m2(p.value)).minus(costTotal).toFixed(2) : null,
         accounting: st ? { revenue: m2(cc?.revenue), expenses: m2(cc?.expenses), profit: m2(cc?.profit) } : null,
       };
     });
-    const act = rows.filter((r) => r.active && r.progress !== null), w = act.reduce((s, r) => s + r.shownValue, 0);
+    const act = rows.filter((r) => r.active && r.progress !== null), w = act.reduce((s, r) => s + (r.shownValue ?? 0), 0);
     const valued = rows.filter((r) => r.value !== null);
     const names = new Set(projs.map((p) => String(p.name || '').trim()));
     const unreg = per && !c.project && !scoped(u) ? per.rows.filter((r) => !names.has(r.name)) : [];
@@ -174,7 +174,7 @@ export class KpisService {
       can: { costs: !!life, accounting: !!st }, rows,
       totals: {
         projects: rows.length, active: rows.filter((r) => r.active).length, late: rows.filter((r) => r.late).length, lateSteps: rows.reduce((s, r) => s + r.lateSteps, 0),
-        weightedProgress: w ? Math.round((act.reduce((s, r) => s + (r.progress as number) * r.shownValue, 0) / w) * 10) / 10 : null,
+        weightedProgress: w ? Math.round((act.reduce((s, r) => s + (r.progress as number) * (r.shownValue ?? 0), 0) / w) * 10) / 10 : null,
         costPeriod: per ? sum2(rows.map((r) => r.costPeriod)) : null, costTotal: life ? sum2(rows.map((r) => r.costTotal)) : null,
         withBudget: life ? rows.filter((r) => r.budgetUse !== null).length : null, warn: life ? rows.filter((r) => r.budgetState === 'warn' || r.budgetState === 'over').length : null, over: life ? rows.filter((r) => r.budgetState === 'over').length : null,
         value: sum2(valued.map((r) => r.value)), estProfit: life ? sum2(valued.map((r) => r.estProfit)) : null,

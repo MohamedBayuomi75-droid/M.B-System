@@ -5,7 +5,7 @@ import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
 import type { RecordChangeDto } from '../data/data.dto';
 import { DataService } from '../data/data.service';
-import { canRead, canWrite, inProjectScope } from '../data/policy';
+import { canRead, canWrite, hiddenFields, inProjectScope, stripHidden } from '../data/policy';
 import { cairoTodayIso } from '../parties/parties.service';
 import {
   byNameAr, CLIENT_LISTS, filterProjects, lateSteps, firstStageLabel, HR_RENAME, Hr, J, LINK_SOURCES, linkAll, nextCode, normalizeProjectStatus, normName, onStatusChanged,
@@ -48,6 +48,8 @@ export class ProjectsService {
     if (!ok) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: action === 'view' ? 'ليس لديك صلاحية على المشروعات' : action === 'add' ? '🔒 ماعندكش صلاحية إضافة مشروعات' : '🔒 ماعندكش صلاحية تعديل المشروعات' });
   }
   private visible(u: AuthUser, rows: Rec[]) { return rows.filter((r) => inProjectScope(u, COLL, { ...r.data, id: r.id })); }
+  /** D-0023: قيمة العقد والميزانية لصاحب صفحة المشاريع أو التكاليف بس (FIELD_GUARDS). الاسم والكود والحالة للكل (قوايم الاختيار) */
+  private money(u: AuthUser) { return hiddenFields(u, COLL); }
   private hr(x: Record<string, Rec[]>): Hr {
     const m = (c: string) => (x[c] ?? []).map((r) => ({ ...r.data, id: r.id }));
     return { workers: m('workers'), equipment: m('equipment'), drivers: m('drivers'), employees: m('employees'), supervisors: m('supervisors') };
@@ -59,7 +61,8 @@ export class ProjectsService {
     const c = this.ctx(u, wfRaw);
     const vis = this.visible(u, rows);
     const revs = new Map(vis.map((r) => [r.id, r.rev]));
-    const all: J[] = vis.map((r) => ({ ...r.data, id: r.id }));
+    const hide = this.money(u);
+    const all: J[] = vis.map((r) => stripHidden({ ...r.data, id: r.id } as J, hide));
     const d = this.hr(x);
     const list = filterProjects(all, q, d, c);
     // خيارات فلتر العميل جوه القسم: من مشاريع القسم (custOpts)
@@ -72,7 +75,7 @@ export class ProjectsService {
       rows: list.map((p) => {
         const r = resourcesOnProject(p.name, d);
         const stage = normalizeProjectStatus(p, c);
-        return { ...p, rev: revs.get(p.id) ?? 0, stage, badge: stageBadge(stage), shownValue: toInt(p.value || p.budget),
+        return { ...p, rev: revs.get(p.id) ?? 0, stage, badge: stageBadge(stage), shownValue: hide.length ? null : toInt(p.value || p.budget),
           resources: { supervisors: r.supervisors.length, workers: r.workers.length, equipment: r.equipment.length }, issues: projectNotesIssues(p, c), lateSteps: lateSteps(p, c).length };
       }),
     };
@@ -84,7 +87,7 @@ export class ProjectsService {
     // خارج النطاق = 404 (مانكشفش إن المشروع موجود)
     if (!r || !inProjectScope(u, COLL, { ...r.data, id: r.id })) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المشروع غير موجود' });
     const c = this.ctx(u, wfRaw);
-    const p = { ...r.data, id: r.id };
+    const p = stripHidden({ ...r.data, id: r.id } as J, this.money(u));
     const events = await this.repo.events(id);
     return { ...p, rev: r.rev, stage: normalizeProjectStatus(p, c), events };
   }

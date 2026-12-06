@@ -31,7 +31,7 @@ const ANY_USER: Record<string, Allowed> = {
   'GET /api/v1/alerts': { status: [200], why: 'كل قاعدة available حسب الصلاحية' },
   'GET /api/v1/reference': { status: [200], why: 'القوايم المشتركة للقراية (5.3)' },
   'GET /api/v1/reference/{key}': { status: [404], why: 'القوايم المشتركة للقراية (5.3)' },
-  'GET /api/v1/projects': { status: [200], why: 'المشاريع للقراية لكل الأدوار (قوايم الاختيار) — القيم المالية: D-0023' },
+  'GET /api/v1/projects': { status: [200], why: 'المشاريع للقراية لكل الأدوار (قوايم الاختيار)، من غير القيمة والميزانية (D-0023، تحت)' },
   'GET /api/v1/projects/form-options': { status: [200], why: 'نفس اللي فوق' },
   'GET /api/v1/projects/{id}': { status: [404], why: 'نفس اللي فوق' },
   'POST /api/v1/finance/taxes/compute': { status: [400], why: 'معاينة حساب بالنسب المعتمدة بس، من غير بيانات' },
@@ -141,5 +141,25 @@ describe('12.4 security matrix: every endpoint from the OpenAPI', () => {
     expect(k09?.status ?? 'forbidden').not.toBe('ok');
     const boot = (await t.http().get('/api/bootstrap').set(bearer(tok)).expect(200)).body;
     expect(boot.data.ledger.invoices ?? []).toEqual([]);
+  });
+
+  it('D-0023: contract value and budget only for the projects or costs page; name, code and status for everyone', async () => {
+    expect((await sync(t, admin, { changes: [{ collection: 'projects', id: 'sp2', op: 'upsert', baseRev: 0, set: { id: 'sp2', name: 'مشروع القيمة', code: 'PRJ-902', status: 'active', value: 1000000, budget: 800000 } }] })).status).toBe(200);
+    const none = (await newUser(t, admin, 'secm_none3', 'custom')).token;
+    const pm = (await newUser(t, admin, 'secm_pm', 'projectManager', { projectScope: ['sp2'] })).token;
+    const row = async (tok: string) => (await t.http().get('/api/v1/projects').set(bearer(tok)).expect(200)).body.rows.find((r: any) => r.id === 'sp2');
+    const r0 = await row(none);
+    expect([r0.name, r0.code, r0.value, r0.budget, r0.shownValue]).toEqual(['مشروع القيمة', 'PRJ-902', undefined, undefined, null]);
+    const one = (await t.http().get('/api/v1/projects/sp2').set(bearer(none)).expect(200)).body;
+    expect([one.name, one.value, one.budget]).toEqual(['مشروع القيمة', undefined, undefined]);
+    const boot = (await t.http().get('/api/bootstrap').set(bearer(none)).expect(200)).body.data.projects.find((p: any) => p.id === 'sp2');
+    expect([boot.name, boot.value, boot.budget]).toEqual(['مشروع القيمة', undefined, undefined]);
+    const rep = (await t.http().get('/api/v1/reports/projects').set(bearer(none)).expect(200)).body.rows.find((r: any) => r.id === 'sp2');
+    expect([rep.name, rep.value, rep.shownValue]).toEqual(['مشروع القيمة', null, null]);
+    // كتابة الحقل المحمي من غير صلاحيته = 403 (حتى لو عنده كتابة على حاجة تانية)
+    expect((await sync(t, none, { changes: [{ collection: 'projects', id: 'sp2', op: 'upsert', baseRev: 1, set: { value: 1 } }] })).status).toBe(403);
+    // صاحب صفحة المشاريع بيشوفهم
+    const r1 = await row(pm);
+    expect([r1.value, r1.budget, r1.shownValue]).toEqual([1000000, 800000, 1000000]);
   });
 });
