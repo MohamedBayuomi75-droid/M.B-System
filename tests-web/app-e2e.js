@@ -43,9 +43,14 @@ const withBody = async (r) => {
   let body = await r.json().catch(() => undefined);
   if (body === undefined) { // الجسم ضاع ← النسخة اللي الصفحة نفسها احتفظت بيها (آخر رد بنفس الطريقة والمسار)
     const m = r.request().method(), u = new URL(r.url()).pathname;
-    const h = await r.frame().page().waitForFunction(([m, u]) => { const x = (window.__resps || []).filter((y) => y.m === m && y.u === u).pop(); return x ? x.t : null; }, [m, u], { timeout: 15000 }).catch(() => null);
+    const pg = r.frame().page();
+    const h = await pg.waitForFunction(([m, u]) => { const x = (window.__resps || []).filter((y) => y.m === m && y.u === u).pop(); return x ? x.t : null; }, [m, u], { timeout: 15000 }).catch(() => null);
     const t = h ? await h.jsonValue() : null;
     body = t ? JSON.parse(t) : null;
+    if (body == null) { // تشخيص (D-0001 في سجل العيوب): إيه اللي الصفحة شافته فعلًا
+      const seen = await pg.evaluate(([m, u]) => (window.__resps || []).filter((y) => y.u === u).map((y) => ({ m: y.m, s: y.s, len: (y.t || '').length, head: (y.t || '').slice(0, 80) })), [m, u]).catch((e) => String(e));
+      console.log('  [diag] body lost', JSON.stringify({ status: r.status(), url: u, method: m, headers: r.headers(), seen, nav: pg.url() }));
+    }
   }
   return { status: () => r.status(), json: async () => body };
 };
