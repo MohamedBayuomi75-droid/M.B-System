@@ -125,8 +125,9 @@ function build(): Record<RoleKey, Permissions> {
   hrPages.users = perm(false);
 
   const payrollPages = allPages(false, false, false, false);
-  for (const k of ['dashboard', 'employees', 'payroll', 'supervisors', 'reports', 'leaves', 'projects', 'workers', 'workerDues', 'expenses', 'costs']) {
-    const w = k === 'payroll' || k === 'leaves';
+  // 12.8 (قرار المستخدم 2026-12-06): «اليوميات» اتضافت للدور (عرض وإضافة وتعديل، من غير حذف) — المحاسب هو اللي بيسجّلها
+  for (const k of ['dashboard', 'employees', 'payroll', 'supervisors', 'reports', 'leaves', 'projects', 'workers', 'workerDues', 'expenses', 'costs', 'workerAttendance']) {
+    const w = k === 'payroll' || k === 'leaves' || k === 'workerAttendance';
     payrollPages[k] = perm(true, w, w, false);
   }
   const viewer: Permissions = { editData: false, deleteData: false, manageUsers: false, pages: allPages(true, false, false, false) };

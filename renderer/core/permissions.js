@@ -36,8 +36,9 @@ function roleTemplates(){
     editData:true, deleteData:false, manageUsers:false, manageNetwork:false,
     pages: (()=>{
       const p = emptyPagePerms(false, false, false, false);
-      ['dashboard','employees','payroll','supervisors','reports','leaves','projects','workers','workerDues','expenses','costs'].forEach(k=>{
-        p[k] = { view:true, add: (k==='payroll'||k==='leaves'), edit: (k==='payroll'||k==='leaves'), delete:false };
+      // 12.8 (قرار المستخدم 2026-12-06): «اليوميات» للدور ده (عرض وإضافة وتعديل، من غير حذف)
+      ['dashboard','employees','payroll','supervisors','reports','leaves','projects','workers','workerDues','expenses','costs','workerAttendance'].forEach(k=>{
+        p[k] = { view:true, add: (k==='payroll'||k==='leaves'||k==='workerAttendance'), edit: (k==='payroll'||k==='leaves'||k==='workerAttendance'), delete:false };
       });
       return p;
     })()

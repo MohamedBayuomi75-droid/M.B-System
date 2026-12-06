@@ -8,7 +8,7 @@
 |---|---|---|
 | مدير النظام (`admin`) | [admin.md](admin.md) | 4 |
 | الموارد البشرية (`hr`) | [hr.md](hr.md) | 4 |
-| الرواتب والمستحقات (`payroll`) | [payroll.md](payroll.md) | 2 |
+| الرواتب والمستحقات (`payroll`) | [payroll.md](payroll.md) | 3 |
 | أمين المخازن (`warehouse`) | [warehouse.md](warehouse.md) | 3 |
 | محاسب دفتر الموردين (`ledgerAccountant`) | [ledgerAccountant.md](ledgerAccountant.md) | 5 |
 | مدير المشروع (`projectManager`) | [projectManager.md](projectManager.md) | 4 |

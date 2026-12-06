@@ -6,7 +6,7 @@
   "TECH": 19,
   "NEW": 10,
   "CHG": 15,
-  "DEC": 154
+  "DEC": 155
  },
  "entries": [
   {
@@ -3245,6 +3245,24 @@
    "classification": "OPEN-DECISION",
    "kind": "decision",
    "title": "12.2 مقبولة، ومعاها تصليح عيبين في حساب الموردين: (1) D-0019: الفاتورة الملغاة (بمرتجع كامل) ومرتجعاتها المربوطة بيها الاتنين مابيدخلوش رصيد المورد ولا الكشف (أ",
+   "module": "قرارات",
+   "priority": "—",
+   "evidence": "docs/OPEN_BUSINESS_DECISIONS.md",
+   "tests": [],
+   "target": "—",
+   "notes": "محسوم",
+   "aliases": [],
+   "decisionStatus": "resolved",
+   "priorityStatus": "—",
+   "status": "resolved"
+  },
+  {
+   "id": "DEC-0154",
+   "key": "decision:DEC-0154",
+   "prefix": "DEC",
+   "classification": "OPEN-DECISION",
+   "kind": "decision",
+   "title": "المرحلة 12 Accepted بشرط (أ) (التحقق الشامل والجاهزية): الحزم 12.1–12.8 مقبولة، وتقرير الجاهزية معتمد، والاستثناءات E-01…E-10 والمخاطر العالية مقبولة. G-5 (الاس",
    "module": "قرارات",
    "priority": "—",
    "evidence": "docs/OPEN_BUSINESS_DECISIONS.md",
