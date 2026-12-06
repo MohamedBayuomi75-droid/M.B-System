@@ -334,7 +334,7 @@
 | LEG-0243 | calc | الموردون | دالة حساب fixInvoiceCalculations | renderer/modules/ledger/helpers.js:169 | legacy | phase67.js | Verified (باختبار) | — |
 | LEG-0244 | calc | الموردون | دالة حساب lgExtraFieldsSummary | renderer/modules/ledger/helpers.js:492 | legacy | phase63.js | Verified (باختبار) | — |
 | LEG-0245 | calc | الموردون | دالة حساب supplierBalance | renderer/modules/ledger/helpers.js:576 | legacy | phase61.js، phase69.js، phase70.js، legacy-runner.js، reference.js، target-diff.js | Verified (باختبار) | — |
-| LEG-0246 | calc | الموردون | دالة حساب invoiceRemaining | renderer/modules/ledger/helpers.js:590 | legacy | phase68.js، legacy-runner.js، reference.js، journeys-p2p.e2e-spec.ts | Verified (باختبار) | — |
+| LEG-0246 | calc | الموردون | دالة حساب invoiceRemaining | renderer/modules/ledger/helpers.js:590 | legacy | phase68.js، legacy-runner.js، reference.js | Verified (باختبار) | — |
 | LEG-0247 | calc | الموردون | دالة حساب getInvoiceDueDate | renderer/modules/ledger/helpers.js:720 | legacy | phase67.js، phase68.js | Verified (باختبار) | — |
 | LEG-0248 | calc | الموردون | دالة حساب getOverdueInvoices | renderer/modules/ledger/helpers.js:734 | legacy | phase67.js | Verified (باختبار) | — |
 | LEG-0249 | calc | الموردون | دالة حساب recalcLinkedOriginal | renderer/modules/ledger/helpers.js:1927 | legacy | phase67.js | Verified (باختبار) | — |

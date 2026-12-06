@@ -83,23 +83,32 @@ export function paidByInvoice(payments: Payment[]): Map<string, number> {
   for (const p of payments) if (p.invoiceId) m.set(p.invoiceId, (m.get(p.invoiceId) ?? 0) + Number(p.amount || 0));
   return m;
 }
-/** invoiceRemaining (helpers.js:590) */
-export function invoiceRemaining(inv: Inv, paid: Map<string, number>): number {
+/**
+ * 12.2 (D-0020، قرار DEC-0153): صافي المرتجعات المربوطة بكل فاتورة. الباقي من الفاتورة = الصافي − مرتجعاتها − المدفوع
+ * (القديم كان بيطرح المدفوع بس، فممكن تتخصص دفعة أكبر من صافي الفاتورة بعد المرتجع).
+ */
+export function returnedByInvoice(invoices: Inv[]): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const r of invoices) if (r && r.isReturn && r.linkedInvoiceId) m.set(String(r.linkedInvoiceId), (m.get(String(r.linkedInvoiceId)) ?? 0) + Number(r.netInvoice || 0));
+  return m;
+}
+/** invoiceRemaining (helpers.js:590) — ومعاه المرتجعات (D-0020) */
+export function invoiceRemaining(inv: Inv, paid: Map<string, number>, returned?: Map<string, number>): number {
   if (!inv || inv.isReturn || inv.cancelled) return 0;
-  return Number(inv.netInvoice || 0) - Number(paid.get(inv.id) || 0);
+  return Number(inv.netInvoice || 0) - Number(returned?.get(inv.id) || 0) - Number(paid.get(inv.id) || 0);
 }
 /** isInvoiceOverdue (helpers.js:725) */
-export function isInvoiceOverdue(inv: Inv, paid: Map<string, number>, today: string): boolean {
+export function isInvoiceOverdue(inv: Inv, paid: Map<string, number>, today: string, returned?: Map<string, number>): boolean {
   if (!inv || inv.isReturn || inv.cancelled) return false;
-  if (invoiceRemaining(inv, paid) <= 0) return false;
+  if (invoiceRemaining(inv, paid, returned) <= 0) return false;
   const due = getInvoiceDueDate(inv);
   return !!due && due < today;
 }
 /** invoiceStatusKey: return | paid | partial | unpaid */
-export function invoiceStatusKey(inv: Inv, paid: Map<string, number>): string {
+export function invoiceStatusKey(inv: Inv, paid: Map<string, number>, returned?: Map<string, number>): string {
   if (!inv) return '';
   if (inv.isReturn) return 'return';
-  const rem = invoiceRemaining(inv, paid), net = Number(inv.netInvoice || 0);
+  const rem = invoiceRemaining(inv, paid, returned), net = Number(inv.netInvoice || 0) - Number(returned?.get(inv.id) || 0);
   if (rem <= 0.005) return 'paid';
   if (Math.abs(rem - net) < 0.005) return 'unpaid';
   return 'partial';
@@ -144,7 +153,7 @@ export interface InvoiceFilters {
   min?: string; max?: string; sort?: string;
 }
 /** getFilteredInvoices + searchDateOk + filterInvoicesBy (pages-invoices.js:5، helpers.js:2140/2159) */
-export function filterInvoices(all: Inv[], f: InvoiceFilters, suppliers: Map<string, Supplier>, paid: Map<string, number>, today: string): Inv[] {
+export function filterInvoices(all: Inv[], f: InvoiceFilters, suppliers: Map<string, Supplier>, paid: Map<string, number>, today: string, returned?: Map<string, number>): Inv[] {
   let rows = all.slice();
   if (f.mode === 'invoices') rows = rows.filter((i) => !i.isReturn);
   else if (f.mode === 'returns') rows = rows.filter((i) => !!i.isReturn);
@@ -164,8 +173,8 @@ export function filterInvoices(all: Inv[], f: InvoiceFilters, suppliers: Map<str
   if (f.month) out = out.filter((i) => String(i.date || '').slice(5, 7) === f.month);
   if (f.kind === 'invoice') out = out.filter((i) => !i.isReturn);
   else if (f.kind === 'return') out = out.filter((i) => !!i.isReturn);
-  if (f.status === 'overdue') out = out.filter((i) => isInvoiceOverdue(i, paid, today));
-  else if (f.status) out = out.filter((i) => invoiceStatusKey(i, paid) === f.status);
+  if (f.status === 'overdue') out = out.filter((i) => isInvoiceOverdue(i, paid, today, returned));
+  else if (f.status) out = out.filter((i) => invoiceStatusKey(i, paid, returned) === f.status);
   if (f.withheld === 'yes') out = out.filter((i) => Number(i.withheld) > 0);
   else if (f.withheld === 'no') out = out.filter((i) => !(Number(i.withheld) > 0));
   const has = (v: unknown) => v !== '' && v != null;

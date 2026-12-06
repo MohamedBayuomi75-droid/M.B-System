@@ -79,7 +79,9 @@ export class PostingService implements OnModuleInit {
   }
 
   private async context(em?: Parameters<PostingRepository['accounts']>[0]) {
-    const [accounts, centers, projects, treasuries] = await Promise.all([this.repo.accounts(em), this.repo.costCenters(em), this.repo.projects(em), this.repo.treasuries(em)]);
+    const [accounts, centers, projects, treasuries, invs, invJournals] = await Promise.all([this.repo.accounts(em), this.repo.costCenters(em), this.repo.projects(em), this.repo.treasuries(em),
+      this.repo.rows('ledger.invoices', em), this.repo.sourceIds('supplier-invoice', false, em)]);
+    const voided = new Set(invs.filter((i) => i.data.cancelled && !i.data.isReturn && !invJournals.has(i.id)).map((i) => i.id));
     const byKey = new Map(accounts.filter((a) => a.system_key).map((a) => [a.system_key as string, a]));
     const byId = new Map(accounts.map((a) => [a.id, a]));
     const ccByProject = new Map(centers.filter((c) => c.project_id && c.active).map((c) => [c.project_id as string, c.id as string]));
@@ -92,6 +94,7 @@ export class PostingService implements OnModuleInit {
       ccByProjectName: (name) => { const id = name ? projByName.get(name) : undefined; return id ? ccByProject.get(id) ?? null : null; },
       adminCc, equipmentCc,
       treasuryAccount: (id) => (id && tr.get(id)) || byKey.get('cash.main')?.id || null,
+      voidedUnposted: (id) => voided.has(id),
     };
     return { ctx, byKey, byId };
   }

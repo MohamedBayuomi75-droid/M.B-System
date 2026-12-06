@@ -57,7 +57,7 @@ describe('10.5 subledgers, accruals and reconciliation', () => {
   it('templates carry versions (party on control lines = v2) and the two accrual templates', async () => {
     const rows = (await get(`${P}/templates`, acc.token)).rows;
     expect(rows.map((r: { docType: string; version: number; approved: boolean }) => [r.docType, r.version, r.approved])).toEqual([
-      ['supplier-invoice', 2, true], ['supplier-return', 2, true], ['supplier-payment', 2, true], ['worker-payment', 2, true], ['cost', 1, true], ['labor-accrual', 1, true], ['equipment-accrual', 1, true]]);
+      ['supplier-invoice', 2, true], ['supplier-return', 3, true], ['supplier-payment', 2, true], ['worker-payment', 2, true], ['cost', 1, true], ['labor-accrual', 1, true], ['equipment-accrual', 1, true]]);
   });
 
   it('before posting: every difference is explained (opening + unposted + current month)', async () => {

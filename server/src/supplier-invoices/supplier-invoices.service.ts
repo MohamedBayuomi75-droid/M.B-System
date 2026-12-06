@@ -10,7 +10,7 @@ import { DataService } from '../data/data.service';
 import { NumberingService } from '../numbering/numbering.service';
 import {
   filterInvoices, getInvoiceDueDate, Inv, invoiceMissingFields, invoiceRemaining, invoiceStatusKey, invoiceTotals, isInvoiceOverdue,
-  linkedOriginalState, paidByInvoice, selfSaveState, Supplier, todayIso, validateInvoiceFields,
+  linkedOriginalState, paidByInvoice, returnedByInvoice, selfSaveState, Supplier, todayIso, validateInvoiceFields,
 } from './invoice-rules';
 import { ListInvoicesQuery, SaveInvoiceDto, UpdateInvoiceDto } from './supplier-invoices.dto';
 import { Rec, SupplierInvoicesRepository } from './supplier-invoices.repository';
@@ -62,20 +62,21 @@ export class SupplierInvoicesService {
     const [invs, sups, pays] = await Promise.all([this.repo.all(COLL), this.repo.all('ledger.suppliers'), this.repo.all('ledger.payments')]);
     const suppliers = new Map<string, Supplier>(sups.map((x) => [x.id, { ...x.data, id: x.id }]));
     const paid = paidByInvoice(pays.map((p) => p.data));
+    const returned = returnedByInvoice(invs.map((x) => x.data));
     const today = todayIso();
     const revs = new Map(invs.map((x) => [x.id, x.rev]));
-    const rows = filterInvoices(invs.map((x) => ({ ...x.data, id: x.id })), { ...q, overdueOnly: !!q.overdueOnly }, suppliers, paid, today);
+    const rows = filterInvoices(invs.map((x) => ({ ...x.data, id: x.id })), { ...q, overdueOnly: !!q.overdueOnly }, suppliers, paid, today, returned);
     const years = [...new Set(invs.map((i) => s(i.data.date).slice(0, 4)).filter(Boolean))].sort((a, b) => b.localeCompare(a));
     return {
       totals: invoiceTotals(rows), years,
-      rows: rows.map((i) => this.view(i, revs.get(i.id) ?? 0, suppliers, paid, today)),
+      rows: rows.map((i) => this.view(i, revs.get(i.id) ?? 0, suppliers, paid, today, returned)),
     };
   }
 
-  private view(i: Inv, rev: number, suppliers: Map<string, Supplier>, paid: Map<string, number>, today: string) {
+  private view(i: Inv, rev: number, suppliers: Map<string, Supplier>, paid: Map<string, number>, today: string, returned: Map<string, number>) {
     const sup = suppliers.get(i.supplierId);
-    return { ...i, rev, supplierName: s(sup?.name), supplierTaxId: s(sup?.taxId), dueDateEffective: getInvoiceDueDate(i), remaining: invoiceRemaining(i, paid),
-      paid: Number(paid.get(i.id) || 0), overdue: isInvoiceOverdue(i, paid, today), status: invoiceStatusKey(i, paid), missing: invoiceMissingFields(i, !!sup) };
+    return { ...i, rev, supplierName: s(sup?.name), supplierTaxId: s(sup?.taxId), dueDateEffective: getInvoiceDueDate(i), remaining: invoiceRemaining(i, paid, returned),
+      returned: Number(returned.get(i.id) || 0), paid: Number(paid.get(i.id) || 0), overdue: isInvoiceOverdue(i, paid, today, returned), status: invoiceStatusKey(i, paid, returned), missing: invoiceMissingFields(i, !!sup) };
   }
 
   async get(u: AuthUser, id: string) {
@@ -86,7 +87,7 @@ export class SupplierInvoicesService {
     const suppliers = new Map<string, Supplier>(sups.map((x) => [x.id, { ...x.data, id: x.id }]));
     const paid = paidByInvoice(pays.map((p) => p.data));
     return {
-      ...this.view({ ...r.data, id }, r.rev, suppliers, paid, todayIso()),
+      ...this.view({ ...r.data, id }, r.rev, suppliers, paid, todayIso(), returnedByInvoice(invs.map((x) => x.data))),
       linkedReturns: invs.filter((x) => x.data.isReturn && x.data.linkedInvoiceId === id).map((x) => ({ id: x.id, invoiceNo: s(x.data.invoiceNo), date: s(x.data.date), netInvoice: x.data.netInvoice })),
       events: events.map((e) => ({ type: e.event_type, key: e.idempotency_key })),
     };

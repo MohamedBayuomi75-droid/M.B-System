@@ -71,8 +71,9 @@ describe('12.2 journey: procure to pay', () => {
   it('3) payment: allocation above the remaining is refused without losing a number; the same key replays; then a valid allocated payment', async () => {
     const open = (await get(`${SP}/open-invoices?supplierId=${sid}`, acc)).rows ?? (await get(`${SP}/open-invoices?supplierId=${sid}`, acc));
     const row = (Array.isArray(open) ? open : []).find((r: { id: string }) => r.id === ids.i1);
-    // D-0020 (متوسط، زي القديم invoiceRemaining): باقي الفاتورة للتخصيص مابيطرحش المرتجع الجزئي (الرصيد بيطرحه)
-    expect(row?.remaining).toBe('1130.000000');
+    // D-0020 (DEC-0153): الباقي = الصافي 1130 − المرتجع 100 − المدفوع 0
+    expect(row?.remaining).toBe('1030.000000');
+    expect((await post(SP, { supplierId: sid, date: '2027-01-10', direction: 'pay', amount: '1100', allocations: [{ invoiceId: ids.i1, amount: '1100' }] }, acc)).body.code).toBe('OVER_INVOICE_REMAINING');
     const over = await post(SP, { supplierId: sid, date: '2027-01-10', direction: 'pay', amount: '2000', allocations: [{ invoiceId: ids.i1, amount: '2000' }] }, acc);
     expect(over.status).toBe(400);
     const key = 'p2p-pay-fixed-key-1';
@@ -92,14 +93,15 @@ describe('12.2 journey: procure to pay', () => {
     expect([st.closing, st.balance, st.lines[st.lines.length - 1].balance]).toEqual(['430.000000', '430.000000', '430.000000']);
     const bals = await get(`${SP}/balances`);
     expect(Number(bals.find((r: { supplierId: string }) => r.supplierId === sid).balance)).toBe(430);
-    // D-0019 (عالي، مستني قرار): الفاتورة اللي اتلغت بمرتجع كامل بتبقى صفر، ومرتجعها لسه بيطرح ← −500 بدل صفر
+    // D-0019 (DEC-0153): الفاتورة اللي اتلغت بمرتجع كامل ومرتجعها الاتنين مابيدخلوش ← صفر (قبل التصليح كان −500)
     const st2 = await get(`${SP}/statement/${sid2}`, viewer);
-    expect([st2.closing, Number(bals.find((r: { supplierId: string }) => r.supplierId === sid2).balance)]).toEqual(['-500.000000', -500]);
+    expect([st2.closing, Number(bals.find((r: { supplierId: string }) => r.supplierId === sid2).balance)]).toEqual(['0.000000', 0]);
+    expect(st2.lines).toEqual([]);
     const qs = `?from=${FROM}&to=${TO}`;
     const [K, rep] = await Promise.all([kpis(qs), get(`/api/v1/reports/suppliers${qs}`)]);
-    expect([K['K-09'].values.total, rep.totals.balance]).toEqual(['-70.00', '-70.00']); // 430 + (−500 بسبب D-0019)
-    // K-10 (الفواتير المفتوحة) = باقي الفاتورة 1130 − 600 = 530 — من غير المرتجع الجزئي (D-0020) — ونفس رقم التقرير
-    expect([K['K-10'].values.total, K['K-10'].values.invoices, rep.totals.openTotal, rep.totals.openInvoices]).toEqual(['530.00', 1, '530.00', 1]);
+    expect([K['K-09'].values.total, rep.totals.balance]).toEqual(['430.00', '430.00']);
+    // K-10 (الفواتير المفتوحة) = 1130 − مرتجع 100 − 600 = 430 (D-0020) = الرصيد، ونفس رقم التقرير
+    expect([K['K-10'].values.total, K['K-10'].values.invoices, rep.totals.openTotal, rep.totals.openInvoices]).toEqual(['430.00', 1, '430.00', 1]);
     expect(K['K-11'].values).toEqual({ invoices: rep.totals.invoices, invoicesNet: rep.totals.invoicesNet, payments: 1, paid: '600.00' });
   });
 
@@ -109,7 +111,7 @@ describe('12.2 journey: procure to pay', () => {
     for (const docType of ['supplier-invoice', 'supplier-return', 'supplier-payment']) {
       const g = await post(`${P}/batches`, { docType, dateFrom: FROM, dateTo: TO }, gla.token);
       expect([docType, g.status]).toEqual([docType, 201]);
-      if (docType === 'supplier-invoice') expect([g.body.journalCount, g.body.skippedCount]).toEqual([1, 1]); // الملغاة مالهاش قيد
+      if (docType !== 'supplier-payment') expect([docType, g.body.journalCount, g.body.skippedCount]).toEqual([docType, 1, 1]); // الملغاة ومرتجعها مالهمش قيد (D-0019)
       let b = (await post(`${P}/batches/${g.body.id}/submit`, { rev: g.body.rev }, gla.token)).body;
       // اللي ولّد مايعتمدش ومايرحّلش
       expect((await post(`/api/v1/approvals/requests/${b.approvalRequestId}/approve`, {}, gla.token)).status).toBe(403);
@@ -122,14 +124,32 @@ describe('12.2 journey: procure to pay', () => {
     const r = await get(`${P}/reconciliation?asOf=${TO}`, gla.token);
     const s = r.suppliers.rows.find((x: { partyId: string }) => x.partyId === sid);
     expect([s.subledger, s.ledger, s.unposted, s.unexplained, s.ok]).toEqual(['430.00', '430.00', '0.00', '0.00', true]);
-    // D-0019 بيوصل للأستاذ كمان: الفاتورة الملغاة مالهاش قيد، ومرتجعها اترحّل ← حساب المورد التاني −500 في الاتنين (فالمطابقة مابتكشفهوش)
+    // D-0019: الفاتورة الملغاة مالهاش قيد ومرتجعها كمان ← حساب المورد التاني صفر في الاتنين
     const s2 = r.suppliers.rows.find((x: { partyId: string }) => x.partyId === sid2);
-    expect([s2.subledger, s2.ledger, s2.ok]).toEqual(['-500.00', '-500.00', true]);
+    expect([s2.subledger, s2.ledger, s2.ok]).toEqual(['0.00', '0.00', true]);
     // ميزان المراجعة متوازن، والفاتورة على مركز تكلفة المشروع
     const tb = await get(`${G}/reports/trial-balance?from=${FROM}&to=${TO}`, gla.token);
     expect(tb.totals.debit).toBe(tb.totals.credit);
     const [cc] = await t.ds.query(`SELECT count(*)::int n FROM gl_journal_lines l JOIN cost_centers c ON c.id = l.cost_center_id WHERE c.project_id = 'p1'`);
     expect(cc.n).toBeGreaterThan(0);
+  });
+
+  it('5b) D-0019: invoice posted before its full return → the return posts too, so the ledger goes back to zero', async () => {
+    const flow = async (docType: string, from: string, to: string, expectCount: number) => {
+      const g = await post(`${P}/batches`, { docType, dateFrom: from, dateTo: to }, gla.token);
+      expect([docType, g.status, g.body.journalCount]).toEqual([docType, 201, expectCount]);
+      const b = (await post(`${P}/batches/${g.body.id}/submit`, { rev: g.body.rev }, gla.token)).body;
+      expect((await post(`/api/v1/approvals/requests/${b.approvalRequestId}/approve`, {}, fm.token)).status).toBe(200);
+      expect((await post(`${P}/batches/${g.body.id}/post`, { rev: (await get(`${P}/batches/${g.body.id}`)).rev }, fm.token)).body.status).toBe('posted');
+    };
+    const sid3 = (await t.http().post('/api/v1/suppliers').set(bearer(acc)).send({ name: 'مورد الطوب', openingBalance: '0' })).body.id;
+    const i3 = (await post(SI, { supplierId: sid3, invoiceNo: 'INV-3', date: '2027-02-02', isReturn: false, baseValue: '800', vat: '0', withheld: '0', project: 'مشروع الشروق' }, acc)).body;
+    await flow('supplier-invoice', '2027-02-01', '2027-02-28', 1);
+    expect((await post(SI, { supplierId: sid3, invoiceNo: 'INV-3', date: '2027-02-10', isReturn: true, linkedInvoiceId: i3.id, baseValue: '800', project: 'مشروع الشروق' }, acc)).status).toBe(201);
+    expect((await get(`${SI}/${i3.id}`, acc)).cancelled).toBe(true);
+    await flow('supplier-return', '2027-02-01', '2027-02-28', 1); // الفاتورة كان ليها قيد، فالمرتجع لازم يترحّل
+    const s3 = (await get(`${P}/reconciliation?asOf=2027-02-28`, gla.token)).suppliers.rows.find((x: { partyId: string }) => x.partyId === sid3);
+    expect([s3.subledger, s3.ledger, s3.unposted, s3.ok]).toEqual(['0.00', '0.00', '0.00', true]);
   });
 
   it('6) audit trail: every step left its event once', async () => {

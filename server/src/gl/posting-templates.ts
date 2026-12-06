@@ -15,6 +15,11 @@ export interface PostCtx {
   equipmentCc: string | null;
   /** حساب الخزنة (معرّف الحساب) — الدفعات القديمة من غير خزنة = الخزنة الرئيسية (cash.main) */
   treasuryAccount: (treasuryId: string | null | undefined) => string | null;
+  /**
+   * D-0019 (DEC-0153): الفاتورة الأصلية ملغاة (بمرتجع كامل) **ومالهاش قيد شغّال** ← مرتجعها مايترحّلش (أثرهم مع بعض صفر، زي الرصيد).
+   * لو الفاتورة اترحّلت قبل الإلغاء، المرتجع بيترحّل عشان يرجّع الأستاذ صفر.
+   */
+  voidedUnposted?: (invoiceId: string) => boolean;
 }
 /** سطر بمفتاح حساب (أو معرّف حساب مباشر للخزاين) */
 /** `party`: الطرف (مورد / عامل / …) على سطور حسابات المراقبة — عشان مطابقة الحساب الفرعي بالأستاذ (10.5، د-9) */
@@ -61,10 +66,13 @@ export const POSTING_TEMPLATES: Template[] = [
     build: (d, ctx) => (d.isReturn ? { skip: 'مرتجع — قالبه لوحده' } : invoiceLines(d, ctx, 1)),
   },
   {
-    docType: 'supplier-return', version: 2, label: 'مرتجع مورد', source: 'ledger.invoices (مرتجع)',
-    spec: ['عكس قيد الفاتورة: مدين الموردين بالصافي ومدين الخصم من المنبع، ودائن المشتريات والضريبة'],
+    docType: 'supplier-return', version: 3, label: 'مرتجع مورد', source: 'ledger.invoices (مرتجع)',
+    spec: ['عكس قيد الفاتورة: مدين الموردين بالصافي ومدين الخصم من المنبع، ودائن المشتريات والضريبة',
+      'مرتجع فاتورة ملغاة مالهاش قيد مالوش أثر (الاتنين صفر مع بعض)، ولو الفاتورة اترحّلت قبل الإلغاء المرتجع بيترحّل (D-0019)'],
     keys: ['cost.direct_purchases', 'tax.vat_input', 'ap.control', 'tax.wht_payable'],
-    build: (d, ctx) => (!d.isReturn ? { skip: 'مش مرتجع' } : invoiceLines(d, ctx, -1)),
+    build: (d, ctx) => (!d.isReturn ? { skip: 'مش مرتجع' }
+      : d.linkedInvoiceId && ctx.voidedUnposted?.(s(d.linkedInvoiceId)) ? { skip: 'مرتجع فاتورة ملغاة مالهاش قيد — أثرهم مع بعض صفر' }
+      : invoiceLines(d, ctx, -1)),
   },
   {
     docType: 'supplier-payment', version: 2, label: 'دفعة مورد', source: 'ledger.payments',

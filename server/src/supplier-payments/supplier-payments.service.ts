@@ -10,7 +10,7 @@ import { Money } from '../common/money';
 import type { DocChangeDto, RecordChangeDto } from '../data/data.dto';
 import { DataService } from '../data/data.service';
 import { NumberingService } from '../numbering/numbering.service';
-import { Inv, paidByInvoice, Supplier } from '../supplier-invoices/invoice-rules';
+import { Inv, paidByInvoice, returnedByInvoice, Supplier } from '../supplier-invoices/invoice-rules';
 import { ClassifyPaymentDto, CreatePaymentDto, ListPaymentsQuery, StatementQuery, UpdatePaymentDto } from './supplier-payments.dto';
 import { balanceDiff, directionOf, filterPayments, Pay, statementF05 } from './payment-rules';
 
@@ -88,8 +88,9 @@ export class SupplierPaymentsService {
     const [invs, pays] = await Promise.all([this.all('ledger.invoices'), this.all(COLL)]);
     const keep = keepPaymentId ? pays.find((p) => p.id === keepPaymentId) : undefined;
     const paid = paidByInvoice(pays.filter((p) => p.id !== keepPaymentId).map((p) => p.data));
+    const returned = returnedByInvoice(invs.map((i) => i.data)); // D-0020: الباقي = الصافي − المرتجعات − المدفوع
     return invs.filter((i) => i.data.supplierId === supplierId && !i.data.isReturn && !i.data.cancelled)
-      .map((i) => ({ id: i.id, invoiceNo: s(i.data.invoiceNo), date: s(i.data.date), netInvoice: i.data.netInvoice, remaining: amt(i.data.netInvoice).minus(amt(paid.get(i.id) ?? 0)).toFixed() }))
+      .map((i) => ({ id: i.id, invoiceNo: s(i.data.invoiceNo), date: s(i.data.date), netInvoice: i.data.netInvoice, remaining: amt(i.data.netInvoice).minus(amt(returned.get(i.id) ?? 0)).minus(amt(paid.get(i.id) ?? 0)).toFixed() }))
       .filter((i) => Number(i.remaining) > 0.009 || (keep && keep.data.invoiceId === i.id))
       .sort((a, b) => b.date.localeCompare(a.date));
   }
@@ -121,10 +122,11 @@ export class SupplierPaymentsService {
         if (allocs.length) {
           const [invs, pays] = await Promise.all([this.all('ledger.invoices', qr), this.all(COLL, qr)]);
           const paid = paidByInvoice(pays.map((p) => p.data));
+          const returned = returnedByInvoice(invs.map((i) => i.data));
           for (const a of allocs) {
             const inv = invs.find((i) => i.id === a.invoiceId);
             if (!inv || inv.data.supplierId !== dto.supplierId || inv.data.isReturn || inv.data.cancelled) throw new BadRequestException({ statusCode: 400, code: 'BAD_INVOICE', message: 'الفاتورة لازم تكون لنفس المورد، ومش مرتجع، ومش ملغية' });
-            const remaining = amt(inv.data.netInvoice).minus(amt(paid.get(inv.id) ?? 0));
+            const remaining = amt(inv.data.netInvoice).minus(amt(returned.get(inv.id) ?? 0)).minus(amt(paid.get(inv.id) ?? 0));
             if (Money.of(a.amount).cmp(remaining) > 0) throw new BadRequestException({ statusCode: 400, code: 'OVER_INVOICE_REMAINING', message: `المبلغ أكبر من باقي الفاتورة ${s(inv.data.invoiceNo)} (B-72)` });
           }
         }
@@ -161,11 +163,13 @@ export class SupplierPaymentsService {
         const cur = pays.find((p) => p.id === id);
         if (!cur) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'الدفعة غير موجودة' });
         if (invoiceId) {
-          const inv = (await this.all('ledger.invoices', qr)).find((i) => i.id === invoiceId);
+          const invs = await this.all('ledger.invoices', qr);
+          const inv = invs.find((i) => i.id === invoiceId);
           const same = cur.data.invoiceId === invoiceId;
           if (!inv || inv.data.supplierId !== dto.supplierId || inv.data.isReturn || (inv.data.cancelled && !same)) throw new BadRequestException({ statusCode: 400, code: 'BAD_INVOICE', message: 'الفاتورة لازم تكون لنفس المورد، ومش مرتجع، ومش ملغية' });
           const paid = paidByInvoice(pays.filter((p) => p.id !== id).map((p) => p.data));
-          if (total.cmp(amt(inv.data.netInvoice).minus(amt(paid.get(inv.id) ?? 0))) > 0) throw new BadRequestException({ statusCode: 400, code: 'OVER_INVOICE_REMAINING', message: `المبلغ أكبر من باقي الفاتورة ${s(inv.data.invoiceNo)} (B-72)` });
+          const returned = returnedByInvoice(invs.map((i) => i.data));
+          if (total.cmp(amt(inv.data.netInvoice).minus(amt(returned.get(inv.id) ?? 0)).minus(amt(paid.get(inv.id) ?? 0))) > 0) throw new BadRequestException({ statusCode: 400, code: 'OVER_INVOICE_REMAINING', message: `المبلغ أكبر من باقي الفاتورة ${s(inv.data.invoiceNo)} (B-72)` });
         }
         return [{ collection: COLL, id, op: 'upsert', baseRev: dto.rev, set: { supplierId: dto.supplierId, date: dto.date, method: dto.method ?? s(cur.data.method), direction: dto.direction,
           amount: jsonNumber(total), invoiceId, transferRef: s(dto.transferRef).trim(), notes: s(dto.notes).trim(),

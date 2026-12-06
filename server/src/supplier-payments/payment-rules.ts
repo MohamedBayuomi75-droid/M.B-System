@@ -80,22 +80,32 @@ export interface Statement {
   /** الدفعات من غير اتجاه في الفترة — مابتدخلش الرصيد (B-53) */
   unclassified: { id: string; date: string; amount: string; paymentNo: unknown }[];
 }
-/** حركة F-05: دائن (علينا للمورد) = فاتورة غير ملغاة أو تحصيل، ومدين = مرتجع أو سداد. غير المصنّف = null */
-function movement(x: Pay, kind: 'inv' | 'pay'): { type: StatementLine['type']; debit: Money; credit: Money } | null {
+/**
+ * حركة F-05: دائن (علينا للمورد) = فاتورة غير ملغاة أو تحصيل، ومدين = مرتجع أو سداد. غير المصنّف = null.
+ * 12.2 (D-0019، قرار DEC-0153): الإلغاء بييجي من مرتجع كامل، فالفاتورة الملغاة **ومرتجعاتها المربوطة بيها** الاتنين مابيدخلوش (أثرهم مع بعض صفر).
+ * قبل كده الفاتورة كانت بتبقى صفر والمرتجع لسه بيطرح، فالرصيد بيقل مرتين.
+ */
+function movement(x: Pay, kind: 'inv' | 'pay', voided: Set<string>): { type: StatementLine['type']; debit: Money; credit: Money } | null {
   if (kind === 'inv') {
     if (x.cancelled && !x.isReturn) return null;
+    if (x.isReturn && x.linkedInvoiceId && voided.has(String(x.linkedInvoiceId))) return null;
     return x.isReturn ? { type: 'return', debit: m(x.netInvoice), credit: Money.zero() } : { type: 'invoice', debit: Money.zero(), credit: m(x.netInvoice) };
   }
   const d = directionOf(x);
   if (!d) return null;
   return d === 'pay' ? { type: 'pay', debit: m(x.amount), credit: Money.zero() } : { type: 'collect', debit: Money.zero(), credit: m(x.amount) };
 }
+/** الفواتير الملغاة (مش مرتجعات) — مرتجعاتها مابتدخلش الرصيد ولا القيود (D-0019) */
+export function voidedInvoiceIds(invoices: Pay[]): Set<string> {
+  return new Set(invoices.filter((i) => i.cancelled && !i.isReturn).map((i) => String(i.id)));
+}
 /** كشف الحساب والرصيد بـ F-05: نفس الحركات، والرصيد المتحرك من غير تقريب وسطي (6 خانات) */
 export function statementF05(supplier: Supplier & { openingBalance?: unknown }, invoices: Inv[], payments: Pay[], from = '', to = ''): Statement {
   const ev: (StatementLine & { _d: Money; _c: Money; _o: number })[] = [];
   const pre = { d: Money.zero(), c: Money.zero() };
+  const voided = voidedInvoiceIds(invoices);
   const add = (x: Pay, kind: 'inv' | 'pay') => {
-    const mv = movement(x, kind);
+    const mv = movement(x, kind, voided);
     if (!mv) return;
     const date = String(x.date || '');
     if (from && date < from) { pre.d = pre.d.plus(mv.debit); pre.c = pre.c.plus(mv.credit); return; }
