@@ -1,4 +1,4 @@
-import { coalesce, memoOn } from '../common/coalesce';
+import { coalesce, memoOn, memoResult } from '../common/coalesce';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import type { AuthUser } from '../auth/auth.types';
@@ -6,7 +6,7 @@ import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
 import type { RecordChangeDto } from '../data/data.dto';
 import { DataService } from '../data/data.service';
-import { canRead, hiddenFields, inProjectScope } from '../data/policy';
+import { canRead, hiddenFields, inProjectScope, scopeKey } from '../data/policy';
 import { cairoTodayIso } from '../parties/parties.service';
 import { CORE_DEPTS_OF, J } from '../workers/worker-rules';
 import {
@@ -45,8 +45,11 @@ export class DailiesService {
     const [w, s, d, rows, projects, deps] = await Promise.all([this.repo.rows('workers', em), this.repo.rows('supervisors', em), this.repo.rows('drivers', em),
       this.repo.rows(COLL, em), this.repo.rows('projects', em), this.repo.rows('departments', em)]);
     const flat = (xs: Row[]) => xs.map((r) => ({ ...r.data, id: r.id }) as J);
-    const people: People = { worker: flat(w), supervisor: flat(s), driver: flat(d) };
-    return { people, rawPeople: [w, s, d], rows, all: rows.map((r) => ({ ...r.data, id: r.id, _rev: r.rev }) as J), projects: flat(projects), departments: flat(deps), flagsMemo: undefined as ReturnType<typeof flagsOf> | undefined };
+    // 12.5ب: السياق نفسه مرة لكل نسخة بيانات (المصفوفات المشتركة من الكاش) — والنتايج المحفوظة (memoResult) متعلقة بيه
+    return memoOn('dailiesCtx', [rows, w, s, d, projects, deps], () => {
+      const people: People = { worker: flat(w), supervisor: flat(s), driver: flat(d) };
+      return { people, rawPeople: [w, s, d], rows, all: rows.map((r) => ({ ...r.data, id: r.id, _rev: r.rev }) as J), projects: flat(projects), departments: flat(deps), flagsMemo: undefined as ReturnType<typeof flagsOf> | undefined };
+    });
   }
   private assert(u: AuthUser, page: string, action: 'view' | 'add' | 'edit' | 'delete') {
     const ok = action === 'view' ? canRead(u, page) : hasPagePermission(u.permissions, page, action);
@@ -85,6 +88,12 @@ export class DailiesService {
   async grid(u: AuthUser, q: GridQuery) {
     this.assert(u, COLL, 'view');
     const c = await this.ctx();
+    // 12.5ب: النتيجة بتعتمد على الاستعلام، ونطاق المشاريع، وصلاحية الأجور، والنهارده (الفترة الافتراضية)
+    const key = JSON.stringify(['grid', q, scopeKey(u), this.wages(u), cairoTodayIso()]);
+    const out = memoResult(c, key, () => this.gridOf(u, c, q));
+    return { source: await this.repo.source(COLL), ...out };
+  }
+  private gridOf(u: AuthUser, c: Awaited<ReturnType<DailiesService['ctx']>>, q: GridQuery) {
     const tab = q.tab || 'workers', kind = TAB_KIND[tab];
     const today = cairoTodayIso();
     const first = `${today.slice(0, 7)}-01`;
@@ -113,7 +122,7 @@ export class DailiesService {
         records: recs.map((a) => ({ id: a.id, date: a.date, status: a.status, days: daysCredit(a), project: a.project || '', site: a.site || '', flags: flags.get(a.id) || [] })) };
     });
     return {
-      source: await this.repo.source(COLL), from: b.from, to: b.to, dates: b.dates, wages, rows,
+      from: b.from, to: b.to, dates: b.dates, wages, rows,
       cards: { people: people.length, days: fmtDays(Math.round(days * 100) / 100), pay: wages ? sum(pays) : null, legacyPay: wages ? Math.round(legacyPays.reduce((s, x) => s + x, 0) * 100) / 100 : null, multi: fmtDays(Math.round(multi * 100) / 100) },
       options: this.filterOptions(c, all),
     };

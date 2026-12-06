@@ -1,4 +1,4 @@
-import { coalesce } from '../common/coalesce';
+import { coalesce, memoResult } from '../common/coalesce';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { GlService } from '../gl/gl.service';
 import { randomBytes } from 'node:crypto';
@@ -104,11 +104,15 @@ export class DuesService {
   async tables(u: AuthUser, qs: DuesQuery[], opts: { noLog?: boolean } = {}) {
     this.assert(u, 'view');
     const c = await this.ctx();
-    return qs.map((q) => this.tableOf(c, q, opts.noLog));
+    return qs.map((q) => this.tableMemo(c, q, opts.noLog));
   }
   async table(u: AuthUser, q: DuesQuery) {
     this.assert(u, 'view');
-    return this.tableOf(await this.ctx(), q);
+    return this.tableMemo(await this.ctx(), q);
+  }
+  /** 12.5ب: الجدول مرة لكل نسخة بيانات ولكل استعلام (مابيعتمدش على المستخدم بعد فحص الصلاحية) */
+  private tableMemo(c: Awaited<ReturnType<DuesService['ctx']>>, q: DuesQuery, noLog = false) {
+    return memoResult(c, JSON.stringify(['table', q, noLog]), () => this.tableOf(c, q, noLog));
   }
   /** noLog: من غير سجل الصرف (المؤشرات والتقارير بتستخدم الصفوف والكروت بس) */
   private tableOf(c: Awaited<ReturnType<DuesService['ctx']>>, q: DuesQuery, noLog = false) {

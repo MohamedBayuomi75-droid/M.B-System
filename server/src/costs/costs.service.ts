@@ -1,4 +1,4 @@
-import { coalesce, memoOn } from '../common/coalesce';
+import { coalesce, memoOn, memoResult } from '../common/coalesce';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import type { AuthUser } from '../auth/auth.types';
@@ -32,6 +32,9 @@ const tabOf = (kind: string) => (COST_TABS.find((t) => t.kind === kind) || COST_
  *  - تكلفة المشروع بالحسابين: القديم (projectCostSummary بالظبط) والجديد (TR-10 + العمالة والمعدات بالحساب الجديد)، والشاملة، وعمود
  *    التكلفة وحالة الميزانية لصفحة المشاريع، وقايمة الأسماء الغير مسجّلة (DEC-0142 د-4).
  */
+/** مفتاح memo لما مستند الإعدادات مش موجود */
+const NO_DOC = Object.freeze({});
+
 @Injectable()
 export class CostsService {
   constructor(private readonly data: DataService, private readonly repo: CostsRepository) {}
@@ -46,7 +49,7 @@ export class CostsService {
   }
   private async people(em?: Em) {
     const [w, s, d, e, q] = await Promise.all(['workers', 'supervisors', 'drivers', 'employees', 'equipment'].map((n) => this.repo.rows(n, em)));
-    return { worker: flat(w), supervisor: flat(s), driver: flat(d), employee: flat(e), equipment: flat(q) };
+    return { worker: flat(w), supervisor: flat(s), driver: flat(d), employee: flat(e), equipment: flat(q), raw: [w, s, d, e, q] };
   }
   /** كل مدخلات projectCostSummary */
   /** 11.8: القراية اللي شغّالة في نفس اللحظة بتشارك سياق واحد (coalesce) — جوه transaction بيتحمّل لوحده */
@@ -55,6 +58,10 @@ export class CostsService {
     const names = ['projects', 'workerAttendance', 'equipmentDaily', 'fuelLogs', 'equipmentLogs', 'projectDaily', 'expenses', COLL, 'ledger.invoices', 'ledger.suppliers', 'warehouses.movements', 'warehouses.items', 'clients.invoices', 'clients.customers'];
     const [r, p, settings, rawPeople] = await Promise.all([Promise.all(names.map((n) => this.repo.rows(n, em))), this.people(em), this.repo.doc('settings', em),
       Promise.all(['workers', 'supervisors', 'drivers'].map((n) => this.repo.rows(n, em)))]); // نفس المصفوفات المشتركة (sharedRows) — مفتاح memo بس
+    // 12.5ب: السياق مرة لكل نسخة بيانات (المصفوفات المشتركة من الكاش) — والنتايج المحفوظة (memoResult) متعلقة بيه
+    return memoOn('costCtx', [...r, ...p.raw, ...rawPeople, settings ?? NO_DOC], () => this.makeCostCtx(r, p, settings, rawPeople));
+  }
+  private makeCostCtx(r: Awaited<ReturnType<CostsRepository['rows']>>[], p: Awaited<ReturnType<CostsService['people']>>, settings: { data: unknown } | null, rawPeople: Awaited<ReturnType<CostsRepository['rows']>>[]): CostCtx {
     const [projects, att, eqd, fuel, eqLogs, pDaily, exps, costs, invs, sups, mvs, items, cInv, custs] = r.map(flat);
     const st = objOf(settings?.data);
     const people = { worker: p.worker, supervisor: p.supervisor, driver: p.driver };
@@ -70,6 +77,9 @@ export class CostsService {
   async comprehensive(u: AuthUser, q: ProjectCostQuery) {
     this.assertCostView(u);
     const c = await this.costCtx();
+    return memoResult(c, JSON.stringify(['comprehensive', q.q || '', q.from || '', q.to || '']), () => this.comprehensiveOf(c, q));
+  }
+  private comprehensiveOf(c: CostCtx, q: ProjectCostQuery) {
     const rows = compRows(c, (q.q || '').trim(), q.from || '', q.to || '', smartMatch).sort((a, b) => Number(b.new.total) - Number(a.new.total) || b.legacy.total - a.legacy.total);
     const tot = (pick: (r: (typeof rows)[number]) => string | number) => Money.sum(rows.map((r) => String(pick(r))).concat(['0'])).toFixed().replace(/\.?0+$/, '') || '0';
     const legacyTot: J = { total: 0, collected: 0 }; COMP_COST_COLS.forEach(([k]) => (legacyTot[k] = 0));
@@ -84,33 +94,37 @@ export class CostsService {
   async comprehensiveNew(u: AuthUser, q: ProjectCostQuery) {
     this.assertCostView(u);
     const c = await this.costCtx();
+    return memoResult(c, JSON.stringify(['comprehensiveNew', q.from || '', q.to || '']), () => {
     const rows = compRowsNew(c, q.from || '', q.to || '');
     const total = Money.sum(rows.map((r) => r.new.total).concat(['0'])).toFixed().replace(/\.?0+$/, '') || '0';
     return { rows, totals: { new: { total } }, unregistered: rows.filter((r) => !r.registered).map((r) => r.name), pendingDailies: rows.reduce((acc, r) => acc + r.new.pendingDailies, 0) };
+    });
   }
   /** تكلفة مشروع واحد (صفحة المشروع وكشفه) بالحسابين وبنود الموردين والمخازن */
   async one(u: AuthUser, q: ProjectCostOneQuery) {
     this.assertCostView(u);
     const c = await this.costCtx();
-    return { name: q.name, legacy: legacySummary(c, q.name, q.from, q.to), new: newSummary(c, q.name, q.from, q.to), supplyLines: { legacy: supplyLines(c, q.name, q.from, q.to), new: supplyLines(c, q.name, q.from, q.to, 'new') } };
+    return memoResult(c, JSON.stringify(['one', q.name, q.from || '', q.to || '']), () => ({ name: q.name, legacy: legacySummary(c, q.name, q.from, q.to), new: newSummary(c, q.name, q.from, q.to), supplyLines: { legacy: supplyLines(c, q.name, q.from, q.to), new: supplyLines(c, q.name, q.from, q.to, 'new') } }));
   }
   /** عمود التكلفة وحالة الميزانية لكل مشروع مسجّل (renderProjectsPage) */
   async byProject(u: AuthUser) {
     this.assertCostView(u);
     const c = await this.costCtx();
-    return Object.fromEntries(c.projects.filter((p) => p && p.name).map((p) => { const L = legacySummary(c, p.name), N = newSummary(c, p.name);
-      return [p.id, { name: p.name, legacyTotal: L.total, legacyStatus: L.budgetStatus, total: N.total, budgetStatus: N.budgetStatus }]; }));
+    return memoResult(c, 'byProject', () => Object.fromEntries(c.projects.filter((p) => p && p.name).map((p) => { const L = legacySummary(c, p.name), N = newSummary(c, p.name);
+      return [p.id, { name: p.name, legacyTotal: L.total, legacyStatus: L.budgetStatus, total: N.total, budgetStatus: N.budgetStatus }]; })));
   }
 
   // ---------------- صفحة التكاليف
   async boards(u: AuthUser) {
     this.assert(u, 'view');
     const c = await this.costCtx();
+    return memoResult(c, 'boards', () => {
     const rows = compRows(c, '', '', '', smartMatch);
     return {
       kinds: COST_TABS.map((t) => { const items = c.costs.filter((x) => x && x.personKind === t.kind); return { id: t.id, label: t.label, icon: t.icon, count: items.length, total: sumAmounts(items) }; }),
       comprehensive: { total: Money.sum(rows.map((r) => r.new.total).concat(['0'])).toFixed().replace(/\.?0+$/, '') || '0', legacyTotal: rows.reduce((acc, r) => acc + r.legacy.total, 0) },
     };
+    });
   }
   async table(u: AuthUser, q: CostTableQuery) {
     this.assert(u, 'view');

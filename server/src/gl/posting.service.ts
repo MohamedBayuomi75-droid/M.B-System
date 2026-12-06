@@ -1,4 +1,4 @@
-import { coalesce } from '../common/coalesce';
+import { coalesce, memoOn, memoResult } from '../common/coalesce';
 import { bucket } from '../common/indexed';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import type { Request } from 'express';
@@ -207,11 +207,14 @@ export class PostingService implements OnModuleInit {
     simulate('supplier-return', upTo(invs).filter((x) => x.data.isReturn), pRet, ['ap.control'], apUnposted);
     simulate('supplier-payment', upTo(pays), pPay, ['ap.control'], apUnposted);
     // 11.8: الفواتير والمدفوعات متجمّعة بالمورد مرة واحدة (بدل نسخهم كلهم لكل مورد) — نفس الشرط ونفس الترتيب
-    const invF = invs.map((x) => ({ ...x.data, id: x.id }) as J), payF = pays.map((x) => ({ ...x.data, id: x.id }) as J);
-    const ofSupplier = (xs: J[], id: string) => bucket(xs, 'supplier', (x: J) => [x.supplierId], id).filter((x) => x.supplierId === id);
+    // 12.5ب: رصيد F-05 لكل مورد (من غير الأستاذ) — مرة لكل نسخة من الموردين والفواتير والمدفوعات
+    const closing = memoOn(`rcF05|${asOf}`, [invs, pays, sups], () => {
+      const invF = invs.map((x) => ({ ...x.data, id: x.id }) as J), payF = pays.map((x) => ({ ...x.data, id: x.id }) as J);
+      const ofSupplier = (xs: J[], id: string) => bucket(xs, 'supplier', (x: J) => [x.supplierId], id).filter((x) => x.supplierId === id);
+      return new Map(sups.map((sp) => [sp.id, statementF05({ ...sp.data, id: sp.id }, ofSupplier(invF, sp.id), ofSupplier(payF, sp.id), '', asOf).closing]));
+    });
     const suppliers = sups.map((sp) => {
-      const sv = { ...sp.data, id: sp.id };
-      const st = statementF05(sv, ofSupplier(invF, sp.id), ofSupplier(payF, sp.id), '', asOf);
+      const st = { closing: closing.get(sp.id)! };
       const k = key('supplier', sp.id);
       return row('supplier', sp.id, String(sp.data.name || sp.id), Money.of(st.closing), apGl.map.get(k) ?? Money.zero(), od ? Money.zero() : Money.of(String(Number(sp.data.openingBalance) || 0)), apUnposted.get(k) ?? Money.zero());
     });
@@ -228,16 +231,20 @@ export class PostingService implements OnModuleInit {
     if (start && start <= asOf.slice(0, 7)) {
       for (const [docType, kinds] of Object.entries(ACCRUAL_TYPES)) {
         const posted = await this.repo.sourceIds(docType, true);
-        const docs: { id: string; data: J }[] = [];
-        const months = monthsBetween(start, asOf.slice(0, 7));
-        for (const kind of kinds as AccKind[]) for (const p of c.people[kind]) {
-          const has = personMonths(c, kind, p.id); // الشهور اللي مفيهاش سجلات للشخص استحقاقها صفر (null) — بتتخطّى
-          for (const m of months) {
-            if (has && !has.has(m)) continue;
-            const d = accrualOf(c, kind, p, m, monthEnd(m) <= asOf ? monthEnd(m) : asOf); // الشهر اللي ماخلصش: لحد التاريخ
-            if (d) docs.push({ id: d.id, data: d as unknown as J });
+        // 12.5ب: مستندات الاستحقاق من محرك المستحقات بس (مش من الأستاذ) — مرة لكل نسخة بيانات ولكل فترة
+        const docs = memoResult(c, JSON.stringify(['rcAccruals', docType, start, asOf]), () => {
+          const out: { id: string; data: J }[] = [];
+          const months = monthsBetween(start, asOf.slice(0, 7));
+          for (const kind of kinds as AccKind[]) for (const p of c.people[kind]) {
+            const has = personMonths(c, kind, p.id); // الشهور اللي مفيهاش سجلات للشخص استحقاقها صفر (null) — بتتخطّى
+            for (const m of months) {
+              if (has && !has.has(m)) continue;
+              const d = accrualOf(c, kind, p, m, monthEnd(m) <= asOf ? monthEnd(m) : asOf); // الشهر اللي ماخلصش: لحد التاريخ
+              if (d) out.push({ id: d.id, data: d as unknown as J });
+            }
           }
-        }
+          return out;
+        });
         simulate(docType, docs, posted, payKeys, prUnposted);
       }
     }
@@ -247,11 +254,15 @@ export class PostingService implements OnModuleInit {
       const r = row(kind, p.id, String(p.name || p.code || p.id), Money.of(bal), payGl.map.get(k) ?? Money.zero(), Money.zero(), prUnposted.get(k) ?? Money.zero());
       if (r.subledger !== '0.00' || r.ledger !== '0.00' || r.unposted !== '0.00') people.push(r);
     };
-    for (const p of c.people.worker) push('worker', p, laborRow(c, 'worker', p, undefined, asOf).bal);
-    for (const p of c.people.driver) push('driver', p, laborRow(c, 'driver', p, undefined, asOf).bal);
-    for (const p of c.people.supervisor) push('supervisor', p, supervisorStatement(c, p, undefined, asOf, true).ownBal);
-    for (const p of c.people.employee) push('employee', p, employeeRow(c, p, undefined, asOf).bal);
-    for (const p of c.people.equipment) push('equipment', p, equipmentRow(c, p, undefined, asOf).bal);
+    // 12.5ب: أرصدة شاشة المستحقات لحد التاريخ (من غير الأستاذ) — مرة لكل نسخة بيانات
+    const subBalances = memoResult(c, JSON.stringify(['rcBalances', asOf]), () => [
+      ...c.people.worker.map((p) => ['worker', p, laborRow(c, 'worker', p, undefined, asOf).bal] as const),
+      ...c.people.driver.map((p) => ['driver', p, laborRow(c, 'driver', p, undefined, asOf).bal] as const),
+      ...c.people.supervisor.map((p) => ['supervisor', p, supervisorStatement(c, p, undefined, asOf, true).ownBal] as const),
+      ...c.people.employee.map((p) => ['employee', p, employeeRow(c, p, undefined, asOf).bal] as const),
+      ...c.people.equipment.map((p) => ['equipment', p, equipmentRow(c, p, undefined, asOf).bal] as const),
+    ]);
+    for (const [kind, p, bal] of subBalances) push(kind, p, bal);
 
     const summary = (rows: ReturnType<typeof row>[], noParty: Money) => {
       const sum = (f: (r: ReturnType<typeof row>) => string) => Money.sum(rows.map(f)).toFixed(2);
