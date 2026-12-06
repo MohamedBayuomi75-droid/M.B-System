@@ -96,7 +96,12 @@ jobs:
         run: npm --prefix server run test:e2e
       - name: Restore drill self-test (12.7) — synthetic data, PostgreSQL 16 with WAL archiving, the real backup scripts
         run: |
-          if [ ! -x /usr/lib/postgresql/16/bin/pg_ctl ]; then sudo apt-get update -q && sudo apt-get install -y -q postgresql-16; fi
+          # نفس إصدار الإنتاج (postgres:16): من مستودع PostgreSQL الرسمي (PGDG) لو مش متثبّت على الـ runner
+          if [ ! -x /usr/lib/postgresql/16/bin/pg_ctl ]; then
+            sudo apt-get install -y -q postgresql-common
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+            sudo apt-get install -y -q postgresql-16
+          fi
           node tools/ops/restore-drill-selftest.js
 
   # (3) المتصفح: الواجهة القديمة في أوضاعها التلاتة + اختبارات الويب والواجهة الجديدة والأمان والمعادلات
