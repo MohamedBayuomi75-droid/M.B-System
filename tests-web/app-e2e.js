@@ -25,6 +25,18 @@ async function newContext(tag, opts = {}) {
     XMLHttpRequest.prototype.open = function (m, u) { this.__m = m; this.__u = String(u); return open.apply(this, arguments); };
     XMLHttpRequest.prototype.send = function () { this.addEventListener('load', () => { try { if (/\/api\//.test(this.__u)) window.__resps.push({ m: String(this.__m).toUpperCase(), u: new URL(this.__u, location.href).pathname, s: this.status, t: this.responseText }); } catch (e) { /* */ } }); return send.apply(this, arguments); };
   });
+  // نسخة تانية على مستوى الشبكة (D-0001): طلبات الكتابة على الـ API بتعدّي من هنا، والجسم بيتحفظ في Node قبل ما يوصل للصفحة —
+  // فمايضيعش حتى لو Playwright ضيّعه والصفحة اتحدّثت. (مش على /auth/ عشان كوكي الجلسة)
+  ctx.__bodies = [];
+  await ctx.route(/\/api\//, async (route) => {
+    const rq = route.request();
+    if (rq.method() === 'GET' || /\/auth\//.test(rq.url())) return route.continue();
+    const resp = await route.fetch();
+    const text = await resp.text();
+    ctx.__bodies.push({ m: rq.method(), u: new URL(rq.url()).pathname, s: resp.status(), t: text });
+    if (ctx.__bodies.length > 200) ctx.__bodies.shift();
+    return route.fulfill({ response: resp, body: text });
+  });
   await ctx.addInitScript(() => { window.__csp = []; document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.disposition + ' ' + e.effectiveDirective + ' ' + e.blockedURI)); });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(`${tag} pageerror: ${e.message}`));
@@ -44,6 +56,8 @@ const withBody = async (r) => {
   if (body === undefined) { // الجسم ضاع ← النسخة اللي الصفحة نفسها احتفظت بيها (آخر رد بنفس الطريقة والمسار)
     const m = r.request().method(), u = new URL(r.url()).pathname;
     const pg = r.frame().page();
+    const net = (pg.context().__bodies || []).filter((y) => y.m === m && y.u === u && y.s === r.status()).pop();
+    if (net) return { status: () => r.status(), json: async () => (net.t ? JSON.parse(net.t) : null) };
     const h = await pg.waitForFunction(([m, u]) => { const x = (window.__resps || []).filter((y) => y.m === m && y.u === u).pop(); return x ? x.t : null; }, [m, u], { timeout: 15000 }).catch(() => null);
     const t = h ? await h.jsonValue() : null;
     body = t ? JSON.parse(t) : null;
