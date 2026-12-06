@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, financeRulesGuard, pageGuard } from './core/guards';
+import { authGuard, financeRulesGuard, manageUsersGuard, pageGuard } from './core/guards';
 import { ChangePasswordPage } from './features/change-password.page';
 import { ForbiddenPage, NotFoundPage } from './features/home.page';
 import { LoginPage } from './features/login.page';
@@ -56,6 +56,8 @@ export const routes: Routes = [
       { path: 'warehouses', canActivate: [pageGuard], data: { page: 'warehouses.home', skin: 'legacy' }, loadComponent: () => import('./features/warehouses.page').then((m) => m.WarehousesPage), title: 'المخازن' },
       { path: 'formulas', canActivate: [financeRulesGuard], loadComponent: () => import('./features/formulas.page').then((m) => m.FormulasPage), title: 'إدارة القواعد المالية' },
       { path: 'taxes', canActivate: [financeRulesGuard], loadComponent: () => import('./features/taxes.page').then((m) => m.TaxesPage), title: 'الضرائب والاستقطاعات' },
+      { path: 'users', canActivate: [manageUsersGuard], data: { skin: 'legacy' }, loadComponent: () => import('./features/users.page').then((m) => m.UsersPage), title: 'المستخدمون والصلاحيات' },
+      { path: 'settings', canActivate: [manageUsersGuard], data: { skin: 'legacy' }, loadComponent: () => import('./features/settings.page').then((m) => m.SettingsPage), title: 'الإعدادات العامة' },
       { path: 'approvals', loadComponent: () => import('./features/approvals.page').then((m) => m.ApprovalsPage), title: 'بانتظار اعتمادي' },
       { path: 'forbidden', component: ForbiddenPage },
       { path: '**', component: NotFoundPage },

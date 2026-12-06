@@ -473,6 +473,45 @@
     ],
     "type": "object"
    },
+   "CompanySettingsDto": {
+    "properties": {
+     "companyAddress": {
+      "type": "string"
+     },
+     "companyChairman": {
+      "type": "string"
+     },
+     "companyEmail": {
+      "type": "string"
+     },
+     "companyManager": {
+      "type": "string"
+     },
+     "companyName": {
+      "type": "string"
+     },
+     "companyPhone": {
+      "type": "string"
+     },
+     "companyTaxId": {
+      "type": "string"
+     },
+     "rev": {
+      "description": "نسخة مستند الإعدادات اللي اتقرت (للتعارض)",
+      "type": "number"
+     },
+     "workDaysPerMonth": {
+      "description": "بيدخل في حساب المستحقات والرواتب (أجر اليوم = الشهري ÷ أيام العمل)",
+      "maximum": 31,
+      "minimum": 1,
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
    "ComputeTaxesDto": {
     "properties": {
      "bases": {
@@ -2424,6 +2463,35 @@
      "id",
      "op",
      "baseRev"
+    ],
+    "type": "object"
+   },
+   "RequiredDocDto": {
+    "properties": {
+     "code": {
+      "description": "فاضي = جديد (بيتعمله كود)",
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "label"
+    ],
+    "type": "object"
+   },
+   "RequiredDocsDto": {
+    "properties": {
+     "docs": {
+      "items": {
+       "$ref": "#/components/schemas/RequiredDocDto"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "docs"
     ],
     "type": "object"
    },
@@ -12831,6 +12899,142 @@
     "summary": "تقرير المخازن: الرصيد والحد الأدنى وحركة الفترة لكل صنف، كل المخازن أو مخزن واحد (= مؤشر K-12)",
     "tags": [
      "v1 reports"
+    ]
+   }
+  },
+  "/api/v1/settings/company": {
+   "get": {
+    "operationId": "SettingsController_company",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "بيانات الشركة وأيام العمل الشهرية",
+    "tags": [
+     "v1 settings"
+    ]
+   },
+   "put": {
+    "operationId": "SettingsController_saveCompany",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CompanySettingsDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حفظ بيانات الشركة (rev للتعارض). أيام العمل بتأثر في حساب المستحقات",
+    "tags": [
+     "v1 settings"
+    ]
+   }
+  },
+  "/api/v1/settings/required-docs": {
+   "get": {
+    "operationId": "SettingsController_requiredDocs",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "الأوراق المطلوبة لكل نوع (موظف، عامل، مشرف، سائق، معدة، مستقيل)",
+    "tags": [
+     "v1 settings"
+    ]
+   }
+  },
+  "/api/v1/settings/required-docs/{kind}": {
+   "put": {
+    "operationId": "SettingsController_saveRequiredDocs",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RequiredDocsDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حفظ قايمة نوع كاملة. القايمة الفاضية = مفيش أوراق مطلوبة",
+    "tags": [
+     "v1 settings"
+    ]
+   }
+  },
+  "/api/v1/settings/required-docs/{kind}/reset": {
+   "post": {
+    "operationId": "SettingsController_resetRequiredDocs",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "استعادة القايمة الافتراضية للنوع",
+    "tags": [
+     "v1 settings"
     ]
    }
   },

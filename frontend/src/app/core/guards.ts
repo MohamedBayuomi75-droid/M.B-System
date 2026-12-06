@@ -25,3 +25,9 @@ export const financeRulesGuard: CanActivateFn = () => {
   const me = inject(SessionService).me();
   return me && (me.permissions.manageUsers || me.docActions?.approve) ? true : inject(Router).createUrlTree(['/forbidden']);
 };
+
+/** شاشات الإدارة (المستخدمين والإعدادات والأقسام، 13م.1): manageUsers بس — نفس السيرفر */
+export const manageUsersGuard: CanActivateFn = () => {
+  const me = inject(SessionService).me();
+  return me?.permissions.manageUsers ? true : inject(Router).createUrlTree(['/forbidden']);
+};

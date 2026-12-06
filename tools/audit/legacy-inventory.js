@@ -33,7 +33,7 @@ const GROUPS = {
 const PAGES = {
   dashboard: { group: 'م-6', data: [], note: '`/app/dashboard` موجودة من المرحلة 11. قلب سطر في page-routes.ts' },
   'tasks.my': { group: 'م-6', data: ['dailyTasks'], note: 'من الاعتمادات والتنبيهات الموجودين' },
-  hrHome: { group: 'م-2', data: [], note: 'لوحات الموارد البشرية' },
+  hrHome: { group: 'م-2', data: ['departments'], note: 'لوحات الموارد البشرية = صفحة «الأقسام» (عدد الأفراد لكل قسم). الأقسام نفسها ثابتة من الكود (13م.1)' },
   employees: { group: 'م-5', data: ['employees', 'resignedArchive', 'employeePenalties'], full: ['صفحة الموظف', 'الحضور', 'الحذف', 'الإجراءات الجماعية', 'التصدير', '«إضافة مستقيل»', 'تعديل التخطيط'], dec: 'DEC-0125' },
   supervisors: { group: 'م-5', data: ['supervisors', 'supervisorExpenses', 'supervisorPayments'], full: ['كشف الحساب', 'صفحة الشخص', 'الحذف', 'الإجراءات الجماعية', 'التصدير', 'تعديل التخطيط'], dec: 'DEC-0123' },
   workers: { group: 'م-5', data: ['workers', 'workerPenalties'], full: ['صفحة العامل', 'كشف المستحقات', 'الحذف', 'الإجراءات الجماعية', 'التصدير', 'تعديل التخطيط'], dec: 'DEC-0121' },
@@ -79,8 +79,8 @@ const PAGES = {
   archive: { group: 'م-2', data: ['archiveTrash', 'personDocuments'] },
   'ledger.archive': { group: 'م-3', data: ['ledger.archiveFolders', 'ledger.archiveTrash'] },
   'clients.archive': { group: 'م-4', data: ['clients.docs'] },
-  backup: { group: 'م-1', data: ['settings'], note: 'الإعدادات العامة (الشركة والترقيم). النسخ نفسها بقت على السيرفر (H-4)، مش من الصفحة دي' },
-  users: { group: 'م-1', data: ['users', 'departments'], note: 'المستخدمين والأدوار والأقسام (`departments`)' },
+  backup: { group: 'م-1', data: ['settings'], note: 'شاشة `/app/settings` جاهزة (13م.1): الشركة والأوراق المطلوبة. باقي التبويبات: للديسكتوب، أو مع موديولاتها' },
+  users: { group: 'م-1', data: ['users'], note: 'شاشة `/app/users` جاهزة (13م.1)، والقايمة بتتقلب بعد الموافقة' },
   'ledger.categories': { group: 'م-3', data: ['ledger.customCategories', 'ledger.customItemNames', 'ledger.customItemDescriptions', 'ledger.customSupplierItemCodes', 'ledger.hiddenSuggestions'] },
   // صفحات الموارد البشرية الفرعية (HR_HIDDEN_PAGES): مش أزرار، بتتفتح من جوّه الصفحات
   employeeDetail: { group: 'م-2', data: [], note: 'صفحة الموظف' },

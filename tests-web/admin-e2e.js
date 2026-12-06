@@ -1,0 +1,115 @@
+// الإدارة (13م.1، DEC-0156): /app/users و/app/settings — الشاشة = API، والإضافة بمصفوفة الصلاحيات (تخصيص فوق قالب الدور)،
+// وأفعال المستندات، والإيقاف والتفعيل، وتغيير كلمة المرور، وبيانات الشركة (نفس مستند الواجهة القديمة)، والأوراق المطلوبة، والصلاحيات.
+// التشغيل: node tests-web/admin-e2e.js   (محتاج build للسيرفر والواجهة الجديدة + PostgreSQL للاختبار). بيانات تجريبية بس.
+'use strict';
+const path = require('path');
+const { openWebApp } = require(path.join(__dirname, '../tests-merge/harness'));
+const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-merge/lib'));
+(async () => {
+  const seed = { users: [baseUser], schemaVersion: 9, workers: [{ id: 'w1', code: 'WRK-001', name: 'عامل تجريبي', status: 'active', workerType: 'company', salary: 5000, departmentId: '__core_workers_perm__', extraFields: [], attachments: [] }] };
+  const { browser, page, base: url, errors } = await openWebApp(seed);
+  const settle = (ms = 400) => page.waitForTimeout(ms);
+  let adminTok = await page.evaluate(() => WebSession.token());
+  page.on('request', (r) => { const h = r.headers().authorization; if (h && !r.headers()['x-e2e'] && /\/api\//.test(r.url()) && h.startsWith('Bearer ')) adminTok = h.slice(7); });
+  page.on('dialog', (d) => d.accept());
+  const api = (m, u, body, tok) => page.evaluate(async ([m, u, body, tok]) => {
+    const res = await fetch(u, { method: m, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok, 'x-e2e': '1' }, body: body ? JSON.stringify(body) : undefined });
+    let j = null; try { j = await res.json(); } catch (e) { /* */ } return { status: res.status, body: j };
+  }, [m, u, body || null, tok || adminTok]);
+  const usersResp = () => page.waitForResponse((x) => /\/api\/users$/.test(x.url()) && x.request().method() === 'GET');
+  const gotoUsers = async () => { await Promise.all([usersResp(), page.goto(url + '/app/users')]); await page.waitForSelector('#usersCardsGrid'); await settle(300); };
+  const userBy = async (name) => (await api('GET', '/api/users')).body.find((u) => u.username === name);
+  const cards = () => page.evaluate(() => [...document.querySelectorAll('#usersCardsGrid .user-card')].map((c) => c.getAttribute('data-user')));
+
+  console.log('[13م.1] المستخدمين: الشاشة = API');
+  await gotoUsers();
+  let U = (await api('GET', '/api/users')).body;
+  eq((await cards()).sort(), U.map((u) => u.username).sort(), 'الكروت = المستخدمين');
+  eq((await page.innerText('#usTotal')).trim(), String(U.length), 'الإجمالي');
+  ok(await page.$('#usersPage.page') && await page.$('.users-hero') && await page.$('#rolesGuide .users-guide-item'), 'نفس شكل القديمة (الكروت والإحصائيات ودليل الأدوار)');
+  ok(!(await page.$(`.user-card[data-user="${U.find((u) => u.role === 'admin').username}"] .btn-toggle-user`)), 'مفيش «إيقاف» على حسابي');
+
+  console.log('[13م.1] إضافة مستخدم بقالب الدور + تخصيص صفحة');
+  await page.click('#btnAddUser'); await page.waitForSelector('#userForm');
+  await page.fill('#uUser', 'ad_hr'); await page.fill('#uName', 'موظف الموارد'); await page.fill('#uPass', 'Data#User#2026');
+  await page.selectOption('#uRole', 'hr'); await settle(200);
+  const roles = (await api('GET', '/api/roles')).body;
+  const hrT = roles.find((r) => r.key === 'hr').permissions;
+  const pick = Object.keys(hrT.pages).find((k) => !hrT.pages[k].view);
+  eq(await page.isChecked(`.perm-cb[data-page="leaves"][data-act="view"]`), !!hrT.pages.leaves?.view, 'المصفوفة اتملت من قالب الدور');
+  await page.check(`.perm-cb[data-page="${pick}"][data-act="view"]`);
+  await Promise.all([usersResp(), page.click('#btnSaveUser')]); await settle(400);
+  let u = await userBy('ad_hr');
+  ok(u && u.role === 'hr' && u.name === 'موظف الموارد' && u.mustChangePassword, 'اتضاف بالدور، وهيغيّر كلمة المرور أول دخول');
+  eq(u.pages.map((p) => [p.page, p.view]), [[pick, true]], 'التخصيص = الصفحة اللي اتغيّرت بس');
+  ok((await cards()).includes('ad_hr'), 'الكارت ظهر');
+
+  console.log('[13م.1] تعديل: أفعال المستندات');
+  await page.click('.user-card[data-user="ad_hr"] .btn-edit-user'); await page.waitForSelector('#docActions');
+  ok(await page.isChecked(`.perm-cb[data-page="${pick}"][data-act="view"]`), 'التخصيص المحفوظ ظاهر');
+  await page.selectOption('[data-doc-action="approve"]', 'grant'); await page.selectOption('[data-doc-action="pay"]', 'deny');
+  await Promise.all([usersResp(), page.click('#btnSaveUser')]); await settle(400);
+  const g = Object.fromEntries((await api('GET', `/api/users/${u.id}/doc-actions`)).body.grants.map((x) => [x.action, x.allowed]));
+  eq(g, { approve: true, pay: false }, 'اعتماد مسموح، صرف ممنوع، والباقي افتراضي');
+  await page.click('.user-card[data-user="ad_hr"] .btn-edit-user'); await page.waitForSelector('#docActions');
+  eq([await page.inputValue('[data-doc-action="approve"]'), await page.inputValue('[data-doc-action="pay"]'), await page.inputValue('[data-doc-action="print"]')], ['grant', 'deny', ''], 'الأفعال المحفوظة ظاهرة');
+  await page.click('#userForm .modal-close');
+  const adminName = U.find((x) => x.role === 'admin').username;
+  await page.click(`.user-card[data-user="${adminName}"] .btn-edit-user`); await page.waitForSelector('#userForm'); await settle(200);
+  ok(!(await page.$('#docActions')), 'مدير النظام: مفيش أفعال مستندات (عنده كلها)');
+  await Promise.all([usersResp(), page.click('#btnSaveUser')]); await settle(300);
+  ok(!(await page.$('#userForm')), 'حفظ مدير النظام من غير أخطاء');
+
+  console.log('[13م.1] إيقاف وتفعيل وكلمة المرور');
+  await Promise.all([usersResp(), page.click('.user-card[data-user="ad_hr"] .btn-toggle-user')]); await settle(300);
+  eq((await userBy('ad_hr')).active, false, 'اتوقف');
+  ok(/موقوف/.test(await page.innerText('.user-card[data-user="ad_hr"]')), 'الكارت «موقوف»');
+  await Promise.all([usersResp(), page.click('.user-card[data-user="ad_hr"] .btn-toggle-user')]); await settle(300);
+  eq((await userBy('ad_hr')).active, true, 'اتفعّل');
+  await page.click('.user-card[data-user="ad_hr"] .btn-reset-pass'); await page.waitForSelector('#resetForm');
+  await page.fill('#rPass', 'Other#Pass#2026'); await Promise.all([usersResp(), page.click('#btnDoReset')]); await settle(300);
+  ok(!(await page.$('#resetForm')), 'كلمة المرور اتغيّرت');
+
+  console.log('[13م.1] الإعدادات: بيانات الشركة = مستند الواجهة القديمة');
+  await page.goto(url + '/app/settings'); await page.waitForSelector('#companyForm'); await settle(300);
+  eq(await page.inputValue('#setWorkDays'), '26', 'أيام العمل الافتراضية');
+  await page.fill('#setCompany', 'شركة الاختبار'); await page.fill('#setWorkDays', '30');
+  await Promise.all([page.waitForResponse((x) => /settings\/company$/.test(x.url()) && x.request().method() === 'PUT'), page.click('#btnSaveSettings')]); await settle(300);
+  const co = (await api('GET', '/api/v1/settings/company')).body;
+  eq([co.companyName, co.workDaysPerMonth], ['شركة الاختبار', 30], 'اتحفظ');
+  await page.fill('#setWorkDays', '0'); await page.click('#btnSaveSettings'); await settle(200);
+  ok(/1 لـ 31/.test(await page.innerText('#settingsError')), 'أيام عمل غلط: مرفوض');
+  await page.goto(url + '/legacy/'); await page.waitForFunction(() => typeof DATA !== 'undefined' && DATA.settings && DATA.settings.companyName === 'شركة الاختبار', null, { timeout: 15000 });
+  eq(await page.evaluate(() => Number(DATA.settings.workDaysPerMonth)), 30, 'الواجهة القديمة شايفة نفس القيم');
+
+  console.log('[13م.1] الأوراق المطلوبة');
+  await page.goto(url + '/app/settings'); await page.waitForSelector('#settingsTabs'); await settle(300);
+  await page.click('[data-panel="reqdocs"]'); await page.click('.req-kind-tab[data-kind="worker"]'); await settle(200);
+  const labels = () => page.evaluate(() => [...document.querySelectorAll('#reqDocsListBox .req-doc-label')].map((x) => x.textContent.trim()));
+  eq((await labels()).length, 9, 'الافتراضي للعمال');
+  eq(await page.getAttribute('#reqDocsListBox', 'data-source'), 'default', 'المصدر: افتراضي');
+  await page.fill('#reqDocNewName', 'ورقة تجريبية'); await page.click('#btnReqDocAdd'); await settle(400);
+  ok((await labels()).includes('ورقة تجريبية'), 'اتضافت');
+  let R = (await api('GET', '/api/v1/settings/required-docs')).body.kinds.worker;
+  eq([R.source, R.docs.length], ['custom', 10], 'اتحفظت كقايمة مخصّصة');
+  const w = (await api('GET', '/api/v1/workers')).body.rows.find((x) => x.id === 'w1');
+  ok(w.issues.includes('ناقص: ورقة تجريبية'), 'ملاحظات العامل بقت فيها الورقة الجديدة');
+  await page.click('#reqDocsListBox .req-doc-row:last-child .btn-req-del'); await settle(400);
+  ok(!(await labels()).includes('ورقة تجريبية'), 'اتحذفت');
+  await page.click('#btnReqDocReset'); await settle(400);
+  R = (await api('GET', '/api/v1/settings/required-docs')).body.kinds.worker;
+  eq([(await labels()).length, R.docs.length], [9, 9], 'استعادة الافتراضي');
+
+  console.log('[13م.1] الصلاحيات: غير المدير ماينفعش يدخل');
+  eq((await api('POST', '/api/users', { username: 'ad_v', password: 'Data#User#2026', name: 'مشاهد', role: 'viewer' })).status, 201, 'مستخدم «عرض فقط»');
+  const ctx2 = await browser.newContext({ viewport: { width: 1400, height: 900 }, locale: 'ar-EG' });
+  const p2 = await ctx2.newPage();
+  await p2.goto(url + '/app/login'); await p2.waitForSelector('input[type="password"]');
+  await p2.fill('#username', 'ad_v'); await p2.fill('#password', 'Data#User#2026'); await p2.click('#loginBtn');
+  await p2.waitForSelector('#dashFrom', { timeout: 20000 }); await p2.waitForTimeout(400);
+  for (const s of ['users', 'settings']) { await p2.goto(url + '/app/' + s); await p2.waitForTimeout(800); ok(p2.url().includes('/forbidden'), `/app/${s}: ممنوع`); }
+  await ctx2.close();
+
+  await browser.close();
+  summary(errors);
+})().catch((e) => { console.error(e); process.exit(1); });

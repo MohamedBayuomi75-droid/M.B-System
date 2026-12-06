@@ -26,6 +26,7 @@ import { GlModule } from './gl/gl.module';
 import { NumberingModule } from './numbering/numbering.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { OpsModule } from './ops/ops.module';
+import { SettingsModule } from './settings/settings.module';
 import { ApprovalsModule } from './approvals/approvals.module';
 import { PartiesModule } from './parties/parties.module';
 import { ReferenceModule } from './reference/reference.module';
@@ -75,6 +76,7 @@ import { HistoryModule } from './history/history.module';
     NumberingModule,
     NotificationsModule,
     OpsModule,
+    SettingsModule,
     ApprovalsModule,
     HistoryModule, PartiesModule, ReferenceModule, FinanceRulesModule, StockModule, WarehousesModule, SupplierInvoicesModule, SupplierPaymentsModule,
   ],
