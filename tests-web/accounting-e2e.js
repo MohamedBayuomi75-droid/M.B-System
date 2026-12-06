@@ -8,9 +8,20 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9, projects: [{ id: 'pA', code: 'PRJ-001', name: 'مشروع الشروق', status: 'active' }, { id: 'pB', code: 'PRJ-002', name: 'برج النيل', status: 'active' }] };
   const { browser, page, base: url, errors } = await openWebApp(seed);
-  // الرد بيتقري فور وصوله: لو الصفحة اتنقّلت بعدها، playwright بيضيّع جسمه (كان بيوقع الاختبار أحيانًا في CI)
+  // جسم رد الكتابة بيتحفظ في Node قبل ما يوصل للصفحة (نفس تصليح D-0001 في app-e2e): Playwright أحيانًا بيضيّعه في CI
+  const bodies = [];
+  await page.context().route(/\/api\//, async (route) => {
+    const rq = route.request();
+    if (rq.method() === 'GET' || /\/auth\//.test(rq.url())) return route.continue();
+    const resp = await route.fetch(); const text = await resp.text();
+    bodies.push({ rq, m: rq.method(), u: new URL(rq.url()).pathname, s: resp.status(), t: text }); if (bodies.length > 300) bodies.shift();
+    return route.fulfill({ response: resp, body: text });
+  });
   const waitRes = (pred) => page.waitForResponse(pred).then(async (r) => {
-    let body; let err = null; try { body = await r.json(); } catch (e) { err = e; }
+    const m = r.request().method(), u = new URL(r.url()).pathname;
+    const net = bodies.find((y) => y.rq === r.request()) || bodies.filter((y) => y.m === m && y.u === u && y.s === r.status()).pop();
+    let body; let err = null;
+    if (net) { try { body = net.t ? JSON.parse(net.t) : null; } catch (e) { err = e; } } else { try { body = await r.json(); } catch (e) { err = e; } }
     return { status: () => r.status(), url: () => r.url(), request: () => r.request(), json: async () => { if (err) throw err; return body; } };
   });
   const settle = (ms = 400) => page.waitForTimeout(ms);
