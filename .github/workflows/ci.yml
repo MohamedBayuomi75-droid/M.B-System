@@ -40,6 +40,8 @@ jobs:
         run: node tools/check-structure.js
       - name: Security and Excel tests
         run: node tools/test-security.js
+      - name: Desktop main-process tests
+        run: node tests-desktop/desktop-main.js
       - name: Web build is up to date
         run: node tools/web/build-web.js --check
       - name: Generated discovery docs are up to date

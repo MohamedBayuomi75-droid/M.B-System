@@ -12,7 +12,7 @@ const esc = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
 const reg = JSON.parse(read('docs/discovery/requirements-registry.json'));
 
 // ملفات الاختبار
-const TEST_DIRS = ['tests-merge', 'tests-web', 'tools/formulas', 'server/test'];
+const TEST_DIRS = ['tests-merge', 'tests-web', 'tests-desktop', 'tools/formulas', 'server/test'];
 const testFiles = [];
 for (const d of TEST_DIRS) {
   const abs = path.join(ROOT, d);
@@ -45,7 +45,7 @@ const TECH_STATUS = {
   'tech:backup-restore': ['Verified', 'إثبات على نسخة البيانات الحقيقية (المرحلة 2 v1.4.5)'],
   'tech:server-authz': ['Partially Implemented', 'matrix.e2e؛ نطاقات B-35 لسه'],
   'tech:attachments-in-db': ['Partially Implemented', 'attachments.e2e؛ PDF المشفّر B-78 لسه'],
-  'tech:ci': ['Not Started', '—'],
+  'tech:ci': ['Verified', 'GitHub Actions (ci.yml): الهيكل، والوحدات، والسيرفر على PostgreSQL، والديسكتوب، و5 مهام متصفح — في كل push'],
   'tech:visual-regression': ['Partially Implemented', 'خط الأساس موجود (المرحلة 3)؛ المقارنة الآلية لسه'],
 };
 for (const s of ['S-1', 'S-2', 'S-3', 'S-4', 'S-5', 'S-6', 'S-7']) TECH_STATUS[`tech:${s}`] = ['Verified', 'المرحلة 2 القديمة + إعادة التحقق في المراحل 1 و2 v1.4.5'];
@@ -54,7 +54,8 @@ TECH_STATUS['tech:S-8'] = ['Verified', '2FA + xlsx 0.20.3 (المرحلة 3 ال
 const NEW_STATUS = {
   'new:approvals-engine': ['Implemented', 'بيانات اختبار؛ مش متفعّل'], 'new:tax-engine': ['Implemented', 'من غير نسب (Policy C)'],
   'new:financial-rules-engine': ['Implemented', 'مسودات'], 'new:notifications': ['Implemented', ''], 'new:pwa': ['Partially Implemented', 'الأساس'],
-  'new:procurement': ['Not Started', ''], 'new:safety': ['Not Started', ''], 'new:quality': ['Not Started', ''], 'new:double-entry': ['Not Started', 'المرحلة 10'],
+  'new:procurement': ['Not Started', 'مؤجل (B-36، ود-7 في المرحلة 11)'], 'new:safety': ['Accepted', 'المرحلة 9 (DEC-0147): بنود السلامة'], 'new:quality': ['Accepted', 'المرحلة 9 (DEC-0147): بنود الجودة'],
+  'new:double-entry': ['Accepted (ظل)', 'المرحلة 10 (DEC-0149): برمجيًا، والتفعيل الحقيقي مقفول بالبوابة'],
 };
 
 // تتبّع كل عنصر
@@ -65,6 +66,11 @@ for (const e of reg.entries) {
   if (e.kind === 'page') tests = [...new Set([...tests, ...testsFor(e.key.slice(5))])];
   else if (fn) tests = [...new Set([...tests, ...testsFor(fn)])];
   else if (e.kind === 'electron-capability') tests = [...new Set([...tests, ...testsFor(e.key.split(':')[1])])];
+  else if (e.kind === 'permission') { // مصفوفة صلاحيات الصفحات وقوالب الأدوار (renderer/core/permissions.js)
+    const tpl = testsFor('roleTemplates');
+    const role = (e.key.match(/^perm:role:(.+)$/) || [])[1];
+    tests = [...new Set([...tests, ...(role ? tpl.filter((f) => testsFor(role).includes(f)) : [...tpl, ...testsFor('hasPagePermission')])])];
+  }
   let status, note = '';
   if (e.prefix === 'LEG') {
     const migrated = /^angular|^server/.test(e.target || '');

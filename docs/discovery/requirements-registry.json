@@ -6,7 +6,7 @@
   "TECH": 19,
   "NEW": 10,
   "CHG": 15,
-  "DEC": 151
+  "DEC": 153
  },
  "entries": [
   {
@@ -3191,6 +3191,42 @@
    "classification": "OPEN-DECISION",
    "kind": "decision",
    "title": "نطاق المرحلة 11 معتمد (التقارير ولوحات التحكم): د-1…د-12 والحزم 11.1–11.8؛ لوحة `/app/dashboard` (القديمة زي ما هي)؛ الحساب على السيرفر وقت الطلب؛ كتالوج مؤشرات",
+   "module": "قرارات",
+   "priority": "—",
+   "evidence": "docs/OPEN_BUSINESS_DECISIONS.md",
+   "tests": [],
+   "target": "—",
+   "notes": "محسوم",
+   "aliases": [],
+   "decisionStatus": "resolved",
+   "priorityStatus": "—",
+   "status": "resolved"
+  },
+  {
+   "id": "DEC-0151",
+   "key": "decision:DEC-0151",
+   "prefix": "DEC",
+   "classification": "OPEN-DECISION",
+   "kind": "decision",
+   "title": "المرحلة 11 Accepted (التقارير ولوحات التحكم والتحليلات الإدارية): الحزم 11.1–11.8، ومعايير البوابة الأربعة ✅ على بيانات تجريبية (كتالوج المؤشرات، واختبار مطابقة",
+   "module": "قرارات",
+   "priority": "—",
+   "evidence": "docs/OPEN_BUSINESS_DECISIONS.md",
+   "tests": [],
+   "target": "—",
+   "notes": "محسوم",
+   "aliases": [],
+   "decisionStatus": "resolved",
+   "priorityStatus": "—",
+   "status": "resolved"
+  },
+  {
+   "id": "DEC-0152",
+   "key": "decision:DEC-0152",
+   "prefix": "DEC",
+   "classification": "OPEN-DECISION",
+   "kind": "decision",
+   "title": "نطاق المرحلة 12 معتمد (التحقق الشامل والجاهزية للتشغيل): د-1…د-9 والحزم 12.1–12.8؛ الرحلات للموديولات المقبولة بس (من المشروع للتحصيل وتسوية مقاول الباطن استثنا",
    "module": "قرارات",
    "priority": "—",
    "evidence": "docs/OPEN_BUSINESS_DECISIONS.md",

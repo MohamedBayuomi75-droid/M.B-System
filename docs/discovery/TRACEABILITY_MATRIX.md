@@ -1,7 +1,7 @@
 # مصفوفة التتبّع (خطة v1.4.5 — المرحلة 3)
 
 > **مولَّد** بـ `node tools/discovery/build-traceability.js` من `requirements-registry.json` + ملفات الاختبار. ماتعدّلش الملف باليد.
-> **الاختبارات** بتتلاقى بالبحث عن اسم الدالة أو الصفحة في `tests-merge/` و`tests-web/` و`tools/formulas/` و`server/test/` (184 ملف). ده **دليل إن الاختبار بيلمس العنصر**، مش إثبات إنه بيغطي كل حالاته.
+> **الاختبارات** بتتلاقى بالبحث عن اسم الدالة أو الصفحة في `tests-merge/` و`tests-web/` و`tests-desktop/` و`tools/formulas/` و`server/test/` (186 ملف). ده **دليل إن الاختبار بيلمس العنصر**، مش إثبات إنه بيغطي كل حالاته.
 > **الحالات** (`02` §20): Implemented ≠ Verified ≠ Accepted. **مفيش حاجة هنا Accepted**: القبول بيكون لكل موديول ببوابة.
 > **الأولويات مقترحة.**
 
@@ -9,24 +9,24 @@
 | النوع | العدد | ليه اختبار بيلمسه | اتنقل للنظام الجديد |
 |---|---|---|---|
 | page | 54 | 54 (100%) | 17 |
-| calc | 120 | 56 (47%) | 0 |
-| data-write | 30 | 20 (67%) | 0 |
+| calc | 120 | 70 (58%) | 0 |
+| data-write | 30 | 30 (100%) | 0 |
 | modal | 63 | 28 (44%) | 0 |
 | export/print | 37 | 5 (14%) | 0 |
-| permission | 8 | 0 (0%) | 8 |
-| electron-capability | 42 | 6 (14%) | 0 |
-| **الإجمالي** | **354** | **169 (48%)** | **25** |
+| permission | 8 | 7 (88%) | 8 |
+| electron-capability | 42 | 18 (43%) | 0 |
+| **الإجمالي** | **354** | **212 (60%)** | **25** |
 
 ## 2. التغطية حسب الموديول (LEG)
 | الموديول | العدد | منها P0 (مقترح) | ليه اختبار | اتنقل | قرارات مفتوحة بتمنعه |
 |---|---|---|---|---|---|
-| مشترك (core) | 97 | 10 | 36 (37%) | 0 | — |
-| الموارد البشرية | 69 | 21 | 28 (41%) | 8 | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| الموردون | 58 | 22 | 31 (53%) | 3 | — |
-| ديسكتوب | 42 | 15 | 6 (14%) | 0 | — |
-| العملاء والمشاريع | 38 | 11 | 28 (74%) | 2 | DEC-0035 (B-35) |
+| مشترك (core) | 97 | 10 | 41 (42%) | 0 | — |
+| الموارد البشرية | 69 | 21 | 44 (64%) | 8 | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| الموردون | 58 | 22 | 32 (55%) | 3 | — |
+| ديسكتوب | 42 | 15 | 18 (43%) | 0 | — |
+| العملاء والمشاريع | 38 | 11 | 30 (79%) | 2 | DEC-0035 (B-35) |
 | المخازن | 13 | 8 | 11 (85%) | 1 | DEC-0077 (B-77) |
-| الإعدادات | 11 | 1 | 3 (27%) | 8 | DEC-0035 (B-35) |
+| الإعدادات | 11 | 1 | 10 (91%) | 8 | DEC-0035 (B-35) |
 | (خارج القايمة) | 10 | 0 | 10 (100%) | 0 | — |
 | الحسابات | 6 | 0 | 6 (100%) | 3 | DEC-0013 (B-13)، DEC-0014 (B-14)، DEC-0015 (B-15)، DEC-0016 (B-16) |
 | التقارير | 4 | 0 | 4 (100%) | 0 | — |
@@ -35,47 +35,11 @@
 | مهامي | 1 | 0 | 1 (100%) | 0 | — |
 | حركة الموارد | 1 | 0 | 1 (100%) | 0 | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 
-## 3. ⚠️ عناصر P0 (مقترحة) من غير أي اختبار بيلمسها — 37
+## 3. ⚠️ عناصر P0 (مقترحة) من غير أي اختبار بيلمسها — 0
 دي أولوية لاختبارات القبول قبل نقل موديولاتها (`05` §18.4).
 | ID | النوع | الموديول | العنصر | الدليل |
 |---|---|---|---|---|
-| LEG-0136 | data-write | مشترك (core) | كتابة بيانات addAudit | renderer/core/helpers.js |
-| LEG-0137 | data-write | مشترك (core) | كتابة بيانات deleteProjectById | renderer/core/helpers.js |
-| LEG-0138 | data-write | مشترك (core) | كتابة بيانات addExtraFieldRow | renderer/core/helpers.js |
-| LEG-0139 | data-write | مشترك (core) | كتابة بيانات updateBulkBar | renderer/core/helpers.js |
-| LEG-0144 | data-write | مشترك (core) | كتابة بيانات saveDataNetwork | renderer/core/network.js |
-| LEG-0150 | calc | العملاء والمشاريع | دالة حساب clRecalcContractValue | renderer/modules/clients/change-orders.js:12 |
-| LEG-0154 | calc | العملاء والمشاريع | دالة حساب clGuaranteeTotalsHtml | renderer/modules/clients/guarantees.js:122 |
-| LEG-0175 | calc | الموارد البشرية | دالة حساب ensureCostItemPool | renderer/modules/hr/pages-costs.js:12 |
-| LEG-0176 | calc | الموارد البشرية | دالة حساب costLines | renderer/modules/hr/pages-costs.js:21 |
-| LEG-0177 | calc | الموارد البشرية | دالة حساب costItemText | renderer/modules/hr/pages-costs.js:26 |
-| LEG-0179 | calc | الموارد البشرية | دالة حساب saveCostItemSuggestion | renderer/modules/hr/pages-costs.js:40 |
-| LEG-0180 | calc | الموارد البشرية | دالة حساب removeCostItemSuggestion | renderer/modules/hr/pages-costs.js:46 |
-| LEG-0182 | calc | الموارد البشرية | دالة حساب filteredCosts | renderer/modules/hr/pages-costs.js:65 |
-| LEG-0183 | calc | الموارد البشرية | دالة حساب costPersonBalance | renderer/modules/hr/pages-costs.js:82 |
-| LEG-0185 | calc | الموارد البشرية | دالة حساب costSectionsFor | renderer/modules/hr/pages-costs.js:403 |
-| LEG-0186 | calc | الموارد البشرية | دالة حساب costTabIdForKind | renderer/modules/hr/pages-costs.js:408 |
-| LEG-0187 | data-write | الموارد البشرية | كتابة بيانات saveCostItemSuggestion | renderer/modules/hr/pages-costs.js |
-| LEG-0188 | data-write | الموارد البشرية | كتابة بيانات removeCostItemSuggestion | renderer/modules/hr/pages-costs.js |
-| LEG-0208 | data-write | الموارد البشرية | كتابة بيانات saveExpenseItemSuggestion | renderer/modules/hr/pages-ops.js |
-| LEG-0209 | data-write | الموارد البشرية | كتابة بيانات removeExpenseItemSuggestion | renderer/modules/hr/pages-ops.js |
-| LEG-0210 | data-write | الموارد البشرية | كتابة بيانات saveVehicleExpenseItem | renderer/modules/hr/pages-ops.js |
-| LEG-0215 | calc | الموارد البشرية | دالة حساب repDuesFull | renderer/modules/hr/pages-reports.js:365 |
-| LEG-0226 | calc | الموارد البشرية | دالة حساب duesEntityKind | renderer/modules/hr/pages-worker-dues.js:12 |
-| LEG-0271 | calc | الموردون | دالة حساب archSummary | renderer/modules/ledger/pages-archive.js:138 |
-| LEG-0281 | permission | الإعدادات | مصفوفة صلاحيات الصفحات (عرض/إضافة/تعديل/حذف لكل صفحة) | renderer/core/permissions.js |
-| LEG-0300 | electron-capability | ديسكتوب | قدرة ديسكتوب backupNow | preload.js (backup:runNow) |
-| LEG-0301 | electron-capability | ديسكتوب | قدرة ديسكتوب cleanupOrphans | preload.js (storage:cleanupOrphans) |
-| LEG-0303 | electron-capability | ديسكتوب | قدرة ديسكتوب deleteAttachment | preload.js (attachment:delete) |
-| LEG-0306 | electron-capability | ديسكتوب | قدرة ديسكتوب getAppVersion | preload.js (app:getVersion) |
-| LEG-0314 | electron-capability | ديسكتوب | قدرة ديسكتوب loadData | preload.js (data:load) |
-| LEG-0323 | electron-capability | ديسكتوب | قدرة ديسكتوب readAttachmentDataUrl | preload.js (attachment:readDataUrl) |
-| LEG-0326 | electron-capability | ديسكتوب | قدرة ديسكتوب safetyBackup (مستخدمة ومش معرّفة في preload) | renderer/ (من غير تعريف) |
-| LEG-0327 | electron-capability | ديسكتوب | قدرة ديسكتوب saveAttachmentBuffer | preload.js (attachment:saveBuffer) |
-| LEG-0329 | electron-capability | ديسكتوب | قدرة ديسكتوب saveDataSync | preload.js (data:saveSync) |
-| LEG-0333 | electron-capability | ديسكتوب | قدرة ديسكتوب scanAttachment (مستخدمة ومش معرّفة في preload) | renderer/ (من غير تعريف) |
-| LEG-0334 | electron-capability | ديسكتوب | قدرة ديسكتوب scanWindows | preload.js (scan:windows) |
-| LEG-0339 | electron-capability | ديسكتوب | قدرة ديسكتوب snapshotData | preload.js (data:snapshot) |
+| — | | | | |
 
 ## 4. المتطلبات الفنية والجديدة والتغييرات المعتمدة
 | ID | العنصر | الحالة | الدليل/الملاحظة |
@@ -98,10 +62,10 @@
 | NEW-0002 | محرك الضرايب والاستقطاعات والدمغات (B-21) | Implemented | من غير نسب (Policy C) |
 | NEW-0003 | محرك القواعد المالية (B-20): معادلات بإصدارات واختبارات إلزامية | Implemented | مسودات |
 | NEW-0004 | إشعارات مخزّنة | Implemented |  |
-| NEW-0005 | المشتريات (طلب ← عرض ← أمر شراء ← استلام) | Not Started |  |
-| NEW-0006 | السلامة والمخاطر | Not Started |  |
-| NEW-0007 | الجودة والاستلام | Not Started |  |
-| NEW-0008 | المحاسبة بالقيد المزدوج (دليل حسابات، قيود، أستاذ، ميزان، إقفال) | Not Started | المرحلة 10 |
+| NEW-0005 | المشتريات (طلب ← عرض ← أمر شراء ← استلام) | Not Started | مؤجل (B-36، ود-7 في المرحلة 11) |
+| NEW-0006 | السلامة والمخاطر | Accepted | المرحلة 9 (DEC-0147): بنود السلامة |
+| NEW-0007 | الجودة والاستلام | Accepted | المرحلة 9 (DEC-0147): بنود الجودة |
+| NEW-0008 | المحاسبة بالقيد المزدوج (دليل حسابات، قيود، أستاذ، ميزان، إقفال) | Accepted (ظل) | المرحلة 10 (DEC-0149): برمجيًا، والتفعيل الحقيقي مقفول بالبوابة |
 | NEW-0009 | تطبيق ويب قابل للتثبيت (PWA) | Partially Implemented | الأساس |
 | TECH-0001 | XSS | Verified | المرحلة 2 القديمة + إعادة التحقق في المراحل 1 و2 v1.4.5 |
 | TECH-0002 | CSP وترويسات الأمان | Partially Implemented | CSP فيها unsafe-inline (R-26) |
@@ -119,7 +83,7 @@
 | TECH-0014 | نسخ واستعادة: RPO 15 دقيقة، RTO 4 ساعات، نسخة مشفّرة خارجية، اختبار شهري | Verified | إثبات على نسخة البيانات الحقيقية (المرحلة 2 v1.4.5) |
 | TECH-0015 | الخادم المرجع الوحيد للصلاحيات (صفحة + فعل + نطاق مشروع) | Partially Implemented | matrix.e2e؛ نطاقات B-35 لسه |
 | TECH-0016 | المرفقات جوه PostgreSQL مع الفحص والإصدارات (والبديل المعتمد: نظام الملفات + بيانات وصفية) | Partially Implemented | attachments.e2e؛ PDF المشفّر B-78 لسه |
-| TECH-0017 | تشغيل آلي للبناء والاختبارات (CI) | Not Started | — |
+| TECH-0017 | تشغيل آلي للبناء والاختبارات (CI) | Verified | GitHub Actions (ci.yml): الهيكل، والوحدات، والسيرفر على PostgreSQL، والديسكتوب، و5 مهام متصفح — في كل push |
 | TECH-0018 | مقارنة بصرية آلية مع خط الأساس | Partially Implemented | خط الأساس موجود (المرحلة 3)؛ المقارنة الآلية لسه |
 
 ## 5. المصفوفة الكاملة (LEG)
@@ -128,17 +92,17 @@
 | LEG-0001 | page | مركز المتابعة | صفحة «مركز المتابعة» (dashboard) | renderer/modules/hr/pages-dashboard.js:28 | legacy /legacy/ | phase16.js، phase20.js، phase38.js، phase61.js، phase14.js، phase27.js (+10) | Verified (باختبار) | — |
 | LEG-0002 | page | مهامي | صفحة «مهامي» (tasks.my) | renderer/modules/clients/pages-tasks.js:38 | legacy /legacy/ | phase61.js | Verified (باختبار) | — |
 | LEG-0003 | page | الموارد البشرية | صفحة «لوحات الموارد البشرية» (hrHome) | renderer/core/boards.js:172 | legacy /legacy/ | phase22.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| LEG-0004 | page | الموارد البشرية | صفحة «الموظفين» (employees) | renderer/modules/hr/pages-employees.js:77 | angular /employees | phase22.js، phase26.js، phase27.js، phase28.js، phase29.js، phase30.js (+57) | Implemented (اتنقل) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| LEG-0005 | page | الموارد البشرية | صفحة «المشرفون» (supervisors) | renderer/modules/hr/pages-supervisors.js:12 | angular /supervisors | phase27.js، phase42.js، phase43.js، phase49.js، phase50.js، phase53.js (+51) | Implemented (اتنقل) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| LEG-0006 | page | الموارد البشرية | صفحة «العمال» (workers) | renderer/modules/hr/pages-workers.js:29 | angular /workers | phase24.js، phase26.js، phase27.js، phase28.js، phase29.js، phase30.js (+72) | Implemented (اتنقل) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| LEG-0007 | page | الموارد البشرية | صفحة «السائقون» (drivers) | renderer/modules/hr/pages-ops.js:6 | angular /drivers | phase27.js، phase42.js، phase44.js، phase45.js، phase49.js، phase50.js (+42) | Implemented (اتنقل) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| LEG-0008 | page | الموارد البشرية | صفحة «معدات ومركبات» (equipment) | renderer/modules/hr/pages-equipment.js:32 | angular /equipment | phase23.js، phase24.js، phase25.js، phase26.js، phase27.js، phase31.js (+41) | Implemented (اتنقل) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| LEG-0004 | page | الموارد البشرية | صفحة «الموظفين» (employees) | renderer/modules/hr/pages-employees.js:77 | angular /employees | phase22.js، phase26.js، phase27.js، phase28.js، phase29.js، phase30.js (+58) | Implemented (اتنقل) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| LEG-0005 | page | الموارد البشرية | صفحة «المشرفون» (supervisors) | renderer/modules/hr/pages-supervisors.js:12 | angular /supervisors | phase27.js، phase42.js، phase43.js، phase49.js، phase50.js، phase53.js (+52) | Implemented (اتنقل) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| LEG-0006 | page | الموارد البشرية | صفحة «العمال» (workers) | renderer/modules/hr/pages-workers.js:29 | angular /workers | phase24.js، phase26.js، phase27.js، phase28.js، phase29.js، phase30.js (+73) | Implemented (اتنقل) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| LEG-0007 | page | الموارد البشرية | صفحة «السائقون» (drivers) | renderer/modules/hr/pages-ops.js:6 | angular /drivers | phase27.js، phase42.js، phase44.js، phase45.js، phase49.js، phase50.js (+43) | Implemented (اتنقل) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| LEG-0008 | page | الموارد البشرية | صفحة «معدات ومركبات» (equipment) | renderer/modules/hr/pages-equipment.js:32 | angular /equipment | phase23.js، phase24.js، phase25.js، phase26.js، phase27.js، phase31.js (+42) | Implemented (اتنقل) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0009 | page | الموارد البشرية | صفحة «حضور الموظفين» (attendance) | renderer/modules/hr/pages-attendance.js:19 | angular /attendance | phase61.js، phase59.js، phase81.js، phase82.js، dailies-e2e.js، equipment-e2e.js (+9) | Implemented (اتنقل) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| LEG-0010 | page | الموارد البشرية | صفحة «اليوميات» (workerAttendance) | renderer/modules/hr/pages-worker-attendance.js:195 | angular /worker-attendance | phase24.js، phase26.js، phase27.js، phase28.js، phase39.js، phase40.js (+37) | Implemented (اتنقل) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| LEG-0010 | page | الموارد البشرية | صفحة «اليوميات» (workerAttendance) | renderer/modules/hr/pages-worker-attendance.js:195 | angular /worker-attendance | phase24.js، phase26.js، phase27.js، phase28.js، phase39.js، phase40.js (+38) | Implemented (اتنقل) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0011 | page | الموارد البشرية | صفحة «الإجازات» (leaves) | renderer/modules/hr/pages-leaves.js:48 | angular /leaves | phase41.js، phase13.js، phase30.js، phase31.js، phase33.js، phase36.js (+27) | Implemented (اتنقل) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0012 | page | الموارد البشرية | صفحة «تقييم الأداء» (performance) | renderer/modules/hr/pages-ops.js:540 | legacy /legacy/ | phase61.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0013 | page | العملاء والمشاريع | صفحة «العملاء» (clients.customers) | renderer/modules/clients/pages-customers.js:14 | angular /customers | phase2.js، phase5.js، phase7.js، phase15.js، phase19.js، phase46.js (+10) | Implemented (اتنقل) | DEC-0035 (B-35) |
-| LEG-0014 | page | العملاء والمشاريع | صفحة «المشاريع» (projects) | renderer/modules/hr/pages-projects.js:60 | angular /projects | phase2.js، phase3.js، phase4.js، phase15.js، phase17.js، phase18.js (+91) | Implemented (اتنقل) | DEC-0035 (B-35) |
+| LEG-0014 | page | العملاء والمشاريع | صفحة «المشاريع» (projects) | renderer/modules/hr/pages-projects.js:60 | angular /projects | phase2.js، phase3.js، phase4.js، phase15.js، phase17.js، phase18.js (+93) | Implemented (اتنقل) | DEC-0035 (B-35) |
 | LEG-0015 | page | العملاء والمشاريع | صفحة «أعمال الحصر» (clients.workSurveys) | renderer/modules/clients/pages-work-surveys.js:74 | legacy /legacy/ | phase9.js | Verified (باختبار) | DEC-0035 (B-35) |
 | LEG-0016 | page | العملاء والمشاريع | صفحة «المقايسات» (clients.boqs) | renderer/modules/clients/pages-boqs.js:45 | legacy /legacy/ | phase2.js، phase9.js | Verified (باختبار) | DEC-0035 (B-35) |
 | LEG-0017 | page | العملاء والمشاريع | صفحة «العقود» (clients.contracts) | renderer/modules/clients/pages-contracts.js:28 | legacy /legacy/ | phase5.js، phase7.js، phase12.js، phase14.js، phase15.js، app-e2e.js (+1) | Verified (باختبار) | DEC-0035 (B-35) |
@@ -156,18 +120,18 @@
 | LEG-0029 | page | الحسابات | صفحة «المستحقات» (workerDues) | renderer/modules/hr/pages-worker-dues.js:79 | angular /worker-dues | phase61.js، phase83.js، phase84.js، phase86.js، dues-e2e.js | Implemented (اتنقل) | DEC-0013 (B-13)، DEC-0014 (B-14)، DEC-0015 (B-15)، DEC-0016 (B-16) |
 | LEG-0030 | page | الحسابات | صفحة «الدفعات» (ledger.payments) | renderer/modules/ledger/pages-payments.js:33 | angular /supplier-payments | phase61.js، phase21.js، phase69.js، app-e2e.js، gl-opening.e2e-spec.ts، gl-posting.e2e-spec.ts (+7) | Implemented (اتنقل) | DEC-0013 (B-13)، DEC-0014 (B-14)، DEC-0015 (B-15)، DEC-0016 (B-16) |
 | LEG-0031 | page | الحسابات | صفحة «مصاريف شاملة» (expenses) | renderer/modules/hr/pages-ops.js:1244 | legacy /legacy/ | phase17.js، phase26.js، phase53.js، phase59.js، phase18.js، phase19.js (+28) | Verified (باختبار) | DEC-0013 (B-13)، DEC-0014 (B-14)، DEC-0015 (B-15)، DEC-0016 (B-16) |
-| LEG-0032 | page | الحسابات | صفحة «تكاليف شاملة» (costs) | renderer/modules/hr/pages-costs.js:98 | angular /costs | phase17.js، phase59.js، phase18.js، phase83.js، phase84.js، phase85.js (+20) | Implemented (اتنقل) | DEC-0013 (B-13)، DEC-0014 (B-14)، DEC-0015 (B-15)، DEC-0016 (B-16) |
+| LEG-0032 | page | الحسابات | صفحة «تكاليف شاملة» (costs) | renderer/modules/hr/pages-costs.js:98 | angular /costs | phase17.js، phase59.js، phase18.js، phase83.js، phase84.js، phase85.js (+21) | Implemented (اتنقل) | DEC-0013 (B-13)، DEC-0014 (B-14)، DEC-0015 (B-15)، DEC-0016 (B-16) |
 | LEG-0033 | page | الحسابات | صفحة «الإيرادات» (clients.collections) | renderer/modules/clients/pages-collections.js:28 | legacy /legacy/ | phase13.js، phase20.js | Verified (باختبار) | DEC-0013 (B-13)، DEC-0014 (B-14)، DEC-0015 (B-15)، DEC-0016 (B-16) |
 | LEG-0034 | page | الحسابات | صفحة «حسابات العملاء» (clients.accounts) | renderer/modules/clients/pages-accounts.js:73 | legacy /legacy/ | phase61.js | Verified (باختبار) | DEC-0013 (B-13)، DEC-0014 (B-14)، DEC-0015 (B-15)، DEC-0016 (B-16) |
 | LEG-0035 | page | التقارير | صفحة «تقارير الموارد البشرية» (reports) | renderer/modules/hr/pages-reports.js:56 | legacy /legacy/ | phase22.js، phase61.js، accounting-e2e.js، finance-audit-e2e.js، labor-equipment-reports-e2e.js، project-report-e2e.js (+12) | Verified (باختبار) | — |
 | LEG-0036 | page | التقارير | صفحة «تقارير العملاء والمشاريع» (clients.reports) | renderer/modules/clients/pages-reports.js:4 | legacy /legacy/ | phase61.js | Verified (باختبار) | — |
 | LEG-0037 | page | التقارير | صفحة «تقارير الموردين» (ledger.reports) | renderer/modules/ledger/pages-reports.js:25 | legacy /legacy/ | phase61.js | Verified (باختبار) | — |
 | LEG-0038 | page | التقارير | صفحة «تقارير الحسابات» (accounts.reports) | renderer/modules/accounts/pages-reports.js:2 | legacy /legacy/ | phase61.js | Verified (باختبار) | — |
-| LEG-0039 | page | الأرشيف | صفحة «أرشيف الموارد البشرية» (archive) | renderer/core/pages-archive.js:54 | legacy /legacy/ | phase22.js، phase61.js، phase14.js، phase3.js، phase74.js، phase75.js (+6) | Verified (باختبار) | DEC-0061 (B-61) |
+| LEG-0039 | page | الأرشيف | صفحة «أرشيف الموارد البشرية» (archive) | renderer/core/pages-archive.js:54 | legacy /legacy/ | phase22.js، phase61.js، phase14.js، phase3.js، phase74.js، phase75.js (+7) | Verified (باختبار) | DEC-0061 (B-61) |
 | LEG-0040 | page | الأرشيف | صفحة «أرشيف الموردين» (ledger.archive) | renderer/modules/ledger/pages-archive.js:215 | legacy /legacy/ | phase61.js | Verified (باختبار) | DEC-0061 (B-61) |
 | LEG-0041 | page | الأرشيف | صفحة «أرشيف العملاء والمشاريع» (clients.archive) | renderer/modules/clients/pages-archive.js:36 | legacy /legacy/ | phase8.js | Verified (باختبار) | DEC-0061 (B-61) |
-| LEG-0042 | page | الإعدادات | صفحة «الإعدادات العامة» (backup) | renderer/core/pages-backup.js:5 | legacy /legacy/ | phase10.js، phase29.js، phase32.js، phase34.js، phase35.js، phase36.js (+3) | Verified (باختبار) | DEC-0035 (B-35) |
-| LEG-0043 | page | الإعدادات | صفحة «المستخدمون» (users) | renderer/core/pages-users.js:16 | legacy /legacy/ | phase61.js، pages-smoke.js، phase10.js، phase11.js، phase12.js، phase13.js (+119) | Verified (باختبار) | DEC-0035 (B-35) |
+| LEG-0042 | page | الإعدادات | صفحة «الإعدادات العامة» (backup) | renderer/core/pages-backup.js:5 | legacy /legacy/ | phase10.js، phase29.js، phase32.js، phase34.js، phase35.js، phase36.js (+4) | Verified (باختبار) | DEC-0035 (B-35) |
+| LEG-0043 | page | الإعدادات | صفحة «المستخدمون» (users) | renderer/core/pages-users.js:16 | legacy /legacy/ | phase61.js، pages-smoke.js، phase10.js، phase11.js، phase12.js، phase13.js (+120) | Verified (باختبار) | DEC-0035 (B-35) |
 | LEG-0044 | page | الإعدادات | صفحة «الاقتراحات» (ledger.categories) | renderer/modules/ledger/pages-categories.js:4 | legacy /legacy/ | phase61.js | Verified (باختبار) | DEC-0035 (B-35) |
 | LEG-0045 | page | (خارج القايمة) | صفحة «clients.dashboard» (clients.dashboard) — اسم بديل لـ dashboard | renderer/modules/hr/pages-dashboard.js:28 | legacy /legacy/ | phase20.js | Verified (باختبار) | — |
 | LEG-0046 | page | (خارج القايمة) | صفحة «fuel» (fuel) — اسم بديل لـ equipment | renderer/modules/hr/pages-equipment.js:32 | legacy /legacy/ | phase61.js، phase18.js، phase26.js، phase91.js، labor-equipment-reports-e2e.js، legacy-runner.js (+1) | Verified (باختبار) | — |
@@ -198,24 +162,24 @@
 | LEG-0071 | modal | مشترك (core) | نافذة openDeleteCategoryModal | renderer/core/helpers.js:3857 | legacy |  | Verified (جرد ثابت بس) | — |
 | LEG-0072 | calc | مشترك (core) | دالة حساب employeeLeaveBalance | renderer/core/helpers.js:201 | legacy | phase79.js، phase80.js | Verified (باختبار) | — |
 | LEG-0073 | calc | مشترك (core) | دالة حساب attendanceDayWage | renderer/core/helpers.js:260 | legacy | phase81.js | Verified (باختبار) | — |
-| LEG-0074 | calc | مشترك (core) | دالة حساب workerDueAmount | renderer/core/helpers.js:343 | legacy | phase84.js، legacy-runner.js | Verified (باختبار) | — |
+| LEG-0074 | calc | مشترك (core) | دالة حساب workerDueAmount | renderer/core/helpers.js:343 | legacy | phase84.js، phase92.js، legacy-runner.js | Verified (باختبار) | — |
 | LEG-0075 | calc | مشترك (core) | دالة حساب workerWageSummary | renderer/core/helpers.js:349 | legacy |  | Verified (جرد ثابت بس) | — |
 | LEG-0076 | calc | مشترك (core) | دالة حساب extraFieldsSummary | renderer/core/helpers.js:1055 | legacy |  | Verified (جرد ثابت بس) | — |
 | LEG-0077 | calc | مشترك (core) | دالة حساب supervisorExpensesTotal | renderer/core/helpers.js:2095 | legacy |  | Verified (جرد ثابت بس) | — |
-| LEG-0078 | calc | مشترك (core) | دالة حساب supervisorWageStatement | renderer/core/helpers.js:2119 | legacy | phase83.js، phase84.js، phase85.js | Verified (باختبار) | — |
+| LEG-0078 | calc | مشترك (core) | دالة حساب supervisorWageStatement | renderer/core/helpers.js:2119 | legacy | phase83.js، phase84.js، phase85.js، phase92.js | Verified (باختبار) | — |
 | LEG-0079 | calc | مشترك (core) | دالة حساب personUnpaidBonuses | renderer/core/helpers.js:4134 | legacy |  | Verified (جرد ثابت بس) | — |
-| LEG-0080 | calc | مشترك (core) | دالة حساب workerPaidTotal | renderer/core/helpers.js:4156 | legacy | phase84.js، legacy-runner.js | Verified (باختبار) | — |
+| LEG-0080 | calc | مشترك (core) | دالة حساب workerPaidTotal | renderer/core/helpers.js:4156 | legacy | phase84.js، phase92.js، legacy-runner.js | Verified (باختبار) | — |
 | LEG-0081 | calc | مشترك (core) | دالة حساب workerPenaltyTotal | renderer/core/helpers.js:4166 | legacy | phase84.js، legacy-runner.js | Verified (باختبار) | — |
 | LEG-0082 | calc | مشترك (core) | دالة حساب supervisorPenaltyTotal | renderer/core/helpers.js:4175 | legacy | legacy-runner.js | Verified (باختبار) | — |
 | LEG-0083 | calc | مشترك (core) | دالة حساب supervisorPaidTotal | renderer/core/helpers.js:4184 | legacy | legacy-runner.js | Verified (باختبار) | — |
-| LEG-0084 | calc | مشترك (core) | دالة حساب workerBalance | renderer/core/helpers.js:4193 | legacy | phase61.js، phase83.js، phase84.js، phase85.js، legacy-runner.js | Verified (باختبار) | — |
+| LEG-0084 | calc | مشترك (core) | دالة حساب workerBalance | renderer/core/helpers.js:4193 | legacy | phase61.js، phase83.js، phase84.js، phase85.js، phase92.js، legacy-runner.js | Verified (باختبار) | — |
 | LEG-0085 | calc | مشترك (core) | دالة حساب employeePenaltyTotal | renderer/core/helpers.js:4200 | legacy | phase84.js | Verified (باختبار) | — |
 | LEG-0086 | calc | مشترك (core) | دالة حساب driverDueAmount | renderer/core/helpers.js:4989 | legacy | phase84.js، legacy-runner.js | Verified (باختبار) | — |
 | LEG-0087 | calc | مشترك (core) | دالة حساب driverPaidTotal | renderer/core/helpers.js:4993 | legacy | phase84.js، legacy-runner.js | Verified (باختبار) | — |
 | LEG-0088 | calc | مشترك (core) | دالة حساب driverPenaltyTotal | renderer/core/helpers.js:5002 | legacy | phase84.js، legacy-runner.js | Verified (باختبار) | — |
 | LEG-0089 | calc | مشترك (core) | دالة حساب employeeDueAmount | renderer/core/helpers.js:5024 | legacy | phase83.js، phase84.js، legacy-runner.js | Verified (باختبار) | — |
-| LEG-0090 | calc | مشترك (core) | دالة حساب employeeBalance | renderer/core/helpers.js:5056 | legacy | phase83.js، legacy-runner.js، reference.js | Verified (باختبار) | — |
-| LEG-0091 | calc | مشترك (core) | دالة حساب driverBalance | renderer/core/helpers.js:5071 | legacy | phase83.js، phase84.js، phase85.js، legacy-runner.js | Verified (باختبار) | — |
+| LEG-0090 | calc | مشترك (core) | دالة حساب employeeBalance | renderer/core/helpers.js:5056 | legacy | phase83.js، phase92.js، legacy-runner.js، reference.js | Verified (باختبار) | — |
+| LEG-0091 | calc | مشترك (core) | دالة حساب driverBalance | renderer/core/helpers.js:5071 | legacy | phase83.js، phase84.js، phase85.js، phase92.js، legacy-runner.js | Verified (باختبار) | — |
 | LEG-0092 | calc | مشترك (core) | دالة حساب extraCalcChecks | renderer/core/helpers.js:5081 | legacy |  | Verified (جرد ثابت بس) | — |
 | LEG-0093 | calc | مشترك (core) | دالة حساب validateCalculations | renderer/core/helpers.js:5146 | legacy |  | Verified (جرد ثابت بس) | — |
 | LEG-0094 | calc | مشترك (core) | دالة حساب paginateTotalsAtEnd | renderer/core/helpers.js:5924 | legacy | phase54.js | Verified (باختبار) | — |
@@ -260,25 +224,25 @@
 | LEG-0133 | export/print | مشترك (core) | تصدير/طباعة printEmployeeStatement | renderer/core/helpers.js | legacy |  | Verified (جرد ثابت بس) | — |
 | LEG-0134 | export/print | مشترك (core) | تصدير/طباعة printPayslip | renderer/core/helpers.js | legacy |  | Verified (جرد ثابت بس) | — |
 | LEG-0135 | export/print | مشترك (core) | تصدير/طباعة printLeaveForm | renderer/core/helpers.js | legacy | phase41.js، phase43.js | Verified (باختبار) | — |
-| LEG-0136 | data-write | مشترك (core) | كتابة بيانات addAudit | renderer/core/helpers.js | legacy |  | Verified (جرد ثابت بس) | — |
-| LEG-0137 | data-write | مشترك (core) | كتابة بيانات deleteProjectById | renderer/core/helpers.js | legacy |  | Verified (جرد ثابت بس) | — |
-| LEG-0138 | data-write | مشترك (core) | كتابة بيانات addExtraFieldRow | renderer/core/helpers.js | legacy |  | Verified (جرد ثابت بس) | — |
-| LEG-0139 | data-write | مشترك (core) | كتابة بيانات updateBulkBar | renderer/core/helpers.js | legacy |  | Verified (جرد ثابت بس) | — |
+| LEG-0136 | data-write | مشترك (core) | كتابة بيانات addAudit | renderer/core/helpers.js | legacy | phase92.js | Verified (باختبار) | — |
+| LEG-0137 | data-write | مشترك (core) | كتابة بيانات deleteProjectById | renderer/core/helpers.js | legacy | phase92.js | Verified (باختبار) | — |
+| LEG-0138 | data-write | مشترك (core) | كتابة بيانات addExtraFieldRow | renderer/core/helpers.js | legacy | phase92.js | Verified (باختبار) | — |
+| LEG-0139 | data-write | مشترك (core) | كتابة بيانات updateBulkBar | renderer/core/helpers.js | legacy | phase92.js | Verified (باختبار) | — |
 | LEG-0140 | modal | مشترك (core) | نافذة openScanAttachModal | renderer/core/modals-common.js:9 | legacy |  | Verified (جرد ثابت بس) | — |
 | LEG-0141 | calc | مشترك (core) | دالة حساب activateHostMode | renderer/core/network.js:799 | legacy |  | Verified (جرد ثابت بس) | — |
 | LEG-0142 | calc | مشترك (core) | دالة حساب activateClientMode | renderer/core/network.js:820 | legacy |  | Verified (جرد ثابت بس) | — |
 | LEG-0143 | calc | مشترك (core) | دالة حساب deactivateNetworkMode | renderer/core/network.js:841 | legacy |  | Verified (جرد ثابت بس) | — |
-| LEG-0144 | data-write | مشترك (core) | كتابة بيانات saveDataNetwork | renderer/core/network.js | legacy |  | Verified (جرد ثابت بس) | — |
+| LEG-0144 | data-write | مشترك (core) | كتابة بيانات saveDataNetwork | renderer/core/network.js | legacy | phase92.js | Verified (باختبار) | — |
 | LEG-0145 | calc | مشترك (core) | دالة حساب archiveTotalFilesForKind | renderer/core/pages-archive.js:44 | legacy |  | Verified (جرد ثابت بس) | — |
 | LEG-0146 | modal | مشترك (core) | نافذة openUserModal | renderer/core/pages-users.js:190 | legacy |  | Verified (جرد ثابت بس) | — |
 | LEG-0147 | calc | مشترك (core) | دالة حساب repAlertsSummaryTab | renderer/core/smart-tools.js:692 | legacy |  | Verified (جرد ثابت بس) | — |
 | LEG-0148 | calc | مشترك (core) | دالة حساب alertsSummaryExportData | renderer/core/smart-tools.js:726 | legacy |  | Verified (جرد ثابت بس) | — |
 | LEG-0149 | modal | العملاء والمشاريع | نافذة openChangeOrderModal | renderer/modules/clients/change-orders.js:87 | legacy | phase7.js | Verified (باختبار) | DEC-0035 (B-35) |
-| LEG-0150 | calc | العملاء والمشاريع | دالة حساب clRecalcContractValue | renderer/modules/clients/change-orders.js:12 | legacy |  | Verified (جرد ثابت بس) | DEC-0035 (B-35) |
+| LEG-0150 | calc | العملاء والمشاريع | دالة حساب clRecalcContractValue | renderer/modules/clients/change-orders.js:12 | legacy | phase92.js | Verified (باختبار) | DEC-0035 (B-35) |
 | LEG-0151 | modal | العملاء والمشاريع | نافذة openGuaranteeModal | renderer/modules/clients/guarantees.js:231 | legacy | phase5.js | Verified (باختبار) | DEC-0035 (B-35) |
 | LEG-0152 | modal | العملاء والمشاريع | نافذة openGuaranteeActionModal | renderer/modules/clients/guarantees.js:329 | legacy | phase5.js | Verified (باختبار) | DEC-0035 (B-35) |
 | LEG-0153 | calc | العملاء والمشاريع | دالة حساب clGuaranteeTotals | renderer/modules/clients/guarantees.js:68 | legacy | phase5.js | Verified (باختبار) | DEC-0035 (B-35) |
-| LEG-0154 | calc | العملاء والمشاريع | دالة حساب clGuaranteeTotalsHtml | renderer/modules/clients/guarantees.js:122 | legacy |  | Verified (جرد ثابت بس) | DEC-0035 (B-35) |
+| LEG-0154 | calc | العملاء والمشاريع | دالة حساب clGuaranteeTotalsHtml | renderer/modules/clients/guarantees.js:122 | legacy | phase92.js | Verified (باختبار) | DEC-0035 (B-35) |
 | LEG-0155 | calc | العملاء والمشاريع | دالة حساب clReconcilePaid | renderer/modules/clients/helpers.js:590 | legacy |  | Verified (جرد ثابت بس) | DEC-0035 (B-35) |
 | LEG-0156 | calc | العملاء والمشاريع | دالة حساب clMigratePaidSource | renderer/modules/clients/helpers.js:600 | legacy |  | Verified (جرد ثابت بس) | DEC-0035 (B-35) |
 | LEG-0157 | modal | العملاء والمشاريع | نافذة openBoqModal | renderer/modules/clients/pages-boqs.js:200 | legacy | phase14.js، phase2.js، phase8.js | Verified (باختبار) | DEC-0035 (B-35) |
@@ -299,20 +263,20 @@
 | LEG-0172 | modal | الموارد البشرية | نافذة openEmployeeModal | renderer/modules/hr/modals-employees.js:1 | legacy | phase23.js، phase35.js، phase36.js، phase44.js، phase47.js، phase49.js (+6) | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0173 | modal | الموارد البشرية | نافذة openAttendanceModal | renderer/modules/hr/pages-attendance.js:121 | legacy | phase81.js، phase82.js، dailies-e2e.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0174 | modal | الموارد البشرية | نافذة openCostModal | renderer/modules/hr/pages-costs.js:411 | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| LEG-0175 | calc | الموارد البشرية | دالة حساب ensureCostItemPool | renderer/modules/hr/pages-costs.js:12 | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| LEG-0176 | calc | الموارد البشرية | دالة حساب costLines | renderer/modules/hr/pages-costs.js:21 | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| LEG-0177 | calc | الموارد البشرية | دالة حساب costItemText | renderer/modules/hr/pages-costs.js:26 | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| LEG-0178 | calc | الموارد البشرية | دالة حساب costItemSuggestions | renderer/modules/hr/pages-costs.js:31 | legacy | phase89.js، phase90.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| LEG-0179 | calc | الموارد البشرية | دالة حساب saveCostItemSuggestion | renderer/modules/hr/pages-costs.js:40 | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| LEG-0180 | calc | الموارد البشرية | دالة حساب removeCostItemSuggestion | renderer/modules/hr/pages-costs.js:46 | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| LEG-0175 | calc | الموارد البشرية | دالة حساب ensureCostItemPool | renderer/modules/hr/pages-costs.js:12 | legacy | phase92.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| LEG-0176 | calc | الموارد البشرية | دالة حساب costLines | renderer/modules/hr/pages-costs.js:21 | legacy | phase92.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| LEG-0177 | calc | الموارد البشرية | دالة حساب costItemText | renderer/modules/hr/pages-costs.js:26 | legacy | phase92.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| LEG-0178 | calc | الموارد البشرية | دالة حساب costItemSuggestions | renderer/modules/hr/pages-costs.js:31 | legacy | phase89.js، phase90.js، phase92.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| LEG-0179 | calc | الموارد البشرية | دالة حساب saveCostItemSuggestion | renderer/modules/hr/pages-costs.js:40 | legacy | phase92.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| LEG-0180 | calc | الموارد البشرية | دالة حساب removeCostItemSuggestion | renderer/modules/hr/pages-costs.js:46 | legacy | phase92.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0181 | calc | الموارد البشرية | دالة حساب renameCostItemSuggestion | renderer/modules/hr/pages-costs.js:51 | legacy | phase89.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| LEG-0182 | calc | الموارد البشرية | دالة حساب filteredCosts | renderer/modules/hr/pages-costs.js:65 | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| LEG-0183 | calc | الموارد البشرية | دالة حساب costPersonBalance | renderer/modules/hr/pages-costs.js:82 | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| LEG-0182 | calc | الموارد البشرية | دالة حساب filteredCosts | renderer/modules/hr/pages-costs.js:65 | legacy | phase92.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| LEG-0183 | calc | الموارد البشرية | دالة حساب costPersonBalance | renderer/modules/hr/pages-costs.js:82 | legacy | phase92.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0184 | calc | الموارد البشرية | دالة حساب costItemsUsed | renderer/modules/hr/pages-costs.js:92 | legacy | phase89.js، phase90.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| LEG-0185 | calc | الموارد البشرية | دالة حساب costSectionsFor | renderer/modules/hr/pages-costs.js:403 | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| LEG-0186 | calc | الموارد البشرية | دالة حساب costTabIdForKind | renderer/modules/hr/pages-costs.js:408 | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| LEG-0187 | data-write | الموارد البشرية | كتابة بيانات saveCostItemSuggestion | renderer/modules/hr/pages-costs.js | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| LEG-0188 | data-write | الموارد البشرية | كتابة بيانات removeCostItemSuggestion | renderer/modules/hr/pages-costs.js | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| LEG-0185 | calc | الموارد البشرية | دالة حساب costSectionsFor | renderer/modules/hr/pages-costs.js:403 | legacy | phase92.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| LEG-0186 | calc | الموارد البشرية | دالة حساب costTabIdForKind | renderer/modules/hr/pages-costs.js:408 | legacy | phase92.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| LEG-0187 | data-write | الموارد البشرية | كتابة بيانات saveCostItemSuggestion | renderer/modules/hr/pages-costs.js | legacy | phase92.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| LEG-0188 | data-write | الموارد البشرية | كتابة بيانات removeCostItemSuggestion | renderer/modules/hr/pages-costs.js | legacy | phase92.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0189 | modal | الموارد البشرية | نافذة openEquipmentModal | renderer/modules/hr/pages-equipment.js:665 | legacy | phase27.js، phase44.js، phase52.js، phase86.js، phase87.js، equipment-e2e.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0190 | modal | الموارد البشرية | نافذة openEquipmentDailyModal | renderer/modules/hr/pages-equipment.js:1074 | legacy | phase86.js، phase87.js، equipment-e2e.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0191 | modal | الموارد البشرية | نافذة openEquipLogModal | renderer/modules/hr/pages-equipment.js:1228 | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
@@ -332,14 +296,14 @@
 | LEG-0205 | modal | الموارد البشرية | نافذة openExpenseDetailModal | renderer/modules/hr/pages-ops.js:1417 | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0206 | modal | الموارد البشرية | نافذة openExpenseModal | renderer/modules/hr/pages-ops.js:1464 | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0207 | modal | الموارد البشرية | نافذة openVehicleExpenseModal | renderer/modules/hr/pages-ops.js:1842 | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| LEG-0208 | data-write | الموارد البشرية | كتابة بيانات saveExpenseItemSuggestion | renderer/modules/hr/pages-ops.js | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| LEG-0209 | data-write | الموارد البشرية | كتابة بيانات removeExpenseItemSuggestion | renderer/modules/hr/pages-ops.js | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| LEG-0210 | data-write | الموارد البشرية | كتابة بيانات saveVehicleExpenseItem | renderer/modules/hr/pages-ops.js | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| LEG-0208 | data-write | الموارد البشرية | كتابة بيانات saveExpenseItemSuggestion | renderer/modules/hr/pages-ops.js | legacy | phase92.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| LEG-0209 | data-write | الموارد البشرية | كتابة بيانات removeExpenseItemSuggestion | renderer/modules/hr/pages-ops.js | legacy | phase92.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| LEG-0210 | data-write | الموارد البشرية | كتابة بيانات saveVehicleExpenseItem | renderer/modules/hr/pages-ops.js | legacy | phase92.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0211 | calc | الموارد البشرية | دالة حساب printPersonFinanceStatement | renderer/modules/hr/pages-person-detail.js:126 | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0212 | export/print | الموارد البشرية | تصدير/طباعة printPersonFinanceStatement | renderer/modules/hr/pages-person-detail.js | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0213 | modal | الموارد البشرية | نافذة openProjectModal | renderer/modules/hr/pages-projects.js:334 | legacy | phase14.js، phase18.js، phase2.js، phase3.js، phase4.js، phase48.js (+3) | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0214 | modal | الموارد البشرية | نافذة openPlanModal | renderer/modules/hr/pages-projects.js:508 | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| LEG-0215 | calc | الموارد البشرية | دالة حساب repDuesFull | renderer/modules/hr/pages-reports.js:365 | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| LEG-0215 | calc | الموارد البشرية | دالة حساب repDuesFull | renderer/modules/hr/pages-reports.js:365 | legacy | phase92.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0216 | export/print | الموارد البشرية | تصدير/طباعة exportCurrentReportCsv | renderer/modules/hr/pages-reports.js | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0217 | export/print | الموارد البشرية | تصدير/طباعة exportCurrentReportXlsx | renderer/modules/hr/pages-reports.js | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0218 | export/print | الموارد البشرية | تصدير/طباعة printCurrentReport | renderer/modules/hr/pages-reports.js | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
@@ -350,7 +314,7 @@
 | LEG-0223 | modal | الموارد البشرية | نافذة openWorkerAttModal | renderer/modules/hr/pages-worker-attendance.js:577 | legacy | phase26.js، phase28.js، phase49.js، phase50.js، phase81.js، phase82.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0224 | modal | الموارد البشرية | نافذة openUnifiedPayModal | renderer/modules/hr/pages-worker-dues.js:741 | legacy | phase83.js، phase84.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0225 | modal | الموارد البشرية | نافذة openPayItemsManageModal | renderer/modules/hr/pages-worker-dues.js:1454 | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| LEG-0226 | calc | الموارد البشرية | دالة حساب duesEntityKind | renderer/modules/hr/pages-worker-dues.js:12 | legacy |  | Verified (جرد ثابت بس) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| LEG-0226 | calc | الموارد البشرية | دالة حساب duesEntityKind | renderer/modules/hr/pages-worker-dues.js:12 | legacy | phase92.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0227 | calc | الموارد البشرية | دالة حساب duesListForKind | renderer/modules/hr/pages-worker-dues.js:17 | legacy | phase84.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0228 | modal | الموارد البشرية | نافذة openWorkerModal | renderer/modules/hr/pages-workers.js:216 | legacy | phase29.js، phase36.js، phase37.js، phase39.js، phase47.js، phase50.js (+5) | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0229 | calc | الموارد البشرية | دالة حساب projectStatement | renderer/modules/hr/project-statement.js:48 | legacy | phase17.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
@@ -395,7 +359,7 @@
 | LEG-0268 | export/print | الموردون | تصدير/طباعة printSupplierStatement | renderer/modules/ledger/modals.js | legacy |  | Verified (جرد ثابت بس) | — |
 | LEG-0269 | data-write | الموردون | كتابة بيانات saveInvoiceData | renderer/modules/ledger/modals.js | legacy | phase67.js | Verified (باختبار) | — |
 | LEG-0270 | modal | الموردون | نافذة openAddSupplierDocumentModal | renderer/modules/ledger/pages-archive.js:774 | legacy |  | Verified (جرد ثابت بس) | — |
-| LEG-0271 | calc | الموردون | دالة حساب archSummary | renderer/modules/ledger/pages-archive.js:138 | legacy |  | Verified (جرد ثابت بس) | — |
+| LEG-0271 | calc | الموردون | دالة حساب archSummary | renderer/modules/ledger/pages-archive.js:138 | legacy | phase92.js | Verified (باختبار) | — |
 | LEG-0272 | modal | الموردون | نافذة openLinkedItemModal | renderer/modules/ledger/pages-categories.js:231 | legacy |  | Verified (جرد ثابت بس) | — |
 | LEG-0273 | export/print | الموردون | تصدير/طباعة exportPeriodicReportCsv | renderer/modules/ledger/pages-reports.js | legacy |  | Verified (جرد ثابت بس) | — |
 | LEG-0274 | calc | الموردون | دالة حساب statementRows | renderer/modules/ledger/statement.js:3 | legacy | phase69.js، legacy-runner.js | Verified (باختبار) | — |
@@ -405,14 +369,14 @@
 | LEG-0278 | modal | المخازن | نافذة openWhItemModal | renderer/modules/warehouses/pages-home.js:203 | legacy | phase38.js، phase66.js | Verified (باختبار) | DEC-0077 (B-77) |
 | LEG-0279 | modal | المخازن | نافذة openWhLocationModal | renderer/modules/warehouses/pages-home.js:237 | legacy |  | Verified (جرد ثابت بس) | DEC-0077 (B-77) |
 | LEG-0280 | modal | المخازن | نافذة openWhMovementModal | renderer/modules/warehouses/pages-home.js:260 | legacy |  | Verified (جرد ثابت بس) | DEC-0077 (B-77) |
-| LEG-0281 | permission | الإعدادات | مصفوفة صلاحيات الصفحات (عرض/إضافة/تعديل/حذف لكل صفحة) | renderer/core/permissions.js | server (ADR-016) |  | Implemented (اتنقل) | DEC-0035 (B-35) |
-| LEG-0282 | permission | الإعدادات | قالب دور admin | renderer/core/permissions.js | server |  | Implemented (اتنقل) | DEC-0035 (B-35) |
+| LEG-0281 | permission | الإعدادات | مصفوفة صلاحيات الصفحات (عرض/إضافة/تعديل/حذف لكل صفحة) | renderer/core/permissions.js | server (ADR-016) | phase12.js، web-e2e.js، matrix.e2e-spec.ts، users.e2e-spec.ts | Implemented (اتنقل) | DEC-0035 (B-35) |
+| LEG-0282 | permission | الإعدادات | قالب دور admin | renderer/core/permissions.js | server | phase12.js، web-e2e.js، matrix.e2e-spec.ts، users.e2e-spec.ts | Implemented (اتنقل) | DEC-0035 (B-35) |
 | LEG-0283 | permission | الإعدادات | قالب دور hr | renderer/core/permissions.js | server |  | Implemented (اتنقل) | DEC-0035 (B-35) |
-| LEG-0284 | permission | الإعدادات | قالب دور viewer | renderer/core/permissions.js | server |  | Implemented (اتنقل) | DEC-0035 (B-35) |
-| LEG-0285 | permission | الإعدادات | قالب دور payroll | renderer/core/permissions.js | server |  | Implemented (اتنقل) | DEC-0035 (B-35) |
-| LEG-0286 | permission | الإعدادات | قالب دور clientsSales | renderer/core/permissions.js | server |  | Implemented (اتنقل) | DEC-0035 (B-35) |
-| LEG-0287 | permission | الإعدادات | قالب دور clientsAccounts | renderer/core/permissions.js | server |  | Implemented (اتنقل) | DEC-0035 (B-35) |
-| LEG-0288 | permission | الإعدادات | قالب دور clientsProjects | renderer/core/permissions.js | server |  | Implemented (اتنقل) | DEC-0035 (B-35) |
+| LEG-0284 | permission | الإعدادات | قالب دور viewer | renderer/core/permissions.js | server | web-e2e.js، users.e2e-spec.ts | Implemented (اتنقل) | DEC-0035 (B-35) |
+| LEG-0285 | permission | الإعدادات | قالب دور payroll | renderer/core/permissions.js | server | web-e2e.js، users.e2e-spec.ts | Implemented (اتنقل) | DEC-0035 (B-35) |
+| LEG-0286 | permission | الإعدادات | قالب دور clientsSales | renderer/core/permissions.js | server | phase12.js، web-e2e.js | Implemented (اتنقل) | DEC-0035 (B-35) |
+| LEG-0287 | permission | الإعدادات | قالب دور clientsAccounts | renderer/core/permissions.js | server | phase12.js | Implemented (اتنقل) | DEC-0035 (B-35) |
+| LEG-0288 | permission | الإعدادات | قالب دور clientsProjects | renderer/core/permissions.js | server | phase12.js | Implemented (اتنقل) | DEC-0035 (B-35) |
 | LEG-0289 | calc | مشترك (core) | دالة حساب attendanceNetPay | renderer/core/helpers.js:286 | legacy | phase59.js، compare.js، phase81.js، phase82.js، phase85.js، legacy-runner.js | Verified (باختبار) | — |
 | LEG-0290 | calc | العملاء والمشاريع | دالة حساب clInvNet | renderer/modules/clients/pages-invoices.js:6 | legacy | phase59.js، compare.js، phase14.js، phase9.js، legacy-runner.js، reference.js | Verified (باختبار) | DEC-0035 (B-35) |
 | LEG-0291 | calc | العملاء والمشاريع | دالة حساب clVoApprovedSum | renderer/modules/clients/change-orders.js:8 | legacy | phase59.js، compare.js، legacy-runner.js | Verified (باختبار) | DEC-0035 (B-35) |
@@ -424,13 +388,13 @@
 | LEG-0297 | calc | المخازن | دالة حساب whStockQty | renderer/modules/warehouses/helpers.js:27 | legacy | phase59.js، compare.js، phase65.js، phase66.js، legacy-runner.js، reference.js | Verified (باختبار) | DEC-0077 (B-77) |
 | LEG-0298 | calc | المخازن | دالة حساب whStockValue | renderer/modules/warehouses/helpers.js:48 | legacy | phase59.js، compare.js، legacy-runner.js، reference.js | Verified (باختبار) | DEC-0077 (B-77) |
 | LEG-0299 | electron-capability | ديسكتوب | قدرة ديسكتوب askPin | preload.js (app:askPin) | يتراجع: صلاحيات السيرفر بدل PIN |  | Verified (جرد ثابت بس) | — |
-| LEG-0300 | electron-capability | ديسكتوب | قدرة ديسكتوب backupNow | preload.js (backup:runNow) | POST /api/backups |  | Verified (جرد ثابت بس) | — |
-| LEG-0301 | electron-capability | ديسكتوب | قدرة ديسكتوب cleanupOrphans | preload.js (storage:cleanupOrphans) | POST /api/admin/attachments/cleanup (dry-run) |  | Verified (جرد ثابت بس) | — |
+| LEG-0300 | electron-capability | ديسكتوب | قدرة ديسكتوب backupNow | preload.js (backup:runNow) | POST /api/backups | desktop-main.js | Verified (باختبار) | — |
+| LEG-0301 | electron-capability | ديسكتوب | قدرة ديسكتوب cleanupOrphans | preload.js (storage:cleanupOrphans) | POST /api/admin/attachments/cleanup (dry-run) | desktop-main.js | Verified (باختبار) | — |
 | LEG-0302 | electron-capability | ديسكتوب | قدرة ديسكتوب clearExtraBackupDir | preload.js (backup:clearExtraDir) | لا ينطبق |  | Verified (جرد ثابت بس) | — |
-| LEG-0303 | electron-capability | ديسكتوب | قدرة ديسكتوب deleteAttachment | preload.js (attachment:delete) | DELETE /api/attachments/:id |  | Verified (جرد ثابت بس) | — |
+| LEG-0303 | electron-capability | ديسكتوب | قدرة ديسكتوب deleteAttachment | preload.js (attachment:delete) | DELETE /api/attachments/:id | desktop-main.js | Verified (باختبار) | — |
 | LEG-0304 | electron-capability | ديسكتوب | قدرة ديسكتوب exportArchive | preload.js (archive:export) | POST /api/archive (ZIP stream) |  | Verified (جرد ثابت بس) | — |
 | LEG-0305 | electron-capability | ديسكتوب | قدرة ديسكتوب exportExcel | preload.js (excel:export) | xlsx في المتصفح | phase60.js | Verified (باختبار) | — |
-| LEG-0306 | electron-capability | ديسكتوب | قدرة ديسكتوب getAppVersion | preload.js (app:getVersion) | GET /api/health (version) |  | Verified (جرد ثابت بس) | — |
+| LEG-0306 | electron-capability | ديسكتوب | قدرة ديسكتوب getAppVersion | preload.js (app:getVersion) | GET /api/health (version) | desktop-main.js | Verified (باختبار) | — |
 | LEG-0307 | electron-capability | ديسكتوب | قدرة ديسكتوب getDataPath | preload.js (app:dataPath) | لا ينطبق |  | Verified (جرد ثابت بس) | — |
 | LEG-0308 | electron-capability | ديسكتوب | قدرة ديسكتوب getDefaultDataPath | preload.js (app:getDefaultDataPath) | لا ينطبق |  | Verified (جرد ثابت بس) | — |
 | LEG-0309 | electron-capability | ديسكتوب | قدرة ديسكتوب getExtraBackupDir | preload.js (backup:getExtraDir) | لا ينطبق (النسخ على السيرفر) |  | Verified (جرد ثابت بس) | — |
@@ -438,32 +402,32 @@
 | LEG-0311 | electron-capability | ديسكتوب | قدرة ديسكتوب hashPassword | preload.js (auth:hashPassword) | POST /api/users (السيرفر يشفّر) | auth.e2e-spec.ts | Verified (باختبار) | — |
 | LEG-0312 | electron-capability | ديسكتوب | قدرة ديسكتوب importExcel | preload.js (excel:import) | xlsx في المتصفح | phase60.js | Verified (باختبار) | — |
 | LEG-0313 | electron-capability | ديسكتوب | قدرة ديسكتوب inspectUpdate | preload.js (app:inspectUpdate) | لا ينطبق |  | Verified (جرد ثابت بس) | — |
-| LEG-0314 | electron-capability | ديسكتوب | قدرة ديسكتوب loadData | preload.js (data:load) | GET /api/bootstrap |  | Verified (جرد ثابت بس) | — |
+| LEG-0314 | electron-capability | ديسكتوب | قدرة ديسكتوب loadData | preload.js (data:load) | GET /api/bootstrap | desktop-main.js | Verified (باختبار) | — |
 | LEG-0315 | electron-capability | ديسكتوب | قدرة ديسكتوب openAttachment | preload.js (attachment:open) | GET /api/attachments/:id (signed URL) | phase3.js، phase8.js | Verified (باختبار) | — |
 | LEG-0316 | electron-capability | ديسكتوب | قدرة ديسكتوب openExternalLink | preload.js (open-external-url) | window.open |  | Verified (جرد ثابت بس) | — |
 | LEG-0317 | electron-capability | ديسكتوب | قدرة ديسكتوب openFile | preload.js (file:open) | <input type=file> |  | Verified (جرد ثابت بس) | — |
 | LEG-0318 | electron-capability | ديسكتوب | قدرة ديسكتوب openWindowsScanApp | preload.js (scan:openWindowsScanApp) | لا ينطبق |  | Verified (جرد ثابت بس) | — |
-| LEG-0319 | electron-capability | ديسكتوب | قدرة ديسكتوب pickAttachments | preload.js (attachment:pick) | input file + POST /api/attachments | phase3.js، phase8.js | Verified (باختبار) | — |
+| LEG-0319 | electron-capability | ديسكتوب | قدرة ديسكتوب pickAttachments | preload.js (attachment:pick) | input file + POST /api/attachments | phase3.js، phase8.js، desktop-main.js | Verified (باختبار) | — |
 | LEG-0320 | electron-capability | ديسكتوب | قدرة ديسكتوب pickDataDir | preload.js (app:pickDataDir) | لا ينطبق |  | Verified (جرد ثابت بس) | — |
 | LEG-0321 | electron-capability | ديسكتوب | قدرة ديسكتوب pickExtraBackupDir | preload.js (backup:pickExtraDir) | لا ينطبق |  | Verified (جرد ثابت بس) | — |
 | LEG-0322 | electron-capability | ديسكتوب | قدرة ديسكتوب pickInstaller | preload.js (app:pickInstaller) | لا updater في الويب |  | Verified (جرد ثابت بس) | — |
-| LEG-0323 | electron-capability | ديسكتوب | قدرة ديسكتوب readAttachmentDataUrl | preload.js (attachment:readDataUrl) | GET /api/attachments/:id |  | Verified (جرد ثابت بس) | — |
+| LEG-0323 | electron-capability | ديسكتوب | قدرة ديسكتوب readAttachmentDataUrl | preload.js (attachment:readDataUrl) | GET /api/attachments/:id | desktop-main.js | Verified (باختبار) | — |
 | LEG-0324 | electron-capability | ديسكتوب | قدرة ديسكتوب resetDataDir | preload.js (app:resetDataDir) | لا ينطبق |  | Verified (جرد ثابت بس) | — |
 | LEG-0325 | electron-capability | ديسكتوب | قدرة ديسكتوب runInstaller | preload.js (app:runInstaller) | لا ينطبق |  | Verified (جرد ثابت بس) | — |
-| LEG-0326 | electron-capability | ديسكتوب | قدرة ديسكتوب safetyBackup (مستخدمة ومش معرّفة في preload) | renderer/ (من غير تعريف) | POST /api/backups (سبب) |  | Verified (جرد ثابت بس) | — |
-| LEG-0327 | electron-capability | ديسكتوب | قدرة ديسكتوب saveAttachmentBuffer | preload.js (attachment:saveBuffer) | POST /api/attachments |  | Verified (جرد ثابت بس) | — |
+| LEG-0326 | electron-capability | ديسكتوب | قدرة ديسكتوب safetyBackup (مستخدمة ومش معرّفة في preload) | renderer/ (من غير تعريف) | POST /api/backups (سبب) | desktop-main.js | Verified (باختبار) | — |
+| LEG-0327 | electron-capability | ديسكتوب | قدرة ديسكتوب saveAttachmentBuffer | preload.js (attachment:saveBuffer) | POST /api/attachments | desktop-main.js | Verified (باختبار) | — |
 | LEG-0328 | electron-capability | ديسكتوب | قدرة ديسكتوب saveData | preload.js (data:save) | POST /api/sync (diff) | phase2.js، phase3.js، phase60.js، web-e2e.js | Verified (باختبار) | — |
-| LEG-0329 | electron-capability | ديسكتوب | قدرة ديسكتوب saveDataSync | preload.js (data:saveSync) | fetch keepalive / sendBeacon → /api/sync |  | Verified (جرد ثابت بس) | — |
+| LEG-0329 | electron-capability | ديسكتوب | قدرة ديسكتوب saveDataSync | preload.js (data:saveSync) | fetch keepalive / sendBeacon → /api/sync | desktop-main.js | Verified (باختبار) | — |
 | LEG-0330 | electron-capability | ديسكتوب | قدرة ديسكتوب saveFile | preload.js (file:save) | Blob + download |  | Verified (جرد ثابت بس) | — |
 | LEG-0331 | electron-capability | ديسكتوب | قدرة ديسكتوب savePdf | preload.js (pdf:save) | POST /api/pdf |  | Verified (جرد ثابت بس) | — |
 | LEG-0332 | electron-capability | ديسكتوب | قدرة ديسكتوب savePdfHtml | preload.js (pdf:saveHtml) | POST /api/pdf |  | Verified (جرد ثابت بس) | — |
-| LEG-0333 | electron-capability | ديسكتوب | قدرة ديسكتوب scanAttachment (مستخدمة ومش معرّفة في preload) | renderer/ (من غير تعريف) | كاميرا / رفع PDF |  | Verified (جرد ثابت بس) | — |
-| LEG-0334 | electron-capability | ديسكتوب | قدرة ديسكتوب scanWindows | preload.js (scan:windows) | كاميرا / رفع PDF |  | Verified (جرد ثابت بس) | — |
+| LEG-0333 | electron-capability | ديسكتوب | قدرة ديسكتوب scanAttachment (مستخدمة ومش معرّفة في preload) | renderer/ (من غير تعريف) | كاميرا / رفع PDF | desktop-main.js | Verified (باختبار) | — |
+| LEG-0334 | electron-capability | ديسكتوب | قدرة ديسكتوب scanWindows | preload.js (scan:windows) | كاميرا / رفع PDF | desktop-main.js | Verified (باختبار) | — |
 | LEG-0335 | electron-capability | ديسكتوب | قدرة ديسكتوب serverStart | preload.js (server:start) | وضع الشبكة القديم يتلغى |  | Verified (جرد ثابت بس) | — |
 | LEG-0336 | electron-capability | ديسكتوب | قدرة ديسكتوب serverStatus | preload.js (server:status) | يتلغى |  | Verified (جرد ثابت بس) | — |
 | LEG-0337 | electron-capability | ديسكتوب | قدرة ديسكتوب serverStop | preload.js (server:stop) | يتلغى |  | Verified (جرد ثابت بس) | — |
 | LEG-0338 | electron-capability | ديسكتوب | قدرة ديسكتوب setDataDir | preload.js (app:setDataDir) | لا ينطبق |  | Verified (جرد ثابت بس) | — |
-| LEG-0339 | electron-capability | ديسكتوب | قدرة ديسكتوب snapshotData | preload.js (data:snapshot) | POST /api/backups (أدمن) |  | Verified (جرد ثابت بس) | — |
+| LEG-0339 | electron-capability | ديسكتوب | قدرة ديسكتوب snapshotData | preload.js (data:snapshot) | POST /api/backups (أدمن) | desktop-main.js | Verified (باختبار) | — |
 | LEG-0340 | electron-capability | ديسكتوب | قدرة ديسكتوب verifyPassword | preload.js (auth:verifyPassword) | POST /api/auth/login |  | Verified (جرد ثابت بس) | — |
 | LEG-0341 | data-write | العملاء والمشاريع | كتابة بيانات clSaveCustomers | renderer/modules/clients/helpers.js:327 | legacy | phase63.js | Verified (باختبار) | DEC-0035 (B-35) |
 | LEG-0342 | data-write | العملاء والمشاريع | كتابة بيانات clUpsertCustomer | renderer/modules/clients/helpers.js:333 | legacy | phase12.js، phase63.js | Verified (باختبار) | DEC-0035 (B-35) |
