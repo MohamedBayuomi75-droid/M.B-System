@@ -84,6 +84,11 @@ services:
       DB_USER: unified_app
       DB_PASSWORD: ${DB_APP_PASSWORD}
       PORT: 3000
+      # D-0005: حالة النسخ من check.sh (للقراية بس) ← إشعار داخلي للأدمن لو فشلت أو الفحص وقف
+      BACKUP_STATUS_FILE: /backup-status/status.json
+    volumes:
+      # مجلد الحالة بس، مش النسخ نفسها
+      - ${BACKUP_DIR:-./backup-data}/status:/backup-status:ro
     expose:
       - "3000"
     depends_on:

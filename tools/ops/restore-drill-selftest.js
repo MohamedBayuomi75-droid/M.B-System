@@ -99,6 +99,20 @@ const sh = (cmd, argv, opts = {}) => { const r = spawnSync(cmd, argv, { encoding
     sh('sh', [path.join(OPT, 'backup-full.sh')], { env: bEnv });
     ok(fs.readdirSync(path.join(BK, 'base')).some((f) => f.endsWith('.tar.gz')) && fs.readdirSync(path.join(OFF, 'base')).some((f) => f.endsWith('.tar.gz.enc')), 'نسخة كاملة محلية ومشفّرة خارجية');
 
+    console.log('[D-0005] check.sh: الحالة اللي السيرفر بيقراها');
+    const check = (env = bEnv) => { const r = spawnSync('sh', [path.join(OPT, 'check.sh')], { env, encoding: 'utf8' }); const f = path.join(BK, 'status', 'status.json'); return { code: r.status, s: fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null, mode: fs.existsSync(f) ? (fs.statSync(f).mode & 0o777) : 0, err: r.stderr }; };
+    const logLine = (kind, status) => fs.appendFileSync(path.join(BK, 'backup-log.jsonl'), `{"at":"${new Date().toISOString().replace(/\.\d+Z$/, 'Z')}","kind":"${kind}","status":"${status}","file":"","bytes":"","sha256":"","message":"selftest"}\n`);
+    let ck = check();
+    ok(ck.code === 0 && ck.s?.status === 'ok' && ck.mode === 0o644, 'كله تمام: status/status.json = ok (مقروء للسيرفر)', ck);
+    logLine('offsite', 'failed');
+    ck = check();
+    ok(ck.code === 1 && ck.s?.status === 'alert' && /offsite-failed;/.test(ck.s.problems), 'فشل النقل للخارج ← alert (offsite-failed)', ck);
+    logLine('offsite', 'ok');
+    ck = check();
+    ok(ck.code === 0 && ck.s?.status === 'ok', 'نجح بعدها ← رجع ok', ck);
+    ck = check({ ...bEnv, OFFSITE_DIR: path.join(T, 'not-mounted') });
+    ok(ck.code === 1 && /offsite-unavailable;/.test(ck.s?.problems || ''), 'مجلد النسخة الخارجية مش متركّب ← alert', ck);
+
     console.log('[12.7] تغيير قبل T1، وT1، وتغيير بعدها');
     r = await api('POST', '/api/sync', { changes: [up('projects', 'dp3', { name: 'مشروع بعد النسخة وقبل T1' })] }, admin);
     ok(r.status === 200, 'تغيير بعد النسخة الكاملة (هيرجع من WAL)');
