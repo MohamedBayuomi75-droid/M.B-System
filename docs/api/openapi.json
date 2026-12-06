@@ -11901,6 +11901,47 @@
     ]
    }
   },
+  "/api/v1/ops/weekly": {
+   "get": {
+    "operationId": "OpsController_weekly",
+    "parameters": [
+     {
+      "description": "بداية الفترة (افتراضي: to − 7 أيام)",
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "example": "2026-12-01T00:00:00Z",
+       "type": "string"
+      }
+     },
+     {
+      "description": "نهاية الفترة (افتراضي: دلوقتي)",
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "example": "2026-12-08T00:00:00Z",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "ملخص التشغيل للفترة (افتراضي آخر 7 أيام): الطلبات وp95 والأخطاء، والدخول، والنشاط لكل مجموعة، والنسخ، وفحوص السلامة. أعداد بس",
+    "tags": [
+     "v1 ops"
+    ]
+   }
+  },
   "/api/v1/project-cost": {
    "get": {
     "operationId": "ProjectCostController_comprehensive",
