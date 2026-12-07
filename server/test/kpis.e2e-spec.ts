@@ -341,6 +341,8 @@ describe('11.1 KPI engine', () => {
       expect(s.status).toBe(201);
     }
     await t.ds.query(`UPDATE approval_requests SET submitted_at = now() - interval '6 days' WHERE document_id = 'kp-1'`);
+    // D-0030: اتقدّم 12:30 بالليل بتوقيت القاهرة النهارده (= 10:30 مساءً امبارح بتوقيت UTC) ← عمره صفر مش يوم، في أي ساعة الاختبار يشتغل
+    await t.ds.query(`UPDATE approval_requests SET submitted_at = (date_trunc('day', now() AT TIME ZONE 'Africa/Cairo') + interval '30 minutes') AT TIME ZONE 'Africa/Cairo' WHERE document_id = 'kp-2'`);
     const [r, K, inbox] = await Promise.all([get('/api/v1/reports/approvals'), kpis(), get('/api/v1/approvals/inbox')]);
     expect({ ...r.totals, staleDays: r.staleDays }).toEqual(K['K-20'].values);
     expect(r.rows.length).toBe((inbox as R[]).length);

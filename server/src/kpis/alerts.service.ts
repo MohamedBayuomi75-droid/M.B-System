@@ -7,7 +7,7 @@ import { expiryState } from '../workers/worker-rules';
 import { THRESHOLD_KEYS, Thresholds, thresholdsOf } from './kpi-catalog';
 import type { AlertsQuery, ThresholdsDto } from './kpis.dto';
 import { KpisRepository } from './kpis.repository';
-import { KpisService } from './kpis.service';
+import { cairoDay, KpisService } from './kpis.service';
 
 type J = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const soft = async <T>(f: () => Promise<T>): Promise<T | null> => { try { return await f(); } catch (e) { if (e instanceof ForbiddenException) return null; throw e; } };
@@ -97,7 +97,7 @@ export class AlertsService {
       });
       case 'approval': return soft(async () => {
         const rows = (await this.kpis.inbox(u)) as J[];
-        return rows.map((r) => ({ r, d: r.submittedAt ? new Date(r.submittedAt).toISOString().slice(0, 10) : '' })).filter((x) => x.d && days(x.d, today) > th.approvalDays).map(({ r, d }): Alert => ({
+        return rows.map((r) => ({ r, d: r.submittedAt ? cairoDay(r.submittedAt) : '' })).filter((x) => x.d && days(x.d, today) > th.approvalDays).map(({ r, d }): Alert => ({
           key: `approval:${r.id}`, rule: 'approval', level: 'warn', title: `طلب اعتماد مستني أكتر من ${th.approvalDays} أيام`,
           subject: `${r.documentName || r.documentType} — ${r.documentId}`, detail: `مستني من ${days(d, today)} يوم`, date: d, value: days(d, today), link: { path: '/approvals', query: { open: r.id } },
         }));

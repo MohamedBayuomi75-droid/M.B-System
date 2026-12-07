@@ -35,6 +35,9 @@ interface Ctx { u: AuthUser; from: string; to: string; today: string; project: J
 const m2 = (v: unknown) => Money.of(String(v ?? 0) || '0').toFixed(2);
 const sum2 = (xs: unknown[]) => Money.sum(xs.map((x) => String(x ?? 0) || '0')).toFixed(2);
 const days = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
+const CAIRO_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' });
+/** D-0030: يوم لحظة معيّنة بتوقيت القاهرة (نفس «النهارده» في repo.clock())، مش بتوقيت UTC */
+export const cairoDay = (t: string | Date) => CAIRO_DAY.format(new Date(t));
 /** مصدر مالكش صلاحية عليه ⇒ null (الجزء بتاعه مابيظهرش) */
 const soft = async <T>(f: () => Promise<T>): Promise<T | null> => { try { return await f(); } catch (e) { if (e instanceof ForbiddenException) return null; throw e; } };
 const scoped = (u: AuthUser) => u.role !== 'admin' && !!u.projectScope;
@@ -386,7 +389,7 @@ export class KpisService {
   async approvalsReport(u: AuthUser) {
     const [{ asOf, today }, th] = await Promise.all([this.repo.clock(), this.thresholds()]);
     const rows = ((await this.inbox(u)) as J[]).map((r) => {
-      const d = r.submittedAt ? new Date(r.submittedAt).toISOString().slice(0, 10) : '';
+      const d = r.submittedAt ? cairoDay(r.submittedAt) : '';
       const age = d ? days(d, today) : null;
       return { id: r.id, documentType: r.documentType, documentName: r.documentName, documentId: r.documentId, amount: r.amount === null || r.amount === undefined ? null : m2(r.amount),
         level: r.currentLevel, submittedBy: r.submittedBy, submittedAt: r.submittedAt, ageDays: age, stale: age !== null && age > th.approvalDays };
@@ -529,7 +532,7 @@ export class KpisService {
       }
       case 'K-20': {
         const rows = await this.inbox(c.u) as J[];
-        const stale = rows.filter((r) => r.submittedAt && days(new Date(r.submittedAt).toISOString().slice(0, 10), c.today) > c.th!.approvalDays);
+        const stale = rows.filter((r) => r.submittedAt && days(cairoDay(r.submittedAt), c.today) > c.th!.approvalDays);
         return { values: { pending: rows.length, stale: stale.length, staleDays: c.th!.approvalDays } };
       }
     }
