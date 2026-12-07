@@ -29,6 +29,7 @@ const ANY_USER: Record<string, Allowed> = {
   'GET /api/v1/kpis/catalog': { status: [200], why: 'تعريفات المؤشرات (من غير أرقام)' },
   'GET /api/v1/reports/projects': { status: [200], why: 'التكلفة والمحاسبة null من غير صلاحية (تحت)' },
   'GET /api/v1/alerts': { status: [200], why: 'كل قاعدة available حسب الصلاحية' },
+  'GET /api/v1/my-tasks': { status: [200], why: 'المهام اليومية للقراية للكل زي القديمة (dailyTasks: read any)، والمشاريع المعيّنة بصلاحية شاشة المشاريع (my-tasks.e2e)' },
   'GET /api/v1/reference': { status: [200], why: 'القوايم المشتركة للقراية (5.3)' },
   'GET /api/v1/reference/{key}': { status: [404], why: 'القوايم المشتركة للقراية (5.3)' },
   'GET /api/v1/projects': { status: [200], why: 'المشاريع للقراية لكل الأدوار (قوايم الاختيار)، من غير القيمة والميزانية (D-0023، تحت)' },

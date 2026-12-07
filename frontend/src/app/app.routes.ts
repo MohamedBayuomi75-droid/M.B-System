@@ -43,6 +43,7 @@ export const routes: Routes = [
       { path: 'reports/labor', data: { skin: 'legacy' }, loadComponent: () => import('./features/labor-report.page').then((m) => m.LaborReportPage), title: 'تقرير العمالة' },
       { path: 'reports/equipment', data: { skin: 'legacy' }, loadComponent: () => import('./features/equipment-report.page').then((m) => m.EquipmentReportPage), title: 'تقرير المعدات' },
       { path: 'reports/audit', data: { skin: 'legacy' }, loadComponent: () => import('./features/audit-report.page').then((m) => m.AuditReportPage), title: 'سجل التدقيق' },
+      { path: 'my-tasks', data: { skin: 'legacy', page: 'tasks.my' }, loadComponent: () => import('./features/my-tasks.page').then((m) => m.MyTasksPage), title: 'مهامي' },
       { path: 'alerts', data: { skin: 'legacy' }, loadComponent: () => import('./features/alerts.page').then((m) => m.AlertsPage), title: 'مركز التنبيهات' },
       { path: 'projects', canActivate: [pageGuard], data: { page: 'projects', skin: 'legacy' }, loadComponent: () => import('./features/projects.page').then((m) => m.ProjectsPage), title: 'المشاريع' },
       { path: 'suppliers', canActivate: [pageGuard], data: { page: 'ledger.suppliers', skin: 'legacy', bodyClass: 'module-ledger' }, loadComponent: () => import('./features/suppliers.page').then((m) => m.SuppliersPage), title: 'الموردين' },

@@ -225,6 +225,9 @@ jobs:
       - name: Admin screens — users (role template + page overrides, document actions, deactivate, password reset) and general settings (company data in the legacy settings doc, required documents drive the workers notes), permissions (DEC-0156 13M.1)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/admin-e2e.js
+      - name: My tasks and follow center — daily tasks shared with the legacy UI, mine/all, assigned projects, dashboard cards (13M.2)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/my-tasks-e2e.js
       - name: XSS probe
         if: matrix.suite == 'web-app-security'
         run: node tools/security/xss-probe.js

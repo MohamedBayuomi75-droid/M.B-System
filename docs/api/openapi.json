@@ -1159,6 +1159,29 @@
     },
     "type": "object"
    },
+   "CreateTaskDto": {
+    "properties": {
+     "date": {
+      "type": "string"
+     },
+     "text": {
+      "type": "string"
+     },
+     "who": {
+      "description": "اسم مكتوب باليد (لو مفيش whoUserId)",
+      "type": "string"
+     },
+     "whoUserId": {
+      "description": "مستخدم من القايمة (الاسم بيتاخد منه)",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text",
+     "date"
+    ],
+    "type": "object"
+   },
    "CreateTaxCodeDto": {
     "properties": {
      "category": {
@@ -4515,6 +4538,23 @@
       "type": "number"
      },
      "taxId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
+   "UpdateTaskDto": {
+    "properties": {
+     "done": {
+      "type": "boolean"
+     },
+     "rev": {
+      "type": "number"
+     },
+     "text": {
       "type": "string"
      }
     },
@@ -11880,6 +11920,160 @@
     "summary": "رفض ✗ (للطلب المعلّق بس)",
     "tags": [
      "v1 leaves"
+    ]
+   }
+  },
+  "/api/v1/my-tasks": {
+   "get": {
+    "operationId": "MyTasksController_list",
+    "parameters": [
+     {
+      "description": "اليوم (افتراضي النهارده بتوقيت القاهرة)",
+      "in": "query",
+      "name": "date",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "افتراضي «بتاعتي»",
+      "in": "query",
+      "name": "scope",
+      "required": false,
+      "schema": {
+       "enum": [
+        "mine",
+        "all"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "description": "اسم مسؤول واحد (مع scope=all)",
+      "in": "query",
+      "name": "who",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "«مهامي»: المهام اليومية لليوم، والحاجات المعيّنة (المشاريع)، بتاعتي أو الكل",
+    "tags": [
+     "v1 my-tasks"
+    ]
+   },
+   "post": {
+    "operationId": "MyTasksController_create",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateTaskDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مهمة يومية جديدة لشخص في يوم (نفس dailyTasks في القديمة)",
+    "tags": [
+     "v1 my-tasks"
+    ]
+   }
+  },
+  "/api/v1/my-tasks/{id}": {
+   "delete": {
+    "operationId": "MyTasksController_remove",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "rev",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حذف مهمة يومية (برقم النسخة)",
+    "tags": [
+     "v1 my-tasks"
+    ]
+   },
+   "patch": {
+    "operationId": "MyTasksController_update",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateTaskDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تعليم «خلصت» أو تعديل النص (برقم النسخة)",
+    "tags": [
+     "v1 my-tasks"
     ]
    }
   },

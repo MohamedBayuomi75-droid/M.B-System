@@ -31,8 +31,8 @@ const GROUPS = {
  * full: الحاجات اللي الشاشة الجديدة لسه بتفتح «الشاشة الكاملة» عشانها (من قرارات قلب التوجيه).
  */
 const PAGES = {
-  dashboard: { group: 'م-6', data: [], note: '`/app/dashboard` موجودة من المرحلة 11. قلب سطر في page-routes.ts' },
-  'tasks.my': { group: 'م-6', data: ['dailyTasks'], note: 'من الاعتمادات والتنبيهات الموجودين' },
+  dashboard: { group: 'م-6', data: [], note: '`/app/dashboard` (المرحلة 11) + كارت «مهامي» و«آخر العمليات» (13م.2). القايمة بتتقلب بعد الموافقة' },
+  'tasks.my': { group: 'م-6', data: ['dailyTasks'], note: 'شاشة `/app/my-tasks` جاهزة (13م.2): المهام اليومية في نفس dailyTasks، والمشاريع المعيّنة، والاعتمادات، والتنبيهات. القايمة بتتقلب بعد الموافقة' },
   hrHome: { group: 'م-2', data: ['departments'], note: 'لوحات الموارد البشرية = صفحة «الأقسام» (عدد الأفراد لكل قسم). الأقسام نفسها ثابتة من الكود (13م.1)' },
   employees: { group: 'م-5', data: ['employees', 'resignedArchive', 'employeePenalties'], full: ['صفحة الموظف', 'الحضور', 'الحذف', 'الإجراءات الجماعية', 'التصدير', '«إضافة مستقيل»', 'تعديل التخطيط'], dec: 'DEC-0125' },
   supervisors: { group: 'م-5', data: ['supervisors', 'supervisorExpenses', 'supervisorPayments'], full: ['كشف الحساب', 'صفحة الشخص', 'الحذف', 'الإجراءات الجماعية', 'التصدير', 'تعديل التخطيط'], dec: 'DEC-0123' },

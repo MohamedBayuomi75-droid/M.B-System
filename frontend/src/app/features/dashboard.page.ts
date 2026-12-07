@@ -165,6 +165,28 @@ const VIEWS: Record<string, (v: P) => View> = {
           </tbody></table>
         </section>
       }
+      <!-- 13م.2: كارت «مهامي» و«آخر العمليات» زي مركز المتابعة القديم (fcTasksHtml / fcLogHtml) -->
+      @if (tasks(); as tk) {
+        <section class="dash-section" data-section="tasks" id="dashTasks" style="margin-bottom:16px;">
+          <h3 style="margin:6px 0 8px;font-size:15px;">✅ مهامي <a routerLink="/my-tasks" id="dashTasksLink" style="font-size:12px;font-weight:normal;margin-inline-start:8px;">فتح كل المهام</a></h3>
+          <div class="fc-mini-row">
+            <div class="fc-mini"><span>⏳</span><b data-stat="mineOpen">{{ num(tk.counts.mineOpen) }}</b><em>مفتوحة ليك النهارده</em></div>
+            <div class="fc-mini"><span>📝</span><b data-stat="daily">{{ num(tk.counts.daily) }}</b><em>مهام اليوم المكتوبة</em></div>
+            <div class="fc-mini"><span>✅</span><b data-stat="assigned">{{ num(tk.counts.assigned) }}</b><em>مهام معيّنة</em></div>
+          </div>
+        </section>
+      }
+      @if (log()?.rows?.length) {
+        <section class="dash-section" data-section="log" id="dashLog" style="margin-bottom:16px;">
+          <h3 style="margin:6px 0 8px;font-size:15px;">🕘 آخر العمليات <a routerLink="/reports/audit" style="font-size:12px;font-weight:normal;margin-inline-start:8px;">عرض السجل الكامل</a></h3>
+          <ul class="fc-log">
+            @for (x of log().rows.slice(0, 14); track $index) {
+              <li><div class="fc-log-body"><b>{{ x.actionLabel }} — {{ x.entityLabel }}</b><span>{{ x.entityId || '' }}</span></div>
+                <div class="fc-log-meta"><span>{{ x.user || x.username || '—' }}</span><em>{{ when(x.at) }}</em></div></li>
+            }
+          </ul>
+        </section>
+      }
     } @else if (loading()) { <p>جاري التحميل…</p> }`,
 })
 export class DashboardPage implements OnInit {
@@ -176,6 +198,10 @@ export class DashboardPage implements OnInit {
   readonly fin = signal<P>(null);
   readonly alerts = signal<P>(null);
   readonly appr = signal<P>(null);
+  readonly tasks = signal<P>(null);
+  readonly log = signal<P>(null);
+  /** وقت العملية بالعربي (زي fcLogHtml) */
+  when = (iso: string) => { try { const d = new Date(iso); return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' }) + ' · ' + d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }); } catch { return String(iso || '').slice(0, 16); } };
   readonly loading = signal(false);
   num = num; money = money;
   readonly error = signal('');
@@ -211,8 +237,11 @@ export class DashboardPage implements OnInit {
       const headers = { 'x-load-id': `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}` };
       const soft = (u: string, p?: HttpParams) => firstValueFrom(this.http.get<P>(u, { params: p, headers })).catch(() => null);
       const fp = new HttpParams({ fromObject: Object.fromEntries(Object.entries({ from: this.f.from, to: this.f.to }).filter(([, v]) => v)) });
-      const [d, fin, appr, al] = await Promise.all([firstValueFrom(this.http.get<P>('/api/v1/kpis', { params, headers })), soft('/api/v1/reports/finance', fp), soft('/api/v1/reports/approvals'), soft('/api/v1/alerts')]);
-      this.data.set(d); this.fin.set(fin); this.appr.set(appr); this.alerts.set(al); this.f.from = d.filter.from; this.f.to = d.filter.to;
+      // سجل التدقيق للمدير بس (السيرفر بيرفض غيره) — مانطلبهوش لغيره عشان مايبقاش فيه 403
+      const isAdmin = this.session.me()?.role === 'admin';
+      const [d, fin, appr, al, tk, lg] = await Promise.all([firstValueFrom(this.http.get<P>('/api/v1/kpis', { params, headers })), soft('/api/v1/reports/finance', fp), soft('/api/v1/reports/approvals'), soft('/api/v1/alerts'),
+        soft('/api/v1/my-tasks'), isAdmin ? soft('/api/v1/reports/audit', new HttpParams().set('limit', 14)) : Promise.resolve(null)]);
+      this.data.set(d); this.fin.set(fin); this.appr.set(appr); this.alerts.set(al); this.tasks.set(tk); this.log.set(lg); this.f.from = d.filter.from; this.f.to = d.filter.to;
     } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل المؤشرات')); }
     finally { this.loading.set(false); }
   }
