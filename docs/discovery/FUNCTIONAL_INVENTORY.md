@@ -24,7 +24,7 @@
 |---|---|---|---|---|---|---|
 | LEG-0001 | [🧭 مركز المتابعة](#dashboard) | 🧭 مركز المتابعة | angular /dashboard | 53 | 1 | [ديسكتوب](visual-baseline/desktop/dashboard.png) · [موبايل](visual-baseline/mobile/dashboard.png) |
 | LEG-0002 | [مهامي](#tasksmy) | مهامي | angular /my-tasks | 4 | 0 | [ديسكتوب](visual-baseline/desktop/tasks.my.png) · [موبايل](visual-baseline/mobile/tasks.my.png) |
-| LEG-0003 | [🏠 لوحات الموارد البشرية](#hrHome) | الموارد البشرية | legacy /legacy/ | 9 | 0 | [ديسكتوب](visual-baseline/desktop/hrHome.png) · [موبايل](visual-baseline/mobile/hrHome.png) |
+| LEG-0003 | [🏠 لوحات الموارد البشرية](#hrHome) | الموارد البشرية | angular /hr-home | 9 | 0 | [ديسكتوب](visual-baseline/desktop/hrHome.png) · [موبايل](visual-baseline/mobile/hrHome.png) |
 | LEG-0004 | [الموظفين](#employees) | الموارد البشرية | angular /employees | 6 | 0 | [ديسكتوب](visual-baseline/desktop/employees.png) · [موبايل](visual-baseline/mobile/employees.png) |
 | LEG-0005 | [المشرفون](#supervisors) | الموارد البشرية | angular /supervisors | 6 | 0 | [ديسكتوب](visual-baseline/desktop/supervisors.png) · [موبايل](visual-baseline/mobile/supervisors.png) |
 | LEG-0006 | [العمال](#workers) | الموارد البشرية | angular /workers | 7 | 0 | [ديسكتوب](visual-baseline/desktop/workers.png) · [موبايل](visual-baseline/mobile/workers.png) |
@@ -67,13 +67,13 @@
 | LEG-0043 | [المستخدمون](#users) | الإعدادات | angular /users | 6 | 2 | [ديسكتوب](visual-baseline/desktop/users.png) · [موبايل](visual-baseline/mobile/users.png) |
 | LEG-0044 | [الاقتراحات](#ledgercategories) | الإعدادات | angular /suggestions | 8 | 2 | [ديسكتوب](visual-baseline/desktop/ledger.categories.png) · [موبايل](visual-baseline/mobile/ledger.categories.png) |
 | LEG-0045 | [clients.dashboard](#clientsdashboard) | — | legacy /legacy/ | 53 | 1 | [ديسكتوب](visual-baseline/desktop/clients.dashboard.png) |
-| LEG-0046 | [fuel](#fuel) | — | legacy /legacy/ | 7 | 0 | [ديسكتوب](visual-baseline/desktop/fuel.png) |
+| LEG-0046 | [fuel](#fuel) | — | angular /fuel | 7 | 0 | [ديسكتوب](visual-baseline/desktop/fuel.png) |
 | LEG-0047 | [documents](#documents) | — | legacy /legacy/ | 9 | 1 | [ديسكتوب](visual-baseline/desktop/documents.png) |
-| LEG-0048 | [assistant](#assistant) | — | legacy /legacy/ | 53 | 1 | [ديسكتوب](visual-baseline/desktop/assistant.png) |
+| LEG-0048 | [assistant](#assistant) | — | angular /assistant | 53 | 1 | [ديسكتوب](visual-baseline/desktop/assistant.png) |
 | LEG-0049 | [departments](#departments) | — | legacy /legacy/ | 9 | 0 | [ديسكتوب](visual-baseline/desktop/departments.png) |
-| LEG-0050 | [payroll](#payroll) | — | legacy /legacy/ | 8 | 0 | [ديسكتوب](visual-baseline/desktop/payroll.png) |
-| LEG-0051 | [employeeDetail](#employeeDetail) | — | legacy /legacy/ | 1 | 0 | [ديسكتوب](visual-baseline/desktop/employeeDetail.png) |
-| LEG-0052 | [personDetail](#personDetail) | — | legacy /legacy/ | 1 | 0 | [ديسكتوب](visual-baseline/desktop/personDetail.png) |
+| LEG-0050 | [payroll](#payroll) | — | angular /payroll | 8 | 0 | [ديسكتوب](visual-baseline/desktop/payroll.png) |
+| LEG-0051 | [employeeDetail](#employeeDetail) | — | angular /person | 1 | 0 | [ديسكتوب](visual-baseline/desktop/employeeDetail.png) |
+| LEG-0052 | [personDetail](#personDetail) | — | angular /person | 1 | 0 | [ديسكتوب](visual-baseline/desktop/personDetail.png) |
 | LEG-0053 | [ledger.dashboard](#ledgerdashboard) | — | legacy /legacy/ | 53 | 1 | [ديسكتوب](visual-baseline/desktop/ledger.dashboard.png) |
 | LEG-0054 | [general.overview](#generaloverview) | — | legacy /legacy/ | 53 | 1 | [ديسكتوب](visual-baseline/desktop/general.overview.png) |
 
@@ -119,7 +119,7 @@
 
 ### <a id="hrHome"></a>🏠 لوحات الموارد البشرية — `hrHome` — LEG-0003
 - **القسم:** الموارد البشرية · **في القايمة:** أيوه · **دالة الرسم:** `renderHrHomePage` (renderer/core/boards.js:172)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase22.js
+- **المكان المستهدف:** angular /hr-home · **الاختبارات:** phase22.js
 - **العنوان الظاهر:** 👥 لوحات الموارد البشرية · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/hrHome.png) · [موبايل](visual-baseline/mobile/hrHome.png)
 
@@ -1034,7 +1034,7 @@
 
 ### <a id="fuel"></a>fuel — `fuel` — LEG-0046
 - **القسم:** — · **في القايمة:** لأ · **دالة الرسم:** `renderEquipmentPage` (renderer/modules/hr/pages-equipment.js:32)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase61.js
+- **المكان المستهدف:** angular /fuel · **الاختبارات:** phase61.js
 - **العنوان الظاهر:** المعدات والمركبات · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/fuel.png)
 
@@ -1072,7 +1072,7 @@
 
 ### <a id="assistant"></a>assistant — `assistant` — LEG-0048
 - **القسم:** — · **في القايمة:** لأ · **دالة الرسم:** `renderDashboardPage` (renderer/modules/hr/pages-dashboard.js:28)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase61.js
+- **المكان المستهدف:** angular /assistant · **الاختبارات:** phase61.js
 - **العنوان الظاهر:** 🧭 مركز المتابعة · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/assistant.png)
 
@@ -1110,7 +1110,7 @@
 
 ### <a id="payroll"></a>payroll — `payroll` — LEG-0050
 - **القسم:** — · **في القايمة:** لأ · **دالة الرسم:** `renderWorkerDuesPage` (renderer/modules/hr/pages-worker-dues.js:79)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase61.js
+- **المكان المستهدف:** angular /payroll · **الاختبارات:** phase61.js
 - **العنوان الظاهر:** المستحقات · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/payroll.png)
 
@@ -1126,7 +1126,7 @@
 
 ### <a id="employeeDetail"></a>employeeDetail — `employeeDetail` — LEG-0051
 - **القسم:** — · **في القايمة:** لأ · **دالة الرسم:** `renderEmployeeDetailPage` (renderer/modules/hr/pages-employee-detail.js:1)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase61.js
+- **المكان المستهدف:** angular /person · **الاختبارات:** phase61.js
 - **العنوان الظاهر:** — · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/employeeDetail.png)
 
@@ -1141,7 +1141,7 @@
 
 ### <a id="personDetail"></a>personDetail — `personDetail` — LEG-0052
 - **القسم:** — · **في القايمة:** لأ · **دالة الرسم:** `renderPersonDetailPage` (renderer/modules/hr/pages-person-detail.js:238)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase61.js
+- **المكان المستهدف:** angular /person · **الاختبارات:** phase61.js
 - **العنوان الظاهر:** — · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/personDetail.png)
 

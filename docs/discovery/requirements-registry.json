@@ -3362,7 +3362,7 @@
    "tests": [
     "phase22.js"
    ],
-   "target": "legacy /legacy/",
+   "target": "angular /hr-home",
    "notes": "في القايمة، مش في مصفوفة الصلاحيات",
    "priorityStatus": "approved (DEC-0085)",
    "status": "verified-static"
@@ -4252,7 +4252,7 @@
    "tests": [
     "phase61.js"
    ],
-   "target": "legacy /legacy/",
+   "target": "angular /fuel",
    "notes": "مش في القايمة، مش في مصفوفة الصلاحيات",
    "priorityStatus": "approved (DEC-0085)",
    "status": "verified-static"
@@ -4288,7 +4288,7 @@
    "tests": [
     "phase61.js"
    ],
-   "target": "legacy /legacy/",
+   "target": "angular /assistant",
    "notes": "مش في القايمة، مش في مصفوفة الصلاحيات",
    "priorityStatus": "approved (DEC-0085)",
    "status": "verified-static"
@@ -4325,7 +4325,7 @@
    "tests": [
     "phase61.js"
    ],
-   "target": "legacy /legacy/",
+   "target": "angular /payroll",
    "notes": "مش في القايمة، في مصفوفة الصلاحيات",
    "priorityStatus": "approved (DEC-0085)",
    "status": "verified-static"
@@ -4343,7 +4343,7 @@
    "tests": [
     "phase61.js"
    ],
-   "target": "legacy /legacy/",
+   "target": "angular /person",
    "notes": "مش في القايمة، مش في مصفوفة الصلاحيات",
    "priorityStatus": "approved (DEC-0085)",
    "status": "verified-static"
@@ -4361,7 +4361,7 @@
    "tests": [
     "phase61.js"
    ],
-   "target": "legacy /legacy/",
+   "target": "angular /person",
    "notes": "مش في القايمة، مش في مصفوفة الصلاحيات",
    "priorityStatus": "approved (DEC-0085)",
    "status": "verified-static"

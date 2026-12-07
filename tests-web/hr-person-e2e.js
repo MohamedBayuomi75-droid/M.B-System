@@ -84,7 +84,10 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   ok(await page.$('[data-f="رصيد الإجازة"]') && await page.$('[data-f="الراتب"]'), 'الراتب ورصيد الإجازة');
 
   console.log('[13م.4أ] لوحات الموارد البشرية');
+  await page.goto(url + '/app/dashboard'); await page.waitForTimeout(1200);
+  ok((await page.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')))).some((h) => /\/app\/hr-home$/.test(h)), 'زرار «الموارد البشرية» في القايمة بيفتح اللوحات الجديدة');
   await page.goto(url + '/app/hr-home'); await page.waitForSelector('.hrh-card', { timeout: 20000 }); await settle(300);
+  ok(await page.$('a[href$="/app/employees"]'), 'صف صفحات الموارد البشرية ظاهر فوق اللوحات');
   eq(await page.evaluate(() => [...document.querySelectorAll('.hrh-card')].map((c) => c.getAttribute('data-hrh-page'))),
     ['employees', 'supervisors', 'workers', 'drivers', 'equipment', 'attendance', 'workerAttendance', 'leaves', 'performance'], 'نفس الكروت بنفس الترتيب');
   eq(await page.innerText('.hrh-card[data-hrh-page="workers"] .hrh-num'), '2', 'عدد العمال');

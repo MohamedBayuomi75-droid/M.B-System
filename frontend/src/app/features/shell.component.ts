@@ -121,12 +121,17 @@ export class ShellComponent {
   readonly current = computed(() => {
     const url = this.url(); const page = this.leaf().page;
     // الصفحة المفتوحة جوه القسم، حتى لو رابطها في القايمة لسه للواجهة القديمة (زي فواتير الموردين قبل قلب التوجيه — 7.2)
+    // لوحات الموارد البشرية وصفحة الشخص (13م.4أ) مش في صف الصفحات، بس قسمهم «الموارد البشرية»
+    if (page === 'hrHome' || page === 'personDetail') return this.sections().find((s) => s.id === 'hr');
     return this.sections().find((s) => this.pagesOf(s).some((p) => (p.path && p.path === url) || (!!page && p.key === page)));
   });
   readonly pagesRow = computed(() => { const s = this.current(); return s ? this.pagesOf(s) : []; });
   /** زر القسم: لو فيه صفحة Angular يفتح أول صفحة Angular فيه، وإلا لوحة القسم (أو صفحته الوحيدة) في الواجهة القديمة */
   sectionLink(s: LegacyNavSection): NavLink {
     const pages = this.pagesOf(s);
+    // 13م.4أ: زرار «الموارد البشرية» بيفتح لوحاته الجديدة (زي القديمة) لو فيه صفحتين أو أكتر
+    const hrHome = PAGE_ROUTES.find((p) => p.key === 'hrHome' && p.target === 'angular');
+    if (s.id === 'hr' && hrHome?.path && pages.length > 1) return { key: 'hrHome', label: s.label, path: hrHome.path };
     const ng = pages.find((p) => p.path);
     if (ng) return ng;
     const hasHome = !['settings', 'general', 'tasks'].includes(s.id) && pages.length > 1;

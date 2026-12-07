@@ -105,7 +105,7 @@ const withBody = async (r) => {
     ok((await A.page.textContent('#whoami')).includes('مدير النظام'), 'shell shows the user and role');
     eq(await A.page.evaluate(() => getComputedStyle(document.body).direction), 'rtl', 'page direction is RTL');
     const nav = await A.page.evaluate(() => ({ app: [...document.querySelectorAll('#nav [data-page]')].map((a) => a.getAttribute('data-page')), legacy: [...document.querySelectorAll('#nav [data-legacy]')].map((a) => a.getAttribute('href')) }));
-    ok(nav.app.includes('ledger.suppliers') && nav.app.includes('clients.customers') && nav.app.includes('employees') && nav.app.includes('dashboard') && nav.app.includes('tasks.my') && !nav.legacy.includes('/legacy/#dashboard') && nav.legacy.includes('/legacy/#transfers'), 'legacy sections (DEC-0093): sections with a moved page open it here (HR → its first moved page: employees since 8.3), the others open their legacy board/page', nav);
+    ok(nav.app.includes('ledger.suppliers') && nav.app.includes('clients.customers') && nav.app.includes('hrHome') && nav.app.includes('dashboard') && nav.app.includes('tasks.my') && !nav.legacy.includes('/legacy/#dashboard') && nav.legacy.includes('/legacy/#transfers'), 'legacy sections (DEC-0093): sections with a moved page open it here (HR → its new boards page since 13M.4a), the others open their legacy board/page', nav);
     ok(!!(await A.page.$('.lx .top .brand img.mark-logo')) && !!(await A.page.$('.lx nav.nav.nav-sections')), 'legacy header and section tabs');
   }
   r = await api('POST', '/api/auth/login', { username: 'admin', password: PW });

@@ -8,26 +8,26 @@
 ## 1. التغطية حسب النوع (LEG)
 | النوع | العدد | ليه اختبار بيلمسه | اتنقل للنظام الجديد |
 |---|---|---|---|
-| page | 54 | 54 (100%) | 25 |
+| page | 54 | 54 (100%) | 31 |
 | calc | 120 | 70 (58%) | 0 |
 | data-write | 30 | 30 (100%) | 0 |
 | modal | 63 | 28 (44%) | 0 |
 | export/print | 37 | 5 (14%) | 0 |
 | permission | 8 | 7 (88%) | 8 |
 | electron-capability | 42 | 18 (43%) | 0 |
-| **الإجمالي** | **354** | **212 (60%)** | **33** |
+| **الإجمالي** | **354** | **212 (60%)** | **39** |
 
 ## 2. التغطية حسب الموديول (LEG)
 | الموديول | العدد | منها P0 (مقترح) | ليه اختبار | اتنقل | قرارات مفتوحة بتمنعه |
 |---|---|---|---|---|---|
 | مشترك (core) | 97 | 10 | 41 (42%) | 0 | — |
-| الموارد البشرية | 69 | 21 | 44 (64%) | 8 | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| الموارد البشرية | 69 | 21 | 44 (64%) | 9 | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | الموردون | 58 | 22 | 32 (55%) | 4 | — |
 | ديسكتوب | 42 | 15 | 18 (43%) | 0 | — |
 | العملاء والمشاريع | 38 | 11 | 30 (79%) | 2 | DEC-0035 (B-35) |
 | المخازن | 13 | 8 | 11 (85%) | 1 | DEC-0077 (B-77) |
 | الإعدادات | 11 | 1 | 10 (91%) | 11 | DEC-0035 (B-35) |
-| (خارج القايمة) | 10 | 0 | 10 (100%) | 0 | — |
+| (خارج القايمة) | 10 | 0 | 10 (100%) | 5 | — |
 | الحسابات | 6 | 0 | 6 (100%) | 3 | DEC-0013 (B-13)، DEC-0014 (B-14)، DEC-0015 (B-15)، DEC-0016 (B-16) |
 | التقارير | 4 | 0 | 4 (100%) | 1 | — |
 | الأرشيف | 3 | 0 | 3 (100%) | 1 | DEC-0061 (B-61) |
@@ -91,7 +91,7 @@
 |---|---|---|---|---|---|---|---|---|
 | LEG-0001 | page | مركز المتابعة | صفحة «مركز المتابعة» (dashboard) | renderer/modules/hr/pages-dashboard.js:28 | angular /dashboard | phase16.js، phase20.js، phase38.js، phase61.js، phase14.js، phase27.js (+14) | Implemented (اتنقل) | — |
 | LEG-0002 | page | مهامي | صفحة «مهامي» (tasks.my) | renderer/modules/clients/pages-tasks.js:38 | angular /my-tasks | phase61.js، app-e2e.js | Implemented (اتنقل) | — |
-| LEG-0003 | page | الموارد البشرية | صفحة «لوحات الموارد البشرية» (hrHome) | renderer/core/boards.js:172 | legacy /legacy/ | phase22.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
+| LEG-0003 | page | الموارد البشرية | صفحة «لوحات الموارد البشرية» (hrHome) | renderer/core/boards.js:172 | angular /hr-home | phase22.js | Implemented (اتنقل) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0004 | page | الموارد البشرية | صفحة «الموظفين» (employees) | renderer/modules/hr/pages-employees.js:77 | angular /employees | phase22.js، phase26.js، phase27.js، phase28.js، phase29.js، phase30.js (+61) | Implemented (اتنقل) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0005 | page | الموارد البشرية | صفحة «المشرفون» (supervisors) | renderer/modules/hr/pages-supervisors.js:12 | angular /supervisors | phase27.js، phase42.js، phase43.js، phase49.js، phase50.js، phase53.js (+54) | Implemented (اتنقل) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0006 | page | الموارد البشرية | صفحة «العمال» (workers) | renderer/modules/hr/pages-workers.js:29 | angular /workers | phase24.js، phase26.js، phase27.js، phase28.js، phase29.js، phase30.js (+84) | Implemented (اتنقل) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
@@ -134,13 +134,13 @@
 | LEG-0043 | page | الإعدادات | صفحة «المستخدمون» (users) | renderer/core/pages-users.js:16 | angular /users | phase61.js، pages-smoke.js، phase10.js، phase11.js، phase12.js، phase13.js (+132) | Implemented (اتنقل) | DEC-0035 (B-35) |
 | LEG-0044 | page | الإعدادات | صفحة «الاقتراحات» (ledger.categories) | renderer/modules/ledger/pages-categories.js:4 | angular /suggestions | phase61.js، supplier-extras.e2e-spec.ts | Implemented (اتنقل) | DEC-0035 (B-35) |
 | LEG-0045 | page | (خارج القايمة) | صفحة «clients.dashboard» (clients.dashboard) — اسم بديل لـ dashboard | renderer/modules/hr/pages-dashboard.js:28 | legacy /legacy/ | phase20.js | Verified (باختبار) | — |
-| LEG-0046 | page | (خارج القايمة) | صفحة «fuel» (fuel) — اسم بديل لـ equipment | renderer/modules/hr/pages-equipment.js:32 | legacy /legacy/ | phase61.js، phase18.js، phase26.js، phase91.js، hr-person-e2e.js، labor-equipment-reports-e2e.js (+2) | Verified (باختبار) | — |
+| LEG-0046 | page | (خارج القايمة) | صفحة «fuel» (fuel) — اسم بديل لـ equipment | renderer/modules/hr/pages-equipment.js:32 | angular /fuel | phase61.js، phase18.js، phase26.js، phase91.js، hr-person-e2e.js، labor-equipment-reports-e2e.js (+2) | Implemented (اتنقل) | — |
 | LEG-0047 | page | (خارج القايمة) | صفحة «documents» (documents) — اسم بديل لـ archive | renderer/core/pages-archive.js:54 | legacy /legacy/ | phase61.js، hr-person-e2e.js، data.e2e-spec.ts، formulas.e2e-spec.ts، foundation.e2e-spec.ts، gl-opening.e2e-spec.ts (+7) | Verified (باختبار) | — |
-| LEG-0048 | page | (خارج القايمة) | صفحة «assistant» (assistant) — اسم بديل لـ dashboard | renderer/modules/hr/pages-dashboard.js:28 | legacy /legacy/ | phase61.js، hr-person-e2e.js | Verified (باختبار) | — |
+| LEG-0048 | page | (خارج القايمة) | صفحة «assistant» (assistant) — اسم بديل لـ dashboard | renderer/modules/hr/pages-dashboard.js:28 | angular /assistant | phase61.js، hr-person-e2e.js | Implemented (اتنقل) | — |
 | LEG-0049 | page | (خارج القايمة) | صفحة «departments» (departments) | renderer/core/boards.js:172 | legacy /legacy/ | phase22.js، phase39.js، phase21.js، phase23.js، phase24.js، phase25.js (+26) | Verified (باختبار) | — |
-| LEG-0050 | page | (خارج القايمة) | صفحة «payroll» (payroll) — اسم بديل لـ workerDues | renderer/modules/hr/pages-worker-dues.js:79 | legacy /legacy/ | phase61.js، phase59.js، hr-person-e2e.js، web-e2e.js، reference.js، dailies.e2e-spec.ts (+7) | Verified (باختبار) | — |
-| LEG-0051 | page | (خارج القايمة) | صفحة «employeeDetail» (employeeDetail) | renderer/modules/hr/pages-employee-detail.js:1 | legacy /legacy/ | phase61.js | Verified (باختبار) | — |
-| LEG-0052 | page | (خارج القايمة) | صفحة «personDetail» (personDetail) | renderer/modules/hr/pages-person-detail.js:238 | legacy /legacy/ | phase61.js | Verified (باختبار) | — |
+| LEG-0050 | page | (خارج القايمة) | صفحة «payroll» (payroll) — اسم بديل لـ workerDues | renderer/modules/hr/pages-worker-dues.js:79 | angular /payroll | phase61.js، phase59.js، hr-person-e2e.js، web-e2e.js، reference.js، dailies.e2e-spec.ts (+7) | Implemented (اتنقل) | — |
+| LEG-0051 | page | (خارج القايمة) | صفحة «employeeDetail» (employeeDetail) | renderer/modules/hr/pages-employee-detail.js:1 | angular /person | phase61.js | Implemented (اتنقل) | — |
+| LEG-0052 | page | (خارج القايمة) | صفحة «personDetail» (personDetail) | renderer/modules/hr/pages-person-detail.js:238 | angular /person | phase61.js | Implemented (اتنقل) | — |
 | LEG-0053 | page | (خارج القايمة) | صفحة «ledger.dashboard» (ledger.dashboard) — اسم بديل لـ dashboard | renderer/modules/ledger/glue.js:41 | legacy /legacy/ | phase61.js | Verified (باختبار) | — |
 | LEG-0054 | page | (خارج القايمة) | صفحة «general.overview» (general.overview) — اسم بديل لـ dashboard | renderer/modules/hr/pages-dashboard.js:28 | legacy /legacy/ | phase61.js | Verified (باختبار) | — |
 | LEG-0055 | calc | مشترك (core) | دالة حساب compCostProjectNames | renderer/core/cost-center.js:15 | legacy |  | Verified (جرد ثابت بس) | — |

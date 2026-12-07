@@ -23,6 +23,9 @@
  * 13م.2 (قلب التوجيه بموافقة 2026-12-07، DEC-0156 م-6): «مركز المتابعة» → /dashboard و«مهامي» → /my-tasks. الرجوع: السطرين دول.
  * 13م.3 (قلب التوجيه بموافقة 2026-12-07، DEC-0156 م-3): «إشعارات الخصم» → /withholding-notices و«تقارير الموردين» → /supplier-reports
  *   و«أرشيف الموردين» → /supplier-archive و«الاقتراحات» → /suggestions. الرجوع: الأربع سطور دول.
+ * 13م.4أ (قلب التوجيه بموافقة 2026-12-07، DEC-0156 م-2): «🏠 لوحات الموارد البشرية» → /hr-home (زرار القسم كمان)، وصفحة الشخص (personDetail
+ *   وemployeeDetail) → /person/:kind/:id من زرار 👁، والأسامي القديمة fuel/payroll/assistant → صفحاتها. «documents» لسه على الأرشيف القديم
+ *   لحد 13م.4د. الطباعة من الشاشة الكاملة لحد 13م.5. الرجوع: الست سطور دول.
  */
 /** `manageUsers`: الرابط بيظهر لمدير النظام بس (نفس حماية الشاشة — manageUsersGuard) */
 export interface PageRoute { key: string; label: string; icon: string; target: 'legacy' | 'angular'; path?: string; pilot?: boolean; manageUsers?: boolean }
@@ -51,6 +54,12 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'supervisors', label: 'المشرفون — الشاشة الكاملة', icon: 'badge', target: 'legacy' },
   { key: 'drivers', label: 'السائقون', icon: 'local_shipping', target: 'angular', path: '/drivers' },
   { key: 'drivers', label: 'السائقون — الشاشة الكاملة', icon: 'local_shipping', target: 'legacy' },
+  { key: 'hrHome', label: 'لوحات الموارد البشرية', icon: 'dashboard', target: 'angular', path: '/hr-home' },
+  { key: 'personDetail', label: 'صفحة الشخص', icon: 'person', target: 'angular', path: '/person' },
+  { key: 'employeeDetail', label: 'صفحة الموظف', icon: 'badge', target: 'angular', path: '/person' },
+  { key: 'fuel', label: 'المعدات (اسم قديم)', icon: 'agriculture', target: 'angular', path: '/fuel' },
+  { key: 'payroll', label: 'المستحقات (اسم قديم)', icon: 'payments', target: 'angular', path: '/payroll' },
+  { key: 'assistant', label: 'مركز المتابعة (اسم قديم)', icon: 'dashboard', target: 'angular', path: '/assistant' },
   { key: 'leaves', label: 'الإجازات', icon: 'event_busy', target: 'angular', path: '/leaves' },
   { key: 'leaves', label: 'الإجازات — الشاشة الكاملة', icon: 'event_note', target: 'legacy' },
   { key: 'workerAttendance', label: 'اليوميات', icon: 'calendar_month', target: 'angular', path: '/worker-attendance' },
