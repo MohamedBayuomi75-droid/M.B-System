@@ -1109,6 +1109,68 @@
     ],
     "type": "object"
    },
+   "CreatePerfReviewDto": {
+    "properties": {
+     "attendanceScore": {
+      "maximum": 10,
+      "minimum": 0,
+      "type": "number"
+     },
+     "commitment": {
+      "maximum": 10,
+      "minimum": 0,
+      "type": "number"
+     },
+     "date": {
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "employee",
+       "worker",
+       "supervisor",
+       "driver"
+      ],
+      "type": "string"
+     },
+     "managerScore": {
+      "maximum": 10,
+      "minimum": 0,
+      "type": "number"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "personId": {
+      "type": "string"
+     },
+     "productivity": {
+      "maximum": 10,
+      "minimum": 0,
+      "type": "number"
+     },
+     "quality": {
+      "maximum": 10,
+      "minimum": 0,
+      "type": "number"
+     },
+     "violations": {
+      "minimum": 0,
+      "type": "number"
+     }
+    },
+    "required": [
+     "kind",
+     "personId",
+     "commitment",
+     "attendanceScore",
+     "productivity",
+     "quality",
+     "managerScore",
+     "violations"
+    ],
+    "type": "object"
+   },
    "CreateSupplierDto": {
     "properties": {
      "address": {
@@ -1333,6 +1395,50 @@
      "collector",
      "effectiveFrom",
      "changeReason"
+    ],
+    "type": "object"
+   },
+   "CreateTransferDto": {
+    "properties": {
+     "date": {
+      "type": "string"
+     },
+     "driverId": {
+      "type": "string"
+     },
+     "fromProject": {
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "worker",
+       "supervisor",
+       "driver",
+       "employee",
+       "equipment"
+      ],
+      "type": "string"
+     },
+     "reason": {
+      "type": "string"
+     },
+     "refId": {
+      "type": "string"
+     },
+     "statusAfter": {
+      "type": "string"
+     },
+     "statusBefore": {
+      "type": "string"
+     },
+     "toProject": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "refId",
+     "toProject"
     ],
     "type": "object"
    },
@@ -12287,6 +12393,103 @@
     ]
    }
   },
+  "/api/v1/performance": {
+   "get": {
+    "operationId": "HrOpsController_performance",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تقييم الأداء: أربع أقسام (موظفين، عمال، مشرفين، سائقين) بالمجموع",
+    "tags": [
+     "v1 hr-ops"
+    ]
+   },
+   "post": {
+    "operationId": "HrOpsController_createReview",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreatePerfReviewDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تقييم أداء جديد",
+    "tags": [
+     "v1 hr-ops"
+    ]
+   }
+  },
+  "/api/v1/performance/options": {
+   "get": {
+    "operationId": "HrOpsController_performanceOptions",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "خيارات نافذة التقييم: الأشخاص بكل فئة",
+    "tags": [
+     "v1 hr-ops"
+    ]
+   }
+  },
+  "/api/v1/performance/{id}": {
+   "delete": {
+    "operationId": "HrOpsController_removeReview",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حذف تقييم",
+    "tags": [
+     "v1 hr-ops"
+    ]
+   }
+  },
   "/api/v1/person-page/{kind}/{id}": {
    "get": {
     "operationId": "PersonPageController_page",
@@ -15270,6 +15473,127 @@
     "summary": "تعديل بيانات مورد (rev إلزامي)",
     "tags": [
      "v1 suppliers"
+    ]
+   }
+  },
+  "/api/v1/transfers": {
+   "get": {
+    "operationId": "HrOpsController_transfers",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "enum": [
+        "worker",
+        "supervisor",
+        "driver",
+        "employee",
+        "equipment"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حركة ونقل الموارد: أوامر النقل (الأحدث أولًا) بفلتر النوع والبحث",
+    "tags": [
+     "v1 hr-ops"
+    ]
+   },
+   "post": {
+    "operationId": "HrOpsController_createTransfer",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateTransferDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "أمر نقل: بيسجّل الأمر وبيغيّر مشروع المورد في نفس المعاملة",
+    "tags": [
+     "v1 hr-ops"
+    ]
+   }
+  },
+  "/api/v1/transfers/options": {
+   "get": {
+    "operationId": "HrOpsController_transferOptions",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "خيارات أمر النقل: الموارد بمشروعها، والسائقين، والمشاريع",
+    "tags": [
+     "v1 hr-ops"
+    ]
+   }
+  },
+  "/api/v1/transfers/{id}": {
+   "delete": {
+    "operationId": "HrOpsController_removeTransfer",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حذف أمر نقل (مشروع المورد مابيرجعش، زي القديمة)",
+    "tags": [
+     "v1 hr-ops"
     ]
    }
   },

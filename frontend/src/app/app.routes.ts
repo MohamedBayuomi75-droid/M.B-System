@@ -17,6 +17,8 @@ export const routes: Routes = [
       { path: 'dashboard', loadComponent: () => import('./features/dashboard.page').then((m) => m.DashboardPage), title: 'لوحة الإدارة' },
       // 13م.4أ (DEC-0156 م-2): صفحة الشخص، ولوحات الموارد البشرية، والأسامي القديمة اللي كانت بتحوّل لصفحات تانية (ق-5)
       { path: 'person/:kind/:id', data: { skin: 'legacy', page: 'personDetail' }, loadComponent: () => import('./features/person.page').then((m) => m.PersonPage), title: 'صفحة الشخص' },
+      { path: 'transfers', data: { skin: 'legacy', page: 'transfers' }, loadComponent: () => import('./features/transfers.page').then((m) => m.TransfersPage), title: 'حركة ونقل الموارد' },
+      { path: 'performance', data: { skin: 'legacy', page: 'performance' }, loadComponent: () => import('./features/performance.page').then((m) => m.PerformancePage), title: 'تقييم الأداء' },
       { path: 'hr-home', data: { skin: 'legacy', page: 'hrHome' }, loadComponent: () => import('./features/hr-home.page').then((m) => m.HrHomePage), title: 'لوحات الموارد البشرية' },
       { path: 'fuel', pathMatch: 'full', redirectTo: 'equipment' },
       { path: 'payroll', pathMatch: 'full', redirectTo: 'worker-dues' },

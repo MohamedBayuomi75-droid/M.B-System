@@ -234,6 +234,9 @@ jobs:
       - name: Person page and HR boards — 13M.4a (finance = dues rows, notes/dismissed alerts in the same record as the legacy UI, list eye button, department chips, legacy aliases)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/hr-person-e2e.js
+      - name: Transfers and performance — 13M.4b (transfer moves the resource project in one transaction and the legacy UI sees it, review score, view-only)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/hr-ops-e2e.js
       - name: XSS probe
         if: matrix.suite == 'web-app-security'
         run: node tools/security/xss-probe.js
