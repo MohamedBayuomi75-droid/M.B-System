@@ -171,6 +171,20 @@ function pwTrackHtml(p, cur, pct, rejected, o){
 
 /* ---------------- الأحداث ---------------- */
 
+/**
+ * 9.5 (DEC-0146 د-5): قبل تعليم «تسليم المشروع الابتدائي» / «التسليم النهائي» — بنسأل السيرفر عن محضر الاستلام،
+ * ولو مفيش محضر أو نتيجته مش جاهزة أو فيه ملاحظات مهمة مفتوحة بنحذّر (تحذير مش منع). في الديسكتوب (مفيش سيرفر) مفيش فحص.
+ */
+async function pwHandoverGuard(p, stepKey){
+  if(stepKey !== 'prelim_hand' && stepKey !== 'final_hand') return true;
+  const ws = window.WebSession;
+  if(!ws || typeof ws.api !== 'function' || !p || !p.id) return true;
+  let r = null;
+  try{ r = await ws.api('GET', '/api/v1/field-items/handover-check?projectId=' + encodeURIComponent(p.id) + '&step=' + stepKey); }catch(e){ return true; }
+  const w = r && r.ok && r.body && r.body.warning;
+  if(!w) return true;
+  return confirmApp('⚠️ ' + w + ' — تكمّل وتعلّم الخطوة برضه؟', { title: 'تحذير قبل التسليم', okLabel: 'أيوه، كمّل', icon: '⚠️' });
+}
 function pwCommit(p, msg){
   saveData(true);
   if(msg) showToast(msg);
@@ -218,17 +232,18 @@ function initProjectPathEvents(proj){
     });
   });
   document.getElementById('pwHistory')?.addEventListener('click', function(){ openPathHistoryModal(p); });
-  document.getElementById('pwAdvance')?.addEventListener('click', function(){
+  document.getElementById('pwAdvance')?.addEventListener('click', async function(){
     if(ro) return;
     const cur = pwCurrent(p);
     if(cur.step.stance){ openStepModal(p, cur.stepKey); return; }
     const can = pwCanComplete(p, cur.stepKey);
     if(!can.ok){ showToast('⚠️ ' + can.msg, 4500); openStepModal(p, cur.stepKey); return; }
+    if(!(await pwHandoverGuard(p, cur.stepKey))) return;
     const r = pwAdvance(p);
     if(pwHandleResult(p, r, 'تم إتمام الخطوة')) { __pwViewStage[p.id] = pwCurrent(p).stageKey; }
   });
   root.querySelectorAll('[data-act]').forEach(function(b){
-    b.addEventListener('click', function(){
+    b.addEventListener('click', async function(){
       const act = b.getAttribute('data-act'), key = b.getAttribute('data-step');
       if(act === 'detail'){ openStepModal(p, key); return; }
       if(ro){ showToast('🔒 وضع القراءة فقط'); return; }
@@ -236,6 +251,7 @@ function initProjectPathEvents(proj){
       if(act === 'complete'){
         const can = pwCanComplete(p, key);
         if(!can.ok){ showToast('⚠️ ' + can.msg, 4500); openStepModal(p, key); return; }
+        if(!(await pwHandoverGuard(p, key))) return;
         if(pwHandleResult(p, pwComplete(p, key, {}), 'تم إتمام الخطوة')) __pwViewStage[p.id] = pwCurrent(p).stageKey;
         return;
       }
@@ -380,7 +396,7 @@ function openStepModal(p, stepKey, focusAct){
   };
 
   document.getElementById('pwSave')?.addEventListener('click', function(){ const r = saveData_(); if(!r.ok){ showToast('⚠️ ' + r.msg); return; } closeModal(); pwCommit(p, 'تم حفظ بيانات الخطوة'); });
-  document.getElementById('pwDone')?.addEventListener('click', function(){ const s = saveData_(); if(!s.ok){ showToast('⚠️ ' + s.msg); return; } finish(pwComplete(p, stepKey, {}), 'تم إتمام الخطوة'); });
+  document.getElementById('pwDone')?.addEventListener('click', async function(){ const s = saveData_(); if(!s.ok){ showToast('⚠️ ' + s.msg); return; } if(!(await pwHandoverGuard(p, stepKey))) return; finish(pwComplete(p, stepKey, {}), 'تم إتمام الخطوة'); });
   document.getElementById('pwSkip')?.addEventListener('click', function(){ const s = saveData_(); if(!s.ok){ showToast('⚠️ ' + s.msg); return; } if(revealReason('skip')) return; const r = reasonOrWarn(); if(!r) return; finish(pwSkip(p, stepKey, r), 'تم تخطي الخطوة'); });
   document.getElementById('pwAccept')?.addEventListener('click', function(){ const s = saveData_(); if(!s.ok){ showToast('⚠️ ' + s.msg); return; } finish(pwAccept(p, stepKey, null), 'تم قبول العرض'); });
   document.getElementById('pwReject')?.addEventListener('click', function(){ const s = saveData_(); if(!s.ok){ showToast('⚠️ ' + s.msg); return; } if(revealReason('reject')) return; const r = reasonOrWarn(); if(!r) return; finish(pwReject(p, stepKey, r), 'تم تسجيل الرفض'); });

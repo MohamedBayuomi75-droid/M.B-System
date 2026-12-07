@@ -59,6 +59,17 @@ const NAV_SECTIONS = [
       ['clients.collections', 'الإيرادات'],
       ['clients.accounts', 'حسابات العملاء']
   ] },
+  { id: 'safety', label: 'السلامة والجودة', pages: [
+      ['safety.items', 'سجل البنود']
+  ] },
+  { id: 'gl', label: 'المحاسبة العامة', pages: [
+      ['gl.accounts', 'دليل الحسابات'],
+      ['gl.costCenters', 'مراكز التكلفة'],
+      ['gl.periods', 'السنة المالية والفترات'],
+      ['gl.journals', 'القيود اليومية'],
+      ['gl.treasury', 'الخزاين والبنوك'],
+      ['gl.reports', 'التقارير المالية']
+  ] },
   { id: 'reports', label: 'التقارير', pages: [
       ['reports', 'تقارير الموارد البشرية'],
       ['clients.reports', 'تقارير العملاء والمشاريع'],
@@ -81,7 +92,16 @@ const NAV_SECTIONS = [
 const HR_HIDDEN_PAGES = ['employeeDetail', 'personDetail', 'fuel', 'documents', 'assistant', 'payroll'];
 
 /** صفحات لسه ما اتنقلتش (قيد الدمج) — الإصدار اللي هتتنفذ فيه */
-const PLACEHOLDER_PAGES = {};
+/** صفحات مكانها الشاشة الجديدة بس (مالهاش صفحة قديمة) — بتظهر هنا كـ «قيد الدمج» برابط للشاشة الجديدة (المرحلة 9، DEC-0146) */
+const PLACEHOLDER_PAGES = {
+  'safety.items': { title: 'سجل البنود — السلامة والجودة', phase: '', desc: 'الصفحة دي في الشاشة الجديدة: /app/field-items' },
+  'gl.accounts': { title: 'دليل الحسابات — المحاسبة العامة', phase: '', desc: 'الصفحة دي في الشاشة الجديدة: /app/accounting' },
+  'gl.costCenters': { title: 'مراكز التكلفة — المحاسبة العامة', phase: '', desc: 'الصفحة دي في الشاشة الجديدة: /app/accounting' },
+  'gl.periods': { title: 'السنة المالية والفترات — المحاسبة العامة', phase: '', desc: 'الصفحة دي في الشاشة الجديدة: /app/accounting' },
+  'gl.journals': { title: 'القيود اليومية — المحاسبة العامة', phase: '', desc: 'الصفحة دي في الشاشة الجديدة: /app/accounting' },
+  'gl.treasury': { title: 'الخزاين والبنوك — المحاسبة العامة', phase: '', desc: 'الصفحة دي في الشاشة الجديدة: /app/accounting' },
+  'gl.reports': { title: 'التقارير المالية — المحاسبة العامة', phase: '', desc: 'الصفحة دي في الشاشة الجديدة: /app/accounting' }
+};
 
 /* آخر صفحة زارها المستخدم في كل قسم (للرجوع إليها عند الضغط على زر القسم) */
 const __sectionLastPage = {};

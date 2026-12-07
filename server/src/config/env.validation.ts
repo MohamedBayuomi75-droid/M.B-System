@@ -76,6 +76,13 @@ export class EnvironmentVariables {
   @IsOptional() @IsIn(['true', 'false']) CSP_REPORT_ONLY?: 'true' | 'false';
   /** أصول إضافية مسموح لها بطلبات التعديل (مفصولة بفاصلة) — الافتراضي: نفس الأصل بس */
   @IsOptional() @IsString() ALLOWED_ORIGINS?: string;
+
+  /** D-0005: ملف حالة النسخ من check.sh (للقراية بس). لو فاضي، إشعار فشل النسخ متوقف */
+  @IsOptional() @IsString() BACKUP_STATUS_FILE?: string;
+  /** الفحص بيتعتبر واقف لو آخر status.json أقدم من كده (الافتراضي ساعتين) */
+  @IsOptional() @Type(() => Number) @IsInt() @Min(30) @Max(1440) BACKUP_ALERT_STALE_MINUTES?: number;
+  /** السيرفر بيقرا الحالة كل كام دقيقة */
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(120) BACKUP_ALERT_INTERVAL_MINUTES?: number;
 }
 
 export function validateEnv(config: Record<string, unknown>): EnvironmentVariables {

@@ -2,11 +2,49 @@ import { DataSource } from 'typeorm';
 import { MIGRATIONS } from '../src/migrations';
 import { createTempDb, dataSourceFor } from './db';
 
-const LAYER1_TABLES = ['attachments', 'audit_log', 'changes', 'docs', 'records', 'roles', 'schema_meta', 'sessions', 'user_permissions', 'users'];
+const LAYER1_TABLES = ['attachments', 'audit_log', 'changes', 'docs', 'records', 'roles', 'schema_meta', 'sessions', 'user_permissions', 'users',
+  // المرحلة 5 (migration 0007) — فاضية: مفيش بيانات بتتزرع
+  'approval_decisions', 'approval_document_types', 'approval_level_approvers', 'approval_request_steps', 'approval_requests', 'approval_state_log', 'approval_workflow_levels', 'approval_workflows',
+  'document_counters', 'document_numbers', 'idempotency_keys', 'notifications', 'ops_request_stats', 'projects', 'user_action_permissions',
+  // المرحلة 6.1 — فاضية: الترحيل بموافقة منفصلة
+  'customer_contacts', 'customers', 'suppliers', 'module_cutover',
+  // B-21 — فاضية: مفيش نسبة متسجّلة
+  'document_tax_lines', 'tax_code_versions', 'tax_codes',
+  // B-50 — فاضي: مفيش وظائف حجز لسه
+  'stock_reservations',
+  // B-51 — فاضي
+  'stock_adjustments',
+  // 7.2 — فاضية: النقل أمر تشغيل بموافقة، والأحداث بتتسجّل من الـ API بس
+  'supplier_invoices', 'integration_events',
+  // 7.3 — فاضي: النقل أمر تشغيل بموافقة
+  'supplier_payments',
+  // 8.1 — فاضي: النقل أمر تشغيل بموافقة
+  'workers',
+  // 8.2 — فاضيين: النقل أمر تشغيل بموافقة
+  'supervisors', 'drivers',
+  // 8.3 — فاضي: النقل أمر تشغيل بموافقة
+  'employees',
+  // 8.4 — فاضي: النقل أمر تشغيل بموافقة
+  'leaves',
+  // 8.5 — فاضيين: النقل أمر تشغيل بموافقة
+  'worker_attendance', 'attendance',
+  // 8.6 — فاضيين: النقل أمر تشغيل بموافقة
+  'worker_payments', 'employee_penalties',
+  // 8.7 — فاضيين: النقل أمر تشغيل بموافقة
+  'equipment', 'equipment_daily',
+  // 8.8 — فاضي: النقل أمر تشغيل بموافقة
+  'costs',
+  // 9.1 — بنود السلامة والجودة (جديد، مفيش نقل)
+  'field_items', 'field_item_history',
+  'gl_accounts', 'cost_centers', 'fiscal_years', 'fiscal_periods', 'fiscal_period_history', 'gl_journals', 'gl_journal_lines', 'treasuries', 'gl_posting_templates', 'gl_posting_batches', 'gl_opening_sets', 'gl_opening_lines', 'gl_activation_state', 'gl_activation_log',
+  // 6.2-ب — فاضية: النقل بأمر تشغيل
+  'wh_items', 'wh_locations', 'wh_movements',
+  // B-20 — فاضية: المكتبة بتدخل كمسودات بأمر منفصل
+  'document_formula_snapshots', 'financial_formula_versions', 'financial_formulas'].sort();
 
 async function tables(ds: DataSource): Promise<string[]> {
   const rows: { table_name: string }[] = await ds.query(
-    `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name <> 'typeorm_migrations' ORDER BY 1`,
+    `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name <> 'typeorm_migrations' ORDER BY 1`,
   );
   return rows.map((r) => r.table_name);
 }

@@ -13,6 +13,31 @@ import { HealthModule } from './health/health.module';
 import { FilesModule } from './files/files.module';
 import { CommonModule } from './common/common.module';
 import { ProjectsModule } from './projects/projects.module';
+import { WorkersModule } from './workers/workers.module';
+import { PeopleModule } from './people/people.module';
+import { LeavesModule } from './leaves/leaves.module';
+import { DailiesModule } from './dailies/dailies.module';
+import { DuesModule } from './dues/dues.module';
+import { EquipmentModule } from './equipment/equipment.module';
+import { CostsModule } from './costs/costs.module';
+import { FieldItemsModule } from './field-items/field-items.module';
+import { KpisModule } from './kpis/kpis.module';
+import { GlModule } from './gl/gl.module';
+import { NumberingModule } from './numbering/numbering.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { OpsModule } from './ops/ops.module';
+import { SettingsModule } from './settings/settings.module';
+import { MyTasksModule } from './tasks/my-tasks.module';
+import { SupplierExtrasModule } from './supplier-extras/supplier-extras.module';
+import { ApprovalsModule } from './approvals/approvals.module';
+import { PartiesModule } from './parties/parties.module';
+import { ReferenceModule } from './reference/reference.module';
+import { FinanceRulesModule } from './finance-rules/finance-rules.module';
+import { StockModule } from './stock/stock.module';
+import { WarehousesModule } from './warehouses/warehouses.module';
+import { SupplierInvoicesModule } from './supplier-invoices/supplier-invoices.module';
+import { SupplierPaymentsModule } from './supplier-payments/supplier-payments.module';
+import { HistoryModule } from './history/history.module';
 
 @Module({
   imports: [
@@ -49,6 +74,15 @@ import { ProjectsModule } from './projects/projects.module';
     HealthModule,
     FilesModule,
     ProjectsModule,
+    WorkersModule, PeopleModule, LeavesModule, DailiesModule, DuesModule, EquipmentModule, CostsModule, FieldItemsModule, GlModule, KpisModule,
+    NumberingModule,
+    NotificationsModule,
+    OpsModule,
+    SettingsModule,
+    MyTasksModule,
+    SupplierExtrasModule,
+    ApprovalsModule,
+    HistoryModule, PartiesModule, ReferenceModule, FinanceRulesModule, StockModule, WarehousesModule, SupplierInvoicesModule, SupplierPaymentsModule,
   ],
 })
 export class AppModule {}

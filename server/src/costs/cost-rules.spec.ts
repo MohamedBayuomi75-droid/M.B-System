@@ -1,0 +1,28 @@
+import { compRows, compRowsNew, CostCtx, J } from './cost-rules';
+
+/** 11.8: compRowsNew (للمؤشرات) = صفوف comprehensive بالظبط — نفس الأسماء ونفس الترتيب ونفس الجديد — بيانات مولّدة */
+describe('compRowsNew = comprehensive rows (names, order, new)', () => {
+  const ctx = (): CostCtx => {
+    const projects: J[] = [], expenses: J[] = [], att: J[] = [];
+    for (let i = 0; i < 40; i++) projects.push({ id: `p${i}`, name: `مشروع ${i}`, budget: i % 3 ? 10000 : 0 });
+    for (let i = 0; i < 120; i++) {
+      const p = `مشروع ${i % 40}`;
+      // تعادلات مقصودة في الجديد (نفس المبلغ لمشاريع كتير) + صفوف القديم بس (السطور صفر والمبلغ لأ) + أسماء نصية مش مسجلة
+      if (i % 7 === 0) expenses.push({ id: `x${i}`, project: `قديم بس ${i % 3}`, date: `2026-0${1 + (i % 3)}-12`, amount: 300 + (i % 5) * 50, lines: [{ amount: 0 }] });
+      else expenses.push({ id: `x${i}`, project: i % 11 === 0 ? `اسم حر ${i % 4}` : p, date: `2026-0${1 + (i % 3)}-15`, amount: 1000 });
+    }
+    const workers = [{ id: 'w1', name: 'عامل', dailyWage: 200 }];
+    for (let i = 0; i < 30; i++) att.push({ id: `a${i}`, personType: 'worker', personId: 'w1', workerId: 'w1', date: `2026-02-${String(1 + (i % 28)).padStart(2, '0')}`, status: 'present', days: 1, project: `مشروع ${i % 5}` });
+    return { projects, people: { worker: workers, supervisor: [], driver: [] }, employees: [], equipment: [], att, flags: new Map(), eqDaily: [], fuelLogs: [], equipmentLogs: [], projectDaily: [],
+      expenses, costs: [], invoices: [], suppliers: [], movements: [], items: [], clientInvoices: [{ project: 'مشروع 39', paid: 50 }], idlePercent: 50 };
+  };
+  for (const [from, to] of [['', ''], ['2026-02-01', '2026-02-28'], ['2026-03-01', '2026-03-31']]) {
+    it(`period ${from || 'all'}…${to || 'all'}`, () => {
+      const c = ctx();
+      const want = compRows(c, '', from, to).sort((a, b) => Number(b.new.total) - Number(a.new.total) || b.legacy.total - a.legacy.total);
+      const got = compRowsNew(c, from, to);
+      expect(want.some((r) => !Number(r.new.total) && !r.collected)).toBe(true); // فيه صفوف ظاهرة بالقديم بس
+      expect(got.map((r) => [r.name, r.registered, r.collected, r.new])).toEqual(want.map((r) => [r.name, r.registered, r.collected, r.new]));
+    });
+  }
+});

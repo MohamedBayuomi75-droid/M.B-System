@@ -30,6 +30,7 @@
               }
             ],
             "styles": [
+              "src/legacy-skin.css",
               "src/styles.scss"
             ],
             "baseHref": "/app/"
@@ -39,7 +40,7 @@
               "budgets": [
                 {
                   "type": "initial",
-                  "maximumWarning": "700kB",
+                  "maximumWarning": "750kB",
                   "maximumError": "2MB"
                 },
                 {

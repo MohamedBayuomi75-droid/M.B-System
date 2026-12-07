@@ -136,7 +136,7 @@ try {
   vm.createContext(sandbox);
   vm.runInContext(read(R('renderer', 'core', 'modules.js')) + '\n;this.__S = NAV_SECTIONS; this.__PH = PLACEHOLDER_PAGES; this.__HID = HR_HIDDEN_PAGES; this.__sec = sectionOfPage; this.__mod = moduleOfPage; this.__isPh = isPlaceholderPage;', sandbox);
   const S = sandbox.__S, PH = sandbox.__PH;
-  const expectedIds = ['general', 'tasks', 'hr', 'clients', 'suppliers', 'warehouses', 'movements', 'accounts', 'reports', 'archive', 'settings'];
+  const expectedIds = ['general', 'tasks', 'hr', 'clients', 'suppliers', 'warehouses', 'movements', 'accounts', 'safety', 'gl', 'reports', 'archive', 'settings']; // + «السلامة والجودة» (المرحلة 9، DEC-0146) + «المحاسبة العامة» (المرحلة 10، DEC-0148)
   check(JSON.stringify(S.map(s => s.id)) === JSON.stringify(expectedIds), S.length + ' sections in the designed order', 'sections differ from the design: ' + S.map(s => s.id).join(','));
 
   const keys = new Map(); let problems = 0;
@@ -153,7 +153,7 @@ try {
   const undotted = [...keys.keys()].filter(k => !k.includes('.'));
   const notHr = undotted.filter(k => !hrOriginal.includes(k) && k !== 'hrHome');
   check(notHr.length === 0, 'unprefixed keys are only original HR pages', 'unprefixed non-HR keys: ' + notHr.join(', '));
-  const prefixes = new Set(['general', 'tasks', 'ledger', 'clients', 'warehouses', 'accounts']);
+  const prefixes = new Set(['general', 'tasks', 'ledger', 'clients', 'warehouses', 'accounts', 'safety', 'gl']);
   const badPrefix = [...keys.keys()].filter(k => k.includes('.') && !prefixes.has(k.split('.')[0]));
   check(badPrefix.length === 0, 'every prefixed key uses a known source prefix', 'unknown prefix: ' + badPrefix.join(', '));
 

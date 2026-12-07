@@ -16,6 +16,10 @@ export const PAGES = [
   'clients.guarantees', 'clients.comparison', 'clients.crm', 'clients.collections', 'clients.accounts', 'clients.reports', 'clients.archive',
   // المخازن + الحسابات
   'warehouses.home', 'warehouses.reports', 'accounts.reports',
+  // السلامة والجودة (المرحلة 9، DEC-0146) — شاشة جديدة بس
+  'safety.items',
+  // المحاسبة العامة (المرحلة 10، DEC-0148) — شاشات جديدة بس
+  'gl.accounts', 'gl.costCenters', 'gl.periods', 'gl.journals', 'gl.treasury', 'gl.reports',
 ] as const;
 
 export type PageKey = (typeof PAGES)[number];
@@ -30,7 +34,7 @@ export interface Permissions {
   pages: Record<string, PagePerm>;
 }
 
-export const ROLE_KEYS = ['admin', 'hr', 'viewer', 'payroll', 'clientsSales', 'clientsAccounts', 'clientsProjects', 'warehouse', 'ledgerAccountant', 'projectManager', 'custom'] as const;
+export const ROLE_KEYS = ['admin', 'hr', 'viewer', 'payroll', 'clientsSales', 'clientsAccounts', 'clientsProjects', 'warehouse', 'ledgerAccountant', 'projectManager', 'safetyQuality', 'glAccountant', 'financeManager', 'custom'] as const;
 export type RoleKey = (typeof ROLE_KEYS)[number];
 
 export const ROLE_LABELS: Record<RoleKey, string> = {
@@ -44,6 +48,9 @@ export const ROLE_LABELS: Record<RoleKey, string> = {
   warehouse: 'أمين مخازن',
   ledgerAccountant: 'محاسب دفتر الموردين',
   projectManager: 'مدير مشروع (مشاريعه بس)',
+  safetyQuality: 'سلامة وجودة (مشاريعه بس)',
+  glAccountant: 'محاسب (المحاسبة العامة)',
+  financeManager: 'مدير مالي',
   custom: 'مخصّص',
 };
 
@@ -82,15 +89,35 @@ function projectManagerRole(): Permissions {
   const p = allPages(false, false, false, false);
   const view = ['dashboard', 'general.overview', 'tasks.my', 'projects', 'workers', 'supervisors', 'equipment', 'drivers', 'costs',
     'clients.dashboard', 'clients.contracts', 'clients.invoices', 'clients.reports', 'warehouses.home'];
-  const work = ['workerAttendance', 'transfers', 'expenses', 'clients.workSurveys', 'clients.boqs'];
+  const work = ['workerAttendance', 'transfers', 'expenses', 'clients.workSurveys', 'clients.boqs', 'safety.items'];
   for (const k of view) p[k] = perm(true);
   for (const k of work) p[k] = perm(true, true, true, false);
   p.projects = perm(true, false, true, false);
   return { editData: true, deleteData: false, manageUsers: false, pages: p };
 }
 
+/** سلامة وجودة (DEC-0146 د-6): بيسجّل ويقفل بنود السلامة والجودة في مشاريعه، وبيشوف المشاريع والعمال والمعدات (للربط) */
+function safetyQualityRole(): Permissions {
+  const p = allPages(false, false, false, false);
+  for (const k of ['dashboard', 'general.overview', 'tasks.my', 'projects', 'workers', 'supervisors', 'equipment', 'drivers']) p[k] = perm(true);
+  p['safety.items'] = perm(true, true, true, false);
+  return { editData: true, deleteData: false, manageUsers: false, pages: p };
+}
+
+/** المحاسبة العامة (DEC-0148 د-14): المحاسب بينشئ ويراجع (الدليل ومراكز التكلفة والقيود والخزاين)، وبيشوف الفترات والتقارير؛
+ *  المدير المالي كل صفحات المحاسبة (وقفل الفترات والاعتماد والترحيل). الاتنين بيشوفوا المشاريع والموردين والمستحقات والتكاليف (مصادر القيود). */
+const GL_SOURCES = ['dashboard', 'general.overview', 'tasks.my', 'projects', 'costs', 'expenses', 'workerDues', 'ledger.dashboard', 'ledger.suppliers', 'ledger.invoices', 'ledger.returns', 'ledger.payments',
+  'clients.customers', 'clients.collections', 'clients.accounts', 'warehouses.home', 'accounts.reports'];
+function glRole(manager: boolean): Permissions {
+  const p = allPages(false, false, false, false);
+  for (const k of GL_SOURCES) if (k in p) p[k] = perm(true);
+  for (const k of ['gl.accounts', 'gl.costCenters', 'gl.journals', 'gl.treasury']) p[k] = perm(true, true, true, manager);
+  for (const k of ['gl.periods', 'gl.reports']) p[k] = manager ? perm(true, true, true, false) : perm(true);
+  return { editData: true, deleteData: manager, manageUsers: false, pages: p };
+}
+
 /** الأدوار اللي لازم يكون لها نطاق مشاريع (project_scope) مش فاضي */
-export const ROLES_REQUIRING_PROJECT_SCOPE: readonly RoleKey[] = ['projectManager'];
+export const ROLES_REQUIRING_PROJECT_SCOPE: readonly RoleKey[] = ['projectManager', 'safetyQuality'];
 
 function build(): Record<RoleKey, Permissions> {
   const hrPages = allPages(true, true, true, true);
@@ -98,8 +125,9 @@ function build(): Record<RoleKey, Permissions> {
   hrPages.users = perm(false);
 
   const payrollPages = allPages(false, false, false, false);
-  for (const k of ['dashboard', 'employees', 'payroll', 'supervisors', 'reports', 'leaves', 'projects', 'workers', 'workerDues', 'expenses', 'costs']) {
-    const w = k === 'payroll' || k === 'leaves';
+  // 12.8 (قرار المستخدم 2026-12-06): «اليوميات» اتضافت للدور (عرض وإضافة وتعديل، من غير حذف) — المحاسب هو اللي بيسجّلها
+  for (const k of ['dashboard', 'employees', 'payroll', 'supervisors', 'reports', 'leaves', 'projects', 'workers', 'workerDues', 'expenses', 'costs', 'workerAttendance']) {
+    const w = k === 'payroll' || k === 'leaves' || k === 'workerAttendance';
     payrollPages[k] = perm(true, w, w, false);
   }
   const viewer: Permissions = { editData: false, deleteData: false, manageUsers: false, pages: allPages(true, false, false, false) };
@@ -114,6 +142,9 @@ function build(): Record<RoleKey, Permissions> {
     warehouse: unitRole('warehouses.'),
     ledgerAccountant: unitRole('ledger.'),
     projectManager: projectManagerRole(),
+    safetyQuality: safetyQualityRole(),
+    glAccountant: glRole(false),
+    financeManager: glRole(true),
     // «مخصّص»: الأساس عرض فقط، والصلاحيات الفعلية من user_permissions
     custom: { ...viewer, pages: allPages(false, false, false, false) },
   };

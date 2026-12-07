@@ -18,7 +18,16 @@
     "lint": "tsc -p tsconfig.json --noEmit",
     "test": "jest --config jest.config.js --runInBand",
     "test:unit": "jest --config jest.config.js --selectProjects unit",
-    "test:e2e": "jest --config jest.config.js --runInBand --selectProjects e2e"
+    "test:e2e": "jest --config jest.config.js --runInBand --selectProjects e2e",
+    "cutover": "node dist/cli/cutover.js",
+    "inspect-files": "node dist/cli/inspect-files.js",
+    "invoice-reconcile": "node dist/cli/invoice-reconcile.js",
+    "supplier-balances": "node dist/cli/supplier-balances.js",
+    "verify-attachments": "node dist/cli/verify-attachments.js",
+    "final-reconcile": "node dist/cli/final-reconcile.js",
+    "project-names": "node dist/cli/project-names.js",
+    "taxes:drafts": "node dist/cli/tax-drafts.js",
+    "formulas:drafts": "node dist/cli/formula-drafts.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.10",
@@ -48,7 +57,6 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "socket.io": "^4.8.4",
-    "socket.io-client": "^4.8.4",
     "typeorm": "^1.1.3"
   },
   "devDependencies": {
@@ -63,8 +71,12 @@
     "@types/supertest": "^7.2.1",
     "jest": "^30.5.2",
     "pino-pretty": "^13.2.0",
+    "socket.io-client": "^4.8.4",
     "supertest": "^7.3.2",
     "ts-jest": "^29.4.15",
     "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "ws": "^8.23.1"
   }
 }

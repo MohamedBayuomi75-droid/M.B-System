@@ -21,6 +21,8 @@ export const FIELD_GUARDS: Readonly<Record<string, readonly FieldGuard[]>> = {
   // لقطة الشخص المحذوف/المستقيل فيها الراتب/الأجر
   archiveTrash: [{ fields: ['entity'], pages: ['payroll', 'workerDues'] }],
   resignedArchive: [{ fields: ['entity'], pages: ['payroll', 'workerDues'] }],
+  // D-0023: قيمة العقد والميزانية — المشاريع نفسها للقراية لكل الأدوار (قوايم الاختيار)
+  projects: [{ fields: ['value', 'budget'], pages: ['projects', 'costs'] }],
   // أرصدة العملاء (الخطة: «أرصدة»)
   'clients.customers': [{ fields: ['openingBalance', 'ledger'], pages: ['clients.accounts', 'clients.collections', 'clients.invoices'] }],
 };

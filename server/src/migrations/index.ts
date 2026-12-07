@@ -4,9 +4,55 @@ import { ChangesRealtime1763400000000 } from './1763400000000-ChangesRealtime';
 import { AuditProtection1763500000000 } from './1763500000000-AuditProtection';
 import { AttachmentsInDb1763600000000 } from './1763600000000-AttachmentsInDb';
 import { TwoFactor1763700000000 } from './1763700000000-TwoFactor';
+import { Foundation1763800000000 } from './1763800000000-Foundation';
 
 /**
  * كل الـ migrations بالترتيب. ممنوع تعديل migration اتطبقت — أي تغيير = ملف جديد بـ timestamp أحدث
  * ويتضاف هنا (الاستيراد الصريح بدل glob عشان يشتغل نفس الشيء في ts-jest و dist).
  */
-export const MIGRATIONS: Function[] = [InitLayer11763200000000, RolesFk1763300000000, ChangesRealtime1763400000000, AuditProtection1763500000000, AttachmentsInDb1763600000000, TwoFactor1763700000000];
+import { ApprovalPolicy1763900000000 } from './1763900000000-ApprovalPolicy';
+
+import { Parties1764000000000 } from './1764000000000-Parties';
+
+import { PartiesCutover1764100000000 } from './1764100000000-PartiesCutover';
+
+import { TaxEngine1764200000000 } from './1764200000000-TaxEngine';
+
+import { ContractualTerms1764300000000 } from './1764300000000-ContractualTerms';
+
+import { StockGuard1764400000000 } from './1764400000000-StockGuard';
+
+import { StockAdjustments1764500000000 } from './1764500000000-StockAdjustments';
+
+import { WarehousesCutover1764600000000 } from './1764600000000-WarehousesCutover';
+
+import { FinancialFormulas1764700000000 } from './1764700000000-FinancialFormulas';
+
+import { SupplierInvoices1764800000000 } from './1764800000000-SupplierInvoices';
+
+import { MoneySixDecimals1764900000000 } from './1764900000000-MoneySixDecimals';
+
+import { SupplierPayments1765000000000 } from './1765000000000-SupplierPayments';
+
+import { ProjectsCutover1765100000000 } from './1765100000000-ProjectsCutover';
+
+import { WorkersCutover1765200000000 } from './1765200000000-WorkersCutover';
+import { SupervisorsDriversCutover1765300000000 } from './1765300000000-SupervisorsDriversCutover';
+import { EmployeesCutover1765400000000 } from './1765400000000-EmployeesCutover';
+import { LeavesCutover1765500000000 } from './1765500000000-LeavesCutover';
+import { AttendanceCutover1765600000000 } from './1765600000000-AttendanceCutover';
+import { WorkerPaymentsCutover1765700000000 } from './1765700000000-WorkerPaymentsCutover';
+import { EquipmentCutover1765800000000 } from './1765800000000-EquipmentCutover';
+import { CostsCutover1765900000000 } from './1765900000000-CostsCutover';
+import { FieldItems1766000000000 } from './1766000000000-FieldItems';
+import { GlFoundation1766100000000 } from './1766100000000-GlFoundation';
+import { GlJournals1766200000000 } from './1766200000000-GlJournals';
+import { GlTreasuries1766300000000 } from './1766300000000-GlTreasuries';
+import { GlPosting1766400000000 } from './1766400000000-GlPosting';
+import { GlParties1766500000000 } from './1766500000000-GlParties';
+import { GlOpening1766600000000 } from './1766600000000-GlOpening';
+import { GlActivation1766800000000 } from './1766800000000-GlActivation';
+import { ChangesCollectionSeq1766900000000 } from './1766900000000-ChangesCollectionSeq';
+import { OpsRequestStats1767000000000 } from './1767000000000-OpsRequestStats';
+
+export const MIGRATIONS: Function[] = [InitLayer11763200000000, RolesFk1763300000000, ChangesRealtime1763400000000, AuditProtection1763500000000, AttachmentsInDb1763600000000, TwoFactor1763700000000, Foundation1763800000000, ApprovalPolicy1763900000000, Parties1764000000000, PartiesCutover1764100000000, TaxEngine1764200000000, ContractualTerms1764300000000, StockGuard1764400000000, StockAdjustments1764500000000, WarehousesCutover1764600000000, FinancialFormulas1764700000000, SupplierInvoices1764800000000, MoneySixDecimals1764900000000, SupplierPayments1765000000000, ProjectsCutover1765100000000, WorkersCutover1765200000000, SupervisorsDriversCutover1765300000000, EmployeesCutover1765400000000, LeavesCutover1765500000000, AttendanceCutover1765600000000, WorkerPaymentsCutover1765700000000, EquipmentCutover1765800000000, CostsCutover1765900000000, FieldItems1766000000000, GlFoundation1766100000000, GlJournals1766200000000, GlTreasuries1766300000000, GlPosting1766400000000, GlParties1766500000000, GlOpening1766600000000, GlActivation1766800000000, ChangesCollectionSeq1766900000000, OpsRequestStats1767000000000];

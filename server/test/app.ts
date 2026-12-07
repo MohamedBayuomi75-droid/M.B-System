@@ -15,11 +15,15 @@ export interface TestApp {
   close: () => Promise<void>;
   /** عنوان السيرفر لو اتشغّل بـ listen (للـ Socket.IO) */
   url?: string;
+  /** عنوان القاعدة المؤقتة (لإعادة تشغيل السيرفر على نفس القاعدة — 12.6) */
+  dbUrl: string;
+  /** يقفل السيرفر بس ويسيب القاعدة (إعادة التشغيل) */
+  stop: () => Promise<void>;
 }
 
 /** تطبيق كامل فوق قاعدة مؤقتة جديدة (migrations + seed الأدوار + أول admin). env لازم يتظبط قبل import AppModule. */
-export async function createTestApp(env: Record<string, string> = {}, opts: { listen?: boolean } = {}): Promise<TestApp> {
-  const db = await createTempDb();
+export async function createTestApp(env: Record<string, string> = {}, opts: { listen?: boolean; db?: { url: string; drop: () => Promise<void> } } = {}): Promise<TestApp> {
+  const db = opts.db ?? (await createTempDb());
   Object.assign(process.env, {
     NODE_ENV: 'test', DATABASE_URL: db.url, DB_MIGRATIONS_RUN: 'true', LOG_LEVEL: 'silent', SWAGGER_ENABLED: 'true',
     JWT_SECRET: 'test-secret-'.padEnd(48, 'x'), ADMIN_INITIAL_PASSWORD: ADMIN_PW, LOGIN_RATE_LIMIT_PER_MIN: '1000',
@@ -37,9 +41,10 @@ export async function createTestApp(env: Record<string, string> = {}, opts: { li
   } else await app.init();
   const ds = app.get<DataSource>(getDataSourceToken());
   return {
-    app, ds, url,
+    app, ds, url, dbUrl: db.url,
     http: () => request(app.getHttpServer()),
     close: async () => { await app.close(); await db.drop(); },
+    stop: async () => { await app.close(); },
   };
 }
 

@@ -1,6 +1,7 @@
 import { DataSourceOptions } from 'typeorm';
 import { ENTITIES } from '../entities';
 import { MIGRATIONS } from '../migrations';
+import { WriteGeneration } from '../common/coalesce';
 
 /** مصدر واحد لإعدادات TypeORM (السيرفر + CLI + الاختبارات). synchronize ممنوع دايمًا — كل تغيير = migration. */
 export function buildDataSourceOptions(env: NodeJS.ProcessEnv = process.env): DataSourceOptions {
@@ -21,6 +22,7 @@ export function buildDataSourceOptions(env: NodeJS.ProcessEnv = process.env): Da
     ...base,
     entities: ENTITIES,
     migrations: MIGRATIONS,
+    subscribers: [WriteGeneration], // 11.8: جيل الكتابة لمشاركة القراية المتزامنة
     migrationsTableName: 'typeorm_migrations',
     migrationsTransactionMode: 'each',
     synchronize: false,

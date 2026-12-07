@@ -284,6 +284,7 @@ function attendanceDaysCredit(a){
  * - غائب/إجازة: 0
  */
 function attendanceNetPay(a, worker){
+  if(newDayPayOn()) return attendanceNetPayNew(a, worker);
   if(!a || !isPayableAttendance(a.status)) return 0;
   const base = attendanceDayWage(a, worker);
   const days = attendanceDaysCredit(a);
@@ -292,6 +293,45 @@ function attendanceNetPay(a, worker){
   const ded = toInt(a.deduction);
   if(ded > 0) total = Math.max(0, total - ded);
   return toInt(total);
+}
+/**
+ * الحساب الجديد للأيام (DEC-0129/0130، DEC-0133 — د-2 في DEC-0137): مقفول لحد البوابة المجمّعة (DEC-0136)، وبيتفعّل بـ settings.newDayPay = true
+ * علشان كشوف الحساب والتقارير ولوحة المتابعة في الشاشة الكاملة يطلعوا نفس رقم الشاشات الجديدة. نفس قاعدة السيرفر (dailies-rules.ts: newNet):
+ * - قرار المراجعة «تتلغي» ← 0؛ واليومية المعلّمة (مكررة، أو صاحبها مش موجود، أو أجر صفر، أو حالة مش معروفة) ← 0 لحد قرار «تتحسب».
+ * - غائب / عطلة ← 0؛ وإلا الأجر × الأيام (6 خانات) − الخصم، بحد أدنى صفر.
+ */
+function newDayPayOn(){ try{ return !!(DATA && DATA.settings && DATA.settings.newDayPay === true); }catch(_e){ return false; } }
+let __attFlagCache = { arr: null, len: -1, at: 0, map: null };
+function attendanceReviewFlags(a){
+  const arr = (DATA && DATA.workerAttendance) || [];
+  const now = Date.now();
+  if(__attFlagCache.arr !== arr || __attFlagCache.len !== arr.length || now - __attFlagCache.at > 1000){
+    const map = new Map(), seen = new Set(), KNOWN = new Set(['present','absent','late','half','holiday']);
+    arr.forEach(x=>{
+      if(!x) return;
+      const f = [];
+      const t = attType(x), pid = attPersonId(x);
+      const k = t+'|'+pid+'|'+x.date+'|'+String(x.project||'').trim();
+      if(seen.has(k)) f.push('duplicate'); else seen.add(k);
+      const owner = t==='supervisor' ? getSupervisor(pid) : t==='driver' ? getDriver(pid) : getWorker(pid);
+      if(!owner) f.push('orphan');
+      if(isPayableAttendance(x.status) && attendanceDayWage(x, owner) === 0) f.push('zeroWage');
+      if(!KNOWN.has(String(x.status||'').toLowerCase())) f.push('unknownStatus');
+      if(f.length) map.set(x.id, f);
+    });
+    __attFlagCache = { arr, len: arr.length, at: now, map };
+  }
+  return (a && __attFlagCache.map.get(a.id)) || [];
+}
+function attendanceNetPayNew(a, worker){
+  if(!a) return 0;
+  const dec = String(a.reviewDecision||'');
+  if(dec === 'void') return 0;
+  if(attendanceReviewFlags(a).length && dec !== 'count') return 0;
+  const st = String(a.status||'').toLowerCase();
+  if(st === 'absent' || st === 'holiday') return 0;
+  const v = Number((attendanceDayWage(a, worker) * attendanceDaysCredit(a)).toFixed(6)) - toInt(a.deduction);
+  return v > 0 ? Number(v.toFixed(6)) : 0;
 }
 function workerAttendanceInRange(workerId, from, to){
   return indexedRecords('workerAttendance','aw',a=>attType(a)==='worker'?(a.workerId||a.personId):'',workerId).filter(a=>{
@@ -5681,7 +5721,8 @@ function cleanupOrphanDataRecords(){
   removed += beforeC - (DATA.costs||[]).length;
 
   const beforeL = (DATA.leaves||[]).length;
-  DATA.leaves = (DATA.leaves||[]).filter(l=>l && l.employeeId && personExists('employee', l.employeeId));
+  // DEC-0127 د-4: الإجازة بتتمسح بس لو صاحبها (بنوعه) مش موجود — قبل كده كانت بتمسح إجازات العمال والمشرفين والسواقين (employeeId فاضي)
+  DATA.leaves = (DATA.leaves||[]).filter(l=>l && (l.personId||l.employeeId) && personExists(l.personKind||l.kind||'employee', l.personId||l.employeeId));
   removed += beforeL - (DATA.leaves||[]).length;
 
   const beforeE = (DATA.equipmentDaily||[]).length;
@@ -7775,8 +7816,38 @@ function getEquipmentDailyLogs(equipmentId, from, to){
   }).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));
 }
 /** تكلفة يومية معدة: (أيام × سعر اليومية) + (ساعات × تكلفة الساعة) + وقود + إضافي */
+/** DEC-0140 (8.7.6): تكلفة يومية المعدة بالحساب الجديد — نفس newCost في السيرفر (server/src/equipment/equipment-rules.ts).
+ *  التوقف بنسبة settings.equipmentIdlePercent (افتراضي 50%)، والنقل بتكلفته (moveCost)، والتكلفة الإضافية محسوبة. بيشتغل بس مع settings.newDayPay. */
+function equipmentIdlePercent(){ try{ const v = DATA && DATA.settings && DATA.settings.equipmentIdlePercent; return v !== undefined && Number(v) >= 0 ? Number(v) : 50; }catch(_e){ return 50; } }
+function equipmentDailyCostNew(log, eq){
+  if(!log) return 0;
+  eq = eq || (typeof getEquipment==='function' ? getEquipment(log.equipmentId) : null);
+  const r2 = (x) => Number((Math.round(Number(x) * 1e6) / 1e6).toFixed(6)); // نفس Money.round() في السيرفر (6 خانات)
+  const kind = String(log.kind || 'work');
+  let days = Number(log.days); if(!Number.isFinite(days) || days < 0) days = 0;
+  let hours = Number(log.hours); if(!Number.isFinite(hours) || hours < 0) hours = 0;
+  const recorded = (log.cost != null && log.cost !== '' && Number.isFinite(Number(log.cost))) ? Number(log.cost) : null;
+  const dailyRate = toInt(log.dailyCost != null ? log.dailyCost : (eq && eq.dailyCost));
+  const hourRate = toInt(log.hourlyCost != null ? log.hourlyCost : (eq && (eq.hourlyCost||eq.hourRate)));
+  let base = 0;
+  if(kind === 'move') base = Number(log.moveCost) > 0 ? Number(log.moveCost) : (recorded != null ? recorded : 0);
+  else {
+    if(recorded != null) base = recorded;
+    else if(days > 0 && dailyRate > 0) base = days * dailyRate;
+    else if(hours > 0 && hourRate > 0) base = hours * hourRate;
+    else if(days > 0 && hourRate > 0) base = days * 8 * hourRate;
+    else if(hours > 0 && dailyRate > 0) base = hours * dailyRate / 8;
+    if(kind === 'idle') base = base * equipmentIdlePercent() / 100;
+  }
+  let total = r2(base);
+  const fuel = Number(log.fuelLiters)||0;
+  const fuelPrice = toInt(log.fuelPrice != null && log.fuelPrice !== '' ? log.fuelPrice : (eq && (eq.fuelPrice != null && eq.fuelPrice !== '' ? eq.fuelPrice : eq.fuelPricePerLiter)));
+  if(!(recorded != null && kind !== 'move') && fuel > 0 && fuelPrice > 0) total = r2(total + r2(fuel * fuelPrice));
+  return r2(total + toInt(log.extraCost));
+}
 function equipmentDailyCost(log, eq){
   if(!log) return 0;
+  if(newDayPayOn()) return equipmentDailyCostNew(log, eq);
   eq = eq || (typeof getEquipment==='function' ? getEquipment(log.equipmentId) : null);
   let days = Number(log.days);
   if(!Number.isFinite(days) || days < 0) days = 0;
@@ -7856,11 +7927,13 @@ function projectCostSummary(projectName, from, to){
   });
   // مصروفات وتكاليف مربوطة بالمشروع
   let expenses = 0, costsAmt = 0;
+  // DEC-0142 (8.8.6): بمفتاح الحساب الجديد، المصروف بكل سطوره (تصليح F-10) — نفس expenseAmount في السيرفر
+  const newCost = newDayPayOn();
   (DATA.expenses||[]).forEach(e=>{
     if(!e || String(e.project||'').trim()!==name) return;
     if(from && (e.date||'')<from) return;
     if(to && (e.date||'')>to) return;
-    expenses += toInt(e.amount);
+    expenses += (newCost && Array.isArray(e.lines) && e.lines.length) ? e.lines.reduce((s,l)=>s+toInt(l && l.amount),0) : toInt(e.amount);
   });
   (DATA.costs||[]).forEach(c=>{
     if(!c || String(c.project||'').trim()!==name) return;
@@ -7902,7 +7975,9 @@ function projectSupplyCostLines(projectName, from, to){
   wh.forEach(m => { if(m && (m.type==='in'||m.type==='adjust_in') && m.supplierInvoiceId) stocked[m.supplierInvoiceId] = true; });
   (L.invoices||[]).forEach(inv => {
     if(!inv || inv.cancelled || String(inv.project||'').trim() !== name || stocked[inv.id] || !inRange(inv.date)) return;
-    const amt = (inv.isReturn ? -1 : 1) * Number(inv.totalInvoice||0);
+    // DEC-0142 (8.8.6): بمفتاح الحساب الجديد، الفاتورة بالصافي بعد الخصم (تصليح F-11)، والقديمة من غير صافي بإجماليها
+    const useNet = newDayPayOn() && inv.netInvoice != null && inv.netInvoice !== '' && Number.isFinite(Number(inv.netInvoice));
+    const amt = (inv.isReturn ? -1 : 1) * (useNet ? Number(inv.netInvoice) : Number(inv.totalInvoice||0));
     const sup = (L.suppliers||[]).find(s => s.id === inv.supplierId);
     out.push({ source:'supplier', date: inv.date||'', ref: inv.invoiceNo||inv.id, party: sup?sup.name:'', desc: inv.isReturn?'مرتجع مورد':'فاتورة مورد', amount: amt, recordId: inv.id });
   });

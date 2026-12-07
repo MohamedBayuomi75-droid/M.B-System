@@ -53,6 +53,11 @@ export function inProjectScope(u: PolicyUser, path: string, data: Record<string,
   return ids.length > 0 && ids.some((id) => u.projectScope!.includes(id));
 }
 
+/** 12.5ب: مفتاح نطاق المشاريع للكاش — المستخدمين اللي ليهم نفس النطاق بيشوفوا نفس السجلات (inProjectScope) */
+export function scopeKey(u: PolicyUser): string {
+  return u.role === 'admin' || !u.projectScope ? '*' : [...u.projectScope].sort().join(',');
+}
+
 /** الحقول المحمية اللي المستخدم ممنوع منها في collection معيّنة */
 export function hiddenFields(u: PolicyUser, path: string): string[] {
   const guards = FIELD_GUARDS[path];

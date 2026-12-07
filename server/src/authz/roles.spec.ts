@@ -33,6 +33,11 @@ describe('roles.ts parity with renderer/core/permissions.js', () => {
     for (const r of ROLE_KEYS) for (const p of PAGES) expect(Object.keys(T[r].pages[p]).sort()).toEqual(['add', 'delete', 'edit', 'view']);
   });
 
+  it('payroll records dailies (12.8 user decision): view/add/edit, never delete', () => {
+    expect(T.payroll.pages['workerAttendance']).toEqual({ view: true, add: true, edit: true, delete: false });
+    expect(T.payroll.pages['attendance'].view).toBe(false);
+  });
+
   it('new web roles: warehouse / ledgerAccountant cannot delete or manage users', () => {
     expect(T.warehouse.pages['warehouses.home']).toEqual({ view: true, add: true, edit: true, delete: false });
     expect(T.warehouse.pages['payroll'].view).toBe(false);

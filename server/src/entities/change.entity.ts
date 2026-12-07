@@ -6,6 +6,7 @@ export type ChangeOp = 'insert' | 'update' | 'delete';
 @Entity({ name: 'changes', comment: 'سجل تغييرات متسلسل (seq) للمزامنة والبث اللحظي' })
 @Check('ck_changes_op', `"op" IN ('insert', 'update', 'delete')`)
 @Index('ix_changes_record_rev', ['collection', 'recordId', 'rev'])
+@Index('ix_changes_collection_seq', ['collection', 'seq']) // 12.5ب: نسخة المجموعة لكاش القراية (common/coalesce.ts)
 export class ChangeEntity {
   @PrimaryGeneratedColumn('increment', { type: 'bigint' }) seq: string;
   @Column({ type: 'text' }) collection: string;

@@ -4,7 +4,8 @@ const HR_PAGES = ['dashboard','employees','workers','supervisors','equipment','p
   'ledger.dashboard','ledger.suppliers','ledger.invoices','ledger.returns','ledger.payments','ledger.categories','ledger.quarterly','ledger.reports','ledger.archive',
   // صفحات الأقسام الجديدة (بعضها قيد الدمج)
   'general.overview','tasks.my','clients.dashboard','clients.customers','clients.workSurveys','clients.boqs','clients.contracts','clients.invoices','clients.guarantees','clients.comparison','clients.crm',
-  'clients.collections','clients.accounts','clients.reports','clients.archive','warehouses.home','warehouses.reports','accounts.reports'];
+  'clients.collections','clients.accounts','clients.reports','clients.archive','warehouses.home','warehouses.reports','accounts.reports','safety.items',
+  'gl.accounts','gl.costCenters','gl.periods','gl.journals','gl.treasury','gl.reports'];
 
 function emptyPagePerms(view, add, edit, del){
   const o = {};
@@ -35,8 +36,9 @@ function roleTemplates(){
     editData:true, deleteData:false, manageUsers:false, manageNetwork:false,
     pages: (()=>{
       const p = emptyPagePerms(false, false, false, false);
-      ['dashboard','employees','payroll','supervisors','reports','leaves','projects','workers','workerDues','expenses','costs'].forEach(k=>{
-        p[k] = { view:true, add: (k==='payroll'||k==='leaves'), edit: (k==='payroll'||k==='leaves'), delete:false };
+      // 12.8 (قرار المستخدم 2026-12-06): «اليوميات» للدور ده (عرض وإضافة وتعديل، من غير حذف)
+      ['dashboard','employees','payroll','supervisors','reports','leaves','projects','workers','workerDues','expenses','costs','workerAttendance'].forEach(k=>{
+        p[k] = { view:true, add: (k==='payroll'||k==='leaves'||k==='workerAttendance'), edit: (k==='payroll'||k==='leaves'||k==='workerAttendance'), delete:false };
       });
       return p;
     })()
