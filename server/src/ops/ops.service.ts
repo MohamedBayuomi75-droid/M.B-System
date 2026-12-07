@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { DataSource } from 'typeorm';
 import { MIGRATIONS } from '../migrations';
 import { backupProblemLabel, BackupAlertService, evaluateBackupStatus } from '../notifications/backup-alert.service';
+import { requiredTwoFactorRoles } from '../users/users.service';
 import { SERVER_VERSION } from '../version';
 import { LATENCY_BOUNDS, p95FromBuckets, RequestStatsService } from './request-stats.service';
 
@@ -67,6 +68,13 @@ export class OpsService {
     const authBy = Object.fromEntries(auth.map((a) => [a.action, n(a.c)]));
     const [{ c: activeUsers }] = await this.ds.query(`SELECT count(DISTINCT "user_id") c FROM "audit_log" WHERE "at" >= $1 AND "at" < $2 AND "action" = 'auth.login'`, p);
 
+    // 13.3: الحسابات الحساسة (REQUIRE_2FA_ROLES) اللي لسه مافعّلتش 2FA، واللي لسه ماغيّرتش كلمة السر المؤقتة. أعداد بس
+    const twoFactorRoles = requiredTwoFactorRoles();
+    const [{ c: twoFactorPending }] = twoFactorRoles.length
+      ? await this.ds.query(`SELECT count(*) c FROM "users" WHERE "active" AND NOT "totp_enabled" AND "role" = ANY($1)`, [twoFactorRoles])
+      : [{ c: 0 }];
+    const [{ c: passwordChangePending }] = await this.ds.query(`SELECT count(*) c FROM "users" WHERE "active" AND "must_change_password"`);
+
     const changes: { collection: string; op: string; c: string }[] = await this.ds.query(
       `SELECT "collection", "op", count(*) c FROM "changes" WHERE "at" >= $1 AND "at" < $2 GROUP BY 1, 2 ORDER BY 1, 2`, p);
     const activity: Record<string, { insert: number; update: number; delete: number }> = {};
@@ -105,6 +113,9 @@ export class OpsService {
         lockedAccounts: authBy['auth.account_locked'] ?? 0,
         refreshReuse: authBy['auth.refresh_reuse_detected'] ?? 0,
         activeUsers: n(activeUsers),
+        twoFactorRoles,
+        twoFactorPending: n(twoFactorPending),
+        passwordChangePending: n(passwordChangePending),
       },
       activity,
       backup: {

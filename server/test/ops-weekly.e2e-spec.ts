@@ -127,4 +127,25 @@ describe('13.2 weekly ops summary', () => {
     expect((await t.http().get('/api/v1/ops/weekly').set(bearer(fm.token))).status).toBe(403);
     expect((await t.http().get('/api/v1/ops/weekly')).status).toBe(401);
   });
+
+  it('13.3: counts sensitive accounts (REQUIRE_2FA_ROLES) that have not enrolled 2FA yet, and the report flags them', async () => {
+    const { render } = require('../../tools/ops/weekly-ops-report.js') as { render: (s: unknown) => { md: string; flags: { level: string; msg: string }[] } };
+    const svc = t.app.get(OpsService);
+    try {
+      process.env.REQUIRE_2FA_ROLES = 'financeManager';
+      const s = await svc.weekly({});
+      expect(s.security.twoFactorRoles).toEqual(['financeManager']);
+      expect(s.security.twoFactorPending).toBe(1); // ops_fm من الاختبار اللي فات
+      expect(typeof s.security.passwordChangePending).toBe('number');
+      const { md, flags } = render(s);
+      expect(md).toContain('حسابات حساسة لسه مافعّلتش 2FA (financeManager) | 1');
+      expect(flags.some((f) => f.level === 'warn' && f.msg.includes('التحقق بخطوتين'))).toBe(true);
+      expect(md).not.toContain('ops_fm');
+
+      delete process.env.REQUIRE_2FA_ROLES;
+      const none = await svc.weekly({});
+      expect(none.security).toMatchObject({ twoFactorRoles: [], twoFactorPending: 0 });
+      expect(render(none).flags.some((f) => f.level === 'fail' && f.msg.includes('مش إجباري'))).toBe(true);
+    } finally { delete process.env.REQUIRE_2FA_ROLES; }
+  });
 });

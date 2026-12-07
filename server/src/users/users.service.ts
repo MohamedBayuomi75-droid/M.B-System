@@ -223,5 +223,9 @@ export class UsersService {
 
 /** REQUIRE_2FA_ROLES=admin,ledgerAccountant → الأدوار دي لازم تفعّل 2FA (المرحلة 2 — S-8) */
 export function requires2fa(role: string, env: NodeJS.ProcessEnv = process.env): boolean {
-  return (env.REQUIRE_2FA_ROLES || '').split(',').map((r) => r.trim()).filter(Boolean).includes(role);
+  return requiredTwoFactorRoles(env).includes(role);
+}
+
+export function requiredTwoFactorRoles(env: NodeJS.ProcessEnv = process.env): string[] {
+  return (env.REQUIRE_2FA_ROLES || '').split(',').map((r) => r.trim()).filter(Boolean);
 }

@@ -74,7 +74,15 @@ function render(s) {
   L.push(`| مستخدمين دخلوا | ${fmt(sec.activeUsers)} | |`);
   L.push(`| محاولات دخول فاشلة | ${fmt(sec.failedLogins)} | ${sec.failedLogins > 50 ? flag('warn', `${sec.failedLogins} محاولة دخول فاشلة`) : ''} |`);
   L.push(`| حسابات اتقفلت | ${fmt(sec.lockedAccounts)} | ${sec.lockedAccounts ? flag('warn', `${sec.lockedAccounts} حساب اتقفل`) : ''} |`);
-  L.push(`| إعادة استخدام جلسة (refresh reuse) | ${fmt(sec.refreshReuse)} | ${sec.refreshReuse ? flag('fail', `${sec.refreshReuse} محاولة إعادة استخدام جلسة: راجع سجل التدقيق`) : ''} |`, '');
+  L.push(`| إعادة استخدام جلسة (refresh reuse) | ${fmt(sec.refreshReuse)} | ${sec.refreshReuse ? flag('fail', `${sec.refreshReuse} محاولة إعادة استخدام جلسة: راجع سجل التدقيق`) : ''} |`);
+  // 13.3: الحسابات الحساسة اللي لسه مافعّلتش 2FA، والكلمات المؤقتة اللي لسه ماتغيّرتش (السيرفرات الأقدم مابترجّعش الحقول دي)
+  if (sec.twoFactorPending !== undefined) {
+    const roles = (sec.twoFactorRoles || []).join('، ') || '—';
+    L.push(`| حسابات حساسة لسه مافعّلتش 2FA (${roles}) | ${fmt(sec.twoFactorPending)} | ${sec.twoFactorPending ? flag('warn', `${sec.twoFactorPending} حساب حساس لسه مافعّلش التحقق بخطوتين`) : ''} |`);
+    if (!(sec.twoFactorRoles || []).length) L.push(`| REQUIRE_2FA_ROLES | فاضي | ${flag('fail', 'التحقق بخطوتين مش إجباري لأي دور (د-8)')} |`);
+  }
+  if (sec.passwordChangePending !== undefined) L.push(`| حسابات لسه ماغيّرتش كلمة السر المؤقتة | ${fmt(sec.passwordChangePending)} | |`);
+  L.push('');
 
   L.push('## 3. النشاط (عدد التغييرات لكل مجموعة)', '');
   const act = Object.entries(s.activity);
