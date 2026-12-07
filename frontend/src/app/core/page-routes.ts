@@ -26,6 +26,7 @@
  * 13م.4أ (قلب التوجيه بموافقة 2026-12-07، DEC-0156 م-2): «🏠 لوحات الموارد البشرية» → /hr-home (زرار القسم كمان)، وصفحة الشخص (personDetail
  *   وemployeeDetail) → /person/:kind/:id من زرار 👁، والأسامي القديمة fuel/payroll/assistant → صفحاتها. «documents» لسه على الأرشيف القديم
  *   لحد 13م.4د. الطباعة من الشاشة الكاملة لحد 13م.5. الرجوع: الست سطور دول.
+ * 13م.4ب (قلب التوجيه بموافقة 2026-12-07، DEC-0156 م-2): «حركة ونقل الموارد» → /transfers و«تقييم الأداء» → /performance. الرجوع: السطرين دول.
  */
 /** `manageUsers`: الرابط بيظهر لمدير النظام بس (نفس حماية الشاشة — manageUsersGuard) */
 export interface PageRoute { key: string; label: string; icon: string; target: 'legacy' | 'angular'; path?: string; pilot?: boolean; manageUsers?: boolean }
@@ -60,6 +61,8 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'fuel', label: 'المعدات (اسم قديم)', icon: 'agriculture', target: 'angular', path: '/fuel' },
   { key: 'payroll', label: 'المستحقات (اسم قديم)', icon: 'payments', target: 'angular', path: '/payroll' },
   { key: 'assistant', label: 'مركز المتابعة (اسم قديم)', icon: 'dashboard', target: 'angular', path: '/assistant' },
+  { key: 'transfers', label: 'حركة ونقل الموارد', icon: 'swap_horiz', target: 'angular', path: '/transfers' },
+  { key: 'performance', label: 'تقييم الأداء', icon: 'star', target: 'angular', path: '/performance' },
   { key: 'leaves', label: 'الإجازات', icon: 'event_busy', target: 'angular', path: '/leaves' },
   { key: 'leaves', label: 'الإجازات — الشاشة الكاملة', icon: 'event_note', target: 'legacy' },
   { key: 'workerAttendance', label: 'اليوميات', icon: 'calendar_month', target: 'angular', path: '/worker-attendance' },

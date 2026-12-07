@@ -33,7 +33,7 @@
 | LEG-0009 | [حضور الموظفين](#attendance) | الموارد البشرية | angular /attendance | 6 | 1 | [ديسكتوب](visual-baseline/desktop/attendance.png) · [موبايل](visual-baseline/mobile/attendance.png) |
 | LEG-0010 | [اليوميات](#workerAttendance) | الموارد البشرية | angular /worker-attendance | 5 | 0 | [ديسكتوب](visual-baseline/desktop/workerAttendance.png) · [موبايل](visual-baseline/mobile/workerAttendance.png) |
 | LEG-0011 | [الإجازات](#leaves) | الموارد البشرية | angular /leaves | 10 | 2 | [ديسكتوب](visual-baseline/desktop/leaves.png) · [موبايل](visual-baseline/mobile/leaves.png) |
-| LEG-0012 | [تقييم الأداء](#performance) | الموارد البشرية | legacy /legacy/ | 6 | 5 | [ديسكتوب](visual-baseline/desktop/performance.png) · [موبايل](visual-baseline/mobile/performance.png) |
+| LEG-0012 | [تقييم الأداء](#performance) | الموارد البشرية | angular /performance | 6 | 5 | [ديسكتوب](visual-baseline/desktop/performance.png) · [موبايل](visual-baseline/mobile/performance.png) |
 | LEG-0013 | [العملاء](#clientscustomers) | العملاء والمشاريع | angular /customers | 11 | 1 | [ديسكتوب](visual-baseline/desktop/clients.customers.png) · [موبايل](visual-baseline/mobile/clients.customers.png) |
 | LEG-0014 | [المشاريع](#projects) | العملاء والمشاريع | angular /projects | 11 | 1 | [ديسكتوب](visual-baseline/desktop/projects.png) · [موبايل](visual-baseline/mobile/projects.png) |
 | LEG-0015 | [أعمال الحصر](#clientsworkSurveys) | العملاء والمشاريع | legacy /legacy/ | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.workSurveys.png) · [موبايل](visual-baseline/mobile/clients.workSurveys.png) |
@@ -49,7 +49,7 @@
 | LEG-0025 | [المرتجعات](#ledgerreturns) | الموردون | angular /supplier-returns | 9 | 2 | [ديسكتوب](visual-baseline/desktop/ledger.returns.png) · [موبايل](visual-baseline/mobile/ledger.returns.png) |
 | LEG-0026 | [المخازن](#warehouseshome) | المخازن | angular /warehouses | 11 | 3 | [ديسكتوب](visual-baseline/desktop/warehouses.home.png) · [موبايل](visual-baseline/mobile/warehouses.home.png) |
 | LEG-0027 | [تقارير المخازن](#warehousesreports) | المخازن | legacy /legacy/ | 3 | 0 | [ديسكتوب](visual-baseline/desktop/warehouses.reports.png) · [موبايل](visual-baseline/mobile/warehouses.reports.png) |
-| LEG-0028 | [حركة الموارد](#transfers) | حركة الموارد | legacy /legacy/ | 6 | 1 | [ديسكتوب](visual-baseline/desktop/transfers.png) · [موبايل](visual-baseline/mobile/transfers.png) |
+| LEG-0028 | [حركة الموارد](#transfers) | حركة الموارد | angular /transfers | 6 | 1 | [ديسكتوب](visual-baseline/desktop/transfers.png) · [موبايل](visual-baseline/mobile/transfers.png) |
 | LEG-0029 | [المستحقات](#workerDues) | الحسابات | angular /worker-dues | 8 | 0 | [ديسكتوب](visual-baseline/desktop/workerDues.png) · [موبايل](visual-baseline/mobile/workerDues.png) |
 | LEG-0030 | [الدفعات](#ledgerpayments) | الحسابات | angular /supplier-payments | 12 | 3 | [ديسكتوب](visual-baseline/desktop/ledger.payments.png) · [موبايل](visual-baseline/mobile/ledger.payments.png) |
 | LEG-0031 | [مصاريف شاملة](#expenses) | الحسابات | legacy /legacy/ | 9 | 0 | [ديسكتوب](visual-baseline/desktop/expenses.png) · [موبايل](visual-baseline/mobile/expenses.png) |
@@ -274,7 +274,7 @@
 
 ### <a id="performance"></a>تقييم الأداء — `performance` — LEG-0012
 - **القسم:** الموارد البشرية · **في القايمة:** أيوه · **دالة الرسم:** `renderPerformancePage` (renderer/modules/hr/pages-ops.js:540)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase61.js
+- **المكان المستهدف:** angular /performance · **الاختبارات:** phase61.js
 - **العنوان الظاهر:** تقييم الأداء · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/performance.png) · [موبايل](visual-baseline/mobile/performance.png)
 
@@ -651,7 +651,7 @@
 
 ### <a id="transfers"></a>حركة الموارد — `transfers` — LEG-0028
 - **القسم:** حركة الموارد · **في القايمة:** أيوه · **دالة الرسم:** `renderTransfersPage` (renderer/modules/hr/pages-ops.js:336)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase61.js
+- **المكان المستهدف:** angular /transfers · **الاختبارات:** phase61.js
 - **العنوان الظاهر:** حركة ونقل الموارد · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/transfers.png) · [موبايل](visual-baseline/mobile/transfers.png)
 
