@@ -22,8 +22,8 @@
 ## فهرس الصفحات
 | ID | الصفحة | القسم | المكان المستهدف | أفعال | نوافذ اتفتحت | لقطة |
 |---|---|---|---|---|---|---|
-| LEG-0001 | [🧭 مركز المتابعة](#dashboard) | 🧭 مركز المتابعة | legacy /legacy/ | 53 | 1 | [ديسكتوب](visual-baseline/desktop/dashboard.png) · [موبايل](visual-baseline/mobile/dashboard.png) |
-| LEG-0002 | [مهامي](#tasksmy) | مهامي | legacy /legacy/ | 4 | 0 | [ديسكتوب](visual-baseline/desktop/tasks.my.png) · [موبايل](visual-baseline/mobile/tasks.my.png) |
+| LEG-0001 | [🧭 مركز المتابعة](#dashboard) | 🧭 مركز المتابعة | angular /dashboard | 53 | 1 | [ديسكتوب](visual-baseline/desktop/dashboard.png) · [موبايل](visual-baseline/mobile/dashboard.png) |
+| LEG-0002 | [مهامي](#tasksmy) | مهامي | angular /my-tasks | 4 | 0 | [ديسكتوب](visual-baseline/desktop/tasks.my.png) · [موبايل](visual-baseline/mobile/tasks.my.png) |
 | LEG-0003 | [🏠 لوحات الموارد البشرية](#hrHome) | الموارد البشرية | legacy /legacy/ | 9 | 0 | [ديسكتوب](visual-baseline/desktop/hrHome.png) · [موبايل](visual-baseline/mobile/hrHome.png) |
 | LEG-0004 | [الموظفين](#employees) | الموارد البشرية | angular /employees | 6 | 0 | [ديسكتوب](visual-baseline/desktop/employees.png) · [موبايل](visual-baseline/mobile/employees.png) |
 | LEG-0005 | [المشرفون](#supervisors) | الموارد البشرية | angular /supervisors | 6 | 0 | [ديسكتوب](visual-baseline/desktop/supervisors.png) · [موبايل](visual-baseline/mobile/supervisors.png) |
@@ -79,7 +79,7 @@
 
 ### <a id="dashboard"></a>🧭 مركز المتابعة — `dashboard` — LEG-0001
 - **القسم:** 🧭 مركز المتابعة · **في القايمة:** أيوه · **دالة الرسم:** `renderDashboardPage` (renderer/modules/hr/pages-dashboard.js:28)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase16.js، phase20.js، phase38.js، phase61.js
+- **المكان المستهدف:** angular /dashboard · **الاختبارات:** phase16.js، phase20.js، phase38.js، phase61.js
 - **العنوان الظاهر:** 🧭 مركز المتابعة · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/dashboard.png) · [موبايل](visual-baseline/mobile/dashboard.png)
 
@@ -102,7 +102,7 @@
 
 ### <a id="tasksmy"></a>مهامي — `tasks.my` — LEG-0002
 - **القسم:** مهامي · **في القايمة:** أيوه · **دالة الرسم:** `renderClientsTasksPage` (renderer/modules/clients/pages-tasks.js:38)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase61.js
+- **المكان المستهدف:** angular /my-tasks · **الاختبارات:** phase61.js
 - **العنوان الظاهر:** مهامي · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/tasks.my.png) · [موبايل](visual-baseline/mobile/tasks.my.png)
 

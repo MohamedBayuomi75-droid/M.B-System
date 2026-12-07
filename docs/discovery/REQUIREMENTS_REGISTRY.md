@@ -19,8 +19,8 @@
 ## القدرات القديمة (LEG)
 | ID | النوع | الموديول | الوصف | الأولوية (مقترحة) | الدليل | المكان المستهدف | الاختبارات | الحالة | ملاحظات |
 |---|---|---|---|---|---|---|---|---|---|
-| LEG-0001 | page | مركز المتابعة | صفحة «مركز المتابعة» (dashboard) | P1 | renderer/modules/hr/pages-dashboard.js:28 | legacy /legacy/ | phase16.js، phase20.js، phase38.js، phase61.js | verified-static | في القايمة، في مصفوفة الصلاحيات |
-| LEG-0002 | page | مهامي | صفحة «مهامي» (tasks.my) | P1 | renderer/modules/clients/pages-tasks.js:38 | legacy /legacy/ | phase61.js | verified-static | في القايمة، في مصفوفة الصلاحيات |
+| LEG-0001 | page | مركز المتابعة | صفحة «مركز المتابعة» (dashboard) | P1 | renderer/modules/hr/pages-dashboard.js:28 | angular /dashboard | phase16.js، phase20.js، phase38.js، phase61.js | verified-static | في القايمة، في مصفوفة الصلاحيات |
+| LEG-0002 | page | مهامي | صفحة «مهامي» (tasks.my) | P1 | renderer/modules/clients/pages-tasks.js:38 | angular /my-tasks | phase61.js | verified-static | في القايمة، في مصفوفة الصلاحيات |
 | LEG-0003 | page | الموارد البشرية | صفحة «لوحات الموارد البشرية» (hrHome) | P1 | renderer/core/boards.js:172 | legacy /legacy/ | phase22.js | verified-static | في القايمة، مش في مصفوفة الصلاحيات |
 | LEG-0004 | page | الموارد البشرية | صفحة «الموظفين» (employees) | P1 | renderer/modules/hr/pages-employees.js:77 | angular /employees | phase22.js، phase26.js، phase27.js، phase28.js، phase29.js، phase30.js، phase31.js، phase32.js، phase33.js، phase34.js، phase35.js، phase36.js، phase38.js، phase39.js، phase40.js، phase42.js، phase44.js، phase45.js، phase49.js، phase51.js، phase52.js | verified-static | في القايمة، في مصفوفة الصلاحيات |
 | LEG-0005 | page | الموارد البشرية | صفحة «المشرفون» (supervisors) | P1 | renderer/modules/hr/pages-supervisors.js:12 | angular /supervisors | phase27.js، phase42.js، phase43.js، phase49.js، phase50.js، phase53.js، phase54.js | verified-static | في القايمة، في مصفوفة الصلاحيات |

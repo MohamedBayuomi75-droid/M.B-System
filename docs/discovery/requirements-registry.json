@@ -3326,7 +3326,7 @@
     "phase38.js",
     "phase61.js"
    ],
-   "target": "legacy /legacy/",
+   "target": "angular /dashboard",
    "notes": "في القايمة، في مصفوفة الصلاحيات",
    "priorityStatus": "approved (DEC-0085)",
    "status": "verified-static"
@@ -3344,7 +3344,7 @@
    "tests": [
     "phase61.js"
    ],
-   "target": "legacy /legacy/",
+   "target": "angular /my-tasks",
    "notes": "في القايمة، في مصفوفة الصلاحيات",
    "priorityStatus": "approved (DEC-0085)",
    "status": "verified-static"

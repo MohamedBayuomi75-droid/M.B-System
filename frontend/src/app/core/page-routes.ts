@@ -20,12 +20,13 @@
  *   بعد البروفة المجمّعة (DEC-0136). الشاشة الكاملة لكشوف الحساب وصفحة المعدة والتصدير والطباعة. الرجوع: العشر سطور دول.
  * 13م.1 (قلب التوجيه بموافقة 2026-12-06، DEC-0156): «المستخدمون» → /users و«الإعدادات العامة» → /settings. مفيش شاشة كاملة:
  *   باقي تبويبات الإعدادات للديسكتوب بس أو مع موديولاتها (PHASE_13M_1_AFTER_REPORT). الرجوع: السطرين دول.
+ * 13م.2 (قلب التوجيه بموافقة 2026-12-07، DEC-0156 م-6): «مركز المتابعة» → /dashboard و«مهامي» → /my-tasks. الرجوع: السطرين دول.
  */
 /** `manageUsers`: الرابط بيظهر لمدير النظام بس (نفس حماية الشاشة — manageUsersGuard) */
 export interface PageRoute { key: string; label: string; icon: string; target: 'legacy' | 'angular'; path?: string; pilot?: boolean; manageUsers?: boolean }
 
 export const PAGE_ROUTES: readonly PageRoute[] = [
-  { key: 'dashboard', label: 'مركز المتابعة', icon: 'dashboard', target: 'legacy' },
+  { key: 'dashboard', label: 'مركز المتابعة', icon: 'dashboard', target: 'angular', path: '/dashboard' },
   { key: 'projects', label: 'المشاريع', icon: 'apartment', target: 'angular', path: '/projects' },
   { key: 'projects', label: 'المشاريع — الشاشة الكاملة', icon: 'domain', target: 'legacy' },
   { key: 'ledger.suppliers', label: 'الموردين', icon: 'local_shipping', target: 'angular', path: '/suppliers' },
@@ -68,6 +69,7 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'clients.customers', label: 'العملاء — الشاشة الكاملة', icon: 'contact_page', target: 'legacy' },
   { key: 'warehouses.home', label: 'المخازن', icon: 'inventory_2', target: 'angular', path: '/warehouses' },
   { key: 'warehouses.home', label: 'المخازن — الشاشة الكاملة', icon: 'warehouse', target: 'legacy' },
+  { key: 'tasks.my', label: 'مهامي', icon: 'task_alt', target: 'angular', path: '/my-tasks' },
   { key: 'users', label: 'المستخدمون', icon: 'manage_accounts', target: 'angular', path: '/users', manageUsers: true },
   { key: 'backup', label: 'الإعدادات العامة', icon: 'settings', target: 'angular', path: '/settings', manageUsers: true },
 ];

@@ -8,14 +8,14 @@
 ## 1. التغطية حسب النوع (LEG)
 | النوع | العدد | ليه اختبار بيلمسه | اتنقل للنظام الجديد |
 |---|---|---|---|
-| page | 54 | 54 (100%) | 19 |
+| page | 54 | 54 (100%) | 21 |
 | calc | 120 | 70 (58%) | 0 |
 | data-write | 30 | 30 (100%) | 0 |
 | modal | 63 | 28 (44%) | 0 |
 | export/print | 37 | 5 (14%) | 0 |
 | permission | 8 | 7 (88%) | 8 |
 | electron-capability | 42 | 18 (43%) | 0 |
-| **الإجمالي** | **354** | **212 (60%)** | **27** |
+| **الإجمالي** | **354** | **212 (60%)** | **29** |
 
 ## 2. التغطية حسب الموديول (LEG)
 | الموديول | العدد | منها P0 (مقترح) | ليه اختبار | اتنقل | قرارات مفتوحة بتمنعه |
@@ -31,8 +31,8 @@
 | الحسابات | 6 | 0 | 6 (100%) | 3 | DEC-0013 (B-13)، DEC-0014 (B-14)، DEC-0015 (B-15)، DEC-0016 (B-16) |
 | التقارير | 4 | 0 | 4 (100%) | 0 | — |
 | الأرشيف | 3 | 0 | 3 (100%) | 0 | DEC-0061 (B-61) |
-| مركز المتابعة | 1 | 0 | 1 (100%) | 0 | — |
-| مهامي | 1 | 0 | 1 (100%) | 0 | — |
+| مركز المتابعة | 1 | 0 | 1 (100%) | 1 | — |
+| مهامي | 1 | 0 | 1 (100%) | 1 | — |
 | حركة الموارد | 1 | 0 | 1 (100%) | 0 | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 
 ## 3. ⚠️ عناصر P0 (مقترحة) من غير أي اختبار بيلمسها — 0
@@ -89,8 +89,8 @@
 ## 5. المصفوفة الكاملة (LEG)
 | ID | النوع | الموديول | العنصر | النظام القديم | المستهدف | الاختبارات | الحالة | قرارات بتمنعه |
 |---|---|---|---|---|---|---|---|---|
-| LEG-0001 | page | مركز المتابعة | صفحة «مركز المتابعة» (dashboard) | renderer/modules/hr/pages-dashboard.js:28 | legacy /legacy/ | phase16.js، phase20.js، phase38.js، phase61.js، phase14.js، phase27.js (+13) | Verified (باختبار) | — |
-| LEG-0002 | page | مهامي | صفحة «مهامي» (tasks.my) | renderer/modules/clients/pages-tasks.js:38 | legacy /legacy/ | phase61.js | Verified (باختبار) | — |
+| LEG-0001 | page | مركز المتابعة | صفحة «مركز المتابعة» (dashboard) | renderer/modules/hr/pages-dashboard.js:28 | angular /dashboard | phase16.js، phase20.js، phase38.js، phase61.js، phase14.js، phase27.js (+13) | Implemented (اتنقل) | — |
+| LEG-0002 | page | مهامي | صفحة «مهامي» (tasks.my) | renderer/modules/clients/pages-tasks.js:38 | angular /my-tasks | phase61.js، app-e2e.js | Implemented (اتنقل) | — |
 | LEG-0003 | page | الموارد البشرية | صفحة «لوحات الموارد البشرية» (hrHome) | renderer/core/boards.js:172 | legacy /legacy/ | phase22.js | Verified (باختبار) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0004 | page | الموارد البشرية | صفحة «الموظفين» (employees) | renderer/modules/hr/pages-employees.js:77 | angular /employees | phase22.js، phase26.js، phase27.js، phase28.js، phase29.js، phase30.js (+59) | Implemented (اتنقل) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0005 | page | الموارد البشرية | صفحة «المشرفون» (supervisors) | renderer/modules/hr/pages-supervisors.js:12 | angular /supervisors | phase27.js، phase42.js، phase43.js، phase49.js، phase50.js، phase53.js (+52) | Implemented (اتنقل) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |

@@ -27,6 +27,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   eq((await api('POST', '/api/sync', { changes: [prj('pA', 'PRJ-001', 'مشروع الشروق', ME), prj('pB', 'PRJ-002', 'برج النيل', 'مهندس الموقع')] })).status, 200, 'مشروعين عليهم مسؤول');
   await Promise.all([tasksResp(), page.reload()]); await page.waitForSelector('#taskStats'); await settle(300);
   let v = (await api('GET', '/api/v1/my-tasks')).body;
+  const navHrefs = await page.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')));
+  ok(navHrefs.some((h) => /\/app\/dashboard$/.test(h)) && navHrefs.some((h) => /\/app\/my-tasks$/.test(h)) && !navHrefs.some((h) => /#(dashboard|tasks\.my)$/.test(h)), 'القايمة: مركز المتابعة ومهامي بيفتحوا الشاشات الجديدة');
   const today = v.today;
   eq(await page.inputValue('#taskDate'), today, 'اليوم الافتراضي = النهارده');
   eq(await page.inputValue('#taskWho'), 'mine', 'بتفتح على «بتاعتي»');
