@@ -33,7 +33,7 @@ const GROUPS = {
 const PAGES = {
   dashboard: { group: 'م-6', data: [], note: '`/app/dashboard` (المرحلة 11) + كارت «مهامي» و«آخر العمليات» (13م.2)، والقايمة اتقلبت 2026-12-07' },
   'tasks.my': { group: 'م-6', data: ['dailyTasks'], note: 'شاشة `/app/my-tasks` جاهزة (13م.2): المهام اليومية في نفس dailyTasks، والمشاريع المعيّنة، والاعتمادات، والتنبيهات. القايمة اتقلبت 2026-12-07' },
-  hrHome: { group: 'م-2', data: ['departments'], note: 'لوحات الموارد البشرية = صفحة «الأقسام» (عدد الأفراد لكل قسم). الأقسام نفسها ثابتة من الكود (13م.1)' },
+  hrHome: { group: 'م-2', data: ['departments'], note: 'شاشة `/app/hr-home` جاهزة (13م.4أ): نفس الكروت بعددها، وأقسام كل نوع بعددها، والقسم بيفتح الصفحة عليه. القايمة لسه على القديمة لحد موافقتك' },
   employees: { group: 'م-5', data: ['employees', 'resignedArchive', 'employeePenalties'], full: ['صفحة الموظف', 'الحضور', 'الحذف', 'الإجراءات الجماعية', 'التصدير', '«إضافة مستقيل»', 'تعديل التخطيط'], dec: 'DEC-0125' },
   supervisors: { group: 'م-5', data: ['supervisors', 'supervisorExpenses', 'supervisorPayments'], full: ['كشف الحساب', 'صفحة الشخص', 'الحذف', 'الإجراءات الجماعية', 'التصدير', 'تعديل التخطيط'], dec: 'DEC-0123' },
   workers: { group: 'م-5', data: ['workers', 'workerPenalties'], full: ['صفحة العامل', 'كشف المستحقات', 'الحذف', 'الإجراءات الجماعية', 'التصدير', 'تعديل التخطيط'], dec: 'DEC-0121' },
@@ -83,12 +83,12 @@ const PAGES = {
   users: { group: 'م-1', data: ['users'], note: 'شاشة `/app/users` (13م.1)، والقايمة اتقلبت 2026-12-06' },
   'ledger.categories': { group: 'م-3', data: ['ledger.customCategories', 'ledger.customItemNames', 'ledger.customItemDescriptions', 'ledger.customSupplierItemCodes', 'ledger.hiddenSuggestions'], note: 'شاشة `/app/suggestions` جاهزة (13م.3): نفس المفاتيح، والحذف وتغيير الاسم في القايمة بس (ق-2). القايمة اتقلبت 2026-12-07 بموافقة المستخدم' },
   // صفحات الموارد البشرية الفرعية (HR_HIDDEN_PAGES): مش أزرار، بتتفتح من جوّه الصفحات
-  employeeDetail: { group: 'م-2', data: [], note: 'صفحة الموظف' },
-  personDetail: { group: 'م-2', data: [], note: 'صفحة الشخص (عامل/مشرف/سائق)' },
-  fuel: { group: 'م-2', data: ['fuelLogs'] },
-  documents: { group: 'م-2', data: ['personDocuments'] },
-  assistant: { group: 'م-2', data: [], note: 'المساعد' },
-  payroll: { group: 'م-2', data: ['payroll'] },
+  employeeDetail: { group: 'م-2', data: [], note: 'صفحة الموظف: القديمة نفسها بتفتح personDetail. الجديدة `/app/person/employee/:id` (13م.4أ)' },
+  personDetail: { group: 'م-2', data: [], note: 'شاشة `/app/person/:kind/:id` جاهزة (13م.4أ)، وزرار 👁 في القوايم الجديدة بيفتحها. الطباعة من الشاشة الكاملة لحد 13م.5' },
+  fuel: { group: 'م-2', data: ['fuelLogs'], note: 'اسم قديم: `/app/fuel` ← المعدات (13م.4أ ق-5)' },
+  documents: { group: 'م-2', data: ['personDocuments'], note: 'اسم قديم: `/app/documents` ← أرشيف الموارد البشرية (القديم لحد 13م.4د)' },
+  assistant: { group: 'م-2', data: [], note: 'اسم قديم: `/app/assistant` ← اللوحة (13م.4أ ق-5)' },
+  payroll: { group: 'م-2', data: ['payroll'], note: 'اسم قديم: `/app/payroll` ← المستحقات (13م.4أ ق-5)' },
 };
 
 function legacyPages() {

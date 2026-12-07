@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, financeRulesGuard, manageUsersGuard, pageGuard } from './core/guards';
+import { authGuard, financeRulesGuard, legacyRedirect, manageUsersGuard, pageGuard } from './core/guards';
 import { ChangePasswordPage } from './features/change-password.page';
 import { ForbiddenPage, NotFoundPage } from './features/home.page';
 import { LoginPage } from './features/login.page';
@@ -15,6 +15,13 @@ export const routes: Routes = [
       // 11.2 (DEC-0150 د-1): اللوحة التنفيذية هي الصفحة الرئيسية. كل كارت بصلاحية مصدره (من السيرفر)، فمفيش حارس صفحة هنا
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
       { path: 'dashboard', loadComponent: () => import('./features/dashboard.page').then((m) => m.DashboardPage), title: 'لوحة الإدارة' },
+      // 13م.4أ (DEC-0156 م-2): صفحة الشخص، ولوحات الموارد البشرية، والأسامي القديمة اللي كانت بتحوّل لصفحات تانية (ق-5)
+      { path: 'person/:kind/:id', data: { skin: 'legacy' }, loadComponent: () => import('./features/person.page').then((m) => m.PersonPage), title: 'صفحة الشخص' },
+      { path: 'hr-home', data: { skin: 'legacy', page: 'hrHome' }, loadComponent: () => import('./features/hr-home.page').then((m) => m.HrHomePage), title: 'لوحات الموارد البشرية' },
+      { path: 'fuel', pathMatch: 'full', redirectTo: 'equipment' },
+      { path: 'payroll', pathMatch: 'full', redirectTo: 'worker-dues' },
+      { path: 'assistant', pathMatch: 'full', redirectTo: 'dashboard' },
+      { path: 'documents', canActivate: [legacyRedirect('archive')], children: [] },
       { path: 'workers', canActivate: [pageGuard], data: { page: 'workers', skin: 'legacy' }, loadComponent: () => import('./features/workers.page').then((m) => m.WorkersPage), title: 'العمال' },
       { path: 'supervisors', canActivate: [pageGuard], data: { page: 'supervisors', skin: 'legacy', kind: 'supervisor' }, loadComponent: () => import('./features/people.page').then((m) => m.PeoplePage), title: 'المشرفون' },
       { path: 'drivers', canActivate: [pageGuard], data: { page: 'drivers', skin: 'legacy', kind: 'driver' }, loadComponent: () => import('./features/people.page').then((m) => m.PeoplePage), title: 'السائقون' },

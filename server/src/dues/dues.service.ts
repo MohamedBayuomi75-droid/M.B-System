@@ -13,7 +13,7 @@ import { toInt } from '../dailies/dailies-rules';
 import { cairoTodayIso } from '../parties/parties.service';
 import { CORE_DEPTS_OF, J } from '../workers/worker-rules';
 import {
-  configuredSalary, Ctx, employeePenaltyTotal, employeeRow, equipmentRow, expensesTotal, isActualPayment, laborRow, logTotals, logView, paymentsLog, PKind, smartMatch, supervisorRow, supervisorStatement, unpaidBonuses,
+  configuredSalary, costsOf, Ctx, employeePenaltyTotal, employeeRow, equipmentRow, expensesOf, expensesTotal, isActualPayment, paymentsOf, laborRow, logTotals, logView, paymentsLog, PKind, smartMatch, supervisorRow, supervisorStatement, unpaidBonuses,
 } from './dues-rules';
 import { DuesQuery, ItemsDto, PayDto } from './dues.dto';
 import { DuesRepository, Row } from './dues.repository';
@@ -85,6 +85,45 @@ export class DuesService {
   }
   private listOf(c: Ctx, kind: PKind) {
     return kind === 'equipment' ? c.people.equipment.filter((e) => e.status !== 'sold' && e.status !== 'scrapped' && e.status !== 'retired') : c.people[kind];
+  }
+
+  /** 13م.4أ: يقدر يشوف الحساب المالي للشخص؟ (نفس صلاحية المستحقات) */
+  canViewAccount(u: AuthUser): boolean { return canRead(u, PAYS) && hasPagePermission(u.permissions, PAGE, 'view'); }
+
+  /**
+   * 13م.4أ (صفحة الشخص، personFinData/personFinanceHtml): الحساب المالي لشخص واحد في فترة — بنفس صفوف جدول المستحقات
+   * (المستحق والمتبقي بالحساب الجديد DEC-0129)، والمشرف بأرقامه هو بس (supervisorOwn*)، ومعاه المصاريف والتكاليف وسجل الصرف.
+   */
+  async personAccount(u: AuthUser, kind: 'worker' | 'supervisor' | 'driver' | 'employee', id: string, F?: string, T?: string) {
+    this.assert(u, 'view');
+    const c = await this.ctx();
+    const p = c.people[kind].find((x) => x.id === id);
+    if (!p) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'السجل غير موجود' });
+    let base: string, extras: number, pen: number, exp: number, paid: number, bal: string;
+    if (kind === 'supervisor') {
+      const st = supervisorStatement(c, p, F, T, true);
+      base = st.ownBaseDue; extras = st.ownExtras; pen = st.ownPenalty; exp = st.ownExpenses; paid = st.ownPaid; bal = st.ownBal;
+    } else {
+      const r = kind === 'employee' ? employeeRow(c, p, F, T) : laborRow(c, kind, p, F, T);
+      base = String(r.baseDue); extras = r.extras; pen = r.penalty; exp = r.expenses; paid = r.paid; bal = String(r.bal);
+    }
+    const costs = costsOf(c, kind, id, F, T);
+    const costsSum = toInt(costs.reduce((a, x) => a + toInt(x.amount), 0));
+    const gross = Money.of(base).plus(String(extras));
+    const net = gross.minus(String(pen)).minus(String(exp));
+    const remaining = Number(bal);
+    const status = paid > 0 && remaining <= 0 ? { cls: 'ok', ico: '✅', txt: 'استلم القبض كاملاً' }
+      : paid > 0 ? { cls: 'part', ico: '◐', txt: 'استلم جزءاً من القبض' }
+      : net.cmp('0') > 0 ? { cls: 'no', ico: '⏳', txt: 'لم يستلم القبض بعد' } : { cls: 'none', ico: '—', txt: 'لا مستحقات في الفترة' };
+    const netN = Number(net.toFixed());
+    const pct = netN > 0 ? Math.min(100, Math.round((paid / netN) * 100)) : paid > 0 ? 100 : 0;
+    const pays = paymentsOf(c, kind, id, F, T);
+    return {
+      due: base, extras, costs: costsSum, bonus: Math.max(0, extras - costsSum), expenses: exp, penalty: pen, paid, gross: gross.toFixed(), remaining: bal, status, pct,
+      // السجلات زي ما هي (الشكل بيتعمل في صفحة الشخص): المصاريف الأحدث الأول، والتكاليف، والصرف الفعلي الأحدث الأول
+      expenses_: expensesOf(c, kind, id, F, T).sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))), costs_: costs, payments_: pays,
+      lastPayment: pays[0] ? { date: pays[0].date || '', amount: toInt(pays[0].amount) } : null,
+    };
   }
 
   async boards(u: AuthUser) {

@@ -1,5 +1,6 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
+import { legacyUrl } from './page-routes';
 import { SessionService } from './session.service';
 
 /** لازم دخول (أو تجديد صامت من الكوكي) + تغيير كلمة المرور الإجباري + تفعيل 2FA الإجباري قبل أي صفحة */
@@ -31,3 +32,6 @@ export const manageUsersGuard: CanActivateFn = () => {
   const me = inject(SessionService).me();
   return me?.permissions.manageUsers ? true : inject(Router).createUrlTree(['/forbidden']);
 };
+
+/** اسم قديم لصفحة لسه في الواجهة القديمة (13م.4أ ق-5): «documents» = أرشيف الموارد البشرية لحد 13م.4د */
+export const legacyRedirect = (page: string): CanActivateFn => () => { window.location.assign(legacyUrl(page)); return false; };

@@ -2463,6 +2463,17 @@
     ],
     "type": "object"
    },
+   "PersonNoteDto": {
+    "properties": {
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "type": "object"
+   },
    "PreviewDto": {
     "properties": {
      "inputs": {
@@ -11547,6 +11558,26 @@
     ]
    }
   },
+  "/api/v1/hr-home": {
+   "get": {
+    "operationId": "PersonPageController_hrHome",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "لوحات الموارد البشرية: كارت لكل صفحة بعددها، وأقسام الأشخاص والمعدات بعدد كل قسم (renderHrHomePage)",
+    "tags": [
+     "v1 person-page"
+    ]
+   }
+  },
   "/api/v1/kpis": {
    "get": {
     "operationId": "KpisController_list",
@@ -12253,6 +12284,261 @@
     "summary": "ملخص التشغيل للفترة (افتراضي آخر 7 أيام): الطلبات وp95 والأخطاء، والدخول، والنشاط لكل مجموعة، والنسخ، وفحوص السلامة. أعداد بس",
     "tags": [
      "v1 ops"
+    ]
+   }
+  },
+  "/api/v1/person-page/{kind}/{id}": {
+   "get": {
+    "operationId": "PersonPageController_page",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "فترة الحساب المالي (افتراضي الشهر الحالي، بتوقيت القاهرة)",
+      "in": "query",
+      "name": "period",
+      "required": false,
+      "schema": {
+       "enum": [
+        "month",
+        "prev",
+        "year",
+        "all",
+        "custom"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "صفحة الشخص (عامل/مشرف/سائق/موظف): البيانات، والتنبيهات والملاحظات، والمستندات، والحساب المالي للفترة",
+    "tags": [
+     "v1 person-page"
+    ]
+   }
+  },
+  "/api/v1/person-page/{kind}/{id}/dismiss": {
+   "post": {
+    "operationId": "PersonPageController_dismiss",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PersonNoteDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إخفاء تنبيه من تنبيهات البرنامج (dismissedNotes)",
+    "tags": [
+     "v1 person-page"
+    ]
+   }
+  },
+  "/api/v1/person-page/{kind}/{id}/notes": {
+   "post": {
+    "operationId": "PersonPageController_addNote",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PersonNoteDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إضافة ملاحظة يدوية (notesLog)",
+    "tags": [
+     "v1 person-page"
+    ]
+   }
+  },
+  "/api/v1/person-page/{kind}/{id}/notes/{nid}": {
+   "delete": {
+    "operationId": "PersonPageController_deleteNote",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "nid",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حذف ملاحظة يدوية",
+    "tags": [
+     "v1 person-page"
+    ]
+   }
+  },
+  "/api/v1/person-page/{kind}/{id}/restore": {
+   "post": {
+    "operationId": "PersonPageController_restore",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PersonNoteDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إظهار تنبيه مخفي",
+    "tags": [
+     "v1 person-page"
     ]
    }
   },

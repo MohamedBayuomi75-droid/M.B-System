@@ -136,9 +136,9 @@ export function extrasTotal(c: Ctx, kind: PKind, id: string, F?: string, T?: str
   });
   return toInt(costsTotal(c, kind, id, F, T) + bonus.reduce((s, p) => s + toInt(p.amount || p.extrasAmount), 0));
 }
-/** personExpensesList / personExpensesTotal */
-export function expensesTotal(c: Ctx, kind: PKind, id: string, F?: string, T?: string): number {
-  const list = expensesFor(c, id).filter((e) => {
+/** personExpensesList */
+export function expensesOf(c: Ctx, kind: PKind, id: string, F?: string, T?: string): J[] {
+  return expensesFor(c, id).filter((e) => {
     if (!e) return false;
     const pid = e.personId || e.equipmentId || '';
     if (!(pid === id || e.equipmentId === id)) return false;
@@ -146,11 +146,20 @@ export function expensesTotal(c: Ctx, kind: PKind, id: string, F?: string, T?: s
     if (kind && ek && ek !== kind) return false;
     return inRange(e.date, F, T);
   });
-  return toInt(list.reduce((s, e) => {
-    if (Array.isArray(e.lines) && e.lines.length) return s + e.lines.reduce((a: number, l: J) => a + toInt(l.amount), 0);
-    if (e.amounts && typeof e.amounts === 'object') return s + Object.keys(e.amounts).reduce((a, k) => a + toInt(e.amounts[k]), 0);
-    return s + toInt(e.amount || e.total || 0);
-  }, 0));
+}
+/** مبلغ المصروف: سطور، أو مبالغ بالبند، أو المبلغ */
+export function expenseAmount(e: J): number {
+  if (Array.isArray(e.lines) && e.lines.length) return e.lines.reduce((a: number, l: J) => a + toInt(l.amount), 0);
+  if (e.amounts && typeof e.amounts === 'object') return Object.keys(e.amounts).reduce((a, k) => a + toInt(e.amounts[k]), 0);
+  return toInt(e.amount || e.total || 0);
+}
+/** personExpensesTotal */
+export function expensesTotal(c: Ctx, kind: PKind, id: string, F?: string, T?: string): number {
+  return toInt(expensesOf(c, kind, id, F, T).reduce((s, e) => s + expenseAmount(e), 0));
+}
+/** 13م.4أ (صفحة الشخص، personFinData): سجل الصرف والاستلام الفعلي للشخص في الفترة، الأحدث الأول */
+export function paymentsOf(c: Ctx, kind: PKind, id: string, F?: string, T?: string): J[] {
+  return paysFor(c, id).filter((p) => belongs(p, kind, id) && isActualPayment(p) && inRange(p.date, F, T)).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
 }
 /** personUnpaidBonuses (للنافذة) */
 export function unpaidBonuses(c: Ctx, kind: PKind, id: string): J[] {

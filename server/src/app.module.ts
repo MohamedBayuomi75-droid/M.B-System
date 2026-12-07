@@ -27,6 +27,7 @@ import { NumberingModule } from './numbering/numbering.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { OpsModule } from './ops/ops.module';
 import { SettingsModule } from './settings/settings.module';
+import { PersonPageModule } from './person-page/person-page.module';
 import { MyTasksModule } from './tasks/my-tasks.module';
 import { SupplierExtrasModule } from './supplier-extras/supplier-extras.module';
 import { ApprovalsModule } from './approvals/approvals.module';
@@ -82,6 +83,7 @@ import { HistoryModule } from './history/history.module';
     MyTasksModule,
     SupplierExtrasModule,
     ApprovalsModule,
+    PersonPageModule,
     HistoryModule, PartiesModule, ReferenceModule, FinanceRulesModule, StockModule, WarehousesModule, SupplierInvoicesModule, SupplierPaymentsModule,
   ],
 })

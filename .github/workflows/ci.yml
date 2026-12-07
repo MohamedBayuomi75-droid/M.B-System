@@ -231,6 +231,9 @@ jobs:
       - name: Supplier extras — 13M.3 (withholding notices, periodic reports, archive, suggestions shared with the legacy UI)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/supplier-extras-e2e.js
+      - name: Person page and HR boards — 13M.4a (finance = dues rows, notes/dismissed alerts in the same record as the legacy UI, list eye button, department chips, legacy aliases)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/hr-person-e2e.js
       - name: XSS probe
         if: matrix.suite == 'web-app-security'
         run: node tools/security/xss-probe.js

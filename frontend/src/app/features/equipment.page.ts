@@ -314,7 +314,7 @@ export class EquipmentPage implements OnInit {
     return layoutTable('equipment', false, head, body, layout, this.byId(), { date: fmtDate });
   });
 
-  ngOnInit() { void this.load(); if (this.route.snapshot.queryParamMap.get('view') === 'daily') this.openGrid(); }
+  ngOnInit() { const dept = this.route.snapshot.queryParamMap.get('dept'); if (dept !== null) this.dept.set(dept); void this.load(); if (this.route.snapshot.queryParamMap.get('view') === 'daily') this.openGrid(); }
   enter(id: string) { this.dept.set(id); this.f = { ...EMPTY }; this.page.set(1); void this.load(); }
   back() { this.dept.set(null); this.f = { ...EMPTY }; void this.load(); }
   reload(debounce = false) {

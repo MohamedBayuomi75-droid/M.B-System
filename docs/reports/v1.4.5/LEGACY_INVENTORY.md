@@ -44,18 +44,18 @@
 
 | الصفحة | المفتاح | الحالة | البيانات (سجلات) | ملاحظات |
 |---|---|---|---|---|
-| 🏠 لوحات الموارد البشرية | `hrHome` | ⬜ قديمة بس | `departments` 30 | لوحات الموارد البشرية = صفحة «الأقسام» (عدد الأفراد لكل قسم). الأقسام نفسها ثابتة من الكود (13م.1) |
+| 🏠 لوحات الموارد البشرية | `hrHome` | ⬜ قديمة بس | `departments` 30 | شاشة `/app/hr-home` جاهزة (13م.4أ): نفس الكروت بعددها، وأقسام كل نوع بعددها، والقسم بيفتح الصفحة عليه. القايمة لسه على القديمة لحد موافقتك |
 | تقييم الأداء | `performance` | ⬜ قديمة بس | `performanceReviews` 0 |  |
 | حركة الموارد | `transfers` | ⬜ قديمة بس | `resourceTransfers` 0، `transfers` — |  |
 | مصاريف شاملة | `expenses` | ⬜ قديمة بس | `expenses` 0، `licenseExpenses` 0 |  |
 | تقارير الموارد البشرية | `reports` | ⬜ قديمة بس | — | تقارير الموارد البشرية |
 | أرشيف الموارد البشرية | `archive` | ⬜ قديمة بس | `archiveTrash` 7، `personDocuments` 0 |  |
-| employeeDetail (فرعية) | `employeeDetail` | ⬜ قديمة بس | — | صفحة الموظف |
-| personDetail (فرعية) | `personDetail` | ⬜ قديمة بس | — | صفحة الشخص (عامل/مشرف/سائق) |
-| fuel (فرعية) | `fuel` | ⬜ قديمة بس | `fuelLogs` 0 |  |
-| documents (فرعية) | `documents` | ⬜ قديمة بس | `personDocuments` 0 |  |
-| assistant (فرعية) | `assistant` | ⬜ قديمة بس | — | المساعد |
-| payroll (فرعية) | `payroll` | ⬜ قديمة بس | `payroll` 0 |  |
+| employeeDetail (فرعية) | `employeeDetail` | ⬜ قديمة بس | — | صفحة الموظف: القديمة نفسها بتفتح personDetail. الجديدة `/app/person/employee/:id` (13م.4أ) |
+| personDetail (فرعية) | `personDetail` | ⬜ قديمة بس | — | شاشة `/app/person/:kind/:id` جاهزة (13م.4أ)، وزرار 👁 في القوايم الجديدة بيفتحها. الطباعة من الشاشة الكاملة لحد 13م.5 |
+| fuel (فرعية) | `fuel` | ⬜ قديمة بس | `fuelLogs` 0 | اسم قديم: `/app/fuel` ← المعدات (13م.4أ ق-5) |
+| documents (فرعية) | `documents` | ⬜ قديمة بس | `personDocuments` 0 | اسم قديم: `/app/documents` ← أرشيف الموارد البشرية (القديم لحد 13م.4د) |
+| assistant (فرعية) | `assistant` | ⬜ قديمة بس | — | اسم قديم: `/app/assistant` ← اللوحة (13م.4أ ق-5) |
+| payroll (فرعية) | `payroll` | ⬜ قديمة بس | `payroll` 0 | اسم قديم: `/app/payroll` ← المستحقات (13م.4أ ق-5) |
 
 ### م-5 — «الشاشة الكاملة» والتقارير (13م.5)
 
