@@ -39,10 +39,10 @@
 
 | الصفحة | المفتاح | الحالة | البيانات (سجلات) | ملاحظات |
 |---|---|---|---|---|
-| إشعارات الخصم | `ledger.quarterly` | ⬜ قديمة بس | — | إشعارات الخصم (DEC-0108 كانت على الشاشة الكاملة للفواتير) |
-| تقارير الموردين | `ledger.reports` | ⬜ قديمة بس | — |  |
-| أرشيف الموردين | `ledger.archive` | ⬜ قديمة بس | `ledger.archiveFolders` 0، `ledger.archiveTrash` 0 |  |
-| الاقتراحات | `ledger.categories` | ⬜ قديمة بس | `ledger.customCategories` 2، `ledger.customItemNames` 130، `ledger.customItemDescriptions` 326، `ledger.customSupplierItemCodes` 317، `ledger.hiddenSuggestions` 2 |  |
+| إشعارات الخصم | `ledger.quarterly` | ⬜ قديمة بس | — | شاشة `/app/withholding-notices` جاهزة (13م.3): نفس الفلاتر والإجماليات، والمبلغ بعد المرتجع المربوط (ق-1). القايمة لسه على القديمة لحد موافقة القلب |
+| تقارير الموردين | `ledger.reports` | ⬜ قديمة بس | — | شاشة `/app/supplier-reports` جاهزة (13م.3): التقارير الدورية بالسنة والربع والفلاتر والتصدير. القايمة لسه على القديمة لحد موافقة القلب |
+| أرشيف الموردين | `ledger.archive` | ⬜ قديمة بس | `ledger.archiveFolders` 0، `ledger.archiveTrash` 0 | شاشة `/app/supplier-archive` جاهزة (13م.3): مجلد لكل مورد بالأربع مجلدات. السلة والمجلدات اليدوية ماتنقلتش (ق-3/ق-4، 0 سجل). القايمة لسه على القديمة لحد موافقة القلب |
+| الاقتراحات | `ledger.categories` | ⬜ قديمة بس | `ledger.customCategories` 2، `ledger.customItemNames` 130، `ledger.customItemDescriptions` 326، `ledger.customSupplierItemCodes` 317، `ledger.hiddenSuggestions` 2 | شاشة `/app/suggestions` جاهزة (13م.3): نفس المفاتيح، والحذف وتغيير الاسم في القايمة بس (ق-2). القايمة لسه على القديمة لحد موافقة القلب |
 
 ### م-2 — بقية الموارد البشرية (13م.4)
 

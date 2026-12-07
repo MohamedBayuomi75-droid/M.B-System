@@ -21,16 +21,16 @@ export function searchTokens(q: unknown): string[] {
   const n = searchNorm(q).replace(/(\d)[,٬،](?=\d{3}\b)/g, '$1');
   return n ? n.split(' ') : [];
 }
-const searchHas = (text: string, tokens: string[]) => tokens.every((t) => text.indexOf(t) > -1);
+export const searchHas = (text: string, tokens: string[]) => tokens.every((t) => text.indexOf(t) > -1);
 /** lgFmtDate للنص yyyy-mm-dd: يوم/شهر/سنة من غير أصفار */
 function fmtDate(s: string): string {
   const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
   return m ? `${Number(m[3])}/${Number(m[2])}/${m[1]}` : s;
 }
-function searchDateText(d: unknown): string { const s = String(d || '').slice(0, 10); return s ? `${s} ${fmtDate(s)}` : ''; }
+export function searchDateText(d: unknown): string { const s = String(d || '').slice(0, 10); return s ? `${s} ${fmtDate(s)}` : ''; }
 const searchAttNames = (list: unknown) => (Array.isArray(list) ? list : []).filter(Boolean).map((a: Inv) => `${a.name || ''} ${a.docTypeLabel || ''} ${a.subject || ''}`).join(' ');
 const SEARCH_SKIP_KEYS = /(^id$|Id$|^_|^attachments$|^createdAt$|^updatedAt$|^cancelled$|^isReturn$|^linked)/;
-function searchFlatten(o: unknown, depth: number): string {
+export function searchFlatten(o: unknown, depth: number): string {
   if (o == null) return '';
   const t = typeof o;
   if (t === 'string' || t === 'number') return String(o);
@@ -38,7 +38,7 @@ function searchFlatten(o: unknown, depth: number): string {
   if (Array.isArray(o)) return o.map((x) => searchFlatten(x, depth + 1)).join(' ');
   return Object.keys(o as Inv).filter((k) => !SEARCH_SKIP_KEYS.test(k)).map((k) => searchFlatten((o as Inv)[k], depth + 1)).join(' ');
 }
-function searchSupplierText(s: Supplier | undefined): string {
+export function searchSupplierText(s: Supplier | undefined): string {
   if (!s) return '';
   return searchNorm([s.name, s.taxId, s.commercialReg, s.phone, s.email, s.address, s.businessNature, s.bankAccount, s.iban, s.notes, searchFlatten(s.extraFields, 1), searchFlatten(s.customFields, 1)].join(' '));
 }

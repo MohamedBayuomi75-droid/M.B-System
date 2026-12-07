@@ -1892,6 +1892,32 @@
     ],
     "type": "object"
    },
+   "LinkedItemDto": {
+    "properties": {
+     "desc": {
+      "type": "string"
+     },
+     "internalCode": {
+      "type": "string"
+     },
+     "itemDescription": {
+      "type": "string"
+     },
+     "supplierCode": {
+      "type": "string"
+     },
+     "supplierId": {
+      "type": "string"
+     },
+     "unitPrice": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "supplierId"
+    ],
+    "type": "object"
+   },
    "LoginDto": {
     "properties": {
      "otp": {
@@ -2086,6 +2112,17 @@
      "applied",
      "pending",
      "latest"
+    ],
+    "type": "object"
+   },
+   "NameDto": {
+    "properties": {
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
     ],
     "type": "object"
    },
@@ -2486,6 +2523,21 @@
      "id",
      "op",
      "baseRev"
+    ],
+    "type": "object"
+   },
+   "RenameDto": {
+    "properties": {
+     "from": {
+      "type": "string"
+     },
+     "to": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "from",
+     "to"
     ],
     "type": "object"
    },
@@ -13439,6 +13491,267 @@
     ]
    }
   },
+  "/api/v1/suggestions": {
+   "get": {
+    "operationId": "SupplierExtrasController_suggestions",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "supplierId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "الاقتراحات (13م.3): التصنيفات والمشاريع وأصناف وأكواد مورد",
+    "tags": [
+     "v1 supplier-extras"
+    ]
+   }
+  },
+  "/api/v1/suggestions/categories": {
+   "delete": {
+    "operationId": "SupplierExtrasController_deleteCategory",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حذف تصنيف من القايمة بس (ق-2): الفواتير مابتتغيّرش",
+    "tags": [
+     "v1 supplier-extras"
+    ]
+   },
+   "post": {
+    "operationId": "SupplierExtrasController_addCategory",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NameDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 supplier-extras"
+    ]
+   }
+  },
+  "/api/v1/suggestions/items": {
+   "post": {
+    "operationId": "SupplierExtrasController_addItem",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LinkedItemDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 supplier-extras"
+    ]
+   }
+  },
+  "/api/v1/suggestions/items/{id}": {
+   "delete": {
+    "operationId": "SupplierExtrasController_deleteItem",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 supplier-extras"
+    ]
+   },
+   "patch": {
+    "operationId": "SupplierExtrasController_updateItem",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LinkedItemDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 supplier-extras"
+    ]
+   }
+  },
+  "/api/v1/suggestions/projects": {
+   "delete": {
+    "operationId": "SupplierExtrasController_deleteProject",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 supplier-extras"
+    ]
+   },
+   "patch": {
+    "operationId": "SupplierExtrasController_renameProject",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RenameDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تغيير اسم مشروع في القايمة بس (ق-2)",
+    "tags": [
+     "v1 supplier-extras"
+    ]
+   },
+   "post": {
+    "operationId": "SupplierExtrasController_addProject",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NameDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 supplier-extras"
+    ]
+   }
+  },
   "/api/v1/supervisors": {
    "get": {
     "operationId": "SupervisorsController_list",
@@ -13702,6 +14015,109 @@
     "summary": "تعديل مشرف (rev إلزامي): الدمج، وتاريخ الاستقالة، والقسم، وأرشيف المستقيلين — في معاملة واحدة",
     "tags": [
      "v1 supervisors"
+    ]
+   }
+  },
+  "/api/v1/supplier-archive": {
+   "get": {
+    "operationId": "SupplierExtrasController_archive",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "year",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "content",
+      "required": false,
+      "schema": {
+       "enum": [
+        "",
+        "empty",
+        "papers",
+        "invoices",
+        "payments",
+        "notices"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "doc",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sort",
+      "required": false,
+      "schema": {
+       "enum": [
+        "name",
+        "files",
+        "recent"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "أرشيف الموردين (13م.3): الموردين بعدد محتوى كل مجلد",
+    "tags": [
+     "v1 supplier-extras"
+    ]
+   }
+  },
+  "/api/v1/supplier-archive/{id}": {
+   "get": {
+    "operationId": "SupplierExtrasController_archiveSupplier",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مجلد مورد: أوراقه وفواتيره ودفعاته وإشعارات الخصم",
+    "tags": [
+     "v1 supplier-extras"
     ]
    }
   },
@@ -14130,6 +14546,302 @@
     "summary": "تحديد اتجاه دفعة غير مصنّفة (دفعة واحدة كل مرة، B-53)",
     "tags": [
      "v1 supplier-payments"
+    ]
+   }
+  },
+  "/api/v1/supplier-reports/periodic": {
+   "get": {
+    "operationId": "SupplierExtrasController_periodic",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "year",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "period",
+      "required": false,
+      "schema": {
+       "enum": [
+        "Q1",
+        "Q2",
+        "Q3",
+        "Q4",
+        "ALL"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "supplierId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "month",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "category",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "withheld",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "min",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "max",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sort",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "التقارير الدورية للفواتير (13م.3): السنة والربع والفلاتر والإجماليات",
+    "tags": [
+     "v1 supplier-extras"
+    ]
+   }
+  },
+  "/api/v1/supplier-reports/withholding": {
+   "get": {
+    "operationId": "SupplierExtrasController_withholding",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "year",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "period",
+      "required": false,
+      "schema": {
+       "enum": [
+        "Q1",
+        "Q2",
+        "Q3",
+        "Q4",
+        "ALL"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "supplierId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "month",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "category",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "withheld",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "min",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "max",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sort",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تقرير إشعارات الخصم (13م.3): السنة والربع، والمبالغ بعد طرح المرتجعات المربوطة (ق-1)",
+    "tags": [
+     "v1 supplier-extras"
     ]
    }
   },

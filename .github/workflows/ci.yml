@@ -228,6 +228,9 @@ jobs:
       - name: My tasks and follow center — daily tasks shared with the legacy UI, mine/all, assigned projects, dashboard cards (13M.2)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/my-tasks-e2e.js
+      - name: Supplier extras — 13M.3 (withholding notices, periodic reports, archive, suggestions shared with the legacy UI)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/supplier-extras-e2e.js
       - name: XSS probe
         if: matrix.suite == 'web-app-security'
         run: node tools/security/xss-probe.js
