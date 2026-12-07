@@ -45,7 +45,7 @@
 | LEG-0021 | [CRM](#clientscrm) | العملاء والمشاريع | legacy /legacy/ | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.crm.png) · [موبايل](visual-baseline/mobile/clients.crm.png) |
 | LEG-0022 | [الموردون](#ledgersuppliers) | الموردون | angular /suppliers | 6 | 1 | [ديسكتوب](visual-baseline/desktop/ledger.suppliers.png) · [موبايل](visual-baseline/mobile/ledger.suppliers.png) |
 | LEG-0023 | [الفواتير](#ledgerinvoices) | الموردون | angular /supplier-invoices | 14 | 3 | [ديسكتوب](visual-baseline/desktop/ledger.invoices.png) · [موبايل](visual-baseline/mobile/ledger.invoices.png) |
-| LEG-0024 | [إشعارات الخصم](#ledgerquarterly) | الموردون | legacy /legacy/ | 17 | 2 | [ديسكتوب](visual-baseline/desktop/ledger.quarterly.png) · [موبايل](visual-baseline/mobile/ledger.quarterly.png) |
+| LEG-0024 | [إشعارات الخصم](#ledgerquarterly) | الموردون | angular /withholding-notices | 17 | 2 | [ديسكتوب](visual-baseline/desktop/ledger.quarterly.png) · [موبايل](visual-baseline/mobile/ledger.quarterly.png) |
 | LEG-0025 | [المرتجعات](#ledgerreturns) | الموردون | angular /supplier-returns | 9 | 2 | [ديسكتوب](visual-baseline/desktop/ledger.returns.png) · [موبايل](visual-baseline/mobile/ledger.returns.png) |
 | LEG-0026 | [المخازن](#warehouseshome) | المخازن | angular /warehouses | 11 | 3 | [ديسكتوب](visual-baseline/desktop/warehouses.home.png) · [موبايل](visual-baseline/mobile/warehouses.home.png) |
 | LEG-0027 | [تقارير المخازن](#warehousesreports) | المخازن | legacy /legacy/ | 3 | 0 | [ديسكتوب](visual-baseline/desktop/warehouses.reports.png) · [موبايل](visual-baseline/mobile/warehouses.reports.png) |
@@ -58,14 +58,14 @@
 | LEG-0034 | [حسابات العملاء](#clientsaccounts) | الحسابات | legacy /legacy/ | 5 | 1 | [ديسكتوب](visual-baseline/desktop/clients.accounts.png) · [موبايل](visual-baseline/mobile/clients.accounts.png) |
 | LEG-0035 | [تقارير الموارد البشرية](#reports) | التقارير | legacy /legacy/ | 27 | 0 | [ديسكتوب](visual-baseline/desktop/reports.png) · [موبايل](visual-baseline/mobile/reports.png) |
 | LEG-0036 | [تقارير العملاء والمشاريع](#clientsreports) | التقارير | legacy /legacy/ | 3 | 0 | [ديسكتوب](visual-baseline/desktop/clients.reports.png) · [موبايل](visual-baseline/mobile/clients.reports.png) |
-| LEG-0037 | [تقارير الموردين](#ledgerreports) | التقارير | legacy /legacy/ | 16 | 2 | [ديسكتوب](visual-baseline/desktop/ledger.reports.png) · [موبايل](visual-baseline/mobile/ledger.reports.png) |
+| LEG-0037 | [تقارير الموردين](#ledgerreports) | التقارير | angular /supplier-reports | 16 | 2 | [ديسكتوب](visual-baseline/desktop/ledger.reports.png) · [موبايل](visual-baseline/mobile/ledger.reports.png) |
 | LEG-0038 | [تقارير الحسابات](#accountsreports) | التقارير | legacy /legacy/ | 3 | 0 | [ديسكتوب](visual-baseline/desktop/accounts.reports.png) · [موبايل](visual-baseline/mobile/accounts.reports.png) |
 | LEG-0039 | [أرشيف الموارد البشرية](#archive) | الأرشيف | legacy /legacy/ | 9 | 1 | [ديسكتوب](visual-baseline/desktop/archive.png) · [موبايل](visual-baseline/mobile/archive.png) |
-| LEG-0040 | [أرشيف الموردين](#ledgerarchive) | الأرشيف | legacy /legacy/ | 5 | 1 | [ديسكتوب](visual-baseline/desktop/ledger.archive.png) · [موبايل](visual-baseline/mobile/ledger.archive.png) |
+| LEG-0040 | [أرشيف الموردين](#ledgerarchive) | الأرشيف | angular /supplier-archive | 5 | 1 | [ديسكتوب](visual-baseline/desktop/ledger.archive.png) · [موبايل](visual-baseline/mobile/ledger.archive.png) |
 | LEG-0041 | [أرشيف العملاء والمشاريع](#clientsarchive) | الأرشيف | legacy /legacy/ | 4 | 0 | [ديسكتوب](visual-baseline/desktop/clients.archive.png) · [موبايل](visual-baseline/mobile/clients.archive.png) |
 | LEG-0042 | [الإعدادات العامة](#backup) | الإعدادات | angular /settings | 115 | 6 | [ديسكتوب](visual-baseline/desktop/backup.png) · [موبايل](visual-baseline/mobile/backup.png) |
 | LEG-0043 | [المستخدمون](#users) | الإعدادات | angular /users | 6 | 2 | [ديسكتوب](visual-baseline/desktop/users.png) · [موبايل](visual-baseline/mobile/users.png) |
-| LEG-0044 | [الاقتراحات](#ledgercategories) | الإعدادات | legacy /legacy/ | 8 | 2 | [ديسكتوب](visual-baseline/desktop/ledger.categories.png) · [موبايل](visual-baseline/mobile/ledger.categories.png) |
+| LEG-0044 | [الاقتراحات](#ledgercategories) | الإعدادات | angular /suggestions | 8 | 2 | [ديسكتوب](visual-baseline/desktop/ledger.categories.png) · [موبايل](visual-baseline/mobile/ledger.categories.png) |
 | LEG-0045 | [clients.dashboard](#clientsdashboard) | — | legacy /legacy/ | 53 | 1 | [ديسكتوب](visual-baseline/desktop/clients.dashboard.png) |
 | LEG-0046 | [fuel](#fuel) | — | legacy /legacy/ | 7 | 0 | [ديسكتوب](visual-baseline/desktop/fuel.png) |
 | LEG-0047 | [documents](#documents) | — | legacy /legacy/ | 9 | 1 | [ديسكتوب](visual-baseline/desktop/documents.png) |
@@ -563,7 +563,7 @@
 
 ### <a id="ledgerquarterly"></a>إشعارات الخصم — `ledger.quarterly` — LEG-0024
 - **القسم:** الموردون · **في القايمة:** أيوه · **دالة الرسم:** `renderQuarterlyPage` (renderer/modules/ledger/pages-quarterly.js:39)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase61.js
+- **المكان المستهدف:** angular /withholding-notices · **الاختبارات:** phase61.js
 - **العنوان الظاهر:** النظام الموحد · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/ledger.quarterly.png) · [موبايل](visual-baseline/mobile/ledger.quarterly.png)
 
@@ -828,7 +828,7 @@
 
 ### <a id="ledgerreports"></a>تقارير الموردين — `ledger.reports` — LEG-0037
 - **القسم:** التقارير · **في القايمة:** أيوه · **دالة الرسم:** `lgRenderReportsPage` (renderer/modules/ledger/pages-reports.js:25)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase61.js
+- **المكان المستهدف:** angular /supplier-reports · **الاختبارات:** phase61.js
 - **العنوان الظاهر:** النظام الموحد · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/ledger.reports.png) · [موبايل](visual-baseline/mobile/ledger.reports.png)
 
@@ -891,7 +891,7 @@
 
 ### <a id="ledgerarchive"></a>أرشيف الموردين — `ledger.archive` — LEG-0040
 - **القسم:** الأرشيف · **في القايمة:** أيوه · **دالة الرسم:** `lgRenderArchivePage` (renderer/modules/ledger/pages-archive.js:215)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase61.js
+- **المكان المستهدف:** angular /supplier-archive · **الاختبارات:** phase61.js
 - **العنوان الظاهر:** الأرشيف · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/ledger.archive.png) · [موبايل](visual-baseline/mobile/ledger.archive.png)
 
@@ -988,7 +988,7 @@
 
 ### <a id="ledgercategories"></a>الاقتراحات — `ledger.categories` — LEG-0044
 - **القسم:** الإعدادات · **في القايمة:** أيوه · **دالة الرسم:** `renderCategoriesPage` (renderer/modules/ledger/pages-categories.js:4)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase61.js
+- **المكان المستهدف:** angular /suggestions · **الاختبارات:** phase61.js
 - **العنوان الظاهر:** النظام الموحد · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/ledger.categories.png) · [موبايل](visual-baseline/mobile/ledger.categories.png)
 

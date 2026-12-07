@@ -21,6 +21,8 @@
  * 13م.1 (قلب التوجيه بموافقة 2026-12-06، DEC-0156): «المستخدمون» → /users و«الإعدادات العامة» → /settings. مفيش شاشة كاملة:
  *   باقي تبويبات الإعدادات للديسكتوب بس أو مع موديولاتها (PHASE_13M_1_AFTER_REPORT). الرجوع: السطرين دول.
  * 13م.2 (قلب التوجيه بموافقة 2026-12-07، DEC-0156 م-6): «مركز المتابعة» → /dashboard و«مهامي» → /my-tasks. الرجوع: السطرين دول.
+ * 13م.3 (قلب التوجيه بموافقة 2026-12-07، DEC-0156 م-3): «إشعارات الخصم» → /withholding-notices و«تقارير الموردين» → /supplier-reports
+ *   و«أرشيف الموردين» → /supplier-archive و«الاقتراحات» → /suggestions. الرجوع: الأربع سطور دول.
  */
 /** `manageUsers`: الرابط بيظهر لمدير النظام بس (نفس حماية الشاشة — manageUsersGuard) */
 export interface PageRoute { key: string; label: string; icon: string; target: 'legacy' | 'angular'; path?: string; pilot?: boolean; manageUsers?: boolean }
@@ -37,6 +39,10 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'ledger.returns', label: 'المرتجعات — الشاشة الكاملة', icon: 'assignment_return', target: 'legacy' },
   { key: 'ledger.payments', label: 'الدفعات', icon: 'payments', target: 'angular', path: '/supplier-payments' },
   { key: 'ledger.payments', label: 'الدفعات — الشاشة الكاملة', icon: 'payments', target: 'legacy' },
+  { key: 'ledger.quarterly', label: 'إشعارات الخصم', icon: 'request_quote', target: 'angular', path: '/withholding-notices' },
+  { key: 'ledger.reports', label: 'تقارير الموردين', icon: 'summarize', target: 'angular', path: '/supplier-reports' },
+  { key: 'ledger.archive', label: 'أرشيف الموردين', icon: 'folder_open', target: 'angular', path: '/supplier-archive' },
+  { key: 'ledger.categories', label: 'الاقتراحات', icon: 'category', target: 'angular', path: '/suggestions' },
   { key: 'employees', label: 'الموظفين', icon: 'badge', target: 'angular', path: '/employees' },
   { key: 'employees', label: 'الموظفين — الشاشة الكاملة', icon: 'contact_page', target: 'legacy' },
   { key: 'workers', label: 'العمال', icon: 'engineering', target: 'angular', path: '/workers' },

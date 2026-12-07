@@ -28,11 +28,13 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
     inv('i5', { supplierId: 'sx2', invoiceNo: 'C-1', date: '2027-05-05', baseValue: 400, withheld: 4, totalInvoice: 400, netInvoice: 396, category: 'مصاريف', project: '' }),
     up('ledger.payments', 'px1', { supplierId: 'sx1', invoiceId: 'i1', amount: 990, date: '2027-01-20', method: 'تحويل', paymentNo: 1 }),
   ] })).status, 200, 'بيانات تجريبية');
+  const navHas = async (p) => { const h = await page.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'))); return h.some((x) => x.endsWith('/app/' + p)); };
   const txt = (sel) => page.innerText(sel).then((s) => s.trim());
   const ids = (sel) => page.evaluate((sel) => [...document.querySelectorAll(`${sel} tbody tr[data-id]`)].map((x) => x.getAttribute('data-id')), sel);
 
   console.log('[13م.3] إشعارات الخصم: الربع الأول 2027، والمبلغ بعد المرتجع (ق-1)');
   await page.goto(url + '/app/withholding-notices'); await page.waitForSelector('#rpStats');
+  ok(await navHas('withholding-notices'), 'القايمة: الرابط بيفتح /app/withholding-notices');
   await Promise.all([resp(/withholding/), page.selectOption('#rpYear', '2027')]); await settle();
   await Promise.all([resp(/withholding/), page.click('#rpPeriods [data-period="Q1"]')]); await settle();
   eq(await ids('#rpTable'), ['i1', 'i2'], 'فواتير الخصم بس، من غير المرتجع، الأقدم أولاً');
@@ -46,6 +48,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
 
   console.log('[13م.3] التقارير الدورية');
   await page.goto(url + '/app/supplier-reports'); await page.waitForSelector('#rpStats');
+  ok(await navHas('supplier-reports'), 'القايمة: الرابط بيفتح /app/supplier-reports');
   await Promise.all([resp(/periodic/), page.selectOption('#rpYear', '2027')]); await settle();
   await Promise.all([resp(/periodic/), page.click('#rpPeriods [data-period="Q1"]')]); await settle();
   eq((await ids('#rpTable')).sort(), ['i1', 'i2', 'r1'], 'كل فواتير الربع ومرتجعاته');
@@ -56,6 +59,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
 
   console.log('[13م.3] أرشيف الموردين');
   await page.goto(url + '/app/supplier-archive'); await page.waitForSelector('#arSuppliers .cat-card');
+  ok(await navHas('supplier-archive'), 'القايمة: الرابط بيفتح /app/supplier-archive');
   eq(await txt('#arSuppliers [data-supplier="sx1"] [data-c="invoices"]'), '📄 ٣', 'عدد فواتير المورد في المجلد');
   await Promise.all([resp(/supplier-archive/), page.fill('#arSearch', 'F-2').then(() => page.press('#arSearch', 'Enter'))]); await settle();
   eq(await page.$$eval('#arSuppliers .cat-card', (x) => x.map((e) => e.getAttribute('data-supplier'))), ['sx1'], 'البحث برقم فاتورة');
@@ -69,6 +73,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
 
   console.log('[13م.3] الاقتراحات: نفس قوايم القديمة، والحذف للقايمة بس (ق-2)');
   await page.goto(url + '/app/suggestions'); await page.waitForSelector('#sgCats');
+  ok(await navHas('suggestions'), 'القايمة: الرابط بيفتح /app/suggestions');
   await page.fill('#sgNewCat', 'نقل');
   await Promise.all([resp(/suggestions/), page.click('#sgAddCat')]); await settle();
   ok(await page.$('#sgCats [data-cat="نقل"]'), 'تصنيف جديد');

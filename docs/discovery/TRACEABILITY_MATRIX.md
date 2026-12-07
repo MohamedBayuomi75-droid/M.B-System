@@ -8,29 +8,29 @@
 ## 1. التغطية حسب النوع (LEG)
 | النوع | العدد | ليه اختبار بيلمسه | اتنقل للنظام الجديد |
 |---|---|---|---|
-| page | 54 | 54 (100%) | 21 |
+| page | 54 | 54 (100%) | 25 |
 | calc | 120 | 70 (58%) | 0 |
 | data-write | 30 | 30 (100%) | 0 |
 | modal | 63 | 28 (44%) | 0 |
 | export/print | 37 | 5 (14%) | 0 |
 | permission | 8 | 7 (88%) | 8 |
 | electron-capability | 42 | 18 (43%) | 0 |
-| **الإجمالي** | **354** | **212 (60%)** | **29** |
+| **الإجمالي** | **354** | **212 (60%)** | **33** |
 
 ## 2. التغطية حسب الموديول (LEG)
 | الموديول | العدد | منها P0 (مقترح) | ليه اختبار | اتنقل | قرارات مفتوحة بتمنعه |
 |---|---|---|---|---|---|
 | مشترك (core) | 97 | 10 | 41 (42%) | 0 | — |
 | الموارد البشرية | 69 | 21 | 44 (64%) | 8 | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| الموردون | 58 | 22 | 32 (55%) | 3 | — |
+| الموردون | 58 | 22 | 32 (55%) | 4 | — |
 | ديسكتوب | 42 | 15 | 18 (43%) | 0 | — |
 | العملاء والمشاريع | 38 | 11 | 30 (79%) | 2 | DEC-0035 (B-35) |
 | المخازن | 13 | 8 | 11 (85%) | 1 | DEC-0077 (B-77) |
-| الإعدادات | 11 | 1 | 10 (91%) | 10 | DEC-0035 (B-35) |
+| الإعدادات | 11 | 1 | 10 (91%) | 11 | DEC-0035 (B-35) |
 | (خارج القايمة) | 10 | 0 | 10 (100%) | 0 | — |
 | الحسابات | 6 | 0 | 6 (100%) | 3 | DEC-0013 (B-13)، DEC-0014 (B-14)، DEC-0015 (B-15)، DEC-0016 (B-16) |
-| التقارير | 4 | 0 | 4 (100%) | 0 | — |
-| الأرشيف | 3 | 0 | 3 (100%) | 0 | DEC-0061 (B-61) |
+| التقارير | 4 | 0 | 4 (100%) | 1 | — |
+| الأرشيف | 3 | 0 | 3 (100%) | 1 | DEC-0061 (B-61) |
 | مركز المتابعة | 1 | 0 | 1 (100%) | 1 | — |
 | مهامي | 1 | 0 | 1 (100%) | 1 | — |
 | حركة الموارد | 1 | 0 | 1 (100%) | 0 | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
@@ -112,7 +112,7 @@
 | LEG-0021 | page | العملاء والمشاريع | صفحة «CRM» (clients.crm) | renderer/modules/clients/pages-crm.js:40 | legacy /legacy/ | phase61.js | Verified (باختبار) | DEC-0035 (B-35) |
 | LEG-0022 | page | الموردون | صفحة «الموردون» (ledger.suppliers) | renderer/modules/ledger/pages-suppliers.js:3 | angular /suppliers | phase60.js، phase61.js، phase16.js، phase17.js، phase21.js، accounting-e2e.js (+19) | Implemented (اتنقل) | — |
 | LEG-0023 | page | الموردون | صفحة «الفواتير» (ledger.invoices) | renderer/modules/ledger/pages-invoices.js:35 | angular /supplier-invoices | phase16.js، phase17.js، phase21.js، phase62.js، phase67.js، phase68.js (+27) | Implemented (اتنقل) | — |
-| LEG-0024 | page | الموردون | صفحة «إشعارات الخصم» (ledger.quarterly) | renderer/modules/ledger/pages-quarterly.js:39 | legacy /legacy/ | phase61.js | Verified (باختبار) | — |
+| LEG-0024 | page | الموردون | صفحة «إشعارات الخصم» (ledger.quarterly) | renderer/modules/ledger/pages-quarterly.js:39 | angular /withholding-notices | phase61.js | Implemented (اتنقل) | — |
 | LEG-0025 | page | الموردون | صفحة «المرتجعات» (ledger.returns) | renderer/modules/ledger/pages-invoices.js:35 | angular /supplier-returns | phase61.js، phase67.js | Implemented (اتنقل) | — |
 | LEG-0026 | page | المخازن | صفحة «المخازن» (warehouses.home) | renderer/modules/warehouses/pages-home.js:6 | angular /warehouses | phase61.js، phase66.js، app-e2e.js، journeys-ops.e2e-spec.ts، sod-matrix.e2e-spec.ts، stock-adjustments.e2e-spec.ts | Implemented (اتنقل) | DEC-0077 (B-77) |
 | LEG-0027 | page | المخازن | صفحة «تقارير المخازن» (warehouses.reports) | renderer/modules/warehouses/pages-reports.js:2 | legacy /legacy/ | phase61.js | Verified (باختبار) | DEC-0077 (B-77) |
@@ -125,14 +125,14 @@
 | LEG-0034 | page | الحسابات | صفحة «حسابات العملاء» (clients.accounts) | renderer/modules/clients/pages-accounts.js:73 | legacy /legacy/ | phase61.js | Verified (باختبار) | DEC-0013 (B-13)، DEC-0014 (B-14)، DEC-0015 (B-15)، DEC-0016 (B-16) |
 | LEG-0035 | page | التقارير | صفحة «تقارير الموارد البشرية» (reports) | renderer/modules/hr/pages-reports.js:56 | legacy /legacy/ | phase22.js، phase61.js، accounting-e2e.js، finance-audit-e2e.js، labor-equipment-reports-e2e.js، mobile-e2e.js (+18) | Verified (باختبار) | — |
 | LEG-0036 | page | التقارير | صفحة «تقارير العملاء والمشاريع» (clients.reports) | renderer/modules/clients/pages-reports.js:4 | legacy /legacy/ | phase61.js | Verified (باختبار) | — |
-| LEG-0037 | page | التقارير | صفحة «تقارير الموردين» (ledger.reports) | renderer/modules/ledger/pages-reports.js:25 | legacy /legacy/ | phase61.js | Verified (باختبار) | — |
+| LEG-0037 | page | التقارير | صفحة «تقارير الموردين» (ledger.reports) | renderer/modules/ledger/pages-reports.js:25 | angular /supplier-reports | phase61.js | Implemented (اتنقل) | — |
 | LEG-0038 | page | التقارير | صفحة «تقارير الحسابات» (accounts.reports) | renderer/modules/accounts/pages-reports.js:2 | legacy /legacy/ | phase61.js | Verified (باختبار) | — |
 | LEG-0039 | page | الأرشيف | صفحة «أرشيف الموارد البشرية» (archive) | renderer/core/pages-archive.js:54 | legacy /legacy/ | phase22.js، phase61.js، phase14.js، phase3.js، phase74.js، phase75.js (+9) | Verified (باختبار) | DEC-0061 (B-61) |
-| LEG-0040 | page | الأرشيف | صفحة «أرشيف الموردين» (ledger.archive) | renderer/modules/ledger/pages-archive.js:215 | legacy /legacy/ | phase61.js | Verified (باختبار) | DEC-0061 (B-61) |
+| LEG-0040 | page | الأرشيف | صفحة «أرشيف الموردين» (ledger.archive) | renderer/modules/ledger/pages-archive.js:215 | angular /supplier-archive | phase61.js | Implemented (اتنقل) | DEC-0061 (B-61) |
 | LEG-0041 | page | الأرشيف | صفحة «أرشيف العملاء والمشاريع» (clients.archive) | renderer/modules/clients/pages-archive.js:36 | legacy /legacy/ | phase8.js | Verified (باختبار) | DEC-0061 (B-61) |
 | LEG-0042 | page | الإعدادات | صفحة «الإعدادات العامة» (backup) | renderer/core/pages-backup.js:5 | angular /settings | phase10.js، phase29.js، phase32.js، phase34.js، phase35.js، phase36.js (+8) | Implemented (اتنقل) | DEC-0035 (B-35) |
 | LEG-0043 | page | الإعدادات | صفحة «المستخدمون» (users) | renderer/core/pages-users.js:16 | angular /users | phase61.js، pages-smoke.js، phase10.js، phase11.js، phase12.js، phase13.js (+129) | Implemented (اتنقل) | DEC-0035 (B-35) |
-| LEG-0044 | page | الإعدادات | صفحة «الاقتراحات» (ledger.categories) | renderer/modules/ledger/pages-categories.js:4 | legacy /legacy/ | phase61.js، supplier-extras.e2e-spec.ts | Verified (باختبار) | DEC-0035 (B-35) |
+| LEG-0044 | page | الإعدادات | صفحة «الاقتراحات» (ledger.categories) | renderer/modules/ledger/pages-categories.js:4 | angular /suggestions | phase61.js، supplier-extras.e2e-spec.ts | Implemented (اتنقل) | DEC-0035 (B-35) |
 | LEG-0045 | page | (خارج القايمة) | صفحة «clients.dashboard» (clients.dashboard) — اسم بديل لـ dashboard | renderer/modules/hr/pages-dashboard.js:28 | legacy /legacy/ | phase20.js | Verified (باختبار) | — |
 | LEG-0046 | page | (خارج القايمة) | صفحة «fuel» (fuel) — اسم بديل لـ equipment | renderer/modules/hr/pages-equipment.js:32 | legacy /legacy/ | phase61.js، phase18.js، phase26.js، phase91.js، labor-equipment-reports-e2e.js، legacy-runner.js (+1) | Verified (باختبار) | — |
 | LEG-0047 | page | (خارج القايمة) | صفحة «documents» (documents) — اسم بديل لـ archive | renderer/core/pages-archive.js:54 | legacy /legacy/ | phase61.js، data.e2e-spec.ts، formulas.e2e-spec.ts، foundation.e2e-spec.ts، gl-opening.e2e-spec.ts، gl-posting.e2e-spec.ts (+5) | Verified (باختبار) | — |
