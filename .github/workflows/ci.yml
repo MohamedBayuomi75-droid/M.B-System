@@ -237,6 +237,9 @@ jobs:
       - name: Transfers and performance — 13M.4b (transfer moves the resource project in one transaction and the legacy UI sees it, review score, view-only)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/hr-ops-e2e.js
+      - name: Expenses — 13M.4c (kind and section boards, item lines, vehicle expense, legacy copies the legacy UI sees, items and sections management, view-only)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/expenses-e2e.js
       - name: XSS probe
         if: matrix.suite == 'web-app-security'
         run: node tools/security/xss-probe.js

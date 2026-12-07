@@ -1792,6 +1792,90 @@
     ],
     "type": "object"
    },
+   "ExpenseItemDto": {
+    "properties": {
+     "kind": {
+      "enum": [
+       "employee",
+       "supervisor",
+       "worker",
+       "driver",
+       "equipment"
+      ],
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "op": {
+      "enum": [
+       "add",
+       "remove",
+       "rename"
+      ],
+      "type": "string"
+     },
+     "to": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "op",
+     "label"
+    ],
+    "type": "object"
+   },
+   "ExpenseLineDto": {
+    "properties": {
+     "amount": {
+      "description": "المبلغ (رقم أو نص)",
+      "type": "object"
+     },
+     "item": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "item",
+     "amount"
+    ],
+    "type": "object"
+   },
+   "ExpenseSectionDto": {
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "op": {
+      "enum": [
+       "add",
+       "rename",
+       "delete"
+      ],
+      "type": "string"
+     },
+     "tab": {
+      "enum": [
+       "employees",
+       "supervisors",
+       "workers",
+       "drivers",
+       "equipment"
+      ],
+      "type": "string"
+     },
+     "to": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "tab",
+     "op",
+     "name"
+    ],
+    "type": "object"
+   },
    "ExtraFieldDto": {
     "properties": {
      "label": {
@@ -3029,6 +3113,51 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "SaveExpenseDto": {
+    "properties": {
+     "date": {
+      "type": "string"
+     },
+     "departmentId": {
+      "description": "قسم المعدة (المعدات بس)",
+      "type": "string"
+     },
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/ExpenseLineDto"
+      },
+      "type": "array"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "personId": {
+      "type": "string"
+     },
+     "personKind": {
+      "enum": [
+       "employee",
+       "supervisor",
+       "worker",
+       "driver",
+       "equipment"
+      ],
+      "type": "string"
+     },
+     "project": {
+      "type": "string"
+     },
+     "section": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "personKind",
+     "personId",
+     "lines"
+    ],
     "type": "object"
    },
    "SaveFieldItemDto": {
@@ -8939,6 +9068,300 @@
     "summary": "تعديل معدة (rev إلزامي)",
     "tags": [
      "v1 equipment"
+    ]
+   }
+  },
+  "/api/v1/expenses": {
+   "get": {
+    "operationId": "ExpensesController_list",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "tab",
+      "required": false,
+      "schema": {
+       "enum": [
+        "employees",
+        "supervisors",
+        "workers",
+        "drivers",
+        "equipment"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "description": "القسم (فاضي = الكل)",
+      "in": "query",
+      "name": "section",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "qName",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "qType",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "المصاريف: لوحات الفئات، ولوحات أقسام الفئة، والجدول بالفلاتر والإجمالي (renderExpensesPage)",
+    "tags": [
+     "v1 expenses"
+    ]
+   },
+   "post": {
+    "operationId": "ExpensesController_create",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SaveExpenseDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إضافة مصروف (شخص أو معدة) بالبنود",
+    "tags": [
+     "v1 expenses"
+    ]
+   }
+  },
+  "/api/v1/expenses/items": {
+   "post": {
+    "operationId": "ExpensesController_item",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ExpenseItemDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إدارة بنود المصاريف لكل فئة (إضافة، حذف من القايمة، تغيير اسم)",
+    "tags": [
+     "v1 expenses"
+    ]
+   }
+  },
+  "/api/v1/expenses/options": {
+   "get": {
+    "operationId": "ExpensesController_options",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "enum": [
+        "employee",
+        "supervisor",
+        "worker",
+        "driver",
+        "equipment"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "خيارات نافذة المصروف: الأشخاص/المعدات، والأقسام، والبنود المقترحة، والمشاريع",
+    "tags": [
+     "v1 expenses"
+    ]
+   }
+  },
+  "/api/v1/expenses/sections": {
+   "post": {
+    "operationId": "ExpensesController_section",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ExpenseSectionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إضافة / تعديل / حذف قسم مصاريف (والمصاريف اللي عليه)",
+    "tags": [
+     "v1 expenses"
+    ]
+   }
+  },
+  "/api/v1/expenses/{id}": {
+   "delete": {
+    "operationId": "ExpensesController_remove",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حذف مصروف (ومعاه نسخه القديمة)",
+    "tags": [
+     "v1 expenses"
+    ]
+   },
+   "get": {
+    "operationId": "ExpensesController_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تفاصيل مصروف (بالبنود)",
+    "tags": [
+     "v1 expenses"
+    ]
+   },
+   "patch": {
+    "operationId": "ExpensesController_update",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SaveExpenseDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تعديل مصروف",
+    "tags": [
+     "v1 expenses"
     ]
    }
   },

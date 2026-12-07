@@ -61,7 +61,7 @@ const PAGES = {
   transfers: { group: 'م-2', data: ['resourceTransfers', 'transfers'], note: 'شاشة `/app/transfers` جاهزة (13م.4ب): أمر النقل بيغيّر مشروع المورد في نفس المعاملة، والفلتر والبحث والحذف وExcel. القايمة اتقلبت 2026-12-07 بموافقة المستخدم' },
   workerDues: { group: 'م-5', data: ['workerPayments', 'payments'], full: ['كشوف الحساب', 'التصدير', 'الطباعة'], dec: 'DEC-0145' },
   'ledger.payments': { group: 'م-5', data: ['ledger.payments'], full: ['الحذف', 'التصدير', 'طباعة الكشف', 'المرفقات'], dec: '7.3' },
-  expenses: { group: 'م-2', data: ['expenses', 'licenseExpenses'] },
+  expenses: { group: 'م-2', data: ['expenses', 'licenseExpenses'], note: 'شاشة `/app/expenses` جاهزة (13م.4ج): لوحات الفئات والأقسام والجدول، والمصروف بالبنود (والمعدة)، والنسخ القديمة (supervisorExpenses/licenseExpenses)، وإدارة البنود والأقسام. «صرف وقود» وطباعة PDF من الشاشة الكاملة. القايمة لسه على القديمة لحد موافقة المستخدم' },
   costs: { group: 'م-5', data: ['costs'], full: ['التصدير', 'الطباعة'], dec: 'DEC-0145' },
   'clients.collections': { group: 'م-4', data: ['clients.collections'] },
   'clients.accounts': { group: 'م-4', data: [] },
