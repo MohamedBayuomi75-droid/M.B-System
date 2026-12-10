@@ -61,7 +61,7 @@ const PAGES = {
   transfers: { group: 'م-2', data: ['resourceTransfers', 'transfers'], note: 'شاشة `/app/transfers` جاهزة (13م.4ب): أمر النقل بيغيّر مشروع المورد في نفس المعاملة، والفلتر والبحث والحذف وExcel. القايمة اتقلبت 2026-12-07 بموافقة المستخدم' },
   workerDues: { group: 'م-5', data: ['workerPayments', 'payments'], full: ['كشوف الحساب', 'التصدير', 'الطباعة'], dec: 'DEC-0145' },
   'ledger.payments': { group: 'م-5', data: ['ledger.payments'], full: ['الحذف', 'التصدير', 'طباعة الكشف', 'المرفقات'], dec: '7.3' },
-  expenses: { group: 'م-2', data: ['expenses', 'licenseExpenses'], note: 'شاشة `/app/expenses` جاهزة (13م.4ج): لوحات الفئات والأقسام والجدول، والمصروف بالبنود (والمعدة)، والنسخ القديمة (supervisorExpenses/licenseExpenses)، وإدارة البنود والأقسام. «صرف وقود» وطباعة PDF من الشاشة الكاملة. القايمة لسه على القديمة لحد موافقة المستخدم' },
+  expenses: { group: 'م-2', data: ['expenses', 'licenseExpenses'], note: 'شاشة `/app/expenses` جاهزة (13م.4ج): لوحات الفئات والأقسام والجدول، والمصروف بالبنود (والمعدة)، والنسخ القديمة (supervisorExpenses/licenseExpenses)، وإدارة البنود والأقسام. «صرف وقود» وطباعة PDF من الشاشة الكاملة. القايمة اتقلبت 2026-12-07 بموافقة المستخدم' },
   costs: { group: 'م-5', data: ['costs'], full: ['التصدير', 'الطباعة'], dec: 'DEC-0145' },
   'clients.collections': { group: 'م-4', data: ['clients.collections'] },
   'clients.accounts': { group: 'م-4', data: [] },
@@ -76,7 +76,7 @@ const PAGES = {
   'clients.reports': { group: 'م-4', data: [] },
   'ledger.reports': { group: 'م-3', data: [], note: 'شاشة `/app/supplier-reports` جاهزة (13م.3): التقارير الدورية بالسنة والربع والفلاتر والتصدير. القايمة اتقلبت 2026-12-07 بموافقة المستخدم' },
   'accounts.reports': { group: 'م-5', data: [], note: 'جزء منها في `/app/accounting/reports` (المرحلة 10)' },
-  archive: { group: 'م-2', data: ['archiveTrash', 'personDocuments'] },
+  archive: { group: 'م-2', data: ['archiveTrash', 'personDocuments'], note: 'شاشة `/app/hr-archive` جاهزة (13م.4د): لوحات الأنواع ← الأقسام ← المجلدات ← المرفقات + السلة (استرجاع بصلاحية التعديل، حذف نهائي لمدير النظام ومسجّل). إدارة الأقسام ما اتنقلتش (الأقسام ثابتة). القايمة اتقلبت 2026-12-10 بالخطة الموحّدة' },
   'ledger.archive': { group: 'م-3', data: ['ledger.archiveFolders', 'ledger.archiveTrash'], note: 'شاشة `/app/supplier-archive` جاهزة (13م.3): مجلد لكل مورد بالأربع مجلدات. السلة والمجلدات اليدوية ماتنقلتش (ق-3/ق-4، 0 سجل). القايمة اتقلبت 2026-12-07 بموافقة المستخدم' },
   'clients.archive': { group: 'م-4', data: ['clients.docs'] },
   backup: { group: 'م-1', data: ['settings'], note: 'شاشة `/app/settings` (13م.1، القايمة اتقلبت 2026-12-06): الشركة والأوراق المطلوبة. باقي التبويبات: للديسكتوب، أو مع موديولاتها' },
@@ -85,8 +85,8 @@ const PAGES = {
   // صفحات الموارد البشرية الفرعية (HR_HIDDEN_PAGES): مش أزرار، بتتفتح من جوّه الصفحات
   employeeDetail: { group: 'م-2', data: [], note: 'صفحة الموظف: القديمة نفسها بتفتح personDetail. الجديدة `/app/person/employee/:id` (13م.4أ)' },
   personDetail: { group: 'م-2', data: [], note: 'شاشة `/app/person/:kind/:id` جاهزة (13م.4أ)، وزرار 👁 في القوايم الجديدة بيفتحها (اتقلبت 2026-12-07). الطباعة من الشاشة الكاملة لحد 13م.5' },
-  fuel: { group: 'م-2', data: ['fuelLogs'], note: 'اسم قديم: `/app/fuel` ← المعدات (13م.4أ ق-5)' },
-  documents: { group: 'م-2', data: ['personDocuments'], note: 'اسم قديم: `/app/documents` ← أرشيف الموارد البشرية (القديم لحد 13م.4د)' },
+  fuel: { group: 'م-2', data: ['fuelLogs'], note: 'شاشة `/app/fuel-logs` جاهزة (13م.4د): الفلاتر والإجماليات والإضافة (التكلفة بـMoney 6 خانات) والحذف. القايمة اتقلبت 2026-12-10 بالخطة الموحّدة' },
+  documents: { group: 'م-2', data: ['personDocuments'], note: 'اسم قديم: `/app/documents` ← `/app/hr-archive` (اتقلب 2026-12-10)' },
   assistant: { group: 'م-2', data: [], note: 'اسم قديم: `/app/assistant` ← اللوحة (13م.4أ ق-5)' },
   payroll: { group: 'م-2', data: ['payroll'], note: 'اسم قديم: `/app/payroll` ← المستحقات (13م.4أ ق-5)' },
 };

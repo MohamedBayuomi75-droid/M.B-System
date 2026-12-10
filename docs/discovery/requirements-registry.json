@@ -3972,7 +3972,7 @@
     "phase53.js",
     "phase59.js"
    ],
-   "target": "legacy /legacy/",
+   "target": "angular /expenses",
    "notes": "في القايمة، في مصفوفة الصلاحيات",
    "priorityStatus": "approved (DEC-0085)",
    "status": "verified-static"
@@ -4119,7 +4119,7 @@
     "phase22.js",
     "phase61.js"
    ],
-   "target": "legacy /legacy/",
+   "target": "angular /hr-archive",
    "notes": "في القايمة، في مصفوفة الصلاحيات",
    "priorityStatus": "approved (DEC-0085)",
    "status": "verified-static"
@@ -4252,7 +4252,7 @@
    "tests": [
     "phase61.js"
    ],
-   "target": "angular /fuel",
+   "target": "angular /fuel-logs",
    "notes": "مش في القايمة، مش في مصفوفة الصلاحيات",
    "priorityStatus": "approved (DEC-0085)",
    "status": "verified-static"
@@ -4270,7 +4270,7 @@
    "tests": [
     "phase61.js"
    ],
-   "target": "legacy /legacy/",
+   "target": "angular /hr-archive",
    "notes": "مش في القايمة، مش في مصفوفة الصلاحيات",
    "priorityStatus": "approved (DEC-0085)",
    "status": "verified-static"
@@ -4307,7 +4307,7 @@
     "phase22.js",
     "phase39.js"
    ],
-   "target": "legacy /legacy/",
+   "target": "angular /hr-home",
    "notes": "مش في القايمة، في مصفوفة الصلاحيات",
    "priorityStatus": "approved (DEC-0085)",
    "status": "verified-static"

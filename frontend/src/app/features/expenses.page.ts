@@ -50,7 +50,7 @@ const PAGE = 50;
               <button type="button" class="btn btn-outline btn-sm" id="btnExpAddSec" [disabled]="!d.can.add" (click)="secOpen('add')">إضافة قسم</button>
               <button type="button" class="btn btn-outline btn-sm" id="btnExpRenSec" [disabled]="!d.can.edit" (click)="secOpen('rename')">تعديل قسم</button>
               <button type="button" class="btn btn-outline btn-sm" id="btnExpDelSec" [disabled]="!d.can.delete" (click)="secOpen('delete')">حذف قسم</button>
-              @if (d.tab?.kind === 'equipment') { <a class="btn btn-outline" id="btnExpFuel" [href]="fuelUrl">⛽ صرف وقود</a> }
+              @if (d.tab?.kind === 'equipment') { <a class="btn btn-outline" id="btnExpFuel" routerLink="/fuel-logs" [queryParams]="{ add: 1 }">⛽ صرف وقود</a> }
               <button type="button" class="btn btn-primary" id="btnAddExp" [disabled]="!d.can.add" (click)="openForm(null)">+ مصروف</button>
             </div>
           </div>
@@ -71,7 +71,7 @@ const PAGE = 50;
             </div>
             <div class="btn-row page-header-actions">
               <button type="button" class="btn btn-outline btn-sm" id="expExport" (click)="exportXlsx()">تصدير Excel</button>
-              @if (d.tab?.kind === 'equipment') { <a class="btn btn-outline" id="btnExpFuel" [href]="fuelUrl">⛽ صرف وقود</a> }
+              @if (d.tab?.kind === 'equipment') { <a class="btn btn-outline" id="btnExpFuel" routerLink="/fuel-logs" [queryParams]="{ add: 1 }">⛽ صرف وقود</a> }
               <button type="button" class="btn btn-primary" id="btnAddExp" [disabled]="!d.can.add" (click)="openForm(null)">+ مصروف</button>
             </div>
           </div>
@@ -237,7 +237,6 @@ export class ExpensesPage implements OnInit {
   readonly busy = signal(false);
   tab = ''; section = ''; showAll = false; pg = 0;
   qName = ''; qType = ''; from = ''; to = '';
-  readonly fuelUrl = legacyUrl('expenses');
   readonly legacyPrint = legacyUrl('expenses');
   money = money; fmtDate = fmtDate;
 

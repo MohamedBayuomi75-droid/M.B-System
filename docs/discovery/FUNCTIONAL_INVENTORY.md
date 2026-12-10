@@ -52,7 +52,7 @@
 | LEG-0028 | [حركة الموارد](#transfers) | حركة الموارد | angular /transfers | 6 | 1 | [ديسكتوب](visual-baseline/desktop/transfers.png) · [موبايل](visual-baseline/mobile/transfers.png) |
 | LEG-0029 | [المستحقات](#workerDues) | الحسابات | angular /worker-dues | 8 | 0 | [ديسكتوب](visual-baseline/desktop/workerDues.png) · [موبايل](visual-baseline/mobile/workerDues.png) |
 | LEG-0030 | [الدفعات](#ledgerpayments) | الحسابات | angular /supplier-payments | 12 | 3 | [ديسكتوب](visual-baseline/desktop/ledger.payments.png) · [موبايل](visual-baseline/mobile/ledger.payments.png) |
-| LEG-0031 | [مصاريف شاملة](#expenses) | الحسابات | legacy /legacy/ | 9 | 0 | [ديسكتوب](visual-baseline/desktop/expenses.png) · [موبايل](visual-baseline/mobile/expenses.png) |
+| LEG-0031 | [مصاريف شاملة](#expenses) | الحسابات | angular /expenses | 9 | 0 | [ديسكتوب](visual-baseline/desktop/expenses.png) · [موبايل](visual-baseline/mobile/expenses.png) |
 | LEG-0032 | [تكاليف شاملة](#costs) | الحسابات | angular /costs | 9 | 0 | [ديسكتوب](visual-baseline/desktop/costs.png) · [موبايل](visual-baseline/mobile/costs.png) |
 | LEG-0033 | [الإيرادات](#clientscollections) | الحسابات | legacy /legacy/ | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.collections.png) · [موبايل](visual-baseline/mobile/clients.collections.png) |
 | LEG-0034 | [حسابات العملاء](#clientsaccounts) | الحسابات | legacy /legacy/ | 5 | 1 | [ديسكتوب](visual-baseline/desktop/clients.accounts.png) · [موبايل](visual-baseline/mobile/clients.accounts.png) |
@@ -60,17 +60,17 @@
 | LEG-0036 | [تقارير العملاء والمشاريع](#clientsreports) | التقارير | legacy /legacy/ | 3 | 0 | [ديسكتوب](visual-baseline/desktop/clients.reports.png) · [موبايل](visual-baseline/mobile/clients.reports.png) |
 | LEG-0037 | [تقارير الموردين](#ledgerreports) | التقارير | angular /supplier-reports | 16 | 2 | [ديسكتوب](visual-baseline/desktop/ledger.reports.png) · [موبايل](visual-baseline/mobile/ledger.reports.png) |
 | LEG-0038 | [تقارير الحسابات](#accountsreports) | التقارير | legacy /legacy/ | 3 | 0 | [ديسكتوب](visual-baseline/desktop/accounts.reports.png) · [موبايل](visual-baseline/mobile/accounts.reports.png) |
-| LEG-0039 | [أرشيف الموارد البشرية](#archive) | الأرشيف | legacy /legacy/ | 9 | 1 | [ديسكتوب](visual-baseline/desktop/archive.png) · [موبايل](visual-baseline/mobile/archive.png) |
+| LEG-0039 | [أرشيف الموارد البشرية](#archive) | الأرشيف | angular /hr-archive | 9 | 1 | [ديسكتوب](visual-baseline/desktop/archive.png) · [موبايل](visual-baseline/mobile/archive.png) |
 | LEG-0040 | [أرشيف الموردين](#ledgerarchive) | الأرشيف | angular /supplier-archive | 5 | 1 | [ديسكتوب](visual-baseline/desktop/ledger.archive.png) · [موبايل](visual-baseline/mobile/ledger.archive.png) |
 | LEG-0041 | [أرشيف العملاء والمشاريع](#clientsarchive) | الأرشيف | legacy /legacy/ | 4 | 0 | [ديسكتوب](visual-baseline/desktop/clients.archive.png) · [موبايل](visual-baseline/mobile/clients.archive.png) |
 | LEG-0042 | [الإعدادات العامة](#backup) | الإعدادات | angular /settings | 115 | 6 | [ديسكتوب](visual-baseline/desktop/backup.png) · [موبايل](visual-baseline/mobile/backup.png) |
 | LEG-0043 | [المستخدمون](#users) | الإعدادات | angular /users | 6 | 2 | [ديسكتوب](visual-baseline/desktop/users.png) · [موبايل](visual-baseline/mobile/users.png) |
 | LEG-0044 | [الاقتراحات](#ledgercategories) | الإعدادات | angular /suggestions | 8 | 2 | [ديسكتوب](visual-baseline/desktop/ledger.categories.png) · [موبايل](visual-baseline/mobile/ledger.categories.png) |
 | LEG-0045 | [clients.dashboard](#clientsdashboard) | — | legacy /legacy/ | 53 | 1 | [ديسكتوب](visual-baseline/desktop/clients.dashboard.png) |
-| LEG-0046 | [fuel](#fuel) | — | angular /fuel | 7 | 0 | [ديسكتوب](visual-baseline/desktop/fuel.png) |
-| LEG-0047 | [documents](#documents) | — | legacy /legacy/ | 9 | 1 | [ديسكتوب](visual-baseline/desktop/documents.png) |
+| LEG-0046 | [fuel](#fuel) | — | angular /fuel-logs | 7 | 0 | [ديسكتوب](visual-baseline/desktop/fuel.png) |
+| LEG-0047 | [documents](#documents) | — | angular /hr-archive | 9 | 1 | [ديسكتوب](visual-baseline/desktop/documents.png) |
 | LEG-0048 | [assistant](#assistant) | — | angular /assistant | 53 | 1 | [ديسكتوب](visual-baseline/desktop/assistant.png) |
-| LEG-0049 | [departments](#departments) | — | legacy /legacy/ | 9 | 0 | [ديسكتوب](visual-baseline/desktop/departments.png) |
+| LEG-0049 | [departments](#departments) | — | angular /hr-home | 9 | 0 | [ديسكتوب](visual-baseline/desktop/departments.png) |
 | LEG-0050 | [payroll](#payroll) | — | angular /payroll | 8 | 0 | [ديسكتوب](visual-baseline/desktop/payroll.png) |
 | LEG-0051 | [employeeDetail](#employeeDetail) | — | angular /person | 1 | 0 | [ديسكتوب](visual-baseline/desktop/employeeDetail.png) |
 | LEG-0052 | [personDetail](#personDetail) | — | angular /person | 1 | 0 | [ديسكتوب](visual-baseline/desktop/personDetail.png) |
@@ -716,7 +716,7 @@
 
 ### <a id="expenses"></a>مصاريف شاملة — `expenses` — LEG-0031
 - **القسم:** الحسابات · **في القايمة:** أيوه · **دالة الرسم:** `renderExpensesPage` (renderer/modules/hr/pages-ops.js:1244)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase17.js، phase26.js، phase53.js، phase59.js
+- **المكان المستهدف:** angular /expenses · **الاختبارات:** phase17.js، phase26.js، phase53.js، phase59.js
 - **العنوان الظاهر:** المصاريف · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/expenses.png) · [موبايل](visual-baseline/mobile/expenses.png)
 
@@ -868,7 +868,7 @@
 
 ### <a id="archive"></a>أرشيف الموارد البشرية — `archive` — LEG-0039
 - **القسم:** الأرشيف · **في القايمة:** أيوه · **دالة الرسم:** `renderArchivePage` (renderer/core/pages-archive.js:54)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase22.js، phase61.js
+- **المكان المستهدف:** angular /hr-archive · **الاختبارات:** phase22.js، phase61.js
 - **العنوان الظاهر:** الأرشيف · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/archive.png) · [موبايل](visual-baseline/mobile/archive.png)
 
@@ -1034,7 +1034,7 @@
 
 ### <a id="fuel"></a>fuel — `fuel` — LEG-0046
 - **القسم:** — · **في القايمة:** لأ · **دالة الرسم:** `renderEquipmentPage` (renderer/modules/hr/pages-equipment.js:32)
-- **المكان المستهدف:** angular /fuel · **الاختبارات:** phase61.js
+- **المكان المستهدف:** angular /fuel-logs · **الاختبارات:** phase61.js
 - **العنوان الظاهر:** المعدات والمركبات · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/fuel.png)
 
@@ -1049,7 +1049,7 @@
 
 ### <a id="documents"></a>documents — `documents` — LEG-0047
 - **القسم:** — · **في القايمة:** لأ · **دالة الرسم:** `renderArchivePage` (renderer/core/pages-archive.js:54)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase61.js
+- **المكان المستهدف:** angular /hr-archive · **الاختبارات:** phase61.js
 - **العنوان الظاهر:** الأرشيف · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/documents.png)
 
@@ -1095,7 +1095,7 @@
 
 ### <a id="departments"></a>departments — `departments` — LEG-0049
 - **القسم:** — · **في القايمة:** لأ · **دالة الرسم:** `renderHrHomePage` (renderer/core/boards.js:172)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase22.js، phase39.js
+- **المكان المستهدف:** angular /hr-home · **الاختبارات:** phase22.js، phase39.js
 - **العنوان الظاهر:** 👥 لوحات الموارد البشرية · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/departments.png)
 

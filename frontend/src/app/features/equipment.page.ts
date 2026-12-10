@@ -1,7 +1,7 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { legacyUrl } from '../core/page-routes';
 import { errorCode, errorMessage, SessionService } from '../core/session.service';
@@ -41,7 +41,7 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
  */
 @Component({
   selector: 'app-equipment',
-  imports: [FormsModule],
+  imports: [FormsModule, RouterLink],
   template: `
     @if (view() === 'daily') {
       <div class="page">
@@ -118,6 +118,7 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
           </div>
           <div class="btn-row">
             <span class="page-export-bar" style="display:inline-flex;gap:6px;"><a class="btn btn-outline btn-sm" [href]="full" title="التصدير من الشاشة الكاملة">إكسيل</a><a class="btn btn-outline btn-sm" [href]="full" title="التصدير من الشاشة الكاملة">CSV</a></span>
+            <a class="btn btn-outline btn-sm" id="btnEqFuel" routerLink="/fuel-logs" [queryParams]="{ add: 1 }">⛽ صرف وقود</a>
             @if (dept() === ext) { <button type="button" class="btn btn-green-strong" id="btnAddExtCar" [disabled]="!canAdd" (click)="openEdit(null)">+ إضافة سيارة خارجية</button> }
             @else { <button type="button" class="btn btn-primary" id="btnAddEquip" [disabled]="!canAdd" (click)="openEdit(null)">+ إضافة معدة</button> }
           </div>

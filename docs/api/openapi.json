@@ -989,6 +989,44 @@
     ],
     "type": "object"
    },
+   "CreateFuelDto": {
+    "properties": {
+     "cost": {
+      "description": "لو فاضية بتتحسب لترات × سعر",
+      "type": "string"
+     },
+     "date": {
+      "type": "string"
+     },
+     "driverId": {
+      "type": "string"
+     },
+     "equipmentId": {
+      "type": "string"
+     },
+     "hours": {
+      "type": "string"
+     },
+     "liters": {
+      "description": "لترات (نص عشري)",
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "pricePerLiter": {
+      "type": "string"
+     },
+     "project": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "equipmentId",
+     "liters"
+    ],
+    "type": "object"
+   },
    "CreateItemDto": {
     "properties": {
      "category": {
@@ -10385,6 +10423,136 @@
     ]
    }
   },
+  "/api/v1/fuel": {
+   "get": {
+    "operationId": "FuelController_list",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "equipmentId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "سجل صرف الوقود (الأحدث أولًا) بفلتر المعدة والفترة والبحث، مع الإجماليات",
+    "tags": [
+     "v1 fuel"
+    ]
+   },
+   "post": {
+    "operationId": "FuelController_create",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateFuelDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "صرف وقود جديد (التكلفة = لترات × سعر لو مش مكتوبة، بـ Money 6 خانات)",
+    "tags": [
+     "v1 fuel"
+    ]
+   }
+  },
+  "/api/v1/fuel/options": {
+   "get": {
+    "operationId": "FuelController_options",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "خيارات صرف الوقود: المعدات بسعر الوقود، والسائقين، والمشاريع",
+    "tags": [
+     "v1 fuel"
+    ]
+   }
+  },
+  "/api/v1/fuel/{id}": {
+   "delete": {
+    "operationId": "FuelController_remove",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حذف سجل وقود",
+    "tags": [
+     "v1 fuel"
+    ]
+   }
+  },
   "/api/v1/gl/accounts": {
    "get": {
     "operationId": "GlController_accounts",
@@ -12084,6 +12252,249 @@
     "summary": "تاريخ سجل: كل تعديل بقيمته قبل وبعد والمستخدم والوقت",
     "tags": [
      "v1 history"
+    ]
+   }
+  },
+  "/api/v1/hr-archive": {
+   "get": {
+    "operationId": "HrArchiveController_kinds",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "أرشيف الموارد البشرية: لوحات الأنواع بعدد المجلدات والمرفقات وعدد السلة",
+    "tags": [
+     "v1 hr-archive"
+    ]
+   }
+  },
+  "/api/v1/hr-archive/folder/{kind}/{id}": {
+   "get": {
+    "operationId": "HrArchiveController_folder",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مجلد: ملفاته القديمة (والجديدة من /api/attachments)",
+    "tags": [
+     "v1 hr-archive"
+    ]
+   }
+  },
+  "/api/v1/hr-archive/people": {
+   "get": {
+    "operationId": "HrArchiveController_people",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "enum": [
+        "employee",
+        "supervisor",
+        "worker",
+        "driver",
+        "equipment",
+        "project"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "description": "معرّف القسم، أو __none__ لبدون قسم، أو فاضي للكل",
+      "in": "query",
+      "name": "section",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مجلدات القسم (بحث بالاسم أو الكود)",
+    "tags": [
+     "v1 hr-archive"
+    ]
+   }
+  },
+  "/api/v1/hr-archive/sections": {
+   "get": {
+    "operationId": "HrArchiveController_sections",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "enum": [
+        "employee",
+        "supervisor",
+        "worker",
+        "driver",
+        "equipment",
+        "project"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "description": "معرّف القسم، أو __none__ لبدون قسم، أو فاضي للكل",
+      "in": "query",
+      "name": "section",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "أقسام النوع بعدد المجلدات والمرفقات",
+    "tags": [
+     "v1 hr-archive"
+    ]
+   }
+  },
+  "/api/v1/hr-archive/trash": {
+   "get": {
+    "operationId": "HrArchiveController_trash",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "سلة الأرشيف",
+    "tags": [
+     "v1 hr-archive"
+    ]
+   }
+  },
+  "/api/v1/hr-archive/trash/{id}": {
+   "delete": {
+    "operationId": "HrArchiveController_purge",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حذف نهائي من السلة (مدير النظام بس، بيتسجّل في المراجعة)",
+    "tags": [
+     "v1 hr-archive"
+    ]
+   }
+  },
+  "/api/v1/hr-archive/trash/{id}/restore": {
+   "post": {
+    "operationId": "HrArchiveController_restore",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "استرجاع من السلة (صلاحية التعديل)",
+    "tags": [
+     "v1 hr-archive"
     ]
    }
   },

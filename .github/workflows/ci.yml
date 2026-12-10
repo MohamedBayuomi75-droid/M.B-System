@@ -240,6 +240,9 @@ jobs:
       - name: Expenses — 13M.4c (kind and section boards, item lines, vehicle expense, legacy copies the legacy UI sees, items and sections management, view-only)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/expenses-e2e.js
+      - name: Fuel logs and HR archive — 13M.4d (fuel form with Money cost, archive boards, trash restore, admin-only audited purge, old aliases, view-only)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/fuel-archive-e2e.js
       - name: XSS probe
         if: matrix.suite == 'web-app-security'
         run: node tools/security/xss-probe.js

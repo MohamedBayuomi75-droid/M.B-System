@@ -27,6 +27,8 @@
  *   وemployeeDetail) → /person/:kind/:id من زرار 👁، والأسامي القديمة fuel/payroll/assistant → صفحاتها. «documents» لسه على الأرشيف القديم
  *   لحد 13م.4د. الطباعة من الشاشة الكاملة لحد 13م.5. الرجوع: الست سطور دول.
  * 13م.4ب (قلب التوجيه بموافقة 2026-12-07، DEC-0156 م-2): «حركة ونقل الموارد» → /transfers و«تقييم الأداء» → /performance. الرجوع: السطرين دول.
+ * 13م.4ج (قلب التوجيه بموافقة 2026-12-07، DEC-0156 م-2): «المصاريف» → /expenses. «صرف وقود» وPDF من الشاشة الكاملة. الرجوع: السطر ده.
+ * 13م.4د (قلب التوجيه بموافقة المستخدم 2026-12-10 — قرار الخطة الموحّدة): «archive» (والاسم القديم documents) → /hr-archive، و«fuel» → /fuel-logs، و«departments» → /hr-home. الرجوع: الأربع سطور دول.
  */
 /** `manageUsers`: الرابط بيظهر لمدير النظام بس (نفس حماية الشاشة — manageUsersGuard) */
 export interface PageRoute { key: string; label: string; icon: string; target: 'legacy' | 'angular'; path?: string; pilot?: boolean; manageUsers?: boolean }
@@ -58,11 +60,15 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'hrHome', label: 'لوحات الموارد البشرية', icon: 'dashboard', target: 'angular', path: '/hr-home' },
   { key: 'personDetail', label: 'صفحة الشخص', icon: 'person', target: 'angular', path: '/person' },
   { key: 'employeeDetail', label: 'صفحة الموظف', icon: 'badge', target: 'angular', path: '/person' },
-  { key: 'fuel', label: 'المعدات (اسم قديم)', icon: 'agriculture', target: 'angular', path: '/fuel' },
+  { key: 'fuel', label: 'صرف الوقود', icon: 'local_gas_station', target: 'angular', path: '/fuel-logs' },
+  { key: 'archive', label: 'الأرشيف', icon: 'folder_open', target: 'angular', path: '/hr-archive' },
+  { key: 'documents', label: 'المستندات (اسم قديم)', icon: 'folder_open', target: 'angular', path: '/hr-archive' },
+  { key: 'departments', label: 'الأقسام (اسم قديم)', icon: 'dashboard', target: 'angular', path: '/hr-home' },
   { key: 'payroll', label: 'المستحقات (اسم قديم)', icon: 'payments', target: 'angular', path: '/payroll' },
   { key: 'assistant', label: 'مركز المتابعة (اسم قديم)', icon: 'dashboard', target: 'angular', path: '/assistant' },
   { key: 'transfers', label: 'حركة ونقل الموارد', icon: 'swap_horiz', target: 'angular', path: '/transfers' },
   { key: 'performance', label: 'تقييم الأداء', icon: 'star', target: 'angular', path: '/performance' },
+  { key: 'expenses', label: 'المصاريف', icon: 'receipt_long', target: 'angular', path: '/expenses' },
   { key: 'leaves', label: 'الإجازات', icon: 'event_busy', target: 'angular', path: '/leaves' },
   { key: 'leaves', label: 'الإجازات — الشاشة الكاملة', icon: 'event_note', target: 'legacy' },
   { key: 'workerAttendance', label: 'اليوميات', icon: 'calendar_month', target: 'angular', path: '/worker-attendance' },
