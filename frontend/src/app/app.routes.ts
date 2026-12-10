@@ -56,7 +56,7 @@ export const routes: Routes = [
       { path: 'accounting/opening', canActivate: [pageGuard], data: { page: 'gl.journals', skin: 'legacy', tab: 'opening' }, loadComponent: () => import('./features/accounting.page').then((m) => m.AccountingPage), title: 'الأرصدة الافتتاحية — المحاسبة العامة' },
       { path: 'reports/projects', canActivate: [pageGuard], data: { page: 'projects', skin: 'legacy' }, loadComponent: () => import('./features/project-report.page').then((m) => m.ProjectReportPage), title: 'تقرير المشاريع' },
       { path: 'reports/suppliers', data: { skin: 'legacy' }, loadComponent: () => import('./features/suppliers-report.page').then((m) => m.SuppliersReportPage), title: 'تقرير الموردين' },
-      { path: 'reports/warehouses', data: { skin: 'legacy' }, loadComponent: () => import('./features/warehouses-report.page').then((m) => m.WarehousesReportPage), title: 'تقرير المخازن' },
+      { path: 'reports/warehouses', canActivate: [pageGuard], data: { page: 'warehouses.reports', skin: 'legacy' }, loadComponent: () => import('./features/warehouses-report.page').then((m) => m.WarehousesReportPage), title: 'تقرير المخازن' },
       { path: 'reports/labor', data: { skin: 'legacy' }, loadComponent: () => import('./features/labor-report.page').then((m) => m.LaborReportPage), title: 'تقرير العمالة' },
       { path: 'reports/equipment', data: { skin: 'legacy' }, loadComponent: () => import('./features/equipment-report.page').then((m) => m.EquipmentReportPage), title: 'تقرير المعدات' },
       { path: 'reports/audit', data: { skin: 'legacy' }, loadComponent: () => import('./features/audit-report.page').then((m) => m.AuditReportPage), title: 'سجل التدقيق' },

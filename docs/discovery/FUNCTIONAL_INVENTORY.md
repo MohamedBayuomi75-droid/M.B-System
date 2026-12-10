@@ -48,7 +48,7 @@
 | LEG-0024 | [إشعارات الخصم](#ledgerquarterly) | الموردون | angular /withholding-notices | 17 | 2 | [ديسكتوب](visual-baseline/desktop/ledger.quarterly.png) · [موبايل](visual-baseline/mobile/ledger.quarterly.png) |
 | LEG-0025 | [المرتجعات](#ledgerreturns) | الموردون | angular /supplier-returns | 9 | 2 | [ديسكتوب](visual-baseline/desktop/ledger.returns.png) · [موبايل](visual-baseline/mobile/ledger.returns.png) |
 | LEG-0026 | [المخازن](#warehouseshome) | المخازن | angular /warehouses | 11 | 3 | [ديسكتوب](visual-baseline/desktop/warehouses.home.png) · [موبايل](visual-baseline/mobile/warehouses.home.png) |
-| LEG-0027 | [تقارير المخازن](#warehousesreports) | المخازن | legacy /legacy/ | 3 | 0 | [ديسكتوب](visual-baseline/desktop/warehouses.reports.png) · [موبايل](visual-baseline/mobile/warehouses.reports.png) |
+| LEG-0027 | [تقارير المخازن](#warehousesreports) | المخازن | angular /reports/warehouses | 3 | 0 | [ديسكتوب](visual-baseline/desktop/warehouses.reports.png) · [موبايل](visual-baseline/mobile/warehouses.reports.png) |
 | LEG-0028 | [حركة الموارد](#transfers) | حركة الموارد | angular /transfers | 6 | 1 | [ديسكتوب](visual-baseline/desktop/transfers.png) · [موبايل](visual-baseline/mobile/transfers.png) |
 | LEG-0029 | [المستحقات](#workerDues) | الحسابات | angular /worker-dues | 8 | 0 | [ديسكتوب](visual-baseline/desktop/workerDues.png) · [موبايل](visual-baseline/mobile/workerDues.png) |
 | LEG-0030 | [الدفعات](#ledgerpayments) | الحسابات | angular /supplier-payments | 12 | 3 | [ديسكتوب](visual-baseline/desktop/ledger.payments.png) · [موبايل](visual-baseline/mobile/ledger.payments.png) |
@@ -635,7 +635,7 @@
 
 ### <a id="warehousesreports"></a>تقارير المخازن — `warehouses.reports` — LEG-0027
 - **القسم:** المخازن · **في القايمة:** أيوه · **دالة الرسم:** `renderWarehousesReportsPage` (renderer/modules/warehouses/pages-reports.js:2)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase61.js
+- **المكان المستهدف:** angular /reports/warehouses · **الاختبارات:** phase61.js
 - **العنوان الظاهر:** تقارير المخازن · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/warehouses.reports.png) · [موبايل](visual-baseline/mobile/warehouses.reports.png)
 

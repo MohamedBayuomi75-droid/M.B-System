@@ -45,7 +45,7 @@
 | LEG-0024 | page | الموردون | صفحة «إشعارات الخصم» (ledger.quarterly) | P1 | renderer/modules/ledger/pages-quarterly.js:39 | angular /withholding-notices | phase61.js | verified-static | في القايمة، في مصفوفة الصلاحيات |
 | LEG-0025 | page | الموردون | صفحة «المرتجعات» (ledger.returns) | P1 | renderer/modules/ledger/pages-invoices.js:35 | angular /supplier-returns | phase61.js | verified-static | في القايمة، في مصفوفة الصلاحيات |
 | LEG-0026 | page | المخازن | صفحة «المخازن» (warehouses.home) | P1 | renderer/modules/warehouses/pages-home.js:6 | angular /warehouses | phase61.js | verified-static | في القايمة، في مصفوفة الصلاحيات |
-| LEG-0027 | page | المخازن | صفحة «تقارير المخازن» (warehouses.reports) | P1 | renderer/modules/warehouses/pages-reports.js:2 | legacy /legacy/ | phase61.js | verified-static | في القايمة، في مصفوفة الصلاحيات |
+| LEG-0027 | page | المخازن | صفحة «تقارير المخازن» (warehouses.reports) | P1 | renderer/modules/warehouses/pages-reports.js:2 | angular /reports/warehouses | phase61.js | verified-static | في القايمة، في مصفوفة الصلاحيات |
 | LEG-0028 | page | حركة الموارد | صفحة «حركة الموارد» (transfers) | P1 | renderer/modules/hr/pages-ops.js:336 | angular /transfers | phase61.js | verified-static | في القايمة، في مصفوفة الصلاحيات |
 | LEG-0029 | page | الحسابات | صفحة «المستحقات» (workerDues) | P1 | renderer/modules/hr/pages-worker-dues.js:79 | angular /worker-dues | phase61.js | verified-static | في القايمة، في مصفوفة الصلاحيات |
 | LEG-0030 | page | الحسابات | صفحة «الدفعات» (ledger.payments) | P1 | renderer/modules/ledger/pages-payments.js:33 | angular /supplier-payments | phase61.js | verified-static | في القايمة، في مصفوفة الصلاحيات |

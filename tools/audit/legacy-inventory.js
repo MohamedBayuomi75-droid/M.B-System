@@ -57,7 +57,7 @@ const PAGES = {
   'ledger.quarterly': { group: 'م-3', data: [], note: 'شاشة `/app/withholding-notices` جاهزة (13م.3): نفس الفلاتر والإجماليات، والمبلغ بعد المرتجع المربوط (ق-1). القايمة اتقلبت 2026-12-07 بموافقة المستخدم' },
   'ledger.returns': { group: 'م-5', data: [], full: ['الحذف', 'التصدير', 'المرفقات'], dec: 'DEC-0108' },
   'warehouses.home': { group: 'م-5', data: ['warehouses.items', 'warehouses.locations', 'warehouses.movements', 'warehouses.stocktakes'], full: ['الاستلام والصرف بتكلفتهم', 'الجرد'], dec: '6.2-ب', note: 'التكلفة مستنية B-20 (E-03)' },
-  'warehouses.reports': { group: 'م-5', data: [], note: 'تقارير المخازن. التقييم مستني B-20 (E-03)' },
+  'warehouses.reports': { group: 'م-5', data: [], full: ['قيمة المخزون وقيمة كل مخزن (مستنية B-20/E-03)'], note: 'شاشة `/app/reports/warehouses` جاهزة (11.4): الأرصدة وحركة الفترة والمحجوز والمتاح وتحت الحد الأدنى. القيمة مؤجّلة لـ B-20 (E-03). القايمة اتقلبت 2026-12-10 بالخطة الموحّدة' },
   transfers: { group: 'م-2', data: ['resourceTransfers', 'transfers'], note: 'شاشة `/app/transfers` جاهزة (13م.4ب): أمر النقل بيغيّر مشروع المورد في نفس المعاملة، والفلتر والبحث والحذف وExcel. القايمة اتقلبت 2026-12-07 بموافقة المستخدم' },
   workerDues: { group: 'م-5', data: ['workerPayments', 'payments'], full: ['كشوف الحساب', 'التصدير', 'الطباعة'], dec: 'DEC-0145' },
   'ledger.payments': { group: 'م-5', data: ['ledger.payments'], full: ['الحذف', 'التصدير', 'طباعة الكشف', 'المرفقات'], dec: '7.3' },

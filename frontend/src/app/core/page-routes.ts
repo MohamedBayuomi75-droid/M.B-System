@@ -28,6 +28,7 @@
  *   لحد 13م.4د. الطباعة من الشاشة الكاملة لحد 13م.5. الرجوع: الست سطور دول.
  * 13م.4ب (قلب التوجيه بموافقة 2026-12-07، DEC-0156 م-2): «حركة ونقل الموارد» → /transfers و«تقييم الأداء» → /performance. الرجوع: السطرين دول.
  * 13م.4ج (قلب التوجيه بموافقة 2026-12-07، DEC-0156 م-2): «المصاريف» → /expenses. «صرف وقود» وPDF من الشاشة الكاملة. الرجوع: السطر ده.
+ * 13م.5أ (قلب التوجيه بموافقة المستخدم 2026-12-10 — قرار الخطة الموحّدة، DEC-0156 م-5): «warehouses.reports» → /reports/warehouses (تقرير المخازن 11.4: الأرصدة وحركة الفترة والحد الأدنى). التقييم (قيمة المخزون) مؤجّل لـ B-20 (E-03) زي ما كان. الرجوع: السطرين.
  * 13م.4هـ (قلب التوجيه بموافقة المستخدم 2026-12-10 — قرار الخطة الموحّدة): «reports» → /hr-reports (التقارير التشغيلية؛ النظرة العامة والتنبيهات والتقرير الفردي في الشاشة الكاملة). الرجوع: السطرين.
  * 13م.4د (قلب التوجيه بموافقة المستخدم 2026-12-10 — قرار الخطة الموحّدة): «archive» (والاسم القديم documents) → /hr-archive، و«fuel» → /fuel-logs، و«departments» → /hr-home. الرجوع: الأربع سطور دول.
  */
@@ -95,6 +96,8 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'clients.customers', label: 'العملاء', icon: 'groups', target: 'angular', path: '/customers' },
   { key: 'clients.customers', label: 'العملاء — الشاشة الكاملة', icon: 'contact_page', target: 'legacy' },
   { key: 'warehouses.home', label: 'المخازن', icon: 'inventory_2', target: 'angular', path: '/warehouses' },
+  { key: 'warehouses.reports', label: 'تقارير المخازن', icon: 'assessment', target: 'angular', path: '/reports/warehouses' },
+  { key: 'warehouses.reports', label: 'تقارير المخازن — الشاشة الكاملة', icon: 'assessment', target: 'legacy' },
   { key: 'warehouses.home', label: 'المخازن — الشاشة الكاملة', icon: 'warehouse', target: 'legacy' },
   { key: 'tasks.my', label: 'مهامي', icon: 'task_alt', target: 'angular', path: '/my-tasks' },
   { key: 'users', label: 'المستخدمون', icon: 'manage_accounts', target: 'angular', path: '/users', manageUsers: true },
