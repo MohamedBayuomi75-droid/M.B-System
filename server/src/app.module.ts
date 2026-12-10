@@ -30,6 +30,7 @@ import { SettingsModule } from './settings/settings.module';
 import { ExpensesModule } from './expenses/expenses.module';
 import { FuelModule } from './fuel/fuel.module';
 import { HrArchiveModule } from './hr-archive/hr-archive.module';
+import { HrReportsModule } from './hr-reports/hr-reports.module';
 import { HrOpsModule } from './hr-ops/hr-ops.module';
 import { PersonPageModule } from './person-page/person-page.module';
 import { MyTasksModule } from './tasks/my-tasks.module';
@@ -91,6 +92,7 @@ import { HistoryModule } from './history/history.module';
     HrOpsModule,
     FuelModule,
     HrArchiveModule,
+    HrReportsModule,
     ExpensesModule,
     HistoryModule, PartiesModule, ReferenceModule, FinanceRulesModule, StockModule, WarehousesModule, SupplierInvoicesModule, SupplierPaymentsModule,
   ],

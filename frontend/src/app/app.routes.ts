@@ -24,6 +24,9 @@ export const routes: Routes = [
       // 13م.4د (DEC-0156 م-2): صرف الوقود، وأرشيف الموارد البشرية (والاسم القديم documents)، والأقسام (= لوحات الموارد البشرية)
       { path: 'fuel-logs', data: { skin: 'legacy', page: 'equipment' }, loadComponent: () => import('./features/fuel-logs.page').then((m) => m.FuelLogsPage), title: 'صرف الوقود' },
       { path: 'hr-archive', data: { skin: 'legacy', page: 'archive' }, loadComponent: () => import('./features/hr-archive.page').then((m) => m.HrArchivePage), title: 'الأرشيف' },
+      // 13م.4هـ (DEC-0156 م-2، ق-4): تقارير الموارد البشرية (التقارير التشغيلية)
+      { path: 'hr-reports', canActivate: [pageGuard], data: { skin: 'legacy', page: 'reports' }, loadComponent: () => import('./features/hr-reports.page').then((m) => m.HrReportsPage), title: 'التقارير' },
+      { path: 'reports', pathMatch: 'full', redirectTo: 'hr-reports' },
       { path: 'fuel', pathMatch: 'full', redirectTo: 'fuel-logs' },
       { path: 'departments', pathMatch: 'full', redirectTo: 'hr-home' },
       { path: 'payroll', pathMatch: 'full', redirectTo: 'worker-dues' },

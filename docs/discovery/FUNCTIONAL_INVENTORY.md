@@ -56,7 +56,7 @@
 | LEG-0032 | [تكاليف شاملة](#costs) | الحسابات | angular /costs | 9 | 0 | [ديسكتوب](visual-baseline/desktop/costs.png) · [موبايل](visual-baseline/mobile/costs.png) |
 | LEG-0033 | [الإيرادات](#clientscollections) | الحسابات | legacy /legacy/ | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.collections.png) · [موبايل](visual-baseline/mobile/clients.collections.png) |
 | LEG-0034 | [حسابات العملاء](#clientsaccounts) | الحسابات | legacy /legacy/ | 5 | 1 | [ديسكتوب](visual-baseline/desktop/clients.accounts.png) · [موبايل](visual-baseline/mobile/clients.accounts.png) |
-| LEG-0035 | [تقارير الموارد البشرية](#reports) | التقارير | legacy /legacy/ | 27 | 0 | [ديسكتوب](visual-baseline/desktop/reports.png) · [موبايل](visual-baseline/mobile/reports.png) |
+| LEG-0035 | [تقارير الموارد البشرية](#reports) | التقارير | angular /hr-reports | 27 | 0 | [ديسكتوب](visual-baseline/desktop/reports.png) · [موبايل](visual-baseline/mobile/reports.png) |
 | LEG-0036 | [تقارير العملاء والمشاريع](#clientsreports) | التقارير | legacy /legacy/ | 3 | 0 | [ديسكتوب](visual-baseline/desktop/clients.reports.png) · [موبايل](visual-baseline/mobile/clients.reports.png) |
 | LEG-0037 | [تقارير الموردين](#ledgerreports) | التقارير | angular /supplier-reports | 16 | 2 | [ديسكتوب](visual-baseline/desktop/ledger.reports.png) · [موبايل](visual-baseline/mobile/ledger.reports.png) |
 | LEG-0038 | [تقارير الحسابات](#accountsreports) | التقارير | legacy /legacy/ | 3 | 0 | [ديسكتوب](visual-baseline/desktop/accounts.reports.png) · [موبايل](visual-baseline/mobile/accounts.reports.png) |
@@ -794,7 +794,7 @@
 
 ### <a id="reports"></a>تقارير الموارد البشرية — `reports` — LEG-0035
 - **القسم:** التقارير · **في القايمة:** أيوه · **دالة الرسم:** `renderReportsPage` (renderer/modules/hr/pages-reports.js:56)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase22.js
+- **المكان المستهدف:** angular /hr-reports · **الاختبارات:** phase22.js
 - **العنوان الظاهر:** التقارير · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/reports.png) · [موبايل](visual-baseline/mobile/reports.png)
 

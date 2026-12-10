@@ -4046,7 +4046,7 @@
    "tests": [
     "phase22.js"
    ],
-   "target": "legacy /legacy/",
+   "target": "angular /hr-reports",
    "notes": "في القايمة، في مصفوفة الصلاحيات",
    "priorityStatus": "approved (DEC-0085)",
    "status": "verified-static"

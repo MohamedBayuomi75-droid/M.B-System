@@ -28,6 +28,7 @@
  *   لحد 13م.4د. الطباعة من الشاشة الكاملة لحد 13م.5. الرجوع: الست سطور دول.
  * 13م.4ب (قلب التوجيه بموافقة 2026-12-07، DEC-0156 م-2): «حركة ونقل الموارد» → /transfers و«تقييم الأداء» → /performance. الرجوع: السطرين دول.
  * 13م.4ج (قلب التوجيه بموافقة 2026-12-07، DEC-0156 م-2): «المصاريف» → /expenses. «صرف وقود» وPDF من الشاشة الكاملة. الرجوع: السطر ده.
+ * 13م.4هـ (قلب التوجيه بموافقة المستخدم 2026-12-10 — قرار الخطة الموحّدة): «reports» → /hr-reports (التقارير التشغيلية؛ النظرة العامة والتنبيهات والتقرير الفردي في الشاشة الكاملة). الرجوع: السطرين.
  * 13م.4د (قلب التوجيه بموافقة المستخدم 2026-12-10 — قرار الخطة الموحّدة): «archive» (والاسم القديم documents) → /hr-archive، و«fuel» → /fuel-logs، و«departments» → /hr-home. الرجوع: الأربع سطور دول.
  */
 /** `manageUsers`: الرابط بيظهر لمدير النظام بس (نفس حماية الشاشة — manageUsersGuard) */
@@ -79,6 +80,8 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'workerDues', label: 'المستحقات — الشاشة الكاملة', icon: 'payments', target: 'legacy' },
   { key: 'equipment', label: 'المعدات والمركبات', icon: 'agriculture', target: 'angular', path: '/equipment' },
   { key: 'equipment', label: 'المعدات والمركبات — الشاشة الكاملة', icon: 'agriculture', target: 'legacy' },
+  { key: 'reports', label: 'التقارير', icon: 'assessment', target: 'angular', path: '/hr-reports' },
+  { key: 'reports', label: 'التقارير — الشاشة الكاملة', icon: 'assessment', target: 'legacy' },
   { key: 'costs', label: 'التكاليف', icon: 'request_quote', target: 'angular', path: '/costs' },
   { key: 'costs', label: 'التكاليف — الشاشة الكاملة', icon: 'request_quote', target: 'legacy' },
   { key: 'safety.items', label: 'سجل البنود — السلامة والجودة', icon: 'health_and_safety', target: 'angular', path: '/field-items' },

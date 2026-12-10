@@ -2,6 +2,8 @@
 // وتغيير الحالة، و**الإغلاق بدليل وملاحظة ومن شخص غير اللي فتح**، والسجل، ونطاق المشاريع لدور «سلامة وجودة».
 // التشغيل: node tests-web/field-items-e2e.js   (محتاج build للسيرفر والواجهة الجديدة + PostgreSQL للاختبار)
 'use strict';
+// تاريخ استحقاق دايمًا في المستقبل (كان ثابت 2026-12-10 وفشل بعد ما اليوم عدّى)
+const FUTURE_DUE = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, '../tests-merge/harness'));
 const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-merge/lib'));
@@ -128,7 +130,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.fill('#fiCarAction', 'حزام أمان وخط حياة لكل عامل على ارتفاع');
   const [c1] = await Promise.all([readResponse(page, (x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
   eq([c1.status(), c1.body.message], [400, 'الإجراء التصحيحي لازم يبقى ليه مسؤول وموعد'], 'من غير مسؤول وموعد: مرفوض'); await settle(300);
-  await page.selectOption('#fiFOwner', { label: 'مسؤول السلامة' }); await page.fill('#fiFDue', '2026-12-10');
+  await page.selectOption('#fiFOwner', { label: 'مسؤول السلامة' }); await page.fill('#fiFDue', FUTURE_DUE);
   const [c2] = await Promise.all([readResponse(page, (x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
   eq(c2.status(), 201, 'الإجراء اتسجّل'); await settle(600);
   const carId = c2.body.id;

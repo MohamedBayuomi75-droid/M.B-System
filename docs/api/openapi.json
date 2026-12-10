@@ -12518,6 +12518,118 @@
     ]
    }
   },
+  "/api/v1/hr-reports": {
+   "get": {
+    "operationId": "HrReportsController_report",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "tab",
+      "required": true,
+      "schema": {
+       "enum": [
+        "expenses",
+        "projects",
+        "departments",
+        "performance",
+        "transfers",
+        "penalties",
+        "leaves",
+        "attendance",
+        "daily"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "year",
+      "required": false,
+      "schema": {
+       "type": "number"
+      }
+     },
+     {
+      "in": "query",
+      "name": "month",
+      "required": false,
+      "schema": {
+       "type": "number"
+      }
+     },
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "type",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تقرير موارد بشرية (مصاريف، مشاريع، أقسام، أداء، حركة، جزاءات، إجازات، حضور، يوميات) محسوب في السيرفر بفلاتر الفترة",
+    "tags": [
+     "v1 hr-reports"
+    ]
+   }
+  },
   "/api/v1/kpis": {
    "get": {
     "operationId": "KpisController_list",
