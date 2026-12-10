@@ -103,10 +103,10 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   ok(inDept.includes('WRK-001'), 'العامل في قسمه');
 
   console.log('[13م.4أ] الأسامي القديمة');
-  await page.goto(url + '/app/fuel'); await page.waitForURL(/\/app\/equipment/); ok(true, 'fuel ← المعدات');
+  await page.goto(url + '/app/fuel'); await page.waitForURL(/\/app\/fuel-logs/); ok(true, 'fuel ← صرف الوقود (13م.4د)');
   await page.goto(url + '/app/payroll'); await page.waitForURL(/\/app\/worker-dues/); ok(true, 'payroll ← المستحقات');
   await page.goto(url + '/app/assistant'); await page.waitForURL(/\/app\/dashboard/); ok(true, 'assistant ← اللوحة');
-  await page.goto(url + '/app/documents'); await page.waitForURL(/\/legacy\/#archive/); ok(true, 'documents ← أرشيف الموارد البشرية (القديمة لحد 13م.4د)');
+  await page.goto(url + '/app/documents'); await page.waitForURL(/\/app\/hr-archive/); ok(true, 'documents ← أرشيف الموارد البشرية (13م.4د)');
 
   console.log('[13م.4أ] الصلاحيات: «عرض فقط»');
   await page.goto(url + '/legacy/'); await page.waitForFunction(() => typeof WebSession !== 'undefined' && WebSession.token(), null, { timeout: 15000 });
