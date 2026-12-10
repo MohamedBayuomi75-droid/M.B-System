@@ -367,6 +367,14 @@
     ],
     "type": "object"
    },
+   "CancelDto": {
+    "properties": {
+     "reason": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "ChangeEventDto": {
     "properties": {
      "collection": {
@@ -646,6 +654,31 @@
     ],
     "type": "object"
    },
+   "ContractStatusDto": {
+    "properties": {
+     "reason": {
+      "description": "إلزامي للإلغاء",
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     },
+     "status": {
+      "enum": [
+       "ساري",
+       "منتهي",
+       "موقوف",
+       "ملغي"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "rev",
+     "status"
+    ],
+    "type": "object"
+   },
    "CostItemDto": {
     "properties": {
      "kind": {
@@ -813,6 +846,83 @@
      "locationId",
      "qty",
      "reason"
+    ],
+    "type": "object"
+   },
+   "CreateChangeOrderDto": {
+    "properties": {
+     "amount": {
+      "description": "موجب = زيادة، سالب = تخفيض، مش صفر",
+      "example": "-25000.000000",
+      "type": "string"
+     },
+     "itemsNote": {
+      "type": "string"
+     },
+     "orderDate": {
+      "type": "string"
+     },
+     "reason": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "orderDate",
+     "amount",
+     "reason"
+    ],
+    "type": "object"
+   },
+   "CreateContractDto": {
+    "properties": {
+     "advancePct": {
+      "example": "10",
+      "type": "string"
+     },
+     "boqRef": {
+      "type": "string"
+     },
+     "customerId": {
+      "type": "string"
+     },
+     "endDate": {
+      "type": "string"
+     },
+     "legacyRef": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "originalValue": {
+      "example": "1000000.000000",
+      "type": "string"
+     },
+     "paymentTerms": {
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "retentionPct": {
+      "example": "5",
+      "type": "string"
+     },
+     "startDate": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "customerId",
+     "title",
+     "originalValue"
     ],
     "type": "object"
    },
@@ -4001,6 +4111,73 @@
     ],
     "type": "object"
    },
+   "UpdateChangeOrderDto": {
+    "properties": {
+     "amount": {
+      "type": "string"
+     },
+     "itemsNote": {
+      "type": "string"
+     },
+     "orderDate": {
+      "type": "string"
+     },
+     "reason": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
+   "UpdateContractDto": {
+    "properties": {
+     "advancePct": {
+      "type": "string"
+     },
+     "boqRef": {
+      "type": "string"
+     },
+     "endDate": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "originalValue": {
+      "type": "string"
+     },
+     "paymentTerms": {
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "retentionPct": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     },
+     "startDate": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
    "UpdateCostCenterDto": {
     "properties": {
      "active": {
@@ -6905,6 +7082,375 @@
     ],
     "tags": [
      "v1 attendance"
+    ]
+   }
+  },
+  "/api/v1/client-contracts": {
+   "get": {
+    "operationId": "ClientContractsController_list",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "customerId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "projectId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "قايمة العقود (فلتر العميل/المشروع/الحالة)",
+    "tags": [
+     "v1 client contracts"
+    ]
+   },
+   "post": {
+    "operationId": "ClientContractsController_create",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateContractDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "عقد جديد — رقم CT-سنة-نnnnn بدون فجوات، Idempotency-Key إلزامي",
+    "tags": [
+     "v1 client contracts"
+    ]
+   }
+  },
+  "/api/v1/client-contracts/change-orders/{id}": {
+   "get": {
+    "operationId": "ClientContractsController_getOrder",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 client contracts"
+    ]
+   },
+   "patch": {
+    "operationId": "ClientContractsController_updateOrder",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateChangeOrderDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تعديل أمر تغيير مسودة بس (rev إلزامي)",
+    "tags": [
+     "v1 client contracts"
+    ]
+   }
+  },
+  "/api/v1/client-contracts/change-orders/{id}/cancel": {
+   "post": {
+    "operationId": "ClientContractsController_cancelOrder",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CancelDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إلغاء أمر تغيير غير معتمد بسبب",
+    "tags": [
+     "v1 client contracts"
+    ]
+   }
+  },
+  "/api/v1/client-contracts/change-orders/{id}/submit": {
+   "post": {
+    "operationId": "ClientContractsController_submitOrder",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إرسال أمر التغيير لمحرك الاعتمادات (فصل المهام إلزامي)",
+    "tags": [
+     "v1 client contracts"
+    ]
+   }
+  },
+  "/api/v1/client-contracts/options": {
+   "get": {
+    "operationId": "ClientContractsController_options",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "قوايم العملاء والمشاريع (في نطاقك) + صلاحيات الشاشة",
+    "tags": [
+     "v1 client contracts"
+    ]
+   }
+  },
+  "/api/v1/client-contracts/{id}": {
+   "get": {
+    "operationId": "ClientContractsController_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 client contracts"
+    ]
+   },
+   "patch": {
+    "operationId": "ClientContractsController_update",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateContractDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تعديل العقد (rev إلزامي)",
+    "tags": [
+     "v1 client contracts"
+    ]
+   }
+  },
+  "/api/v1/client-contracts/{id}/change-orders": {
+   "post": {
+    "operationId": "ClientContractsController_createOrder",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateChangeOrderDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "أمر تغيير جديد (مسودة) — VO-سنة-nnnnn، Idempotency-Key إلزامي",
+    "tags": [
+     "v1 client contracts"
+    ]
+   }
+  },
+  "/api/v1/client-contracts/{id}/status": {
+   "post": {
+    "operationId": "ClientContractsController_status",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ContractStatusDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تغيير حالة العقد (الإلغاء بسبب)",
+    "tags": [
+     "v1 client contracts"
     ]
    }
   },

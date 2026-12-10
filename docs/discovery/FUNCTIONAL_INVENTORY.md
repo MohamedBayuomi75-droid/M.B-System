@@ -38,7 +38,7 @@
 | LEG-0014 | [المشاريع](#projects) | العملاء والمشاريع | angular /projects | 11 | 1 | [ديسكتوب](visual-baseline/desktop/projects.png) · [موبايل](visual-baseline/mobile/projects.png) |
 | LEG-0015 | [أعمال الحصر](#clientsworkSurveys) | العملاء والمشاريع | legacy /legacy/ | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.workSurveys.png) · [موبايل](visual-baseline/mobile/clients.workSurveys.png) |
 | LEG-0016 | [المقايسات](#clientsboqs) | العملاء والمشاريع | legacy /legacy/ | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.boqs.png) · [موبايل](visual-baseline/mobile/clients.boqs.png) |
-| LEG-0017 | [العقود](#clientscontracts) | العملاء والمشاريع | legacy /legacy/ | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.contracts.png) · [موبايل](visual-baseline/mobile/clients.contracts.png) |
+| LEG-0017 | [العقود](#clientscontracts) | العملاء والمشاريع | angular /client-contracts | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.contracts.png) · [موبايل](visual-baseline/mobile/clients.contracts.png) |
 | LEG-0018 | [المستخلصات](#clientsinvoices) | العملاء والمشاريع | legacy /legacy/ | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.invoices.png) · [موبايل](visual-baseline/mobile/clients.invoices.png) |
 | LEG-0019 | [الضمانات](#clientsguarantees) | العملاء والمشاريع | legacy /legacy/ | 5 | 1 | [ديسكتوب](visual-baseline/desktop/clients.guarantees.png) · [موبايل](visual-baseline/mobile/clients.guarantees.png) |
 | LEG-0020 | [المقارنة](#clientscomparison) | العملاء والمشاريع | legacy /legacy/ | 3 | 0 | [ديسكتوب](visual-baseline/desktop/clients.comparison.png) · [موبايل](visual-baseline/mobile/clients.comparison.png) |
@@ -405,7 +405,7 @@
 
 ### <a id="clientscontracts"></a>العقود — `clients.contracts` — LEG-0017
 - **القسم:** العملاء والمشاريع · **في القايمة:** أيوه · **دالة الرسم:** `renderClientsContractsPage` (renderer/modules/clients/pages-contracts.js:28)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase5.js، phase7.js، phase12.js، phase14.js، phase15.js
+- **المكان المستهدف:** angular /client-contracts · **الاختبارات:** phase5.js، phase7.js، phase12.js، phase14.js، phase15.js
 - **العنوان الظاهر:** العقود · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/clients.contracts.png) · [موبايل](visual-baseline/mobile/clients.contracts.png)
 

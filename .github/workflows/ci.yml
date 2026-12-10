@@ -246,6 +246,9 @@ jobs:
       - name: HR reports — 13M.4e (server-computed tabs, period and filters, Money totals, old alias, view-only)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/hr-reports-e2e.js
+      - name: Client contracts — 13M.6a (CT numbering, change order approval with SoD, current value via Money, immutable approved order, view-only)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/client-contracts-e2e.js
       - name: XSS probe
         if: matrix.suite == 'web-app-security'
         run: node tools/security/xss-probe.js

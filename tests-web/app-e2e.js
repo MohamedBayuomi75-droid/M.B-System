@@ -392,7 +392,7 @@ const withBody = async (r) => {
     eq(b3.body.data.clients.customers.find((x) => x.id === 'cus_x1').extraFields, [{ label: 'المنطقة', value: 'الجيزة' }], 'customer custom field value reaches the legacy record (DEC-0091)');
     // التنقل بأقسام الواجهة القديمة: «الموردون» بيفتح الشاشة الجديدة، وباقي صفحات القسم في الواجهة القديمة
     const nav = await A.page.$$eval('#nav a', (as) => as.map((x) => [x.textContent.trim(), x.getAttribute('href') || '']));
-    ok(nav.some(([t, h]) => t === 'العملاء' && h.endsWith('/customers')) && nav.some(([t, h]) => t === 'المشاريع' && h.endsWith('/projects')) && nav.filter(([t]) => t === 'المشاريع').length === 1 && nav.some(([t, h]) => t === 'العقود' && h.includes('/legacy/#clients.contracts')), 'legacy-style nav: customers and projects → new screens (once each), other pages → legacy', nav.slice(0, 30));
+    ok(nav.some(([t, h]) => t === 'العملاء' && h.endsWith('/customers')) && nav.some(([t, h]) => t === 'المشاريع' && h.endsWith('/projects')) && nav.filter(([t]) => t === 'المشاريع').length === 1 && nav.some(([t, h]) => t === 'العقود' && h.endsWith('/client-contracts')), 'legacy-style nav: customers and projects → new screens (once each), other pages → legacy', nav.slice(0, 30));
   }
 
   console.log('[6d] B-21: taxes screen — admin prepares, a different approver approves, preview uses approved only (test data)');

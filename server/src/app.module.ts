@@ -40,6 +40,7 @@ import { PartiesModule } from './parties/parties.module';
 import { ReferenceModule } from './reference/reference.module';
 import { FinanceRulesModule } from './finance-rules/finance-rules.module';
 import { StockModule } from './stock/stock.module';
+import { ClientContractsModule } from './client-contracts/client-contracts.module';
 import { WarehousesModule } from './warehouses/warehouses.module';
 import { SupplierInvoicesModule } from './supplier-invoices/supplier-invoices.module';
 import { SupplierPaymentsModule } from './supplier-payments/supplier-payments.module';
@@ -94,7 +95,7 @@ import { HistoryModule } from './history/history.module';
     HrArchiveModule,
     HrReportsModule,
     ExpensesModule,
-    HistoryModule, PartiesModule, ReferenceModule, FinanceRulesModule, StockModule, WarehousesModule, SupplierInvoicesModule, SupplierPaymentsModule,
+    HistoryModule, PartiesModule, ReferenceModule, FinanceRulesModule, StockModule, ClientContractsModule, WarehousesModule, SupplierInvoicesModule, SupplierPaymentsModule,
   ],
 })
 export class AppModule {}

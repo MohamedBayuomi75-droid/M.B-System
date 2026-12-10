@@ -47,7 +47,7 @@ const PAGES = {
   projects: { group: 'م-5', data: ['projects', 'projectDaily', 'projectPlans'], full: ['عرض المشروع', 'التكلفة', 'المسار', 'الحذف', 'التصدير'], dec: 'DEC-0117' },
   'clients.workSurveys': { group: 'م-4', data: ['clients.workSurveys'] },
   'clients.boqs': { group: 'م-4', data: ['clients.boqs'] },
-  'clients.contracts': { group: 'م-4', data: ['clients.contracts'] },
+  'clients.contracts': { group: 'م-4', data: ['clients.contracts'], full: ['الطباعة', 'المرفقات', 'الحذف'], note: 'شاشة `/app/client-contracts` جاهزة (13م.6أ): عقود بترقيم CT وأوامر تغيير VO بالاعتماد وفصل المهام والقيمة الحالية بـ Money، في جداول مستقلة (client_contracts / client_change_orders). المستخلصات والتحصيل والضمانات في 13م.6ب–د. القايمة اتقلبت 2026-12-10 بالخطة الموحّدة' },
   'clients.invoices': { group: 'م-4', data: ['clients.invoices'] },
   'clients.guarantees': { group: 'م-4', data: ['clients.guarantees'] },
   'clients.comparison': { group: 'م-4', data: [] },

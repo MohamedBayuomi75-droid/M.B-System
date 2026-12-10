@@ -64,6 +64,8 @@ export const routes: Routes = [
       { path: 'alerts', data: { skin: 'legacy' }, loadComponent: () => import('./features/alerts.page').then((m) => m.AlertsPage), title: 'مركز التنبيهات' },
       { path: 'projects', canActivate: [pageGuard], data: { page: 'projects', skin: 'legacy' }, loadComponent: () => import('./features/projects.page').then((m) => m.ProjectsPage), title: 'المشاريع' },
       { path: 'suppliers', canActivate: [pageGuard], data: { page: 'ledger.suppliers', skin: 'legacy', bodyClass: 'module-ledger' }, loadComponent: () => import('./features/suppliers.page').then((m) => m.SuppliersPage), title: 'الموردين' },
+      // 13م.6أ (DEC-0156 م-4): عقود العملاء وأوامر التغيير
+      { path: 'client-contracts', canActivate: [pageGuard], data: { page: 'clients.contracts', skin: 'legacy' }, loadComponent: () => import('./features/client-contracts.page').then((m) => m.ClientContractsPage), title: 'عقود العملاء' },
       { path: 'customers', canActivate: [pageGuard], data: { page: 'clients.customers', skin: 'legacy' }, loadComponent: () => import('./features/customers.page').then((m) => m.CustomersPage), title: 'العملاء' },
       // 7.2: فواتير ومرتجعات الموردين — التوجيه من القايمة اتقلب بموافقة البوابة (2026-11-22، page-routes)
       { path: 'withholding-notices', canActivate: [pageGuard], data: { page: 'ledger.quarterly', skin: 'legacy', bodyClass: 'module-ledger', kind: 'withholding' }, loadComponent: () => import('./features/invoice-period-report.page').then((m) => m.InvoicePeriodReportPage), title: 'إشعارات الخصم' },

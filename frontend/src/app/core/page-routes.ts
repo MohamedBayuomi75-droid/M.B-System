@@ -95,6 +95,8 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'gl.reports', label: 'التقارير المالية', icon: 'assessment', target: 'angular', path: '/accounting/reports' },
   { key: 'clients.customers', label: 'العملاء', icon: 'groups', target: 'angular', path: '/customers' },
   { key: 'clients.customers', label: 'العملاء — الشاشة الكاملة', icon: 'contact_page', target: 'legacy' },
+  { key: 'clients.contracts', label: 'عقود العملاء', icon: 'description', target: 'angular', path: '/client-contracts' },
+  { key: 'clients.contracts', label: 'عقود العملاء — الشاشة الكاملة', icon: 'description', target: 'legacy' },
   { key: 'warehouses.home', label: 'المخازن', icon: 'inventory_2', target: 'angular', path: '/warehouses' },
   { key: 'warehouses.reports', label: 'تقارير المخازن', icon: 'assessment', target: 'angular', path: '/reports/warehouses' },
   { key: 'warehouses.reports', label: 'تقارير المخازن — الشاشة الكاملة', icon: 'assessment', target: 'legacy' },
