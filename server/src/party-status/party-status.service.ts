@@ -1,5 +1,6 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Request } from 'express';
+import type { QueryRunner } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
@@ -96,7 +97,7 @@ export class PartyStatusService {
     return this.status(u, k, id);
   }
   /** للاستخدام من الخدمات التانية: ممنوع معاملة جديدة على طرف موقوف */
-  async assertActive(kind: PartyKind, id: string) {
-    if (id && (await this.repo.active(kind, id))) throw new ConflictException(err(409, 'PARTY_INACTIVE', `${KIND_META[kind].label} موقوف — أعد تفعيله الأول`));
+  async assertActive(kind: PartyKind, id: string, qr?: QueryRunner) {
+    if (id && (await this.repo.active(kind, id, qr))) throw new ConflictException(err(409, 'PARTY_INACTIVE', `${KIND_META[kind].label} موقوف — أعد تفعيله الأول`));
   }
 }

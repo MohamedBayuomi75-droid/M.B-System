@@ -197,7 +197,7 @@ export class SupplierInvoicesService {
     const existing = editId ? byId.get(editId) : undefined;
     if (editId && !existing) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'الفاتورة غير موجودة' });
     if (!(await this.repo.one('ledger.suppliers', fields.supplierId, qr))) throw new BadRequestException({ statusCode: 400, code: 'UNKNOWN_SUPPLIER', message: 'المورد غير موجود' });
-    if (!editId) await this.partyStatus.assertActive('supplier', fields.supplierId);
+    if (!editId) await this.partyStatus.assertActive('supplier', fields.supplierId, qr);
     const internalNo: string | undefined = existing ? existing.data.internalNo : undefined;
     if (existing && internalNo && !!existing.data.isReturn !== fields.isReturn) throw new BadRequestException({ statusCode: 400, code: 'KIND_LOCKED', message: 'المستند ليه رقم داخلي بنوعه — ماينفعش يتحوّل من فاتورة لمرتجع أو العكس' });
     if (fields.isReturn && fields.linkedInvoiceId) {
