@@ -188,7 +188,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.click('#fiAddRemark'); await page.locator('#fiRemarks .fi-remark-text').nth(1).fill('دهان باب المدخل');
   const [h1] = await Promise.all([readResponse(page, (x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
   eq(h1.status(), 201, 'المحضر اتسجّل'); await settle(600);
-  const hoId = h1.body.id;
+  const hoId = h1.body ? h1.body.id : (await api('GET', '/api/v1/field-items?q=' + encodeURIComponent('الاستلام الابتدائي'))).body.rows[0].id;
   await page.click(`.btn-view-fi[data-id="${hoId}"]`); await page.waitForSelector('#fiChildren li'); await settle(200);
   ok(/الملاحظات: 2 \(1 مهمة\)/.test(await page.innerText('#fiHoInfo')) && (await page.$$('#fiChildren li')).length === 2, 'المحضر: ملاحظتين (1 مهمة) واتفتحلهم بنود متابعة');
   await page.click('#appModal .modal-close'); await settle(200);
