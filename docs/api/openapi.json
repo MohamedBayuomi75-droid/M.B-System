@@ -403,6 +403,20 @@
     ],
     "type": "object"
    },
+   "CancelGuaranteeDto": {
+    "properties": {
+     "reason": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
    "ChangeEventDto": {
     "properties": {
      "collection": {
@@ -506,6 +520,24 @@
     "required": [
      "rev",
      "direction"
+    ],
+    "type": "object"
+   },
+   "CloseDto": {
+    "properties": {
+     "date": {
+      "type": "string"
+     },
+     "note": {
+      "description": "إلزامي للمصادرة",
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev"
     ],
     "type": "object"
    },
@@ -1289,6 +1321,62 @@
     "required": [
      "equipmentId",
      "liters"
+    ],
+    "type": "object"
+   },
+   "CreateGuaranteeDto": {
+    "properties": {
+     "amount": {
+      "example": "50000",
+      "type": "string"
+     },
+     "contractId": {
+      "description": "عقد العميل (اختياري) — المشروع بيتاخد منه",
+      "type": "string"
+     },
+     "customerId": {
+      "type": "string"
+     },
+     "expiryDate": {
+      "type": "string"
+     },
+     "issueDate": {
+      "type": "string"
+     },
+     "issuer": {
+      "type": "string"
+     },
+     "letterNo": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "pct": {
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "type": {
+      "enum": [
+       "ضمان ابتدائي (مناقصة)",
+       "ضمان دفعة مقدمة",
+       "ضمان حسن تنفيذ",
+       "ضمان أعمال صيانة",
+       "ضمان نهائي",
+       "ضمان احتجاز",
+       "خطاب ضمان بنكي",
+       "أخرى"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "customerId",
+     "type",
+     "amount",
+     "issueDate"
     ],
     "type": "object"
    },
@@ -3133,6 +3221,28 @@
     ],
     "type": "object"
    },
+   "RenewDto": {
+    "properties": {
+     "letterNo": {
+      "type": "string"
+     },
+     "newExpiry": {
+      "description": "تاريخ الانتهاء الجديد (لازم بعد الحالي)",
+      "type": "string"
+     },
+     "note": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev",
+     "newExpiry"
+    ],
+    "type": "object"
+   },
    "RequiredDocDto": {
     "properties": {
      "code": {
@@ -4013,6 +4123,25 @@
     "required": [
      "workerType",
      "name"
+    ],
+    "type": "object"
+   },
+   "StatusDto": {
+    "properties": {
+     "rev": {
+      "type": "number"
+     },
+     "status": {
+      "enum": [
+       "ساري",
+       "قيد التجديد"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "rev",
+     "status"
     ],
     "type": "object"
    },
@@ -4907,6 +5036,51 @@
      "projectId",
      "date",
      "title",
+     "rev"
+    ],
+    "type": "object"
+   },
+   "UpdateGuaranteeDto": {
+    "properties": {
+     "amount": {
+      "type": "string"
+     },
+     "expiryDate": {
+      "type": "string"
+     },
+     "issueDate": {
+      "type": "string"
+     },
+     "issuer": {
+      "type": "string"
+     },
+     "letterNo": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "pct": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     },
+     "type": {
+      "enum": [
+       "ضمان ابتدائي (مناقصة)",
+       "ضمان دفعة مقدمة",
+       "ضمان حسن تنفيذ",
+       "ضمان أعمال صيانة",
+       "ضمان نهائي",
+       "ضمان احتجاز",
+       "خطاب ضمان بنكي",
+       "أخرى"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
      "rev"
     ],
     "type": "object"
@@ -8470,6 +8644,367 @@
     "summary": "تغيير حالة العقد (الإلغاء بسبب)",
     "tags": [
      "v1 client contracts"
+    ]
+   }
+  },
+  "/api/v1/client-guarantees": {
+   "get": {
+    "operationId": "ClientGuaranteesController_list",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "customerId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "contractId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "type",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "قايمة الضمانات + الإجماليات (ساري/منتهي/قريب الانتهاء/محرَّر/مصادَر)",
+    "tags": [
+     "v1 client guarantees"
+    ]
+   },
+   "post": {
+    "operationId": "ClientGuaranteesController_create",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateGuaranteeDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "ضمان جديد — GR-سنة-nnnnn بدون فجوات، Idempotency-Key إلزامي",
+    "tags": [
+     "v1 client guarantees"
+    ]
+   }
+  },
+  "/api/v1/client-guarantees/options": {
+   "get": {
+    "operationId": "ClientGuaranteesController_options",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "العملاء والمشاريع والعقود + صلاحيات الشاشة",
+    "tags": [
+     "v1 client guarantees"
+    ]
+   }
+  },
+  "/api/v1/client-guarantees/{id}": {
+   "get": {
+    "operationId": "ClientGuaranteesController_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 client guarantees"
+    ]
+   },
+   "patch": {
+    "operationId": "ClientGuaranteesController_update",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateGuaranteeDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تعديل بيانات ضمان ساري (rev إلزامي)",
+    "tags": [
+     "v1 client guarantees"
+    ]
+   }
+  },
+  "/api/v1/client-guarantees/{id}/cancel": {
+   "post": {
+    "operationId": "ClientGuaranteesController_cancel",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CancelGuaranteeDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إلغاء بسبب بدل الحذف (الرقم بيفضل)",
+    "tags": [
+     "v1 client guarantees"
+    ]
+   }
+  },
+  "/api/v1/client-guarantees/{id}/release": {
+   "post": {
+    "operationId": "ClientGuaranteesController_release",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CloseDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تحرير (حالة نهائية)",
+    "tags": [
+     "v1 client guarantees"
+    ]
+   }
+  },
+  "/api/v1/client-guarantees/{id}/renew": {
+   "post": {
+    "operationId": "ClientGuaranteesController_renew",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RenewDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تجديد: تاريخ انتهاء جديد + سجل تجديد",
+    "tags": [
+     "v1 client guarantees"
+    ]
+   }
+  },
+  "/api/v1/client-guarantees/{id}/seize": {
+   "post": {
+    "operationId": "ClientGuaranteesController_seize",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CloseDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مصادرة (حالة نهائية، السبب إلزامي)",
+    "tags": [
+     "v1 client guarantees"
+    ]
+   }
+  },
+  "/api/v1/client-guarantees/{id}/status": {
+   "post": {
+    "operationId": "ClientGuaranteesController_status",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StatusDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "ساري ⇄ قيد التجديد",
+    "tags": [
+     "v1 client guarantees"
     ]
    }
   },

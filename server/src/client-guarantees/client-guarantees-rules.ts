@@ -1,0 +1,30 @@
+import { Money } from '../common/money';
+
+export const TYPES = ['ضمان ابتدائي (مناقصة)', 'ضمان دفعة مقدمة', 'ضمان حسن تنفيذ', 'ضمان أعمال صيانة', 'ضمان نهائي', 'ضمان احتجاز', 'خطاب ضمان بنكي', 'أخرى'] as const;
+export const ALERT_DAYS = 30;
+export const codeOf = (y: number, n: number) => `GR-${y}-${String(n).padStart(5, '0')}`;
+export const year = (d: Date = new Date()) => d.getUTCFullYear();
+export const todayISO = () => new Date().toISOString().slice(0, 10);
+
+export const isLive = (status: string) => status === 'ساري' || status === 'قيد التجديد';
+/** الحالة المعروضة: الساري/قيد التجديد اللي تاريخ انتهائه عدّى = «منتهي» من غير تعديل البيانات */
+export function effStatus(status: string, expiry: string | null, today = todayISO()): string {
+  return isLive(status) && expiry && String(expiry).slice(0, 10) < today ? 'منتهي' : status;
+}
+export function daysUntil(expiry: string | null, today = todayISO()): number | null {
+  if (!expiry) return null;
+  return Math.round((Date.parse(String(expiry).slice(0, 10) + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86400000);
+}
+export interface Totals { live: string; liveCount: number; expired: string; expiredCount: number; soon: number; released: string; seized: string }
+export function totals(rows: { amount: string; status: string; expiry_date: string | null }[], today = todayISO()): Totals {
+  let live = Money.zero(), expired = Money.zero(), released = Money.zero(), seized = Money.zero();
+  let liveCount = 0, expiredCount = 0, soon = 0;
+  for (const r of rows) {
+    const s = effStatus(r.status, r.expiry_date, today);
+    if (s === 'ساري' || s === 'قيد التجديد') { live = live.plus(r.amount); liveCount++; const d = daysUntil(r.expiry_date, today); if (d != null && d <= ALERT_DAYS) soon++; }
+    else if (s === 'منتهي') { expired = expired.plus(r.amount); expiredCount++; }
+    else if (s === 'محرَّر') released = released.plus(r.amount);
+    else if (s === 'مصادَر') seized = seized.plus(r.amount);
+  }
+  return { live: live.round().toFixed(), liveCount, expired: expired.round().toFixed(), expiredCount, soon, released: released.round().toFixed(), seized: seized.round().toFixed() };
+}

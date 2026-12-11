@@ -255,6 +255,9 @@ jobs:
       - name: Client collections — 13M.6d (CR numbering, certificate link and status, over-collection refused, cancel with reason, view-only)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/client-collections-e2e.js
+      - name: Client guarantees — 13M.6e (GR numbering, renew history, release/seize/cancel final, effective expiry, view-only)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/client-guarantees-e2e.js
       - name: Client BOQs and work surveys — 13M.6b (survey methods and Money totals, BQ/WS numbering, cancel with reason, view-only)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/client-quantities-e2e.js

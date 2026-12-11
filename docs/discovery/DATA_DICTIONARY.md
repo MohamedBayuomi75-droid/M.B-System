@@ -11,7 +11,7 @@
 | المسارات في DATA | 117 (doc 27، meta-flag 5، legacy-ref 3، collection 53، system-table 2، lookup 27) |
 | مجموعات ليها شكل حقول من البيانات الحقيقية | 20 |
 | مجموع السجلات الحقيقية (من الزحف السابق) | 4,900 في 29 مسار فيه بيانات |
-| جداول السيرفر | 70 من الـ migrations + جدول `migrations` بتاع TypeORM = 71 (نفس العدد اللي المرحلة 2 قاسته) |
+| جداول السيرفر | 72 من الـ migrations + جدول `migrations` بتاع TypeORM = 73 (نفس العدد اللي المرحلة 2 قاسته) |
 
 ## 2. ترحيلات شكل البيانات في الواجهة القديمة (1 ← 9)
 | الإصدار | الوصف | الدالة |
@@ -952,6 +952,43 @@
 | `updated_at` | `timestamptz` | NOT NULL DEFAULT now() |
 
 **قيود الجدول:** `CHECK ("end_date" IS NULL OR "start_date" IS NULL OR "end_date" >= "start_date")`
+
+### `client_guarantee_renewals` — `1767500000000-ClientGuarantees`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `uuid` | PRIMARY KEY DEFAULT gen_random_uuid() |
+| `guarantee_id` | `uuid` | NOT NULL REFERENCES "client_guarantees"("id") |
+| `from_date` | `date` | — |
+| `to_date` | `date` | NOT NULL |
+| `letter_no` | `text` | — |
+| `note` | `text` | — |
+| `created_by` | `uuid` | NOT NULL |
+| `created_at` | `timestamptz` | NOT NULL DEFAULT now() |
+
+### `client_guarantees` — `1767500000000-ClientGuarantees`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `uuid` | PRIMARY KEY DEFAULT gen_random_uuid() |
+| `code` | `text` | NOT NULL UNIQUE |
+| `customer_id` | `text` | NOT NULL |
+| `contract_id` | `uuid` | REFERENCES "client_contracts"("id") |
+| `project_id` | `text` | — |
+| `type` | `text` | NOT NULL CHECK ("type" IN ('ضمان ابتدائي (مناقصة)','ضمان دفعة مقدمة','ضمان حسن تنفيذ','ضمان أعمال صيانة','ضمان نهائي','ض |
+| `letter_no` | `text` | — |
+| `issuer` | `text` | — |
+| `amount` | `numeric(20,6)` | NOT NULL CHECK ("amount" > 0) |
+| `pct` | `numeric(9,6)` | CHECK ("pct" IS NULL OR "pct" BETWEEN 0 AND 100) |
+| `issue_date` | `date` | NOT NULL |
+| `expiry_date` | `date` | — |
+| `status` | `text` | NOT NULL DEFAULT 'ساري' CHECK ("status" IN ('ساري','قيد التجديد','محرَّر','مصادَر','ملغي')) |
+| `closed_date` | `date` | — |
+| `closed_note` | `text` | — |
+| `cancel_reason` | `text` | — |
+| `notes` | `text` | — |
+| `rev` | `int` | NOT NULL DEFAULT 1 |
+| `created_by` | `uuid` | NOT NULL |
+| `created_at` | `timestamptz` | NOT NULL DEFAULT now() |
+| `updated_at` | `timestamptz` | NOT NULL DEFAULT now() |
 
 ### `client_survey_items` — `1767200000000-ClientQuantities`
 | العمود | النوع | قيود |

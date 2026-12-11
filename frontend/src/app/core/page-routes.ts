@@ -99,6 +99,8 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'clients.boqs', label: 'المقايسات — الشاشة الكاملة', icon: 'straighten', target: 'legacy' },
   { key: 'clients.workSurveys', label: 'أعمال الحصر', icon: 'square_foot', target: 'angular', path: '/client-surveys' },
   { key: 'clients.workSurveys', label: 'أعمال الحصر — الشاشة الكاملة', icon: 'square_foot', target: 'legacy' },
+  { key: 'clients.guarantees', label: 'خطابات الضمان', icon: 'verified_user', target: 'angular', path: '/client-guarantees' },
+  { key: 'clients.guarantees', label: 'خطابات الضمان — الشاشة الكاملة', icon: 'verified_user', target: 'legacy' },
   { key: 'clients.collections', label: 'التحصيلات', icon: 'payments', target: 'angular', path: '/client-collections' },
   { key: 'clients.collections', label: 'التحصيلات — الشاشة الكاملة', icon: 'payments', target: 'legacy' },
   { key: 'clients.invoices', label: 'المستخلصات', icon: 'receipt_long', target: 'angular', path: '/client-certificates' },
