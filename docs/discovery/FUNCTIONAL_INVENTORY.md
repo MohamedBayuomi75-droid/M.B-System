@@ -39,7 +39,7 @@
 | LEG-0015 | [أعمال الحصر](#clientsworkSurveys) | العملاء والمشاريع | angular /client-surveys | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.workSurveys.png) · [موبايل](visual-baseline/mobile/clients.workSurveys.png) |
 | LEG-0016 | [المقايسات](#clientsboqs) | العملاء والمشاريع | angular /client-boqs | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.boqs.png) · [موبايل](visual-baseline/mobile/clients.boqs.png) |
 | LEG-0017 | [العقود](#clientscontracts) | العملاء والمشاريع | angular /client-contracts | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.contracts.png) · [موبايل](visual-baseline/mobile/clients.contracts.png) |
-| LEG-0018 | [المستخلصات](#clientsinvoices) | العملاء والمشاريع | legacy /legacy/ | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.invoices.png) · [موبايل](visual-baseline/mobile/clients.invoices.png) |
+| LEG-0018 | [المستخلصات](#clientsinvoices) | العملاء والمشاريع | angular /client-certificates | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.invoices.png) · [موبايل](visual-baseline/mobile/clients.invoices.png) |
 | LEG-0019 | [الضمانات](#clientsguarantees) | العملاء والمشاريع | legacy /legacy/ | 5 | 1 | [ديسكتوب](visual-baseline/desktop/clients.guarantees.png) · [موبايل](visual-baseline/mobile/clients.guarantees.png) |
 | LEG-0020 | [المقارنة](#clientscomparison) | العملاء والمشاريع | legacy /legacy/ | 3 | 0 | [ديسكتوب](visual-baseline/desktop/clients.comparison.png) · [موبايل](visual-baseline/mobile/clients.comparison.png) |
 | LEG-0021 | [CRM](#clientscrm) | العملاء والمشاريع | legacy /legacy/ | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.crm.png) · [موبايل](visual-baseline/mobile/clients.crm.png) |
@@ -429,7 +429,7 @@
 
 ### <a id="clientsinvoices"></a>المستخلصات — `clients.invoices` — LEG-0018
 - **القسم:** العملاء والمشاريع · **في القايمة:** أيوه · **دالة الرسم:** `renderClientsInvoicesPage` (renderer/modules/clients/pages-invoices.js:42)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase9.js، phase12.js
+- **المكان المستهدف:** angular /client-certificates · **الاختبارات:** phase9.js، phase12.js
 - **العنوان الظاهر:** المستخلصات · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/clients.invoices.png) · [موبايل](visual-baseline/mobile/clients.invoices.png)
 

@@ -48,7 +48,7 @@ const PAGES = {
   'clients.workSurveys': { group: 'م-4', data: ['clients.workSurveys'], full: ['الطباعة', 'المرفقات', 'الحقول المخصصة'], note: 'شاشة `/app/client-surveys` جاهزة (13م.6ب): حصر بطرق (يدوي/حجم/مساحة/طول/عدد) والكمية والإجمالي بـ Money في السيرفر، وعناوين فرعية، وإلغاء بسبب، في جداول مستقلة (client_surveys). القايمة اتقلبت 2026-12-11 بالخطة الموحّدة' },
   'clients.boqs': { group: 'م-4', data: ['clients.boqs'], full: ['الطباعة', 'المرفقات', 'كتالوج البنود'], note: 'شاشة `/app/client-boqs` جاهزة (13م.6ب): بنود كمية × سعر والإجمالي بـ Money في السيرفر، وربط بأعمال الحصر، وإلغاء بسبب، في جداول مستقلة (client_boqs). القايمة اتقلبت 2026-12-11 بالخطة الموحّدة' },
   'clients.contracts': { group: 'م-4', data: ['clients.contracts'], full: ['الطباعة', 'المرفقات', 'الحذف'], note: 'شاشة `/app/client-contracts` جاهزة (13م.6أ): عقود بترقيم CT وأوامر تغيير VO بالاعتماد وفصل المهام والقيمة الحالية بـ Money، في جداول مستقلة (client_contracts / client_change_orders). المستخلصات والتحصيل والضمانات في 13م.6ب–د. القايمة اتقلبت 2026-12-10 بالخطة الموحّدة' },
-  'clients.invoices': { group: 'م-4', data: ['clients.invoices'] },
+  'clients.invoices': { group: 'م-4', data: ['clients.invoices'], full: ['الطباعة', 'المرفقات', 'التحصيل (13م.6د)'], note: 'شاشة `/app/client-certificates` جاهزة (13م.6ج): مستخلصات تراكمية F-03 بـ Money (6 خانات) بترقيم CC وربط بالعقد واعتماد بفصل مهام وأحداث integration_events، والضرايب يدوية بعلامة «غير معتمدة». التحصيل في 13م.6د. القايمة اتقلبت 2026-12-11 بالخطة الموحّدة' },
   'clients.guarantees': { group: 'م-4', data: ['clients.guarantees'] },
   'clients.comparison': { group: 'م-4', data: [] },
   'clients.crm': { group: 'م-4', data: ['clients.opportunities', 'clients.activities'] },

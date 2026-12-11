@@ -11,7 +11,7 @@
 | المسارات في DATA | 117 (doc 27، meta-flag 5، legacy-ref 3، collection 53، system-table 2، lookup 27) |
 | مجموعات ليها شكل حقول من البيانات الحقيقية | 20 |
 | مجموع السجلات الحقيقية (من الزحف السابق) | 4,900 في 29 مسار فيه بيانات |
-| جداول السيرفر | 68 من الـ migrations + جدول `migrations` بتاع TypeORM = 69 (نفس العدد اللي المرحلة 2 قاسته) |
+| جداول السيرفر | 69 من الـ migrations + جدول `migrations` بتاع TypeORM = 70 (نفس العدد اللي المرحلة 2 قاسته) |
 
 ## 2. ترحيلات شكل البيانات في الواجهة القديمة (1 ← 9)
 | الإصدار | الوصف | الدالة |
@@ -842,6 +842,49 @@
 | `created_by` | `uuid` | — |
 | `created_at` | `timestamptz` | NOT NULL DEFAULT now() |
 | `updated_at` | `timestamptz` | NOT NULL DEFAULT now() |
+
+### `client_certificates` — `1767300000000-ClientCertificates`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `uuid` | PRIMARY KEY DEFAULT gen_random_uuid() |
+| `code` | `text` | NOT NULL UNIQUE |
+| `contract_id` | `uuid` | NOT NULL REFERENCES "client_contracts"("id") |
+| `customer_id` | `text` | NOT NULL |
+| `project_id` | `text` | — |
+| `cert_no` | `int` | NOT NULL |
+| `cert_date` | `date` | NOT NULL |
+| `prev_cert_id` | `uuid` | REFERENCES "client_certificates"("id") |
+| `prev_cumulative_gross` | `numeric(20,6)` | NOT NULL DEFAULT 0 |
+| `prev_cumulative_net` | `numeric(20,6)` | NOT NULL DEFAULT 0 |
+| `current_works` | `numeric(20,6)` | NOT NULL DEFAULT 0 CHECK ("current_works" >= 0) |
+| `extras` | `numeric(20,6)` | NOT NULL DEFAULT 0 CHECK ("extras" >= 0) |
+| `excluded` | `numeric(20,6)` | NOT NULL DEFAULT 0 CHECK ("excluded" >= 0) |
+| `deductions` | `numeric(20,6)` | NOT NULL DEFAULT 0 CHECK ("deductions" >= 0) |
+| `advance_deduct` | `numeric(20,6)` | NOT NULL DEFAULT 0 CHECK ("advance_deduct" >= 0) |
+| `retention_pct` | `numeric(9,6)` | NOT NULL DEFAULT 0 CHECK ("retention_pct" BETWEEN 0 AND 100) |
+| `withholding_pct` | `numeric(9,6)` | NOT NULL DEFAULT 0 CHECK ("withholding_pct" BETWEEN 0 AND 100) |
+| `vat_pct` | `numeric(9,6)` | NOT NULL DEFAULT 0 CHECK ("vat_pct" BETWEEN 0 AND 100) |
+| `tax_unapproved` | `boolean` | NOT NULL DEFAULT false |
+| `cumulative_gross` | `numeric(20,6)` | NOT NULL |
+| `retention_amount` | `numeric(20,6)` | NOT NULL |
+| `withholding_amount` | `numeric(20,6)` | NOT NULL |
+| `cumulative_net` | `numeric(20,6)` | NOT NULL |
+| `period_due` | `numeric(20,6)` | NOT NULL |
+| `vat_amount` | `numeric(20,6)` | NOT NULL |
+| `payable` | `numeric(20,6)` | NOT NULL |
+| `collected` | `numeric(20,6)` | NOT NULL DEFAULT 0 CHECK ("collected" >= 0) |
+| `status` | `text` | NOT NULL DEFAULT 'مسودة' CHECK ("status" IN ('مسودة','قيد الاعتماد','معتمد','محصّل جزئياً','محصّل','مرفوض','ملغي')) |
+| `approval_request_id` | `uuid` | — |
+| `approved_at` | `timestamptz` | — |
+| `approved_by` | `uuid` | — |
+| `cancel_reason` | `text` | — |
+| `notes` | `text` | — |
+| `rev` | `int` | NOT NULL DEFAULT 1 |
+| `created_by` | `uuid` | NOT NULL |
+| `created_at` | `timestamptz` | NOT NULL DEFAULT now() |
+| `updated_at` | `timestamptz` | NOT NULL DEFAULT now() |
+
+**قيود الجدول:** `UNIQUE ("contract_id", "cert_no")`
 
 ### `client_change_orders` — `1767100000000-ClientContracts`
 | العمود | النوع | قيود |

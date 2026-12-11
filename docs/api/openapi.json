@@ -367,6 +367,20 @@
     ],
     "type": "object"
    },
+   "CancelCertificateDto": {
+    "properties": {
+     "reason": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
    "CancelDto": {
     "properties": {
      "reason": {
@@ -886,6 +900,55 @@
     "required": [
      "customerId",
      "title"
+    ],
+    "type": "object"
+   },
+   "CreateCertificateDto": {
+    "properties": {
+     "advanceDeduct": {
+      "description": "استرداد المقدم (تراكمي)",
+      "type": "string"
+     },
+     "certDate": {
+      "type": "string"
+     },
+     "contractId": {
+      "type": "string"
+     },
+     "currentWorks": {
+      "description": "أعمال الفترة الحالية",
+      "example": "50000",
+      "type": "string"
+     },
+     "deductions": {
+      "description": "استقطاعات تراكمية لحد المستخلص ده",
+      "type": "string"
+     },
+     "excluded": {
+      "type": "string"
+     },
+     "extras": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "retentionPct": {
+      "description": "من العقد لو ماتبعتش",
+      "type": "string"
+     },
+     "vatPct": {
+      "description": "ق.م — يدوي وغير معتمد لحد المستشار الضريبي",
+      "type": "string"
+     },
+     "withholdingPct": {
+      "description": "الخصم تحت الحساب — يدوي وغير معتمد لحد المستشار الضريبي",
+      "type": "string"
+     }
+    },
+    "required": [
+     "contractId",
+     "certDate"
     ],
     "type": "object"
    },
@@ -4298,6 +4361,54 @@
     ],
     "type": "object"
    },
+   "UpdateCertificateDto": {
+    "properties": {
+     "advanceDeduct": {
+      "description": "استرداد المقدم (تراكمي)",
+      "type": "string"
+     },
+     "certDate": {
+      "type": "string"
+     },
+     "currentWorks": {
+      "description": "أعمال الفترة الحالية",
+      "example": "50000",
+      "type": "string"
+     },
+     "deductions": {
+      "description": "استقطاعات تراكمية لحد المستخلص ده",
+      "type": "string"
+     },
+     "excluded": {
+      "type": "string"
+     },
+     "extras": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "retentionPct": {
+      "description": "من العقد لو ماتبعتش",
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     },
+     "vatPct": {
+      "description": "ق.م — يدوي وغير معتمد لحد المستشار الضريبي",
+      "type": "string"
+     },
+     "withholdingPct": {
+      "description": "الخصم تحت الحساب — يدوي وغير معتمد لحد المستشار الضريبي",
+      "type": "string"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
    "UpdateChangeOrderDto": {
     "properties": {
      "amount": {
@@ -7523,6 +7634,261 @@
     "summary": "إلغاء بسبب (مفيش حذف)",
     "tags": [
      "v1 client boqs"
+    ]
+   }
+  },
+  "/api/v1/client-certificates": {
+   "get": {
+    "operationId": "ClientCertificatesController_list",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "customerId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "contractId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "قايمة المستخلصات (فلتر العميل/العقد/الحالة)",
+    "tags": [
+     "v1 client certificates"
+    ]
+   },
+   "post": {
+    "operationId": "ClientCertificatesController_create",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateCertificateDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مستخلص جديد (مسودة) — CC-سنة-nnnnn بدون فجوات، Idempotency-Key إلزامي",
+    "tags": [
+     "v1 client certificates"
+    ]
+   }
+  },
+  "/api/v1/client-certificates/options": {
+   "get": {
+    "operationId": "ClientCertificatesController_options",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "العقود السارية + صلاحيات الشاشة",
+    "tags": [
+     "v1 client certificates"
+    ]
+   }
+  },
+  "/api/v1/client-certificates/preview/{contractId}": {
+   "get": {
+    "operationId": "ClientCertificatesController_preview",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "contractId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "أساس «السابق» للعقد (آخر مستخلص معتمد) + نسب العقد",
+    "tags": [
+     "v1 client certificates"
+    ]
+   }
+  },
+  "/api/v1/client-certificates/{id}": {
+   "get": {
+    "operationId": "ClientCertificatesController_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 client certificates"
+    ]
+   },
+   "patch": {
+    "operationId": "ClientCertificatesController_update",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateCertificateDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تعديل مستخلص مسودة بس (rev إلزامي)",
+    "tags": [
+     "v1 client certificates"
+    ]
+   }
+  },
+  "/api/v1/client-certificates/{id}/cancel": {
+   "post": {
+    "operationId": "ClientCertificatesController_cancel",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CancelCertificateDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إلغاء مستخلص بسبب (المعتمد: آخر مستخلص وغير محصّل)",
+    "tags": [
+     "v1 client certificates"
+    ]
+   }
+  },
+  "/api/v1/client-certificates/{id}/submit": {
+   "post": {
+    "operationId": "ClientCertificatesController_submit",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إرسال المستخلص لمحرك الاعتمادات (فصل المهام إلزامي)",
+    "tags": [
+     "v1 client certificates"
     ]
    }
   },

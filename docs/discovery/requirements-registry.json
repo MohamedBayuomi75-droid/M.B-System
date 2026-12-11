@@ -3731,7 +3731,7 @@
     "phase9.js",
     "phase12.js"
    ],
-   "target": "legacy /legacy/",
+   "target": "angular /client-certificates",
    "notes": "في القايمة، في مصفوفة الصلاحيات",
    "priorityStatus": "approved (DEC-0085)",
    "status": "verified-static"
