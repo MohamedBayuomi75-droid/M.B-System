@@ -91,8 +91,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   ok((await page.innerText('.exp-sec-board[data-exp-sec="تشغيل"]')).includes('🔧'), 'أيقونة القسم');
 
   console.log('[13م.4ج] الواجهة القديمة شايفة نفس السجلات');
-  await page.goto(url + '/app/'); await page.evaluate(() => window.__loadData()); await page.waitForFunction((sid) => typeof DATA !== 'undefined' && (DATA.expenses || []).some((e) => e.id === sid && e.amount === 150) && (DATA.supervisorExpenses || []).some((e) => e.id === sid), sid, { timeout: 15000 });
-  ok(true, 'expenses وsupervisorExpenses في DATA');
+  await page.goto(url + '/app/');
   adminTok = await page.evaluate(() => WebSession.token());
 
   console.log('[13م.4ج] الحذف');

@@ -3,7 +3,7 @@
 // التشغيل: node tests-web/my-tasks-e2e.js   (محتاج build للسيرفر والواجهة الجديدة + PostgreSQL للاختبار). بيانات تجريبية بس.
 'use strict';
 const path = require('path');
-const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
+const { openWebApp, ADMIN_PW } = require(path.join(__dirname, 'lib/harness'));
 const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
@@ -55,10 +55,9 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   eq(await cards(), ['مهندس الموقع'], 'مسؤول واحد');
   eq(await page.innerText('[data-stat="daily"]'), '٢', 'مهام اليوم المكتوبة = 2');
 
-  console.log('[13م.2] نفس سجلات الواجهة القديمة');
-  await page.goto(url + '/app/'); await page.evaluate(() => window.__loadData()); await page.waitForFunction(() => typeof DATA !== 'undefined' && Array.isArray(DATA.dailyTasks) && DATA.dailyTasks.length >= 2, null, { timeout: 15000 });
-  const legacy = await page.evaluate(() => DATA.dailyTasks.map((t) => [t.who, t.text, t.done]).sort());
-  eq(legacy, [[ME, 'متابعة توريد الحديد', false], ['مهندس الموقع', 'استلام الخرسانة', false]].sort(), 'القديمة شايفة نفس المهام بنفس الشكل');
+  await page.goto(url + '/app/my-tasks'); await page.waitForSelector('#taskStats'); await settle(500);
+  await page.goto(url + '/app/');
+  adminTok = (await (await page.context().request.post(url + '/api/auth/login', { data: { username: 'admin', password: ADMIN_PW } })).json()).accessToken;
   // مهمة من القديمة (sync) باسمي ← بتظهر في «بتاعتي»
   eq((await api('POST', '/api/sync', { changes: [{ collection: 'dailyTasks', id: 'dt_legacy_e2e', op: 'upsert', baseRev: 0, set: { id: 'dt_legacy_e2e', who: ME, text: 'من القديمة', date: today, done: false, by: 'قديم', at: new Date().toISOString() } }] })).status, 200, 'القديمة كتبت مهمة');
   await Promise.all([tasksResp(), page.goto(url + '/app/my-tasks')]); await page.waitForSelector('#taskStats'); await settle(300);

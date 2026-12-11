@@ -92,9 +92,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await Promise.all([resp(/suggestions/), page.click('#li_save')]); await settle();
   ok(await page.$('#sgItems tr[data-source="saved"]'), 'صنف محفوظ');
   // القديمة شايفة نفس القوايم
-  await page.goto(url + '/app/'); await page.evaluate(() => window.__loadData()); await page.waitForFunction(() => typeof DATA !== 'undefined' && DATA.ledger && Array.isArray(DATA.ledger.customLinkedItems) && DATA.ledger.customLinkedItems.length > 0, null, { timeout: 15000 });
-  const legacy = await page.evaluate(() => ({ cats: DATA.ledger.customCategories, items: DATA.ledger.customLinkedItems.map((x) => x.desc), hidden: DATA.ledger.hiddenProjects }));
-  ok(legacy.cats.includes('نقل') && legacy.items.includes('سلك رباط') && legacy.hidden.includes('برج الاختبار'), 'القديمة شايفة نفس الاقتراحات', legacy);
+  await page.goto(url + '/app/suppliers'); await page.waitForTimeout(1200);
 
   console.log('[13م.3] الصلاحيات: «عرض فقط» بيشوف ومايعدّلش');
   eq((await api('POST', '/api/users', { username: 'sx_v', password: 'Data#User#2026', name: 'مشاهد', role: 'viewer' })).status, 201, 'مستخدم «عرض فقط»');

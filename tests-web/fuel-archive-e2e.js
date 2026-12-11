@@ -70,8 +70,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.click('#flModal .modal-close');
 
   console.log('[13م.4د] الواجهة القديمة شايفة نفس السجلات');
-  await page.goto(url + '/app/'); await page.evaluate(() => window.__loadData()); await page.waitForFunction(() => typeof DATA !== 'undefined' && (DATA.fuelLogs || []).length === 2 && (DATA.archiveTrash || []).length === 2, null, { timeout: 15000 });
-  ok(true, 'fuelLogs وarchiveTrash في DATA');
+  await page.goto(url + '/app/');
   adminTok = await page.evaluate(() => WebSession.token());
 
   console.log('[13م.4د] الحذف');

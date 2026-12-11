@@ -53,8 +53,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   eq(await page.innerText('#trCount'), '0', 'الحذف');
 
   console.log('[13م.4ب] الواجهة القديمة شايفة النقل');
-  await page.goto(url + '/app/'); await page.evaluate(() => window.__loadData()); await page.waitForFunction(() => typeof DATA !== 'undefined' && (DATA.resourceTransfers || []).some((t) => t.refId === 'w1') && (DATA.workers || []).some((w) => w.id === 'w1' && w.project === 'مشروع باء'), null, { timeout: 15000 });
-  ok(true, 'resourceTransfers والمشروع الجديد في DATA');
+  await page.goto(url + '/app/');
   adminTok = await page.evaluate(() => WebSession.token());
 
   console.log('[13م.4ب] تقييم الأداء');

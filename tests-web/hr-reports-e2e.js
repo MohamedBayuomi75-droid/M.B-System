@@ -28,7 +28,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   console.log('[13م.4هـ] الاسم القديم والشاشة');
   await page.goto(url + '/app/reports'); await page.waitForURL('**/app/hr-reports', { timeout: 15000 }); ok(true, 'reports ← hr-reports');
   await page.waitForSelector('#repTable', { timeout: 20000 }); await settle(300);
-  ok(await page.$('#repFullLink'), 'رابط الشاشة الكاملة');
+  ok(!(await page.$('#repFullLink')), 'مفيش رابط للشاشة الكاملة');
   eq((await texts('#repTabs .rep-tab')).length, 9, 'تسع تبويبات');
 
   console.log('[13م.4هـ] المصاريف: الفترة والإجماليات والفلاتر');

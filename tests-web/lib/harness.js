@@ -46,8 +46,25 @@ async function startWebServer() {
  * زرع بيانات الاختبار: seed بشكل {collection: [records]} أو {parent: {child: [records]}} (زي مفاتيح الكتالوج، مثلًا 'ledger.suppliers')،
  * والمفاتيح الغير مجموعات (إعدادات/قوائم مرجعية) بتتكتب كمستندات. السجلات لازم يبقى ليها id.
  */
+const CORE_DEPTS = {
+  employees: [{ id: '__core_employees__', name: 'الموظفين' }],
+  workers: [{ id: '__core_workers_perm__', name: 'عمال الشركة', dailiesName: 'يوميات عمالة الشركة' }, { id: '__core_workers_temp__', name: 'عمالة مؤقتة', dailiesName: 'يوميات عمالة مؤقتة' }],
+  supervisors: [{ id: '__core_supervisors__', name: 'المشرفين' }],
+  drivers: [{ id: '__core_drivers__', name: 'سائقين الشركة' }, { id: '__core_drivers_ext__', name: 'سائقون من خارج الشركة' }],
+  equipment: [{ id: '__core_eq_machinery__', name: 'المعدات' }, { id: '__core_eq_private__', name: 'السيارات الملاكى' }, { id: '__core_eq_trucks__', name: 'سيارات النقل' }, { id: '__core_eq_external__', name: 'سيارات خارجية' }],
+};
+/** الأقسام الأساسية الثابتة (كانت الواجهة القديمة بتزرعها عند أول تحميل) */
+function withCoreDepartments(seed) {
+  const deps = Array.isArray(seed.departments) ? seed.departments.slice() : [];
+  for (const [kind, list] of Object.entries(CORE_DEPTS)) for (const c of list) {
+    if (!deps.some((d) => d && d.id === c.id)) deps.push({ ...c, kind, system: true, locked: true, core: true });
+  }
+  return { ...seed, departments: deps };
+}
+
 async function seedData(base, token, seed) {
   if (!seed) return;
+  seed = withCoreDepartments(seed);
   const H = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token };
   const meta = (await (await fetch(base + '/api/bootstrap', { headers: H })).json()).meta;
   const flat = {};
