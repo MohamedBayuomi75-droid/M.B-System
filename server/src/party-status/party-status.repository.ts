@@ -4,6 +4,8 @@ import { DataSource, EntityManager, QueryRunner } from 'typeorm';
 
 export interface StatusRow { id: string; kind: string; entity_id: string; reason: string; deactivated_by: string; deactivated_at: Date; reactivated_by: string | null; reactivated_at: Date | null; reactivate_reason: string | null }
 type Q = EntityManager | DataSource | QueryRunner;
+/** اتصال المعاملة الجارية (للفحص جوّاها بنفس الاتصال) */
+export type Tx = QueryRunner;
 
 /** SQL بس — حالة الإيقاف في جدول مستقل (التاريخ كله محفوظ)، وفحوصات المعاملات المفتوحة قراءة بس */
 @Injectable()
