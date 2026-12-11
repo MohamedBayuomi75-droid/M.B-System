@@ -6264,7 +6264,7 @@
  },
  "info": {
   "contact": {},
-  "description": "Compat API (للواجهة القديمة) + Resource API /api/v1 (لـ Angular). المصدر لتوليد عميل Angular.",
+  "description": "Compat API + Resource API /api/v1 (لـ Angular). المصدر لتوليد عميل Angular.",
   "title": "النظام الموحد — API",
   "version": "0.1.0"
  },
