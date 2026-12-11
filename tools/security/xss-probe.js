@@ -49,12 +49,14 @@ function inject(data) {
   const { data: seed, map } = inject(src);
   
   const { browser, page, errors } = await openApp(seed);
-  await page.evaluate(() => {
+  const setup = () => {
+    if (window.__xssHits) return;
     window.__xssHits = new Set(); window.__xss = (i) => window.__xssHits.add(i);
     // وضع الويب: عدّ مخالفات CSP (المُنفَّذة = حاجة اتمنعت فعلًا؛ Report-Only = المتبقي قبل إزالة unsafe-inline)
     window.__csp = {};
     document.addEventListener('securitypolicyviolation', (e) => { const k = e.disposition + ' ' + e.effectiveDirective + ' ' + (e.blockedURI || ''); window.__csp[k] = (window.__csp[k] || 0) + 1; });
-  });
+  };
+  await page.addInitScript(setup); await page.evaluate(setup);
   // كل صفحات /app/ من جدول التوجيه (من غير المسارات اللي محتاجة معرّف)
   const routesSrc = fs.readFileSync(path.join(ROOT, 'frontend/src/app/core/page-routes.ts'), 'utf8');
   const keys = [...new Set([...routesSrc.matchAll(/path: '(\/[^']*)'/g)].map((m) => m[1]).filter((x) => !x.includes(':')))];
