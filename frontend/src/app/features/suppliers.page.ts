@@ -1,4 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { AttachmentsPanelComponent } from './attachments-panel.component';
+import { PageToolsComponent, ToolsSpec } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -26,7 +28,7 @@ const copy = (s: Supplier): Form => ({ ...s, openingBalance: moneyInput(s.openin
  */
 @Component({
   selector: 'app-suppliers',
-  imports: [FormsModule],
+  imports: [FormsModule, AttachmentsPanelComponent, PageToolsComponent],
   template: `
     <div class="layout">
       <div class="sidebar">
@@ -44,7 +46,7 @@ const copy = (s: Supplier): Form => ({ ...s, openingBalance: moneyInput(s.openin
           <div id="supListCount" style="font-size:11.5px;color:var(--ink-soft);margin-top:6px;">{{ countText() }}</div>
         </div>
         @if (canAdd) { <button class="add-supplier-btn" id="supNew" (click)="startNew()">+ إضافة مورد جديد</button> }
-        <a class="btn btn-outline btn-sm" [href]="legacyFull" style="width:100%;margin-top:6px;justify-content:center;" title="التصدير من الشاشة الكاملة">تصدير الموردين (الظاهرين) Excel</a>
+        <div style="margin-top:6px;"><app-page-tools [spec]="toolsSpec()" /></div>
         <div id="supplierListWrap">
           @if (view().length) {
             <ul class="supplier-list" id="supList">
@@ -74,15 +76,15 @@ const copy = (s: Supplier): Form => ({ ...s, openingBalance: moneyInput(s.openin
             <div class="balance-box" id="supBalanceBox" [title]="balTitle(f.id ?? '')"><div class="lbl">{{ balLabel(f.id ?? '') }}</div><div class="val" [class]="'val ' + balCls(f.id ?? '')">{{ balText(f.id ?? '') }}</div>
               @if (balances().get(f.id ?? '')?.differs) { <div style="font-size:11px;color:var(--gold);margin-top:2px;" id="supBalanceDiffers">⚠️ مختلف عن الطريقة الحالية</div> }</div>
             <div class="btn-row no-print">
-              <a class="btn btn-outline btn-sm" [href]="legacyFull">حفظ PDF لكشف الحساب</a>
-              <a class="btn btn-outline btn-sm" [href]="legacyFull">تصدير Excel</a>
+              <a class="btn btn-outline btn-sm" id="supStatementPdf" [href]="'/app/supplier-statement?supplierId=' + (f.id ?? '')">كشف الحساب (طباعة / PDF)</a>
+              <a class="btn btn-outline btn-sm" id="supStatementXlsx" [href]="'/app/supplier-statement?supplierId=' + (f.id ?? '')">كشف الحساب Excel</a>
               <a class="btn btn-primary btn-sm" [href]="legacyFull">تصدير إشعارات الخصم PDF</a>
             </div>
           </div>
           <div class="tabs">
             <button class="tab-btn active" type="button">البيانات</button>
-            <a class="tab-btn" [href]="legacyFull">الفواتير</a>
-            <a class="tab-btn" [href]="legacyFull">الدفعات</a>
+            <a class="tab-btn" id="supTabInvoices" [href]="'/app/supplier-invoices?supplierId=' + (f.id ?? '')">الفواتير</a>
+            <a class="tab-btn" id="supTabPayments" [href]="'/app/supplier-payments?supplierId=' + (f.id ?? '')">الدفعات</a>
             <a class="tab-btn" [href]="'/app/supplier-statement?supplierId=' + (f.id ?? '')">كشف الحساب</a>
           </div>
           <form id="supForm" (ngSubmit)="save()">
@@ -101,7 +103,7 @@ const copy = (s: Supplier): Form => ({ ...s, openingBalance: moneyInput(s.openin
               <div class="info-field" style="grid-column:1/-1;"><label>ملاحظات</label><textarea name="notes" data-field="notes" [(ngModel)]="f.notes" [readonly]="!canEdit"></textarea></div>
               <div class="info-field" style="grid-column:1/-1;">
                 <label>مستندات المورد ({{ f.attachmentsCount ?? 0 }})</label>
-                <p style="font-size:11.5px;color:var(--ink-soft);margin:6px 0 0;">المستندات بتترفع وتتعرض من <a [href]="legacyFull">الشاشة الكاملة</a> (لوحة المرفقات).</p>
+                @if (f.id) { <app-attachments collection="ledger.suppliers" [recordId]="f.id" [canEdit]="canEdit" /> } @else { <p style="font-size:11.5px;color:var(--ink-soft);margin:6px 0 0;">احفظ المورد الأول وبعدها ارفع المستندات.</p> }
               </div>
             </div>
             <div style="margin-top:14px;">
@@ -235,6 +237,8 @@ export class SuppliersPage implements OnInit {
   }
   readonly canAdd = this.session.can('ledger.suppliers', 'add'); readonly canEdit = this.session.can('ledger.suppliers', 'edit');
   readonly legacyFull = legacyUrl('ledger.suppliers');
+  toolsSpec = (): ToolsSpec => ({ title: 'الموردين', file: 'الموردين.xlsx', head: ['الاسم', 'الرقم الضريبي', 'الهاتف', 'الرصيد (F-05)'], numCols: [3],
+    rows: this.view().map((x) => [x.name, x.taxId, x.phone, this.bal(x.id)]) });
   q = '';
   ngOnInit() { void this.load(); void this.loadBalances(); }
   async load() {

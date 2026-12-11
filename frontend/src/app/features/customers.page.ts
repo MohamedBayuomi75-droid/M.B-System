@@ -1,4 +1,6 @@
 import { HttpClient } from '@angular/common/http';
+import { AttachmentsPanelComponent } from './attachments-panel.component';
+import { PageToolsComponent } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -26,15 +28,14 @@ const copy = (c: Customer): Form => ({ ...c, openingBalance: c.openingBalance ==
  */
 @Component({
   selector: 'app-customers',
-  imports: [FormsModule],
+  imports: [FormsModule, AttachmentsPanelComponent, PageToolsComponent],
   template: `
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
         <div><h2 class="page-title" style="margin:0;">العملاء</h2><p class="page-sub" style="margin:4px 0 0;">بيانات العملاء · الأقسام · المشاريع وأعمال الحصر والمقايسات</p></div>
         <div class="btn-row page-header-actions">
           <span class="page-export-bar" style="display:inline-flex;flex-wrap:nowrap;gap:6px;align-items:center;">
-            <a class="btn btn-outline btn-sm" [href]="legacyFull" title="تصدير إكسيل (من الشاشة الكاملة)">إكسيل</a>
-            <a class="btn btn-outline btn-sm" [href]="legacyFull" title="تصدير CSV (من الشاشة الكاملة)">CSV</a>
+            <app-page-tools table="#cusTable" title="العملاء" file="العملاء.xlsx" />
           </span>
           @if (canAdd) { <button class="btn btn-primary" id="cusNew" type="button" (click)="startNew()">+ عميل</button> }
         </div>
@@ -74,7 +75,7 @@ const copy = (c: Customer): Form => ({ ...c, openingBalance: c.openingBalance ==
                 } @else { <span class="notes-ok">✓ مكتمل</span> }
               </td>
               <td style="white-space:nowrap;">
-                <a class="icon-btn btn-view-cust" [href]="legacyFull" title="تفاصيل (الشاشة الكاملة)">👁️</a>
+                <a class="icon-btn btn-view-cust" [href]="'/app/client-accounts?customerId=' + c.id" title="كشف حساب العميل">👁️</a>
                 <button type="button" class="icon-btn btn-edit-cust" [attr.data-id]="c.id" title="تعديل" (click)="open(c)">✏️</button>
                 <a class="icon-btn icon-del btn-del-cust" [href]="legacyFull" title="حذف (الشاشة الكاملة)">🗑️</a>
               </td>
@@ -138,7 +139,7 @@ const copy = (c: Customer): Form => ({ ...c, openingBalance: c.openingBalance ==
                     <label [attr.data-extra]="i">{{ x.label || 'خانة' }}<input class="input ef-value" [name]="'xv' + i" [(ngModel)]="x.value" [readonly]="!canSave()" /></label>
                   }
                 </div>
-                @if (f.id) { <p class="page-sub" id="cusStatus" style="grid-column:1/-1;margin:0;">الحالة: {{ statusLabel(f.status) }} · المرفقات من <a [href]="legacyFull">الشاشة الكاملة</a></p> }
+                @if (f.id) { <p class="page-sub" id="cusStatus" style="grid-column:1/-1;margin:0;">الحالة: {{ statusLabel(f.status) }} · <a id="cusStatementLink" [href]="'/app/client-accounts?customerId=' + f.id">كشف الحساب والأرصدة</a></p><div style="grid-column:1/-1;" id="cusAttachments"><app-attachments collection="clients.customers" [recordId]="f.id" [canEdit]="canEdit" /></div> }
               </div>
               @if (error()) { <div class="err" role="alert" id="cusError">{{ error() }}</div> }
             </div>

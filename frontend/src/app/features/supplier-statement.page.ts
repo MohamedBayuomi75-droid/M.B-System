@@ -1,10 +1,10 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { PageToolsComponent } from './client-tools';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { fmtDate, legacyFmt } from '../core/legacy-format';
-import { legacyUrl } from '../core/page-routes';
 import { errorMessage } from '../core/session.service';
 
 interface Line { date: string; type: string; id: string; ref: string; description: string; debit: string; credit: string; balance: string }
@@ -22,7 +22,7 @@ interface Statement {
  */
 @Component({
   selector: 'app-supplier-statement',
-  imports: [FormsModule],
+  imports: [FormsModule, PageToolsComponent],
   template: `
     <h2 class="page-title">كشف حساب المورد</h2>
     <p class="page-sub">كشف حركات المورد: فواتير (دائن) · مرتجعات ودفعات (مدين) · رصيد متحرك — بالقاعدة المعتمدة (F-05)</p>
@@ -31,7 +31,7 @@ interface Statement {
       <div class="field"><label>من تاريخ</label><input type="date" id="statementFrom" [(ngModel)]="from"></div>
       <div class="field"><label>إلى تاريخ</label><input type="date" id="statementTo" [(ngModel)]="to"></div>
       <button class="btn btn-gold" id="generateStatementBtn" (click)="load()">عرض الكشف</button>
-      @if (st()) { <a class="btn btn-outline" id="printStatementPageBtn" [href]="full" title="الطباعة وحفظ PDF من الشاشة الكاملة">حفظ PDF (يفتح تلقائياً)</a> }
+      @if (st()) { <button type="button" class="btn btn-outline" id="printStatementPageBtn" (click)="print()">🖨️ طباعة / حفظ PDF</button> <app-page-tools table="#stTable" title="كشف حساب مورد" file="كشف-حساب-مورد.xlsx" /> }
     </div>
     @if (error()) { <div class="err" role="alert" id="stError">{{ error() }}</div> }
     @if (st(); as s) {
@@ -79,7 +79,7 @@ interface Statement {
 export class SupplierStatementPage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
-  readonly full = legacyUrl('ledger.suppliers');
+  print() { window.print(); }
   readonly suppliers = signal<{ id: string; name: string }[]>([]);
   readonly st = signal<Statement | null>(null); readonly error = signal('');
   readonly today = fmtDate(new Date().toISOString().slice(0, 10));

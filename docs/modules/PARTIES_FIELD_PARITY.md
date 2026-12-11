@@ -15,7 +15,7 @@
 | `_lastEditBy` | object | `legacy_extra` (محفوظ زي ما هو) | — |
 | `_lastEditRole` | string | `legacy_extra` (محفوظ زي ما هو) | — |
 | `address` | string | عمود `address` | ✅ |
-| `attachments` | array | `legacy_extra` (مصفوفة بتخص موديول تاني — بتتنقل معاه) | — |
+| `attachments` | array | `legacy_extra` (مصفوفة بتخص موديول تاني — بتتنقل معاه) | ✅ |
 | `bankAccount` | string | عمود `bank_account` | ✅ |
 | `businessNature` | string | عمود `business_nature` | ✅ |
 | `commercialReg` | string | عمود `commercial_reg` | ✅ |

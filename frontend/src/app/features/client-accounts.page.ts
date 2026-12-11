@@ -1,6 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { fmtDate } from '../core/legacy-format';
 import { errorMessage } from '../core/session.service';
@@ -69,12 +70,14 @@ type R = any;
 })
 export class ClientAccountsPage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly route = inject(ActivatedRoute);
   readonly sum = signal<R>(null); readonly st = signal<R>(null); readonly error = signal('');
   customerId = ''; from = ''; to = '';
   fmtDate = fmtDate; money = money; Number = Number;
 
   async ngOnInit() {
     try { this.sum.set(await firstValueFrom(this.http.get<R>('/api/v1/client-accounts'))); } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل حسابات العملاء')); }
+    const c = this.route.snapshot.queryParamMap.get('customerId'); if (c) { this.customerId = c; await this.pick(); }
   }
   async pick() {
     this.error.set('');
