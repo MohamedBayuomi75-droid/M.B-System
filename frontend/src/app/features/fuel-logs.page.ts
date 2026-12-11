@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { fmtDate } from '../core/legacy-format';
-import { exportReport } from '../core/report-export';
+import { buildRows, exportReport } from '../core/report-export';
 import { errorMessage } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 import { money } from './supplier-extras.shared';
@@ -43,6 +43,7 @@ export function mulDec(a: string, b: string): string {
         <div><h2 class="page-title" style="margin:0;">⛽ صرف الوقود</h2><p class="page-sub" style="margin:4px 0 0;">سجل الوقود المصروف للمعدات والمركبات</p></div>
         <div class="btn-row">
           <button type="button" class="btn btn-outline btn-sm" id="flExport" (click)="exportXlsx()">تصدير Excel</button>
+          <button type="button" class="btn btn-outline btn-sm no-print" id="flPrint" (click)="print()">🖨️ طباعة</button>
           <button type="button" class="btn btn-primary" id="btnAddFuel" [disabled]="!d()?.can?.add" (click)="openNew()">⛽ صرف وقود</button>
         </div>
       </div>
@@ -173,9 +174,11 @@ export class FuelLogsPage implements OnInit {
   }
   async exportXlsx() {
     const l = this.d()?.list ?? [];
+    const head = ['التاريخ', 'المعدة', 'المشروع', 'السائق', 'لتر', 'ساعات', 'سعر اللتر', 'التكلفة'];
     try {
-      await exportReport({ title: 'صرف الوقود', sheet: 'الوقود', file: 'صرف-الوقود.xlsx', head: ['التاريخ', 'المعدة', 'المشروع', 'السائق', 'لتر', 'ساعات', 'سعر اللتر', 'التكلفة'],
-        rows: l.map((x: R) => [x.date, x.equipmentName, x.project, x.driverName, x.liters, x.hours, x.pricePerLiter, x.cost]), wide: [1, 2, 3] });
+      const b = buildRows(head, l.map((x: R) => [x.date, x.equipmentName, x.project, x.driverName, x.liters, x.hours, x.pricePerLiter, x.cost]), [4, 5, 6, 7]);
+      await exportReport({ title: 'صرف الوقود', sheet: 'الوقود', file: 'صرف-الوقود.xlsx', head, rows: b.rows, decimals: b.decimals, wide: [1, 2, 3] });
     } catch (err) { this.error.set(errorMessage(err, 'تعذّر التصدير')); }
   }
+  print() { window.print(); }
 }

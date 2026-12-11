@@ -8,6 +8,7 @@ import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 import { effectiveLayout, LayoutDocs } from './legacy-table-layout';
 import { LeaveForm, leaveForm } from './legacy-leave-form';
+import { printDoc } from '../core/print-doc';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
@@ -86,7 +87,8 @@ function calcLeaveDays(from: string, to: string, excludeFridays: boolean): numbe
                   <button type="button" class="btn btn-outline btn-sm btn-ok-lv" [attr.data-id]="l.id" title="موافقة" (click)="decide(l, 'approve')">✓</button>
                   <button type="button" class="btn btn-outline btn-sm btn-no-lv" [attr.data-id]="l.id" title="رفض" (click)="decide(l, 'reject')">✗</button>
                 }
-                                <button type="button" class="btn btn-outline btn-sm btn-edit-lv" [attr.data-id]="l.id" [disabled]="!canEdit" (click)="openEdit(l)">✏️</button>
+                <button type="button" class="btn btn-outline btn-sm btn-print-lv" [attr.data-id]="l.id" title="طباعة نموذج الإجازة" (click)="printLeave(l)">🧾</button>
+                <button type="button" class="btn btn-outline btn-sm btn-edit-lv" [attr.data-id]="l.id" [disabled]="!canEdit" (click)="openEdit(l)">✏️</button>
                 <button type="button" class="btn btn-outline btn-sm btn-del-lv" [attr.data-id]="l.id" [disabled]="!canDelete" (click)="askDelete(l)">🗑️</button>
               </td>
             </tr>
@@ -240,5 +242,10 @@ export class LeavesPage implements OnInit {
     this.delTarget.set(null);
     try { await firstValueFrom(this.http.delete(`/api/v1/leaves/${encodeURIComponent(l.id)}`, { params: new HttpParams().set('rev', String(l.rev)) })); this.toast.show('تم الحذف'); await this.load(); }
     catch (err) { const m = errorMessage(err, 'تعذّر الحذف'); this.toast.show(m); this.error.set(m); }
+  }
+  /** 🧾 نموذج إجازة للطباعة/حفظ PDF — بيانات الصف المعروض بس (من غير حساب في الواجهة) */
+  printLeave(l: { personName?: string; kindLabel?: string; typeLabel?: string; from?: string; to?: string; days?: unknown; statusLabel?: string; reason?: string }) {
+    printDoc({ title: 'نموذج طلب إجازة', subtitle: l.personName, signatures: ['صاحب الطلب', 'المسؤول المباشر', 'الموارد البشرية'],
+      fields: [['الاسم', l.personName], ['الفئة', l.kindLabel], ['نوع الإجازة', l.typeLabel], ['من', this.fmtDate(l.from)], ['إلى', this.fmtDate(l.to)], ['عدد الأيام', l.days], ['الحالة', l.statusLabel], ['السبب', l.reason]] });
   }
 }

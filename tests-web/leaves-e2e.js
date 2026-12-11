@@ -52,6 +52,13 @@ const modalOf = () => ({
   const { browser, page, base: url, errors } = await openWebApp(seed);
   const VIEWS = [{}, { status: 'approved', personKind: 'employee' }, { q: 'سامي' }];
 
+  console.log('[#12] 🧾 نموذج الإجازة للطباعة');
+  await page.goto(url + '/app/leaves'); await page.waitForSelector('#lvTable tbody tr'); await page.waitForTimeout(300);
+  await page.evaluate(() => { window.__frames = []; window.print = () => {}; new MutationObserver((m) => m.forEach((x) => x.addedNodes.forEach((n) => { if (n.tagName === 'IFRAME') window.__frames.push(n); }))).observe(document.body, { childList: true }); });
+  await page.click('.btn-print-lv'); await page.waitForTimeout(600);
+  ok((await page.evaluate(() => window.__frames.length)) >= 1, '🧾 بيفتح نموذج الإجازة للطباعة');
+  ok(/نموذج طلب إجازة/.test(await page.evaluate(() => window.__frames[0].srcdoc || '')), 'محتوى النموذج');
+
   console.log('[الصفحة] الكروت والفلاتر والجدول بنفس الشكل');
   const goApp = async () => { await page.goto(url + '/app/leaves'); await page.waitForSelector('#lvTable tbody tr'); await page.waitForTimeout(300); };
   await goApp();

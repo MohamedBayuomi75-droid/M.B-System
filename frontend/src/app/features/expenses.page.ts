@@ -5,7 +5,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { fmtDate } from '../core/legacy-format';
 
-import { exportReport } from '../core/report-export';
+import { buildRows, exportReport } from '../core/report-export';
 import { errorMessage } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 import { money } from './supplier-extras.shared';
@@ -71,6 +71,7 @@ const PAGE = 50;
             </div>
             <div class="btn-row page-header-actions">
               <button type="button" class="btn btn-outline btn-sm" id="expExport" (click)="exportXlsx()">تصدير Excel</button>
+              <button type="button" class="btn btn-outline btn-sm no-print" id="expPrint" (click)="print()">🖨️ طباعة</button>
               @if (d.tab?.kind === 'equipment') { <a class="btn btn-outline" id="btnExpFuel" routerLink="/fuel-logs" [queryParams]="{ add: 1 }">⛽ صرف وقود</a> }
               <button type="button" class="btn btn-primary" id="btnAddExp" [disabled]="!d.can.add" (click)="openForm(null)">+ مصروف</button>
             </div>
@@ -323,9 +324,11 @@ export class ExpensesPage implements OnInit {
   }
   async exportXlsx() {
     const rows = (this.d()?.rows ?? []).map((e: R) => [e.date, e.name, e.type, e.amount, e.section, e.project, e.notes]);
-    try { await exportReport({ title: 'مصاريف', sheet: 'مصاريف', file: 'مصاريف.xlsx', head: ['التاريخ', 'الشخص', 'النوع', 'المبلغ', 'القسم', 'المشروع', 'البيان'], rows, wide: [1, 2, 6] }); }
+    const head = ['التاريخ', 'الشخص', 'النوع', 'المبلغ', 'القسم', 'المشروع', 'البيان'];
+    try { const b = buildRows(head, rows, [3]); await exportReport({ title: 'مصاريف', sheet: 'مصاريف', file: 'مصاريف.xlsx', head, rows: b.rows, decimals: b.decimals, wide: [1, 2, 6] }); }
     catch (err) { this.error.set(errorMessage(err, 'تعذّر التصدير')); }
   }
+  print() { window.print(); }
   /** exportExpenseExcel: مصروف واحد ببنوده */
   async exportOne(id: string) {
     try {
