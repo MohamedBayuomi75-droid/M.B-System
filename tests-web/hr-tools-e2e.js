@@ -2,8 +2,8 @@
 // التشغيل: node tests-web/hr-tools-e2e.js (build للسيرفر والواجهة + PostgreSQL).
 'use strict';
 const path = require('path');
-const { openWebApp } = require(path.join(__dirname, '../tests-merge/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-merge/lib'));
+const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
+const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 const W = (id, o) => Object.assign({ id, extraFields: [], attachments: [] }, o);
 const seed = {
   users: [baseUser], schemaVersion: 9,

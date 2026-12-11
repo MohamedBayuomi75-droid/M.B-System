@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { fmtDate } from '../core/legacy-format';
-import { legacyUrl } from '../core/page-routes';
+
 import { exportReport } from '../core/report-export';
 import { errorMessage } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
@@ -95,8 +95,7 @@ const PAGE = 50;
                   <td>{{ e.section || '—' }}</td><td>{{ e.project || '—' }}</td><td>{{ e.notes }}</td>
                   <td><div class="row-actions">
                     <button type="button" class="icon-btn btn-view-exp" [attr.data-id]="e.id" title="عرض" (click)="view(e.id)">👁️</button>
-                    <a class="btn btn-outline btn-sm btn-pdf-exp" [href]="legacyPrint" title="تصدير PDF (الشاشة الكاملة لحد 13م.5)">PDF</a>
-                    <button type="button" class="btn btn-outline btn-sm btn-xls-exp" [attr.data-id]="e.id" title="تصدير إكسيل" (click)="exportOne(e.id)">إكسيل</button>
+                                        <button type="button" class="btn btn-outline btn-sm btn-xls-exp" [attr.data-id]="e.id" title="تصدير إكسيل" (click)="exportOne(e.id)">إكسيل</button>
                     <button type="button" class="icon-btn btn-edit-exp" [attr.data-id]="e.id" title="تعديل" [disabled]="!d.can.edit" (click)="openForm(e.id)">✏️</button>
                     <button type="button" class="icon-btn icon-del btn-del-exp" [attr.data-id]="e.id" title="حذف" [disabled]="!d.can.delete || busy()" (click)="del(e.id)">🗑️</button>
                   </div></td>
@@ -237,7 +236,6 @@ export class ExpensesPage implements OnInit {
   readonly busy = signal(false);
   tab = ''; section = ''; showAll = false; pg = 0;
   qName = ''; qType = ''; from = ''; to = '';
-  readonly legacyPrint = legacyUrl('expenses');
   money = money; fmtDate = fmtDate;
 
   ngOnInit() {

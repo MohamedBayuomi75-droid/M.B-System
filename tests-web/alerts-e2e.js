@@ -4,8 +4,8 @@
 'use strict';
 const path = require('path');
 const fs = require('fs');
-const { openWebApp } = require(path.join(__dirname, '../tests-merge/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-merge/lib'));
+const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
+const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const shift = (d) => new Date(Date.parse(`${today}T12:00:00Z`) + d * 86400000).toISOString().slice(0, 10);
@@ -45,7 +45,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   const ar = (n) => page.evaluate((n) => (Number(n) || 0).toLocaleString('ar-EG'), n);
   const rowsOf = () => page.evaluate(() => [...document.querySelectorAll('#alTable tbody tr[data-id]')].map((r) => r.getAttribute('data-id')));
   const card = (k) => page.innerText(`#alCards [data-k="${k}"] .num`).then((s) => s.trim());
-  const XLSX = require(path.join(__dirname, '../vendor/xlsx.full.min.js'));
+  const XLSX = require(path.join(__dirname, '../frontend/public/vendor/xlsx.full.min.js'));
   const alertsResp = () => page.waitForResponse((x) => /\/api\/v1\/alerts(\?|$)/.test(x.url()) && x.request().method() === 'GET');
   const gotoAlerts = async (qs = '') => { await Promise.all([alertsResp(), page.goto(url + '/app/alerts' + qs)]); await page.waitForSelector('#alTable'); await settle(300); };
   const openFrom = async (key) => { await gotoAlerts(); await page.click(`#alTable tr[data-id="${key}"] .al-open`); await settle(900); };

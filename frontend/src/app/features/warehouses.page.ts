@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { PartyDeactivateComponent } from './party-deactivate.component';
-import { legacyUrl } from '../core/page-routes';
+
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 
@@ -202,7 +202,6 @@ export class WarehousesPage implements OnInit {
   private readonly toast = new LegacyToast();
   readonly me = this.session.me;
   readonly canAdd = this.session.can('warehouses.home', 'add'); readonly canEdit = this.session.can('warehouses.home', 'edit');
-  readonly full = legacyUrl('warehouses.home');
   readonly tabs: [Tab, string][] = [['stock', 'الأرصدة'], ['items', 'الأصناف'], ['moves', 'الحركات'], ['locations', 'المخازن'], ['adjustments', 'التسويات']];
   readonly kinds = KINDS; readonly pageSize = PAGE_SIZE; readonly min = Math.min;
   readonly items = signal<Item[]>([]); readonly locations = signal<Loc[]>([]); readonly moves = signal<Move[]>([]); readonly adjs = signal<Adj[]>([]);

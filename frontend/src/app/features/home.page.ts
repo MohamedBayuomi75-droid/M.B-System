@@ -9,7 +9,7 @@ import { SessionService } from '../core/session.service';
     <h1>أهلًا {{ me()?.name }}</h1>
     <mat-card appearance="outlined" class="note">
       <mat-card-content>
-        <p>دي <strong>الواجهة الجديدة</strong> (Angular) — في مرحلة التجهيز. كل الشغل اليومي لسه على <a href="/legacy/">الواجهة الحالية</a> بنفس الجلسة.</p>
+        <p>أهلاً بيك في <strong>النظام الموحد</strong>.</p>
         <p>الصفحات بتتنقل هنا واحدة واحدة بعد اعتماد كل موديول. «المشاريع (الشاشة الجديدة)» بتقرا وتكتب من الخادم الجديد (الحزمة 7.4).</p>
       </mat-card-content>
     </mat-card>`,

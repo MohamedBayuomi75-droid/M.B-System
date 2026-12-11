@@ -3,7 +3,7 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
-import { legacyUrl } from '../core/page-routes';
+
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 import { fmtDate as legacyFmtDate, legacyFmt, plain, roundMoney, toLatin } from '../core/legacy-format';
@@ -70,8 +70,7 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
     <div class="btn-row" style="margin-bottom:14px;">
       @if (!isRet && canAdd) { <button class="btn btn-gold" id="openAddInvoiceModalBtnGlobal" (click)="openEdit(null, false)">+ إضافة فاتورة</button> }
       @if (isRet && canAddReturn) { <button class="btn btn-gold" id="openAddReturnModalBtn" (click)="openEdit(null, true)">+ إضافة مرتجع</button> }
-      <a class="btn btn-outline" id="exportAllInvoicesCsv" [href]="full" title="التصدير من الشاشة الكاملة (خارج نطاق الحزمة)">تصدير Excel (النتائج الظاهرة)</a>
-    </div>
+          </div>
     @if (error() && !modal()) { <div class="err" role="alert" id="invError">{{ error() }}</div> }
 
     <div class="stats-row" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));" id="invStats">
@@ -109,9 +108,9 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
             <td class="amount-cell" [class.payment]="r.isReturn" [class.invoice]="!r.isReturn">{{ r.isReturn ? '-' : '' }}{{ fmt(r.netInvoice) }}</td>
             <td (click)="$event.stopPropagation()"><div class="row-actions">
               <button class="row-btn" [attr.data-viewinv-btn]="r.id" title="عرض" (click)="openView(r)">👁</button>
-              @if (r.withheld > 0 && !r.isReturn && !r.cancelled) { <a class="row-btn" [href]="full" [attr.data-notice]="r.id" [title]="r.postReturnWht ? 'إشعار خصم بعد مرتجع' : 'إشعار خصم'">🧾</a> }
+              @if (r.withheld > 0 && !r.isReturn && !r.cancelled) { }
               @if (canEditRow(r)) { <button class="row-btn" [attr.data-editinv]="r.id" title="تعديل" (click)="openEdit(r, r.isReturn)">✎</button> }
-              @if (canDelete) { <a class="row-btn del" [href]="full" [attr.data-delinv]="r.id" title="الحذف من الشاشة الكاملة (DEC-0108)">✕</a> }
+              @if (canDelete) { }
             </div></td>
           </tr>
         } @empty {
@@ -214,8 +213,7 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
             <textarea id="inv_notes" rows="3" [(ngModel)]="e.notes" placeholder="ملاحظات على الفاتورة أو المرتجع (اختياري)..." style="width:100%;resize:vertical;min-height:72px;"></textarea></div>
           <div class="section-title" style="margin-top:14px;font-size:14px;">المرفقات (مسح ضوئي)</div>
           <div id="invFormAttList" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px;">@for (a of e.attachments; track $index) { <div class="pill" style="padding:6px 10px;">📎 {{ a.name || 'مرفق' }}</div> }</div>
-          <a class="btn btn-outline btn-sm" id="invFormScanAtt" [href]="full" title="إضافة المرفقات من الشاشة الكاملة">📷 مسح ضوئي / كاميرا</a>
-          @if (error()) { <div class="err" role="alert" id="invError" style="margin-top:10px;">{{ error() }}</div> }
+                    @if (error()) { <div class="err" role="alert" id="invError" style="margin-top:10px;">{{ error() }}</div> }
           <div class="modal-actions">
             <button class="btn btn-outline" id="m_cancel" (click)="close()">إلغاء</button>
             <button class="btn btn-primary" id="m_save" [disabled]="busy()" (click)="save()">{{ e.id ? 'حفظ التعديل' : 'إضافة الفاتورة' }}</button>
@@ -280,12 +278,11 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
             <div class="stat-card"><div class="num" style="font-size:16px;" id="invViewPaid">{{ fmt(v.paid) }}</div><div class="lbl">المدفوع</div></div>
           </div>
           <div class="section-title" style="margin-top:8px;">المرفقات ({{ (v.attachments ?? []).length }})</div>
-          <div id="invAttList" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">@for (a of v.attachments ?? []; track $index) { <div class="pill" style="padding:6px 10px;display:flex;align-items:center;gap:6px;"><a class="row-btn" [href]="full" title="فتح المرفق من الشاشة الكاملة">{{ a.name }}</a></div> } @empty { <span style="color:var(--ink-soft);font-size:13px;">لا توجد مرفقات</span> }</div>
+          <div id="invAttList" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">@for (a of v.attachments ?? []; track $index) { <div class="pill" style="padding:6px 10px;display:flex;align-items:center;gap:6px;"></div> } @empty { <span style="color:var(--ink-soft);font-size:13px;">لا توجد مرفقات</span> }</div>
           <div class="modal-actions">
             <button class="btn btn-outline" id="m_close_view" (click)="close()">إغلاق</button>
-            <a class="btn btn-outline" id="m_scan_att" [href]="full" title="المرفقات من الشاشة الكاملة">📷 مسح / كاميرا</a>
-            @if (canAdd) { <button class="btn btn-outline" id="m_copy_inv" (click)="copyAsNew(v)">نسخ كفاتورة جديدة</button> }
-            @if (v.withheld > 0 && !v.isReturn && !v.cancelled) { <a class="btn btn-outline" id="m_view_notice" [href]="full">{{ v.postReturnWht ? 'إشعار خصم بعد مرتجع' : 'إشعار خصم' }}</a> }
+                        @if (canAdd) { <button class="btn btn-outline" id="m_copy_inv" (click)="copyAsNew(v)">نسخ كفاتورة جديدة</button> }
+            @if (v.withheld > 0 && !v.isReturn && !v.cancelled) { }
             @if (canEditRow(v)) { <button class="btn btn-primary" id="m_view_edit" (click)="openEdit(v, v.isReturn)">تعديل</button> }
           </div>
         </div>
@@ -302,7 +299,6 @@ export class SupplierInvoicesPage implements OnInit {
   readonly canAdd = this.session.can('ledger.invoices', 'add');
   readonly canAddReturn = this.session.can('ledger.returns', 'add') || this.canAdd;
   readonly canDelete = this.session.can(this.isRet ? 'ledger.returns' : 'ledger.invoices', 'delete');
-  readonly full = legacyUrl(this.isRet ? 'ledger.returns' : 'ledger.invoices');
   readonly months = MONTHS; readonly statuses = STATUS; /* زي القديم: نفس قايمة الحالات في الصفحتين (PF_STATUS_INVOICES) */ readonly sorts = SORTS; readonly pageSize = PAGE_SIZE; readonly min = Math.min;
 
   readonly opts = signal<Options>({ moneyDecimals: 6, suppliers: [], categories: [], projects: [], internalCodes: [], supplierItemCodes: [], itemNames: [], itemDescriptions: [], natures: [], discountTypes: [] });

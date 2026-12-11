@@ -5,7 +5,7 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { PartyDeactivateComponent } from './party-deactivate.component';
-import { legacyUrl } from '../core/page-routes';
+
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 import { ExtraField, extraForSave, moneyInput } from './suppliers.page';
@@ -161,7 +161,6 @@ export class CustomersPage implements OnInit {
   readonly busy = signal(false); readonly error = signal(''); readonly newDept = signal(false);
   readonly page = signal(1); readonly pageSize = PAGE_SIZE;
   readonly canAdd = this.session.can('clients.customers', 'add'); readonly canEdit = this.session.can('clients.customers', 'edit');
-  readonly legacyFull = legacyUrl('clients.customers');
   q = ''; dept = ''; hasProject = ''; hasInvoice = ''; hasSurvey = '';
   private readonly tick = signal(0); // الفلاتر بـ ngModel (مش signals) — بنحدّث الحساب مع أي تغيير صفحة/فلتر
 

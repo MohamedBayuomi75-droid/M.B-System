@@ -7,8 +7,8 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { openWebApp } = require(path.join(__dirname, '../../tests-merge/harness'));
-const { baseUser } = require(path.join(__dirname, '../../tests-merge/lib'));
+const { openWebApp } = require(path.join(__dirname, '../../tests-web/lib/harness'));
+const { baseUser } = require(path.join(__dirname, '../../tests-web/lib/lib'));
 
 const ROOT = path.resolve(__dirname, '../..');
 // GUIDES_OUT: مجلد تاني (الـ CI بيشغّله كاختبار في مجلد مؤقت، من غير ما يلمس docs/training)
@@ -25,7 +25,7 @@ const GUIDES = [
     steps: [
       { route: '/app/dashboard', wait: '.shell-body router-outlet + *', title: 'لوحة الإدارة', text: ['أول شاشة بعد الدخول: مؤشرات المشاريع، والموردين، والعمالة، والمعدات، والمخازن.', 'اضغط على أي مؤشر يفتح التقرير اللي تحته بنفس الفترة.'] },
       { route: '/app/alerts', wait: '.shell-body router-outlet + *', title: 'مركز التنبيهات', text: ['كل اللي محتاج متابعة في مكان واحد: فواتير متأخرة، وأصناف تحت حد الطلب، وبنود سلامة متأخرة.'] },
-      { route: '/legacy/#users', wait: '#app', legacy: true, title: 'المستخدمين والصلاحيات', text: ['إضافة مستخدم: اختار الدور (القالب)، وبعدين عدّل الصلاحيات لو محتاج.', 'مدير المشروع ومسؤول السلامة بيتحدد لهم المشاريع اللي يشوفوها بس.', 'أول دخول لأي مستخدم بيطلب منه يغيّر كلمة السر.'] },
+      { route: '/app/users', wait: '.shell-body router-outlet + *', title: 'المستخدمين والصلاحيات', text: ['إضافة مستخدم: اختار الدور (القالب)، وبعدين عدّل الصلاحيات لو محتاج.', 'مدير المشروع ومسؤول السلامة بيتحدد لهم المشاريع اللي يشوفوها بس.', 'أول دخول لأي مستخدم بيطلب منه يغيّر كلمة السر.'] },
       { route: '/app/reports/audit', wait: '.shell-body router-outlet + *', title: 'سجل التدقيق', text: ['مين عمل إيه وإمتى، على أي مستند. مايتعدّلش ولا يتمسح.'] },
     ] },
   { role: 'hr', title: 'الموارد البشرية', intro: ['بيسجّل الموظفين والعمال والمشرفين والسائقين، والإجازات وحضور الموظفين.'],
@@ -137,7 +137,7 @@ const GUIDES = [
       }
       const ctx = await browser.newContext({ viewport: { width: 1300, height: 820 }, locale: 'ar-EG' });
       const login = async () => {
-        if (g.role === 'admin') return ctx.request.post(base + '/api/auth/login', { data: { username: 'admin', password: require(path.join(ROOT, 'tests-merge/harness')).ADMIN_PW } });
+        if (g.role === 'admin') return ctx.request.post(base + '/api/auth/login', { data: { username: 'admin', password: require(path.join(ROOT, 'tests-web/lib/harness')).ADMIN_PW } });
         const r = await ctx.request.post(base + '/api/auth/login', { data: { username, password: PW } });
         const j = await r.json();
         if (j.mustChangePassword) await ctx.request.post(base + '/api/auth/change-password', { data: { newPassword: PW + '!x' }, headers: { authorization: 'Bearer ' + j.accessToken } }).then(() => ctx.request.post(base + '/api/auth/login', { data: { username, password: PW + '!x' } }));
@@ -155,7 +155,6 @@ const GUIDES = [
         await p.waitForLoadState('networkidle');
         if (/\/forbidden|\/login/.test(p.url())) throw new Error(`${g.role} ${s.route}: اتحوّل لـ ${p.url()}`);
         await p.waitForSelector(s.wait, { timeout: 15000 }).catch((e) => { throw new Error(`${g.role} ${s.route}: «${s.wait}» مش ظاهر (${e.message.split('\n')[0]})`); });
-        if (s.legacy) await p.waitForFunction(() => document.querySelector('#app') && document.querySelector('#app').innerText.length > 100 && !document.getElementById('webAuthOverlay'), null, { timeout: 30000 });
         if (s.click) { await p.click(s.click); await p.waitForLoadState('networkidle'); }
         await p.waitForTimeout(900);
         if (await p.$('app-forbidden, .forbidden-page')) throw new Error(`${g.role} ${s.route}: «مالكش صلاحية»`);

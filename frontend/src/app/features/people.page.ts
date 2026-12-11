@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { PartyDeactivateComponent } from './party-deactivate.component';
-import { legacyUrl } from '../core/page-routes';
+
 import { errorCode, errorMessage, SessionService } from '../core/session.service';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
 import { LegacyToast } from './legacy-toast';
@@ -76,10 +76,9 @@ const T = {
             <h2 class="page-title" style="margin:0;">{{ t.title }}</h2>
           </div>
           <div class="btn-row page-header-actions">
-            <span class="page-export-bar" style="display:inline-flex;gap:6px;"><a class="btn btn-outline btn-sm" [href]="full" title="التصدير من الشاشة الكاملة">إكسيل</a><a class="btn btn-outline btn-sm" [href]="full" title="التصدير من الشاشة الكاملة">CSV</a></span>
+            <span class="page-export-bar" style="display:inline-flex;gap:6px;"></span>
             @if (section()) {
-              <a class="btn btn-primary" [href]="full" id="btnSectionAction" title="من الشاشة الكاملة">{{ section() === 'retired' ? '🏖️ إحالة للمعاش' : '🚪 إضافة مستقيل' }}</a>
-            } @else if (canAdd) {
+                          } @else if (canAdd) {
               @if (kind === 'supervisor') { <button type="button" class="btn btn-primary" id="btnAddSup" (click)="openEdit(null)">+ إضافة مشرف</button> }
               @else if (kind === 'employee') { <button type="button" class="btn btn-primary" id="btnAddEmployee" (click)="openEdit(null)">+ إضافة موظف</button> }
               @else {
@@ -142,7 +141,7 @@ const T = {
                     @case ('ins') { <td [style.display]="c.hide ? 'none' : null">@if (rec(r.id).insuranceStatus) { <span class="badge {{ rec(r.id).insuranceStatus === 'insured' ? 'badge-ok' : rec(r.id).insuranceStatus === 'pending' ? 'badge-warn' : 'badge-err' }}">{{ label(insStatus, rec(r.id).insuranceStatus) }}</span> } @else { — }</td> }
                     @case ('secstatus') { <td><span class="badge badge-err">{{ c.v }}</span></td> }
                     @case ('notes') { <td class="notes-cell" [style.display]="c.hide ? 'none' : null">@if (rec(r.id).issues.length) { <ul class="notes-list" [title]="rec(r.id).issues.join('\\n')">@for (i of rec(r.id).issues.slice(0, 3); track $index) { <li>{{ i }}</li> }@if (rec(r.id).issues.length > 3) { <li class="notes-more">+{{ rec(r.id).issues.length - 3 }} أخرى</li> }</ul> } @else { <span class="notes-ok">✓ مكتمل</span> }</td> }
-                    @case ('actions') { <td style="white-space:nowrap;">@if (kind === 'supervisor') { <a class="btn btn-outline btn-sm btn-stmt-sup" [href]="full" title="كشف الحساب من الشاشة الكاملة (د-2)">كشف حساب</a> }<div class="row-actions" style="display:inline-flex;"><a class="row-btn btn-view-{{ t.pfx }}" [routerLink]="['/person', kind, r.id]" title="صفحة الشخص">👁</a>@if (canEdit) { <button type="button" class="row-btn btn-edit-{{ t.pfx }}" [attr.data-id]="r.id" title="تعديل" (click)="openEditById(r.id)">✎</button> }@if (canDelete) { <app-party-deactivate [kind]="kind" [id]="r.id" /> }</div></td> }
+                    @case ('actions') { <td style="white-space:nowrap;">@if (kind === 'supervisor') { }<div class="row-actions" style="display:inline-flex;"><a class="row-btn btn-view-{{ t.pfx }}" [routerLink]="['/person', kind, r.id]" title="صفحة الشخص">👁</a>@if (canEdit) { <button type="button" class="row-btn btn-edit-{{ t.pfx }}" [attr.data-id]="r.id" title="تعديل" (click)="openEditById(r.id)">✎</button> }@if (canDelete) { <app-party-deactivate [kind]="kind" [id]="r.id" /> }</div></td> }
                     @case ('cust') { <td style="font-size:12.5px;max-width:140px;overflow:hidden;text-overflow:ellipsis;" [title]="c.v" [style.display]="c.hide ? 'none' : null">{{ c.v || '—' }}</td> }
                     @default { <td [style.display]="c.hide ? 'none' : null" [attr.data-auto-col]="c.auto ? '1' : null">{{ c.v }}</td> }
                   }
@@ -258,7 +257,7 @@ const T = {
               <tbody>@for (m of d.matches; track $index) {
                 <tr><td>{{ m.code || '—' }}</td><td><strong>{{ m.name }}</strong></td><td>{{ kindLab[m.kind] || m.kind }}</td><td>{{ m.reasons.join(' · ') }}</td>
                   <td><span class="badge badge-{{ m.strength === 'hard' ? 'err' : 'warn' }}">{{ m.strength === 'hard' ? 'تكرار مؤكد' : 'تشابه' }}</span></td>
-                  <td><a class="btn btn-outline btn-sm btn-dup-open" [href]="kindUrl(m.kind)" target="_blank" rel="noopener">عرض</a></td></tr>
+                  <td></td></tr>
               }</tbody>
             </table></div>
           </div>
@@ -284,7 +283,6 @@ export class PeoplePage implements OnInit {
   private readonly openRoute = inject(ActivatedRoute);
   readonly canEdit = this.session.can(this.t.page, 'edit');
   readonly canDelete = this.session.can(this.t.page, 'delete');
-  readonly full = legacyUrl(this.t.page);
   readonly empty = EMPTY; readonly contractStatus = byAr(CONTRACT_STATUS); readonly insStatus = byAr(INS_STATUS); byAr = byAr;
   readonly statuses = [{ code: 'active', label: 'نشط' }, { code: 'on_leave', label: 'في إجازة' }, { code: 'resigned', label: 'مستقيل' }, { code: 'retired', label: 'على المعاش' }];
   readonly pageSize = PAGE_SIZE;
@@ -305,7 +303,6 @@ export class PeoplePage implements OnInit {
   readonly opts = signal<Opts | null>(null);
   readonly dup = signal<{ hard: boolean; title: string; message: string; matches: { code: string; name: string; kind: string; reasons: string[]; strength: string }[] } | null>(null);
   readonly kindLab: Record<string, string> = { employee: 'موظف', worker: 'عامل', supervisor: 'مشرف', driver: 'سائق', equipment: 'معدة/مركبة' };
-  kindUrl = (k: string) => legacyUrl(k === 'equipment' ? 'equipment' : k + 's');
   readonly wages = computed(() => !this.hidden().includes('dailyWage') && !this.hidden().includes('salary'));
   readonly section = computed(() => { const d = this.dept() || ''; return /^__retired_/.test(d) ? 'retired' : /^__resigned_/.test(d) ? 'resigned' : ''; });
   /** قسم المستقيلين أو المعاشات في صفحة الموظفين: كروت وفلاتر وجدول خاص (employeesInResignedSection) */

@@ -3,7 +3,7 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { legacyUrl } from '../core/page-routes';
+
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 import { ModalField, ModalForm, modalForm } from './legacy-leave-form';
@@ -58,7 +58,7 @@ function previewNet(status: string, wage: number, days: number, ded: number) {
       <div class="page">
         <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
           <div><h2 class="page-title" style="margin:0;">اليوميات</h2><p class="page-sub" style="margin:4px 0 0;">اختر فئة — الأقسام مرتبطة بصفحات الناس والمعدات</p></div>
-          <div class="btn-row"><span class="page-export-bar" style="display:inline-flex;gap:6px;"><a class="btn btn-outline btn-sm" [href]="full">إكسيل</a><a class="btn btn-outline btn-sm" [href]="full">CSV</a></span></div>
+          <div class="btn-row"><span class="page-export-bar" style="display:inline-flex;gap:6px;"></span></div>
         </div>
         <div class="board-grid exp-kind-boards" id="dlKinds">
           @for (b of boards().kinds; track b.id) {
@@ -98,7 +98,7 @@ function previewNet(status: string, wage: number, days: number, ded: number) {
             <p class="page-sub" style="margin:4px 0 0;">جدول شهري — علامة ✓ تحت اليوم · اضغط للتعديل</p>
           </div>
           <div class="btn-row page-header-actions" style="display:flex;flex-wrap:nowrap;gap:8px;align-items:center;">
-            <span class="page-export-bar" style="display:inline-flex;gap:6px;"><a class="btn btn-outline btn-sm" [href]="full">إكسيل</a><a class="btn btn-outline btn-sm" [href]="full">CSV</a></span>
+            <span class="page-export-bar" style="display:inline-flex;gap:6px;"></span>
             <button type="button" class="btn btn-outline" id="btnDlReview" (click)="openReview()">🔎 مراجعة اليوميات @if (reviewCount()) { ({{ reviewCount() }}) }</button>
             @if (canAdd) { <button type="button" class="btn btn-primary" id="btnAddWatt" (click)="openEdit(null)">+ تسجيل يومية</button> }
           </div>
@@ -253,7 +253,6 @@ export class WorkerAttendancePage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly session = inject(SessionService);
   private readonly toast = new LegacyToast();
-  readonly full = legacyUrl('workerAttendance');
   readonly canAdd = this.session.can('workerAttendance', 'add');
   readonly canEdit = this.session.can('workerAttendance', 'edit');
   readonly canDelete = this.session.can('workerAttendance', 'delete');

@@ -3,8 +3,8 @@
 // التشغيل: node tests-web/expenses-e2e.js (build للسيرفر والواجهة + PostgreSQL). بيانات تجريبية بس.
 'use strict';
 const path = require('path');
-const { openWebApp } = require(path.join(__dirname, '../tests-merge/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-merge/lib'));
+const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
+const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -91,8 +91,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   ok((await page.innerText('.exp-sec-board[data-exp-sec="تشغيل"]')).includes('🔧'), 'أيقونة القسم');
 
   console.log('[13م.4ج] الواجهة القديمة شايفة نفس السجلات');
-  await page.goto(url + '/legacy/');
-  await page.waitForFunction((sid) => typeof DATA !== 'undefined' && (DATA.expenses || []).some((e) => e.id === sid && e.amount === 150) && (DATA.supervisorExpenses || []).some((e) => e.id === sid), sid, { timeout: 15000 });
+  await page.goto(url + '/app/'); await page.evaluate(() => window.__loadData()); await page.waitForFunction((sid) => typeof DATA !== 'undefined' && (DATA.expenses || []).some((e) => e.id === sid && e.amount === 150) && (DATA.supervisorExpenses || []).some((e) => e.id === sid), sid, { timeout: 15000 });
   ok(true, 'expenses وsupervisorExpenses في DATA');
   adminTok = await page.evaluate(() => WebSession.token());
 

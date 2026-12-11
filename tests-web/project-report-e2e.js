@@ -4,8 +4,8 @@
 'use strict';
 const path = require('path');
 const fs = require('fs');
-const { openWebApp } = require(path.join(__dirname, '../tests-merge/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-merge/lib'));
+const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
+const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const shift = (d) => new Date(Date.parse(`${today}T12:00:00Z`) + d * 86400000).toISOString().slice(0, 10);
@@ -61,7 +61,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   ok(!(await rows()).some((x) => x.id === 'pC'), 'المشروع المنتهي اختفى');
 
   console.log('[11.3] التصدير Excel');
-  const XLSX = require(path.join(__dirname, '../vendor/xlsx.full.min.js'));
+  const XLSX = require(path.join(__dirname, '../frontend/public/vendor/xlsx.full.min.js'));
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#prExport')]);
   eq(dl.suggestedFilename(), `projects-report-${shift(-30)}-${today}.xlsx`, 'اسم الملف بالفترة');
   const f = path.join(require('os').tmpdir(), `projects-report-${Date.now()}.xlsx`); await dl.saveAs(f);

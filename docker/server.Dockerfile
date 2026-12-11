@@ -30,12 +30,6 @@ WORKDIR /app
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --chown=node:node server/package.json ./
-# الواجهة القديمة (A4): /legacy/* من نفس السيرفر — renderer/ زي ما هو + web/ (الجلسة والمزامنة) + vendor/ (xlsx)
-COPY --chown=node:node renderer ./legacy/renderer
-COPY --chown=node:node web ./legacy/web
-COPY --chown=node:node vendor ./legacy/vendor
-COPY --chown=node:node icon.ico ./legacy/icon.ico
-ENV LEGACY_UI_ROOT=/app/legacy
 COPY --from=frontend --chown=node:node /fe/dist/frontend/browser ./frontend
 ENV FRONTEND_DIST=/app/frontend
 USER node

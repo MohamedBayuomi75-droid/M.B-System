@@ -8,7 +8,7 @@ import { authInterceptor } from './auth.interceptor';
 import { authGuard } from './guards';
 import { Me } from './models';
 import { formatMoney } from './money';
-import { legacyUrl, PAGE_ROUTES } from './page-routes';
+import { PAGE_ROUTES } from './page-routes';
 import { errorCode, errorMessage, SessionService } from './session.service';
 
 const me = (over: Partial<Me> = {}): Me => ({
@@ -91,8 +91,7 @@ describe('core', () => {
     expect(formatMoney(null)).toBe('—');
   });
 
-  it('page routing table: every page is either legacy or angular, and angular ones have a path', () => {
-    for (const p of PAGE_ROUTES) expect(p.target === 'legacy' || !!p.path).toBe(true);
-    expect(legacyUrl('ledger.suppliers')).toBe('/legacy/#ledger.suppliers');
+  it('page routing table: every page is an angular route with a path', () => {
+    for (const p of PAGE_ROUTES) expect(p.target === 'angular' && !!p.path).toBe(true);
   });
 });

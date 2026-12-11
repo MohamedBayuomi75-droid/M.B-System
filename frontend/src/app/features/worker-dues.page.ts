@@ -3,7 +3,7 @@ import { PageToolsComponent } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
-import { legacyUrl } from '../core/page-routes';
+
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 import { ModalField, ModalForm, modalForm } from './legacy-leave-form';
@@ -51,7 +51,7 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
       <div class="page">
         <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
           <div><h2 class="page-title" style="margin:0;">المستحقات</h2><p class="page-sub" style="margin:4px 0 0;">اختر فئة — الأقسام مرتبطة بصفحات الناس والمعدات</p></div>
-          <div class="btn-row"><span class="page-export-bar" style="display:inline-flex;gap:6px;"><a class="btn btn-outline btn-sm" [href]="full">إكسيل</a><a class="btn btn-outline btn-sm" [href]="full">CSV</a></span></div>
+          <div class="btn-row"><span class="page-export-bar" style="display:inline-flex;gap:6px;"></span></div>
         </div>
         <div class="board-grid exp-kind-boards" id="duesKinds">
           @for (b of boards().kinds; track b.id) {
@@ -83,7 +83,7 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
             <p class="page-sub" style="margin:4px 0 0;">حسب الفترة المحددة</p>
           </div>
           <div class="btn-row">
-            <span class="page-export-bar" style="display:inline-flex;gap:6px;"><a class="btn btn-outline btn-sm" [href]="full">إكسيل</a><a class="btn btn-outline btn-sm" [href]="full">CSV</a></span>
+            <span class="page-export-bar" style="display:inline-flex;gap:6px;"></span>
             <button type="button" class="btn btn-primary" id="btnAddWPay" [disabled]="!canAdd" (click)="openPay('pay', '')">💵 دفع مستحق</button>
             <button type="button" class="btn btn-outline" id="btnAddWExtras" [disabled]="!canAdd" (click)="openPay('extras', '')">بدلات ومكافآت</button>
             <button type="button" class="btn btn-outline" id="btnAddWPen" [disabled]="!canAdd" (click)="openPay('penalty', '')">⚠️ خصم / جزاء</button>
@@ -135,8 +135,7 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
                 <td [style.color]="+r.bal > 0 ? 'var(--debt)' : ''"><strong>{{ fmtNew(r.bal) }}</strong></td>
                 <td>@if (r.paid > 0 && +r.bal <= 0) { <span class="dues-paid-badge">✓ تم الدفع</span> } @else { — }</td>
                 <td style="white-space:nowrap;">
-                  <button type="button" class="btn btn-outline btn-sm btn-pay-row" [attr.data-id]="r.id" [disabled]="!canAdd" (click)="openPay('pay', r.id)">💵 دفع مستحق</button>{{ ' ' }}<button type="button" class="btn btn-outline btn-sm btn-pen-row" [attr.data-id]="r.id" [disabled]="!canAdd" (click)="openPay('penalty', r.id)">⚠️ خصم</button>{{ ' ' }}@if (tab() === 'supervisors') {<a class="btn btn-outline btn-sm" [href]="full">🧾 كشف أيام</a>{{ ' ' }}}<a class="btn btn-outline btn-sm" [href]="full">🧾 كشف حساب</a>
-                </td>
+                  <button type="button" class="btn btn-outline btn-sm btn-pay-row" [attr.data-id]="r.id" [disabled]="!canAdd" (click)="openPay('pay', r.id)">💵 دفع مستحق</button>{{ ' ' }}<button type="button" class="btn btn-outline btn-sm btn-pen-row" [attr.data-id]="r.id" [disabled]="!canAdd" (click)="openPay('penalty', r.id)">⚠️ خصم</button>{{ ' ' }}@if (tab() === 'supervisors') {{{ ' ' }}}                </td>
               </tr>
             } @empty { <tr><td [attr.colspan]="tab() === 'drivers' ? 13 : 14" style="text-align:center;color:var(--ink-soft);padding:24px;">{{ tab() === 'employees' ? 'لا موظفين' : 'لا بيانات' }}</td></tr> }
           </tbody>
@@ -270,7 +269,6 @@ export class WorkerDuesPage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly session = inject(SessionService);
   private readonly toast = new LegacyToast();
-  readonly full = legacyUrl('workerDues');
   readonly canAdd = this.session.can('workerDues', 'add');
   readonly canDelete = this.session.can('workerDues', 'delete');
   readonly tab = signal('');

@@ -7,13 +7,17 @@ import * as path from 'node:path';
  * الواجهة الجديدة (Angular — المرحلة 4) على /app/ من نفس الأصل (نفس الكوكي والجلسة، ومفيش CORS).
  *  - ملفات بأسماء فيها بصمة (main-XXXX.js ...) ← كاش طويل؛ index.html و ngsw ← من غير كاش (التحديثات توصل فورًا).
  *  - أي مسار تحت /app/ مش ملف ← index.html (توجيه Angular).
- * المصدر: FRONTEND_DIST (افتراضي frontend/dist/frontend/browser). لو مش مبني: مفيش /app/ (والواجهة الحالية شغالة عادي).
+ * المصدر: FRONTEND_DIST (افتراضي frontend/dist/frontend/browser). الجذر / بيحوّل لـ /app/ (الواجهة الوحيدة بعد إزالة الواجهة القديمة).
  */
 export function mountAngularApp(app: INestApplication): string | null {
   const root = process.env.FRONTEND_DIST || path.resolve(__dirname, '../../frontend/dist/frontend/browser');
   const index = path.join(root, 'index.html');
-  if (!fs.existsSync(index)) return null;
   const http = app.getHttpAdapter().getInstance() as express.Express;
+  http.get('/', (_req, res) => res.redirect(302, '/app/'));
+  if (!fs.existsSync(index)) return null;
+  // المتصفح بيطلب /favicon.ico تلقائي
+  const icon = path.join(root, 'favicon.ico');
+  http.get('/favicon.ico', (_req, res) => (fs.existsSync(icon) ? res.sendFile(icon) : res.status(204).end()));
   const noCache = /(^|\/)(index\.html|ngsw\.json|ngsw-worker\.js|safety-worker\.js|worker-basic\.min\.js|manifest\.webmanifest)$/;
   http.get('/app', (req, res, next) => (req.originalUrl.split('?')[0] === '/app' ? res.redirect(302, '/app/') : next()));
   http.use('/app', express.static(root, {

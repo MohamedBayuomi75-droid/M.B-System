@@ -4,7 +4,7 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { legacyUrl } from '../core/page-routes';
+
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 
@@ -75,7 +75,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
       <div class="page">
         <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:18px;">
           <div><h2 class="page-title" style="margin:0;">التكاليف</h2><p class="page-sub" style="margin:4px 0 0;">اختر فئة للدخول وإدارة التكاليف والأقسام</p></div>
-          <div class="btn-row page-header-actions"><span class="page-export-bar" style="display:inline-flex;flex-wrap:nowrap;gap:6px;align-items:center;"><a class="btn btn-outline btn-sm" [href]="full" title="تصدير إكسيل">إكسيل</a><a class="btn btn-outline btn-sm" [href]="full" title="تصدير CSV">CSV</a></span></div>
+          <div class="btn-row page-header-actions"><span class="page-export-bar" style="display:inline-flex;flex-wrap:nowrap;gap:6px;align-items:center;"></span></div>
         </div>
         <div class="board-grid exp-kind-boards" id="costKinds">
           @if (boards(); as b) {
@@ -120,7 +120,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
             <h2 class="page-title" style="margin:10px 0 0;">{{ t()?.label }} — {{ section() || 'الكل' }}</h2>
           </div>
           <div class="btn-row page-header-actions" style="display:flex;flex-wrap:nowrap;gap:8px;align-items:center;">
-            <span class="page-export-bar" style="display:inline-flex;flex-wrap:nowrap;gap:6px;align-items:center;"><a class="btn btn-outline btn-sm" [href]="full" title="تصدير إكسيل">إكسيل</a><a class="btn btn-outline btn-sm" [href]="full" title="تصدير CSV">CSV</a></span>
+            <span class="page-export-bar" style="display:inline-flex;flex-wrap:nowrap;gap:6px;align-items:center;"></span>
             <button class="btn btn-primary" id="btnAddCost" [disabled]="!canAdd" (click)="openEdit(null)">+ إضافة تكلفة</button>
           </div>
         </div>
@@ -245,7 +245,6 @@ export class CostsPage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly session = inject(SessionService);
   private readonly toast = new LegacyToast();
-  readonly full = legacyUrl('costs');
   readonly canAdd = this.session.can('costs', 'add');
   readonly canEdit = this.session.can('costs', 'edit');
   readonly canDelete = this.session.can('costs', 'delete');

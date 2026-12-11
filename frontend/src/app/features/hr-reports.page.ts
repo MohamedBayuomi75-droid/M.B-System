@@ -3,7 +3,7 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { fmtDate } from '../core/legacy-format';
-import { legacyUrl } from '../core/page-routes';
+
 import { exportReport } from '../core/report-export';
 import { errorMessage } from '../core/session.service';
 import { money } from './supplier-extras.shared';
@@ -52,8 +52,7 @@ const FULL = ['overview', 'alerts', 'alertsSummary', 'docsmatrix', 'person', 'em
       </div>
       <div class="btn-row" style="flex-wrap:wrap;gap:6px;margin-bottom:16px;" id="repTabs">
         @for (t of tabsList(); track t.id) { <button type="button" class="btn btn-sm rep-tab" [class.btn-primary]="tab === t.id" [class.btn-outline]="tab !== t.id" [attr.data-tab]="t.id" (click)="go(t.id)">{{ t.label }}</button> }
-        <a class="btn btn-outline btn-sm" id="repFullLink" [href]="fullUrl" title="النظرة العامة والتنبيهات ومصفوفة الأوراق والتقرير الفردي وقوائم الأشخاص">الشاشة الكاملة (باقي التقارير)</a>
-      </div>
+              </div>
       @if (error()) { <div class="alert alert-danger" id="repError">{{ error() }}</div> }
       @if (d(); as d) {
         <div id="repContent">
@@ -84,7 +83,6 @@ export class HrReportsPage implements OnInit {
   readonly d = signal<R>(null); readonly error = signal('');
   tab = 'expenses'; year = new Date().getFullYear(); month = '0'; from = ''; to = ''; kind = ''; q = ''; type = ''; project = ''; status = '';
   months = MONTHS; kinds = KINDS; fmtDate = fmtDate; money = money;
-  readonly fullUrl = legacyUrl('reports');
   private fallbackTabs = [['expenses', 'المصاريف'], ['leaves', 'الإجازات'], ['performance', 'تقييم الأداء'], ['transfers', 'حركة الموارد'], ['penalties', 'خصومات وجزاءات'], ['attendance', 'حضور الموظفين'], ['daily', 'اليوميات'], ['projects', 'المشاريع'], ['departments', 'الأقسام']].map(([id, label]) => ({ id, label }));
   tabsList() { return this.d()?.tabs ?? this.fallbackTabs; }
   get showKind() { return SHOW_KIND.has(this.tab); } get showType() { return SHOW_TYPE.has(this.tab); } get showProject() { return SHOW_PROJECT.has(this.tab); } get showQ() { return SHOW_Q.has(this.tab); }

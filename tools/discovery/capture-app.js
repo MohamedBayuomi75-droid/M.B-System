@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '../..');
 const { chromium } = require('playwright');
-const { startWebServer, ADMIN_INIT, ADMIN_PW } = require(path.join(ROOT, 'tests-merge/harness'));
+const { startWebServer, ADMIN_INIT, ADMIN_PW } = require(path.join(ROOT, 'tests-web/lib/harness'));
 
 const i = process.argv.indexOf('--out');
 if (i < 0) { console.error('usage: capture-app.js --out <dir>'); process.exit(2); }

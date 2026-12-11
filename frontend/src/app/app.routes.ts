@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, financeRulesGuard, legacyRedirect, manageUsersGuard, pageGuard } from './core/guards';
+import { authGuard, financeRulesGuard, manageUsersGuard, pageGuard } from './core/guards';
 import { ChangePasswordPage } from './features/change-password.page';
 import { ForbiddenPage, NotFoundPage } from './features/home.page';
 import { LoginPage } from './features/login.page';

@@ -4,8 +4,8 @@
 'use strict';
 const path = require('path');
 const fs = require('fs');
-const { openWebApp } = require(path.join(__dirname, '../tests-merge/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-merge/lib'));
+const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
+const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const seed = {
@@ -26,7 +26,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   const newUser = async (username, role, name) => { eq((await api('POST', '/api/users', { username, password: 'Data#User#2026', name: name || username, role })).status, 201, `مستخدم «${role}»`); return login(username); };
   const money = (n) => page.evaluate((n) => (n === null || n === undefined ? '—' : (Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 2 }) + ' ج.م'), n);
   const txt = (s) => page.innerText(s).then((x) => x.trim());
-  const XLSX = require(path.join(__dirname, '../vendor/xlsx.full.min.js'));
+  const XLSX = require(path.join(__dirname, '../frontend/public/vendor/xlsx.full.min.js'));
   const download = async (btn) => {
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click(btn)]);
     const f = path.join(require('os').tmpdir(), `rep-${Date.now()}.xlsx`); await dl.saveAs(f);

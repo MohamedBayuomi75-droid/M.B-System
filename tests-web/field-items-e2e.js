@@ -5,8 +5,8 @@
 // تاريخ استحقاق دايمًا في المستقبل (كان ثابت 2026-12-10 وفشل بعد ما اليوم عدّى)
 const FUTURE_DUE = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
 const path = require('path');
-const { openWebApp } = require(path.join(__dirname, '../tests-merge/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-merge/lib'));
+const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
+const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 // بيقرا الرد أول ما يوصل: لو الشاشة اتنقلت بعده، الـ body بيضيع (Network.getResponseBody)
 // جسم رد الكتابة بيتحفظ في Node قبل ما يوصل للصفحة (نفس تصليح D-0001): Playwright أحيانًا بيضيّعه في CI
 const BODIES = [];
@@ -192,17 +192,6 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.click(`.btn-view-fi[data-id="${hoId}"]`); await page.waitForSelector('#fiChildren li'); await settle(200);
   ok(/الملاحظات: 2 \(1 مهمة\)/.test(await page.innerText('#fiHoInfo')) && (await page.$$('#fiChildren li')).length === 2, 'المحضر: ملاحظتين (1 مهمة) واتفتحلهم بنود متابعة');
   await page.click('#appModal .modal-close'); await settle(200);
-  // البرنامج القديم: خطوة «تسليم المشروع الابتدائي» بتحذّر (والإلغاء مابيعلّمش)
-  await page.goto(url + '/legacy/'); await page.waitForFunction(() => typeof DATA !== 'undefined' && window.WebSync && WebSync._state.meta && typeof pwHandoverGuard === 'function', null, { timeout: 30000 });
-  const guard = page.evaluate(() => pwHandoverGuard({ id: 'pA' }, 'prelim_hand'));
-  await page.waitForSelector('#appConfirmModal'); const warnText = await page.innerText('#appConfirmModal .modal-body');
-  ok(/فيه 1 ملاحظة مهمة من محضر الاستلام الابتدائي \(HO-\d{4}-00001\) لسه مفتوحة/.test(warnText), 'تحذير قبل خطوة التسليم: ملاحظة مهمة مفتوحة');
-  await page.click('#appConfirmModal [data-c="0"]'); eq(await guard, false, 'الإلغاء: الخطوة ماتتعلّمش');
-  await settle(300);
-  eq(await page.evaluate(() => pwHandoverGuard({ id: 'pA' }, 'tech_inspect')), true, 'الخطوات التانية من غير فحص');
-  const guard2 = page.evaluate(() => pwHandoverGuard({ id: 'pA' }, 'final_hand'));
-  await page.waitForSelector('#appConfirmModal'); ok(/مفيش محضر استلام النهائي/.test(await page.innerText('#appConfirmModal .modal-body')), 'التسليم النهائي من غير محضر: تحذير');
-  await page.click('#appConfirmModal [data-c="1"]'); eq(await guard2, true, 'التأكيد: الخطوة بتتعلّم (تحذير مش منع)');
   await page.goto(url + '/app/field-items'); await page.waitForSelector('#fiTable'); await settle(500);
 
   console.log('[الفلاتر]');

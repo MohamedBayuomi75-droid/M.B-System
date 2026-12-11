@@ -2,7 +2,6 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import express from 'express';
-import { mountLegacyUi } from './legacy-ui';
 import { mountAngularApp } from './app-ui';
 import { CSP_REPORT_PATH, securityHeaders } from './security/security-headers';
 import { originCheck } from './security/origin-check';
@@ -29,14 +28,13 @@ export function setupApp(app: INestApplication): void {
   app.use(originCheck());
   http.post?.(CSP_REPORT_PATH, express.json({ type: ['application/csp-report', 'application/reports+json', 'application/json'], limit: '32kb' }), cspReportHandler);
 
-  if (process.env.LEGACY_UI !== 'false') mountLegacyUi(app);
   if (process.env.ANGULAR_UI !== 'false') mountAngularApp(app);
 
   const swaggerOn = process.env.SWAGGER_ENABLED ? process.env.SWAGGER_ENABLED === 'true' : process.env.NODE_ENV !== 'production';
   if (swaggerOn) {
     const config = new DocumentBuilder()
       .setTitle('النظام الموحد — API')
-      .setDescription('Compat API (للواجهة القديمة) + Resource API /api/v1 (لـ Angular). المصدر لتوليد عميل Angular.')
+      .setDescription('Compat API + Resource API /api/v1 (لـ Angular). المصدر لتوليد عميل Angular.')
       .setVersion(SERVER_VERSION)
       .addBearerAuth()
       .addCookieAuth('refresh_token')

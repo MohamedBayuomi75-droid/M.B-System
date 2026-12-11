@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { legacyUrl, PAGE_ROUTES } from '../core/page-routes';
+import { PAGE_ROUTES } from '../core/page-routes';
 import { errorMessage } from '../core/session.service';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -54,6 +54,5 @@ export class HrHomePage implements OnInit {
     ev?.stopPropagation();
     const a = PAGE_ROUTES.find((p) => p.key === page && p.target === 'angular' && !p.pilot);
     if (a?.path) void this.router.navigate([a.path], dept !== undefined ? { queryParams: { dept } } : {});
-    else window.location.assign(legacyUrl(page));
   }
 }

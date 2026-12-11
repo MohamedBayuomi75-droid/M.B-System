@@ -3,7 +3,7 @@ import { PageToolsComponent } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
-import { legacyUrl } from '../core/page-routes';
+
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 import { effectiveLayout, LayoutDocs } from './legacy-table-layout';
@@ -43,7 +43,7 @@ function calcLeaveDays(from: string, to: string, excludeFridays: boolean): numbe
           <p class="page-sub" style="margin:4px 0 0;">طلبات الإجازات والموافقات — موظفين وعمال ومشرفين وسائقين</p>
         </div>
         <div class="btn-row page-header-actions" style="display:flex;flex-wrap:nowrap;gap:8px;align-items:center;">
-          <span class="page-export-bar" style="display:inline-flex;gap:6px;"><a class="btn btn-outline btn-sm" [href]="full" title="التصدير من الشاشة الكاملة">إكسيل</a><a class="btn btn-outline btn-sm" [href]="full" title="التصدير من الشاشة الكاملة">CSV</a></span>
+          <span class="page-export-bar" style="display:inline-flex;gap:6px;"></span>
           @if (canAdd) { <button type="button" class="btn btn-primary" id="btnAddLeave" (click)="openEdit(null)">+ طلب إجازة</button> }
         </div>
       </div>
@@ -86,8 +86,7 @@ function calcLeaveDays(from: string, to: string, excludeFridays: boolean): numbe
                   <button type="button" class="btn btn-outline btn-sm btn-ok-lv" [attr.data-id]="l.id" title="موافقة" (click)="decide(l, 'approve')">✓</button>
                   <button type="button" class="btn btn-outline btn-sm btn-no-lv" [attr.data-id]="l.id" title="رفض" (click)="decide(l, 'reject')">✗</button>
                 }
-                <a class="btn btn-outline btn-sm btn-print-lv" [attr.data-id]="l.id" [href]="full" title="الطباعة من الشاشة الكاملة (د-5)">🧾</a>
-                <button type="button" class="btn btn-outline btn-sm btn-edit-lv" [attr.data-id]="l.id" [disabled]="!canEdit" (click)="openEdit(l)">✏️</button>
+                                <button type="button" class="btn btn-outline btn-sm btn-edit-lv" [attr.data-id]="l.id" [disabled]="!canEdit" (click)="openEdit(l)">✏️</button>
                 <button type="button" class="btn btn-outline btn-sm btn-del-lv" [attr.data-id]="l.id" [disabled]="!canDelete" (click)="askDelete(l)">🗑️</button>
               </td>
             </tr>
@@ -160,7 +159,6 @@ export class LeavesPage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly session = inject(SessionService);
   private readonly toast = new LegacyToast();
-  readonly full = legacyUrl('leaves');
   readonly canAdd = this.session.can('leaves', 'add');
   readonly canEdit = this.session.can('leaves', 'edit');
   readonly canDelete = this.session.can('leaves', 'delete');

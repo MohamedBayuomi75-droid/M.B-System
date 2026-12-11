@@ -1,9 +1,9 @@
 // المرحلة 4 — اختبار متصفح للواجهة الجديدة (Angular على /app/) فوق السيرفر الحقيقي:
-// الدخول + تغيير كلمة المرور الإجباري + 2FA، نفس الجلسة مع /legacy/، الحارس، RTL، الشاشة التجريبية، PWA، CSP صارمة.
+// الدخول + تغيير كلمة المرور الإجباري + 2FA، الحارس، RTL، الشاشة التجريبية، PWA، CSP صارمة.
 // التشغيل: npm run test:app   (محتاج: build للسيرفر والواجهة الجديدة + PostgreSQL للاختبار)
 const { chromium } = require('playwright');
-const { startWebServer, ADMIN_INIT } = require('../tests-merge/harness');
-const { ok, eq, summary } = require('../tests-merge/lib');
+const { startWebServer, ADMIN_INIT } = require('./lib/harness');
+const { ok, eq, summary } = require('./lib/lib');
 
 const PW = 'App#User#2026x';
 let srv, browser, adminTok;
@@ -176,7 +176,7 @@ const withBody = async (r) => {
     eq(boards.slice(0, 1).concat(boards.filter(([d]) => d.startsWith('__core_workers'))), [['', '2'], ['__core_workers_perm__', '1'], ['__core_workers_temp__', '1']], 'department boards with counts');
     await A.page.click('#wkBoards .entity-dept-board[data-dept=""]');
     await A.page.waitForSelector('#wkTable tr[data-id="w2"]');
-    ok((await A.page.$$eval('a', (as) => as.map((x) => x.getAttribute('href') || ''))).includes('/legacy/#workers'), 'the full legacy screen stays reachable (/legacy/#workers)');
+    ok(!(await A.page.$$eval('a', (as) => as.map((x) => x.getAttribute('href') || ''))).some((h) => /legacy/.test(h)), 'no link to any legacy full screen on the workers page');
     ok(!!(await A.page.$('#wkCards .sc-card')) && !!(await A.page.$('#wkBack')), 'legacy list structure (cards + back to boards)');
     await A.page.click('#btnAddTempWorker'); await A.page.waitForSelector('#btnSaveWrk');
     eq(await A.page.inputValue('#wrkCode'), 'WRK-003', 'auto code prefilled');
@@ -205,11 +205,11 @@ const withBody = async (r) => {
     ok((await A.page.$eval('#wkBoards .entity-dept-board[data-dept="__resigned_worker__"] .num', (e) => e.textContent.trim())) === '1', 'resigned board counts him');
   }
 
-  console.log('[4] same session with the legacy UI + deep link');
+  console.log('[4] root redirect and no legacy UI');
   {
-    await A.page.goto(srv.base + '/legacy/#ledger.suppliers');
-    await A.page.waitForFunction(() => typeof DATA !== 'undefined' && window.WebSync && WebSync._state.meta && !document.getElementById('webAuthOverlay') && typeof currentPage !== 'undefined' && currentPage === 'ledger.suppliers', null, { timeout: 30000 });
-    ok(true, 'legacy UI opened without a second login, on the linked page');
+    const root = await fetch(srv.base + '/', { redirect: 'manual' });
+    eq([root.status, root.headers.get('location')], [302, '/app/'], '/ redirects to /app/');
+    eq((await fetch(srv.base + '/legacy/')).status, 404, '/legacy/ is gone');
     await A.page.goto(srv.base + '/app/');
     await A.page.waitForSelector('#whoami');
     ok(true, 'back in /app/ still logged in (shared refresh cookie)');
@@ -309,12 +309,6 @@ const withBody = async (r) => {
     eq(latest.body.map((a) => a.version), [2], 'list returns the latest version only');
     // UAT 7.4 L11 (قرار المستخدم: توحيد المرفقات): كل واجهة بتعرض النوعين
     ok((await A.page.textContent('#attLegacyList')).includes('مرفق-قديم.pdf'), '/app/ edit window also lists the legacy record attachments (read-only)');
-    await A.page.goto(srv.base + '/legacy/#projects');
-    await A.page.waitForFunction(() => typeof openProjectModal === 'function' && window.WebSync && WebSync._state.meta && Array.isArray(DATA.projects) && DATA.projects.some((p) => p.id === 'e2e-att'), null, { timeout: 30000 });
-    await A.page.evaluate(() => openProjectModal('e2e-att'));
-    await A.page.waitForSelector('.cl-att-server [data-server-att]');
-    ok((await A.page.textContent('.cl-att-server')).includes('عقد-معدل.pdf'), 'legacy project window (web) lists the server attachment uploaded from /app/ (latest version)');
-    await A.page.evaluate(() => closeModal());
   }
 
   console.log('[6c] phase 6.1: suppliers & customers screens (cutover) write the same records the legacy UI reads (test data)');

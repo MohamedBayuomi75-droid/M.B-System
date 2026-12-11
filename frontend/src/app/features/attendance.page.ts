@@ -3,7 +3,7 @@ import { PageToolsComponent } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
-import { legacyUrl } from '../core/page-routes';
+
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 import { ModalField, ModalForm, modalForm } from './legacy-leave-form';
@@ -33,7 +33,7 @@ const byLabel = (xs: { code: string; label: string }[]) => xs.slice().sort((a, b
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
         <div><h2 class="page-title" style="margin:0;">حضور الموظفين</h2><p class="page-sub" style="margin:4px 0 0;">حضور الموظفين فقط — حسب القسم</p></div>
         <div class="btn-row page-header-actions" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-          <span class="page-export-bar" style="display:inline-flex;gap:6px;"><a class="btn btn-outline btn-sm" [href]="full">إكسيل</a><a class="btn btn-outline btn-sm" [href]="full">CSV</a></span>
+          <span class="page-export-bar" style="display:inline-flex;gap:6px;"></span>
           <button type="button" class="btn btn-primary" id="btnAddAtt" [disabled]="!canAdd" (click)="openEdit(null)">+ تسجيل حضور</button>
         </div>
       </div>
@@ -118,7 +118,6 @@ export class AttendancePage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly session = inject(SessionService);
   private readonly toast = new LegacyToast();
-  readonly full = legacyUrl('attendance');
   readonly canAdd = this.session.can('attendance', 'add');
   readonly canDelete = this.session.can('attendance', 'delete');
   private readonly statuses = [{ code: 'present', label: 'حاضر' }, { code: 'absent', label: 'غائب' }, { code: 'late', label: 'متأخر' }, { code: 'half', label: 'نصف يوم' }, { code: 'holiday', label: 'عطلة' }];

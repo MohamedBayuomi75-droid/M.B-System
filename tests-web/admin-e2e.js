@@ -3,8 +3,8 @@
 // التشغيل: node tests-web/admin-e2e.js   (محتاج build للسيرفر والواجهة الجديدة + PostgreSQL للاختبار). بيانات تجريبية بس.
 'use strict';
 const path = require('path');
-const { openWebApp } = require(path.join(__dirname, '../tests-merge/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-merge/lib'));
+const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
+const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9, workers: [{ id: 'w1', code: 'WRK-001', name: 'عامل تجريبي', status: 'active', workerType: 'company', salary: 5000, departmentId: '__core_workers_perm__', extraFields: [], attachments: [] }] };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -81,7 +81,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   eq([co.companyName, co.workDaysPerMonth], ['شركة الاختبار', 30], 'اتحفظ');
   await page.fill('#setWorkDays', '0'); await page.click('#btnSaveSettings'); await settle(200);
   ok(/1 لـ 31/.test(await page.innerText('#settingsError')), 'أيام عمل غلط: مرفوض');
-  await page.goto(url + '/legacy/'); await page.waitForFunction(() => typeof DATA !== 'undefined' && DATA.settings && DATA.settings.companyName === 'شركة الاختبار', null, { timeout: 15000 });
+  await page.goto(url + '/app/'); await page.evaluate(() => window.__loadData()); await page.waitForFunction(() => typeof DATA !== 'undefined' && DATA.settings && DATA.settings.companyName === 'شركة الاختبار', null, { timeout: 15000 });
   eq(await page.evaluate(() => Number(DATA.settings.workDaysPerMonth)), 30, 'الواجهة القديمة شايفة نفس القيم');
 
   console.log('[13م.1] الأوراق المطلوبة');

@@ -3,7 +3,7 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { legacyUrl } from '../core/page-routes';
+
 import { errorMessage } from '../core/session.service';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
 
@@ -114,8 +114,7 @@ const ST: Record<string, string> = { valid: 'سارية', active: 'سارية', 
               <label>من <input type="date" class="input" id="pfFrom" [(ngModel)]="from"></label>
               <label>إلى <input type="date" class="input" id="pfTo" [(ngModel)]="to"></label>
               <button type="button" class="btn btn-outline btn-sm" id="btnPfApply" (click)="applyRange()">تطبيق</button>
-              <a class="btn btn-primary btn-sm pf-print" id="btnPfPrint" [href]="full()" title="الطباعة من الشاشة الكاملة لحد 13م.5">🖨️ طباعة كشف حساب</a>
-            </div>
+                          </div>
             <div class="pf-receipt {{ f.status.cls }}" id="pfReceipt">
               <div class="pf-rc-main"><span class="pf-rc-ico">{{ f.status.ico }}</span><div><div class="pf-rc-t">حالة استلام القبض</div><div class="pf-rc-s">{{ f.status.txt }}</div>
                 <div class="pf-rc-d">@if (f.lastPayment) { آخر استلام: {{ fmtDate(f.lastPayment.date) }} — {{ fmtMoney(f.lastPayment.amount) }} } @else { لا يوجد صرف مسجّل في هذه الفترة }</div></div></div>
@@ -158,7 +157,6 @@ export class PersonPage implements OnInit {
   period = 'month'; from = ''; to = '';
   readonly pers = [{ v: 'month', l: 'الشهر الحالي' }, { v: 'prev', l: 'الشهر السابق' }, { v: 'year', l: 'السنة' }, { v: 'all', l: 'الكل' }];
   readonly list = signal(LIST['worker']);
-  readonly full = computed(() => legacyUrl(this.list().page));
   fmtMoney = fmtMoney; fmtDate = fmtDate;
   max0 = (v: unknown) => Math.max(0, Number(v) || 0);
 

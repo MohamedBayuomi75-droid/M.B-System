@@ -2,8 +2,8 @@
 // والتقييم بمجموعه في القسم الصح، والحذف، و«عرض فقط». التشغيل: node tests-web/hr-ops-e2e.js (build للسيرفر والواجهة + PostgreSQL). بيانات تجريبية بس.
 'use strict';
 const path = require('path');
-const { openWebApp } = require(path.join(__dirname, '../tests-merge/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-merge/lib'));
+const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
+const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -53,8 +53,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   eq(await page.innerText('#trCount'), '0', 'الحذف');
 
   console.log('[13م.4ب] الواجهة القديمة شايفة النقل');
-  await page.goto(url + '/legacy/');
-  await page.waitForFunction(() => typeof DATA !== 'undefined' && (DATA.resourceTransfers || []).some((t) => t.refId === 'w1') && (DATA.workers || []).some((w) => w.id === 'w1' && w.project === 'مشروع باء'), null, { timeout: 15000 });
+  await page.goto(url + '/app/'); await page.evaluate(() => window.__loadData()); await page.waitForFunction(() => typeof DATA !== 'undefined' && (DATA.resourceTransfers || []).some((t) => t.refId === 'w1') && (DATA.workers || []).some((w) => w.id === 'w1' && w.project === 'مشروع باء'), null, { timeout: 15000 });
   ok(true, 'resourceTransfers والمشروع الجديد في DATA');
   adminTok = await page.evaluate(() => WebSession.token());
 

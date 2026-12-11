@@ -4,7 +4,7 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { legacyUrl } from '../core/page-routes';
+
 import { errorCode, errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 import { ModalField, ModalForm, modalForm } from './legacy-leave-form';
@@ -75,7 +75,7 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
                       @else { <td style="text-align:center;padding:2px;"><button type="button" class="eqd-cell filled" [attr.data-id]="log.id" [attr.data-eq]="r.id" [attr.data-day]="d" [title]="log.hours + 'س · وقود ' + (log.fuelLiters || 0) + 'ل · ' + fmtNew(log.cost)" style="border:none;background:transparent;cursor:pointer;font-weight:800;color:var(--ok,#2d6a4f);width:100%;min-height:28px;" (click)="openDailyById(log.id)">{{ log.hours ? (log.hours >= 8 ? '✓' : round(log.hours)) : '✓' }}</button></td> }
                     }
                     <td><strong>{{ fmtNum(r.hours) }}</strong></td><td><strong>{{ fmtNew(r.cost) }}</strong></td>
-                    <td style="white-space:nowrap;">@if (canAddDaily) { <button type="button" class="btn btn-outline btn-sm btn-eqd-add" [attr.data-eq]="r.id" (click)="openDaily(null, r.id)">+</button> }{{ ' ' }}<a class="btn btn-outline btn-sm btn-eqd-stmt" [href]="full">كشف</a></td>
+                    <td style="white-space:nowrap;">@if (canAddDaily) { <button type="button" class="btn btn-outline btn-sm btn-eqd-add" [attr.data-eq]="r.id" (click)="openDaily(null, r.id)">+</button> }{{ ' ' }}</td>
                   </tr>
                 } @empty { <tr><td [attr.colspan]="days().length + 4" style="text-align:center;color:var(--ink-soft);padding:28px;">لا معدات</td></tr> }
               </tbody>
@@ -118,7 +118,7 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
             <h2 class="page-title" style="margin:0;">المعدات والمركبات</h2>
           </div>
           <div class="btn-row">
-            <span class="page-export-bar" style="display:inline-flex;gap:6px;"><a class="btn btn-outline btn-sm" [href]="full" title="التصدير من الشاشة الكاملة">إكسيل</a><a class="btn btn-outline btn-sm" [href]="full" title="التصدير من الشاشة الكاملة">CSV</a></span>
+            <span class="page-export-bar" style="display:inline-flex;gap:6px;"></span>
             <a class="btn btn-outline btn-sm" id="btnEqFuel" routerLink="/fuel-logs" [queryParams]="{ add: 1 }">⛽ صرف وقود</a>
             @if (dept() === ext) { <button type="button" class="btn btn-green-strong" id="btnAddExtCar" [disabled]="!canAdd" (click)="openEdit(null)">+ إضافة سيارة خارجية</button> }
             @else { <button type="button" class="btn btn-primary" id="btnAddEquip" [disabled]="!canAdd" (click)="openEdit(null)">+ إضافة معدة</button> }
@@ -160,7 +160,7 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
                     @case ('ins') { <td [style.display]="c.hide ? 'none' : null">@switch (insTone(c.v)) { @case ('') { <span style="color:var(--ink-soft);">—</span> } @default { <span class="badge badge-{{ insTone(c.v) }}">{{ insLabel(c.v) }}</span> } }</td> }
                     @case ('doc') { <td [style.display]="c.hide ? 'none' : null">@if (c.v === 'valid') { <span class="badge badge-ok">سارية</span> } @else if (c.v === 'expired') { <span class="badge badge-err">منتهية</span> } @else { <span style="color:var(--ink-soft);">—</span> }</td> }
                     @case ('notes') { <td class="notes-cell" [style.display]="c.hide ? 'none' : null">@if (rec(r.id).issues.length) { <ul class="notes-list" [title]="rec(r.id).issues.join('\\n')">@for (i of rec(r.id).issues.slice(0, 3); track $index) { <li>{{ i }}</li> }@if (rec(r.id).issues.length > 3) { <li class="notes-more">+{{ rec(r.id).issues.length - 3 }} أخرى</li> }</ul> } @else { <span class="notes-ok">✓ مكتمل</span> }</td> }
-                    @case ('actions') { <td><div class="row-actions"><a class="icon-btn btn-view-eq" [href]="full" title="عرض (الشاشة الكاملة)">👁️</a>{{ ' ' }}<button type="button" class="icon-btn btn-daily-eq" [attr.data-id]="r.id" title="يومية" [disabled]="!canAddDaily" (click)="openDaily(null, r.id)">📅</button>{{ ' ' }}<button type="button" class="icon-btn btn-edit-eq" [attr.data-id]="r.id" title="تعديل" (click)="openEditById(r.id)">✏️</button>{{ ' ' }}<a class="icon-btn icon-del btn-del-eq" [href]="full" title="الحذف من الشاشة الكاملة">🗑️</a></div></td> }
+                    @case ('actions') { <td><div class="row-actions">{{ ' ' }}<button type="button" class="icon-btn btn-daily-eq" [attr.data-id]="r.id" title="يومية" [disabled]="!canAddDaily" (click)="openDaily(null, r.id)">📅</button>{{ ' ' }}<button type="button" class="icon-btn btn-edit-eq" [attr.data-id]="r.id" title="تعديل" (click)="openEditById(r.id)">✏️</button>{{ ' ' }}</div></td> }
                     @case ('cust') { <td style="font-size:12.5px;max-width:140px;overflow:hidden;text-overflow:ellipsis;" [title]="c.v" [style.display]="c.hide ? 'none' : null">{{ c.v || '—' }}</td> }
                     @default { <td [style.display]="c.hide ? 'none' : null" [attr.data-auto-col]="c.auto ? '1' : null">{{ c.v }}</td> }
                   }
@@ -256,7 +256,6 @@ export class EquipmentPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly session = inject(SessionService);
   private readonly toast = new LegacyToast();
-  readonly full = legacyUrl('equipment');
   readonly canAdd = this.session.can('equipment', 'add');
   readonly canAddDaily = this.session.can('workerAttendance', 'add') || this.canAdd;
   readonly canDelDaily = this.session.can('workerAttendance', 'delete') || this.session.can('equipment', 'delete');

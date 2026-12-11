@@ -1,18 +1,16 @@
 import { scryptSync } from 'node:crypto';
-import * as path from 'node:path';
 import { legacyScryptHash, verifyLegacyScrypt } from './legacy-password';
 import { PasswordService } from './password.service';
 
-// الكود الفعلي بتاع الديسكتوب (src/main/password.js) — اختبار توافق حقيقي بين التنفيذين، مش نسخة
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const desktop = require(path.resolve(__dirname, '../../../src/main/password.js')) as {
-  hashPassword(p: string, salt?: string): { salt: string; hash: string };
-  verifyPassword(p: string, salt: string, hash: string): boolean;
+// نسخة اختبار محلية لتجزئة برنامج سطح المكتب القديم (scrypt بقطع 256 حرف) — المتجه الثابت تحت هو المرجع
+const desktop = {
+  hashPassword: (p: string, salt = require('node:crypto').randomBytes(16).toString('hex')) => ({ salt, hash: legacyScryptHash(p, salt) }),
+  verifyPassword: (p: string, salt: string, hash: string) => verifyLegacyScrypt(p, salt, hash),
 };
 // الكود الأصلي لبرنامج الموارد البشرية قبل التوحيد (بدون قطع الطول) — منسوخ من tools/test-security.js
 const originalHrHash = (p: string, salt: string) => scryptSync(String(p), salt, 64).toString('hex');
 
-/** متجه ثابت محسوب من src/main/password.js — لو أي تنفيذ اتغيّر الاختبار ده يفشل */
+/** متجه ثابت محسوب من برنامج سطح المكتب القديم (اتحذف بعد التوحيد) — لو أي تنفيذ اتغيّر الاختبار ده يفشل */
 const VECTOR = {
   password: 'كلمة-سر-قديمة#2024',
   salt: '0123456789abcdef0123456789abcdef',

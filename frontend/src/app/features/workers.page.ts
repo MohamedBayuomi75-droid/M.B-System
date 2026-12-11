@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { PartyDeactivateComponent } from './party-deactivate.component';
-import { legacyUrl } from '../core/page-routes';
+
 import { errorCode, errorMessage, SessionService } from '../core/session.service';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
 import { LegacyToast } from './legacy-toast';
@@ -64,10 +64,9 @@ const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{
             <h2 class="page-title" style="margin:0;">العمال</h2>
           </div>
           <div class="btn-row">
-            <span class="page-export-bar" style="display:inline-flex;gap:6px;"><a class="btn btn-outline btn-sm" [href]="full" title="التصدير من الشاشة الكاملة">إكسيل</a><a class="btn btn-outline btn-sm" [href]="full" title="التصدير من الشاشة الكاملة">CSV</a></span>
+            <span class="page-export-bar" style="display:inline-flex;gap:6px;"></span>
             @if (section()) {
-              <a class="btn btn-primary" [href]="full" id="btnSectionAction" title="من الشاشة الكاملة">{{ section() === 'retired' ? '🏖️ إحالة للمعاش' : '🚪 إضافة مستقيل' }}</a>
-            } @else if (canAdd) {
+                          } @else if (canAdd) {
               @if (dept() !== '__core_workers_perm__') { <button type="button" class="btn btn-green-strong" id="btnAddTempWorker" (click)="openEdit(null, 'temporary')">+ إضافة عامل مؤقت</button> }
               @if (dept() !== '__core_workers_temp__') { <button type="button" class="btn btn-primary" id="btnAddWorker" (click)="openEdit(null, 'company')">+ إضافة عامل</button> }
             }
@@ -198,7 +197,7 @@ const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{
               <tbody>@for (m of d.matches; track $index) {
                 <tr><td>{{ m.code || '—' }}</td><td><strong>{{ m.name }}</strong></td><td>{{ kindLab[m.kind] || m.kind }}</td><td>{{ m.reasons.join(' · ') }}</td>
                   <td><span class="badge badge-{{ m.strength === 'hard' ? 'err' : 'warn' }}">{{ m.strength === 'hard' ? 'تكرار مؤكد' : 'تشابه' }}</span></td>
-                  <td><a class="btn btn-outline btn-sm btn-dup-open" [href]="kindUrl(m.kind)" target="_blank" rel="noopener">عرض</a></td></tr>
+                  <td></td></tr>
               }</tbody>
             </table></div>
           </div>
@@ -218,7 +217,6 @@ export class WorkersPage implements OnInit {
   private readonly openRoute = inject(ActivatedRoute);
   readonly canEdit = this.session.can('workers', 'edit');
   readonly canDelete = this.session.can('workers', 'delete');
-  readonly full = legacyUrl('workers');
   readonly empty = EMPTY; readonly types = TYPES; readonly contractStatus = CONTRACT_STATUS; readonly insStatus = INS_STATUS;
   readonly statuses = [{ code: 'active', label: 'نشط' }, { code: 'on_leave', label: 'في إجازة' }, { code: 'resigned', label: 'مستقيل' }, { code: 'retired', label: 'على المعاش' }];
   readonly pageSize = PAGE_SIZE;
@@ -365,7 +363,6 @@ export class WorkersPage implements OnInit {
 
   readonly dup = signal<{ hard: boolean; title: string; message: string; matches: { code: string; name: string; kind: string; reasons: string[]; strength: string }[] } | null>(null);
   readonly kindLab: Record<string, string> = { employee: 'موظف', worker: 'عامل', supervisor: 'مشرف', driver: 'سائق', equipment: 'معدة/مركبة' };
-  kindUrl = (k: string) => legacyUrl(k === 'equipment' ? 'equipment' : k + 's');
   async save(confirmDuplicates = false) {
     const e = this.e;
     if (!String(e['name'] || '').trim()) { this.toast.show('الاسم مطلوب'); return; }

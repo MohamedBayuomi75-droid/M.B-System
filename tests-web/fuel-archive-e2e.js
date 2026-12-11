@@ -2,8 +2,8 @@
 // والواجهة القديمة شايفة نفس السجلات، و«عرض فقط». التشغيل: node tests-web/fuel-archive-e2e.js (build للسيرفر والواجهة + PostgreSQL). بيانات تجريبية بس.
 'use strict';
 const path = require('path');
-const { openWebApp } = require(path.join(__dirname, '../tests-merge/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-merge/lib'));
+const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
+const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -70,8 +70,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   await page.click('#flModal .modal-close');
 
   console.log('[13م.4د] الواجهة القديمة شايفة نفس السجلات');
-  await page.goto(url + '/legacy/');
-  await page.waitForFunction(() => typeof DATA !== 'undefined' && (DATA.fuelLogs || []).length === 2 && (DATA.archiveTrash || []).length === 2, null, { timeout: 15000 });
+  await page.goto(url + '/app/'); await page.evaluate(() => window.__loadData()); await page.waitForFunction(() => typeof DATA !== 'undefined' && (DATA.fuelLogs || []).length === 2 && (DATA.archiveTrash || []).length === 2, null, { timeout: 15000 });
   ok(true, 'fuelLogs وarchiveTrash في DATA');
   adminTok = await page.evaluate(() => WebSession.token());
 

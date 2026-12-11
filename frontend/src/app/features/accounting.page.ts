@@ -771,7 +771,7 @@ export class AccountingPage implements OnInit {
   private xlsx(): Promise<P> {
     const w = window as P;
     if (w.XLSX) return Promise.resolve(w.XLSX);
-    return new Promise((resolve, reject) => { const sc = document.createElement('script'); sc.src = '/legacy/vendor/xlsx.full.min.js'; sc.onload = () => resolve(w.XLSX); sc.onerror = () => reject(new Error('تعذّر تحميل مكتبة Excel')); document.head.appendChild(sc); });
+    return new Promise((resolve, reject) => { const sc = document.createElement('script'); sc.src = '/app/vendor/xlsx.full.min.js'; sc.onload = () => resolve(w.XLSX); sc.onerror = () => reject(new Error('تعذّر تحميل مكتبة Excel')); document.head.appendChild(sc); });
   }
   async newOpening() { await this.run(async () => { this.op.set(await firstValueFrom(this.http.post<P>('/api/v1/gl/opening', {}, this.headers()))); }, 'اتعملت مجموعة الأرصدة الافتتاحية'); }
   async openSet(id: string) { this.error.set(''); try { this.op.set(await firstValueFrom(this.http.get<P>(`/api/v1/gl/opening/${id}`))); } catch (err) { this.error.set(errorMessage(err, 'تعذر الفتح')); } }

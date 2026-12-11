@@ -4,15 +4,14 @@
 // التشغيل:
 //   node tools/security/xss-probe.js                       ← بيانات مُركّبة (tools/security/xss-seed.js)
 //   DATA_JSON=/path/data.json node tools/security/xss-probe.js   ← شكل بيانات حقيقية (النتيجة أعداد ومسارات حقول بس)
-//   WEB_MODE=1 ...                                          ← فوق السيرفر الحقيقي
 //   XSS_ALL=1                                               ← يحقن في الأرقام والتواريخ والحالات كمان
 //   XSS_REPORT=path.json                                    ← حفظ التقرير
 // الخروج بكود 1 لو فيه أي تنفيذ أو عنصر محقون.
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '../..');
-const { openApp, WEB } = require(path.join(ROOT, 'tests-merge/harness'));
-const { baseUser } = require(path.join(ROOT, 'tests-merge/lib'));
+const { openWebApp: openApp } = require(path.join(ROOT, 'tests-web/lib/harness'));
+const { baseUser } = require(path.join(ROOT, 'tests-web/lib/lib'));
 const { buildSeed } = require('./xss-seed');
 
 // قيم لازم تفضل زي ما هي عشان الصفحات تلاقي السجلات (معرّفات، تواريخ، أرقام، حالات)
@@ -48,7 +47,7 @@ function inject(data) {
   const real = !!process.env.DATA_JSON;
   const src = real ? JSON.parse(fs.readFileSync(process.env.DATA_JSON, 'utf8')) : buildSeed();
   const { data: seed, map } = inject(src);
-  if (!WEB) seed.users = [baseUser];
+  
   const { browser, page, errors } = await openApp(seed);
   await page.evaluate(() => {
     window.__xssHits = new Set(); window.__xss = (i) => window.__xssHits.add(i);
@@ -56,8 +55,9 @@ function inject(data) {
     window.__csp = {};
     document.addEventListener('securitypolicyviolation', (e) => { const k = e.disposition + ' ' + e.effectiveDirective + ' ' + (e.blockedURI || ''); window.__csp[k] = (window.__csp[k] || 0) + 1; });
   });
-  const inv = require(path.join(ROOT, 'docs/audit/feature-inventory.json'));
-  const keys = inv.pages.map((p) => p.key);
+  // كل صفحات /app/ من جدول التوجيه (من غير المسارات اللي محتاجة معرّف)
+  const routesSrc = fs.readFileSync(path.join(ROOT, 'frontend/src/app/core/page-routes.ts'), 'utf8');
+  const keys = [...new Set([...routesSrc.matchAll(/path: '(\/[^']*)'/g)].map((m) => m[1]).filter((x) => !x.includes(':')))];
   const pages = [];
   const scan = () => page.evaluate(() => {
     const injected = [...document.querySelectorAll('img[src="x"]')].map((e) => (e.getAttribute('onerror') || '').replace(/\D/g, ''));
@@ -68,7 +68,7 @@ function inject(data) {
   });
   page.on('dialog', (d) => d.dismiss().catch(() => {}));
   page.on('popup', (p) => p.close().catch(() => {}));
-  const go = (key) => page.evaluate((key) => { try { closeModal(); } catch (e) {} try { goToPage(key); } catch (e) { /* الصفحة نفسها بترمي — مش موضوعنا */ } }, key);
+  const go = async (key) => { await page.goto(page.url().split('/app/')[0] + '/app' + key).catch(() => {}); await page.waitForLoadState('networkidle').catch(() => {}); };
   // أزرار آمنة للفتح (تعديل/إضافة/عرض/تفاصيل) — مش حذف ولا تصدير ولا طباعة ولا استيراد
   const OPEN = /✏️|تعديل|إضافة|اضافة|جديد|➕|＋|^\+|عرض|تفاصيل|👁|كشف/;
   const AVOID = /حذف|🗑|مسح|استيراد|تصدير|طباعة|🖨|🧾|PDF|Excel|xlsx|نسخ احتياطي|استعادة|خروج|اعتماد|رفض|موافقة|✓|✗|ترحيل|إقفال|دمج|توحيد|حفظ|💾/;
@@ -80,17 +80,17 @@ function inject(data) {
     // بعد كده: افتح نوافذ التعديل/الإضافة/التفاصيل (القيم بتتطبع في value="" و<option> وعناوين)
     const n = await page.evaluate(({ OPEN, AVOID }) => {
       const o = new RegExp(OPEN), a = new RegExp(AVOID);
-      const root = document.querySelector('.page') || document.querySelector('#app');
+      const root = document.querySelector('.page') || document.querySelector('.shell-body') || document.body;
       const seen = new Set(); const btns = [];
       for (const b of root.querySelectorAll('button, a.btn, [role=button]')) { const t = (b.innerText || b.title || '').trim(); if (!t || b.disabled || a.test(t) || !o.test(t) || seen.has(t)) continue; seen.add(t); b.setAttribute('data-xss-click', String(btns.length)); btns.push(t); }
       return btns.length;
     }, { OPEN: OPEN.source, AVOID: AVOID.source });
     for (let i = 0; i < Math.min(n, MAX_CLICKS); i++) {
       const clicked = await page.evaluate((i) => { const b = document.querySelector(`[data-xss-click="${i}"]`); if (!b) return false; try { b.click(); } catch (e) {} return true; }, i);
-      if (!clicked) { await go(key); await page.waitForTimeout(100); await page.evaluate(({ OPEN, AVOID, i }) => { const o = new RegExp(OPEN), a = new RegExp(AVOID); const root = document.querySelector('.page') || document.querySelector('#app'); const seen = new Set(); let k = 0; for (const b of root.querySelectorAll('button, a.btn, [role=button]')) { const t = (b.innerText || b.title || '').trim(); if (!t || b.disabled || a.test(t) || !o.test(t) || seen.has(t)) continue; seen.add(t); if (k === i) { try { b.click(); } catch (e) {} } k++; } }, { OPEN: OPEN.source, AVOID: AVOID.source, i }); }
+      if (!clicked) { await go(key); await page.waitForTimeout(100); await page.evaluate(({ OPEN, AVOID, i }) => { const o = new RegExp(OPEN), a = new RegExp(AVOID); const root = document.querySelector('.page') || document.querySelector('.shell-body') || document.body; const seen = new Set(); let k = 0; for (const b of root.querySelectorAll('button, a.btn, [role=button]')) { const t = (b.innerText || b.title || '').trim(); if (!t || b.disabled || a.test(t) || !o.test(t) || seen.has(t)) continue; seen.add(t); if (k === i) { try { b.click(); } catch (e) {} } k++; } }, { OPEN: OPEN.source, AVOID: AVOID.source, i }); }
       await page.waitForTimeout(150);
       pages.push({ key: key + ' › click#' + i, ...(await scan()) });
-      await page.evaluate(() => { try { closeModal(); } catch (e) {} });
+      await page.keyboard.press('Escape').catch(() => {});
     }
   }
   await page.waitForTimeout(300);
@@ -100,7 +100,7 @@ function inject(data) {
   const gen = (i) => map[Number(i)] ? map[Number(i)].replace(/\[\]\.?/g, '[].').replace(/\.$/, '') : '?' + i;
   const summarize = (field) => { const s = {}; for (const p of pages) for (const i of p[field]) { const g = gen(i); (s[g] = s[g] || new Set()).add(p.key); } return Object.fromEntries(Object.entries(s).map(([k, v]) => [k, [...v]])); };
   const report = {
-    mode: WEB ? 'web' : 'file', data: real ? 'real-shape (values replaced)' : 'synthetic', injectedValues: map.length, pages: keys.length,
+    mode: 'web', data: real ? 'real-shape (values replaced)' : 'synthetic', injectedValues: map.length, pages: keys.length,
     executed: summarize('hits'), injectedElements: summarize('injected'), inlineHandlerContext: summarize('handlers'),
     cspViolations: csp, views: pages.length, executedTotal: new Set(final).size, jsErrors: errors.length, jsErrorSamples: errors.slice(0, 5).map((e) => e.slice(0, 200)),
   };

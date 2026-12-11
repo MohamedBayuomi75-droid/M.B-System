@@ -4,8 +4,8 @@
 // بيانات تجريبية بس. بيشتغل في CI (web-app-security)، وبيعدّي كمان مع WEB_CUTOVER (قايمة ui-cutover).
 'use strict';
 const path = require('path');
-const { openWebApp } = require(path.join(__dirname, '../tests-merge/harness'));
-const { baseUser, ok, summary } = require(path.join(__dirname, '../tests-merge/lib'));
+const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
+const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const P = (id, o) => Object.assign({ id, extraFields: [], attachments: [] }, o);

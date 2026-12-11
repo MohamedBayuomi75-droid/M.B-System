@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { legacyFmt, fmtDate, plain } from '../core/legacy-format';
-import { legacyUrl } from '../core/page-routes';
+
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 
@@ -51,8 +51,7 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
     </div>
     <div class="btn-row" style="margin-bottom:16px;">
       @if (canAdd) { <button class="btn btn-primary" id="openAddPaymentPageBtn" (click)="openEdit(null)">+ إضافة دفعة</button> }
-      <a class="btn btn-outline" id="exportAllPaymentsPageBtn" [href]="full" title="التصدير من الشاشة الكاملة (خارج نطاق الحزمة)">تصدير Excel (النتائج الظاهرة)</a>
-      @if (unclassifiedCount()) {
+            @if (unclassifiedCount()) {
         <button class="btn btn-sm" [class.btn-gold]="review()" [class.btn-outline]="!review()" id="payReviewBtn" style="margin-right:auto;" (click)="review.set(!review()); page.set(1)" title="الدفعات من غير اتجاه — مابتدخلش الرصيد لحد مراجعتها (B-53)">
           {{ review() ? 'إلغاء مراجعة غير المصنّفة' : 'دفعات غير مصنّفة (' + unclassifiedCount() + ')' }}</button>
       }
@@ -84,7 +83,7 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
               } @else {
                 <button class="row-btn" [attr.data-viewpay-btn]="p.id" title="عرض" (click)="openView(p.id)">👁</button>
                 @if (canEdit) { <button class="row-btn" [attr.data-editpay]="p.id" title="تعديل" (click)="openEditById(p.id)">✎</button> }
-                @if (canDelete) { <a class="row-btn del" [href]="full" [attr.data-delpay-global]="p.id" title="الحذف من الشاشة الكاملة (DEC-0113)">✕</a> }
+                @if (canDelete) { }
               }
             </div></td>
           </tr>
@@ -140,8 +139,7 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
           <div class="field"><label for="m_pay_notes">ملاحظات</label><input type="text" id="m_pay_notes" placeholder="اختياري" autocomplete="off" [(ngModel)]="e.notes" /></div>
           <div class="section-title" style="margin-top:12px;font-size:14px;">المرفقات (مسح ضوئي)</div>
           <div id="m_pay_attList" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px;">@for (a of e.attachments; track $index) { <div class="pill" style="padding:6px 10px;">📎 {{ a.name || 'مرفق' }}</div> } @empty { <span style="color:var(--ink-soft);font-size:13px;">لا توجد مرفقات بعد</span> }</div>
-          <a class="btn btn-outline btn-sm" id="m_pay_scanAtt" [href]="full" title="المرفقات من الشاشة الكاملة">📷 مسح ضوئي / كاميرا</a>
-          @if (error()) { <div class="err" role="alert" id="payError" style="margin-top:10px;">{{ error() }}</div> }
+                    @if (error()) { <div class="err" role="alert" id="payError" style="margin-top:10px;">{{ error() }}</div> }
           <div class="modal-actions"><button type="button" class="btn btn-outline" id="m_pay_cancel" (click)="close()">إلغاء</button><button type="button" class="btn btn-primary" id="m_pay_save" [disabled]="busy()" (click)="save()">{{ e.id ? 'حفظ التعديل' : 'إضافة الدفعة' }}</button></div>
         </div>
       </div>
@@ -165,7 +163,7 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
               <div class="info-field" style="grid-column:1/-1;background:var(--paper);padding:10px;border-radius:8px;" id="payViewBatch"><label>الدفعة الموزّعة ({{ p.batch!.length }} بند)</label>
                 @for (b of p.batch!; track b.id) { <div>#{{ b.paymentNo }} — {{ b.invoiceId ? b.invoiceNo : 'غير موزع' }} — {{ fmt(b.amount) }}</div> }</div>
             }
-            <div class="info-field" style="grid-column:1/-1;"><label>المرفقات</label><div>@for (a of p.attachments ?? []; track $index) { <a class="row-btn" [href]="full">{{ a.name }}</a> } @empty { - }</div></div>
+            <div class="info-field" style="grid-column:1/-1;"><label>المرفقات</label><div>@for (a of p.attachments ?? []; track $index) { } @empty { - }</div></div>
           </div>
           <div class="modal-actions">
             <button class="btn btn-outline" id="m_close_pay_view" (click)="close()">إغلاق</button>
@@ -181,7 +179,6 @@ export class SupplierPaymentsPage implements OnInit {
   private readonly session = inject(SessionService);
   private readonly toast = new LegacyToast();
   readonly canAdd = this.session.can('ledger.payments', 'add'); readonly canEdit = this.session.can('ledger.payments', 'edit'); readonly canDelete = this.session.can('ledger.payments', 'delete');
-  readonly full = legacyUrl('ledger.payments');
   readonly months = MONTHS; readonly methods = METHODS; readonly empty = EMPTY; readonly pageSize = PAGE_SIZE; readonly min = Math.min;
   readonly rows = signal<Pay[]>([]); readonly years = signal<string[]>([]); readonly methodsSeen = signal<string[]>([]); readonly suppliers = signal<Sup[]>([]);
   readonly unclassifiedCount = signal(0); readonly review = signal(false); readonly loaded = signal(false); readonly anyRows = signal(false);

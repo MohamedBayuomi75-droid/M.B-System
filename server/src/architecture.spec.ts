@@ -42,3 +42,40 @@ describe('architecture: layer boundaries for layered modules', () => {
     });
   }
 });
+
+/** Track C: المستودع ويب فقط — مفيش واجهة قديمة ولا روابط ليها ولا تحويل مزدوج */
+describe('architecture: web-only repository (legacy desktop decommissioned)', () => {
+  const ROOT = path.resolve(__dirname, '../..');
+  it('legacy desktop folders and files are gone', () => {
+    for (const p of ['renderer', 'web', 'src', 'build', 'vendor', 'tests-merge', 'tests-desktop', 'main.js', 'preload.js', 'icon.ico']) expect(fs.existsSync(path.join(ROOT, p))).toBe(false);
+    expect(fs.existsSync(path.join(SRC, 'legacy-ui.ts'))).toBe(false);
+  });
+  it('the root keeps the web-only layout', () => {
+    for (const p of ['server', 'frontend', 'docker', 'docker-compose.yml', 'frontend/proxy.conf.json']) expect(fs.existsSync(path.join(ROOT, p))).toBe(true);
+  });
+  const frontendFiles = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? frontendFiles(path.join(dir, e.name)) : /\.(ts|html)$/.test(e.name) ? [path.join(dir, e.name)] : []));
+  it('the frontend has no link to /legacy/ and no legacy page target', () => {
+    for (const f of frontendFiles(path.join(ROOT, 'frontend/src'))) {
+      const s = fs.readFileSync(f, 'utf8');
+      if (/architecture|\.spec\.ts$/.test(f)) continue;
+      expect(`${f}: ${/['"`(]\/legacy[/#'"`]/.test(s)}`).toBe(`${f}: false`);
+      expect(`${f}: ${/target:\s*'legacy'/.test(s)}`).toBe(`${f}: false`);
+    }
+  });
+  it('every page route is an Angular route with a path', () => {
+    const s = fs.readFileSync(path.join(ROOT, 'frontend/src/app/core/page-routes.ts'), 'utf8');
+    const rows = s.split('\n').filter((l) => /^\s*\{ key: '/.test(l));
+    expect(rows.length).toBeGreaterThan(40);
+    for (const l of rows) expect(l).toMatch(/target: 'angular', path: '\//);
+  });
+  it('the dev env example matches the documented 3-command workflow', () => {
+    const env = fs.readFileSync(path.join(ROOT, 'server/.env.example'), 'utf8');
+    for (const k of ['DB_PORT=55432', 'DB_PASSWORD=devpass', 'COOKIE_SECURE=false', 'ADMIN_INITIAL_PASSWORD=Admin@12345']) expect(env).toContain(k);
+    const compose = fs.readFileSync(path.join(ROOT, 'docker-compose.yml'), 'utf8');
+    expect(compose).toMatch(/^\s{2}db:/m);
+    expect(compose).toContain('55432:5432');
+    const pk = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+    expect(Object.keys(pk.scripts)).toEqual(expect.arrayContaining(['backend', 'frontend']));
+    expect(JSON.parse(fs.readFileSync(path.join(ROOT, 'frontend/proxy.conf.json'), 'utf8'))['/api'].target).toBe('http://localhost:3000');
+  });
+});

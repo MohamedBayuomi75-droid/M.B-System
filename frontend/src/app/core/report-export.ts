@@ -1,13 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /**
- * تصدير التقارير الإدارية (11.3/11.4، DEC-0150 د-10) لـ Excel بـ SheetJS اللي مع البرنامج (/legacy/vendor/xlsx.full.min.js).
+ * تصدير التقارير الإدارية (11.3/11.4، DEC-0150 د-10) لـ Excel بـ SheetJS اللي مع البرنامج (/app/vendor/xlsx.full.min.js).
  * سطر عنوان (التقرير والفلتر ووقت الحساب)، والعناوين، والصفوف (الأرقام كأرقام مش نص)، وسطر إجمالي اختياري. الشيت من اليمين للشمال.
  */
 function loadXlsx(): Promise<any> {
   const w = window as any;
   if (w.XLSX) return Promise.resolve(w.XLSX);
   return new Promise((resolve, reject) => {
-    const sc = document.createElement('script'); sc.src = '/legacy/vendor/xlsx.full.min.js';
+    const sc = document.createElement('script'); sc.src = '/app/vendor/xlsx.full.min.js';
     sc.onload = () => resolve(w.XLSX); sc.onerror = () => reject(new Error('تعذّر تحميل مكتبة Excel'));
     document.head.appendChild(sc);
   });

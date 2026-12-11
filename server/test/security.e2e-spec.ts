@@ -36,9 +36,9 @@ describe('security (phase 2)', () => {
     expect(res.headers['strict-transport-security']).toMatch(/max-age=31536000/);
   });
 
-  it('legacy UI page carries the same headers', async () => {
-    const res = await t.http().get('/legacy/');
-    if (res.status === 200) {
+  it('UI redirect carries the same headers', async () => {
+    const res = await t.http().get('/');
+    if (res.status === 302) {
       expect(res.headers['content-security-policy']).toBe(CSP_ENFORCED);
       expect(res.headers['x-frame-options']).toBe('DENY');
     }

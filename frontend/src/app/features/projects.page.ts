@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { PartyDeactivateComponent } from './party-deactivate.component';
-import { legacyUrl } from '../core/page-routes';
+
 import { errorMessage, SessionService } from '../core/session.service';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
 import { LegacyToast } from './legacy-toast';
@@ -42,8 +42,7 @@ const fmtMoney = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { m
         </div>
         <div class="btn-row page-header-actions">
           <span class="page-export-bar" style="display:inline-flex;flex-wrap:nowrap;gap:6px;align-items:center;">
-            <a class="btn btn-outline btn-sm" [href]="full" title="التصدير من الشاشة الكاملة">إكسيل</a><a class="btn btn-outline btn-sm" [href]="full" title="التصدير من الشاشة الكاملة">CSV</a>
-          </span>
+                      </span>
           @if (canAdd) { <button class="btn btn-primary" id="btnAddProject" (click)="openEdit(null)">+ مشروع</button> }
         </div>
       </div>
@@ -100,8 +99,7 @@ const fmtMoney = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { m
                 } @else { <span class="notes-ok">✓ مكتمل</span> }
               </td>
               <td style="white-space:nowrap;">
-                <a class="icon-btn btn-view-proj" [href]="full" [attr.data-id]="p.id" title="تفاصيل وكشف حساب (الشاشة الكاملة — F-12)">👁️</a>
-                @if (canEdit) { <button type="button" class="icon-btn btn-edit-proj" [attr.data-id]="p.id" title="تعديل" (click)="openEdit(p)">✏️</button> }
+                                @if (canEdit) { <button type="button" class="icon-btn btn-edit-proj" [attr.data-id]="p.id" title="تعديل" (click)="openEdit(p)">✏️</button> }
                 @if (canDelete) { <app-party-deactivate kind="project" [id]="p.id" [name]="p.name" /> }
               </td>
             </tr>
@@ -147,7 +145,7 @@ const fmtMoney = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { m
             @if (e.id) {
               <div class="section-title" style="margin-top:12px;font-size:14px;border-top:1px solid var(--line, #ddd);padding-top:10px;">المرفقات والمستندات</div>
               <app-attachments collection="projects" [recordId]="e.id" [canEdit]="canEdit" [legacyDocs]="e.legacyAttachments" />
-              <p style="font-size:12px;color:var(--ink-soft);margin:8px 0 0;">مسار المشروع (الخطوات والمناقصة) من <a [href]="full">الشاشة الكاملة</a>.</p>
+              <p style="font-size:12px;color:var(--ink-soft);margin:8px 0 0;">مسار المشروع (الخطوات والمناقصة) من .</p>
             }
             @if (error()) { <div class="err" role="alert" id="prError">{{ error() }}</div> }
           </div>
@@ -167,7 +165,6 @@ export class ProjectsPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   readonly canEdit = this.session.can('projects', 'edit');
   readonly canDelete = this.session.can('projects', 'delete');
-  readonly full = legacyUrl('projects');
   readonly empty = EMPTY;
   readonly pageSize = PAGE_SIZE;
   /** قسم المرحلة (زي أقسام القايمة الجانبية القديمة): ?status=... */

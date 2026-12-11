@@ -3,12 +3,12 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { LEGACY_NAV, LegacyNavSection } from '../core/legacy-nav';
-import { legacyUrl, PAGE_ROUTES } from '../core/page-routes';
+import { PAGE_ROUTES } from '../core/page-routes';
 import { SessionService } from '../core/session.service';
 import { NotificationsBellComponent } from './notifications-bell.component';
 
 /** رابط صفحة من أقسام الواجهة القديمة: الصفحة اللي اتنقلت لـ Angular بتفتح هنا، والباقي في الواجهة القديمة بنفس الجلسة */
-interface NavLink { key: string; label: string; path?: string; href?: string }
+interface NavLink { key: string; label: string; path?: string }
 /** صفحات Angular الجديدة اللي مالهاش مقابل في الواجهة القديمة ← القسم اللي بتظهر فيه */
 const EXTRA_PAGES: { id: string; section: string; label: string; path: string; key: string; show: 'all' | 'finance' }[] = [
   { id: 'navTaxes', section: 'settings', label: 'الضرائب والاستقطاعات', path: '/taxes', key: '', show: 'finance' },
@@ -32,13 +32,12 @@ const ROLE_LABEL: Record<string, string> = { admin: 'مدير', hr: 'موارد 
       <div class="lx"><div class="app shell-head">
         <div class="top">
           <div class="brand">
-            <img class="mark-logo" src="/legacy/assets/logo.png" alt="" style="width:52px;height:52px" />
+            <img class="mark-logo" src="/app/logo.png" alt="" style="width:52px;height:52px" />
             <div><h1>النظام الموحد</h1><p>نظام واحد — موارد بشرية · موردون · عملاء · مخازن · حسابات</p></div>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <span class="offline-badge" id="whoami">👤 {{ me()?.name }} — {{ roleLabel() }}</span>
             <button type="button" class="btn btn-outline btn-sm" id="logoutBtn" (click)="logout()">خروج</button>
-            <a class="btn btn-outline btn-sm" href="/legacy/" id="toLegacy">الواجهة الحالية</a>
             <a class="btn btn-outline btn-sm" routerLink="/dashboard" id="navDashboard">لوحة الإدارة</a>
             <a class="btn btn-outline btn-sm" routerLink="/approvals" id="navApprovals">بانتظار اعتمادي</a>
             <app-notifications-bell />
@@ -62,14 +61,12 @@ const ROLE_LABEL: Record<string, string> = { admin: 'مدير', hr: 'موارد 
             @for (s of sections(); track s.id) {
               @let l = sectionLink(s);
               @if (l.path) { <a class="nav-btn" [class.active]="s.id === current()?.id" [routerLink]="l.path" [attr.data-page]="l.key" [attr.data-section]="s.id">{{ s.label }}</a> }
-              @else { <a class="nav-btn" [class.active]="s.id === current()?.id" [href]="l.href" [attr.data-legacy]="l.key" [attr.data-section]="s.id">{{ s.label }}</a> }
             }
           </nav>
           @if (pagesRow().length > 1) {
             <nav class="nav nav-pages">
               @for (p of pagesRow(); track p.label) {
                 @if (p.path) { <a class="nav-btn" [class.active]="p.path === url()" [routerLink]="p.path" [attr.data-page]="p.key" [attr.id]="extraId(p)">{{ p.label }}</a> }
-                @else { <a class="nav-btn" [href]="p.href" [attr.data-legacy]="p.key">{{ p.label }}</a> }
               }
             </nav>
           }
@@ -105,14 +102,14 @@ export class ShellComponent {
   private finance() { const m = this.me(); return !!(m?.permissions?.manageUsers || m?.docActions?.approve); }
 
   /** رابط صفحة: Angular لو اتنقلت (جدول التوجيه)، وإلا الواجهة القديمة */
-  private link(key: string, label: string): NavLink {
+  private link(key: string, label: string): NavLink | null {
     const a = PAGE_ROUTES.find((p) => p.key === key && p.target === 'angular' && !p.pilot);
-    return a ? { key, label, path: a.path } : { key, label, href: legacyUrl(key) };
+    return a ? { key, label, path: a.path } : null;
   }
   private pagesOf(s: LegacyNavSection): NavLink[] {
     const admin = !!this.me()?.permissions?.manageUsers;
     const adminOnly = (k: string) => PAGE_ROUTES.some((p) => p.key === k && p.target === 'angular' && p.manageUsers);
-    const pages = s.pages.filter(([k]) => k !== 'hrHome' && this.visible(k) && (admin || !adminOnly(k))).map(([k, l]) => this.link(k, l));
+    const pages = s.pages.filter(([k]) => k !== 'hrHome' && this.visible(k) && (admin || !adminOnly(k))).map(([k, l]) => this.link(k, l)).filter((x): x is NavLink => !!x);
     const extra = EXTRA_PAGES.filter((x) => x.section === s.id && (x.show === 'finance' ? this.finance() : this.visible(x.key))).map((x) => ({ key: x.key, label: x.label, path: x.path }));
     return [...pages, ...extra];
   }
@@ -134,9 +131,7 @@ export class ShellComponent {
     if (s.id === 'hr' && hrHome?.path && pages.length > 1) return { key: 'hrHome', label: s.label, path: hrHome.path };
     const ng = pages.find((p) => p.path);
     if (ng) return ng;
-    const hasHome = !['settings', 'general', 'tasks'].includes(s.id) && pages.length > 1;
-    if (hasHome) { const key = s.id === 'hr' ? 'hrHome' : `home_${s.id}`; return { key, label: s.label, href: legacyUrl(key) }; }
-    return pages[0] ?? { key: '', label: s.label, href: '/legacy/' };
+    return pages[0] ?? { key: '', label: s.label, path: '/dashboard' };
   }
   /** معرّفات ثابتة للروابط (للاختبارات): «المشاريع» (7.4) و«العمال» (8.1) بعد قلب التوجيه */
   extraId(p: NavLink) { return EXTRA_PAGES.find((x) => x.path === p.path)?.id ?? ({ '/projects': 'navProjects', '/workers': 'navWorkers', '/supervisors': 'navSupervisors', '/drivers': 'navDrivers', '/employees': 'navEmployees', '/leaves': 'navLeaves' } as Record<string, string>)[p.path ?? ''] ?? null; }

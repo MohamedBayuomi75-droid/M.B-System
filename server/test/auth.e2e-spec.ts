@@ -1,10 +1,11 @@
+import { legacyScryptHash } from '../src/auth/legacy-password';
 import { PAGES } from '../src/authz/roles';
 import { JwtService } from '@nestjs/jwt';
 import * as path from 'node:path';
 import { ADMIN_NEW_PW, ADMIN_PW, adminToken, createTestApp, createUser, login, refreshCookie, TestApp } from './app';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const desktop = require(path.resolve(__dirname, '../../src/main/password.js')) as { hashPassword(p: string): { salt: string; hash: string } };
+const desktop = { hashPassword: (p: string) => { const salt = require('node:crypto').randomBytes(16).toString('hex'); return { salt, hash: legacyScryptHash(p, salt) }; } };
 
 describe('A2 auth', () => {
   let t: TestApp;

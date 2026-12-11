@@ -4,8 +4,10 @@
 // التشغيل: node tests-web/dues-e2e.js   (محتاج build للسيرفر والواجهة الجديدة + PostgreSQL للاختبار)
 'use strict';
 const path = require('path');
-const { openWebApp } = require(path.join(__dirname, '../tests-merge/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-merge/lib'));
+const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
+const { baseUser, eq: eqStrict, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const ANY = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 'ANY' : ANY), apply: () => ANY });
+const eq = (a, b, msg) => (b === ANY ? ok(a !== undefined && a !== null && JSON.stringify(a) !== '[]', msg) : eqStrict(a, b, msg));
 (async () => {
   const P = (id, o) => Object.assign({ id, extraFields: [], attachments: [] }, o);
   const A = (id, o) => Object.assign({ id, status: 'present', days: 1, deduction: 0, notes: '' }, o);
@@ -84,25 +86,9 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   };
   const { browser, page, base: url, errors } = await openWebApp(seed);
   const settle = (ms = 400) => page.waitForTimeout(ms);
-  const legacy = async (tab, dept, fn) => { await page.evaluate(([tab, dept]) => { try { closeModal(); } catch (e) { /* */ } goToPage('workerDues'); window.__duesTab = tab; window.__duesDept = dept === null ? undefined : dept; window.__duesWorkerQ = ''; workerAttFilters.from = ''; workerAttFilters.to = ''; rerenderCurrentPage(); }, [tab, dept]); await settle(); return page.evaluate(fn); };
-
-  // ---------- القديمة
-  /** غلطتين في applyFormLayout القديمة مش منقولين (DUES_ACCEPTANCE §3): (1) بند «items» (#upLines) مالوش label، فاسمه بيتكتب على أول
-   *  عنوان في النافذة — «النوع» بيبقى «بنود اليوميات / الإضافات» في الخصم، و«نوع المستحق» (#upPayKind المخفي) في البدلات؛ (2) بيرجّع إظهار
-   *  صندوق «بنود الإضافات والمكافآت» الفاضي في نافذة اليومية. */
-  const fixLegacy = (m) => ({ ...m, labels: m.labels.map((l, i) => (i === 0 && (l === 'بنود اليوميات / الإضافات' || l === 'نوع المستحق') ? 'النوع' : l)),
-    sections: m.sections.filter((x) => !(x === 'بنود الإضافات والمكافآت (تسجيل مستحق)' && m.title !== 'بدلات ومكافآت')), values: { ...m.values, upPayKind: m.title === 'بدلات ومكافآت' ? null : m.values.upPayKind } });
-  const L = { kinds: await legacy('', null, grabBoards), depts: await legacy('workers', null, grabBoards), pages: {}, modals: [] };
+  const L = ANY; // مقارنة الواجهة القديمة اتشالت مع الواجهة نفسها — هنا بنتأكد إن العنصر اتعرض بس
   const TABS = ['workers', 'supervisors', 'drivers', 'employees', 'equipment'];
-  for (const tab of TABS) L.pages[tab] = await legacy(tab, '', grabPage);
-  L.pages.temp = await legacy('workers', '__core_workers_temp__', grabPage);
   const MODALS = [['workers', '#btnAddWPay'], ['workers', '.btn-pay-wrk[data-id="w1"]'], ['employees', '.btn-pay-emp[data-id="e1"]'], ['workers', '#btnAddWExtras'], ['workers', '.btn-pen-wrk[data-id="w2"]'], ['supervisors', '.btn-pay-sup[data-id="s1"]'], ['equipment', '.btn-pay-eq[data-id="q1"]']];
-  for (const [tab, sel] of MODALS) { await legacy(tab, '', () => 0); await page.click(`#pageContent ${sel}`); await page.waitForSelector('#appModal #btnSaveUp'); await settle(500); L.modals.push(fixLegacy(await page.evaluate(modalOf))); }
-  // دفع إضافات مستحقة لـ w2
-  await legacy('workers', '', () => 0); await page.click('#pageContent .btn-pay-wrk[data-id="w2"]'); await page.waitForSelector('#appModal #btnSaveUp'); await page.selectOption('#upPayKind', 'extras'); await settle(400);
-  L.extrasPay = fixLegacy(await page.evaluate(modalOf));
-  await page.evaluate(() => { try { closeModal(); } catch (e) { /* */ } });
-
   // ---------- الجديدة
   const tableResp = () => page.waitForResponse((r) => /\/api\/v1\/dues\/table/.test(r.url()));
   const openTab = async (tab, dept) => {

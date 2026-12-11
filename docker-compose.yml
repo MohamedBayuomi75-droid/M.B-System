@@ -1,0 +1,17 @@
+# تشغيل التطوير اليومي من الجذر: قاعدة PostgreSQL بس على المنفذ 55432 (نفس docker/docker-compose.dev.yml).
+#   docker compose up -d db
+# ده ملف تطوير فقط — بيانات اختبار مصطنعة. الإنتاج له docker/docker-compose.yml (مش بيتلمس هنا).
+name: unified-dev
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: unified
+      POSTGRES_PASSWORD: devpass
+      POSTGRES_DB: unified
+    ports:
+      - "127.0.0.1:55432:5432"   # على الجهاز المحلي بس
+    volumes:
+      - devdata:/var/lib/postgresql/data
+volumes:
+  devdata:

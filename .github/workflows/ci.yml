@@ -40,21 +40,6 @@ jobs:
         run: |
           npm --prefix server audit --omit=dev --audit-level=high
           npm --prefix frontend audit --omit=dev --audit-level=high
-      - name: Project structure
-        run: node tools/check-structure.js
-      - name: Security and Excel tests
-        run: node tools/test-security.js
-      - name: Desktop main-process tests
-        run: node tests-desktop/desktop-main.js
-      - name: Web build is up to date
-        run: node tools/web/build-web.js --check
-      - name: Generated discovery docs are up to date
-        run: |
-          for t in build-registry build-functional-inventory build-data-dictionary build-formula-catalogue build-electron-capabilities build-traceability build-parties-parity build-warehouses-parity build-supplier-invoices-parity build-supplier-payments-parity build-projects-parity build-workers-parity build-supervisors-drivers-parity build-employees-parity build-leaves-parity build-attendance-parity build-worker-payments-parity build-equipment-parity build-costs-parity; do
-            node tools/discovery/$t.js --check
-          done
-          node tools/ui/build-legacy-skin.js --check
-          node tools/audit/legacy-inventory.js --check
       - name: Server lint
         run: npm --prefix server run lint
       - name: Server build
@@ -105,7 +90,7 @@ jobs:
           fi
           node tools/ops/restore-drill-selftest.js
 
-  # (3) المتصفح: الواجهة القديمة في أوضاعها التلاتة + اختبارات الويب والواجهة الجديدة والأمان والمعادلات
+  # (3) المتصفح: اختبارات الواجهة (Angular) والأمان فوق سيرفر حقيقي
   browser:
     name: Browser (${{ matrix.suite }})
     runs-on: ubuntu-latest
@@ -113,7 +98,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [ui-file, ui-web, ui-cutover, web-app-security]
+        suite: [web-app-security]
     services:
       postgres:
         image: postgres:16-alpine
@@ -145,38 +130,9 @@ jobs:
           npm install -g playwright@${PLAYWRIGHT_VERSION}
           npx -y playwright@${PLAYWRIGHT_VERSION} install --with-deps chromium
           echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
-      - name: Legacy UI — file mode
-        if: matrix.suite == 'ui-file'
-        run: node tests-merge/run-all.js
-      - name: Legacy UI — web mode (records layer)
-        if: matrix.suite == 'ui-web'
-        run: node tests-merge/run-all.js
-        env:
-          WEB_MODE: '1'
-      - name: Legacy UI — web mode over relational tables (parties, warehouses, supplier invoices and payments)
-        if: matrix.suite == 'ui-cutover'
-        run: node tests-merge/run-all.js
-        env:
-          WEB_MODE: '1'
-          WEB_CUTOVER: parties,warehouses,supplier-invoices,supplier-payments,projects,workers,supervisors-drivers,employees,leaves,attendance,worker-payments,equipment,costs
-      - name: Web e2e (multi-browser session, 2FA, headers)
-        if: matrix.suite == 'web-app-security'
-        run: node tests-web/web-e2e.js
       - name: New UI e2e (/app/)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/app-e2e.js
-      - name: Workers table column layout = legacy (DEC-0122)
-        if: matrix.suite == 'web-app-security'
-        run: node tests-web/workers-layout-e2e.js
-      - name: Workers form order = legacy (no saved layout)
-        if: matrix.suite == 'web-app-security'
-        run: node tests-web/workers-form-e2e.js
-      - name: Supervisors and drivers tables and modals = legacy (DEC-0123)
-        if: matrix.suite == 'web-app-security'
-        run: node tests-web/people-layout-e2e.js
-      - name: Employees cards, filters, tables (incl. the resigned section) and modal = legacy (DEC-0125)
-        if: matrix.suite == 'web-app-security'
-        run: node tests-web/employees-layout-e2e.js
       - name: Leaves page and modal = legacy, save/approve/reject/delete, status now (DEC-0127)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/leaves-e2e.js
@@ -288,14 +244,6 @@ jobs:
       - name: XSS probe
         if: matrix.suite == 'web-app-security'
         run: node tools/security/xss-probe.js
-      - name: Formulas — legacy vs independent reference
-        if: matrix.suite == 'web-app-security'
-        run: node tools/formulas/compare.js
-      # المقارنة البصرية: إلزامية على خط أساس بيئة الـ CI (DEC-0089). اللقطات بتتأثر بخطوط الجهاز، فالـ CI ليه خط أساس خاص
-      # (docs/discovery/visual-baseline-ci، بيتولّد بـ visual-baseline-ci.yml)، وبيئة التطوير ليها docs/discovery/visual-baseline.
-      - name: Visual comparison with the CI baseline
-        if: matrix.suite == 'web-app-security'
-        run: node tools/discovery/visual-compare.js --baseline docs/discovery/visual-baseline-ci --out "$RUNNER_TEMP/visual"
       # الواجهة الجديدة /app/ (المرحلة 6، البند 6.4): الصفحات ونماذج الموردين والعملاء، على خط أساس بيئة الـ CI
       - name: Visual comparison of /app/ with the CI baseline
         if: matrix.suite == 'web-app-security'

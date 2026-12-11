@@ -1,33 +1,8 @@
-import * as fs from 'node:fs';
-import * as path from 'node:path';
-import * as vm from 'node:vm';
 import { effectivePermissions, hasPagePermission } from './effective-permissions';
 import { PAGES, ROLE_KEYS, roleTemplates } from './roles';
 
-/** تحميل permissions.js الأصلي من الواجهة في sandbox ومقارنته بـ roles.ts */
-function loadDesktop() {
-  const src = fs.readFileSync(path.resolve(__dirname, '../../../renderer/core/permissions.js'), 'utf8');
-  const ctx: Record<string, unknown> = {};
-  vm.createContext(ctx);
-  vm.runInContext(src + ';this.HR_PAGES = HR_PAGES; this.T = roleTemplates();', ctx);
-  return ctx as { HR_PAGES: string[]; T: Record<string, { editData: boolean; deleteData: boolean; manageUsers: boolean; manageNetwork: boolean; pages: Record<string, unknown> }> };
-}
-
-describe('roles.ts parity with renderer/core/permissions.js', () => {
-  const desktop = loadDesktop();
+describe('roles.ts templates', () => {
   const T = roleTemplates();
-
-  it('same pages in the same order', () => {
-    expect([...PAGES]).toEqual([...desktop.HR_PAGES]);
-  });
-
-  it.each(Object.keys(loadDesktop().T))('role %s is identical (except manageNetwork, dropped on web)', (role) => {
-    const d = desktop.T[role];
-    const s = T[role as keyof typeof T];
-    expect(s).toBeDefined();
-    expect({ editData: s.editData, deleteData: s.deleteData, manageUsers: s.manageUsers }).toEqual({ editData: d.editData, deleteData: d.deleteData, manageUsers: d.manageUsers });
-    expect(JSON.parse(JSON.stringify(s.pages))).toEqual(JSON.parse(JSON.stringify(d.pages)));
-  });
 
   it('every role covers every page with all 4 actions', () => {
     for (const r of ROLE_KEYS) for (const p of PAGES) expect(Object.keys(T[r].pages[p]).sort()).toEqual(['add', 'delete', 'edit', 'view']);

@@ -3,8 +3,8 @@
 // التشغيل: node tests-web/supplier-extras-e2e.js   (محتاج build للسيرفر والواجهة الجديدة + PostgreSQL للاختبار). بيانات تجريبية بس.
 'use strict';
 const path = require('path');
-const { openWebApp } = require(path.join(__dirname, '../tests-merge/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-merge/lib'));
+const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
+const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -92,7 +92,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   await Promise.all([resp(/suggestions/), page.click('#li_save')]); await settle();
   ok(await page.$('#sgItems tr[data-source="saved"]'), 'صنف محفوظ');
   // القديمة شايفة نفس القوايم
-  await page.goto(url + '/legacy/'); await page.waitForFunction(() => typeof DATA !== 'undefined' && DATA.ledger && Array.isArray(DATA.ledger.customLinkedItems) && DATA.ledger.customLinkedItems.length > 0, null, { timeout: 15000 });
+  await page.goto(url + '/app/'); await page.evaluate(() => window.__loadData()); await page.waitForFunction(() => typeof DATA !== 'undefined' && DATA.ledger && Array.isArray(DATA.ledger.customLinkedItems) && DATA.ledger.customLinkedItems.length > 0, null, { timeout: 15000 });
   const legacy = await page.evaluate(() => ({ cats: DATA.ledger.customCategories, items: DATA.ledger.customLinkedItems.map((x) => x.desc), hidden: DATA.ledger.hiddenProjects }));
   ok(legacy.cats.includes('نقل') && legacy.items.includes('سلك رباط') && legacy.hidden.includes('برج الاختبار'), 'القديمة شايفة نفس الاقتراحات', legacy);
 

@@ -3,8 +3,8 @@
 // التشغيل: node tests-web/accounting-e2e.js   (محتاج build للسيرفر والواجهة الجديدة + PostgreSQL للاختبار)
 'use strict';
 const path = require('path');
-const { openWebApp } = require(path.join(__dirname, '../tests-merge/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-merge/lib'));
+const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
+const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9, projects: [{ id: 'pA', code: 'PRJ-001', name: 'مشروع الشروق', status: 'active' }, { id: 'pB', code: 'PRJ-002', name: 'برج النيل', status: 'active' }] };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -226,7 +226,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   await page.goto(url + '/app/accounting/opening'); await page.waitForSelector('#btnNewOpening'); await settle(300);
   await Promise.all([waitRes((x) => /\/api\/v1\/gl\/opening$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnNewOpening')]); await page.waitForSelector('#glOpCards'); await settle(300);
   ok(/مسودة/.test(await page.innerText('#glOpStatus')), 'المجموعة اتعملت (مسودة)');
-  const XLSX = require(path.join(__dirname, '../vendor/xlsx.full.min.js'));
+  const XLSX = require(path.join(__dirname, '../frontend/public/vendor/xlsx.full.min.js'));
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btnOpTemplate')]);
   const tplPath = path.join(require('os').tmpdir(), `opening-tpl-${Date.now()}.xlsx`); await dl.saveAs(tplPath);
   const tplWb = XLSX.read(require('fs').readFileSync(tplPath), { type: 'buffer' });

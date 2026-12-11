@@ -3,8 +3,8 @@
 // التشغيل: node tests-web/hr-person-e2e.js   (محتاج build للسيرفر والواجهة الجديدة + PostgreSQL للاختبار). بيانات تجريبية بس.
 'use strict';
 const path = require('path');
-const { openWebApp } = require(path.join(__dirname, '../tests-merge/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-merge/lib'));
+const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
+const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -65,7 +65,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   await Promise.all([pageResp(), page.click('#pdIssues .btn-dismiss-issue >> nth=0')]); await settle(300);
   eq(await texts('#pdDismissed .pn-txt'), [issue], 'التنبيه اتخفى');
 
-  await page.goto(url + '/legacy/'); await page.waitForFunction(() => typeof DATA !== 'undefined' && (DATA.workers || []).some((w) => w.id === 'w1' && Array.isArray(w.notesLog)), null, { timeout: 15000 });
+  await page.goto(url + '/app/'); await page.evaluate(() => window.__loadData()); await page.waitForFunction(() => typeof DATA !== 'undefined' && (DATA.workers || []).some((w) => w.id === 'w1' && Array.isArray(w.notesLog)), null, { timeout: 15000 });
   const lw = await page.evaluate(() => { const w = DATA.workers.find((x) => x.id === 'w1'); return { notes: w.notes, log: w.notesLog.map((n) => n.text), dismissed: w.dismissedNotes }; });
   eq(lw, { notes: 'ملاحظة قديمة\nاتأخر يومين', log: ['ملاحظة قديمة', 'اتأخر يومين'], dismissed: [issue] }, 'الواجهة القديمة شايفة نفس الملاحظات والتنبيه المخفي');
 
@@ -109,7 +109,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, '../tests-mer
   await page.goto(url + '/app/documents'); await page.waitForURL(/\/app\/hr-archive/); ok(true, 'documents ← أرشيف الموارد البشرية (13م.4د)');
 
   console.log('[13م.4أ] الصلاحيات: «عرض فقط»');
-  await page.goto(url + '/legacy/'); await page.waitForFunction(() => typeof WebSession !== 'undefined' && WebSession.token(), null, { timeout: 15000 });
+  await page.goto(url + '/app/'); await page.evaluate(() => window.__loadData()); await page.waitForFunction(() => typeof WebSession !== 'undefined' && WebSession.token(), null, { timeout: 15000 });
   adminTok = await page.evaluate(() => WebSession.token()); // التوكن اتجدد بعد التنقل
   eq((await api('POST', '/api/users', { username: 'pp_v', password: 'Data#User#2026', name: 'مشاهد', role: 'viewer' })).status, 201, 'مستخدم «عرض فقط»');
   const ctx2 = await browser.newContext({ viewport: { width: 1400, height: 900 }, locale: 'ar-EG' });

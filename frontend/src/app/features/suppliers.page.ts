@@ -5,7 +5,7 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { PartyDeactivateComponent } from './party-deactivate.component';
-import { legacyUrl } from '../core/page-routes';
+
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 import { legacyFmt } from '../core/legacy-format';
@@ -79,8 +79,7 @@ const copy = (s: Supplier): Form => ({ ...s, openingBalance: moneyInput(s.openin
             <div class="btn-row no-print">
               <a class="btn btn-outline btn-sm" id="supStatementPdf" [href]="'/app/supplier-statement?supplierId=' + (f.id ?? '')">كشف الحساب (طباعة / PDF)</a>
               <a class="btn btn-outline btn-sm" id="supStatementXlsx" [href]="'/app/supplier-statement?supplierId=' + (f.id ?? '')">كشف الحساب Excel</a>
-              <a class="btn btn-primary btn-sm" [href]="legacyFull">تصدير إشعارات الخصم PDF</a>
-              @if (f.id) { <app-party-deactivate kind="supplier" [id]="f.id" [name]="f.name ?? ''" /> }
+                            @if (f.id) { <app-party-deactivate kind="supplier" [id]="f.id" [name]="f.name ?? ''" /> }
             </div>
           </div>
           <div class="tabs">
@@ -238,7 +237,6 @@ export class SuppliersPage implements OnInit {
     } catch { /* الرصيد بيفضل «—» لو مالوش صلاحية */ }
   }
   readonly canAdd = this.session.can('ledger.suppliers', 'add'); readonly canEdit = this.session.can('ledger.suppliers', 'edit');
-  readonly legacyFull = legacyUrl('ledger.suppliers');
   toolsSpec = (): ToolsSpec => ({ title: 'الموردين', file: 'الموردين.xlsx', head: ['الاسم', 'الرقم الضريبي', 'الهاتف', 'الرصيد (F-05)'], numCols: [3],
     rows: this.view().map((x) => [x.name, x.taxId, x.phone, this.bal(x.id)]) });
   q = '';
