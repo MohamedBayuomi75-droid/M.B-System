@@ -3770,7 +3770,7 @@
     "phase12.js",
     "phase14.js"
    ],
-   "target": "legacy /legacy/",
+   "target": "angular /client-comparison",
    "notes": "في القايمة، في مصفوفة الصلاحيات",
    "priorityStatus": "approved (DEC-0085)",
    "status": "verified-static"
@@ -3788,7 +3788,7 @@
    "tests": [
     "phase61.js"
    ],
-   "target": "legacy /legacy/",
+   "target": "angular /client-crm",
    "notes": "في القايمة، في مصفوفة الصلاحيات",
    "priorityStatus": "approved (DEC-0085)",
    "status": "verified-static"

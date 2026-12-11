@@ -11,7 +11,7 @@
 | المسارات في DATA | 117 (doc 27، meta-flag 5، legacy-ref 3، collection 53، system-table 2، lookup 27) |
 | مجموعات ليها شكل حقول من البيانات الحقيقية | 20 |
 | مجموع السجلات الحقيقية (من الزحف السابق) | 4,900 في 29 مسار فيه بيانات |
-| جداول السيرفر | 72 من الـ migrations + جدول `migrations` بتاع TypeORM = 73 (نفس العدد اللي المرحلة 2 قاسته) |
+| جداول السيرفر | 74 من الـ migrations + جدول `migrations` بتاع TypeORM = 75 (نفس العدد اللي المرحلة 2 قاسته) |
 
 ## 2. ترحيلات شكل البيانات في الواجهة القديمة (1 ← 9)
 | الإصدار | الوصف | الدالة |
@@ -810,6 +810,25 @@
 
 **قيود الجدول:** `CONSTRAINT "ck_changes_op" CHECK ("op" IN ('insert', 'update', 'delete'))` · `CONSTRAINT "PK_6ebae225b8451fb270bfdaacd56" PRIMARY KEY ("seq")`
 
+### `client_activities` — `1767600000000-ClientCrm`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `uuid` | PRIMARY KEY DEFAULT gen_random_uuid() |
+| `code` | `text` | NOT NULL UNIQUE |
+| `customer_id` | `text` | NOT NULL |
+| `opportunity_id` | `uuid` | REFERENCES "client_opportunities"("id") |
+| `channel` | `text` | NOT NULL CHECK ("channel" IN ('اتصال','واتساب','بريد','اجتماع','زيارة','أخرى')) |
+| `activity_date` | `date` | NOT NULL |
+| `note` | `text` | NOT NULL |
+| `next_date` | `date` | — |
+| `done_at` | `timestamptz` | — |
+| `status` | `text` | NOT NULL DEFAULT 'نشط' CHECK ("status" IN ('نشط','ملغي')) |
+| `cancel_reason` | `text` | — |
+| `rev` | `int` | NOT NULL DEFAULT 1 |
+| `created_by` | `uuid` | NOT NULL |
+| `created_at` | `timestamptz` | NOT NULL DEFAULT now() |
+| `updated_at` | `timestamptz` | NOT NULL DEFAULT now() |
+
 ### `client_boq_items` — `1767200000000-ClientQuantities`
 | العمود | النوع | قيود |
 |---|---|---|
@@ -985,6 +1004,26 @@
 | `closed_note` | `text` | — |
 | `cancel_reason` | `text` | — |
 | `notes` | `text` | — |
+| `rev` | `int` | NOT NULL DEFAULT 1 |
+| `created_by` | `uuid` | NOT NULL |
+| `created_at` | `timestamptz` | NOT NULL DEFAULT now() |
+| `updated_at` | `timestamptz` | NOT NULL DEFAULT now() |
+
+### `client_opportunities` — `1767600000000-ClientCrm`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `uuid` | PRIMARY KEY DEFAULT gen_random_uuid() |
+| `code` | `text` | NOT NULL UNIQUE |
+| `customer_id` | `text` | NOT NULL |
+| `title` | `text` | NOT NULL |
+| `stage` | `text` | NOT NULL DEFAULT 'عميل محتمل' CHECK ("stage" IN ('عميل محتمل','تواصل','عرض سعر','تفاوض','ترسية','خسارة','فوز')) |
+| `expected_value` | `numeric(20,6)` | NOT NULL DEFAULT 0 CHECK ("expected_value" >= 0) |
+| `source` | `text` | — |
+| `opp_date` | `date` | — |
+| `next_follow_up` | `date` | — |
+| `notes` | `text` | — |
+| `status` | `text` | NOT NULL DEFAULT 'نشط' CHECK ("status" IN ('نشط','ملغي')) |
+| `cancel_reason` | `text` | — |
 | `rev` | `int` | NOT NULL DEFAULT 1 |
 | `created_by` | `uuid` | NOT NULL |
 | `created_at` | `timestamptz` | NOT NULL DEFAULT now() |

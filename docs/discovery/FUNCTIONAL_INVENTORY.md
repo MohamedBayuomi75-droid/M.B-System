@@ -41,8 +41,8 @@
 | LEG-0017 | [العقود](#clientscontracts) | العملاء والمشاريع | angular /client-contracts | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.contracts.png) · [موبايل](visual-baseline/mobile/clients.contracts.png) |
 | LEG-0018 | [المستخلصات](#clientsinvoices) | العملاء والمشاريع | angular /client-certificates | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.invoices.png) · [موبايل](visual-baseline/mobile/clients.invoices.png) |
 | LEG-0019 | [الضمانات](#clientsguarantees) | العملاء والمشاريع | angular /client-guarantees | 5 | 1 | [ديسكتوب](visual-baseline/desktop/clients.guarantees.png) · [موبايل](visual-baseline/mobile/clients.guarantees.png) |
-| LEG-0020 | [المقارنة](#clientscomparison) | العملاء والمشاريع | legacy /legacy/ | 3 | 0 | [ديسكتوب](visual-baseline/desktop/clients.comparison.png) · [موبايل](visual-baseline/mobile/clients.comparison.png) |
-| LEG-0021 | [CRM](#clientscrm) | العملاء والمشاريع | legacy /legacy/ | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.crm.png) · [موبايل](visual-baseline/mobile/clients.crm.png) |
+| LEG-0020 | [المقارنة](#clientscomparison) | العملاء والمشاريع | angular /client-comparison | 3 | 0 | [ديسكتوب](visual-baseline/desktop/clients.comparison.png) · [موبايل](visual-baseline/mobile/clients.comparison.png) |
+| LEG-0021 | [CRM](#clientscrm) | العملاء والمشاريع | angular /client-crm | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.crm.png) · [موبايل](visual-baseline/mobile/clients.crm.png) |
 | LEG-0022 | [الموردون](#ledgersuppliers) | الموردون | angular /suppliers | 6 | 1 | [ديسكتوب](visual-baseline/desktop/ledger.suppliers.png) · [موبايل](visual-baseline/mobile/ledger.suppliers.png) |
 | LEG-0023 | [الفواتير](#ledgerinvoices) | الموردون | angular /supplier-invoices | 14 | 3 | [ديسكتوب](visual-baseline/desktop/ledger.invoices.png) · [موبايل](visual-baseline/mobile/ledger.invoices.png) |
 | LEG-0024 | [إشعارات الخصم](#ledgerquarterly) | الموردون | angular /withholding-notices | 17 | 2 | [ديسكتوب](visual-baseline/desktop/ledger.quarterly.png) · [موبايل](visual-baseline/mobile/ledger.quarterly.png) |
@@ -475,7 +475,7 @@
 
 ### <a id="clientscomparison"></a>المقارنة — `clients.comparison` — LEG-0020
 - **القسم:** العملاء والمشاريع · **في القايمة:** أيوه · **دالة الرسم:** `renderClientsComparisonPage` (renderer/modules/clients/comparison.js:62)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase11.js، phase12.js، phase14.js
+- **المكان المستهدف:** angular /client-comparison · **الاختبارات:** phase11.js، phase12.js، phase14.js
 - **العنوان الظاهر:** المقارنة وربط السلسلة · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/clients.comparison.png) · [موبايل](visual-baseline/mobile/clients.comparison.png)
 
@@ -491,7 +491,7 @@
 
 ### <a id="clientscrm"></a>CRM — `clients.crm` — LEG-0021
 - **القسم:** العملاء والمشاريع · **في القايمة:** أيوه · **دالة الرسم:** `renderClientsCrmPage` (renderer/modules/clients/pages-crm.js:40)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase61.js
+- **المكان المستهدف:** angular /client-crm · **الاختبارات:** phase61.js
 - **العنوان الظاهر:** CRM · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/clients.crm.png) · [موبايل](visual-baseline/mobile/clients.crm.png)
 

@@ -261,6 +261,9 @@ jobs:
       - name: Client accounts and reports — 13M.6f (statement with Money, retention separate, scope isolation, read-only)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/client-accounts-e2e.js
+      - name: Client CRM and comparison — 13M.6g (OP/AC numbering, pipeline Money, due follow-ups, cancel with reason, item-by-item comparison, view-only)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/client-crm-e2e.js
       - name: Client BOQs and work surveys — 13M.6b (survey methods and Money totals, BQ/WS numbering, cancel with reason, view-only)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/client-quantities-e2e.js

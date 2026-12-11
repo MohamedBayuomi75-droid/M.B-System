@@ -392,6 +392,7 @@
    "CancelDto": {
     "properties": {
      "reason": {
+      "description": "إلزامي",
       "type": "string"
      },
      "rev": {
@@ -856,6 +857,44 @@
     "required": [
      "code",
      "name"
+    ],
+    "type": "object"
+   },
+   "CreateActivityDto": {
+    "properties": {
+     "activityDate": {
+      "type": "string"
+     },
+     "channel": {
+      "enum": [
+       "اتصال",
+       "واتساب",
+       "بريد",
+       "اجتماع",
+       "زيارة",
+       "أخرى"
+      ],
+      "type": "string"
+     },
+     "customerId": {
+      "type": "string"
+     },
+     "nextDate": {
+      "type": "string"
+     },
+     "note": {
+      "type": "string"
+     },
+     "opportunityId": {
+      "description": "فرصة مرتبطة (اختياري)",
+      "type": "string"
+     }
+    },
+    "required": [
+     "customerId",
+     "channel",
+     "activityDate",
+     "note"
     ],
     "type": "object"
    },
@@ -1433,6 +1472,49 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "CreateOppDto": {
+    "properties": {
+     "customerId": {
+      "type": "string"
+     },
+     "expectedValue": {
+      "example": "250000",
+      "type": "string"
+     },
+     "nextFollowUp": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "oppDate": {
+      "type": "string"
+     },
+     "source": {
+      "type": "string"
+     },
+     "stage": {
+      "enum": [
+       "عميل محتمل",
+       "تواصل",
+       "عرض سعر",
+       "تفاوض",
+       "ترسية",
+       "خسارة",
+       "فوز"
+      ],
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "customerId",
+     "title"
+    ],
     "type": "object"
    },
    "CreatePaymentDto": {
@@ -3287,6 +3369,17 @@
     },
     "required": [
      "newPassword"
+    ],
+    "type": "object"
+   },
+   "RevDto": {
+    "properties": {
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev"
     ],
     "type": "object"
    },
@@ -5293,6 +5386,47 @@
      },
      "rev": {
       "type": "number"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
+   "UpdateOppDto": {
+    "properties": {
+     "expectedValue": {
+      "type": "string"
+     },
+     "nextFollowUp": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "oppDate": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     },
+     "source": {
+      "type": "string"
+     },
+     "stage": {
+      "enum": [
+       "عميل محتمل",
+       "تواصل",
+       "عرض سعر",
+       "تفاوض",
+       "ترسية",
+       "خسارة",
+       "فوز"
+      ],
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
      }
     },
     "required": [
@@ -8343,6 +8477,80 @@
     ]
    }
   },
+  "/api/v1/client-comparison": {
+   "get": {
+    "operationId": "ClientComparisonController_compare",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "contractId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "surveyId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "boqId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مقارنة بند بند بين حصر ومقايسة + سلسلة العقد (مستخلصات/تحصيلات) بـ Money",
+    "tags": [
+     "v1 client comparison"
+    ]
+   }
+  },
+  "/api/v1/client-comparison/options": {
+   "get": {
+    "operationId": "ClientComparisonController_options",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "customerId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "العملاء، ولعميل معيّن: عقوده وحصره ومقايساته",
+    "tags": [
+     "v1 client comparison"
+    ]
+   }
+  },
   "/api/v1/client-contracts": {
    "get": {
     "operationId": "ClientContractsController_list",
@@ -8709,6 +8917,354 @@
     "summary": "تغيير حالة العقد (الإلغاء بسبب)",
     "tags": [
      "v1 client contracts"
+    ]
+   }
+  },
+  "/api/v1/client-crm/activities": {
+   "get": {
+    "operationId": "ClientCrmController_listActs",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "customerId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "due",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "أنشطة التواصل + عدد المتابعات المستحقة",
+    "tags": [
+     "v1 client crm"
+    ]
+   },
+   "post": {
+    "operationId": "ClientCrmController_createAct",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateActivityDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "نشاط تواصل جديد — AC-سنة-nnnnn بدون فجوات",
+    "tags": [
+     "v1 client crm"
+    ]
+   }
+  },
+  "/api/v1/client-crm/activities/{id}/cancel": {
+   "post": {
+    "operationId": "ClientCrmController_cancelAct",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CancelDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إلغاء نشاط بسبب بدل الحذف",
+    "tags": [
+     "v1 client crm"
+    ]
+   }
+  },
+  "/api/v1/client-crm/activities/{id}/complete": {
+   "post": {
+    "operationId": "ClientCrmController_completeAct",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RevDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تعليم المتابعة كمنجزة",
+    "tags": [
+     "v1 client crm"
+    ]
+   }
+  },
+  "/api/v1/client-crm/opportunities": {
+   "get": {
+    "operationId": "ClientCrmController_listOpps",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "customerId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "stage",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "فرص المبيعات + ملخص المسار لكل مرحلة (قيمة بـ Money)",
+    "tags": [
+     "v1 client crm"
+    ]
+   },
+   "post": {
+    "operationId": "ClientCrmController_createOpp",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateOppDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "فرصة جديدة — OP-سنة-nnnnn بدون فجوات",
+    "tags": [
+     "v1 client crm"
+    ]
+   }
+  },
+  "/api/v1/client-crm/opportunities/{id}": {
+   "get": {
+    "operationId": "ClientCrmController_getOpp",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 client crm"
+    ]
+   },
+   "patch": {
+    "operationId": "ClientCrmController_updateOpp",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateOppDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تعديل فرصة/نقلها بين المراحل (rev إلزامي)",
+    "tags": [
+     "v1 client crm"
+    ]
+   }
+  },
+  "/api/v1/client-crm/opportunities/{id}/cancel": {
+   "post": {
+    "operationId": "ClientCrmController_cancelOpp",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CancelDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إلغاء فرصة بسبب بدل الحذف",
+    "tags": [
+     "v1 client crm"
+    ]
+   }
+  },
+  "/api/v1/client-crm/options": {
+   "get": {
+    "operationId": "ClientCrmController_options",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "العملاء والمراحل والقنوات + صلاحيات الشاشة",
+    "tags": [
+     "v1 client crm"
     ]
    }
   },
