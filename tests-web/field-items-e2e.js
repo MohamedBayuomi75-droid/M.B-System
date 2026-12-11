@@ -23,6 +23,8 @@ function readResponse(page, pred) {
   return page.waitForResponse(pred).then(async (r) => {
     let body = null; const net = BODIES.find((y) => y.rq === r.request());
     try { body = net ? (net.t ? JSON.parse(net.t) : null) : await r.json(); } catch (e) { /* */ }
+    // سباق: ممكن الاستجابة توصل قبل ما نص الجسم يتسجّل في BODIES (فلاك الـ CI) — نقرأه من الاستجابة نفسها
+    if (body === null) { try { body = await r.json(); } catch (e) { /* */ } }
     return { status: () => r.status(), body };
   });
 }
