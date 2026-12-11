@@ -13,6 +13,12 @@ export const maxUploadBytes = () => Math.round(Number(process.env.ATTACH_MAX_MB 
 
 interface Row { id: string; owner_collection: string; owner_id: string; filename: string; kind: string; mime: string; size_bytes: string; sha256: string; created_at: Date; version: number; version_of: string | null; superseded_at: Date | null }
 const toDto = (r: Row): AttachmentDto => ({ id: r.id, collection: r.owner_collection, recordId: r.owner_id, filename: r.filename, kind: r.kind, mime: r.mime, size: Number(r.size_bytes), sha256: r.sha256, createdAt: new Date(r.created_at).toISOString(), version: r.version ?? 1, versionOf: r.version_of ?? null, supersededAt: r.superseded_at ? new Date(r.superseded_at).toISOString() : null });
+/** مستندات العملاء الجديدة اللي تقبل مرفقات: اسم المجموعة (زي مسار الـ API) ← جدولها وصفحة صلاحيتها */
+export const CLIENT_DOC_OWNERS: Record<string, { table: string; page: string }> = {
+  'client-contracts': { table: 'client_contracts', page: 'clients.contracts' }, 'client-certificates': { table: 'client_certificates', page: 'clients.invoices' },
+  'client-collections': { table: 'client_collections', page: 'clients.collections' }, 'client-guarantees': { table: 'client_guarantees', page: 'clients.guarantees' },
+  'client-boqs': { table: 'client_boqs', page: 'clients.boqs' }, 'client-surveys': { table: 'client_surveys', page: 'clients.workSurveys' },
+};
 const COLS = 'id, owner_collection, owner_id, filename, kind, mime, size_bytes, sha256, created_at, version, version_of, superseded_at';
 
 /**
@@ -27,12 +33,30 @@ export class AttachmentsService {
   private async ownerOrThrow(user: AuthUser, collection: string, recordId: string, mode: 'read' | 'write') {
     if (collection === 'stock.adjustments') return this.adjustmentOwner(user, recordId, mode);
     if (collection === 'safety.items') return this.fieldItemOwner(user, recordId, mode);
+    if (CLIENT_DOC_OWNERS[collection]) return this.clientDocOwner(user, collection, recordId, mode);
     if (COLLECTIONS_MAP[collection] !== 'collection') throw new BadRequestException({ statusCode: 400, code: 'BAD_OWNER', message: 'مجموعة غير صالحة للمرفقات' });
     if (!canRead(user, collection)) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'ليس لديك صلاحية على هذه البيانات' });
     if (mode === 'write' && !canWrite(user, collection, 'edit')) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'ليس لديك صلاحية تعديل هذه البيانات' });
     const [rec] = await this.ds.query(`SELECT data FROM legacy_records WHERE collection = $1 AND id = $2 AND deleted_at IS NULL`, [collection, recordId]);
     if (!rec) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'السجل غير موجود' });
     if (!inProjectScope(user, collection, rec.data)) throw new ForbiddenException({ statusCode: 403, code: 'OUT_OF_PROJECT_SCOPE', message: 'السجل خارج نطاق مشروعاتك' });
+  }
+
+  /**
+   * مرفقات مستندات العملاء الجديدة (13م.6ح، DEC-0156 م-4): عقد/مستخلص/تحصيل/ضمان/مقايسة/حصر. الإضافة لا تعدّل المستند نفسه (المعتمد يفضل ثابت)،
+   * فبتتقبل على أي مستند مش ملغي بصلاحية «تعديل» صفحته؛ والقراءة بصلاحية عرض صفحته أو صفحة الأرشيف، وفي نطاق المشروع. ما عدا كده 404.
+   */
+  private async clientDocOwner(user: AuthUser, collection: string, id: string, mode: 'read' | 'write') {
+    const o = CLIENT_DOC_OWNERS[collection];
+    const [r] = /^[0-9a-f-]{36}$/i.test(id) ? await this.ds.query(`SELECT project_id, status FROM ${o.table} WHERE id::text = $1`, [id]) : [];
+    const pages = user.permissions.pages;
+    const all = user.permissions.manageUsers;
+    const scoped = user.role === 'admin' || !user.projectScope || (!!r?.project_id && user.projectScope.includes(r.project_id));
+    if (!r || !scoped || !(all || pages[o.page]?.view || pages['clients.archive']?.view)) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'السجل غير موجود' });
+    if (mode === 'write') {
+      if (!all && !pages[o.page]?.edit) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'ليس لديك صلاحية تعديل هذه البيانات' });
+      if (r.status === 'ملغي') throw new BadRequestException({ statusCode: 400, code: 'CANCELLED', message: 'المستند ملغي — مفيش إضافة مرفقات' });
+    }
   }
 
   /**

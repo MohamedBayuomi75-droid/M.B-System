@@ -59,10 +59,10 @@
 | LEG-0035 | [تقارير الموارد البشرية](#reports) | التقارير | angular /hr-reports | 27 | 0 | [ديسكتوب](visual-baseline/desktop/reports.png) · [موبايل](visual-baseline/mobile/reports.png) |
 | LEG-0036 | [تقارير العملاء والمشاريع](#clientsreports) | التقارير | angular /client-reports | 3 | 0 | [ديسكتوب](visual-baseline/desktop/clients.reports.png) · [موبايل](visual-baseline/mobile/clients.reports.png) |
 | LEG-0037 | [تقارير الموردين](#ledgerreports) | التقارير | angular /supplier-reports | 16 | 2 | [ديسكتوب](visual-baseline/desktop/ledger.reports.png) · [موبايل](visual-baseline/mobile/ledger.reports.png) |
-| LEG-0038 | [تقارير الحسابات](#accountsreports) | التقارير | legacy /legacy/ | 3 | 0 | [ديسكتوب](visual-baseline/desktop/accounts.reports.png) · [موبايل](visual-baseline/mobile/accounts.reports.png) |
+| LEG-0038 | [تقارير الحسابات](#accountsreports) | التقارير | angular /accounts-reports | 3 | 0 | [ديسكتوب](visual-baseline/desktop/accounts.reports.png) · [موبايل](visual-baseline/mobile/accounts.reports.png) |
 | LEG-0039 | [أرشيف الموارد البشرية](#archive) | الأرشيف | angular /hr-archive | 9 | 1 | [ديسكتوب](visual-baseline/desktop/archive.png) · [موبايل](visual-baseline/mobile/archive.png) |
 | LEG-0040 | [أرشيف الموردين](#ledgerarchive) | الأرشيف | angular /supplier-archive | 5 | 1 | [ديسكتوب](visual-baseline/desktop/ledger.archive.png) · [موبايل](visual-baseline/mobile/ledger.archive.png) |
-| LEG-0041 | [أرشيف العملاء والمشاريع](#clientsarchive) | الأرشيف | legacy /legacy/ | 4 | 0 | [ديسكتوب](visual-baseline/desktop/clients.archive.png) · [موبايل](visual-baseline/mobile/clients.archive.png) |
+| LEG-0041 | [أرشيف العملاء والمشاريع](#clientsarchive) | الأرشيف | angular /client-archive | 4 | 0 | [ديسكتوب](visual-baseline/desktop/clients.archive.png) · [موبايل](visual-baseline/mobile/clients.archive.png) |
 | LEG-0042 | [الإعدادات العامة](#backup) | الإعدادات | angular /settings | 115 | 6 | [ديسكتوب](visual-baseline/desktop/backup.png) · [موبايل](visual-baseline/mobile/backup.png) |
 | LEG-0043 | [المستخدمون](#users) | الإعدادات | angular /users | 6 | 2 | [ديسكتوب](visual-baseline/desktop/users.png) · [موبايل](visual-baseline/mobile/users.png) |
 | LEG-0044 | [الاقتراحات](#ledgercategories) | الإعدادات | angular /suggestions | 8 | 2 | [ديسكتوب](visual-baseline/desktop/ledger.categories.png) · [موبايل](visual-baseline/mobile/ledger.categories.png) |
@@ -852,7 +852,7 @@
 
 ### <a id="accountsreports"></a>تقارير الحسابات — `accounts.reports` — LEG-0038
 - **القسم:** التقارير · **في القايمة:** أيوه · **دالة الرسم:** `renderAccountsReportsPage` (renderer/modules/accounts/pages-reports.js:2)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase61.js
+- **المكان المستهدف:** angular /accounts-reports · **الاختبارات:** phase61.js
 - **العنوان الظاهر:** تقارير الحسابات · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/accounts.reports.png) · [موبايل](visual-baseline/mobile/accounts.reports.png)
 
@@ -913,7 +913,7 @@
 
 ### <a id="clientsarchive"></a>أرشيف العملاء والمشاريع — `clients.archive` — LEG-0041
 - **القسم:** الأرشيف · **في القايمة:** أيوه · **دالة الرسم:** `renderClientsArchivePage` (renderer/modules/clients/pages-archive.js:36)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase8.js
+- **المكان المستهدف:** angular /client-archive · **الاختبارات:** phase8.js
 - **العنوان الظاهر:** أرشيف العملاء والمشاريع · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/clients.archive.png) · [موبايل](visual-baseline/mobile/clients.archive.png)
 

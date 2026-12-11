@@ -4100,7 +4100,7 @@
    "tests": [
     "phase61.js"
    ],
-   "target": "legacy /legacy/",
+   "target": "angular /accounts-reports",
    "notes": "في القايمة، في مصفوفة الصلاحيات",
    "priorityStatus": "approved (DEC-0085)",
    "status": "verified-static"
@@ -4155,7 +4155,7 @@
    "tests": [
     "phase8.js"
    ],
-   "target": "legacy /legacy/",
+   "target": "angular /client-archive",
    "notes": "في القايمة، في مصفوفة الصلاحيات",
    "priorityStatus": "approved (DEC-0085)",
    "status": "verified-static"

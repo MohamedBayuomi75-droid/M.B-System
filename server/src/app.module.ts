@@ -44,6 +44,8 @@ import { ClientContractsModule } from './client-contracts/client-contracts.modul
 import { ClientQuantitiesModule } from './client-quantities/client-quantities.module';
 import { ClientCertificatesModule } from './client-certificates/client-certificates.module';
 import { ClientCollectionsModule } from './client-collections/client-collections.module';
+import { AccountsReportsModule } from './accounts-reports/accounts-reports.module';
+import { ClientArchiveModule } from './client-archive/client-archive.module';
 import { ClientCrmModule } from './client-crm/client-crm.module';
 import { ClientComparisonModule } from './client-comparison/client-comparison.module';
 import { ClientGuaranteesModule } from './client-guarantees/client-guarantees.module';
@@ -102,7 +104,7 @@ import { HistoryModule } from './history/history.module';
     HrArchiveModule,
     HrReportsModule,
     ExpensesModule,
-    HistoryModule, PartiesModule, ReferenceModule, FinanceRulesModule, StockModule, ClientContractsModule, ClientQuantitiesModule, ClientCertificatesModule, ClientCollectionsModule, ClientGuaranteesModule, ClientAccountsModule, ClientCrmModule, ClientComparisonModule, WarehousesModule, SupplierInvoicesModule, SupplierPaymentsModule,
+    HistoryModule, PartiesModule, ReferenceModule, FinanceRulesModule, StockModule, ClientContractsModule, ClientQuantitiesModule, ClientCertificatesModule, ClientCollectionsModule, ClientGuaranteesModule, ClientAccountsModule, ClientCrmModule, ClientComparisonModule, ClientArchiveModule, AccountsReportsModule, WarehousesModule, SupplierInvoicesModule, SupplierPaymentsModule,
   ],
 })
 export class AppModule {}
