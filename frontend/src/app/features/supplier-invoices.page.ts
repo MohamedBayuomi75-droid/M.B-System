@@ -8,6 +8,7 @@ import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 import { fmtDate as legacyFmtDate, legacyFmt, plain, roundMoney, toLatin } from '../core/legacy-format';
 import { PageToolsComponent } from './client-tools';
+import { AttachmentsPanelComponent } from './attachments-panel.component';
 
 type Mode = 'invoices' | 'returns';
 interface Opt { code: string; label: string }
@@ -38,7 +39,7 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
  */
 @Component({
   selector: 'app-supplier-invoices',
-  imports: [FormsModule, PageToolsComponent],
+  imports: [FormsModule, PageToolsComponent, AttachmentsPanelComponent],
   template: `
     <h2 class="page-title">{{ isRet ? 'المرتجعات' : 'كل الفواتير' }}</h2>
     <p class="page-sub">{{ isRet ? 'سجل المرتجعات عبر جميع الموردين — المرتجع بيخصم من حساب المورد' : 'سجل شامل لكل الفواتير عبر جميع الموردين — يتم التحقق تلقائياً من تكرار الفاتورة بمطابقة كل الأعمدة' }}</p>
@@ -281,6 +282,7 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
           </div>
           <div class="section-title" style="margin-top:8px;">المرفقات ({{ (v.attachments ?? []).length }})</div>
           <div id="invAttList" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">@for (a of v.attachments ?? []; track $index) { <div class="pill" style="padding:6px 10px;display:flex;align-items:center;gap:6px;"></div> } @empty { <span style="color:var(--ink-soft);font-size:13px;">لا توجد مرفقات</span> }</div>
+          @if (v.id) { <app-attachments collection="ledger.invoices" [recordId]="v.id" [canEdit]="canEditRow(v)" /> }
           <div class="modal-actions">
             <button class="btn btn-outline" id="m_close_view" (click)="close()">إغلاق</button>
                         @if (canAdd) { <button class="btn btn-outline" id="m_copy_inv" (click)="copyAsNew(v)">نسخ كفاتورة جديدة</button> }

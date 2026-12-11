@@ -11,7 +11,7 @@ import { StockService } from '../stock/stock.service';
 import { PartyStatusService } from '../party-status/party-status.service';
 import { CancelCountDto, CreateCountDto, AddCountLineDto, IssueDto, ReceiptDto, SaveCountLinesDto } from './inventory.dto';
 import { CountRow, InventoryRepository, LineRow } from './inventory.repository';
-import { codeOf, costOf, receiveAverage, todayISO, valueOf, varianceOf, year } from './inventory-rules';
+import { codeOf, costOf, receiveAverage, replayMovements, todayISO, valueOf, varianceOf, year } from './inventory-rules';
 
 const err = (s: number, code: string, message: string) => ({ statusCode: s, code, message });
 const s = (v: unknown) => (v == null ? '' : String(v));
@@ -109,9 +109,15 @@ export class InventoryService {
   issue(u: AuthUser, dto: IssueDto, req: Request) { this.assert(u, 'add'); return this.post(u, 'issue', dto, req); }
 
   /** تقييم المخزون: كمية × متوسط التكلفة لكل صنف (إجمالي المخازن أو مخزن واحد) + إجمالي بـ Money */
-  async valuation(u: AuthUser, locationId?: string, category?: string) {
+  async valuation(u: AuthUser, locationId?: string, category?: string, asOf?: string) {
     this.assert(u, 'view');
     if (locationId && !(await this.repo.locationExists(locationId))) throw new BadRequestException(err(400, 'UNKNOWN_LOCATION', 'المخزن غير موجود'));
+    const today = todayISO();
+    if (asOf !== undefined && asOf !== '') {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(asOf) || Number.isNaN(Date.parse(asOf))) throw new BadRequestException(err(400, 'BAD_DATE', 'تاريخ التقييم غير صالح (YYYY-MM-DD)'));
+      if (asOf > today) throw new BadRequestException(err(400, 'FUTURE_DATE', 'مينفعش تقييم لتاريخ مستقبلي'));
+      if (asOf < today) return this.valuationAsOf(locationId, category, asOf);
+    }
     const [items, bal] = await Promise.all([this.repo.items(), this.repo.balancesByItem(locationId || null)]);
     const qtyOf = new Map(bal.map((b) => [b.item_id, b.qty]));
     const rows = items.filter((i) => !category || s(i.data.category) === category).map((i) => {
@@ -120,8 +126,25 @@ export class InventoryService {
       return { itemId: i.id, code: s(i.data.code), name: s(i.data.name), unit: s(i.data.unit), category: s(i.data.category), qty: qty.toFixed(5), avgCost: cost.toFixed(), lastCost: s(i.data.lastCost ?? ''),
         value: valueOf(qty.toFixed(5), cost).toFixed(), noCost: qty.cmp('0') > 0 && cost.isZero() };
     }).filter((r) => !Money.of(r.qty).isZero());
-    return { asOf: todayISO(), locationId: locationId ?? null, rows, totals: { value: Money.sum(rows.map((r) => r.value)).round().toFixed(), items: rows.length, withoutCost: rows.filter((r) => r.noCost).length },
+    return { asOf: today, locationId: locationId ?? null, rows, totals: { value: Money.sum(rows.map((r) => r.value)).round().toFixed(), items: rows.length, withoutCost: rows.filter((r) => r.noCost).length },
       note: 'متوسط متحرك على إجمالي المخازن (B-20)؛ الأصناف بدون تكلفة بتتقيّم بصفر وبتتعلّم.' };
+  }
+
+  /** تقييم لتاريخ سابق (باك لوج #5): إعادة تشغيل حركات المخازن لحد التاريخ بنفس قاعدة المتوسط المتحرك (6 خانات HALF_UP). قراءة فقط — مفيش كتابة ولا تعديل لأي سجل. */
+  private async valuationAsOf(locationId: string | undefined, category: string | undefined, asOf: string) {
+    const [items, moves] = await Promise.all([this.repo.items(), this.repo.movementsUpTo(asOf)]);
+    const state = replayMovements(moves.map((m) => ({ type: m.type, item_id: m.item_id, qty: m.qty, location_id: m.location_id, to_location_id: m.to_location_id, unit_cost: m.unit_cost })), locationId || null);
+    const rows = items.filter((i) => !category || s(i.data.category) === category).map((i) => {
+      const st = state.get(i.id);
+      const qty = st?.qty ?? Money.of('0');
+      const replayed = st?.avg ?? Money.of('0');
+      const estimated = replayed.isZero();
+      const cost = estimated ? costOf(s(i.data.avgCost) || null, s(i.data.lastCost) || null) : replayed;
+      return { itemId: i.id, code: s(i.data.code), name: s(i.data.name), unit: s(i.data.unit), category: s(i.data.category), qty: qty.toFixed(5), avgCost: cost.toFixed(), lastCost: s(i.data.lastCost ?? ''),
+        value: valueOf(qty.toFixed(5), cost).toFixed(), noCost: qty.cmp('0') > 0 && cost.isZero(), costEstimated: qty.cmp('0') > 0 && estimated && !cost.isZero() };
+    }).filter((r) => !Money.of(r.qty).isZero());
+    return { asOf, locationId: locationId ?? null, rows, totals: { value: Money.sum(rows.map((r) => r.value)).round().toFixed(), items: rows.length, withoutCost: rows.filter((r) => r.noCost).length, estimatedCost: rows.filter((r) => r.costEstimated).length },
+      note: 'تقييم تاريخي بإعادة تشغيل الحركات المسجّلة لحد التاريخ (متوسط متحرك على إجمالي المخازن). الأصناف اللي حركاتها من غير تكلفة بتاخد تكلفة الصنف الحالية وبتتعلّم «تقديرية»؛ ومبيعكسش تعديلات حركات اتعدلت بعد التاريخ.' };
   }
 
   // ---------------- الجرد

@@ -19,8 +19,8 @@ export class InventoryController {
   receive(@CurrentUser() u: AuthUser, @Body() dto: ReceiptDto, @Req() req: Request) { return this.svc.receive(u, dto, req); }
   @Post('issues') @HttpCode(201) @UseGuards(InvAddGuard) @Idempotent() @ApiOperation({ summary: 'صرف بتكلفة المتوسط وقت الحركة (مثبّتة) — الرصيد السالب ممنوع (B-50)' })
   issue(@CurrentUser() u: AuthUser, @Body() dto: IssueDto, @Req() req: Request) { return this.svc.issue(u, dto, req); }
-  @Get('valuation') @ApiOperation({ summary: 'تقييم المخزون: كمية × متوسط التكلفة (إجمالي أو مخزن واحد)' })
-  valuation(@CurrentUser() u: AuthUser, @Query('locationId') locationId?: string, @Query('category') category?: string) { return this.svc.valuation(u, locationId, category); }
+  @Get('valuation') @ApiOperation({ summary: 'تقييم المخزون: كمية × متوسط التكلفة (إجمالي أو مخزن واحد) — asOf=YYYY-MM-DD لتاريخ سابق' })
+  valuation(@CurrentUser() u: AuthUser, @Query('locationId') locationId?: string, @Query('category') category?: string, @Query('asOf') asOf?: string) { return this.svc.valuation(u, locationId, category, asOf); }
   @Get('counts') @ApiOperation({ summary: 'مستندات الجرد' }) listCounts(@CurrentUser() u: AuthUser) { return this.svc.listCounts(u); }
   @Post('counts') @HttpCode(201) @UseGuards(InvAddGuard) @Idempotent() @ApiOperation({ summary: 'جرد جديد لمخزن — SC-سنة-nnnnn بدون فجوات، والكمية الدفترية بتتثبّت وقت الإنشاء' })
   createCount(@CurrentUser() u: AuthUser, @Body() dto: CreateCountDto, @Req() req: Request) { return this.svc.createCount(u, dto, req); }

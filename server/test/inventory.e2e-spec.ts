@@ -93,4 +93,30 @@ describe('inventory costing & stocktake', () => {
     expect(after.status).toBe('submitted');
     expect(after.lines.find((l: { itemId: string }) => l.itemId === 'ic1').adjustmentId).toBeTruthy();
   });
+
+  it('valuation as-of a past date replays movements (moving average 6dp), read-only, validated (backlog #5)', async () => {
+    await sync(t, admin, { changes: [{ collection: 'warehouses.items', id: 'ia1', op: 'upsert', baseRev: 0, set: { id: 'ia1', name: 'صنف تاريخي', code: 'IA1' } }] });
+    const A = api(keeper.token);
+    expect((await A.post(`${I}/receipts`, { itemId: 'ia1', locationId: 'IL1', qty: '3', unitCost: '10', date: '2020-01-10' })).status).toBe(201);
+    expect((await A.post(`${I}/receipts`, { itemId: 'ia1', locationId: 'IL1', qty: '4', unitCost: '11.333333', date: '2020-02-10' })).status).toBe(201);
+    expect((await A.post(`${I}/issues`, { itemId: 'ia1', locationId: 'IL1', qty: '2', date: '2020-03-01' })).status).toBe(201);
+    const before = Number((await t.ds.query(`SELECT count(*)::int AS n FROM legacy_records`))[0].n);
+    const at = async (d: string, extra = '') => (await A.get(`${I}/valuation?asOf=${d}${extra}`));
+    const row = (b: { rows: { itemId: string }[] }) => b.rows.find((r) => r.itemId === 'ia1') as unknown as { qty: string; avgCost: string; value: string; costEstimated: boolean };
+    let r = await at('2020-01-31'); expect(r.status).toBe(200); expect(r.body.asOf).toBe('2020-01-31');
+    expect(row(r.body)).toMatchObject({ qty: '3.00000', avgCost: '10.000000', value: '30.000000', costEstimated: false });
+    r = await at('2020-02-15');
+    expect(row(r.body)).toMatchObject({ qty: '7.00000', avgCost: '10.761905', value: '75.333335' }); // 7 × 10.761905
+    r = await at('2020-03-05');
+    expect(row(r.body)).toMatchObject({ qty: '5.00000', avgCost: '10.761905', value: '53.809525' });
+    r = await at('2019-12-31'); expect(r.body.rows.find((x: { itemId: string }) => x.itemId === 'ia1')).toBeUndefined();
+    r = await at('2020-03-05', '&locationId=IL1'); expect(row(r.body).qty).toBe('5.00000');
+    // اليوم = نفس نتيجة التقييم الحالي
+    const today = new Date(); const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    expect((await at(iso)).body.totals.value).toBe((await A.get(`${I}/valuation`)).body.totals.value);
+    expect((await at('2999-01-01')).status).toBe(400);
+    expect((await at('not-a-date')).status).toBe(400);
+    expect((await api(viewer.token).get(`${I}/valuation?asOf=2020-01-31`)).status).toBe(200); // عرض فقط
+    expect(Number((await t.ds.query(`SELECT count(*)::int AS n FROM legacy_records`))[0].n)).toBe(before); // قراءة بس
+  });
 });

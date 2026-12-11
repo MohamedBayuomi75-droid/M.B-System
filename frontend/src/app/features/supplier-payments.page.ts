@@ -8,6 +8,7 @@ import { legacyFmt, fmtDate, plain } from '../core/legacy-format';
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 import { PageToolsComponent } from './client-tools';
+import { AttachmentsPanelComponent } from './attachments-panel.component';
 
 interface Pay {
   id: string; rev: number; paymentNo?: number; internalNo?: string; supplierId: string; supplierName: string; date: string; amount: number; method?: string; direction?: string;
@@ -29,7 +30,7 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
  */
 @Component({
   selector: 'app-supplier-payments',
-  imports: [FormsModule, PageToolsComponent],
+  imports: [FormsModule, PageToolsComponent, AttachmentsPanelComponent],
   template: `
     <h2 class="page-title">كل الدفعات</h2>
     <p class="page-sub">سجل شامل لكل الدفعات مع إمكانية ربط الدفعة بفاتورة أو تسجيلها كدفعة عامة</p>
@@ -165,7 +166,7 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
               <div class="info-field" style="grid-column:1/-1;background:var(--paper);padding:10px;border-radius:8px;" id="payViewBatch"><label>الدفعة الموزّعة ({{ p.batch!.length }} بند)</label>
                 @for (b of p.batch!; track b.id) { <div>#{{ b.paymentNo }} — {{ b.invoiceId ? b.invoiceNo : 'غير موزع' }} — {{ fmt(b.amount) }}</div> }</div>
             }
-            <div class="info-field" style="grid-column:1/-1;"><label>المرفقات</label><div>@for (a of p.attachments ?? []; track $index) { } @empty { - }</div></div>
+            <div class="info-field" style="grid-column:1/-1;"><app-attachments collection="ledger.payments" [recordId]="p.id" [canEdit]="canEdit" /></div>
           </div>
           <div class="modal-actions">
             <button class="btn btn-outline" id="m_close_pay_view" (click)="close()">إغلاق</button>

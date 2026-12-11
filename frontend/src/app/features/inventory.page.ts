@@ -65,14 +65,15 @@ const ADJ_STATUS: Record<string, string> = { draft: 'مسودة', submitted: 'ب
         @case ('valuation') {
           <div class="filters no-print" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px;">
             <label style="font-size:13px;">المخزن <select id="vlLoc" class="input" [(ngModel)]="vlLoc"><option value="">كل المخازن</option>@for (l of locs(); track l.id) { <option [value]="l.id">{{ l.name }}</option> }</select></label>
+            <label style="font-size:13px;">لحد تاريخ <input id="vlAsOf" class="input" type="date" [(ngModel)]="vlAsOf" [max]="today" /></label>
             <button type="button" class="btn btn-primary btn-sm" id="vlApply" (click)="loadValuation()">تطبيق</button>
             <app-page-tools table="#invValTable" title="تقييم المخزون" file="تقييم-المخزون.xlsx" />
           </div>
           @if (val(); as v) {
-            <p id="vlTotal" style="font-weight:700;">إجمالي القيمة: {{ v.totals.value }} · أصناف: {{ v.totals.items }} @if (v.totals.withoutCost) { · بدون تكلفة: {{ v.totals.withoutCost }} }</p>
+            <p id="vlTotal" style="font-weight:700;">إجمالي القيمة: {{ v.totals.value }} · أصناف: {{ v.totals.items }} @if (v.totals.withoutCost) { · بدون تكلفة: {{ v.totals.withoutCost }} }@if (v.totals.estimatedCost) { · تكلفة تقديرية: {{ v.totals.estimatedCost }} }</p>
             <p style="font-size:12px;color:#666;">{{ v.note }} (بتاريخ {{ v.asOf }})</p>
             <div class="table-wrap"><table class="data-table" id="invValTable"><thead><tr><th>الكود</th><th>الصنف</th><th>الوحدة</th><th>الكمية</th><th>متوسط التكلفة</th><th>القيمة</th></tr></thead>
-              <tbody>@for (r of v.rows; track r.itemId) { <tr [class.row-warn]="r.noCost"><td>{{ r.code }}</td><td>{{ r.name }}</td><td>{{ r.unit }}</td><td>{{ r.qty }}</td><td>{{ r.avgCost }}</td><td>{{ r.value }}</td></tr> } @empty { <tr><td colspan="6">مفيش رصيد</td></tr> }</tbody></table></div>
+              <tbody>@for (r of v.rows; track r.itemId) { <tr [class.row-warn]="r.noCost || r.costEstimated"><td>{{ r.code }}</td><td>{{ r.name }}</td><td>{{ r.unit }}</td><td>{{ r.qty }}</td><td>{{ r.avgCost }}</td><td>{{ r.value }}</td></tr> } @empty { <tr><td colspan="6">مفيش رصيد</td></tr> }</tbody></table></div>
           }
         }
         @case ('counts') {
@@ -127,7 +128,7 @@ export class InventoryPage implements OnInit {
   readonly cur = signal<P>(null);
   rc: P = { itemId: '', locationId: '', qty: '', unitCost: '', supplierName: '', supplierInvoiceId: '', notes: '' };
   is: P = { itemId: '', locationId: '', qty: '', projectId: '', notes: '' };
-  vlLoc = ''; scLoc = ''; scAdd = ''; cancelReason = '';
+  vlLoc = ''; vlAsOf = ''; readonly today = new Date().toISOString().slice(0, 10); scLoc = ''; scAdd = ''; cancelReason = '';
   edit: Record<string, string> = {};
 
   private post<T>(url: string, body: P) { return firstValueFrom(this.http.post<T>(url, body, { headers: new HttpHeaders({ 'Idempotency-Key': `inv-${crypto.randomUUID()}` }) })); }
@@ -140,7 +141,7 @@ export class InventoryPage implements OnInit {
   setTab(t: Tab) { this.tab.set(t); this.error.set(''); this.done.set(''); if (t === 'valuation') void this.loadValuation(); if (t === 'counts') void this.loadCounts(); }
   async loadValuation() {
     this.error.set('');
-    try { this.val.set(await firstValueFrom(this.http.get<P>('/api/v1/inventory/valuation', { params: this.vlLoc ? new HttpParams().set('locationId', this.vlLoc) : undefined }))); } catch (e) { this.error.set(errorMessage(e, 'تعذر التحميل')); }
+    try { this.val.set(await firstValueFrom(this.http.get<P>('/api/v1/inventory/valuation', { params: new HttpParams({ fromObject: { ...(this.vlLoc ? { locationId: this.vlLoc } : {}), ...(this.vlAsOf ? { asOf: this.vlAsOf } : {}) } }) }))); } catch (e) { this.error.set(errorMessage(e, 'تعذر التحميل')); }
   }
   async loadCounts() { try { this.counts.set(await firstValueFrom(this.http.get<P[]>('/api/v1/inventory/counts'))); } catch (e) { this.error.set(errorMessage(e, 'تعذر التحميل')); } }
 

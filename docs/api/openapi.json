@@ -16137,6 +16137,14 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "in": "query",
+      "name": "asOf",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -16149,7 +16157,7 @@
       "bearer": []
      }
     ],
-    "summary": "تقييم المخزون: كمية × متوسط التكلفة (إجمالي أو مخزن واحد)",
+    "summary": "تقييم المخزون: كمية × متوسط التكلفة (إجمالي أو مخزن واحد) — asOf=YYYY-MM-DD لتاريخ سابق",
     "tags": [
      "v1 inventory"
     ]
