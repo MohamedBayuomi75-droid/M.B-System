@@ -15,3 +15,6 @@ docker/offsite-data/
 docker/backup.key
 docker/certs/
 *.key
+
+# Claude Code local skills
+.claude/skills/
