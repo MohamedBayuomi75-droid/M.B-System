@@ -11,7 +11,7 @@
 | المسارات في DATA | 117 (doc 27، meta-flag 5، legacy-ref 3، collection 53، system-table 2، lookup 27) |
 | مجموعات ليها شكل حقول من البيانات الحقيقية | 20 |
 | مجموع السجلات الحقيقية (من الزحف السابق) | 4,900 في 29 مسار فيه بيانات |
-| جداول السيرفر | 64 من الـ migrations + جدول `migrations` بتاع TypeORM = 65 (نفس العدد اللي المرحلة 2 قاسته) |
+| جداول السيرفر | 68 من الـ migrations + جدول `migrations` بتاع TypeORM = 69 (نفس العدد اللي المرحلة 2 قاسته) |
 
 ## 2. ترحيلات شكل البيانات في الواجهة القديمة (1 ← 9)
 | الإصدار | الوصف | الدالة |
@@ -810,6 +810,39 @@
 
 **قيود الجدول:** `CONSTRAINT "ck_changes_op" CHECK ("op" IN ('insert', 'update', 'delete'))` · `CONSTRAINT "PK_6ebae225b8451fb270bfdaacd56" PRIMARY KEY ("seq")`
 
+### `client_boq_items` — `1767200000000-ClientQuantities`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `uuid` | PRIMARY KEY DEFAULT gen_random_uuid() |
+| `boq_id` | `uuid` | NOT NULL REFERENCES "client_boqs"("id") |
+| `line_no` | `int` | NOT NULL |
+| `code` | `text` | — |
+| `name` | `text` | — |
+| `unit` | `text` | — |
+| `qty` | `numeric(20,6)` | NOT NULL DEFAULT 0 CHECK ("qty" >= 0) |
+| `price` | `numeric(20,6)` | NOT NULL DEFAULT 0 CHECK ("price" >= 0) |
+| `total` | `numeric(20,6)` | NOT NULL DEFAULT 0 |
+
+**قيود الجدول:** `UNIQUE ("boq_id", "line_no")`
+
+### `client_boqs` — `1767200000000-ClientQuantities`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `uuid` | PRIMARY KEY DEFAULT gen_random_uuid() |
+| `code` | `text` | NOT NULL UNIQUE |
+| `customer_id` | `text` | NOT NULL |
+| `project_id` | `text` | — |
+| `title` | `text` | NOT NULL |
+| `notes` | `text` | — |
+| `survey_ids` | `text[]` | NOT NULL DEFAULT '{}' |
+| `status` | `text` | NOT NULL DEFAULT 'ساري' CHECK ("status" IN ('ساري','ملغي')) |
+| `total` | `numeric(20,6)` | NOT NULL DEFAULT 0 |
+| `cancel_reason` | `text` | — |
+| `rev` | `int` | NOT NULL DEFAULT 1 |
+| `created_by` | `uuid` | — |
+| `created_at` | `timestamptz` | NOT NULL DEFAULT now() |
+| `updated_at` | `timestamptz` | NOT NULL DEFAULT now() |
+
 ### `client_change_orders` — `1767100000000-ClientContracts`
 | العمود | النوع | قيود |
 |---|---|---|
@@ -856,6 +889,49 @@
 | `updated_at` | `timestamptz` | NOT NULL DEFAULT now() |
 
 **قيود الجدول:** `CHECK ("end_date" IS NULL OR "start_date" IS NULL OR "end_date" >= "start_date")`
+
+### `client_survey_items` — `1767200000000-ClientQuantities`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `uuid` | PRIMARY KEY DEFAULT gen_random_uuid() |
+| `survey_id` | `uuid` | NOT NULL REFERENCES "client_surveys"("id") |
+| `line_no` | `int` | NOT NULL |
+| `code` | `text` | — |
+| `name` | `text` | — |
+| `unit` | `text` | — |
+| `method` | `text` | NOT NULL DEFAULT 'يدوي' CHECK ("method" IN ('يدوي','حجم','مساحة','طول','عدد')) |
+| `length` | `numeric(20,6)` | — |
+| `width` | `numeric(20,6)` | — |
+| `height` | `numeric(20,6)` | — |
+| `count_n` | `numeric(20,6)` | — |
+| `qty` | `numeric(20,6)` | NOT NULL DEFAULT 0 CHECK ("qty" >= 0) |
+| `price` | `numeric(20,6)` | NOT NULL DEFAULT 0 CHECK ("price" >= 0) |
+| `total` | `numeric(20,6)` | NOT NULL DEFAULT 0 |
+| `notes` | `text` | — |
+| `is_header` | `boolean` | NOT NULL DEFAULT false |
+
+**قيود الجدول:** `UNIQUE ("survey_id", "line_no")`
+
+### `client_surveys` — `1767200000000-ClientQuantities`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `uuid` | PRIMARY KEY DEFAULT gen_random_uuid() |
+| `code` | `text` | NOT NULL UNIQUE |
+| `customer_id` | `text` | NOT NULL |
+| `project_id` | `text` | — |
+| `work_type` | `text` | — |
+| `location` | `text` | — |
+| `officer` | `text` | — |
+| `supervisor` | `text` | — |
+| `exec_date` | `date` | — |
+| `status` | `text` | NOT NULL DEFAULT 'مسودة' CHECK ("status" IN ('مسودة','معتمد','تم التفاوض','تم التعاقد','مرفوض','ملغي')) |
+| `notes` | `text` | — |
+| `total` | `numeric(20,6)` | NOT NULL DEFAULT 0 |
+| `cancel_reason` | `text` | — |
+| `rev` | `int` | NOT NULL DEFAULT 1 |
+| `created_by` | `uuid` | — |
+| `created_at` | `timestamptz` | NOT NULL DEFAULT now() |
+| `updated_at` | `timestamptz` | NOT NULL DEFAULT now() |
 
 ### `cost_centers` — `1766100000000-GlFoundation`
 | العمود | النوع | قيود |

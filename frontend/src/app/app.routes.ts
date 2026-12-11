@@ -65,6 +65,9 @@ export const routes: Routes = [
       { path: 'projects', canActivate: [pageGuard], data: { page: 'projects', skin: 'legacy' }, loadComponent: () => import('./features/projects.page').then((m) => m.ProjectsPage), title: 'المشاريع' },
       { path: 'suppliers', canActivate: [pageGuard], data: { page: 'ledger.suppliers', skin: 'legacy', bodyClass: 'module-ledger' }, loadComponent: () => import('./features/suppliers.page').then((m) => m.SuppliersPage), title: 'الموردين' },
       // 13م.6أ (DEC-0156 م-4): عقود العملاء وأوامر التغيير
+      // 13م.6ب (DEC-0156 م-4): المقايسات وأعمال الحصر
+      { path: 'client-boqs', canActivate: [pageGuard], data: { page: 'clients.boqs', skin: 'legacy' }, loadComponent: () => import('./features/client-boqs.page').then((m) => m.ClientBoqsPage), title: 'المقايسات' },
+      { path: 'client-surveys', canActivate: [pageGuard], data: { page: 'clients.workSurveys', skin: 'legacy' }, loadComponent: () => import('./features/client-surveys.page').then((m) => m.ClientSurveysPage), title: 'أعمال الحصر' },
       { path: 'client-contracts', canActivate: [pageGuard], data: { page: 'clients.contracts', skin: 'legacy' }, loadComponent: () => import('./features/client-contracts.page').then((m) => m.ClientContractsPage), title: 'عقود العملاء' },
       { path: 'customers', canActivate: [pageGuard], data: { page: 'clients.customers', skin: 'legacy' }, loadComponent: () => import('./features/customers.page').then((m) => m.CustomersPage), title: 'العملاء' },
       // 7.2: فواتير ومرتجعات الموردين — التوجيه من القايمة اتقلب بموافقة البوابة (2026-11-22، page-routes)

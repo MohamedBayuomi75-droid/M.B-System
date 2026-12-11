@@ -1,21 +1,21 @@
 # مصفوفة التتبّع (خطة v1.4.5 — المرحلة 3)
 
 > **مولَّد** بـ `node tools/discovery/build-traceability.js` من `requirements-registry.json` + ملفات الاختبار. ماتعدّلش الملف باليد.
-> **الاختبارات** بتتلاقى بالبحث عن اسم الدالة أو الصفحة في `tests-merge/` و`tests-web/` و`tests-desktop/` و`tools/formulas/` و`server/test/` (221 ملف). ده **دليل إن الاختبار بيلمس العنصر**، مش إثبات إنه بيغطي كل حالاته.
+> **الاختبارات** بتتلاقى بالبحث عن اسم الدالة أو الصفحة في `tests-merge/` و`tests-web/` و`tests-desktop/` و`tools/formulas/` و`server/test/` (223 ملف). ده **دليل إن الاختبار بيلمس العنصر**، مش إثبات إنه بيغطي كل حالاته.
 > **الحالات** (`02` §20): Implemented ≠ Verified ≠ Accepted. **مفيش حاجة هنا Accepted**: القبول بيكون لكل موديول ببوابة.
 > **الأولويات مقترحة.**
 
 ## 1. التغطية حسب النوع (LEG)
 | النوع | العدد | ليه اختبار بيلمسه | اتنقل للنظام الجديد |
 |---|---|---|---|
-| page | 54 | 54 (100%) | 40 |
+| page | 54 | 54 (100%) | 42 |
 | calc | 120 | 70 (58%) | 0 |
 | data-write | 30 | 30 (100%) | 0 |
 | modal | 63 | 28 (44%) | 0 |
 | export/print | 37 | 5 (14%) | 0 |
 | permission | 8 | 7 (88%) | 8 |
 | electron-capability | 42 | 18 (43%) | 0 |
-| **الإجمالي** | **354** | **212 (60%)** | **48** |
+| **الإجمالي** | **354** | **212 (60%)** | **50** |
 
 ## 2. التغطية حسب الموديول (LEG)
 | الموديول | العدد | منها P0 (مقترح) | ليه اختبار | اتنقل | قرارات مفتوحة بتمنعه |
@@ -24,7 +24,7 @@
 | الموارد البشرية | 69 | 21 | 44 (64%) | 10 | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | الموردون | 58 | 22 | 32 (55%) | 4 | — |
 | ديسكتوب | 42 | 15 | 18 (43%) | 0 | — |
-| العملاء والمشاريع | 38 | 11 | 30 (79%) | 3 | DEC-0035 (B-35) |
+| العملاء والمشاريع | 38 | 11 | 30 (79%) | 5 | DEC-0035 (B-35) |
 | المخازن | 13 | 8 | 11 (85%) | 2 | DEC-0077 (B-77) |
 | الإعدادات | 11 | 1 | 10 (91%) | 11 | DEC-0035 (B-35) |
 | (خارج القايمة) | 10 | 0 | 10 (100%) | 7 | — |
@@ -101,10 +101,10 @@
 | LEG-0010 | page | الموارد البشرية | صفحة «اليوميات» (workerAttendance) | renderer/modules/hr/pages-worker-attendance.js:195 | angular /worker-attendance | phase24.js، phase26.js، phase27.js، phase28.js، phase39.js، phase40.js (+42) | Implemented (اتنقل) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0011 | page | الموارد البشرية | صفحة «الإجازات» (leaves) | renderer/modules/hr/pages-leaves.js:48 | angular /leaves | phase41.js، phase13.js، phase30.js، phase31.js، phase33.js، phase36.js (+32) | Implemented (اتنقل) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
 | LEG-0012 | page | الموارد البشرية | صفحة «تقييم الأداء» (performance) | renderer/modules/hr/pages-ops.js:540 | angular /performance | phase61.js، hr-ops-e2e.js، hr-person-e2e.js، hr-ops.e2e-spec.ts، hr-reports.e2e-spec.ts، person-page.e2e-spec.ts | Implemented (اتنقل) | DEC-0045 (B-45)، DEC-0073 (B-73)، DEC-0074 (B-74)، DEC-0042 (B-42) |
-| LEG-0013 | page | العملاء والمشاريع | صفحة «العملاء» (clients.customers) | renderer/modules/clients/pages-customers.js:14 | angular /customers | phase2.js، phase5.js، phase7.js، phase15.js، phase19.js، phase46.js (+12) | Implemented (اتنقل) | DEC-0035 (B-35) |
-| LEG-0014 | page | العملاء والمشاريع | صفحة «المشاريع» (projects) | renderer/modules/hr/pages-projects.js:60 | angular /projects | phase2.js، phase3.js، phase4.js، phase15.js، phase17.js، phase18.js (+118) | Implemented (اتنقل) | DEC-0035 (B-35) |
-| LEG-0015 | page | العملاء والمشاريع | صفحة «أعمال الحصر» (clients.workSurveys) | renderer/modules/clients/pages-work-surveys.js:74 | legacy /legacy/ | phase9.js | Verified (باختبار) | DEC-0035 (B-35) |
-| LEG-0016 | page | العملاء والمشاريع | صفحة «المقايسات» (clients.boqs) | renderer/modules/clients/pages-boqs.js:45 | legacy /legacy/ | phase2.js، phase9.js | Verified (باختبار) | DEC-0035 (B-35) |
+| LEG-0013 | page | العملاء والمشاريع | صفحة «العملاء» (clients.customers) | renderer/modules/clients/pages-customers.js:14 | angular /customers | phase2.js، phase5.js، phase7.js، phase15.js، phase19.js، phase46.js (+14) | Implemented (اتنقل) | DEC-0035 (B-35) |
+| LEG-0014 | page | العملاء والمشاريع | صفحة «المشاريع» (projects) | renderer/modules/hr/pages-projects.js:60 | angular /projects | phase2.js، phase3.js، phase4.js، phase15.js، phase17.js، phase18.js (+120) | Implemented (اتنقل) | DEC-0035 (B-35) |
+| LEG-0015 | page | العملاء والمشاريع | صفحة «أعمال الحصر» (clients.workSurveys) | renderer/modules/clients/pages-work-surveys.js:74 | angular /client-surveys | phase9.js، client-quantities.e2e-spec.ts | Implemented (اتنقل) | DEC-0035 (B-35) |
+| LEG-0016 | page | العملاء والمشاريع | صفحة «المقايسات» (clients.boqs) | renderer/modules/clients/pages-boqs.js:45 | angular /client-boqs | phase2.js، phase9.js، client-quantities.e2e-spec.ts | Implemented (اتنقل) | DEC-0035 (B-35) |
 | LEG-0017 | page | العملاء والمشاريع | صفحة «العقود» (clients.contracts) | renderer/modules/clients/pages-contracts.js:28 | angular /client-contracts | phase5.js، phase7.js، phase12.js، phase14.js، phase15.js، client-contracts-e2e.js (+2) | Implemented (اتنقل) | DEC-0035 (B-35) |
 | LEG-0018 | page | العملاء والمشاريع | صفحة «المستخلصات» (clients.invoices) | renderer/modules/clients/pages-invoices.js:42 | legacy /legacy/ | phase9.js، phase12.js | Verified (باختبار) | DEC-0035 (B-35) |
 | LEG-0019 | page | العملاء والمشاريع | صفحة «الضمانات» (clients.guarantees) | renderer/modules/clients/guarantees.js:176 | legacy /legacy/ | phase5.js، phase6.js | Verified (باختبار) | DEC-0035 (B-35) |
@@ -131,7 +131,7 @@
 | LEG-0040 | page | الأرشيف | صفحة «أرشيف الموردين» (ledger.archive) | renderer/modules/ledger/pages-archive.js:215 | angular /supplier-archive | phase61.js | Implemented (اتنقل) | DEC-0061 (B-61) |
 | LEG-0041 | page | الأرشيف | صفحة «أرشيف العملاء والمشاريع» (clients.archive) | renderer/modules/clients/pages-archive.js:36 | legacy /legacy/ | phase8.js | Verified (باختبار) | DEC-0061 (B-61) |
 | LEG-0042 | page | الإعدادات | صفحة «الإعدادات العامة» (backup) | renderer/core/pages-backup.js:5 | angular /settings | phase10.js، phase29.js، phase32.js، phase34.js، phase35.js، phase36.js (+9) | Implemented (اتنقل) | DEC-0035 (B-35) |
-| LEG-0043 | page | الإعدادات | صفحة «المستخدمون» (users) | renderer/core/pages-users.js:16 | angular /users | phase61.js، pages-smoke.js، phase10.js، phase11.js، phase12.js، phase13.js (+137) | Implemented (اتنقل) | DEC-0035 (B-35) |
+| LEG-0043 | page | الإعدادات | صفحة «المستخدمون» (users) | renderer/core/pages-users.js:16 | angular /users | phase61.js، pages-smoke.js، phase10.js، phase11.js، phase12.js، phase13.js (+138) | Implemented (اتنقل) | DEC-0035 (B-35) |
 | LEG-0044 | page | الإعدادات | صفحة «الاقتراحات» (ledger.categories) | renderer/modules/ledger/pages-categories.js:4 | angular /suggestions | phase61.js، supplier-extras.e2e-spec.ts | Implemented (اتنقل) | DEC-0035 (B-35) |
 | LEG-0045 | page | (خارج القايمة) | صفحة «clients.dashboard» (clients.dashboard) — اسم بديل لـ dashboard | renderer/modules/hr/pages-dashboard.js:28 | legacy /legacy/ | phase20.js | Verified (باختبار) | — |
 | LEG-0046 | page | (خارج القايمة) | صفحة «fuel» (fuel) — اسم بديل لـ equipment | renderer/modules/hr/pages-equipment.js:32 | angular /fuel-logs | phase61.js، phase18.js، phase26.js، phase91.js، app-e2e.js، fuel-archive-e2e.js (+5) | Implemented (اتنقل) | — |

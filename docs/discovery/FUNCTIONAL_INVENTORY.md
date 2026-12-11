@@ -36,8 +36,8 @@
 | LEG-0012 | [تقييم الأداء](#performance) | الموارد البشرية | angular /performance | 6 | 5 | [ديسكتوب](visual-baseline/desktop/performance.png) · [موبايل](visual-baseline/mobile/performance.png) |
 | LEG-0013 | [العملاء](#clientscustomers) | العملاء والمشاريع | angular /customers | 11 | 1 | [ديسكتوب](visual-baseline/desktop/clients.customers.png) · [موبايل](visual-baseline/mobile/clients.customers.png) |
 | LEG-0014 | [المشاريع](#projects) | العملاء والمشاريع | angular /projects | 11 | 1 | [ديسكتوب](visual-baseline/desktop/projects.png) · [موبايل](visual-baseline/mobile/projects.png) |
-| LEG-0015 | [أعمال الحصر](#clientsworkSurveys) | العملاء والمشاريع | legacy /legacy/ | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.workSurveys.png) · [موبايل](visual-baseline/mobile/clients.workSurveys.png) |
-| LEG-0016 | [المقايسات](#clientsboqs) | العملاء والمشاريع | legacy /legacy/ | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.boqs.png) · [موبايل](visual-baseline/mobile/clients.boqs.png) |
+| LEG-0015 | [أعمال الحصر](#clientsworkSurveys) | العملاء والمشاريع | angular /client-surveys | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.workSurveys.png) · [موبايل](visual-baseline/mobile/clients.workSurveys.png) |
+| LEG-0016 | [المقايسات](#clientsboqs) | العملاء والمشاريع | angular /client-boqs | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.boqs.png) · [موبايل](visual-baseline/mobile/clients.boqs.png) |
 | LEG-0017 | [العقود](#clientscontracts) | العملاء والمشاريع | angular /client-contracts | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.contracts.png) · [موبايل](visual-baseline/mobile/clients.contracts.png) |
 | LEG-0018 | [المستخلصات](#clientsinvoices) | العملاء والمشاريع | legacy /legacy/ | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.invoices.png) · [موبايل](visual-baseline/mobile/clients.invoices.png) |
 | LEG-0019 | [الضمانات](#clientsguarantees) | العملاء والمشاريع | legacy /legacy/ | 5 | 1 | [ديسكتوب](visual-baseline/desktop/clients.guarantees.png) · [موبايل](visual-baseline/mobile/clients.guarantees.png) |
@@ -357,7 +357,7 @@
 
 ### <a id="clientsworkSurveys"></a>أعمال الحصر — `clients.workSurveys` — LEG-0015
 - **القسم:** العملاء والمشاريع · **في القايمة:** أيوه · **دالة الرسم:** `renderClientsWorkSurveysPage` (renderer/modules/clients/pages-work-surveys.js:74)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase9.js
+- **المكان المستهدف:** angular /client-surveys · **الاختبارات:** phase9.js
 - **العنوان الظاهر:** أعمال الحصر · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/clients.workSurveys.png) · [موبايل](visual-baseline/mobile/clients.workSurveys.png)
 
@@ -381,7 +381,7 @@
 
 ### <a id="clientsboqs"></a>المقايسات — `clients.boqs` — LEG-0016
 - **القسم:** العملاء والمشاريع · **في القايمة:** أيوه · **دالة الرسم:** `renderClientsBoqsPage` (renderer/modules/clients/pages-boqs.js:45)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase2.js، phase9.js
+- **المكان المستهدف:** angular /client-boqs · **الاختبارات:** phase2.js، phase9.js
 - **العنوان الظاهر:** المقايسات · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/clients.boqs.png) · [موبايل](visual-baseline/mobile/clients.boqs.png)
 
