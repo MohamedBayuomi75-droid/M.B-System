@@ -7,6 +7,7 @@ import { firstValueFrom } from 'rxjs';
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 import { fmtDate as legacyFmtDate, legacyFmt, plain, roundMoney, toLatin } from '../core/legacy-format';
+import { PageToolsComponent } from './client-tools';
 
 type Mode = 'invoices' | 'returns';
 interface Opt { code: string; label: string }
@@ -37,7 +38,7 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
  */
 @Component({
   selector: 'app-supplier-invoices',
-  imports: [FormsModule],
+  imports: [FormsModule, PageToolsComponent],
   template: `
     <h2 class="page-title">{{ isRet ? 'المرتجعات' : 'كل الفواتير' }}</h2>
     <p class="page-sub">{{ isRet ? 'سجل المرتجعات عبر جميع الموردين — المرتجع بيخصم من حساب المورد' : 'سجل شامل لكل الفواتير عبر جميع الموردين — يتم التحقق تلقائياً من تكرار الفاتورة بمطابقة كل الأعمدة' }}</p>
@@ -82,6 +83,7 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
       <div class="stat-card"><div class="num">{{ fmt(totals().net) }}</div><div class="lbl">إجمالي الصافي</div></div>
     </div>
 
+    <app-page-tools table="#invTable" title="فواتير الموردين" file="فواتير-الموردين.xlsx" />
     <div class="table-wrap"><table id="invTable">
       <thead><tr>
         <th>رقم الفاتورة</th><th>التاريخ</th><th>المورد</th><th>البيان</th>

@@ -1,5 +1,5 @@
 import { Component, input, signal } from '@angular/core';
-import { exportReport, xn } from '../core/report-export';
+import { buildRows, exportReport } from '../core/report-export';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
 
 /**
@@ -47,9 +47,11 @@ export class PageToolsComponent {
   readonly err = signal('');
   async xlsx() {
     const s = this.table() ? this.fromTable() : this.spec(); if (!s) return;
-    const nums = new Set(s.numCols ?? []);
     try {
-      await exportReport({ title: s.title, sheet: s.title.slice(0, 30), file: s.file, head: s.head, rows: s.rows.map((r) => r.map((v, i) => (nums.has(i) ? xn(v) : v))), total: s.total, wide: [1] });
+      // باك لوج #7: الأرقام خلايا رقمية حقيقية (SUM) بدقتها العشرية، والأكواد والتليفونات بتفضل نص
+      const b = buildRows(s.head, s.rows, s.numCols);
+      const tot = s.total ? buildRows(s.head, [s.total], s.numCols).rows[0] : undefined;
+      await exportReport({ title: s.title, sheet: s.title.slice(0, 30), file: s.file, head: s.head, rows: b.rows, total: tot, wide: [1], decimals: b.decimals });
       this.err.set('');
     } catch { this.err.set('تعذّر التصدير'); }
   }
@@ -59,7 +61,7 @@ export class PageToolsComponent {
     const keep = ths.map((th, i) => ((th.textContent ?? '').trim() ? i : -1)).filter((i) => i >= 0);
     const head = keep.map((i) => (ths[i].textContent ?? '').trim());
     const rows = Array.from(t.querySelectorAll('tbody tr')).map((tr) => Array.from(tr.children))
-      .filter((c) => c.length === ths.length).map((c) => keep.map((i) => (c[i].textContent ?? '').replace(/\s+/g, ' ').trim()));
+      .filter((c) => c.length === ths.length).map((c) => keep.map((i) => (((c[i] as HTMLElement).innerText ?? c[i].textContent) ?? '').replace(/\s+/g, ' ').trim()));
     return { title: this.title(), file: this.file(), head, rows };
   }
   print() { window.print(); }

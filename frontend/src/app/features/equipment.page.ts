@@ -62,6 +62,7 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
         </div>
         @if (grid(); as g) {
           @if (g.cards.legacyCost !== +g.cards.cost) { <div id="eqdDiff" style="margin:0 0 10px;font-size:12.5px;color:var(--ink-soft);">التكلفة بالحساب الجديد (DEC-0140: التوقف {{ g.idlePercent }}%، والنقل بتكلفته، والتكلفة الإضافية): {{ fmtNew(g.cards.cost) }} — بالحساب القديم: {{ fmtMoney(g.cards.legacyCost) }}</div> }
+          <app-page-tools table="#eqdGrid" title="يوميات المعدات" file="يوميات-المعدات.xlsx" />
           <div class="table-wrap" style="overflow:auto;">
             <table class="data-table" id="eqdGrid" [style.min-width.px]="160 + days().length * 34" style="font-size:12px;">
               <thead><tr><th style="position:sticky;right:0;background:var(--paper);z-index:2;min-width:150px;">المعدة</th>@for (d of days(); track d) { <th style="text-align:center;padding:4px;min-width:28px;">{{ d }}</th> }<th>ساعات</th><th>تكلفة</th><th></th></tr></thead>
@@ -82,6 +83,7 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
             </table>
           </div>
           <div class="section-title" style="margin-top:20px;">سجلات الشهر (تعديل / حذف)</div>
+          <app-page-tools table="#eqdList" title="سجلات يوميات المعدات" file="سجلات-يوميات-المعدات.xlsx" />
           <div class="table-wrap"><table class="data-table" id="eqdList">
             <thead><tr><th>التاريخ</th><th>المعدة</th><th>المشروع</th><th>ساعات</th><th>وقود</th><th>تكلفة</th><th>إنتاجية</th><th></th></tr></thead>
             <tbody>

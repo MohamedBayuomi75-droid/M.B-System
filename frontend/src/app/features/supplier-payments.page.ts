@@ -7,6 +7,7 @@ import { legacyFmt, fmtDate, plain } from '../core/legacy-format';
 
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
+import { PageToolsComponent } from './client-tools';
 
 interface Pay {
   id: string; rev: number; paymentNo?: number; internalNo?: string; supplierId: string; supplierName: string; date: string; amount: number; method?: string; direction?: string;
@@ -28,7 +29,7 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
  */
 @Component({
   selector: 'app-supplier-payments',
-  imports: [FormsModule],
+  imports: [FormsModule, PageToolsComponent],
   template: `
     <h2 class="page-title">كل الدفعات</h2>
     <p class="page-sub">سجل شامل لكل الدفعات مع إمكانية ربط الدفعة بفاتورة أو تسجيلها كدفعة عامة</p>
@@ -62,6 +63,7 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
       <div class="stat-card"><div class="num">{{ fmt(shownTotal()) }}</div><div class="lbl">إجمالي الدفعات</div></div>
     </div>
     @if (review()) { <p class="page-sub" id="payReviewHint">مراجعة الدفعات من غير اتجاه (B-53): حدّد اتجاه كل دفعة لوحدها بعد مراجعة المستند. التغيير بيتسجّل في التدقيق، ومفيش تصنيف جماعي.</p> }
+    <app-page-tools table="#payTable" title="دفعات الموردين" file="دفعات-الموردين.xlsx" />
     <div class="table-wrap"><table id="payTable">
       <thead><tr><th>رقم الدفعة</th><th>التاريخ</th><th>المورد</th><th>النوع</th><th>طريقة الدفع</th><th>الفاتورة المرتبطة</th><th>رقم التحويل / تفاصيل</th><th>ملاحظات</th><th>المبلغ</th><th></th></tr></thead>
       <tbody>

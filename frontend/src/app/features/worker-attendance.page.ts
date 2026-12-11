@@ -8,6 +8,7 @@ import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 import { ModalField, ModalForm, modalForm } from './legacy-leave-form';
 import { effectiveLayout } from './legacy-table-layout';
+import { PageToolsComponent } from './client-tools';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
@@ -52,7 +53,7 @@ function previewNet(status: string, wage: number, days: number, ded: number) {
  */
 @Component({
   selector: 'app-worker-attendance',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, PageToolsComponent],
   template: `
     @if (!tab()) {
       <div class="page">
@@ -127,6 +128,7 @@ function previewNet(status: string, wage: number, days: number, ded: number) {
           <div class="dly-f"><span>&nbsp;</span><button type="button" class="btn btn-outline dly-clear" id="wattClearFilters" (click)="clear()">مسح الفلاتر</button></div>
         </div>
         @if (error() && !modal()) { <div class="err" role="alert" id="dlError">{{ error() }}</div> }
+        <app-page-tools table="#dlGrid" title="اليوميات" file="اليوميات.xlsx" />
         <div class="table-wrap" style="overflow:auto;max-width:100%;">
           <table class="data-table watt-grid" id="dlGrid" [style.min-width.px]="120 + g().dates.length * 36" style="font-size:12px;">
             <thead><tr>

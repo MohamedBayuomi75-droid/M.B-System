@@ -66,6 +66,7 @@ const EMPTY = { q: '', supplierId: '', month: '', category: '', project: '', kin
       }
       <div class="btn-row" style="margin:14px 0;">
         <button type="button" class="btn btn-gold" id="rpExport" (click)="exportXlsx()">تصدير Excel (النتائج الظاهرة)</button>
+        <button type="button" class="btn btn-outline" id="rpPrint" (click)="print()">🖨️ طباعة / حفظ PDF</button>
       </div>
       <app-inv-table tableId="rpTable" [rows]="pageRows()" [notice]="notice" [empty]="emptyMsg()" />
       @if (pages() > 1) {
@@ -120,6 +121,7 @@ export class InvoicePeriodReportPage implements OnInit {
       this.year = d.year; this.period = d.period; this.r.set(d); this.page.set(1);
     } catch (err) { this.r.set(null); this.error.set(errorMessage(err, 'تعذر تحميل التقرير')); }
   }
+  print() { window.print(); }
   async exportXlsx() {
     const d = this.r(); if (!d) return;
     if (!d.rows.length) { this.error.set(this.notice ? 'لا توجد فواتير خصم ظاهرة للتصدير' : 'لا فواتير مطابقة للفترة الظاهرة'); return; }

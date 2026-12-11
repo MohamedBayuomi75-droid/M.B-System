@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { errorMessage } from '../core/session.service';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
+import { PageToolsComponent } from './client-tools';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type R = any;
@@ -28,7 +29,7 @@ const ST: Record<string, string> = { valid: 'سارية', active: 'سارية', 
  */
 @Component({
   selector: 'app-person-page',
-  imports: [FormsModule, RouterLink, AttachmentsPanelComponent],
+  imports: [FormsModule, RouterLink, AttachmentsPanelComponent, PageToolsComponent],
   template: `
     @if (error()) { <div class="alert alert-danger" id="pdError">{{ error() }}</div> }
     @if (d(); as d) {
@@ -131,14 +132,17 @@ const ST: Record<string, string> = { valid: 'سارية', active: 'سارية', 
             </div>
             <div class="pf-tables">
               <div class="pf-box" id="pfExpenses"><h5>🧮 المصاريف ({{ f.expensesList.length }})</h5>
+                <app-page-tools table="#pfExpenses table" title="كشف المصاريف — {{ p.name }}" file="كشف-المصاريف.xlsx" />
                 @if (f.expensesList.length) { <div class="table-wrap"><table class="data-table"><thead><tr><th>التاريخ</th><th>البند</th><th>المشروع</th><th>المبلغ</th></tr></thead><tbody>@for (e of f.expensesList; track e.id) { <tr><td>{{ fmtDate(e.date) }}</td><td>{{ e.item }}</td><td>{{ e.project || '—' }}</td><td>{{ fmtMoney(e.amount) }}</td></tr> }</tbody></table></div> }
                 @else { <div class="pn-empty">لا مصاريف في هذه الفترة</div> }
               </div>
               <div class="pf-box" id="pfCosts"><h5>🧾 التكاليف ({{ f.costsList.length }})</h5>
+                <app-page-tools table="#pfCosts table" title="كشف التكاليف — {{ p.name }}" file="كشف-التكاليف.xlsx" />
                 @if (f.costsList.length) { <div class="table-wrap"><table class="data-table"><thead><tr><th>التاريخ</th><th>البند</th><th>المشروع</th><th>المبلغ</th></tr></thead><tbody>@for (c of f.costsList; track c.id) { <tr><td>{{ fmtDate(c.date) }}</td><td>{{ c.item }}</td><td>{{ c.project || '—' }}</td><td>{{ fmtMoney(c.amount) }}</td></tr> }</tbody></table></div> }
                 @else { <div class="pn-empty">لا تكاليف في هذه الفترة</div> }
               </div>
               <div class="pf-box" id="pfPays"><h5>💵 سجل الصرف والاستلام ({{ f.payments.length }})</h5>
+                <app-page-tools table="#pfPays table" title="كشف سجل الصرف والاستلام — {{ p.name }}" file="كشف-الصرف-والاستلام.xlsx" />
                 @if (f.payments.length) { <div class="table-wrap"><table class="data-table"><thead><tr><th>التاريخ</th><th>البند</th><th>المبلغ</th><th>ملاحظات</th></tr></thead><tbody>@for (x of f.payments.slice(0, 15); track x.id) { <tr><td>{{ fmtDate(x.date) }}</td><td>{{ x.item }}</td><td>{{ fmtMoney(x.amount) }}</td><td>{{ x.notes }}</td></tr> }</tbody></table></div> }
                 @else { <div class="pn-empty">لا صرف مسجّل</div> }
               </div>
