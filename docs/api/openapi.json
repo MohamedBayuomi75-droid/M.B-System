@@ -371,8 +371,14 @@
     "properties": {
      "reason": {
       "type": "string"
+     },
+     "rev": {
+      "type": "number"
      }
     },
+    "required": [
+     "rev"
+    ],
     "type": "object"
    },
    "ChangeEventDto": {
@@ -846,6 +852,40 @@
      "locationId",
      "qty",
      "reason"
+    ],
+    "type": "object"
+   },
+   "CreateBoqDto": {
+    "properties": {
+     "customerId": {
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ItemDto"
+      },
+      "type": "array"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "surveyIds": {
+      "description": "أعمال حصر مرتبطة (أكواد WS-)",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "customerId",
+     "title"
     ],
     "type": "object"
    },
@@ -1367,6 +1407,44 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "CreateSurveyDto": {
+    "properties": {
+     "customerId": {
+      "type": "string"
+     },
+     "execDate": {
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ItemDto"
+      },
+      "type": "array"
+     },
+     "location": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "officer": {
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "supervisor": {
+      "type": "string"
+     },
+     "workType": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "customerId"
+    ],
     "type": "object"
    },
    "CreateTaskDto": {
@@ -2119,6 +2197,56 @@
      "db",
      "migrations"
     ],
+    "type": "object"
+   },
+   "ItemDto": {
+    "properties": {
+     "code": {
+      "type": "string"
+     },
+     "count": {
+      "type": "string"
+     },
+     "height": {
+      "type": "string"
+     },
+     "isHeader": {
+      "type": "boolean"
+     },
+     "length": {
+      "type": "string"
+     },
+     "method": {
+      "enum": [
+       "يدوي",
+       "حجم",
+       "مساحة",
+       "طول",
+       "عدد"
+      ],
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "price": {
+      "example": "150.25",
+      "type": "string"
+     },
+     "qty": {
+      "example": "12.5",
+      "type": "string"
+     },
+     "unit": {
+      "type": "string"
+     },
+     "width": {
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "ItemsDto": {
@@ -3797,6 +3925,33 @@
     ],
     "type": "object"
    },
+   "SurveyStatusDto": {
+    "properties": {
+     "reason": {
+      "description": "إلزامي للإلغاء",
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     },
+     "status": {
+      "enum": [
+       "مسودة",
+       "معتمد",
+       "تم التفاوض",
+       "تم التعاقد",
+       "مرفوض",
+       "ملغي"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "rev",
+     "status"
+    ],
+    "type": "object"
+   },
    "SyncRequestDto": {
     "properties": {
      "changes": {
@@ -4107,6 +4262,38 @@
     "required": [
      "employeeId",
      "date",
+     "rev"
+    ],
+    "type": "object"
+   },
+   "UpdateBoqDto": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ItemDto"
+      },
+      "type": "array"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     },
+     "surveyIds": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
      "rev"
     ],
     "type": "object"
@@ -5051,6 +5238,44 @@
       "type": "number"
      },
      "taxId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
+   "UpdateSurveyDto": {
+    "properties": {
+     "execDate": {
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ItemDto"
+      },
+      "type": "array"
+     },
+     "location": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "officer": {
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     },
+     "supervisor": {
+      "type": "string"
+     },
+     "workType": {
       "type": "string"
      }
     },
@@ -7085,6 +7310,222 @@
     ]
    }
   },
+  "/api/v1/client-boqs": {
+   "get": {
+    "operationId": "ClientBoqsController_list",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "customerId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 client boqs"
+    ]
+   },
+   "post": {
+    "operationId": "ClientBoqsController_create",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateBoqDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مقايسة جديدة — BQ-سنة-nnnnn بدون فجوات، الإجماليات بـ Money في الخادم",
+    "tags": [
+     "v1 client boqs"
+    ]
+   }
+  },
+  "/api/v1/client-boqs/options": {
+   "get": {
+    "operationId": "ClientBoqsController_options",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 client boqs"
+    ]
+   }
+  },
+  "/api/v1/client-boqs/survey-codes": {
+   "get": {
+    "operationId": "ClientBoqsController_surveyCodes",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "customerId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "أكواد الحصر المتاحة للربط (لعميل)",
+    "tags": [
+     "v1 client boqs"
+    ]
+   }
+  },
+  "/api/v1/client-boqs/{id}": {
+   "get": {
+    "operationId": "ClientBoqsController_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 client boqs"
+    ]
+   },
+   "patch": {
+    "operationId": "ClientBoqsController_update",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateBoqDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تعديل المقايسة وبنودها (rev إلزامي)",
+    "tags": [
+     "v1 client boqs"
+    ]
+   }
+  },
+  "/api/v1/client-boqs/{id}/cancel": {
+   "post": {
+    "operationId": "ClientBoqsController_cancel",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CancelDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إلغاء بسبب (مفيش حذف)",
+    "tags": [
+     "v1 client boqs"
+    ]
+   }
+  },
   "/api/v1/client-contracts": {
    "get": {
     "operationId": "ClientContractsController_list",
@@ -7451,6 +7892,193 @@
     "summary": "تغيير حالة العقد (الإلغاء بسبب)",
     "tags": [
      "v1 client contracts"
+    ]
+   }
+  },
+  "/api/v1/client-surveys": {
+   "get": {
+    "operationId": "ClientSurveysController_list",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "customerId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 client surveys"
+    ]
+   },
+   "post": {
+    "operationId": "ClientSurveysController_create",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateSurveyDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حصر جديد — WS-سنة-nnnnn بدون فجوات، الكميات بطرق الحصر (حجم/مساحة/طول/عدد) بـ Money",
+    "tags": [
+     "v1 client surveys"
+    ]
+   }
+  },
+  "/api/v1/client-surveys/options": {
+   "get": {
+    "operationId": "ClientSurveysController_options",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 client surveys"
+    ]
+   }
+  },
+  "/api/v1/client-surveys/{id}": {
+   "get": {
+    "operationId": "ClientSurveysController_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 client surveys"
+    ]
+   },
+   "patch": {
+    "operationId": "ClientSurveysController_update",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateSurveyDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تعديل الحصر وبنوده (rev إلزامي)",
+    "tags": [
+     "v1 client surveys"
+    ]
+   }
+  },
+  "/api/v1/client-surveys/{id}/status": {
+   "post": {
+    "operationId": "ClientSurveysController_status",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SurveyStatusDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تغيير حالة الحصر (الإلغاء بسبب)",
+    "tags": [
+     "v1 client surveys"
     ]
    }
   },
