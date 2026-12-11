@@ -1,0 +1,112 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import type { Request } from 'express';
+import { AuditService } from '../audit/audit.service';
+import type { AuthUser } from '../auth/auth.types';
+import { hasPagePermission } from '../authz/effective-permissions';
+import { Money } from '../common/money';
+import { TransactionRunner } from '../common/transaction';
+import { NumberingService } from '../numbering/numbering.service';
+import { certStatus, codeOf, remaining, year } from './client-collections-rules';
+import { CancelCollectionDto, CreateCollectionDto } from './client-collections.dto';
+import { ClientCollectionsRepository, CollectionRow, Tx } from './client-collections.repository';
+
+export const PAGE = 'clients.collections';
+export const DOC_TYPE = 'client-collection';
+const err = (s: number, code: string, message: string) => ({ statusCode: s, code, message });
+
+/**
+ * تحصيلات العملاء (13م.6د). التحصيل مستند ثابت: بيتسجّل (حدث client-collection.posted) ولو مربوط بمستخلص معتمد بيتخصم من متبقيه
+ * وبتتحدّث حالته (معتمد ← محصّل جزئياً ← محصّل) في نفس المعاملة بقفل على المستخلص. الإلغاء بسبب بيرجّع المتبقي ويحفظ الرقم بحالة ملغي.
+ */
+@Injectable()
+export class ClientCollectionsService {
+  constructor(private readonly repo: ClientCollectionsRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly audit: AuditService) {}
+
+  private assert(u: AuthUser, action: 'view' | 'add' | 'edit') {
+    if (!u.permissions.manageUsers && !hasPagePermission(u.permissions, PAGE, action)) throw new ForbiddenException(err(403, 'FORBIDDEN', 'مالكش صلاحية على تحصيلات العملاء'));
+  }
+  private inScope(u: AuthUser, projectId: string | null) { return u.role === 'admin' || !u.projectScope || (!!projectId && u.projectScope.includes(projectId)); }
+  private dto(c: CollectionRow) {
+    return { id: c.id, code: c.code, customerId: c.customer_id, projectId: c.project_id, certificateId: c.certificate_id, collectionDate: c.collection_date, amount: c.amount, method: c.method,
+      refNo: c.ref_no, notes: c.notes, status: c.status, cancelReason: c.cancel_reason, rev: c.rev, createdBy: c.created_by, createdAt: c.created_at };
+  }
+  private async must(u: AuthUser, id: string, em?: Tx, lock = false): Promise<CollectionRow> {
+    const c = await this.repo.get(id, em, lock);
+    if (!c || !this.inScope(u, c.project_id)) throw new NotFoundException(err(404, 'NOT_FOUND', 'التحصيل غير موجود'));
+    return c;
+  }
+
+  async list(u: AuthUser, f: { customerId?: string; certificateId?: string; status?: string }) {
+    this.assert(u, 'view');
+    const rows = (await this.repo.list(f)).filter((c) => this.inScope(u, c.project_id));
+    const total = rows.filter((c) => c.status === 'مسجّل').reduce((s, c) => s.plus(c.amount), Money.zero()).round().toFixed();
+    return { items: rows.map((c) => this.dto(c)), totalCollected: total };
+  }
+  async options(u: AuthUser) {
+    this.assert(u, 'view');
+    const projects = (await this.repo.names('projects')).filter((p) => this.inScope(u, p.id));
+    const certificates = (await this.repo.openCerts()).filter((c) => this.inScope(u, c.project_id))
+      .map((c) => ({ id: c.id, code: c.code, customerId: c.customer_id, projectId: c.project_id, status: c.status, payable: c.payable, collected: c.collected, remaining: remaining(c.payable, c.collected) }));
+    return { customers: await this.repo.names('clients.customers'), projects, certificates,
+      can: { add: u.permissions.manageUsers || hasPagePermission(u.permissions, PAGE, 'add'), edit: u.permissions.manageUsers || hasPagePermission(u.permissions, PAGE, 'edit') } };
+  }
+  async get(u: AuthUser, id: string) { this.assert(u, 'view'); return this.dto(await this.must(u, id)); }
+
+  async create(u: AuthUser, dto: CreateCollectionDto, req: Request) {
+    this.assert(u, 'add');
+    if (!(await this.repo.exists('clients.customers', dto.customerId))) throw new BadRequestException(err(400, 'UNKNOWN_CUSTOMER', 'العميل غير موجود'));
+    const amount = Money.of(dto.amount).round();
+    if (amount.isZero() || amount.isNegative()) throw new BadRequestException(err(400, 'BAD_AMOUNT', 'مبلغ التحصيل لازم يكون أكبر من صفر'));
+    let projectId = dto.projectId ?? null;
+    if (projectId) {
+      if (!(await this.repo.exists('projects', projectId))) throw new BadRequestException(err(400, 'UNKNOWN_PROJECT', 'المشروع غير موجود'));
+    }
+    if (dto.certificateId) {
+      const pre = await this.repo.cert(dto.certificateId);
+      if (!pre || !this.inScope(u, pre.project_id)) throw new NotFoundException(err(404, 'NOT_FOUND', 'المستخلص غير موجود'));
+      if (pre.customer_id !== dto.customerId) throw new BadRequestException(err(400, 'CUSTOMER_MISMATCH', 'المستخلص ده لعميل تاني'));
+      projectId = pre.project_id;
+    } else if (!this.inScope(u, projectId) && !(u.role === 'admin' || !u.projectScope)) throw new ForbiddenException(err(403, 'FORBIDDEN', 'لازم تحدد مشروع من نطاقك'));
+    const id = await this.tx.run(async (em) => {
+      if (dto.certificateId) {
+        const c = (await this.repo.cert(dto.certificateId, em, true))!; // قفل المستخلص: التحصيلات المتزامنة بتتسلسل
+        if (!['معتمد', 'محصّل جزئياً'].includes(c.status)) throw new ConflictException(err(409, 'CERT_NOT_OPEN', `المستخلص حالته «${c.status}» — مفيش تحصيل عليه`));
+        if (amount.cmp(remaining(c.payable, c.collected)) > 0) throw new UnprocessableEntityException(err(422, 'OVER_COLLECTION', `المبلغ أكبر من متبقي المستخلص (${remaining(c.payable, c.collected)})`));
+        const nc = Money.of(c.collected).plus(amount).round().toFixed();
+        await this.repo.setCertCollected(em, c.id, nc, certStatus(c.payable, nc));
+      }
+      const id = await this.repo.newId(em);
+      const y = year();
+      const n = await this.numbering.issue(em, `client-collection:${y}`, DOC_TYPE, id, u.id);
+      const code = codeOf(y, n);
+      await this.repo.insert(em, id, { code, customer_id: dto.customerId, project_id: projectId, certificate_id: dto.certificateId ?? null, collection_date: dto.collectionDate, amount: amount.toFixed(),
+        method: dto.method, ref_no: dto.refNo ?? null, notes: dto.notes ?? null, created_by: u.id });
+      await this.repo.addEvent(em, 'client-collection.posted', id, { code, customerId: dto.customerId, projectId, certificateId: dto.certificateId ?? null, amount: amount.toFixed(), method: dto.method, date: dto.collectionDate }, u.id);
+      return id;
+    });
+    await this.audit.record({ action: 'client-collection.create', userId: u.id, username: u.username, entity: 'client_collections', entityId: id, details: { customerId: dto.customerId, certificateId: dto.certificateId, amount: amount.toFixed() }, req });
+    return this.dto((await this.repo.get(id))!);
+  }
+
+  async cancel(u: AuthUser, id: string, dto: CancelCollectionDto, req: Request) {
+    this.assert(u, 'edit');
+    if (!dto.reason?.trim()) throw new BadRequestException(err(400, 'REASON_REQUIRED', 'سبب الإلغاء إلزامي'));
+    const pre = await this.must(u, id);
+    if (pre.created_by !== u.id && !u.permissions.manageUsers) throw new ForbiddenException(err(403, 'FORBIDDEN', 'الإلغاء للمنشئ أو المدير'));
+    await this.tx.run(async (em) => {
+      const c = (await this.repo.get(id, em, true))!;
+      if (c.status === 'ملغي') throw new ConflictException(err(409, 'ALREADY_CANCELLED', 'التحصيل ملغي أصلاً'));
+      if (c.certificate_id) {
+        const cert = (await this.repo.cert(c.certificate_id, em, true))!;
+        const nc = Money.of(cert.collected).minus(c.amount).round();
+        if (nc.isNegative()) throw new ConflictException(err(409, 'INCONSISTENT', 'المحصّل على المستخلص أقل من التحصيل ده — راجع مدير النظام'));
+        await this.repo.setCertCollected(em, cert.id, nc.toFixed(), certStatus(cert.payable, nc.toFixed()));
+      }
+      await this.repo.update(em, id, { status: 'ملغي', cancel_reason: dto.reason!.trim() });
+      await this.numbering.cancel(em, DOC_TYPE, id, u.id, dto.reason!);
+      await this.repo.addEvent(em, 'client-collection.cancelled', id, { code: c.code, certificateId: c.certificate_id, amount: c.amount, reason: dto.reason }, u.id);
+    });
+    await this.audit.record({ action: 'client-collection.cancel', userId: u.id, username: u.username, entity: 'client_collections', entityId: id, details: { reason: dto.reason }, req });
+    return this.dto((await this.repo.get(id))!);
+  }
+}

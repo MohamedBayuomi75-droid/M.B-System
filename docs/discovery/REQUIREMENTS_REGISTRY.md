@@ -51,7 +51,7 @@
 | LEG-0030 | page | الحسابات | صفحة «الدفعات» (ledger.payments) | P1 | renderer/modules/ledger/pages-payments.js:33 | angular /supplier-payments | phase61.js | verified-static | في القايمة، في مصفوفة الصلاحيات |
 | LEG-0031 | page | الحسابات | صفحة «مصاريف شاملة» (expenses) | P1 | renderer/modules/hr/pages-ops.js:1244 | angular /expenses | phase17.js، phase26.js، phase53.js، phase59.js | verified-static | في القايمة، في مصفوفة الصلاحيات |
 | LEG-0032 | page | الحسابات | صفحة «تكاليف شاملة» (costs) | P1 | renderer/modules/hr/pages-costs.js:98 | angular /costs | phase17.js، phase59.js | verified-static | في القايمة، في مصفوفة الصلاحيات |
-| LEG-0033 | page | الحسابات | صفحة «الإيرادات» (clients.collections) | P1 | renderer/modules/clients/pages-collections.js:28 | legacy /legacy/ | phase13.js، phase20.js | verified-static | في القايمة، في مصفوفة الصلاحيات |
+| LEG-0033 | page | الحسابات | صفحة «الإيرادات» (clients.collections) | P1 | renderer/modules/clients/pages-collections.js:28 | angular /client-collections | phase13.js، phase20.js | verified-static | في القايمة، في مصفوفة الصلاحيات |
 | LEG-0034 | page | الحسابات | صفحة «حسابات العملاء» (clients.accounts) | P1 | renderer/modules/clients/pages-accounts.js:73 | legacy /legacy/ | phase61.js | verified-static | في القايمة، في مصفوفة الصلاحيات |
 | LEG-0035 | page | التقارير | صفحة «تقارير الموارد البشرية» (reports) | P1 | renderer/modules/hr/pages-reports.js:56 | angular /hr-reports | phase22.js | verified-static | في القايمة، في مصفوفة الصلاحيات |
 | LEG-0036 | page | التقارير | صفحة «تقارير العملاء والمشاريع» (clients.reports) | P1 | renderer/modules/clients/pages-reports.js:4 | legacy /legacy/ | phase61.js | verified-static | في القايمة، في مصفوفة الصلاحيات |

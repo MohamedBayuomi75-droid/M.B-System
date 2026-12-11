@@ -1,0 +1,124 @@
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { Component, inject, OnInit, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { firstValueFrom } from 'rxjs';
+import { fmtDate } from '../core/legacy-format';
+import { errorMessage } from '../core/session.service';
+import { LegacyToast } from './legacy-toast';
+import { money } from './supplier-extras.shared';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type R = any;
+const key = () => ({ headers: new HttpHeaders({ 'Idempotency-Key': `ui-${Date.now()}-${Math.random().toString(36).slice(2, 10)}` }) });
+const API = '/api/v1/client-collections';
+
+/**
+ * تحصيلات العملاء (13م.6د، DEC-0156 م-4) — بدل صفحة «الإيرادات / التحصيلات» القديمة (pages-collections.js).
+ * التحصيل مستند ثابت (CR-سنة-nnnnn): مفيش تعديل ولا مسح، والتصحيح بإلغاء بسبب. لو مربوط بمستخلص معتمد بيتخصم من متبقيه وبتتحدّث حالته على السيرفر.
+ */
+@Component({
+  selector: 'app-client-collections',
+  imports: [FormsModule],
+  template: `
+    <div class="page" id="coPage">
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+        <div><h2 class="page-title" style="margin:0;">💵 تحصيلات العملاء</h2><p class="page-sub" style="margin:4px 0 0;">تسجيل التحصيل وربطه بالمستخلص</p></div>
+        <button type="button" class="btn btn-primary" id="btnNewColl" [disabled]="!o()?.can?.add" (click)="openNew()">+ تحصيل</button>
+      </div>
+      <div class="filters-bar">
+        <select id="coCust" class="input" [(ngModel)]="customerId" (ngModelChange)="load()"><option value="">كل العملاء</option>@for (c of o()?.customers ?? []; track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select>
+        <select id="coStatus" class="input" [(ngModel)]="status" (ngModelChange)="load()"><option value="">كل الحالات</option><option value="مسجّل">مسجّل</option><option value="ملغي">ملغي</option></select>
+      </div>
+      @if (error()) { <div class="alert alert-danger" id="coError">{{ error() }}</div> }
+      @if (data(); as d) {
+        <div class="stats-row" style="margin-bottom:12px;">
+          <div class="stat-card"><div class="num" id="coCount">{{ d.items.length }}</div><div class="lbl">عمليات</div></div>
+          <div class="stat-card"><div class="num" id="coTotal">{{ money(d.totalCollected) }}</div><div class="lbl">إجمالي المحصّل</div></div>
+        </div>
+        <div class="table-wrap"><table class="data-table" id="coTable">
+          <thead><tr><th>الكود</th><th>التاريخ</th><th>العميل</th><th>المبلغ</th><th>الطريقة</th><th>مستخلص</th><th>الحالة</th><th></th></tr></thead>
+          <tbody>
+            @for (c of d.items; track c.id) {
+              <tr [attr.data-co]="c.id">
+                <td>{{ c.code }}</td><td>{{ fmtDate(c.collectionDate) }}</td><td>{{ nameOf(c.customerId) }}</td><td><b>{{ money(c.amount) }}</b></td><td>{{ c.method }}</td>
+                <td>{{ certCode(c.certificateId) }}</td><td>{{ c.status }}@if (c.cancelReason) { <div style="font-size:.8em;color:var(--ink-soft);">{{ c.cancelReason }}</div> }</td>
+                <td>@if (c.status === 'مسجّل') { <button type="button" class="btn btn-outline btn-sm btn-cancel-co" [attr.data-id]="c.id" [disabled]="!o()?.can?.edit || busy()" (click)="cancel(c)">إلغاء</button> }</td>
+              </tr>
+            } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:24px;">لا تحصيلات</td></tr> }
+          </tbody>
+        </table></div>
+      } @else if (!error()) { <p>جاري التحميل…</p> }
+    </div>
+
+    @if (f(); as fm) {
+      <div class="modal-overlay" id="coModal" (click)="f.set(null)">
+        <div class="modal" style="max-width:640px;" (click)="$event.stopPropagation()">
+          <div class="modal-header"><h3>تحصيل جديد</h3><button type="button" class="modal-close" (click)="f.set(null)">×</button></div>
+          <div class="modal-body"><div class="form-grid form-grid-2">
+            <label>العميل *<select class="input" id="cofCust" [(ngModel)]="fm.customerId" (ngModelChange)="fm.certificateId = ''"><option value="">— اختر —</option>@for (c of o()?.customers ?? []; track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></label>
+            <label>المستخلص (اختياري)<select class="input" id="cofCert" [(ngModel)]="fm.certificateId" (ngModelChange)="onCert(fm)"><option value="">— بدون —</option>@for (c of certsOf(fm.customerId); track c.id) { <option [value]="c.id">{{ c.code }} — متبقي {{ money(c.remaining) }}</option> }</select></label>
+            <label>التاريخ *<input class="input" id="cofDate" type="date" [(ngModel)]="fm.collectionDate" /></label>
+            <label>المبلغ *<input class="input" id="cofAmount" inputmode="decimal" [(ngModel)]="fm.amount" /></label>
+            <label>طريقة الدفع<select class="input" id="cofMethod" [(ngModel)]="fm.method">@for (m of methods; track m) { <option [value]="m">{{ m }}</option> }</select></label>
+            <label>المشروع<select class="input" id="cofProj" [(ngModel)]="fm.projectId" [disabled]="!!fm.certificateId"><option value="">— بدون —</option>@for (p of o()?.projects ?? []; track p.id) { <option [value]="p.id">{{ p.name }}</option> }</select></label>
+            <label>رقم المرجع / الشيك<input class="input" id="cofRef" [(ngModel)]="fm.refNo" /></label>
+            <label style="grid-column:1/-1;">ملاحظات<textarea class="input" id="cofNotes" rows="2" [(ngModel)]="fm.notes"></textarea></label>
+          </div>
+          <p style="font-size:.85em;color:var(--ink-soft);">التحصيل مستند ثابت — مفيش تعديل بعد الحفظ، والتصحيح بإلغاء بسبب.</p></div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline" (click)="f.set(null)">إلغاء</button>
+            <button type="button" class="btn btn-primary" id="btnSaveColl" [disabled]="busy()" (click)="save()">حفظ</button>
+          </div>
+        </div>
+      </div>
+    }`,
+})
+export class ClientCollectionsPage implements OnInit {
+  private readonly http = inject(HttpClient);
+  private readonly toast = new LegacyToast();
+  readonly data = signal<R>(null); readonly o = signal<R>(null); readonly error = signal(''); readonly busy = signal(false); readonly f = signal<R>(null);
+  customerId = ''; status = '';
+  readonly methods = ['تحويل بنكي', 'شيك', 'نقدي', 'دفعة مقدمة', 'أخرى'];
+  fmtDate = fmtDate; money = money;
+  nameOf = (id: string) => (this.o()?.customers ?? []).find((c: R) => c.id === id)?.name ?? id;
+  certCode = (id: string | null) => (id ? ((this.o()?.certificates ?? []).find((c: R) => c.id === id)?.code ?? '✓') : '—');
+  certsOf = (cid: string) => (this.o()?.certificates ?? []).filter((c: R) => c.customerId === cid);
+
+  async ngOnInit() {
+    try { this.o.set(await firstValueFrom(this.http.get<R>(`${API}/options`))); } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل التحصيلات')); return; }
+    await this.load();
+  }
+  async load() {
+    this.error.set('');
+    let p = new HttpParams();
+    if (this.customerId) p = p.set('customerId', this.customerId);
+    if (this.status) p = p.set('status', this.status);
+    try { this.data.set(await firstValueFrom(this.http.get<R>(API, { params: p }))); }
+    catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل التحصيلات')); }
+  }
+  openNew() { this.f.set({ customerId: '', certificateId: '', collectionDate: new Date().toISOString().slice(0, 10), amount: '', method: 'تحويل بنكي', projectId: '', refNo: '', notes: '' }); }
+  onCert(fm: R) {
+    const c = (this.o()?.certificates ?? []).find((x: R) => x.id === fm.certificateId);
+    if (c) { if (!String(fm.amount).trim()) fm.amount = String(Number(c.remaining)); fm.projectId = c.projectId ?? ''; }
+  }
+  async save() {
+    const f = this.f(); if (!f) return;
+    if (!f.customerId) { this.toast.show('اختر العميل'); return; }
+    if (!String(f.amount).trim()) { this.toast.show('أدخل المبلغ'); return; }
+    const body: R = { customerId: f.customerId, collectionDate: f.collectionDate, amount: String(f.amount).trim(), method: f.method };
+    if (f.certificateId) body.certificateId = f.certificateId; else if (f.projectId) body.projectId = f.projectId;
+    for (const k of ['refNo', 'notes']) if (String(f[k] ?? '').trim()) body[k] = String(f[k]).trim();
+    this.busy.set(true);
+    try { await firstValueFrom(this.http.post(API, body, key())); this.f.set(null); this.toast.show('تم حفظ التحصيل'); this.o.set(await firstValueFrom(this.http.get<R>(`${API}/options`))); await this.load(); }
+    catch (err) { this.toast.show(errorMessage(err, 'تعذّر الحفظ')); }
+    finally { this.busy.set(false); }
+  }
+  async cancel(c: R) {
+    const reason = prompt('سبب إلغاء التحصيل؟') ?? '';
+    if (!reason.trim()) { this.toast.show('سبب الإلغاء إلزامي'); return; }
+    this.busy.set(true);
+    try { await firstValueFrom(this.http.post(`${API}/${c.id}/cancel`, { reason: reason.trim() }, key())); this.toast.show('تم الإلغاء'); this.o.set(await firstValueFrom(this.http.get<R>(`${API}/options`))); await this.load(); }
+    catch (err) { this.toast.show(errorMessage(err, 'تعذّر الإلغاء')); }
+    finally { this.busy.set(false); }
+  }
+}

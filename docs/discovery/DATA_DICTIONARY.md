@@ -11,7 +11,7 @@
 | المسارات في DATA | 117 (doc 27، meta-flag 5، legacy-ref 3، collection 53، system-table 2، lookup 27) |
 | مجموعات ليها شكل حقول من البيانات الحقيقية | 20 |
 | مجموع السجلات الحقيقية (من الزحف السابق) | 4,900 في 29 مسار فيه بيانات |
-| جداول السيرفر | 69 من الـ migrations + جدول `migrations` بتاع TypeORM = 70 (نفس العدد اللي المرحلة 2 قاسته) |
+| جداول السيرفر | 70 من الـ migrations + جدول `migrations` بتاع TypeORM = 71 (نفس العدد اللي المرحلة 2 قاسته) |
 
 ## 2. ترحيلات شكل البيانات في الواجهة القديمة (1 ← 9)
 | الإصدار | الوصف | الدالة |
@@ -901,6 +901,26 @@
 | `approval_request_id` | `uuid` | — |
 | `approved_at` | `timestamptz` | — |
 | `approved_by` | `uuid` | — |
+| `cancel_reason` | `text` | — |
+| `rev` | `int` | NOT NULL DEFAULT 1 |
+| `created_by` | `uuid` | NOT NULL |
+| `created_at` | `timestamptz` | NOT NULL DEFAULT now() |
+| `updated_at` | `timestamptz` | NOT NULL DEFAULT now() |
+
+### `client_collections` — `1767400000000-ClientCollections`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `uuid` | PRIMARY KEY DEFAULT gen_random_uuid() |
+| `code` | `text` | NOT NULL UNIQUE |
+| `customer_id` | `text` | NOT NULL |
+| `project_id` | `text` | — |
+| `certificate_id` | `uuid` | REFERENCES "client_certificates"("id") |
+| `collection_date` | `date` | NOT NULL |
+| `amount` | `numeric(20,6)` | NOT NULL CHECK ("amount" > 0) |
+| `method` | `text` | NOT NULL CHECK ("method" IN ('تحويل بنكي','شيك','نقدي','دفعة مقدمة','أخرى')) |
+| `ref_no` | `text` | — |
+| `notes` | `text` | — |
+| `status` | `text` | NOT NULL DEFAULT 'مسجّل' CHECK ("status" IN ('مسجّل','ملغي')) |
 | `cancel_reason` | `text` | — |
 | `rev` | `int` | NOT NULL DEFAULT 1 |
 | `created_by` | `uuid` | NOT NULL |

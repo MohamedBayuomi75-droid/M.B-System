@@ -1,0 +1,58 @@
+import { Injectable } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource, EntityManager } from 'typeorm';
+
+export type Tx = EntityManager;
+export interface CollectionRow {
+  id: string; code: string; customer_id: string; project_id: string | null; certificate_id: string | null; collection_date: string; amount: string; method: string;
+  ref_no: string | null; notes: string | null; status: string; cancel_reason: string | null; rev: number; created_by: string; created_at: Date;
+}
+export interface CertRef { id: string; code: string; customer_id: string; project_id: string | null; status: string; payable: string; collected: string }
+
+/** طبقة الوصول لتحصيلات العملاء — SQL بس */
+@Injectable()
+export class ClientCollectionsRepository {
+  constructor(@InjectDataSource() private readonly ds: DataSource) {}
+  private m(em?: Tx) { return em ?? this.ds.manager; }
+
+  list(f: { customerId?: string; certificateId?: string; status?: string }): Promise<CollectionRow[]> {
+    const w: string[] = []; const p: unknown[] = [];
+    if (f.customerId) { p.push(f.customerId); w.push(`customer_id = $${p.length}`); }
+    if (f.certificateId) { p.push(f.certificateId); w.push(`certificate_id::text = $${p.length}`); }
+    if (f.status) { p.push(f.status); w.push(`status = $${p.length}`); }
+    return this.ds.query(`SELECT * FROM client_collections ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY collection_date DESC, created_at DESC LIMIT 500`, p);
+  }
+  async get(id: string, em?: Tx, lock = false): Promise<CollectionRow | null> {
+    return (await this.m(em).query(`SELECT * FROM client_collections WHERE id::text = $1 ${lock ? 'FOR UPDATE' : ''}`, [id]))[0] ?? null;
+  }
+  newId(em: Tx): Promise<string> { return em.query(`SELECT gen_random_uuid() AS id`).then((r) => r[0].id); }
+  async cert(id: string, em?: Tx, lock = false): Promise<CertRef | null> {
+    return (await this.m(em).query(`SELECT id, code, customer_id, project_id, status, payable, collected FROM client_certificates WHERE id::text = $1 ${lock ? 'FOR UPDATE' : ''}`, [id]))[0] ?? null;
+  }
+  /** مستخلصات معتمدة لسه عليها متبقي (للاختيار في الشاشة) */
+  openCerts(): Promise<CertRef[]> {
+    return this.ds.query(`SELECT id, code, customer_id, project_id, status, payable, collected FROM client_certificates WHERE status IN ('معتمد','محصّل جزئياً') ORDER BY created_at DESC LIMIT 1000`);
+  }
+  async setCertCollected(em: Tx, id: string, collected: string, status: string): Promise<void> {
+    await em.query(`UPDATE client_certificates SET collected = $2, status = $3, rev = rev + 1, updated_at = now() WHERE id::text = $1`, [id, collected, status]);
+  }
+  async exists(collection: 'clients.customers' | 'projects', id: string): Promise<boolean> {
+    return (await this.ds.query(`SELECT 1 FROM legacy_records WHERE collection = $1 AND id = $2 AND deleted_at IS NULL`, [collection, id])).length > 0;
+  }
+  async names(collection: 'clients.customers' | 'projects'): Promise<{ id: string; name: string }[]> {
+    return this.ds.query(`SELECT id, coalesce(data->>'name', data->>'title', id) AS name FROM legacy_records WHERE collection = $1 AND deleted_at IS NULL ORDER BY 2 LIMIT 2000`, [collection]);
+  }
+  async insert(em: Tx, id: string, c: Record<string, unknown>): Promise<void> {
+    const k = Object.keys(c);
+    await em.query(`INSERT INTO client_collections (id, ${k.join(', ')}) VALUES ($1, ${k.map((_, i) => `$${i + 2}`).join(', ')})`, [id, ...k.map((x) => c[x])]);
+  }
+  async update(em: Tx, id: string, set: Record<string, unknown>): Promise<void> {
+    const k = Object.keys(set);
+    await em.query(`UPDATE client_collections SET ${k.map((x, i) => `${x} = $${i + 2}`).join(', ')}, rev = rev + 1, updated_at = now() WHERE id = $1`, [id, ...k.map((x) => set[x])]);
+  }
+  async addEvent(em: Tx, type: string, id: string, payload: Record<string, unknown>, by: string): Promise<void> {
+    const [{ n }] = await em.query(`SELECT count(*)::int AS n FROM integration_events WHERE aggregate_type = 'client-collection' AND aggregate_id = $1`, [id]);
+    await em.query(`INSERT INTO integration_events (event_type, aggregate_type, aggregate_id, idempotency_key, payload, created_by) VALUES ($1, 'client-collection', $2, $3, $4::jsonb, $5)
+      ON CONFLICT (idempotency_key) DO NOTHING`, [type, id, `${type}:${id}:${n + 1}`, JSON.stringify(payload), by]);
+  }
+}

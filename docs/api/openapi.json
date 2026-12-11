@@ -381,6 +381,14 @@
     ],
     "type": "object"
    },
+   "CancelCollectionDto": {
+    "properties": {
+     "reason": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "CancelDto": {
     "properties": {
      "reason": {
@@ -977,6 +985,50 @@
      "orderDate",
      "amount",
      "reason"
+    ],
+    "type": "object"
+   },
+   "CreateCollectionDto": {
+    "properties": {
+     "amount": {
+      "example": "25000.50",
+      "type": "string"
+     },
+     "certificateId": {
+      "description": "مستخلص معتمد (اختياري) — التحصيل بيتخصم من متبقيه",
+      "type": "string"
+     },
+     "collectionDate": {
+      "type": "string"
+     },
+     "customerId": {
+      "type": "string"
+     },
+     "method": {
+      "enum": [
+       "تحويل بنكي",
+       "شيك",
+       "نقدي",
+       "دفعة مقدمة",
+       "أخرى"
+      ],
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "refNo": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "customerId",
+     "collectionDate",
+     "amount",
+     "method"
     ],
     "type": "object"
    },
@@ -7889,6 +7941,166 @@
     "summary": "إرسال المستخلص لمحرك الاعتمادات (فصل المهام إلزامي)",
     "tags": [
      "v1 client certificates"
+    ]
+   }
+  },
+  "/api/v1/client-collections": {
+   "get": {
+    "operationId": "ClientCollectionsController_list",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "customerId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "certificateId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "قايمة التحصيلات (فلتر العميل/المستخلص/الحالة) + إجمالي المحصّل",
+    "tags": [
+     "v1 client collections"
+    ]
+   },
+   "post": {
+    "operationId": "ClientCollectionsController_create",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateCollectionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تحصيل جديد — CR-سنة-nnnnn بدون فجوات، Idempotency-Key إلزامي",
+    "tags": [
+     "v1 client collections"
+    ]
+   }
+  },
+  "/api/v1/client-collections/options": {
+   "get": {
+    "operationId": "ClientCollectionsController_options",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "العملاء والمشاريع والمستخلصات المفتوحة + صلاحيات الشاشة",
+    "tags": [
+     "v1 client collections"
+    ]
+   }
+  },
+  "/api/v1/client-collections/{id}": {
+   "get": {
+    "operationId": "ClientCollectionsController_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 client collections"
+    ]
+   }
+  },
+  "/api/v1/client-collections/{id}/cancel": {
+   "post": {
+    "operationId": "ClientCollectionsController_cancel",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CancelCollectionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إلغاء تحصيل بسبب (بيرجّع المتبقي على المستخلص)",
+    "tags": [
+     "v1 client collections"
     ]
    }
   },

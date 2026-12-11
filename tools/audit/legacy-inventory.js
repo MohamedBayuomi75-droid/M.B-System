@@ -63,7 +63,7 @@ const PAGES = {
   'ledger.payments': { group: 'م-5', data: ['ledger.payments'], full: ['الحذف', 'التصدير', 'طباعة الكشف', 'المرفقات'], dec: '7.3' },
   expenses: { group: 'م-2', data: ['expenses', 'licenseExpenses'], note: 'شاشة `/app/expenses` جاهزة (13م.4ج): لوحات الفئات والأقسام والجدول، والمصروف بالبنود (والمعدة)، والنسخ القديمة (supervisorExpenses/licenseExpenses)، وإدارة البنود والأقسام. «صرف وقود» وطباعة PDF من الشاشة الكاملة. القايمة اتقلبت 2026-12-07 بموافقة المستخدم' },
   costs: { group: 'م-5', data: ['costs'], full: ['التصدير', 'الطباعة'], dec: 'DEC-0145' },
-  'clients.collections': { group: 'م-4', data: ['clients.collections'] },
+  'clients.collections': { group: 'م-4', data: ['clients.collections'], full: ['الطباعة', 'المرفقات', 'الحقول المخصصة'], note: 'شاشة `/app/client-collections` جاهزة (13م.6د): تحصيل ثابت بترقيم CR وربط اختياري بمستخلص معتمد (تحديث المحصّل والحالة بقفل على المستخلص) وإلغاء بسبب بدل الحذف وأحداث integration_events، في جدول مستقل (client_collections). القايمة اتقلبت 2026-12-11 بالخطة الموحّدة' },
   'clients.accounts': { group: 'م-4', data: [] },
   'safety.items': { data: [] },
   'gl.accounts': { data: [] },

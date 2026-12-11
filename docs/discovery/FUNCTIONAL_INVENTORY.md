@@ -54,7 +54,7 @@
 | LEG-0030 | [الدفعات](#ledgerpayments) | الحسابات | angular /supplier-payments | 12 | 3 | [ديسكتوب](visual-baseline/desktop/ledger.payments.png) · [موبايل](visual-baseline/mobile/ledger.payments.png) |
 | LEG-0031 | [مصاريف شاملة](#expenses) | الحسابات | angular /expenses | 9 | 0 | [ديسكتوب](visual-baseline/desktop/expenses.png) · [موبايل](visual-baseline/mobile/expenses.png) |
 | LEG-0032 | [تكاليف شاملة](#costs) | الحسابات | angular /costs | 9 | 0 | [ديسكتوب](visual-baseline/desktop/costs.png) · [موبايل](visual-baseline/mobile/costs.png) |
-| LEG-0033 | [الإيرادات](#clientscollections) | الحسابات | legacy /legacy/ | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.collections.png) · [موبايل](visual-baseline/mobile/clients.collections.png) |
+| LEG-0033 | [الإيرادات](#clientscollections) | الحسابات | angular /client-collections | 8 | 1 | [ديسكتوب](visual-baseline/desktop/clients.collections.png) · [موبايل](visual-baseline/mobile/clients.collections.png) |
 | LEG-0034 | [حسابات العملاء](#clientsaccounts) | الحسابات | legacy /legacy/ | 5 | 1 | [ديسكتوب](visual-baseline/desktop/clients.accounts.png) · [موبايل](visual-baseline/mobile/clients.accounts.png) |
 | LEG-0035 | [تقارير الموارد البشرية](#reports) | التقارير | angular /hr-reports | 27 | 0 | [ديسكتوب](visual-baseline/desktop/reports.png) · [موبايل](visual-baseline/mobile/reports.png) |
 | LEG-0036 | [تقارير العملاء والمشاريع](#clientsreports) | التقارير | legacy /legacy/ | 3 | 0 | [ديسكتوب](visual-baseline/desktop/clients.reports.png) · [موبايل](visual-baseline/mobile/clients.reports.png) |
@@ -748,7 +748,7 @@
 
 ### <a id="clientscollections"></a>الإيرادات — `clients.collections` — LEG-0033
 - **القسم:** الحسابات · **في القايمة:** أيوه · **دالة الرسم:** `renderClientsCollectionsPage` (renderer/modules/clients/pages-collections.js:28)
-- **المكان المستهدف:** legacy /legacy/ · **الاختبارات:** phase13.js، phase20.js
+- **المكان المستهدف:** angular /client-collections · **الاختبارات:** phase13.js، phase20.js
 - **العنوان الظاهر:** الإيرادات / التحصيلات · **التبويبات:** —
 - **اللقطات:** [ديسكتوب](visual-baseline/desktop/clients.collections.png) · [موبايل](visual-baseline/mobile/clients.collections.png)
 

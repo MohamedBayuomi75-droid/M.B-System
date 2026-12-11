@@ -252,6 +252,9 @@ jobs:
       - name: Client certificates — 13M.6c (F-03 cumulative with Money, CC numbering, dev default approval seed, SoD approval, immutable approved, view-only)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/client-certificates-e2e.js
+      - name: Client collections — 13M.6d (CR numbering, certificate link and status, over-collection refused, cancel with reason, view-only)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/client-collections-e2e.js
       - name: Client BOQs and work surveys — 13M.6b (survey methods and Money totals, BQ/WS numbering, cancel with reason, view-only)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/client-quantities-e2e.js

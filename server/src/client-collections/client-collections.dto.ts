@@ -1,0 +1,19 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsIn, IsOptional, IsString, Length, Matches } from 'class-validator';
+import { IsMoneyString } from '../common/money.validators';
+import { METHODS } from './client-collections-rules';
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+export class CreateCollectionDto {
+  @ApiProperty() @IsString() @Length(1, 100) customerId: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(1, 100) projectId?: string;
+  @ApiPropertyOptional({ description: 'مستخلص معتمد (اختياري) — التحصيل بيتخصم من متبقيه' }) @IsOptional() @IsString() @Length(36, 36) certificateId?: string;
+  @ApiProperty() @Matches(DATE) collectionDate: string;
+  @ApiProperty({ example: '25000.50' }) @IsMoneyString() amount: string;
+  @ApiProperty({ enum: METHODS }) @IsIn([...METHODS]) method: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 200) refNo?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 4000) notes?: string;
+}
+export class CancelCollectionDto {
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(1, 2000) reason?: string;
+}

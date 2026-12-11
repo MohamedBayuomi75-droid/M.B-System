@@ -9,7 +9,7 @@ import * as path from 'node:path';
  *  - موديول مايستوردش Repository موديول تاني (بيستخدم الـ Service المعلن بس).
  * أي موديول جديد بيتضاف للقائمة دي.
  */
-const LAYERED_MODULES = ['kpis', 'projects', 'workers', 'people', 'leaves', 'dailies', 'dues', 'equipment', 'costs', 'field-items', 'gl', 'approvals', 'history', 'parties', 'finance-rules', 'stock', 'warehouses', 'client-contracts', 'client-quantities', 'client-certificates'];
+const LAYERED_MODULES = ['kpis', 'projects', 'workers', 'people', 'leaves', 'dailies', 'dues', 'equipment', 'costs', 'field-items', 'gl', 'approvals', 'history', 'parties', 'finance-rules', 'stock', 'warehouses', 'client-contracts', 'client-quantities', 'client-certificates', 'client-collections'];
 const SRC = path.join(__dirname);
 
 describe('architecture: layer boundaries for layered modules', () => {
