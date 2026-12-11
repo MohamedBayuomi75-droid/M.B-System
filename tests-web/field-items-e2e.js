@@ -24,7 +24,12 @@ function readResponse(page, pred) {
     let body = null; const net = BODIES.find((y) => y.rq === r.request());
     try { body = net ? (net.t ? JSON.parse(net.t) : null) : await r.json(); } catch (e) { /* */ }
     // سباق: ممكن الاستجابة توصل قبل ما نص الجسم يتسجّل في BODIES (فلاك الـ CI) — نقرأه من الاستجابة نفسها
-    if (body === null) { try { body = await r.json(); } catch (e) { /* */ } }
+    for (let i = 0; body === null && i < 20; i++) {
+      await page.waitForTimeout(100);
+      const n2 = BODIES.find((y) => y.rq === r.request());
+      if (n2 && n2.t) { try { body = JSON.parse(n2.t); } catch (e) { /* */ } }
+      if (body === null) { try { body = await r.json(); } catch (e) { /* */ } }
+    }
     return { status: () => r.status(), body };
   });
 }
