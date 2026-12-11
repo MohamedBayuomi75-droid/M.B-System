@@ -6,5 +6,5 @@ import { StockRepository } from './stock.repository';
 import { StockService } from './stock.service';
 
 /** المخازن — التسويات المخزنية المعتمدة (B-51) */
-@Module({ imports: [ApprovalsModule, DataModule], controllers: [StockController], providers: [StockService, StockRepository] })
+@Module({ imports: [ApprovalsModule, DataModule], controllers: [StockController], providers: [StockService, StockRepository], exports: [StockService] })
 export class StockModule {}

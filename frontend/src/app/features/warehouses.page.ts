@@ -2,7 +2,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { legacyUrl } from '../core/page-routes';
 import { errorMessage, SessionService } from '../core/session.service';
@@ -35,7 +35,7 @@ const matches = (q: string, fields: unknown[]) => { const t = norm(q).split(/\s+
  */
 @Component({
   selector: 'app-warehouses',
-  imports: [FormsModule, NgTemplateOutlet],
+  imports: [FormsModule, NgTemplateOutlet, RouterLink],
   template: `
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
@@ -44,8 +44,9 @@ const matches = (q: string, fields: unknown[]) => { const t = norm(q).split(/\s+
       <div class="btn-row" style="margin-bottom:12px;flex-wrap:wrap;gap:6px;" id="whTabs">
         @for (t of tabs; track t[0]) { <button type="button" class="btn btn-sm wh-tab" [class.btn-primary]="tab() === t[0]" [class.btn-outline]="tab() !== t[0]" [attr.data-tab]="t[0]" (click)="setTab(t[0])">{{ t[1] }}</button> }
         @if (canAdd && (tab() === 'stock' || tab() === 'moves')) {
-          <a class="btn btn-primary btn-sm" [href]="full" id="btnWhIn" style="margin-right:auto;" title="الاستلام بتكلفته من الشاشة الكاملة (B-20)">+ استلام</a>
-          <a class="btn btn-outline btn-sm" [href]="full" id="btnWhOut" title="الصرف من الشاشة الكاملة (B-20)">+ صرف</a>
+          <a class="btn btn-primary btn-sm" routerLink="/warehouses/inventory" id="btnWhIn" style="margin-right:auto;" title="استلام بتكلفة">+ استلام</a>
+          <a class="btn btn-outline btn-sm" routerLink="/warehouses/inventory" id="btnWhOut" title="صرف بتكلفة المتوسط">+ صرف</a>
+          <a class="btn btn-outline btn-sm" routerLink="/warehouses/inventory" id="btnWhCount" title="تقييم وجرد">تقييم وجرد</a>
           <button type="button" class="btn btn-outline btn-sm" id="btnWhTransfer" (click)="openTransfer()">+ تحويل</button>
         }
         @if (canAdd && tab() === 'items') { <button type="button" class="btn btn-primary btn-sm" id="btnWhAddItem" style="margin-right:auto;" (click)="openItem()">+ صنف</button> }

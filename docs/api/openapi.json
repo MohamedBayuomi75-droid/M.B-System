@@ -41,6 +41,21 @@
     ],
     "type": "object"
    },
+   "AddCountLineDto": {
+    "properties": {
+     "itemId": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev",
+     "itemId"
+    ],
+    "type": "object"
+   },
    "AllocationDto": {
     "properties": {
      "amount": {
@@ -387,6 +402,21 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "CancelCountDto": {
+    "properties": {
+     "reason": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev",
+     "reason"
+    ],
     "type": "object"
    },
    "CancelDto": {
@@ -822,6 +852,23 @@
     ],
     "type": "object"
    },
+   "CountLineDto": {
+    "properties": {
+     "countedQty": {
+      "description": "الكمية الفعلية (0 مسموح)",
+      "example": "10",
+      "type": "string"
+     },
+     "itemId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "itemId",
+     "countedQty"
+    ],
+    "type": "object"
+   },
    "CreateAccountDto": {
     "properties": {
      "code": {
@@ -1178,6 +1225,20 @@
      "code",
      "name",
      "kind"
+    ],
+    "type": "object"
+   },
+   "CreateCountDto": {
+    "properties": {
+     "locationId": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "locationId"
     ],
     "type": "object"
    },
@@ -2484,6 +2545,36 @@
     ],
     "type": "object"
    },
+   "IssueDto": {
+    "properties": {
+     "date": {
+      "type": "string"
+     },
+     "itemId": {
+      "type": "string"
+     },
+     "locationId": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "projectId": {
+      "description": "المشروع اللي الصرف عليه (معرّف المشروع)",
+      "type": "string"
+     },
+     "qty": {
+      "example": "2.5",
+      "type": "string"
+     }
+    },
+    "required": [
+     "itemId",
+     "locationId",
+     "qty"
+    ],
+    "type": "object"
+   },
    "ItemDto": {
     "properties": {
      "code": {
@@ -3244,6 +3335,44 @@
     },
     "type": "object"
    },
+   "ReceiptDto": {
+    "properties": {
+     "date": {
+      "type": "string"
+     },
+     "itemId": {
+      "type": "string"
+     },
+     "locationId": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "qty": {
+      "example": "12.5",
+      "type": "string"
+     },
+     "supplierInvoiceId": {
+      "type": "string"
+     },
+     "supplierName": {
+      "type": "string"
+     },
+     "unitCost": {
+      "description": "تكلفة الوحدة — حتى 6 خانات",
+      "example": "35.250000",
+      "type": "string"
+     }
+    },
+    "required": [
+     "itemId",
+     "locationId",
+     "qty",
+     "unitCost"
+    ],
+    "type": "object"
+   },
    "RecordChangeDto": {
     "properties": {
      "baseRev": {
@@ -3521,6 +3650,24 @@
     },
     "required": [
      "personKind"
+    ],
+    "type": "object"
+   },
+   "SaveCountLinesDto": {
+    "properties": {
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/CountLineDto"
+      },
+      "type": "array"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev",
+     "lines"
     ],
     "type": "object"
    },
@@ -15640,6 +15787,345 @@
     "summary": "تقرير موارد بشرية (مصاريف، مشاريع، أقسام، أداء، حركة، جزاءات، إجازات، حضور، يوميات) محسوب في السيرفر بفلاتر الفترة",
     "tags": [
      "v1 hr-reports"
+    ]
+   }
+  },
+  "/api/v1/inventory/counts": {
+   "get": {
+    "operationId": "InventoryController_listCounts",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مستندات الجرد",
+    "tags": [
+     "v1 inventory"
+    ]
+   },
+   "post": {
+    "operationId": "InventoryController_createCount",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateCountDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "جرد جديد لمخزن — SC-سنة-nnnnn بدون فجوات، والكمية الدفترية بتتثبّت وقت الإنشاء",
+    "tags": [
+     "v1 inventory"
+    ]
+   }
+  },
+  "/api/v1/inventory/counts/{id}": {
+   "get": {
+    "operationId": "InventoryController_getCount",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 inventory"
+    ]
+   }
+  },
+  "/api/v1/inventory/counts/{id}/add-line": {
+   "post": {
+    "operationId": "InventoryController_addLine",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AddCountLineDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إضافة صنف رصيده الدفتري صفر",
+    "tags": [
+     "v1 inventory"
+    ]
+   }
+  },
+  "/api/v1/inventory/counts/{id}/cancel": {
+   "post": {
+    "operationId": "InventoryController_cancel",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CancelCountDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إلغاء مسودة جرد بسبب",
+    "tags": [
+     "v1 inventory"
+    ]
+   }
+  },
+  "/api/v1/inventory/counts/{id}/lines": {
+   "post": {
+    "operationId": "InventoryController_saveLines",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SaveCountLinesDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إدخال الكميات الفعلية (مسودة، rev إلزامي)",
+    "tags": [
+     "v1 inventory"
+    ]
+   }
+  },
+  "/api/v1/inventory/counts/{id}/submit": {
+   "post": {
+    "operationId": "InventoryController_submit",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إرسال الفروق للاعتماد كتسويات B-51 (قابلة للإعادة)",
+    "tags": [
+     "v1 inventory"
+    ]
+   }
+  },
+  "/api/v1/inventory/issues": {
+   "post": {
+    "operationId": "InventoryController_issue",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/IssueDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "صرف بتكلفة المتوسط وقت الحركة (مثبّتة) — الرصيد السالب ممنوع (B-50)",
+    "tags": [
+     "v1 inventory"
+    ]
+   }
+  },
+  "/api/v1/inventory/options": {
+   "get": {
+    "operationId": "InventoryController_options",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "الأصناف بتكلفتها + المخازن + المشاريع + صلاحيات الشاشة",
+    "tags": [
+     "v1 inventory"
+    ]
+   }
+  },
+  "/api/v1/inventory/receipts": {
+   "post": {
+    "operationId": "InventoryController_receive",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReceiptDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "استلام بتكلفة وحدة — المتوسط المتحرك بيتحسب على السيرفر (6 خانات HALF_UP)",
+    "tags": [
+     "v1 inventory"
+    ]
+   }
+  },
+  "/api/v1/inventory/valuation": {
+   "get": {
+    "operationId": "InventoryController_valuation",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "locationId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "category",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تقييم المخزون: كمية × متوسط التكلفة (إجمالي أو مخزن واحد)",
+    "tags": [
+     "v1 inventory"
     ]
    }
   },

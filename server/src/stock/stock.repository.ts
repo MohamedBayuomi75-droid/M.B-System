@@ -13,6 +13,10 @@ export interface AdjustmentRow {
 export class StockRepository {
   constructor(@InjectDataSource() private readonly ds: DataSource) {}
   private m(em?: EntityManager) { return em ?? this.ds.manager; }
+  /** تكلفة الصنف الحالية (متوسط أو آخر تكلفة) — لتثبيتها على حركات التسويات المرحّلة (13م.8أ) */
+  async itemCost(itemId: string): Promise<{ avg: string | null; last: string | null } | null> {
+    return (await this.ds.query(`SELECT data->>'avgCost' AS avg, data->>'lastCost' AS last FROM legacy_records WHERE collection = 'warehouses.items' AND id = $1 AND deleted_at IS NULL`, [itemId]))[0] ?? null;
+  }
   list(): Promise<AdjustmentRow[]> { return this.ds.query(`SELECT * FROM stock_adjustments ORDER BY created_at DESC LIMIT 500`); }
   async get(id: string, em?: EntityManager, lock = false): Promise<AdjustmentRow | null> {
     return (await this.m(em).query(`SELECT * FROM stock_adjustments WHERE id::text = $1 ${lock ? 'FOR UPDATE' : ''}`, [id]))[0] ?? null;

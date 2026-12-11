@@ -11,7 +11,7 @@
 | المسارات في DATA | 117 (doc 27، meta-flag 5، legacy-ref 3، collection 53، system-table 2، lookup 27) |
 | مجموعات ليها شكل حقول من البيانات الحقيقية | 20 |
 | مجموع السجلات الحقيقية (من الزحف السابق) | 4,900 في 29 مسار فيه بيانات |
-| جداول السيرفر | 74 من الـ migrations + جدول `migrations` بتاع TypeORM = 75 (نفس العدد اللي المرحلة 2 قاسته) |
+| جداول السيرفر | 76 من الـ migrations + جدول `migrations` بتاع TypeORM = 77 (نفس العدد اللي المرحلة 2 قاسته) |
 
 ## 2. ترحيلات شكل البيانات في الواجهة القديمة (1 ← 9)
 | الإصدار | الوصف | الدالة |
@@ -1639,6 +1639,34 @@
 | `row_version` | `int` | NOT NULL DEFAULT 1 |
 
 **قيود الجدول:** `CHECK (("kind" = 'increase' AND "direction" = 'in') OR ("kind" IN ('deficit','damage') AND "direction" = 'out') OR ("kind" IN ('correction',` · `CHECK (("direction" = 'transfer') = ("to_location_id" IS NOT NULL))` · `CHECK ("to_location_id" IS NULL OR "to_location_id" <> "location_id")` · `CHECK (("status" = 'posted') = ("movement_id" IS NOT NULL AND "posted_at" IS NOT NULL))`
+
+### `stock_count_lines` — `1767700000000-InventoryCosting`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `uuid` | PRIMARY KEY DEFAULT gen_random_uuid() |
+| `count_id` | `uuid` | NOT NULL REFERENCES "stock_counts"("id") |
+| `item_id` | `text` | NOT NULL |
+| `system_qty` | `numeric(18,5)` | NOT NULL |
+| `counted_qty` | `numeric(18,5)` | CHECK ("counted_qty" IS NULL OR "counted_qty" >= 0) |
+| `adjustment_id` | `uuid` | — |
+
+**قيود الجدول:** `UNIQUE ("count_id", "item_id")`
+
+### `stock_counts` — `1767700000000-InventoryCosting`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `uuid` | PRIMARY KEY DEFAULT gen_random_uuid() |
+| `code` | `text` | NOT NULL UNIQUE |
+| `location_id` | `text` | NOT NULL |
+| `count_date` | `date` | NOT NULL DEFAULT CURRENT_DATE |
+| `status` | `text` | NOT NULL DEFAULT 'draft' CHECK ("status" IN ('draft','submitted','cancelled')) |
+| `notes` | `text` | — |
+| `cancel_reason` | `text` | — |
+| `rev` | `int` | NOT NULL DEFAULT 1 |
+| `created_by` | `uuid` | NOT NULL |
+| `created_at` | `timestamptz` | NOT NULL DEFAULT now() |
+| `submitted_at` | `timestamptz` | — |
+| `updated_at` | `timestamptz` | NOT NULL DEFAULT now() |
 
 ### `stock_reservations` — `1764400000000-StockGuard`
 | العمود | النوع | قيود |
