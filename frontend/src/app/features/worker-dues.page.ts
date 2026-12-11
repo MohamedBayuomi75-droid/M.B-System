@@ -1,4 +1,5 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { PageToolsComponent } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -44,7 +45,7 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
  */
 @Component({
   selector: 'app-worker-dues',
-  imports: [FormsModule],
+  imports: [FormsModule, PageToolsComponent],
   template: `
     @if (!tab()) {
       <div class="page">
@@ -108,6 +109,7 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
           @if (c.legacyBal !== +c.bal) { <div id="duesDiff" style="margin:-4px 0 12px;font-size:12.5px;color:var(--ink-soft);">المتبقي بالحساب الجديد للأيام (DEC-0129) — بالحساب القديم: {{ fmtMoney(c.legacyBal) }}</div> }
           }
         }
+        <app-page-tools table="#duesTable" title="المستحقات" file="المستحقات.xlsx" />
         <div class="table-wrap" [style.overflow]="tab() === 'supervisors' ? 'auto' : null"><table class="data-table" id="duesTable">
           <thead><tr>
             @switch (tab()) {

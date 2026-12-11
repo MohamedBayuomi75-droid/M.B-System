@@ -76,7 +76,6 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'workerAttendance', label: 'اليوميات', icon: 'calendar_month', target: 'angular', path: '/worker-attendance' },
   { key: 'workerAttendance', label: 'اليوميات — الشاشة الكاملة', icon: 'calendar_month', target: 'legacy' },
   { key: 'attendance', label: 'حضور الموظفين', icon: 'how_to_reg', target: 'angular', path: '/attendance' },
-  { key: 'attendance', label: 'حضور الموظفين — الشاشة الكاملة', icon: 'how_to_reg', target: 'legacy' },
   { key: 'workerDues', label: 'المستحقات', icon: 'payments', target: 'angular', path: '/worker-dues' },
   { key: 'workerDues', label: 'المستحقات — الشاشة الكاملة', icon: 'payments', target: 'legacy' },
   { key: 'equipment', label: 'المعدات والمركبات', icon: 'agriculture', target: 'angular', path: '/equipment' },
@@ -84,7 +83,6 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'reports', label: 'التقارير', icon: 'assessment', target: 'angular', path: '/hr-reports' },
   { key: 'reports', label: 'التقارير — الشاشة الكاملة', icon: 'assessment', target: 'legacy' },
   { key: 'costs', label: 'التكاليف', icon: 'request_quote', target: 'angular', path: '/costs' },
-  { key: 'costs', label: 'التكاليف — الشاشة الكاملة', icon: 'request_quote', target: 'legacy' },
   { key: 'safety.items', label: 'سجل البنود — السلامة والجودة', icon: 'health_and_safety', target: 'angular', path: '/field-items' },
   // المحاسبة العامة (المرحلة 10، DEC-0148) — شاشات جديدة؛ القيود والخزاين والتقارير بتتفتح مع حزمها (10.2/10.3/10.7)
   { key: 'gl.accounts', label: 'دليل الحسابات', icon: 'account_tree', target: 'angular', path: '/accounting/accounts' },

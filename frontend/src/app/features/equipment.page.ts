@@ -1,4 +1,5 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { PageToolsComponent } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -41,7 +42,7 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
  */
 @Component({
   selector: 'app-equipment',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, PageToolsComponent],
   template: `
     @if (view() === 'daily') {
       <div class="page">
@@ -145,6 +146,7 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
           @if (f.xLic || f.xIns || f.xDocs) { <button type="button" class="btn btn-outline btn-sm" id="eqXClear" (click)="f = { ...empty, q: f.q, status: f.status, ownership: f.ownership, project: f.project }; reload()">مسح الفلاتر</button> }
         </div>
         @if (error() && !modal()) { <div class="err" role="alert" id="eqError">{{ error() }}</div> }
+        <app-page-tools table="#eqTable" title="المعدات" file="المعدات.xlsx" />
         <div class="table-wrap"><table class="data-table" id="eqTable">
           <thead><tr>@for (h of tbl().head; track $index) { <th [style.display]="h.hide ? 'none' : null" [style.width]="h.input ? '36px' : null">@if (h.input) { <input type="checkbox" id="checkAll_equipment" title="تحديد الكل" disabled> } @else { {{ h.text }} }</th> }</tr></thead>
           <tbody>

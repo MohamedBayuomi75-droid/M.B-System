@@ -1,4 +1,5 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { PageToolsComponent } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -26,7 +27,7 @@ const byLabel = (xs: { code: string; label: string }[]) => xs.slice().sort((a, b
  */
 @Component({
   selector: 'app-attendance',
-  imports: [FormsModule],
+  imports: [FormsModule, PageToolsComponent],
   template: `
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
@@ -53,6 +54,7 @@ const byLabel = (xs: { code: string; label: string }[]) => xs.slice().sort((a, b
       </div>
       @if (error() && !modal()) { <div class="err" role="alert" id="attError">{{ error() }}</div> }
       <div class="table-wrap">
+        <app-page-tools table="#attTable" title="حضور الموظفين" file="حضور-الموظفين.xlsx" />
         <table class="data-table" id="attTable">
           <thead><tr><th>التاريخ</th><th>الموظف</th><th>الحالة</th><th>وقت الحضور</th><th>وقت الانصراف</th><th>ملاحظات</th><th></th></tr></thead>
           <tbody>

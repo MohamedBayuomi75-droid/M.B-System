@@ -1,4 +1,5 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { PageToolsComponent } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -28,7 +29,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
  */
 @Component({
   selector: 'app-costs',
-  imports: [FormsModule],
+  imports: [FormsModule, PageToolsComponent],
   template: `
     @if (tab() === '__all') {
       <div class="page comp-costs" data-owner="costs">
@@ -137,6 +138,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
           <div class="stat-card"><div class="num">{{ t()?.cards?.count ?? 0 }}</div><div class="lbl">عدد التكاليف</div></div>
           <div class="stat-card" [class.debt]="t()?.cards?.total"><div class="num">{{ fmtMoney(t()?.cards?.total) }}</div><div class="lbl">الإجمالي</div></div>
         </div>
+        <app-page-tools table="#cstTable" title="التكاليف" file="التكاليف.xlsx" />
         <div class="table-wrap"><table class="data-table" id="cstTable">
           <thead><tr><th>التاريخ</th><th>الاسم</th><th>البند</th><th>القسم</th><th>المشروع</th><th>ملاحظات</th><th>المبلغ</th><th></th></tr></thead>
           <tbody>

@@ -270,6 +270,9 @@ jobs:
       - name: أدوات صفحات العملاء — مرفقات/Excel/طباعة (13م.7أ)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/client-tools-e2e.js
+      - name: أدوات التصدير/الطباعة لصفحات الموارد البشرية والمشاريع (13م.7ب)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/hr-tools-e2e.js
       - name: Client BOQs and work surveys — 13M.6b (survey methods and Money totals, BQ/WS numbering, cancel with reason, view-only)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/client-quantities-e2e.js

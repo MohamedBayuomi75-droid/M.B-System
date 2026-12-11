@@ -1,4 +1,5 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { PageToolsComponent } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -35,7 +36,7 @@ const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{
  */
 @Component({
   selector: 'app-workers',
-  imports: [FormsModule, RouterLink, AttachmentsPanelComponent],
+  imports: [FormsModule, RouterLink, AttachmentsPanelComponent, PageToolsComponent],
   template: `
     @if (dept() === null) {
       <div class="page">
@@ -96,6 +97,7 @@ const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{
           @if (f.xCard || f.xIns || f.xDocs || f.xData || f.q.trim()) { <button type="button" class="btn btn-outline btn-sm" id="wrkXClear" (click)="f = { ...empty }; reload()">مسح الفلاتر</button> }
         </div>
         @if (error() && !modal()) { <div class="err" role="alert" id="wkError">{{ error() }}</div> }
+        <app-page-tools table="#wkTable" title="العمال" file="العمال.xlsx" />
         <div class="table-wrap"><table class="data-table" id="wkTable" [attr.data-layout-ent]="mode() === 'temp' ? 'workersTemp' : null">
           <!-- الأعمدة بتخطيط الأعمدة المحفوظ زي القديمة (DEC-0122): legacy-table-layout.ts -->
           <thead><tr>@for (h of tbl().head; track $index) { <th [style.display]="h.hide ? 'none' : null" [attr.data-col-key]="h.key || null" [attr.data-auto-col]="h.auto ? '1' : null">{{ h.text }}</th> }</tr></thead>

@@ -33,21 +33,34 @@ export interface ToolsSpec { title: string; file: string; head: string[]; rows: 
   selector: 'app-page-tools',
   template: `
     <span class="page-tools no-print">
-      <button type="button" class="btn btn-outline btn-sm pt-xlsx" [disabled]="!spec()?.rows?.length" (click)="xlsx()">📊 Excel</button>
+      <button type="button" class="btn btn-outline btn-sm pt-xlsx" [disabled]="!table() && !spec()?.rows?.length" (click)="xlsx()">📊 Excel</button>
       <button type="button" class="btn btn-outline btn-sm pt-print" (click)="print()">🖨️ طباعة</button>
       @if (err()) { <small style="color:#b91c1c;">{{ err() }}</small> }
     </span>`,
 })
 export class PageToolsComponent {
   readonly spec = input<ToolsSpec | null>(null);
+  /** بديل: selector لجدول معروض (التصدير بيطابق اللي على الشاشة، من غير أي حساب في الواجهة). */
+  readonly table = input('');
+  readonly title = input('تقرير');
+  readonly file = input('تقرير.xlsx');
   readonly err = signal('');
   async xlsx() {
-    const s = this.spec(); if (!s) return;
+    const s = this.table() ? this.fromTable() : this.spec(); if (!s) return;
     const nums = new Set(s.numCols ?? []);
     try {
       await exportReport({ title: s.title, sheet: s.title.slice(0, 30), file: s.file, head: s.head, rows: s.rows.map((r) => r.map((v, i) => (nums.has(i) ? xn(v) : v))), total: s.total, wide: [1] });
       this.err.set('');
     } catch { this.err.set('تعذّر التصدير'); }
+  }
+  private fromTable(): ToolsSpec | null {
+    const t = document.querySelector(this.table()) as HTMLTableElement | null; if (!t) return null;
+    const ths = Array.from(t.querySelectorAll('thead th'));
+    const keep = ths.map((th, i) => ((th.textContent ?? '').trim() ? i : -1)).filter((i) => i >= 0);
+    const head = keep.map((i) => (ths[i].textContent ?? '').trim());
+    const rows = Array.from(t.querySelectorAll('tbody tr')).map((tr) => Array.from(tr.children))
+      .filter((c) => c.length === ths.length).map((c) => keep.map((i) => (c[i].textContent ?? '').replace(/\s+/g, ' ').trim()));
+    return { title: this.title(), file: this.file(), head, rows };
   }
   print() { window.print(); }
 }

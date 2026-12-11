@@ -1,4 +1,5 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { PageToolsComponent } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -47,7 +48,7 @@ const T = {
  */
 @Component({
   selector: 'app-people',
-  imports: [FormsModule, RouterLink, AttachmentsPanelComponent],
+  imports: [FormsModule, RouterLink, AttachmentsPanelComponent, PageToolsComponent],
   template: `
     @if (dept() === null) {
       <div class="page">
@@ -122,6 +123,7 @@ const T = {
         </div>
         }
         @if (error() && !modal()) { <div class="err" role="alert" id="pplError">{{ error() }}</div> }
+        <app-page-tools table="#pplTable" title="الأشخاص" file="الأشخاص.xlsx" />
         <div class="table-wrap"><table class="data-table" id="pplTable" [attr.data-layout-ent]="mode() === 'external' ? 'driversExt' : null">
           <!-- الأعمدة بتخطيط الأعمدة المحفوظ زي القديمة (DEC-0122، د-5): legacy-table-layout.ts -->
           <thead><tr>@for (h of tbl().head; track $index) { <th [style.display]="h.hide ? 'none' : null" [attr.data-col-key]="h.key || null" [attr.data-auto-col]="h.auto ? '1' : null">{{ h.text }}</th> }</tr></thead>

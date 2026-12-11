@@ -1,4 +1,5 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { PageToolsComponent } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -30,7 +31,7 @@ const fmtMoney = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { m
  */
 @Component({
   selector: 'app-projects',
-  imports: [FormsModule, AttachmentsPanelComponent],
+  imports: [FormsModule, AttachmentsPanelComponent, PageToolsComponent],
   template: `
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
@@ -78,6 +79,7 @@ const fmtMoney = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { m
       </div>
       @if (error() && !modal()) { <div class="err" role="alert" id="projError">{{ error() }}</div> }
 
+      <app-page-tools table="#projTable" title="المشاريع" file="المشاريع.xlsx" />
       <div class="table-wrap"><table class="data-table" id="projTable">
         <thead><tr><th>الكود</th><th>المشروع</th><th>العميل</th><th>المرحلة</th><th>القيمة</th><th>التقدم</th><th>موارد</th><th>التكلفة</th><th>ملاحظات</th><th></th></tr></thead>
         <tbody>
