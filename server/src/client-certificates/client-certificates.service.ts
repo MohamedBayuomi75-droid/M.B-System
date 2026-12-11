@@ -5,6 +5,7 @@ import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
+import { dateOnly } from '../common/date-only';
 import { TransactionRunner } from '../common/transaction';
 import { NumberingService } from '../numbering/numbering.service';
 import { codeOf, computeCertificate, year } from './client-certificates-rules';
@@ -59,7 +60,7 @@ export class ClientCertificatesService implements OnModuleInit {
     return c;
   }
   private dto(c: CertRow) {
-    return { id: c.id, code: c.code, contractId: c.contract_id, customerId: c.customer_id, projectId: c.project_id, certNo: c.cert_no, certDate: c.cert_date, prevCertId: c.prev_cert_id,
+    return { id: c.id, code: c.code, contractId: c.contract_id, customerId: c.customer_id, projectId: c.project_id, certNo: c.cert_no, certDate: dateOnly(c.cert_date), prevCertId: c.prev_cert_id,
       prevCumulativeGross: c.prev_cumulative_gross, prevCumulativeNet: c.prev_cumulative_net, currentWorks: c.current_works, extras: c.extras, excluded: c.excluded, deductions: c.deductions,
       advanceDeduct: c.advance_deduct, retentionPct: c.retention_pct, withholdingPct: c.withholding_pct, vatPct: c.vat_pct, taxUnapproved: c.tax_unapproved,
       cumulativeGross: c.cumulative_gross, retentionAmount: c.retention_amount, withholdingAmount: c.withholding_amount, cumulativeNet: c.cumulative_net, periodDue: c.period_due,
@@ -133,7 +134,7 @@ export class ClientCertificatesService implements OnModuleInit {
       const inp = { currentWorks: this.nz(dto.currentWorks, c.current_works), extras: this.nz(dto.extras, c.extras), excluded: this.nz(dto.excluded, c.excluded), deductions: this.nz(dto.deductions, c.deductions),
         advanceDeduct: this.nz(dto.advanceDeduct, c.advance_deduct), retentionPct: dto.retentionPct ?? c.retention_pct, withholdingPct: dto.withholdingPct ?? c.withholding_pct, vatPct: dto.vatPct ?? c.vat_pct };
       const out = this.calc(prev, inp);
-      await this.repo.update(em, id, { cert_date: dto.certDate ?? c.cert_date, notes: dto.notes ?? c.notes, prev_cert_id: prev?.id ?? null, prev_cumulative_gross: prev?.cumulative_gross ?? '0', prev_cumulative_net: prev?.cumulative_net ?? '0',
+      await this.repo.update(em, id, { cert_date: dto.certDate ?? dateOnly(c.cert_date), notes: dto.notes ?? c.notes, prev_cert_id: prev?.id ?? null, prev_cumulative_gross: prev?.cumulative_gross ?? '0', prev_cumulative_net: prev?.cumulative_net ?? '0',
         current_works: inp.currentWorks, extras: inp.extras, excluded: inp.excluded, deductions: inp.deductions, advance_deduct: inp.advanceDeduct,
         retention_pct: inp.retentionPct, withholding_pct: inp.withholdingPct, vat_pct: inp.vatPct, tax_unapproved: out.taxUnapproved,
         cumulative_gross: out.cumulativeGross, retention_amount: out.retentionAmount, withholding_amount: out.withholdingAmount, cumulative_net: out.cumulativeNet,

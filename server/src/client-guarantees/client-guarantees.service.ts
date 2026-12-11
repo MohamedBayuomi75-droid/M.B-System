@@ -4,6 +4,7 @@ import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
+import { dateOnly } from '../common/date-only';
 import { TransactionRunner } from '../common/transaction';
 import { NumberingService } from '../numbering/numbering.service';
 import { codeOf, daysUntil, effStatus, isLive, todayISO, totals, year } from './client-guarantees-rules';
@@ -13,7 +14,7 @@ import { ClientGuaranteesRepository, GuaranteeRow, Tx } from './client-guarantee
 export const PAGE = 'clients.guarantees';
 export const DOC_TYPE = 'client-guarantee';
 const err = (s: number, code: string, message: string) => ({ statusCode: s, code, message });
-const d10 = (v: string | Date | null) => (v == null ? null : typeof v === 'string' ? v.slice(0, 10) : v.toISOString().slice(0, 10));
+const d10 = dateOnly;
 
 /**
  * خطابات ضمان العملاء (13م.6هـ). الساري/قيد التجديد بس هو اللي بيتعدّل أو يتجدد؛ التحرير والمصادرة والإلغاء حالات نهائية.

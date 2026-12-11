@@ -6,6 +6,7 @@ import { hasPagePermission } from '../authz/effective-permissions';
 import { TransactionRunner } from '../common/transaction';
 import { NumberingService } from '../numbering/numbering.service';
 import { calcItem, codeOf, ItemIn, SURVEY_STATUSES, totalOf, year } from './client-quantities-rules';
+import { dateOnly } from '../common/date-only';
 import { CancelDto, CreateBoqDto, CreateSurveyDto, SurveyStatusDto, UpdateBoqDto, UpdateSurveyDto } from './client-quantities.dto';
 import { ClientQuantitiesRepository, HeadRow, ItemRow, Kind, Tx } from './client-quantities.repository';
 
@@ -35,7 +36,7 @@ export class ClientQuantitiesService {
   private head(k: Kind, h: HeadRow) {
     const base = { id: h.id, code: h.code, customerId: h.customer_id, projectId: h.project_id, notes: h.notes, status: h.status, total: h.total, cancelReason: h.cancel_reason, rev: h.rev, createdAt: h.created_at, updatedAt: h.updated_at };
     return k === 'boq' ? { ...base, title: h.title, surveyIds: h.survey_ids ?? [] }
-      : { ...base, workType: h.work_type, location: h.location, officer: h.officer, supervisor: h.supervisor, execDate: h.exec_date };
+      : { ...base, workType: h.work_type, location: h.location, officer: h.officer, supervisor: h.supervisor, execDate: dateOnly(h.exec_date ?? null) };
   }
   private item(k: Kind, i: ItemRow) {
     const b = { lineNo: i.line_no, code: i.code, name: i.name, unit: i.unit, qty: i.qty, price: i.price, total: i.total };

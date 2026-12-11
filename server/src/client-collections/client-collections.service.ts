@@ -4,6 +4,7 @@ import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
+import { dateOnly } from '../common/date-only';
 import { TransactionRunner } from '../common/transaction';
 import { NumberingService } from '../numbering/numbering.service';
 import { certStatus, codeOf, remaining, year } from './client-collections-rules';
@@ -27,7 +28,7 @@ export class ClientCollectionsService {
   }
   private inScope(u: AuthUser, projectId: string | null) { return u.role === 'admin' || !u.projectScope || (!!projectId && u.projectScope.includes(projectId)); }
   private dto(c: CollectionRow) {
-    return { id: c.id, code: c.code, customerId: c.customer_id, projectId: c.project_id, certificateId: c.certificate_id, collectionDate: c.collection_date, amount: c.amount, method: c.method,
+    return { id: c.id, code: c.code, customerId: c.customer_id, projectId: c.project_id, certificateId: c.certificate_id, collectionDate: dateOnly(c.collection_date), amount: c.amount, method: c.method,
       refNo: c.ref_no, notes: c.notes, status: c.status, cancelReason: c.cancel_reason, rev: c.rev, createdBy: c.created_by, createdAt: c.created_at };
   }
   private async must(u: AuthUser, id: string, em?: Tx, lock = false): Promise<CollectionRow> {

@@ -7647,6 +7647,71 @@
     ]
    }
   },
+  "/api/v1/client-accounts": {
+   "get": {
+    "operationId": "ClientAccountsController_summary",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "ملخص أرصدة العملاء: افتتاحي + مستخلصات معتمدة − تحصيلات، والمحتجز لوحده",
+    "tags": [
+     "v1 client accounts"
+    ]
+   }
+  },
+  "/api/v1/client-accounts/{customerId}/statement": {
+   "get": {
+    "operationId": "ClientAccountsController_statement",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "customerId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "from",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "كشف حساب عميل (مدين/دائن/رصيد جاري) بفلتر تاريخ",
+    "tags": [
+     "v1 client accounts"
+    ]
+   }
+  },
   "/api/v1/client-boqs": {
    "get": {
     "operationId": "ClientBoqsController_list",
@@ -9005,6 +9070,26 @@
     "summary": "ساري ⇄ قيد التجديد",
     "tags": [
      "v1 client guarantees"
+    ]
+   }
+  },
+  "/api/v1/client-reports/summary": {
+   "get": {
+    "operationId": "ClientReportsController_summary",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "ملخص الدورة التجارية للعملاء (عقود، مستخلصات، تحصيلات، متبقي، محتجز) + ملخص لكل عميل",
+    "tags": [
+     "v1 client reports"
     ]
    }
   },

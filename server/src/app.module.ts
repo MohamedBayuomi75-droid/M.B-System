@@ -45,6 +45,7 @@ import { ClientQuantitiesModule } from './client-quantities/client-quantities.mo
 import { ClientCertificatesModule } from './client-certificates/client-certificates.module';
 import { ClientCollectionsModule } from './client-collections/client-collections.module';
 import { ClientGuaranteesModule } from './client-guarantees/client-guarantees.module';
+import { ClientAccountsModule } from './client-accounts/client-accounts.module';
 import { WarehousesModule } from './warehouses/warehouses.module';
 import { SupplierInvoicesModule } from './supplier-invoices/supplier-invoices.module';
 import { SupplierPaymentsModule } from './supplier-payments/supplier-payments.module';
@@ -99,7 +100,7 @@ import { HistoryModule } from './history/history.module';
     HrArchiveModule,
     HrReportsModule,
     ExpensesModule,
-    HistoryModule, PartiesModule, ReferenceModule, FinanceRulesModule, StockModule, ClientContractsModule, ClientQuantitiesModule, ClientCertificatesModule, ClientCollectionsModule, ClientGuaranteesModule, WarehousesModule, SupplierInvoicesModule, SupplierPaymentsModule,
+    HistoryModule, PartiesModule, ReferenceModule, FinanceRulesModule, StockModule, ClientContractsModule, ClientQuantitiesModule, ClientCertificatesModule, ClientCollectionsModule, ClientGuaranteesModule, ClientAccountsModule, WarehousesModule, SupplierInvoicesModule, SupplierPaymentsModule,
   ],
 })
 export class AppModule {}

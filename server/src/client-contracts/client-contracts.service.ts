@@ -5,6 +5,7 @@ import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
+import { dateOnly } from '../common/date-only';
 import { TransactionRunner } from '../common/transaction';
 import { NumberingService } from '../numbering/numbering.service';
 import { canMoveContract, codeOf, currentValue, isNegative, year } from './client-contracts-rules';
@@ -59,12 +60,12 @@ export class ClientContractsService implements OnModuleInit {
     return c;
   }
   private cdto(c: ContractRow) {
-    return { id: c.id, code: c.code, legacyRef: c.legacy_ref, customerId: c.customer_id, projectId: c.project_id, title: c.title, startDate: c.start_date, endDate: c.end_date,
+    return { id: c.id, code: c.code, legacyRef: c.legacy_ref, customerId: c.customer_id, projectId: c.project_id, title: c.title, startDate: dateOnly(c.start_date), endDate: dateOnly(c.end_date),
       originalValue: c.original_value, currentValue: c.current_value, retentionPct: c.retention_pct, advancePct: c.advance_pct, paymentTerms: c.payment_terms, status: c.status,
       boqRef: c.boq_ref, notes: c.notes, rev: c.rev, createdAt: c.created_at, updatedAt: c.updated_at };
   }
   private odto(o: ChangeOrderRow) {
-    return { id: o.id, code: o.code, contractId: o.contract_id, title: o.title, orderDate: o.order_date, amount: o.amount, reason: o.reason, itemsNote: o.items_note, status: o.status,
+    return { id: o.id, code: o.code, contractId: o.contract_id, title: o.title, orderDate: dateOnly(o.order_date), amount: o.amount, reason: o.reason, itemsNote: o.items_note, status: o.status,
       approvalRequestId: o.approval_request_id, approvedAt: o.approved_at, cancelReason: o.cancel_reason, rev: o.rev, createdBy: o.created_by, createdAt: o.created_at };
   }
 
@@ -114,7 +115,7 @@ export class ClientContractsService implements OnModuleInit {
       if (!(await this.repo.exists('projects', dto.projectId))) throw new BadRequestException(err(400, 'UNKNOWN_PROJECT', 'المشروع غير موجود'));
       if (!this.inScope(u, dto.projectId)) throw new ForbiddenException(err(403, 'FORBIDDEN', 'المشروع خارج نطاقك'));
     }
-    const startDate = dto.startDate ?? before.start_date; const endDate = dto.endDate ?? before.end_date;
+    const startDate = dto.startDate ?? dateOnly(before.start_date); const endDate = dto.endDate ?? dateOnly(before.end_date);
     if (startDate && endDate && endDate < startDate) throw new BadRequestException(err(400, 'BAD_DATES', 'تاريخ النهاية قبل البداية'));
     await this.tx.run(async (em) => {
       const c = await this.mustContract(u, id, em, true);
