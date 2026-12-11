@@ -4,6 +4,7 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { PartyDeactivateComponent } from './party-deactivate.component';
 import { legacyUrl } from '../core/page-routes';
 import { errorCode, errorMessage, SessionService } from '../core/session.service';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
@@ -48,7 +49,7 @@ const T = {
  */
 @Component({
   selector: 'app-people',
-  imports: [FormsModule, RouterLink, AttachmentsPanelComponent, PageToolsComponent],
+  imports: [PartyDeactivateComponent, FormsModule, RouterLink, AttachmentsPanelComponent, PageToolsComponent],
   template: `
     @if (dept() === null) {
       <div class="page">
@@ -141,7 +142,7 @@ const T = {
                     @case ('ins') { <td [style.display]="c.hide ? 'none' : null">@if (rec(r.id).insuranceStatus) { <span class="badge {{ rec(r.id).insuranceStatus === 'insured' ? 'badge-ok' : rec(r.id).insuranceStatus === 'pending' ? 'badge-warn' : 'badge-err' }}">{{ label(insStatus, rec(r.id).insuranceStatus) }}</span> } @else { — }</td> }
                     @case ('secstatus') { <td><span class="badge badge-err">{{ c.v }}</span></td> }
                     @case ('notes') { <td class="notes-cell" [style.display]="c.hide ? 'none' : null">@if (rec(r.id).issues.length) { <ul class="notes-list" [title]="rec(r.id).issues.join('\\n')">@for (i of rec(r.id).issues.slice(0, 3); track $index) { <li>{{ i }}</li> }@if (rec(r.id).issues.length > 3) { <li class="notes-more">+{{ rec(r.id).issues.length - 3 }} أخرى</li> }</ul> } @else { <span class="notes-ok">✓ مكتمل</span> }</td> }
-                    @case ('actions') { <td style="white-space:nowrap;">@if (kind === 'supervisor') { <a class="btn btn-outline btn-sm btn-stmt-sup" [href]="full" title="كشف الحساب من الشاشة الكاملة (د-2)">كشف حساب</a> }<div class="row-actions" style="display:inline-flex;"><a class="row-btn btn-view-{{ t.pfx }}" [routerLink]="['/person', kind, r.id]" title="صفحة الشخص">👁</a>@if (canEdit) { <button type="button" class="row-btn btn-edit-{{ t.pfx }}" [attr.data-id]="r.id" title="تعديل" (click)="openEditById(r.id)">✎</button> }@if (canDelete) { <a class="row-btn del btn-del-{{ t.pfx }}" [href]="full" title="الحذف من الشاشة الكاملة (د-3)">✕</a> }</div></td> }
+                    @case ('actions') { <td style="white-space:nowrap;">@if (kind === 'supervisor') { <a class="btn btn-outline btn-sm btn-stmt-sup" [href]="full" title="كشف الحساب من الشاشة الكاملة (د-2)">كشف حساب</a> }<div class="row-actions" style="display:inline-flex;"><a class="row-btn btn-view-{{ t.pfx }}" [routerLink]="['/person', kind, r.id]" title="صفحة الشخص">👁</a>@if (canEdit) { <button type="button" class="row-btn btn-edit-{{ t.pfx }}" [attr.data-id]="r.id" title="تعديل" (click)="openEditById(r.id)">✎</button> }@if (canDelete) { <app-party-deactivate [kind]="kind" [id]="r.id" /> }</div></td> }
                     @case ('cust') { <td style="font-size:12.5px;max-width:140px;overflow:hidden;text-overflow:ellipsis;" [title]="c.v" [style.display]="c.hide ? 'none' : null">{{ c.v || '—' }}</td> }
                     @default { <td [style.display]="c.hide ? 'none' : null" [attr.data-auto-col]="c.auto ? '1' : null">{{ c.v }}</td> }
                   }

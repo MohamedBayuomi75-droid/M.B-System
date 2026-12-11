@@ -2220,6 +2220,18 @@
     ],
     "type": "object"
    },
+   "DeactivateDto": {
+    "properties": {
+     "reason": {
+      "description": "سبب الإيقاف (إلزامي، 3 حروف على الأقل)",
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason"
+    ],
+    "type": "object"
+   },
    "DecisionDto": {
     "properties": {
      "comment": {
@@ -3324,6 +3336,18 @@
     },
     "required": [
      "inputs"
+    ],
+    "type": "object"
+   },
+   "ReactivateDto": {
+    "properties": {
+     "reason": {
+      "description": "سبب إعادة التفعيل (إلزامي)",
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason"
     ],
     "type": "object"
    },
@@ -16835,6 +16859,166 @@
     "summary": "ملخص التشغيل للفترة (افتراضي آخر 7 أيام): الطلبات وp95 والأخطاء، والدخول، والنشاط لكل مجموعة، والنسخ، وفحوص السلامة. أعداد بس",
     "tags": [
      "v1 ops"
+    ]
+   }
+  },
+  "/api/v1/party-status/{kind}": {
+   "get": {
+    "operationId": "PartyStatusController_list",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "الموقوفين من نوع معيّن",
+    "tags": [
+     "v1 party-status"
+    ]
+   }
+  },
+  "/api/v1/party-status/{kind}/{id}": {
+   "get": {
+    "operationId": "PartyStatusController_status",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حالة طرف: موقوف؟ التاريخ، وأسباب المنع لو هيتوقف",
+    "tags": [
+     "v1 party-status"
+    ]
+   }
+  },
+  "/api/v1/party-status/{kind}/{id}/deactivate": {
+   "post": {
+    "operationId": "PartyStatusController_deactivate",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeactivateDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إيقاف بسبب إلزامي — مرفوض لو فيه معاملات مفتوحة (409 OPEN_TRANSACTIONS)",
+    "tags": [
+     "v1 party-status"
+    ]
+   }
+  },
+  "/api/v1/party-status/{kind}/{id}/reactivate": {
+   "post": {
+    "operationId": "PartyStatusController_reactivate",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReactivateDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إعادة تفعيل بسبب إلزامي",
+    "tags": [
+     "v1 party-status"
     ]
    }
   },

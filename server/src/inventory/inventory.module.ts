@@ -7,5 +7,7 @@ import { InventoryRepository } from './inventory.repository';
 import { InventoryService } from './inventory.service';
 
 /** تكلفة المخزون والتقييم والجرد (13م.8أ، B-20/B-50) */
-@Module({ imports: [DataModule, StockModule], controllers: [InventoryController], providers: [InventoryService, InventoryRepository, InvAddGuard, InvEditGuard] })
+import { PartyStatusModule } from '../party-status/party-status.module';
+
+@Module({ imports: [DataModule, StockModule, PartyStatusModule], controllers: [InventoryController], providers: [InventoryService, InventoryRepository, InvAddGuard, InvEditGuard] })
 export class InventoryModule {}

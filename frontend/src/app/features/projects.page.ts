@@ -4,6 +4,7 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { PartyDeactivateComponent } from './party-deactivate.component';
 import { legacyUrl } from '../core/page-routes';
 import { errorMessage, SessionService } from '../core/session.service';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
@@ -31,7 +32,7 @@ const fmtMoney = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { m
  */
 @Component({
   selector: 'app-projects',
-  imports: [FormsModule, AttachmentsPanelComponent, PageToolsComponent],
+  imports: [PartyDeactivateComponent, FormsModule, AttachmentsPanelComponent, PageToolsComponent],
   template: `
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
@@ -101,7 +102,7 @@ const fmtMoney = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { m
               <td style="white-space:nowrap;">
                 <a class="icon-btn btn-view-proj" [href]="full" [attr.data-id]="p.id" title="تفاصيل وكشف حساب (الشاشة الكاملة — F-12)">👁️</a>
                 @if (canEdit) { <button type="button" class="icon-btn btn-edit-proj" [attr.data-id]="p.id" title="تعديل" (click)="openEdit(p)">✏️</button> }
-                @if (canDelete) { <a class="icon-btn icon-del btn-del-proj" [href]="full" [attr.data-id]="p.id" title="الحذف من الشاشة الكاملة (DEC-0117)">🗑️</a> }
+                @if (canDelete) { <app-party-deactivate kind="project" [id]="p.id" [name]="p.name" /> }
               </td>
             </tr>
           } @empty { <tr><td colspan="9" style="text-align:center;color:var(--ink-soft);padding:28px;">{{ loaded() ? 'لا مشاريع بعد — اضغط «+ مشروع» لإضافة مشروع جديد بنفس حقول برنامج العملاء' : '' }}</td></tr> }

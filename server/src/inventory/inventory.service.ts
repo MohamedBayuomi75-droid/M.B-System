@@ -8,6 +8,7 @@ import { TransactionRunner } from '../common/transaction';
 import { DataService } from '../data/data.service';
 import { NumberingService } from '../numbering/numbering.service';
 import { StockService } from '../stock/stock.service';
+import { PartyStatusService } from '../party-status/party-status.service';
 import { CancelCountDto, CreateCountDto, AddCountLineDto, IssueDto, ReceiptDto, SaveCountLinesDto } from './inventory.dto';
 import { CountRow, InventoryRepository, LineRow } from './inventory.repository';
 import { codeOf, costOf, receiveAverage, todayISO, valueOf, varianceOf, year } from './inventory-rules';
@@ -31,7 +32,7 @@ const inScope = (u: AuthUser, projectId: string) => u.role === 'admin' || !u.pro
 @Injectable()
 export class InventoryService {
   constructor(private readonly repo: InventoryRepository, private readonly data: DataService, private readonly tx: TransactionRunner, private readonly numbering: NumberingService,
-    private readonly audit: AuditService, private readonly stock: StockService) {}
+    private readonly audit: AuditService, private readonly stock: StockService, private readonly partyStatus: PartyStatusService) {}
 
   private assert(u: AuthUser, action: 'view' | 'add' | 'edit') {
     const ok = u.permissions.manageUsers || (action === 'view'
@@ -62,6 +63,7 @@ export class InventoryService {
     if (qty.cmp('0') <= 0) throw new BadRequestException(err(400, 'BAD_QTY', 'الكمية لازم تكون أكبر من صفر'));
     if (kind === 'receipt' && Money.of((dto as ReceiptDto).unitCost).isNegative()) throw new BadRequestException(err(400, 'BAD_COST', 'تكلفة الوحدة لا تكون سالبة'));
     if (!(await this.repo.item(dto.itemId))) throw new BadRequestException(err(400, 'UNKNOWN_ITEM', 'الصنف غير موجود'));
+    await this.partyStatus.assertActive('item', dto.itemId);
     if (!(await this.repo.locationExists(dto.locationId))) throw new BadRequestException(err(400, 'UNKNOWN_LOCATION', 'المخزن غير موجود'));
     let project: { id: string; name: string } | null = null;
     const pid = (dto as IssueDto).projectId;

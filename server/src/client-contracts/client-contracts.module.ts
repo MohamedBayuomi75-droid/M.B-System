@@ -6,5 +6,7 @@ import { ClientContractsService } from './client-contracts.service';
 import { ContractsAddGuard, ContractsEditGuard } from './client-contracts.guards';
 
 /** عقود العملاء وأوامر التغيير (13م.6أ، م-4) */
-@Module({ imports: [ApprovalsModule], controllers: [ClientContractsController], providers: [ClientContractsService, ClientContractsRepository, ContractsAddGuard, ContractsEditGuard] })
+import { PartyStatusModule } from '../party-status/party-status.module';
+
+@Module({ imports: [ApprovalsModule, PartyStatusModule], controllers: [ClientContractsController], providers: [ClientContractsService, ClientContractsRepository, ContractsAddGuard, ContractsEditGuard] })
 export class ClientContractsModule {}

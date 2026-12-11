@@ -11,7 +11,7 @@
 | المسارات في DATA | 117 (doc 27، meta-flag 5، legacy-ref 3، collection 53، system-table 2، lookup 27) |
 | مجموعات ليها شكل حقول من البيانات الحقيقية | 20 |
 | مجموع السجلات الحقيقية (من الزحف السابق) | 4,900 في 29 مسار فيه بيانات |
-| جداول السيرفر | 76 من الـ migrations + جدول `migrations` بتاع TypeORM = 77 (نفس العدد اللي المرحلة 2 قاسته) |
+| جداول السيرفر | 77 من الـ migrations + جدول `migrations` بتاع TypeORM = 78 (نفس العدد اللي المرحلة 2 قاسته) |
 
 ## 2. ترحيلات شكل البيانات في الواجهة القديمة (1 ← 9)
 | الإصدار | الوصف | الدالة |
@@ -1544,6 +1544,19 @@
 | `b6` | `int` | NOT NULL DEFAULT 0 |
 
 **قيود الجدول:** `PRIMARY KEY ("hour", "method", "route")`
+
+### `party_deactivations` — `1767800000000-PartyStatus`
+| العمود | النوع | قيود |
+|---|---|---|
+| `id` | `uuid` | PRIMARY KEY DEFAULT gen_random_uuid() |
+| `kind` | `text` | NOT NULL CHECK ("kind" IN ('supplier','customer','worker','supervisor','driver','employee','project','item')) |
+| `entity_id` | `text` | NOT NULL |
+| `reason` | `text` | NOT NULL CHECK (length(btrim("reason")) >= 3) |
+| `deactivated_by` | `text` | NOT NULL |
+| `deactivated_at` | `timestamptz` | NOT NULL DEFAULT now() |
+| `reactivated_by` | `text` | — |
+| `reactivated_at` | `timestamptz` | — |
+| `reactivate_reason` | `text` | CHECK ("reactivate_reason" IS NULL OR length(btrim("reactivate_reason")) >= 3) |
 
 ### `projects` — `1763800000000-Foundation`
 | العمود | النوع | قيود |

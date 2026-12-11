@@ -4,6 +4,7 @@ import { PageToolsComponent } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
+import { PartyDeactivateComponent } from './party-deactivate.component';
 import { legacyUrl } from '../core/page-routes';
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
@@ -28,7 +29,7 @@ const copy = (c: Customer): Form => ({ ...c, openingBalance: c.openingBalance ==
  */
 @Component({
   selector: 'app-customers',
-  imports: [FormsModule, AttachmentsPanelComponent, PageToolsComponent],
+  imports: [PartyDeactivateComponent, FormsModule, AttachmentsPanelComponent, PageToolsComponent],
   template: `
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
@@ -77,7 +78,7 @@ const copy = (c: Customer): Form => ({ ...c, openingBalance: c.openingBalance ==
               <td style="white-space:nowrap;">
                 <a class="icon-btn btn-view-cust" [href]="'/app/client-accounts?customerId=' + c.id" title="كشف حساب العميل">👁️</a>
                 <button type="button" class="icon-btn btn-edit-cust" [attr.data-id]="c.id" title="تعديل" (click)="open(c)">✏️</button>
-                <a class="icon-btn icon-del btn-del-cust" [href]="legacyFull" title="حذف (الشاشة الكاملة)">🗑️</a>
+                <app-party-deactivate kind="customer" [id]="c.id" [name]="c.name" />
               </td>
             </tr>
           } @empty { <tr><td colspan="12" style="text-align:center;color:var(--ink-soft);padding:28px;">لا عملاء — اضغط «+ عميل» للبدء</td></tr> }

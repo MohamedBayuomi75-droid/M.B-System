@@ -279,6 +279,9 @@ jobs:
       - name: تكلفة المخزون والتقييم والجرد داخل /app (13م.8أ)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/inventory-e2e.js
+      - name: إيقاف/أرشفة الأطراف بسبب إلزامي بدل الحذف (13م.8ب)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/party-status-e2e.js
       - name: Client BOQs and work surveys — 13M.6b (survey methods and Money totals, BQ/WS numbering, cancel with reason, view-only)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/client-quantities-e2e.js

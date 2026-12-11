@@ -4,6 +4,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { PartyDeactivateComponent } from './party-deactivate.component';
 import { legacyUrl } from '../core/page-routes';
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
@@ -35,7 +36,7 @@ const matches = (q: string, fields: unknown[]) => { const t = norm(q).split(/\s+
  */
 @Component({
   selector: 'app-warehouses',
-  imports: [FormsModule, NgTemplateOutlet, RouterLink],
+  imports: [PartyDeactivateComponent, FormsModule, NgTemplateOutlet, RouterLink],
   template: `
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
@@ -86,7 +87,7 @@ const matches = (q: string, fields: unknown[]) => { const t = norm(q).split(/\s+
             <tbody>
               @for (i of pageOf(itemRows()); track i.id) {
                 <tr [attr.data-id]="i.id"><td>{{ i.code }}</td><td><strong>{{ i.name }}</strong></td><td>{{ i.unit }}</td><td>{{ i.category || '—' }}</td><td>{{ i.minQty ?? '—' }}</td><td>{{ cost(i) }}</td>
-                  <td style="white-space:nowrap;">@if (canEdit) { <button type="button" class="icon-btn btn-edit-item" [attr.data-id]="i.id" (click)="openItem(i)">✏️</button> } <a class="icon-btn icon-del btn-del-item" [href]="full" title="الحذف من الشاشة الكاملة">🗑️</a></td></tr>
+                  <td style="white-space:nowrap;">@if (canEdit) { <button type="button" class="icon-btn btn-edit-item" [attr.data-id]="i.id" (click)="openItem(i)">✏️</button> } <app-party-deactivate kind="item" [id]="i.id" [name]="i.name" /></td></tr>
               } @empty { <tr><td colspan="7" style="text-align:center;color:var(--ink-soft);padding:24px;">لا أصناف</td></tr> }
             </tbody>
           </table></div>

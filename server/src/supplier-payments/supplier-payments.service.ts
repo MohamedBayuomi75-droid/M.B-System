@@ -1,3 +1,4 @@
+import { PartyStatusService } from '../party-status/party-status.service';
 import { deepFreeze, sharedRows } from '../common/coalesce';
 import { bucket } from '../common/indexed';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
@@ -37,7 +38,7 @@ const amt = (v: unknown) => Money.fromNumberUnsafe(Number(v) || 0);
 const BAL_MEMO = new Map<string, { deps: unknown[]; v: ReturnType<typeof balanceDiff> }>();
 @Injectable()
 export class SupplierPaymentsService {
-  constructor(@InjectDataSource() private readonly ds: DataSource, private readonly data: DataService, private readonly numbering: NumberingService, private readonly gl: GlService) {}
+  constructor(@InjectDataSource() private readonly ds: DataSource, private readonly data: DataService, private readonly numbering: NumberingService, private readonly gl: GlService, private readonly partyStatus: PartyStatusService) {}
 
   private all(c: string, qr?: QueryRunner): Promise<Rec[]> {
     return sharedRows(this.ds, c, qr?.manager) as Promise<Rec[]>; // 12.5ج: نفس كاش الصفوف المشترك (متجمّد — للقراية بس)
@@ -99,6 +100,7 @@ export class SupplierPaymentsService {
 
   async create(u: AuthUser, dto: CreatePaymentDto) {
     this.assert(u, 'add');
+    await this.partyStatus.assertActive('supplier', dto.supplierId);
     const total = Money.of(dto.amount);
     if (!total.cmp('0') || total.isNegative()) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'أدخل مبلغاً صحيحاً' });
     const allocs = dto.general ? [] : (dto.allocations ?? []).filter((a) => Money.of(a.amount).cmp('0') > 0);

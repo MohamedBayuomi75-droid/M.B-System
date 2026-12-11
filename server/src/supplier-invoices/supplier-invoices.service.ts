@@ -12,6 +12,7 @@ import {
   filterInvoices, getInvoiceDueDate, Inv, invoiceMissingFields, invoiceRemaining, invoiceStatusKey, invoiceTotals, isInvoiceOverdue,
   linkedOriginalState, paidByInvoice, returnedByInvoice, selfSaveState, Supplier, todayIso, validateInvoiceFields,
 } from './invoice-rules';
+import { PartyStatusService } from '../party-status/party-status.service';
 import { ListInvoicesQuery, SaveInvoiceDto, UpdateInvoiceDto } from './supplier-invoices.dto';
 import { Rec, SupplierInvoicesRepository } from './supplier-invoices.repository';
 
@@ -46,7 +47,7 @@ interface PendingEvent { type: string; key: string; aggregateId: string; payload
  */
 @Injectable()
 export class SupplierInvoicesService {
-  constructor(private readonly repo: SupplierInvoicesRepository, private readonly data: DataService, private readonly numbering: NumberingService) {}
+  constructor(private readonly repo: SupplierInvoicesRepository, private readonly data: DataService, private readonly numbering: NumberingService, private readonly partyStatus: PartyStatusService) {}
 
   private assertView(u: AuthUser) {
     if (!['ledger.invoices', 'ledger.returns'].some((p) => hasPagePermission(u.permissions, p, 'view'))) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'ليس لديك صلاحية على الفواتير' });
@@ -196,6 +197,7 @@ export class SupplierInvoicesService {
     const existing = editId ? byId.get(editId) : undefined;
     if (editId && !existing) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'الفاتورة غير موجودة' });
     if (!(await this.repo.one('ledger.suppliers', fields.supplierId, qr))) throw new BadRequestException({ statusCode: 400, code: 'UNKNOWN_SUPPLIER', message: 'المورد غير موجود' });
+    if (!editId) await this.partyStatus.assertActive('supplier', fields.supplierId);
     const internalNo: string | undefined = existing ? existing.data.internalNo : undefined;
     if (existing && internalNo && !!existing.data.isReturn !== fields.isReturn) throw new BadRequestException({ statusCode: 400, code: 'KIND_LOCKED', message: 'المستند ليه رقم داخلي بنوعه — ماينفعش يتحوّل من فاتورة لمرتجع أو العكس' });
     if (fields.isReturn && fields.linkedInvoiceId) {

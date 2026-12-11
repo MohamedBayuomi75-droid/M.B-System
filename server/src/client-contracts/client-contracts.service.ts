@@ -1,3 +1,4 @@
+import { PartyStatusService } from '../party-status/party-status.service';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, OnModuleInit, UnprocessableEntityException } from '@nestjs/common';
 import type { Request } from 'express';
 import { ApprovalsService } from '../approvals/approvals.service';
@@ -24,7 +25,7 @@ const err = (s: number, code: string, message: string) => ({ statusCode: s, code
 @Injectable()
 export class ClientContractsService implements OnModuleInit {
   constructor(private readonly repo: ClientContractsRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService,
-    private readonly approvals: ApprovalsService, private readonly audit: AuditService) {}
+    private readonly approvals: ApprovalsService, private readonly audit: AuditService, private readonly partyStatus: PartyStatusService) {}
 
   onModuleInit() {
     this.approvals.onFinalStatus(VO_DOC_TYPE, async (e) => {
@@ -88,6 +89,7 @@ export class ClientContractsService implements OnModuleInit {
   async create(u: AuthUser, dto: CreateContractDto, req: Request) {
     this.assert(u, 'add');
     if (!(await this.repo.exists('clients.customers', dto.customerId))) throw new BadRequestException(err(400, 'UNKNOWN_CUSTOMER', 'العميل غير موجود'));
+    await this.partyStatus.assertActive('customer', dto.customerId);
     if (dto.projectId) {
       if (!(await this.repo.exists('projects', dto.projectId))) throw new BadRequestException(err(400, 'UNKNOWN_PROJECT', 'المشروع غير موجود'));
       if (!this.inScope(u, dto.projectId)) throw new ForbiddenException(err(403, 'FORBIDDEN', 'المشروع خارج نطاقك'));

@@ -4,6 +4,7 @@ import { PageToolsComponent, ToolsSpec } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
+import { PartyDeactivateComponent } from './party-deactivate.component';
 import { legacyUrl } from '../core/page-routes';
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
@@ -28,7 +29,7 @@ const copy = (s: Supplier): Form => ({ ...s, openingBalance: moneyInput(s.openin
  */
 @Component({
   selector: 'app-suppliers',
-  imports: [FormsModule, AttachmentsPanelComponent, PageToolsComponent],
+  imports: [PartyDeactivateComponent, FormsModule, AttachmentsPanelComponent, PageToolsComponent],
   template: `
     <div class="layout">
       <div class="sidebar">
@@ -79,6 +80,7 @@ const copy = (s: Supplier): Form => ({ ...s, openingBalance: moneyInput(s.openin
               <a class="btn btn-outline btn-sm" id="supStatementPdf" [href]="'/app/supplier-statement?supplierId=' + (f.id ?? '')">كشف الحساب (طباعة / PDF)</a>
               <a class="btn btn-outline btn-sm" id="supStatementXlsx" [href]="'/app/supplier-statement?supplierId=' + (f.id ?? '')">كشف الحساب Excel</a>
               <a class="btn btn-primary btn-sm" [href]="legacyFull">تصدير إشعارات الخصم PDF</a>
+              @if (f.id) { <app-party-deactivate kind="supplier" [id]="f.id" [name]="f.name ?? ''" /> }
             </div>
           </div>
           <div class="tabs">

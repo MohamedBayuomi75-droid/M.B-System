@@ -5,5 +5,7 @@ import { SupplierPaymentsController } from './supplier-payments.controller';
 import { SupplierPaymentsService } from './supplier-payments.service';
 
 /** 7.3.4: دفعات الموردين والتخصيص والرصيد — الكتابة عبر DataService.sync (معاملة واحدة) */
-@Module({ imports: [DataModule, GlModule], controllers: [SupplierPaymentsController], providers: [SupplierPaymentsService], exports: [SupplierPaymentsService] })
+import { PartyStatusModule } from '../party-status/party-status.module';
+
+@Module({ imports: [DataModule, GlModule, PartyStatusModule], controllers: [SupplierPaymentsController], providers: [SupplierPaymentsService], exports: [SupplierPaymentsService] })
 export class SupplierPaymentsModule {}
