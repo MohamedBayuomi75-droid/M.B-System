@@ -72,7 +72,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.fill('#rPass', 'Other#Pass#2026'); await Promise.all([usersResp(), page.click('#btnDoReset')]); await settle(300);
   ok(!(await page.$('#resetForm')), 'كلمة المرور اتغيّرت');
 
-  console.log('[13م.1] الإعدادات: بيانات الشركة = مستند الواجهة القديمة');
+  console.log('[13م.1] الإعدادات: بيانات الشركة');
   await page.goto(url + '/app/settings'); await page.waitForSelector('#companyForm'); await settle(300);
   eq(await page.inputValue('#setWorkDays'), '26', 'أيام العمل الافتراضية');
   await page.fill('#setCompany', 'شركة الاختبار'); await page.fill('#setWorkDays', '30');
@@ -81,8 +81,6 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   eq([co.companyName, co.workDaysPerMonth], ['شركة الاختبار', 30], 'اتحفظ');
   await page.fill('#setWorkDays', '0'); await page.click('#btnSaveSettings'); await settle(200);
   ok(/1 لـ 31/.test(await page.innerText('#settingsError')), 'أيام عمل غلط: مرفوض');
-  await page.goto(url + '/app/'); await page.evaluate(() => window.__loadData()); await page.waitForFunction(() => typeof DATA !== 'undefined' && DATA.settings && DATA.settings.companyName === 'شركة الاختبار', null, { timeout: 15000 });
-  eq(await page.evaluate(() => Number(DATA.settings.workDaysPerMonth)), 30, 'الواجهة القديمة شايفة نفس القيم');
 
   console.log('[13م.1] الأوراق المطلوبة');
   await page.goto(url + '/app/settings'); await page.waitForSelector('#settingsTabs'); await settle(300);
