@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { fmtDate } from '../core/legacy-format';
 import { errorMessage } from '../core/session.service';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
+import { PageToolsComponent, ToolsSpec } from './client-tools';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type R = any;
@@ -18,10 +19,11 @@ const kb = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${
  */
 @Component({
   selector: 'app-client-archive',
-  imports: [FormsModule, AttachmentsPanelComponent],
+  imports: [FormsModule, AttachmentsPanelComponent, PageToolsComponent],
   template: `
     <div class="page" id="caPage">
       <h2 class="page-title" style="margin:0 0 4px;">🗂️ أرشيف العملاء</h2>
+      <app-page-tools [spec]="toolsSpec()" />
       <p class="page-sub" style="margin:0 0 14px;">كل مرفقات العملاء والعقود والمستخلصات والتحصيلات والضمانات والمقايسات والحصر</p>
       @if (error()) { <div class="alert alert-danger" id="caError">{{ error() }}</div> }
       @if (data(); as d) {
@@ -92,4 +94,6 @@ export class ClientArchivePage implements OnInit {
       a.href = url; a.download = r.filename; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) { this.error.set(errorMessage(err, 'تعذر التنزيل')); }
   }
+  toolsSpec = (): ToolsSpec => ({ title: 'أرشيف العملاء', file: 'أرشيف-العملاء.xlsx', head: ['الملف', 'النوع', 'المستند', 'العميل', 'التاريخ', 'الحجم'],
+    rows: (this.data()?.items ?? []).map((r: R) => [r.filename, r.entity, r.docLabel, r.customerName ?? '', fmtDate(r.createdAt), r.size]) });
 }

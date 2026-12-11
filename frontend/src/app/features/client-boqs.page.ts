@@ -7,6 +7,8 @@ import { emptyItem, idemKey, itemBody } from './client-quantities.shared';
 import { LegacyToast } from './legacy-toast';
 import { money } from './supplier-extras.shared';
 
+import { DocAttachComponent, PageToolsComponent, ToolsSpec } from './client-tools';
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type R = any;
 
@@ -16,12 +18,12 @@ type R = any;
  */
 @Component({
   selector: 'app-client-boqs',
-  imports: [FormsModule],
+  imports: [FormsModule, DocAttachComponent, PageToolsComponent],
   template: `
     <div class="page" id="bqPage">
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
         <div><h2 class="page-title" style="margin:0;">📐 المقايسات</h2><p class="page-sub" style="margin:4px 0 0;">مقايسات الأعمال · مرتبطة بالحصر والعقود</p></div>
-        <button type="button" class="btn btn-primary" id="btnNewBoq" [disabled]="!o()?.can?.add" (click)="openNew()">+ مقايسة</button>
+        <app-page-tools [spec]="toolsSpec()" /> <button type="button" class="btn btn-primary" id="btnNewBoq" [disabled]="!o()?.can?.add" (click)="openNew()">+ مقايسة</button>
       </div>
       <div class="filters-bar">
         <select id="bqFCust" class="input" [(ngModel)]="customerId" (ngModelChange)="load()"><option value="">كل العملاء</option>@for (c of o()?.customers ?? []; track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select>
@@ -34,7 +36,7 @@ type R = any;
           <tbody>
             @for (b of filtered(); track b.id) {
               <tr [attr.data-bq]="b.id"><td>{{ b.code }}</td><td><b>{{ b.title }}</b></td><td>{{ nameOf(b.customerId) }}</td><td><b>{{ money(b.total) }}</b></td><td>{{ b.status }}</td>
-                <td style="white-space:nowrap;"><button type="button" class="btn btn-outline btn-sm btn-open-bq" [attr.data-id]="b.id" (click)="open(b.id)">فتح</button></td></tr>
+                <td style="white-space:nowrap;"><button type="button" class="btn btn-outline btn-sm btn-open-bq" [attr.data-id]="b.id" (click)="open(b.id)">فتح</button> <app-doc-attach collection="client-boqs" [recordId]="b.id" [canEdit]="!!o()?.can?.edit && b.status !== 'ملغي'" /></td></tr>
             } @empty { <tr><td colspan="6" style="text-align:center;color:var(--ink-soft);padding:24px;">لا مقايسات</td></tr> }
           </tbody>
         </table></div>
@@ -146,4 +148,6 @@ export class ClientBoqsPage implements OnInit {
     try { await firstValueFrom(this.http.post(`/api/v1/client-boqs/${b.id}/cancel`, { rev: b.rev, reason: reason.trim() }, idemKey())); this.toast.show('تم الإلغاء'); await this.open(b.id); await this.load(); }
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر الإلغاء')); } finally { this.busy.set(false); }
   }
+  toolsSpec = (): ToolsSpec => ({ title: 'المقايسات', file: 'المقايسات.xlsx', head: ['الكود', 'العنوان', 'العميل', 'الإجمالي', 'الحالة'], numCols: [3],
+    rows: (this.list() ?? []).map((b: R) => [b.code, b.title, this.nameOf(b.customerId), b.total, b.status]) });
 }

@@ -3,6 +3,7 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { errorMessage } from '../core/session.service';
+import { PageToolsComponent, ToolsSpec } from './client-tools';
 import { money } from './supplier-extras.shared';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -15,10 +16,11 @@ type R = any;
  */
 @Component({
   selector: 'app-accounts-reports',
-  imports: [RouterLink],
+  imports: [RouterLink, PageToolsComponent],
   template: `
     <div class="page" id="arPage">
       <h2 class="page-title" style="margin:0 0 4px;">📈 تقارير الحسابات</h2>
+      <app-page-tools [spec]="toolsSpec()" />
       <p class="page-sub" style="margin:0 0 14px;">ربحية المشاريع من جهة العملاء · روابط باقي التقارير</p>
       @if (error()) { <div class="alert alert-danger" id="arError">{{ error() }}</div> }
       @if (d(); as s) {
@@ -61,4 +63,6 @@ export class AccountsReportsPage implements OnInit {
   async ngOnInit() {
     try { this.d.set(await firstValueFrom(this.http.get<R>('/api/v1/accounts-reports/summary'))); } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل تقارير الحسابات')); }
   }
+  toolsSpec = (): ToolsSpec => ({ title: 'تقارير الحسابات', file: 'تقارير-الحسابات.xlsx', head: ['المشروع', 'قيمة العقود', 'معتمد', 'محصّل', 'متبقي', 'محتجز', 'تكلفة', 'هامش'], numCols: [1, 2, 3, 4, 5, 6, 7],
+    rows: (this.d()?.rows ?? []).map((r: R) => [r.name, r.contractValue, r.certified, r.collected, r.outstanding, r.retained, r.cost ?? '', r.margin ?? '']) });
 }

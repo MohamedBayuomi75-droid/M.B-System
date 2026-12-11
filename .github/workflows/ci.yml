@@ -267,6 +267,9 @@ jobs:
       - name: Client archive and accounts reports — 13M.6h (document attachments, archive aggregation, per-project Money report, cost only with permission)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/client-archive-e2e.js
+      - name: أدوات صفحات العملاء — مرفقات/Excel/طباعة (13م.7أ)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/client-tools-e2e.js
       - name: Client BOQs and work surveys — 13M.6b (survey methods and Money totals, BQ/WS numbering, cancel with reason, view-only)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/client-quantities-e2e.js

@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { fmtDate } from '../core/legacy-format';
 import { errorMessage } from '../core/session.service';
+import { PageToolsComponent, ToolsSpec } from './client-tools';
 import { money } from './supplier-extras.shared';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -15,10 +16,11 @@ type R = any;
  */
 @Component({
   selector: 'app-client-accounts',
-  imports: [FormsModule],
+  imports: [FormsModule, PageToolsComponent],
   template: `
     <div class="page" id="acPage">
       <h2 class="page-title" style="margin:0 0 4px;">📒 حسابات العملاء</h2>
+      <app-page-tools [spec]="toolsSpec()" />
       <p class="page-sub" style="margin:0 0 14px;">كشف حساب · مدين/دائن · رصيد · المحتجز لوحده</p>
       @if (error()) { <div class="alert alert-danger" id="acError">{{ error() }}</div> }
       <div class="filters-bar">
@@ -83,4 +85,11 @@ export class ClientAccountsPage implements OnInit {
     try { this.st.set(await firstValueFrom(this.http.get<R>(`/api/v1/client-accounts/${encodeURIComponent(this.customerId)}/statement`, { params: p }))); }
     catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل كشف الحساب')); }
   }
+  toolsSpec = (): ToolsSpec => {
+    const t = this.st(); const s = this.sum();
+    if (this.customerId && t) return { title: 'كشف حساب عميل', file: 'كشف-حساب-عميل.xlsx', head: ['التاريخ', 'النوع', 'المرجع', 'مدين', 'دائن', 'الرصيد'], numCols: [3, 4, 5],
+      rows: (t.rows ?? []).map((r: R) => [r.date, r.type, r.ref, r.debit, r.credit, r.balance]) };
+    return { title: 'ملخص حسابات العملاء', file: 'حسابات-العملاء.xlsx', head: ['العميل', 'افتتاحي', 'مدين', 'دائن', 'الرصيد', 'محتجز'], numCols: [1, 2, 3, 4, 5],
+      rows: (s?.rows ?? []).map((r: R) => [r.name, r.opening, r.billed, r.collected, r.balance, r.retained]) };
+  };
 }

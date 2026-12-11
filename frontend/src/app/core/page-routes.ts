@@ -118,7 +118,6 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'clients.invoices', label: 'المستخلصات', icon: 'receipt_long', target: 'angular', path: '/client-certificates' },
   { key: 'clients.invoices', label: 'المستخلصات — الشاشة الكاملة', icon: 'receipt_long', target: 'legacy' },
   { key: 'clients.contracts', label: 'عقود العملاء', icon: 'description', target: 'angular', path: '/client-contracts' },
-  { key: 'clients.contracts', label: 'عقود العملاء — الشاشة الكاملة', icon: 'description', target: 'legacy' },
   { key: 'warehouses.home', label: 'المخازن', icon: 'inventory_2', target: 'angular', path: '/warehouses' },
   { key: 'warehouses.reports', label: 'تقارير المخازن', icon: 'assessment', target: 'angular', path: '/reports/warehouses' },
   { key: 'warehouses.reports', label: 'تقارير المخازن — الشاشة الكاملة', icon: 'assessment', target: 'legacy' },

@@ -7,6 +7,8 @@ import { errorMessage } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 import { money } from './supplier-extras.shared';
 
+import { DocAttachComponent, PageToolsComponent, ToolsSpec } from './client-tools';
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type R = any;
 const key = () => ({ headers: new HttpHeaders({ 'Idempotency-Key': `ui-${Date.now()}-${Math.random().toString(36).slice(2, 10)}` }) });
@@ -18,12 +20,12 @@ const key = () => ({ headers: new HttpHeaders({ 'Idempotency-Key': `ui-${Date.no
  */
 @Component({
   selector: 'app-client-contracts',
-  imports: [FormsModule],
+  imports: [FormsModule, DocAttachComponent, PageToolsComponent],
   template: `
     <div class="page" id="ccPage">
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
         <div><h2 class="page-title" style="margin:0;">📑 عقود العملاء</h2><p class="page-sub" style="margin:4px 0 0;">العقود وأوامر التغيير والقيمة الحالية</p></div>
-        <button type="button" class="btn btn-primary" id="btnNewContract" [disabled]="!o()?.can?.add" (click)="openNew()">+ عقد جديد</button>
+        <app-page-tools [spec]="toolsSpec()" /> <button type="button" class="btn btn-primary" id="btnNewContract" [disabled]="!o()?.can?.add" (click)="openNew()">+ عقد جديد</button>
       </div>
       <div class="filters-bar">
         <select id="ccCust" class="input" [(ngModel)]="customerId" (ngModelChange)="load()"><option value="">كل العملاء</option>@for (c of o()?.customers ?? []; track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select>
@@ -41,7 +43,7 @@ const key = () => ({ headers: new HttpHeaders({ 'Idempotency-Key': `ui-${Date.no
               <tr [attr.data-cc]="c.id">
                 <td>{{ c.code }}</td><td>{{ nameOf(o()?.customers, c.customerId) }}</td><td>{{ nameOf(o()?.projects, c.projectId) }}</td><td>{{ c.title }}</td>
                 <td>{{ money(c.originalValue) }}</td><td><b>{{ money(c.currentValue) }}</b></td><td>{{ c.status }}</td>
-                <td><button type="button" class="btn btn-outline btn-sm btn-open-cc" [attr.data-id]="c.id" (click)="open(c.id)">فتح</button></td>
+                <td style="white-space:nowrap;"><button type="button" class="btn btn-outline btn-sm btn-open-cc" [attr.data-id]="c.id" (click)="open(c.id)">فتح</button> <app-doc-attach collection="client-contracts" [recordId]="c.id" [canEdit]="!!o()?.can?.edit && c.status !== 'ملغي'" /></td>
               </tr>
             } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:24px;">لا عقود</td></tr> }
           </tbody>
@@ -210,4 +212,6 @@ export class ClientContractsPage implements OnInit {
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر الإلغاء')); }
     finally { this.busy.set(false); }
   }
+  toolsSpec = (): ToolsSpec => ({ title: 'عقود العملاء', file: 'عقود-العملاء.xlsx', head: ['الرقم', 'العميل', 'المشروع', 'العنوان', 'القيمة الأصلية', 'القيمة الحالية', 'الحالة'], numCols: [4, 5],
+    rows: (this.list() ?? []).map((c: R) => [c.code, this.nameOf(this.o()?.customers, c.customerId), this.nameOf(this.o()?.projects, c.projectId), c.title, c.originalValue, c.currentValue, c.status]) });
 }

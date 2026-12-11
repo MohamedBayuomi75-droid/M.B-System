@@ -7,6 +7,8 @@ import { errorMessage } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 import { money } from './supplier-extras.shared';
 
+import { DocAttachComponent, PageToolsComponent, ToolsSpec } from './client-tools';
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type R = any;
 const key = () => ({ headers: new HttpHeaders({ 'Idempotency-Key': `ui-${Date.now()}-${Math.random().toString(36).slice(2, 10)}` }) });
@@ -19,12 +21,12 @@ const API = '/api/v1/client-certificates';
  */
 @Component({
   selector: 'app-client-certificates',
-  imports: [FormsModule],
+  imports: [FormsModule, DocAttachComponent, PageToolsComponent],
   template: `
     <div class="page" id="crPage">
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
         <div><h2 class="page-title" style="margin:0;">🧾 مستخلصات العملاء</h2><p class="page-sub" style="margin:4px 0 0;">مستخلصات تراكمية على العقود</p></div>
-        <button type="button" class="btn btn-primary" id="btnNewCert" [disabled]="!o()?.can?.add" (click)="openNew()">+ مستخلص جديد</button>
+        <app-page-tools [spec]="toolsSpec()" /> <button type="button" class="btn btn-primary" id="btnNewCert" [disabled]="!o()?.can?.add" (click)="openNew()">+ مستخلص جديد</button>
       </div>
       <div class="filters-bar">
         <select id="crContract" class="input" [(ngModel)]="contractId" (ngModelChange)="load()"><option value="">كل العقود</option>@for (c of o()?.contracts ?? []; track c.id) { <option [value]="c.id">{{ c.code }} — {{ c.title }}</option> }</select>
@@ -40,7 +42,7 @@ const API = '/api/v1/client-certificates';
               <tr [attr.data-cr]="c.id">
                 <td>{{ c.code }}</td><td>{{ contractCode(c.contractId) }}</td><td>{{ c.certNo }}</td><td>{{ fmtDate(c.certDate) }}</td>
                 <td>{{ money(c.periodDue) }}</td><td><b>{{ money(c.payable) }}</b>@if (c.taxUnapproved) { <span class="badge" title="نسب ضريبية غير معتمدة"> ⚠ ضرائب غير معتمدة</span> }</td><td>{{ c.status }}</td>
-                <td><button type="button" class="btn btn-outline btn-sm btn-open-cr" [attr.data-id]="c.id" (click)="open(c.id)">فتح</button></td>
+                <td style="white-space:nowrap;"><button type="button" class="btn btn-outline btn-sm btn-open-cr" [attr.data-id]="c.id" (click)="open(c.id)">فتح</button> <app-doc-attach collection="client-certificates" [recordId]="c.id" [canEdit]="!!o()?.can?.edit && c.status !== 'ملغي'" /></td>
               </tr>
             } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:24px;">لا مستخلصات</td></tr> }
           </tbody>
@@ -183,4 +185,6 @@ export class ClientCertificatesPage implements OnInit {
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر الإلغاء')); }
     finally { this.busy.set(false); }
   }
+  toolsSpec = (): ToolsSpec => ({ title: 'مستخلصات العملاء', file: 'مستخلصات-العملاء.xlsx', head: ['الرقم', 'العقد', 'م.', 'التاريخ', 'مستحق الفترة', 'المطلوب تحصيله', 'الحالة'], numCols: [2, 4, 5],
+    rows: (this.list() ?? []).map((c: R) => [c.code, this.contractCode(c.contractId), c.certNo, c.certDate, c.periodDue, c.payable, c.status]) });
 }

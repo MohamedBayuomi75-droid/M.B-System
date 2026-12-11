@@ -8,6 +8,8 @@ import { emptyItem, idemKey, itemBody, METHODS } from './client-quantities.share
 import { LegacyToast } from './legacy-toast';
 import { money } from './supplier-extras.shared';
 
+import { DocAttachComponent, PageToolsComponent, ToolsSpec } from './client-tools';
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type R = any;
 const STATUSES = ['مسودة', 'معتمد', 'تم التفاوض', 'تم التعاقد', 'مرفوض'];
@@ -18,12 +20,12 @@ const STATUSES = ['مسودة', 'معتمد', 'تم التفاوض', 'تم ال�
  */
 @Component({
   selector: 'app-client-surveys',
-  imports: [FormsModule],
+  imports: [FormsModule, DocAttachComponent, PageToolsComponent],
   template: `
     <div class="page" id="wsPage">
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
         <div><h2 class="page-title" style="margin:0;">📏 أعمال الحصر</h2><p class="page-sub" style="margin:4px 0 0;">حصر الأعمال بالأبعاد والكميات</p></div>
-        <button type="button" class="btn btn-primary" id="btnNewSurvey" [disabled]="!o()?.can?.add" (click)="openNew()">+ حصر</button>
+        <app-page-tools [spec]="toolsSpec()" /> <button type="button" class="btn btn-primary" id="btnNewSurvey" [disabled]="!o()?.can?.add" (click)="openNew()">+ حصر</button>
       </div>
       <div class="filters-bar">
         <select id="wsFCust" class="input" [(ngModel)]="customerId" (ngModelChange)="load()"><option value="">كل العملاء</option>@for (c of o()?.customers ?? []; track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select>
@@ -36,7 +38,7 @@ const STATUSES = ['مسودة', 'معتمد', 'تم التفاوض', 'تم ال�
           <tbody>
             @for (s of l; track s.id) {
               <tr [attr.data-ws]="s.id"><td>{{ s.code }}</td><td><b>{{ s.workType }}</b></td><td>{{ nameOf(s.customerId) }}</td><td>{{ s.location }}</td><td>{{ fmtDate(s.execDate) }}</td><td><b>{{ money(s.total) }}</b></td><td>{{ s.status }}</td>
-                <td><button type="button" class="btn btn-outline btn-sm btn-open-ws" [attr.data-id]="s.id" (click)="open(s.id)">فتح</button></td></tr>
+                <td style="white-space:nowrap;"><button type="button" class="btn btn-outline btn-sm btn-open-ws" [attr.data-id]="s.id" (click)="open(s.id)">فتح</button> <app-doc-attach collection="client-surveys" [recordId]="s.id" [canEdit]="!!o()?.can?.edit && s.status !== 'ملغي'" /></td></tr>
             } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:24px;">لا أعمال حصر</td></tr> }
           </tbody>
         </table></div>
@@ -158,4 +160,6 @@ export class ClientSurveysPage implements OnInit {
     try { await firstValueFrom(this.http.post(`/api/v1/client-surveys/${s.id}/status`, { rev: s.rev, status, reason }, idemKey())); this.toast.show('تم'); await this.open(s.id); await this.load(); }
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر التغيير')); } finally { this.busy.set(false); }
   }
+  toolsSpec = (): ToolsSpec => ({ title: 'أعمال الحصر', file: 'أعمال-الحصر.xlsx', head: ['الكود', 'نوع العمل', 'العميل', 'الموقع', 'التاريخ', 'الإجمالي', 'الحالة'], numCols: [5],
+    rows: (this.list() ?? []).map((s: R) => [s.code, s.workType, this.nameOf(s.customerId), s.location ?? '', s.execDate ?? '', s.total, s.status]) });
 }

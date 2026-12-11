@@ -7,6 +7,8 @@ import { errorMessage } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 import { money } from './supplier-extras.shared';
 
+import { DocAttachComponent, PageToolsComponent, ToolsSpec } from './client-tools';
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type R = any;
 const key = () => ({ headers: new HttpHeaders({ 'Idempotency-Key': `ui-${Date.now()}-${Math.random().toString(36).slice(2, 10)}` }) });
@@ -18,12 +20,12 @@ const API = '/api/v1/client-collections';
  */
 @Component({
   selector: 'app-client-collections',
-  imports: [FormsModule],
+  imports: [FormsModule, DocAttachComponent, PageToolsComponent],
   template: `
     <div class="page" id="coPage">
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
         <div><h2 class="page-title" style="margin:0;">💵 تحصيلات العملاء</h2><p class="page-sub" style="margin:4px 0 0;">تسجيل التحصيل وربطه بالمستخلص</p></div>
-        <button type="button" class="btn btn-primary" id="btnNewColl" [disabled]="!o()?.can?.add" (click)="openNew()">+ تحصيل</button>
+        <app-page-tools [spec]="toolsSpec()" /> <button type="button" class="btn btn-primary" id="btnNewColl" [disabled]="!o()?.can?.add" (click)="openNew()">+ تحصيل</button>
       </div>
       <div class="filters-bar">
         <select id="coCust" class="input" [(ngModel)]="customerId" (ngModelChange)="load()"><option value="">كل العملاء</option>@for (c of o()?.customers ?? []; track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select>
@@ -42,7 +44,7 @@ const API = '/api/v1/client-collections';
               <tr [attr.data-co]="c.id">
                 <td>{{ c.code }}</td><td>{{ fmtDate(c.collectionDate) }}</td><td>{{ nameOf(c.customerId) }}</td><td><b>{{ money(c.amount) }}</b></td><td>{{ c.method }}</td>
                 <td>{{ certCode(c.certificateId) }}</td><td>{{ c.status }}@if (c.cancelReason) { <div style="font-size:.8em;color:var(--ink-soft);">{{ c.cancelReason }}</div> }</td>
-                <td>@if (c.status === 'مسجّل') { <button type="button" class="btn btn-outline btn-sm btn-cancel-co" [attr.data-id]="c.id" [disabled]="!o()?.can?.edit || busy()" (click)="cancel(c)">إلغاء</button> }</td>
+                <td style="white-space:nowrap;"><app-doc-attach collection="client-collections" [recordId]="c.id" [canEdit]="!!o()?.can?.edit && c.status !== 'ملغي'" /> @if (c.status === 'مسجّل') { <button type="button" class="btn btn-outline btn-sm btn-cancel-co" [attr.data-id]="c.id" [disabled]="!o()?.can?.edit || busy()" (click)="cancel(c)">إلغاء</button> }</td>
               </tr>
             } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:24px;">لا تحصيلات</td></tr> }
           </tbody>
@@ -121,4 +123,6 @@ export class ClientCollectionsPage implements OnInit {
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر الإلغاء')); }
     finally { this.busy.set(false); }
   }
+  toolsSpec = (): ToolsSpec => ({ title: 'تحصيلات العملاء', file: 'تحصيلات-العملاء.xlsx', head: ['الكود', 'التاريخ', 'العميل', 'المبلغ', 'الطريقة', 'مستخلص', 'الحالة'], numCols: [3],
+    rows: (this.data()?.items ?? []).map((c: R) => [c.code, c.collectionDate, this.nameOf(c.customerId), c.amount, c.method, this.certCode(c.certificateId), c.status]) });
 }

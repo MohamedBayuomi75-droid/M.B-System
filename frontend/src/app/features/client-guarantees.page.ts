@@ -7,6 +7,8 @@ import { errorMessage } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 import { money } from './supplier-extras.shared';
 
+import { DocAttachComponent, PageToolsComponent, ToolsSpec } from './client-tools';
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type R = any;
 const key = () => ({ headers: new HttpHeaders({ 'Idempotency-Key': `ui-${Date.now()}-${Math.random().toString(36).slice(2, 10)}` }) });
@@ -19,12 +21,12 @@ const API = '/api/v1/client-guarantees';
  */
 @Component({
   selector: 'app-client-guarantees',
-  imports: [FormsModule],
+  imports: [FormsModule, DocAttachComponent, PageToolsComponent],
   template: `
     <div class="page" id="gaPage">
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
         <div><h2 class="page-title" style="margin:0;">🛡️ خطابات الضمان</h2><p class="page-sub" style="margin:4px 0 0;">ضمانات العملاء · متابعة الانتهاء والتجديد</p></div>
-        <button type="button" class="btn btn-primary" id="btnNewGar" [disabled]="!o()?.can?.add" (click)="openNew()">+ ضمان</button>
+        <app-page-tools [spec]="toolsSpec()" /> <button type="button" class="btn btn-primary" id="btnNewGar" [disabled]="!o()?.can?.add" (click)="openNew()">+ ضمان</button>
       </div>
       @if (data(); as d) {
         <div class="stats-row" style="margin-bottom:12px;">
@@ -52,6 +54,7 @@ const API = '/api/v1/client-guarantees';
                 <td><b>{{ money(g.amount) }}</b></td><td>{{ g.expiryDate ? fmtDate(g.expiryDate) : '—' }}@if (g.daysLeft !== null && g.daysLeft >= 0 && g.daysLeft <= 30) { <small style="color:#d97706;"> (باقي {{ g.daysLeft }} يوم)</small> }</td>
                 <td class="ga-eff">{{ g.effectiveStatus }}</td>
                 <td style="white-space:nowrap;">
+                  <app-doc-attach collection="client-guarantees" [recordId]="g.id" [canEdit]="!!o()?.can?.edit && g.status !== 'ملغي'" />
                   @if (g.status === 'ساري' || g.status === 'قيد التجديد') {
                     <button type="button" class="btn btn-outline btn-sm btn-ga-renew" [attr.data-id]="g.id" [disabled]="!o()?.can?.edit || busy()" (click)="openAction(g, 'renew')">تجديد</button>
                     <button type="button" class="btn btn-outline btn-sm btn-ga-release" [attr.data-id]="g.id" [disabled]="!o()?.can?.edit || busy()" (click)="openAction(g, 'release')">تحرير</button>
@@ -171,4 +174,6 @@ export class ClientGuaranteesPage implements OnInit {
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر الإلغاء')); }
     finally { this.busy.set(false); }
   }
+  toolsSpec = (): ToolsSpec => ({ title: 'خطابات الضمان', file: 'خطابات-الضمان.xlsx', head: ['الكود', 'النوع', 'العميل', 'رقم الخطاب', 'الجهة', 'المبلغ', 'الانتهاء', 'الحالة'], numCols: [5],
+    rows: (this.data()?.items ?? []).map((g: R) => [g.code, g.type, this.nameOf(g.customerId), g.letterNo ?? '', g.issuer ?? '', g.amount, g.expiryDate ?? '', g.effectiveStatus]) });
 }

@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { errorMessage } from '../core/session.service';
+import { PageToolsComponent, ToolsSpec } from './client-tools';
 import { money } from './supplier-extras.shared';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -10,9 +11,11 @@ type R = any;
 /** تقارير العملاء والمشاريع (13م.6و، DEC-0156 م-4) — بدل pages-reports.js. قراءة بس من `/api/v1/client-reports/summary`: عقود، مستخلصات معتمدة، تحصيلات، متبقي، ومحتجز منفصل. مسار CRM مؤجّل لدفعة CRM. */
 @Component({
   selector: 'app-client-reports',
+  imports: [PageToolsComponent],
   template: `
     <div class="page" id="crpPage">
       <h2 class="page-title" style="margin:0 0 4px;">📊 تقارير العملاء والمشاريع</h2>
+      <app-page-tools [spec]="toolsSpec()" />
       <p class="page-sub" style="margin:0 0 14px;">ملخص الدورة التجارية والأرصدة</p>
       @if (error()) { <div class="alert alert-danger" id="crpError">{{ error() }}</div> }
       @if (d(); as r) {
@@ -46,4 +49,6 @@ export class ClientReportsPage implements OnInit {
   async ngOnInit() {
     try { this.d.set(await firstValueFrom(this.http.get<R>('/api/v1/client-reports/summary'))); } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل التقارير')); }
   }
+  toolsSpec = (): ToolsSpec => ({ title: 'تقارير العملاء والمشاريع', file: 'تقارير-العملاء.xlsx', head: ['العميل', 'عقود', 'قيمة العقود', 'مستخلصات', 'المطلوب', 'محصّل', 'متبقي', 'محتجز'], numCols: [2, 4, 5, 6, 7],
+    rows: (this.d()?.rows ?? []).map((x: R) => [x.name, x.contracts, x.contractValue, x.certificates, x.billed, x.collected, x.outstanding, x.retained]) });
 }
