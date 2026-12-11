@@ -9,6 +9,7 @@ import { calcItem, codeOf, ItemIn, SURVEY_STATUSES, totalOf, year } from './clie
 import { dateOnly } from '../common/date-only';
 import { CancelDto, CreateBoqDto, CreateSurveyDto, SurveyStatusDto, UpdateBoqDto, UpdateSurveyDto } from './client-quantities.dto';
 import { ClientQuantitiesRepository, HeadRow, ItemRow, Kind, Tx } from './client-quantities.repository';
+import { PartyActiveService } from '../party-status/party-active.service';
 
 const CFG = {
   boq: { page: 'clients.boqs', prefix: 'BQ' as const, scope: 'client-boq', doc: 'client-boq', audit: 'client-boq', label: 'المقايسة' },
@@ -22,7 +23,7 @@ const err = (s: number, code: string, message: string) => ({ statusCode: s, code
  */
 @Injectable()
 export class ClientQuantitiesService {
-  constructor(private readonly repo: ClientQuantitiesRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly audit: AuditService) {}
+  constructor(private readonly repo: ClientQuantitiesRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly audit: AuditService, private readonly partyActive: PartyActiveService) {}
 
   private assert(k: Kind, u: AuthUser, action: 'view' | 'add' | 'edit') {
     if (!u.permissions.manageUsers && !hasPagePermission(u.permissions, CFG[k].page, action)) throw new ForbiddenException(err(403, 'FORBIDDEN', `مالكش صلاحية على ${CFG[k].label}`));
@@ -74,6 +75,7 @@ export class ClientQuantitiesService {
   async create(k: Kind, u: AuthUser, dto: CreateBoqDto | CreateSurveyDto, req: Request) {
     this.assert(k, u, 'add');
     if (!(await this.repo.exists('clients.customers', dto.customerId))) throw new BadRequestException(err(400, 'UNKNOWN_CUSTOMER', 'العميل غير موجود'));
+    await this.partyActive.assertActive('customer', dto.customerId);
     await this.checkProject(k, u, dto.projectId);
     const { items, total } = this.calc(k, dto.items);
     const surveyIds = k === 'boq' ? await this.validSurveys(dto.customerId, (dto as CreateBoqDto).surveyIds) : [];

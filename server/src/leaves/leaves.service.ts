@@ -12,6 +12,7 @@ import {
 } from './leave-rules';
 import { ListLeavesQuery, SaveLeaveDto, UpdateLeaveDto } from './leaves.dto';
 import { LeavesRepository, Row } from './leaves.repository';
+import { PartyActiveService } from '../party-status/party-active.service';
 
 type QueryRunner = Parameters<NonNullable<NonNullable<Parameters<DataService['sync']>[2]>['before']>>[0];
 type Em = QueryRunner['manager'];
@@ -29,7 +30,7 @@ const NAMES = [...LEAVE_TYPES].sort((a, b) => a.label.localeCompare(b.label, 'ar
  */
 @Injectable()
 export class LeavesService {
-  constructor(private readonly data: DataService, private readonly repo: LeavesRepository) {}
+  constructor(private readonly data: DataService, private readonly repo: LeavesRepository, private readonly partyActive: PartyActiveService) {}
   private lastSyncDay = '';
 
   private async people(em?: Em): Promise<{ people: People; raw: Record<LeaveKind, Row[]> }> {
@@ -156,6 +157,7 @@ export class LeavesService {
   }
   async create(u: AuthUser, dto: SaveLeaveDto) {
     this.assert(u, 'add'); const f = this.form(dto); const id = uid();
+    await this.partyActive.assertActive(dto.personKind as 'employee' | 'worker' | 'supervisor' | 'driver', dto.personId);
     return this.write(u, id, 'requested', (_c, s) => leavePayload(f, null, id, s.excludeFridays));
   }
   async update(u: AuthUser, id: string, dto: UpdateLeaveDto) {
@@ -165,6 +167,10 @@ export class LeavesService {
   /** ✓ / ✗ — للطلب «قيد الانتظار» بس (الأزرار في القديمة بتظهر له بس) */
   async decide(u: AuthUser, id: string, rev: number, status: 'approved' | 'rejected') {
     this.assert(u, 'edit');
+    if (status === 'approved') {
+      const cur = (await this.repo.rows(COLL)).find((r) => r.id === id);
+      if (cur) await this.partyActive.assertActive(String(cur.data.personKind || 'employee') as 'employee' | 'worker' | 'supervisor' | 'driver', String(cur.data.personId || cur.data.employeeId || ''));
+    }
     return this.write(u, id, status, (cur) => {
       if ((cur!.data.status || 'pending') !== 'pending') throw new ConflictException({ statusCode: 409, code: 'NOT_PENDING', message: 'الطلب مش «قيد الانتظار»' });
       return { ...cur!.data, id, status };

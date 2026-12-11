@@ -9,6 +9,7 @@ import { NumberingService } from '../numbering/numbering.service';
 import { CHANNELS, STAGES, codeOf, isDue, pipeline, todayISO, year } from './client-crm-rules';
 import { CancelDto, CreateActivityDto, CreateOppDto, UpdateOppDto } from './client-crm.dto';
 import { ActRow, ClientCrmRepository, OppRow, Tx } from './client-crm.repository';
+import { PartyActiveService } from '../party-status/party-active.service';
 
 export const PAGE = 'clients.crm';
 const err = (s: number, code: string, message: string) => ({ statusCode: s, code, message });
@@ -19,7 +20,7 @@ const err = (s: number, code: string, message: string) => ({ statusCode: s, code
  */
 @Injectable()
 export class ClientCrmService {
-  constructor(private readonly repo: ClientCrmRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly audit: AuditService) {}
+  constructor(private readonly repo: ClientCrmRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly audit: AuditService, private readonly partyActive: PartyActiveService) {}
 
   private assert(u: AuthUser, action: 'view' | 'add' | 'edit') {
     if (!u.permissions.manageUsers && !hasPagePermission(u.permissions, PAGE, action)) throw new ForbiddenException(err(403, 'FORBIDDEN', 'مالكش صلاحية على CRM'));
@@ -65,6 +66,7 @@ export class ClientCrmService {
   async createOpp(u: AuthUser, dto: CreateOppDto, req: Request) {
     this.assert(u, 'add');
     if (!(await this.repo.customerExists(dto.customerId))) throw new BadRequestException(err(400, 'UNKNOWN_CUSTOMER', 'العميل غير موجود'));
+    await this.partyActive.assertActive('customer', dto.customerId);
     if (!dto.title.trim()) throw new BadRequestException(err(400, 'BAD_TITLE', 'العنوان مطلوب'));
     const value = Money.of(dto.expectedValue ?? '0').round();
     if (value.isNegative()) throw new BadRequestException(err(400, 'BAD_VALUE', 'القيمة المتوقعة لا تكون سالبة'));
@@ -132,6 +134,7 @@ export class ClientCrmService {
   async createAct(u: AuthUser, dto: CreateActivityDto, req: Request) {
     this.assert(u, 'add');
     if (!(await this.repo.customerExists(dto.customerId))) throw new BadRequestException(err(400, 'UNKNOWN_CUSTOMER', 'العميل غير موجود'));
+    await this.partyActive.assertActive('customer', dto.customerId);
     if (!dto.note.trim()) throw new BadRequestException(err(400, 'BAD_NOTE', 'الملاحظة مطلوبة'));
     if (dto.opportunityId) {
       const o = await this.repo.opp(dto.opportunityId);

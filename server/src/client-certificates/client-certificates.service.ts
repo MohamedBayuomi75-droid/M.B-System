@@ -11,6 +11,7 @@ import { NumberingService } from '../numbering/numbering.service';
 import { codeOf, computeCertificate, year } from './client-certificates-rules';
 import { CancelCertificateDto, CreateCertificateDto, UpdateCertificateDto } from './client-certificates.dto';
 import { CertRow, ClientCertificatesRepository, ContractRef, Tx } from './client-certificates.repository';
+import { PartyActiveService } from '../party-status/party-active.service';
 
 export const PAGE = 'clients.invoices';
 export const CERT_DOC_TYPE = 'client-certificate';
@@ -24,7 +25,7 @@ const err = (s: number, code: string, message: string) => ({ statusCode: s, code
 @Injectable()
 export class ClientCertificatesService implements OnModuleInit {
   constructor(private readonly repo: ClientCertificatesRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService,
-    private readonly approvals: ApprovalsService, private readonly audit: AuditService) {}
+    private readonly approvals: ApprovalsService, private readonly audit: AuditService, private readonly partyActive: PartyActiveService) {}
 
   onModuleInit() {
     this.approvals.onFinalStatus(CERT_DOC_TYPE, async (e) => {
@@ -99,6 +100,7 @@ export class ClientCertificatesService implements OnModuleInit {
   async create(u: AuthUser, dto: CreateCertificateDto, req: Request) {
     this.assert(u, 'add');
     const contract = await this.mustContract(u, dto.contractId);
+    await this.partyActive.assertActive('customer', contract.customer_id);
     if (!['ساري', 'موقوف'].includes(contract.status)) throw new ConflictException(err(409, 'CONTRACT_CLOSED', `العقد حالته «${contract.status}»`));
     const id = await this.tx.run(async (em) => {
       await this.mustContract(u, dto.contractId, em, true); // قفل العقد لتسلسل رقم المستخلص
@@ -150,6 +152,7 @@ export class ClientCertificatesService implements OnModuleInit {
     const c = await this.mustCert(u, id);
     if (c.created_by !== u.id) throw new ForbiddenException(err(403, 'FORBIDDEN', 'الإرسال لمنشئ المستخلص'));
     if (c.status !== 'مسودة') throw new ConflictException(err(409, 'NOT_DRAFT', `المستخلص حالته «${c.status}»`));
+    await this.partyActive.assertActive('customer', c.customer_id);
     const prev = await this.repo.lastApproved(c.contract_id);
     if ((prev?.id ?? null) !== c.prev_cert_id) throw new ConflictException(err(409, 'STALE_PREVIOUS', 'المستخلص السابق اتغير — احفظ المسودة تاني لتحديث الحساب'));
     if (await this.tx.run((em) => this.repo.inReview(c.contract_id, id, em))) throw new ConflictException(err(409, 'ALREADY_IN_REVIEW', 'فيه مستخلص تاني للعقد ده قيد الاعتماد'));

@@ -10,6 +10,7 @@ import { NumberingService } from '../numbering/numbering.service';
 import { codeOf, daysUntil, effStatus, isLive, todayISO, totals, year } from './client-guarantees-rules';
 import { CancelGuaranteeDto, CloseDto, CreateGuaranteeDto, RenewDto, StatusDto, UpdateGuaranteeDto } from './client-guarantees.dto';
 import { ClientGuaranteesRepository, GuaranteeRow, Tx } from './client-guarantees.repository';
+import { PartyActiveService } from '../party-status/party-active.service';
 
 export const PAGE = 'clients.guarantees';
 export const DOC_TYPE = 'client-guarantee';
@@ -22,7 +23,7 @@ const d10 = dateOnly;
  */
 @Injectable()
 export class ClientGuaranteesService {
-  constructor(private readonly repo: ClientGuaranteesRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly audit: AuditService) {}
+  constructor(private readonly repo: ClientGuaranteesRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly audit: AuditService, private readonly partyActive: PartyActiveService) {}
 
   private assert(u: AuthUser, action: 'view' | 'add' | 'edit') {
     if (!u.permissions.manageUsers && !hasPagePermission(u.permissions, PAGE, action)) throw new ForbiddenException(err(403, 'FORBIDDEN', 'مالكش صلاحية على خطابات الضمان'));
@@ -70,6 +71,7 @@ export class ClientGuaranteesService {
   async create(u: AuthUser, dto: CreateGuaranteeDto, req: Request) {
     this.assert(u, 'add');
     if (!(await this.repo.exists('clients.customers', dto.customerId))) throw new BadRequestException(err(400, 'UNKNOWN_CUSTOMER', 'العميل غير موجود'));
+    await this.partyActive.assertActive('customer', dto.customerId);
     const amount = Money.of(dto.amount).round();
     if (amount.isZero() || amount.isNegative()) throw new BadRequestException(err(400, 'BAD_AMOUNT', 'مبلغ الضمان لازم يكون أكبر من صفر'));
     if (dto.expiryDate && dto.expiryDate < dto.issueDate) throw new BadRequestException(err(400, 'BAD_DATES', 'تاريخ الانتهاء قبل الإصدار'));

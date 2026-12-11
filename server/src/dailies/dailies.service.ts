@@ -17,6 +17,7 @@ import {
 } from './dailies-rules';
 import { AttQuery, GridQuery, ReviewDto, SaveAttDto, SaveDailyDto, UpdateAttDto, UpdateDailyDto } from './dailies.dto';
 import { DailiesRepository, Row } from './dailies.repository';
+import { PartyActiveService } from '../party-status/party-active.service';
 
 type QueryRunner = Parameters<NonNullable<NonNullable<Parameters<DataService['sync']>[2]>['before']>>[0];
 type Em = QueryRunner['manager'];
@@ -37,7 +38,7 @@ const sum = (xs: string[]) => Money.sum(xs.length ? xs : ['0']).toFixed().replac
  */
 @Injectable()
 export class DailiesService {
-  constructor(private readonly data: DataService, private readonly repo: DailiesRepository) {}
+  constructor(private readonly data: DataService, private readonly repo: DailiesRepository, private readonly partyActive: PartyActiveService) {}
 
   /** 11.8: القراية اللي شغّالة في نفس اللحظة بتشارك سياق واحد (coalesce) — جوه transaction بيتحمّل لوحده */
   private ctx(em?: Em) { return em ? this.buildCtx(em) : coalesce('dailies:ctx', () => this.buildCtx()); }
@@ -271,6 +272,7 @@ export class DailiesService {
   }
   async create(u: AuthUser, dto: SaveDailyDto) {
     this.assert(u, COLL, 'add'); this.guardWages(u, dto); const id = uid();
+    await this.partyActive.assertActive(dto.personType as 'worker' | 'supervisor' | 'driver', dto.personId);
     await this.write(u, COLL, id, 'daily', 'recorded', (_cur, c) => this.payload(u, dto, c, null));
     return this.get(u, id);
   }
@@ -322,7 +324,7 @@ export class DailiesService {
     return { ...r.data, id, rev: r.rev };
   }
   private attForm(dto: SaveAttDto) { const p = attendancePayload(dto); if (typeof p === 'string') throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: p }); return p; }
-  async attCreate(u: AuthUser, dto: SaveAttDto) { this.assert(u, ATT, 'add'); const id = uid(); const p = this.attForm(dto); await this.write(u, ATT, id, 'attendance', 'recorded', () => p); return this.attGet(u, id); }
+  async attCreate(u: AuthUser, dto: SaveAttDto) { this.assert(u, ATT, 'add'); const id = uid(); const p = this.attForm(dto); await this.partyActive.assertActive('employee', dto.employeeId); await this.write(u, ATT, id, 'attendance', 'recorded', () => p); return this.attGet(u, id); }
   async attUpdate(u: AuthUser, id: string, dto: UpdateAttDto) { this.assert(u, ATT, 'edit'); const p = this.attForm(dto); await this.write(u, ATT, id, 'attendance', 'updated', (cur) => ({ ...cur!.data, ...p }), dto.rev); return this.attGet(u, id); }
   async attRemove(u: AuthUser, id: string, rev: number) { this.assert(u, ATT, 'delete'); await this.write(u, ATT, id, 'attendance', 'deleted', () => null, rev); return { id, deleted: true }; }
 }

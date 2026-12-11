@@ -7,6 +7,7 @@ import { Money } from '../common/money';
 import { TransactionRunner } from '../common/transaction';
 import { DuesService } from '../dues/dues.service';
 import { balanceDiff } from '../supplier-payments/payment-rules';
+import { PartyActiveService } from './party-active.service';
 import { DeactivateDto, ReactivateDto } from './party-status.dto';
 import { PartyStatusRepository, StatusRow, Tx } from './party-status.repository';
 import { isKind, KIND_META, PartyKind, PROJECT_TERMINAL } from './party-status.rules';
@@ -21,7 +22,7 @@ const dto = (r: StatusRow) => ({ id: r.id, kind: r.kind, entityId: r.entity_id, 
  */
 @Injectable()
 export class PartyStatusService {
-  constructor(private readonly repo: PartyStatusRepository, private readonly tx: TransactionRunner, private readonly audit: AuditService, private readonly dues: DuesService) {}
+  constructor(private readonly repo: PartyStatusRepository, private readonly tx: TransactionRunner, private readonly audit: AuditService, private readonly dues: DuesService, private readonly active: PartyActiveService) {}
 
   /** النوع غير المعروف: 403 لمن مالوش صلاحية عامة، 404 للمدير (الصلاحية قبل أي فحص تاني) */
   private kindOf(u: AuthUser, kind: string): PartyKind {
@@ -96,7 +97,5 @@ export class PartyStatusService {
     return this.status(u, k, id);
   }
   /** للاستخدام من الخدمات التانية: ممنوع معاملة جديدة على طرف موقوف */
-  async assertActive(kind: PartyKind, id: string, qr?: Tx) {
-    if (id && (await this.repo.active(kind, id, qr))) throw new ConflictException(err(409, 'PARTY_INACTIVE', `${KIND_META[kind].label} موقوف — أعد تفعيله الأول`));
-  }
+  async assertActive(kind: PartyKind, id: string, qr?: Tx) { return this.active.assertActive(kind, id, qr); }
 }

@@ -96,7 +96,7 @@ export class UpdateTreasuryDto {
 
 // ---------------- 10.4 الترحيل من المستندات
 export class GenerateBatchDto {
-  @ApiProperty({ enum: ['supplier-invoice', 'supplier-return', 'supplier-payment', 'worker-payment', 'cost', 'labor-accrual', 'equipment-accrual'] }) @IsIn(['supplier-invoice', 'supplier-return', 'supplier-payment', 'worker-payment', 'cost', 'labor-accrual', 'equipment-accrual']) docType: string;
+  @ApiProperty({ enum: ['supplier-invoice', 'supplier-return', 'supplier-payment', 'worker-payment', 'cost', 'labor-accrual', 'equipment-accrual', 'client-collection', 'client-collection-reversal'] }) @IsIn(['supplier-invoice', 'supplier-return', 'supplier-payment', 'worker-payment', 'cost', 'labor-accrual', 'equipment-accrual', 'client-collection', 'client-collection-reversal']) docType: string;
   @ApiProperty() @Matches(DATE) dateFrom: string;
   @ApiProperty() @Matches(DATE) dateTo: string;
 }

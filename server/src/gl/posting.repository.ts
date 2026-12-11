@@ -18,6 +18,16 @@ export class PostingRepository {
     return this.m(em).query(`SELECT r.id, r.data FROM legacy_records r WHERE r.collection = $1 AND r.deleted_at IS NULL AND (r.data->>'date') BETWEEN $2 AND $3
       AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = $4 AND j.source_id = r.id AND j.status <> 'cancelled') ORDER BY r.data->>'date', r.id`, [collection, from, to, sourceType]);
   }
+  /** تحصيلات العملاء كمستندات للترحيل (باك لوج #9): المسجّلة في الفترة، أو الملغية (بعد ترحيلها) بتاريخ الإلغاء — اللي مالهاش قيد شغّال من نفس النوع */
+  collectionDocs(reversal: boolean, from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
+    const type = reversal ? 'client-collection-reversal' : 'client-collection';
+    const dateExpr = reversal ? `to_char(c.updated_at AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD')` : `to_char(c.collection_date, 'YYYY-MM-DD')`;
+    return this.m(em).query(`SELECT c.id::text AS id, jsonb_build_object('id', c.id::text, 'code', c.code, 'customerId', c.customer_id, 'amount', c.amount::text, 'method', c.method, 'status', c.status, 'date', ${dateExpr}) AS data
+      FROM client_collections c WHERE c.status = $4 AND ${dateExpr} BETWEEN $1 AND $2
+      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = $3 AND j.source_id = c.id::text AND j.status <> 'cancelled')
+      ${reversal ? "AND EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'client-collection' AND j.source_id = c.id::text AND j.status = 'posted')" : ''}
+      ORDER BY ${dateExpr}, c.id`, [from, to, type, reversal ? 'ملغي' : 'مسجّل']);
+  }
   accounts(em?: EntityManager): Promise<J[]> {
     return this.m(em).query(`SELECT a.id, a.code, a.name, a.system_key, a.active, a.requires_cost_center, (SELECT count(*)::int FROM gl_accounts c WHERE c.parent_id = a.id) AS child_count FROM gl_accounts a`);
   }

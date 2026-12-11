@@ -58,6 +58,25 @@ function invoiceLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | { skip: string 
   return { date: s(d.date), description: `${sign === 1 ? 'فاتورة' : 'مرتجع'} مورد ${no}${d.project ? ` — ${s(d.project)}` : ''}`, lines };
 }
 
+/** مفتاح حساب القناة لطريقة التحصيل (باك لوج #9) — الطرق اللي قناتها مش معروفة بتتخطّى */
+const COLLECTION_CHANNEL: Record<string, string> = { 'نقدي': 'cash.main', 'تحويل بنكي': 'bank.current', 'شيك': 'cheques.receivable' };
+/** تحصيل عميل (sign=1) أو عكسه (sign=-1): مدين القناة / دائن العملاء، والعكس للعكس. المبلغ بـ Money 6 خانات */
+function collectionLines(d: J, sign: 1 | -1): Built | { skip: string } {
+  const st = s(d.status);
+  if (sign === 1 && st !== 'مسجّل') return { skip: 'تحصيل ملغي — مالوش قيد' };
+  if (sign === -1 && st !== 'ملغي') return { skip: 'التحصيل مش ملغي' };
+  const a = amt(d.amount);
+  if (!pos(a)) return { skip: 'المبلغ صفر' };
+  const channel = COLLECTION_CHANNEL[s(d.method)];
+  if (!channel) return { skip: `طريقة «${s(d.method)}» قناتها مش معروفة — قيد يدوي` };
+  const ref = s(d.code) || s(d.id);
+  const party = { type: 'customer', id: s(d.customerId) };
+  const rev = sign === -1;
+  return { date: s(d.date), description: `${rev ? 'عكس تحصيل' : 'تحصيل'} عميل ${ref}`, lines: [
+    { key: channel, ...(rev ? { credit: a } : { debit: a }), description: `${rev ? 'عكس ' : ''}تحصيل ${ref}` },
+    { key: 'ar.control', ...(rev ? { debit: a } : { credit: a }), description: `العميل — ${ref}`, party },
+  ] };
+}
 export const POSTING_TEMPLATES: Template[] = [
   {
     docType: 'supplier-invoice', version: 2, label: 'فاتورة مورد', source: 'ledger.invoices (مش مرتجع)',
@@ -127,6 +146,19 @@ export const POSTING_TEMPLATES: Template[] = [
     },
   },
   {
+    docType: 'client-collection', version: 1, label: 'تحصيل من عميل', source: 'client_collections (التحصيلات المسجّلة)',
+    spec: ['مدين: حساب القناة حسب طريقة التحصيل — نقدي: الخزينة الرئيسية (1211)، تحويل بنكي: البنوك (1213)، شيك: شيكات تحت التحصيل (1214)', 'دائن: العملاء (حساب مراقبة 1221) بنفس المبلغ — وعليه العميل كطرف',
+      'طريقة «دفعة مقدمة» أو «أخرى»: بتتخطّى ومش بتتولّد (القناة مش معروفة) — تتسجّل بقيد يدوي', 'المبلغ بدقة 6 خانات (HALF_UP)؛ التحصيل الملغي قبل الترحيل مالوش قيد'],
+    keys: ['ar.control', 'cash.main', 'bank.current', 'cheques.receivable'],
+    build: (d) => collectionLines(d, 1),
+  },
+  {
+    docType: 'client-collection-reversal', version: 1, label: 'عكس تحصيل عميل ملغي', source: 'client_collections (الملغي بعد ما اترحّل)',
+    spec: ['عكس قيد التحصيل المرحّل: مدين العملاء (1221) وعليه العميل، ودائن حساب القناة بنفس المبلغ', 'بتاريخ الإلغاء — القيد الأصلي ما بيتعدّلش ولا بيتمسح (عكس مش تعديل)'],
+    keys: ['ar.control', 'cash.main', 'bank.current', 'cheques.receivable'],
+    build: (d) => collectionLines(d, -1),
+  },
+  {
     docType: 'labor-accrual', version: 1, label: 'استحقاق أجور العمالة والموظفين', source: 'المستحقات (لكل شخص ولكل شهر) — نفس محرك شاشة المستحقات',
     spec: ['مدين: أجور العمال (5121) بمركز تكلفة كل مشروع حسب أجر أيامه فيه (العمال والسواقين والمشرفين)، أو رواتب الموظفين الإداريين (5211) على الإدارة العامة',
       'مدين: البدلات والمكافآت المستحقة على الإدارة العامة', 'دائن: نفس حساب التكلفة بالخصومات والمصاريف على الشخص (تخفيض)',
@@ -175,6 +207,8 @@ function accrualLines(d: J, ctx: PostCtx): Built | { skip: string } {
 }
 export const templateOf = (docType: string) => POSTING_TEMPLATES.find((t) => t.docType === docType) || null;
 /** المجموعة المصدر لكل نوع */
+/** مصادر علائقية (مش legacy_records): التحصيلات من جدول client_collections */
+export const RELATIONAL_TYPES: readonly string[] = ['client-collection', 'client-collection-reversal'];
 export const SOURCE_COLLECTION: Record<string, string> = { 'supplier-invoice': 'ledger.invoices', 'supplier-return': 'ledger.invoices', 'supplier-payment': 'ledger.payments', 'worker-payment': 'workerPayments', cost: 'costs' };
 /** قوالب الاستحقاق: مستنداتها افتراضية (شخص × شهر) من محرك المستحقات */
 export const ACCRUAL_TYPES: Record<string, readonly string[]> = { 'labor-accrual': ['worker', 'driver', 'supervisor', 'employee'], 'equipment-accrual': ['equipment'] };

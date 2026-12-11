@@ -17,6 +17,7 @@ import {
 } from './cost-rules';
 import { CostItemDto, CostSectionDto, CostTableQuery, ProjectCostOneQuery, ProjectCostQuery, SaveCostDto, UpdateCostDto } from './costs.dto';
 import { CostsRepository, Row } from './costs.repository';
+import { PartyActiveService } from '../party-status/party-active.service';
 
 type QueryRunner = Parameters<NonNullable<NonNullable<Parameters<DataService['sync']>[2]>['before']>>[0];
 type Em = QueryRunner['manager'];
@@ -39,7 +40,7 @@ const NO_DOC = Object.freeze({});
 
 @Injectable()
 export class CostsService {
-  constructor(private readonly data: DataService, private readonly repo: CostsRepository) {}
+  constructor(private readonly data: DataService, private readonly repo: CostsRepository, private readonly partyActive: PartyActiveService) {}
 
   private assert(u: AuthUser, action: 'view' | 'add' | 'edit' | 'delete') {
     const ok = action === 'view' ? canRead(u, COLL) && hasPagePermission(u.permissions, COLL, 'view') : hasPagePermission(u.permissions, COLL, action);
@@ -201,7 +202,10 @@ export class CostsService {
     });
     return saved;
   }
-  async create(u: AuthUser, dto: SaveCostDto) { this.assert(u, 'add'); const id = uid(); await this.write(u, id, dto); return this.get(u, id); }
+  async create(u: AuthUser, dto: SaveCostDto) {
+    this.assert(u, 'add');
+    if (dto.personKind !== 'equipment') await this.partyActive.assertActive(dto.personKind as 'worker' | 'supervisor' | 'driver' | 'employee', dto.personId);
+    const id = uid(); await this.write(u, id, dto); return this.get(u, id); }
   async update(u: AuthUser, id: string, dto: UpdateCostDto) { this.assert(u, 'edit'); await this.write(u, id, dto, dto.rev); return this.get(u, id); }
   async remove(u: AuthUser, id: string, rev: number) { this.assert(u, 'delete'); await this.write(u, id, null, rev); return { id, deleted: true }; }
 

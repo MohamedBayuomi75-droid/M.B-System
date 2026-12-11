@@ -10,6 +10,7 @@ import { NumberingService } from '../numbering/numbering.service';
 import { certStatus, codeOf, remaining, year } from './client-collections-rules';
 import { CancelCollectionDto, CreateCollectionDto } from './client-collections.dto';
 import { ClientCollectionsRepository, CollectionRow, Tx } from './client-collections.repository';
+import { PartyActiveService } from '../party-status/party-active.service';
 
 export const PAGE = 'clients.collections';
 export const DOC_TYPE = 'client-collection';
@@ -21,7 +22,7 @@ const err = (s: number, code: string, message: string) => ({ statusCode: s, code
  */
 @Injectable()
 export class ClientCollectionsService {
-  constructor(private readonly repo: ClientCollectionsRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly audit: AuditService) {}
+  constructor(private readonly repo: ClientCollectionsRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly audit: AuditService, private readonly partyActive: PartyActiveService) {}
 
   private assert(u: AuthUser, action: 'view' | 'add' | 'edit') {
     if (!u.permissions.manageUsers && !hasPagePermission(u.permissions, PAGE, action)) throw new ForbiddenException(err(403, 'FORBIDDEN', 'مالكش صلاحية على تحصيلات العملاء'));
@@ -56,6 +57,7 @@ export class ClientCollectionsService {
   async create(u: AuthUser, dto: CreateCollectionDto, req: Request) {
     this.assert(u, 'add');
     if (!(await this.repo.exists('clients.customers', dto.customerId))) throw new BadRequestException(err(400, 'UNKNOWN_CUSTOMER', 'العميل غير موجود'));
+    await this.partyActive.assertActive('customer', dto.customerId);
     const amount = Money.of(dto.amount).round();
     if (amount.isZero() || amount.isNegative()) throw new BadRequestException(err(400, 'BAD_AMOUNT', 'مبلغ التحصيل لازم يكون أكبر من صفر'));
     let projectId = dto.projectId ?? null;

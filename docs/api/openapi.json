@@ -2491,7 +2491,9 @@
        "worker-payment",
        "cost",
        "labor-accrual",
-       "equipment-accrual"
+       "equipment-accrual",
+       "client-collection",
+       "client-collection-reversal"
       ],
       "type": "string"
      }

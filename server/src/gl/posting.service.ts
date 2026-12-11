@@ -17,7 +17,7 @@ import { statementF05 } from '../supplier-payments/payment-rules';
 import { cairoTodayIso } from '../parties/parties.service';
 import { J, labelOf } from './gl-rules';
 import { JOURNAL_STATUSES } from './journals.service';
-import { ACCRUAL_TYPES, PostCtx, POSTING_TEMPLATES, SOURCE_COLLECTION, TLine, templateOf } from './posting-templates';
+import { ACCRUAL_TYPES, PostCtx, POSTING_TEMPLATES, RELATIONAL_TYPES, SOURCE_COLLECTION, TLine, templateOf } from './posting-templates';
 import { PostingRepository } from './posting.repository';
 
 export const BATCH_DOC_TYPE = 'gl-posting-batch';
@@ -112,7 +112,7 @@ export class PostingService implements OnModuleInit {
       if (!(await this.repo.approvals(em)).some((a) => a.doc_type === t.docType && a.version === t.version)) throw bad(`قالب «${t.label}» (نسخة ${t.version}) مش معتمد — المدير المالي يعتمده الأول`, 'TEMPLATE_NOT_APPROVED');
       const { ctx, byKey, byId } = await this.context(em);
       for (const k of t.keys) { const a = byKey.get(k); if (!a) throw bad(`حساب القالب «${k}» مش موجود في الدليل`, 'TEMPLATE_ACCOUNT'); if (a.child_count > 0 || !a.active) throw bad(`حساب القالب ${a.code} مش تحليلي أو موقوف`, 'TEMPLATE_ACCOUNT'); }
-      const docs = ACCRUAL_TYPES[t.docType] ? await this.accrualDocs(t.docType, dto.dateFrom, dto.dateTo, em) : await this.repo.documents(SOURCE_COLLECTION[t.docType], t.docType, dto.dateFrom, dto.dateTo, em);
+      const docs = ACCRUAL_TYPES[t.docType] ? await this.accrualDocs(t.docType, dto.dateFrom, dto.dateTo, em) : RELATIONAL_TYPES.includes(t.docType) ? await this.repo.collectionDocs(t.docType === 'client-collection-reversal', dto.dateFrom, dto.dateTo, em) : await this.repo.documents(SOURCE_COLLECTION[t.docType], t.docType, dto.dateFrom, dto.dateTo, em);
       const skipped: { id: string; reason: string }[] = [];
       const journals: { id: string; date: string; description: string; total: Money; lines: J[]; sourceId: string }[] = [];
       for (const d of docs) {
