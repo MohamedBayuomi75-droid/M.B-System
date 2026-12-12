@@ -70,7 +70,7 @@ export function mulDec(a: string, b: string): string {
                 <td>{{ num(f.liters) }}</td><td>{{ num(f.hours) }}</td><td>{{ money(f.cost) }}</td>
                 <td style="white-space:nowrap;"><button type="button" class="btn btn-outline btn-sm btn-del-fl" [attr.data-id]="f.id" [disabled]="!d.can.delete || busy()" (click)="del(f)">حذف</button></td>
               </tr>
-            } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:24px;">لا سجلات وقود — اضغط «صرف وقود»@if (d()?.can?.add) { <div class="empty-actions" style="margin-top:12px;display:flex;gap:8px;justify-content:center;"><button type="button" class="btn btn-primary btn-sm" id="flEmptyNew" (click)="openNew()">⛽ صرف وقود</button></div> }</td></tr> }
+            } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:24px;">لا سجلات وقود — اضغط «صرف وقود»</td></tr> }
           </tbody>
         </table></div>
         @if (pages() > 1) {
