@@ -1,6 +1,6 @@
 # سيرفر النظام الموحد (NestJS + PostgreSQL)
 
-المرحلة الحالية: **A3** (هيكل + داتابيز + مصادقة + مستخدمين + أدوار + طبقة البيانات + المزامنة + البث اللحظي). الخطة: [`../docs/UNIFIED-WEB-PLAN.md`](../docs/UNIFIED-WEB-PLAN.md).
+السيرفر (NestJS + PostgreSQL): الـ API والقواعد المالية والـ migrations. المرجع الشامل: [`../docs/PROJECT_REPORT.md`](../docs/PROJECT_REPORT.md).
 
 ## التشغيل بـ Docker (كل حاجة)
 ```bash

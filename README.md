@@ -56,4 +56,4 @@ npm --prefix frontend run build && node tests-web/app-e2e.js   # مثال لاخ
 - الصلاحيات من السيرفر (403 قبل 400)، والمعتمد ≠ المرحَّل، والمستندات المرحَّلة لا تتعدّل (عكس بدل تعديل).
 - الترقيم بلا فجوات، ومنع الرصيد السالب، وسجل التدقيق مقاوم للعبث.
 
-التفاصيل: `docs/ARCHITECTURE.md` · `docs/POST_LEGACY_BACKLOG.md` · `docs/DR_DRILL_RUNBOOK.md`.
+التفاصيل: `docs/PROJECT_REPORT.md` (تقرير المشروع الشامل) · `docs/DR_DRILL_RUNBOOK.md`.
