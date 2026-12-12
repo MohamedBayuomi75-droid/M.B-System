@@ -1,3 +1,4 @@
+import { RouterLink } from '@angular/router';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { PageToolsComponent } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
@@ -35,7 +36,7 @@ function calcLeaveDays(from: string, to: string, excludeFridays: boolean): numbe
  */
 @Component({
   selector: 'app-leaves',
-  imports: [FormsModule, PageToolsComponent],
+  imports: [RouterLink, FormsModule, PageToolsComponent],
   template: `
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
@@ -68,7 +69,7 @@ function calcLeaveDays(from: string, to: string, excludeFridays: boolean): numbe
       </div>
       @if (error() && !modal()) { <div class="err" role="alert" id="lvError">{{ error() }}</div> }
 
-      <app-page-tools table="#lvTable" title="الإجازات" file="الإجازات.xlsx" />
+      <a class="btn btn-outline btn-sm" routerLink="/excel-import" [queryParams]="{type:'leaves'}">📥 استيراد</a> <app-page-tools table="#lvTable" title="الإجازات" file="الإجازات.xlsx" />
       <div class="table-wrap"><table class="data-table" id="lvTable">
         <thead><tr><th>الاسم</th><th>الفئة</th><th>النوع</th><th>من</th><th>إلى</th><th>أيام</th><th>الحالة</th><th>السبب</th><th></th></tr></thead>
         <tbody>

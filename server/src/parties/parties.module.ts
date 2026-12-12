@@ -5,5 +5,5 @@ import { PartiesRepository } from './parties.repository';
 import { PartiesService } from './parties.service';
 
 /** المرحلة 6.1: الموردين والعملاء (بيانات أساسية) — Controller ← Service ← Repository، والكتابة عبر DataService.sync */
-@Module({ imports: [DataModule], controllers: [SuppliersController, CustomersController], providers: [PartiesService, PartiesRepository] })
+@Module({ imports: [DataModule], controllers: [SuppliersController, CustomersController], providers: [PartiesService, PartiesRepository], exports: [PartiesService] })
 export class PartiesModule {}

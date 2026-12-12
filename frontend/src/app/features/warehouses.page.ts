@@ -50,7 +50,7 @@ const matches = (q: string, fields: unknown[]) => { const t = norm(q).split(/\s+
           <a class="btn btn-outline btn-sm" routerLink="/warehouses/inventory" id="btnWhCount" title="تقييم وجرد">تقييم وجرد</a>
           <button type="button" class="btn btn-outline btn-sm" id="btnWhTransfer" (click)="openTransfer()">+ تحويل</button>
         }
-        @if (canAdd && tab() === 'items') { <button type="button" class="btn btn-primary btn-sm" id="btnWhAddItem" style="margin-right:auto;" (click)="openItem()">+ صنف</button> }
+        @if (canAdd && tab() === 'items') { <a class="btn btn-outline btn-sm" id="btnWhImport" routerLink="/excel-import" [queryParams]="{type:'whItems'}" style="margin-right:auto;">📥 استيراد</a><button type="button" class="btn btn-primary btn-sm" id="btnWhAddItem" (click)="openItem()">+ صنف</button> }
         @if (canAdd && tab() === 'locations') { <button type="button" class="btn btn-primary btn-sm" id="btnWhAddLoc" style="margin-right:auto;" (click)="openLoc()">+ مخزن</button> }
         @if (canAdd && tab() === 'adjustments') { <button type="button" class="btn btn-primary btn-sm" id="btnWhAddAdj" style="margin-right:auto;" (click)="openAdj()">+ تسوية</button> }
       </div>

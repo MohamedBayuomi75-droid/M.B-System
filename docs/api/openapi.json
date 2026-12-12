@@ -2585,6 +2585,21 @@
     ],
     "type": "object"
    },
+   "ImportRowsDto": {
+    "properties": {
+     "rows": {
+      "description": "الصفوف المرتبطة بأعمدة الحقول (حتى 2000 صف) — كل صف كائن {مفتاح الحقل: قيمة نصية}",
+      "items": {
+       "type": "object"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "rows"
+    ],
+    "type": "object"
+   },
    "IssueDto": {
     "properties": {
      "date": {
@@ -16223,6 +16238,104 @@
     "summary": "تقرير موارد بشرية (مصاريف، مشاريع، أقسام، أداء، حركة، جزاءات، إجازات، حضور، يوميات) محسوب في السيرفر بفلاتر الفترة",
     "tags": [
      "v1 hr-reports"
+    ]
+   }
+  },
+  "/api/v1/imports/types": {
+   "get": {
+    "operationId": "ExcelImportController_types",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "أنواع الاستيراد المتاحة للمستخدم بحقولها",
+    "tags": [
+     "v1 imports"
+    ]
+   }
+  },
+  "/api/v1/imports/{type}/commit": {
+   "post": {
+    "operationId": "ExcelImportController_commit",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "type",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImportRowsDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تنفيذ الاستيراد: بيكتب الصفوف الصالحة بخدمة النظام الأصلية (Idempotency-Key إلزامي)",
+    "tags": [
+     "v1 imports"
+    ]
+   }
+  },
+  "/api/v1/imports/{type}/preview": {
+   "post": {
+    "operationId": "ExcelImportController_preview",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "type",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImportRowsDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "معاينة الاستيراد: تحقق وكشف مكرر على السيرفر من غير أي كتابة",
+    "tags": [
+     "v1 imports"
     ]
    }
   },

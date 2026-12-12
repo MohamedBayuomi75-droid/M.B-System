@@ -1,3 +1,4 @@
+import { RouterLink } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
 import { PageToolsComponent } from './client-tools';
@@ -29,14 +30,14 @@ const copy = (c: Customer): Form => ({ ...c, openingBalance: c.openingBalance ==
  */
 @Component({
   selector: 'app-customers',
-  imports: [PartyDeactivateComponent, FormsModule, AttachmentsPanelComponent, PageToolsComponent],
+  imports: [RouterLink, PartyDeactivateComponent, FormsModule, AttachmentsPanelComponent, PageToolsComponent],
   template: `
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
         <div><h2 class="page-title" style="margin:0;">العملاء</h2><p class="page-sub" style="margin:4px 0 0;">بيانات العملاء · الأقسام · المشاريع وأعمال الحصر والمقايسات</p></div>
         <div class="btn-row page-header-actions">
           <span class="page-export-bar" style="display:inline-flex;flex-wrap:nowrap;gap:6px;align-items:center;">
-            <app-page-tools table="#cusTable" title="العملاء" file="العملاء.xlsx" />
+            <a class="btn btn-outline btn-sm" routerLink="/excel-import" [queryParams]="{type:'customers'}">📥 استيراد</a> <app-page-tools table="#cusTable" title="العملاء" file="العملاء.xlsx" />
           </span>
           @if (canAdd) { <button class="btn btn-primary" id="cusNew" type="button" (click)="startNew()">+ عميل</button> }
         </div>
