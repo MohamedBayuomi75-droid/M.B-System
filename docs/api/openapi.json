@@ -997,6 +997,10 @@
    },
    "CreateBoqDto": {
     "properties": {
+     "contractId": {
+      "description": "عقد العميل (اختياري). لو متحددش بيتربط تلقائياً بالعقد الساري الوحيد لنفس العميل والمشروع",
+      "type": "string"
+     },
      "customerId": {
       "type": "string"
      },
@@ -4778,6 +4782,10 @@
    },
    "UpdateBoqDto": {
     "properties": {
+     "contractId": {
+      "description": "ربط يدوي بعقد (uuid)، أو \"\" لفك الربط",
+      "type": "string"
+     },
      "items": {
       "items": {
        "$ref": "#/components/schemas/ItemDto"
@@ -8163,6 +8171,26 @@
      }
     ],
     "summary": "مقايسة جديدة — BQ-سنة-nnnnn بدون فجوات، الإجماليات بـ Money في الخادم",
+    "tags": [
+     "v1 client boqs"
+    ]
+   }
+  },
+  "/api/v1/client-boqs/auto-link": {
+   "post": {
+    "operationId": "ClientBoqsController_autoLink",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "ربط تلقائي للمقايسات من غير عقد (عقد ساري وحيد لنفس العميل والمشروع) — إضافي بس، مبيعدّلش المربوط ولا الملغي",
     "tags": [
      "v1 client boqs"
     ]

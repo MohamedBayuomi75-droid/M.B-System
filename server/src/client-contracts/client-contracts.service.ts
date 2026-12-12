@@ -83,7 +83,7 @@ export class ClientContractsService implements OnModuleInit {
   async get(u: AuthUser, id: string) {
     this.assert(u, 'view');
     const c = await this.mustContract(u, id);
-    return { ...this.cdto(c), changeOrders: (await this.repo.listOrders(id)).map((o) => this.odto(o)) };
+    return { ...this.cdto(c), changeOrders: (await this.repo.listOrders(id)).map((o) => this.odto(o)), boqs: (await this.repo.linkedBoqs(id)).map((b) => ({ id: b.id, code: b.code, title: b.title, total: b.total, status: b.status, link: b.contract_link })) };
   }
 
   async create(u: AuthUser, dto: CreateContractDto, req: Request) {

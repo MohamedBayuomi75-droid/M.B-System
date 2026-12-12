@@ -23,7 +23,7 @@ type R = any;
     <div class="page" id="bqPage">
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
         <div><h2 class="page-title" style="margin:0;">📐 المقايسات</h2><p class="page-sub" style="margin:4px 0 0;">مقايسات الأعمال · مرتبطة بالحصر والعقود</p></div>
-        <app-page-tools [spec]="toolsSpec()" /> <button type="button" class="btn btn-primary" id="btnNewBoq" [disabled]="!o()?.can?.add" (click)="openNew()">+ مقايسة</button>
+        <app-page-tools [spec]="toolsSpec()" /> <button type="button" class="btn btn-outline" id="btnAutoLink" [disabled]="!o()?.can?.edit || busy()" (click)="autoLink()" title="بيربط المقايسات اللي من غير عقد بالعقد الساري الوحيد لنفس العميل والمشروع">🔗 ربط تلقائي بالعقود</button> <button type="button" class="btn btn-primary" id="btnNewBoq" [disabled]="!o()?.can?.add" (click)="openNew()">+ مقايسة</button>
       </div>
       <div class="filters-bar">
         <select id="bqFCust" class="input" [(ngModel)]="customerId" (ngModelChange)="load()"><option value="">كل العملاء</option>@for (c of o()?.customers ?? []; track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select>
@@ -51,6 +51,7 @@ type R = any;
             <div class="form-grid form-grid-2">
               <label>العميل *<select class="input" id="bqfCust" [(ngModel)]="fm.customerId" [disabled]="!!fm.id" (ngModelChange)="loadSurveys()"><option value="">— اختر —</option>@for (c of o()?.customers ?? []; track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></label>
               <label>المشروع<select class="input" id="bqfProj" [(ngModel)]="fm.projectId"><option value="">— بدون —</option>@for (p of o()?.projects ?? []; track p.id) { <option [value]="p.id">{{ p.name }}</option> }</select></label>
+              <label style="grid-column:1/-1;">العقد (لو سبته فاضي بيتربط تلقائياً بالعقد الساري الوحيد للعميل والمشروع)<select class="input" id="bqfContract" [(ngModel)]="fm.contractId"><option value="">— تلقائي —</option>@if (fm.id) { <option value="__unlink__">— فك الربط —</option> }@for (c of contracts(); track c.id) { <option [value]="c.id">{{ c.code }} — {{ c.title }}</option> }</select></label>
               <label style="grid-column:1/-1;">العنوان *<input class="input" id="bqfTitle" [(ngModel)]="fm.title" /></label>
               <label style="grid-column:1/-1;">أعمال حصر مرتبطة<select class="input" id="bqfSurveys" multiple size="3" [(ngModel)]="fm.surveyIds">@for (s of surveys(); track s) { <option [value]="s">{{ s }}</option> }</select></label>
               <label style="grid-column:1/-1;">ملاحظات<textarea class="input" id="bqfNotes" rows="2" [(ngModel)]="fm.notes"></textarea></label>
@@ -85,6 +86,7 @@ type R = any;
               <div class="stat-card"><div class="num" id="bqdCount">{{ b.items.length }}</div><div class="lbl">بنود</div></div>
               <div class="stat-card"><div class="num" id="bqdTotal">{{ money(b.total) }}</div><div class="lbl">الإجمالي</div></div>
               <div class="stat-card"><div class="num" id="bqdStatus">{{ b.status }}</div><div class="lbl">الحالة</div></div>
+              <div class="stat-card"><div class="num" id="bqdContract" style="font-size:15px;">{{ b.contractCode || '— غير مربوطة —' }}@if (b.contractLink) { <small> ({{ b.contractLink === 'auto' ? 'تلقائي' : 'يدوي' }})</small> }</div><div class="lbl">العقد</div></div>
             </div>
             <div class="btn-row" style="margin-bottom:10px;">
               <button type="button" class="btn btn-outline btn-sm" id="btnEditBoq" [disabled]="!o()?.can?.edit || b.status === 'ملغي'" (click)="openEdit(b)">تعديل</button>
@@ -105,6 +107,7 @@ export class ClientBoqsPage implements OnInit {
   readonly list = signal<R[] | null>(null); readonly o = signal<R>(null); readonly error = signal(''); readonly busy = signal(false);
   readonly f = signal<R>(null); readonly det = signal<R>(null); readonly surveys = signal<string[]>([]);
   customerId = ''; q = '';
+  readonly contracts = signal<R[]>([]);
   money = money; blank = emptyItem;
   nameOf = (id: string) => (this.o()?.customers ?? []).find((x: R) => x.id === id)?.name ?? id;
   filtered() { const q = this.q.trim().toLowerCase(); return (this.list() ?? []).filter((b) => !q || `${b.code} ${b.title}`.toLowerCase().includes(q)); }
@@ -120,12 +123,13 @@ export class ClientBoqsPage implements OnInit {
   }
   async open(id: string) { try { this.det.set(await firstValueFrom(this.http.get<R>(`/api/v1/client-boqs/${id}`))); } catch (err) { this.toast.show(errorMessage(err, 'تعذر التحميل')); } }
   async loadSurveys() {
-    const c = this.f()?.customerId; if (!c) { this.surveys.set([]); return; }
+    const c = this.f()?.customerId; if (!c) { this.surveys.set([]); this.contracts.set([]); return; }
+    try { this.contracts.set((await firstValueFrom(this.http.get<R[]>('/api/v1/client-contracts', { params: new HttpParams().set('customerId', c) }))).filter((x) => x.status !== 'ملغي')); } catch { this.contracts.set([]); }
     try { this.surveys.set(await firstValueFrom(this.http.get<string[]>('/api/v1/client-boqs/survey-codes', { params: new HttpParams().set('customerId', c) }))); } catch { this.surveys.set([]); }
   }
-  openNew() { this.surveys.set([]); this.f.set({ customerId: '', projectId: '', title: '', notes: '', surveyIds: [], items: [emptyItem(), emptyItem()] }); }
+  openNew() { this.surveys.set([]); this.f.set({ customerId: '', projectId: '', title: '', notes: '', surveyIds: [], contractId: '', items: [emptyItem(), emptyItem()] }); }
   async openEdit(b: R) {
-    this.f.set({ id: b.id, code: b.code, rev: b.rev, customerId: b.customerId, projectId: b.projectId ?? '', title: b.title, notes: b.notes ?? '', surveyIds: b.surveyIds ?? [],
+    this.f.set({ id: b.id, code: b.code, rev: b.rev, customerId: b.customerId, projectId: b.projectId ?? '', title: b.title, notes: b.notes ?? '', surveyIds: b.surveyIds ?? [], contractId: b.contractLink === 'manual' ? (b.contractId ?? '') : '',
       items: b.items.length ? b.items.map((i: R) => ({ ...emptyItem(), code: i.code ?? '', name: i.name ?? '', unit: i.unit ?? '', qty: i.qty, price: i.price })) : [emptyItem()] });
     await this.loadSurveys();
   }
@@ -135,6 +139,7 @@ export class ClientBoqsPage implements OnInit {
     if (!String(f.title).trim()) { this.toast.show('العنوان مطلوب'); return; }
     const body: R = { title: String(f.title).trim(), notes: f.notes || undefined, surveyIds: f.surveyIds ?? [], items: f.items.map((i: R) => itemBody(i, false)).filter((i: R) => i.name || i.code || i.qty) };
     if (f.projectId) body.projectId = f.projectId;
+    if (f.contractId === '__unlink__') body.contractId = ''; else if (f.contractId) body.contractId = f.contractId;
     this.busy.set(true);
     try {
       if (f.id) { await firstValueFrom(this.http.patch(`/api/v1/client-boqs/${f.id}`, { ...body, rev: f.rev })); this.f.set(null); await this.open(f.id); }
@@ -150,4 +155,9 @@ export class ClientBoqsPage implements OnInit {
   }
   toolsSpec = (): ToolsSpec => ({ title: 'المقايسات', file: 'المقايسات.xlsx', head: ['الكود', 'العنوان', 'العميل', 'الإجمالي', 'الحالة'], numCols: [3],
     rows: (this.list() ?? []).map((b: R) => [b.code, b.title, this.nameOf(b.customerId), b.total, b.status]) });
+  async autoLink() {
+    this.busy.set(true);
+    try { const r = await firstValueFrom(this.http.post<{ linked: number; skipped: number }>('/api/v1/client-boqs/auto-link', {}, idemKey())); this.toast.show(`اتربط ${r.linked} مقايسة${r.skipped ? ` — ${r.skipped} محتاجة اختيار يدوي` : ''}`); await this.load(); }
+    catch (err) { this.toast.show(errorMessage(err, 'تعذّر الربط')); } finally { this.busy.set(false); }
+  }
 }

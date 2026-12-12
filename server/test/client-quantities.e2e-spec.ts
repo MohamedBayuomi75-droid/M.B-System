@@ -109,4 +109,53 @@ describe('13م.6ب client BOQs + work surveys', () => {
     expect((await api(u.scoped.token).post(B, { customerId: 'cu1', projectId: 'p2', title: 'عنوان' })).status).toBe(201);
     expect((await api(u.reader.token).get(`${B}/${c.id}`)).status).toBe(200);
   });
+
+  describe('backlog #8: BOQ → contract link', () => {
+    const CT = '/api/v1/client-contracts';
+    const item = [{ name: 'بند', unit: 'م', qty: '2', price: '10.5' }];
+    const mkCt = (o: Record<string, unknown>) => t.http().post(CT).set(bearer(admin)).set(idem()).send({ customerId: 'cu1', title: 'عقد ربط', originalValue: '1000', retentionPct: '5', ...o });
+    let ctP1 = ''; let ctP1b = '';
+    beforeAll(async () => {
+      await sync(t, admin, { changes: [{ collection: 'projects', id: 'p3', op: 'upsert', baseRev: 0, set: { id: 'p3', name: 'مشروع 3' } }, { collection: 'projects', id: 'p4', op: 'upsert', baseRev: 0, set: { id: 'p4', name: 'مشروع 4' } }] });
+    });
+
+    it('auto-links to the single active contract of same customer+project; stays unlinked when none or ambiguous', async () => {
+      const none = await api(admin).post(B, { customerId: 'cu1', projectId: 'p3', title: 'من غير عقد', items: item });
+      expect(none.status).toBe(201); expect(none.body).toMatchObject({ contractId: null, contractLink: null });
+      ctP1 = (await mkCt({ projectId: 'p3' })).body.id;
+      const b = await api(admin).post(B, { customerId: 'cu1', projectId: 'p3', title: 'بعد العقد', items: item });
+      expect(b.body).toMatchObject({ contractId: ctP1, contractLink: 'auto' }); expect(b.body.contractCode).toMatch(/^CT-/);
+      ctP1b = (await mkCt({ projectId: 'p3', title: 'عقد تاني' })).body.id;
+      const amb = await api(admin).post(B, { customerId: 'cu1', projectId: 'p3', title: 'غامض', items: item });
+      expect(amb.body).toMatchObject({ contractId: null, contractLink: null }); // عقدين ساريين = مفيش تخمين
+      const det = await api(admin).get(`${CT}/${ctP1}`); expect(det.body.boqs.map((x: { id: string }) => x.id)).toContain(b.body.id);
+    });
+
+    it('manual link validates customer/project/cancelled; unlink with empty string; project change re-resolves only auto links', async () => {
+      const b = (await api(admin).post(B, { customerId: 'cu1', projectId: 'p3', title: 'يدوي', items: item, contractId: ctP1b })).body;
+      expect(b).toMatchObject({ contractId: ctP1b, contractLink: 'manual' });
+      expect((await api(admin).post(B, { customerId: 'cu1', projectId: 'p3', title: 'xx', items: item, contractId: '00000000-0000-4000-8000-000000000000' })).status).toBe(400);
+      await sync(t, admin, { changes: [{ collection: 'clients.customers', id: 'cu2', op: 'upsert', baseRev: 0, set: { id: 'cu2', name: 'عميل تاني' } }] });
+      const other = await t.http().post(CT).set(bearer(admin)).set(idem()).send({ customerId: 'cu2', title: 'عقد عميل تاني', originalValue: '10', retentionPct: '0' });
+      expect(other.status).toBe(201);
+      expect((await api(admin).post(B, { customerId: 'cu1', projectId: 'p3', title: 'xx', items: item, contractId: other.body.id })).body.code).toBe('CONTRACT_CUSTOMER_MISMATCH');
+      const wrongProj = await mkCt({ projectId: 'p4', title: 'مشروع 4' });
+      expect((await api(admin).post(B, { customerId: 'cu1', projectId: 'p3', title: 'xx', items: item, contractId: wrongProj.body.id })).body.code).toBe('CONTRACT_PROJECT_MISMATCH');
+      const up = await api(admin).patch(`${B}/${b.id}`, { rev: b.rev, projectId: 'p4' }); // يدوي: مايتغيّرش بتغيير المشروع
+      expect(up.body).toMatchObject({ contractId: ctP1b, contractLink: 'manual' });
+      const un = await api(admin).patch(`${B}/${b.id}`, { rev: up.body.rev, contractId: '' });
+      expect(un.body).toMatchObject({ contractId: null, contractLink: null });
+    });
+
+    it('auto-link endpoint links only clear unlinked BOQs, is permission-guarded and idempotent', async () => {
+      await sync(t, admin, { changes: [{ collection: 'projects', id: 'p5', op: 'upsert', baseRev: 0, set: { id: 'p5', name: 'مشروع 5' } }] });
+      const early = (await api(admin).post(B, { customerId: 'cu1', projectId: 'p5', title: 'قبل العقد', items: item })).body;
+      expect(early.contractId).toBeNull();
+      const ct5 = (await mkCt({ projectId: 'p5', title: 'عقد 5' })).body.id;
+      expect((await api(u.reader.token).post(`${B}/auto-link`)).status).toBe(403);
+      const r = await api(admin).post(`${B}/auto-link`); expect(r.status).toBe(200); expect(r.body.linked).toBeGreaterThanOrEqual(1);
+      expect((await api(admin).get(`${B}/${early.id}`)).body).toMatchObject({ contractId: ct5, contractLink: 'auto' });
+      expect((await api(admin).post(`${B}/auto-link`)).body.linked).toBe(0);
+    });
+  });
 });

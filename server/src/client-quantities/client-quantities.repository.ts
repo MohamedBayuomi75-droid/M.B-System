@@ -9,7 +9,7 @@ export type Kind = 'boq' | 'survey';
 const T = { boq: { head: 'client_boqs', items: 'client_boq_items', fk: 'boq_id' }, survey: { head: 'client_surveys', items: 'client_survey_items', fk: 'survey_id' } } as const;
 
 export interface HeadRow { id: string; code: string; customer_id: string; project_id: string | null; title?: string; notes: string | null; survey_ids?: string[]; work_type?: string | null; location?: string | null;
-  officer?: string | null; supervisor?: string | null; exec_date?: string | null; status: string; total: string; cancel_reason: string | null; rev: number; created_by: string | null; created_at: Date; updated_at: Date }
+  contract_id?: string | null; contract_link?: string | null; officer?: string | null; supervisor?: string | null; exec_date?: string | null; status: string; total: string; cancel_reason: string | null; rev: number; created_by: string | null; created_at: Date; updated_at: Date }
 export interface ItemRow { line_no: number; code: string | null; name: string | null; unit: string | null; method?: string; length?: string | null; width?: string | null; height?: string | null; count_n?: string | null;
   qty: string; price: string; total: string; notes?: string | null; is_header?: boolean }
 
@@ -59,4 +59,18 @@ export class ClientQuantitiesRepository {
   async surveyCodes(customerId: string): Promise<string[]> {
     return (await this.ds.query(`SELECT code FROM client_surveys WHERE customer_id = $1 AND status <> 'ملغي'`, [customerId])).map((r: { code: string }) => r.code);
   }
+
+  /** عقود سارية للعميل (والمشروع لو محدد) — لقرار الربط التلقائي: بيتربط بس لو فيه عقد واحد بالظبط */
+  async activeContracts(customerId: string, projectId: string | null, em?: Tx): Promise<{ id: string; code: string }[]> {
+    return this.m(em).query(`SELECT id, code FROM client_contracts WHERE customer_id = $1 AND status = 'ساري' AND ($2::text IS NULL OR project_id = $2) ORDER BY created_at LIMIT 2`, [customerId, projectId]);
+  }
+  contract(id: string, em?: Tx): Promise<{ id: string; code: string; customer_id: string; project_id: string | null; status: string }[]> {
+    return this.m(em).query(`SELECT id, code, customer_id, project_id, status FROM client_contracts WHERE id::text = $1`, [id]);
+  }
+  async contractCodes(ids: string[]): Promise<Map<string, string>> {
+    if (!ids.length) return new Map();
+    const r: { id: string; code: string }[] = await this.ds.query(`SELECT id, code FROM client_contracts WHERE id = ANY($1::uuid[])`, [ids]);
+    return new Map(r.map((x) => [x.id, x.code]));
+  }
+  unlinkedBoqs(em?: Tx): Promise<HeadRow[]> { return this.m(em).query(`SELECT * FROM client_boqs WHERE contract_id IS NULL AND status <> 'ملغي' ORDER BY created_at LIMIT 1000`); }
 }

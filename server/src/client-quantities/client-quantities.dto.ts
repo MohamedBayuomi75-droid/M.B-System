@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Length, Matches, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Min, ValidateNested } from 'class-validator';
 import { IsMoneyString } from '../common/money.validators';
 import { METHODS, SURVEY_STATUSES } from './client-quantities-rules';
 
@@ -28,8 +28,10 @@ export class CreateBoqDto extends Common {
   @ApiProperty() @IsString() @Length(1, 200) customerId: string;
   @ApiProperty() @IsString() @Length(2, 300) title: string;
   @ApiPropertyOptional({ description: 'أعمال حصر مرتبطة (أكواد WS-)' }) @IsOptional() @IsArray() @IsString({ each: true }) surveyIds?: string[];
+  @ApiPropertyOptional({ description: 'عقد العميل (اختياري). لو متحددش بيتربط تلقائياً بالعقد الساري الوحيد لنفس العميل والمشروع' }) @IsOptional() @IsUUID() contractId?: string;
 }
 export class UpdateBoqDto extends Common {
+  @ApiPropertyOptional({ description: 'ربط يدوي بعقد (uuid)، أو "" لفك الربط' }) @IsOptional() @IsString() @Length(0, 40) contractId?: string;
   @ApiProperty() @IsInt() @Min(1) rev: number;
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(2, 300) title?: string;
   @ApiPropertyOptional() @IsOptional() @IsArray() @IsString({ each: true }) surveyIds?: string[];

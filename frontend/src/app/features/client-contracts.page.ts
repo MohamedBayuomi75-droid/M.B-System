@@ -91,6 +91,11 @@ const key = () => ({ headers: new HttpHeaders({ 'Idempotency-Key': `ui-${Date.no
               @for (s of nextStatuses(c.status); track s) { <button type="button" class="btn btn-outline btn-sm btn-st" [attr.data-st]="s" [disabled]="!o()?.can?.edit" (click)="setStatus(c, s)">{{ s === 'ساري' ? 'إعادة تفعيل' : s }}</button> }
               <button type="button" class="btn btn-primary btn-sm" id="btnNewVo" [disabled]="!o()?.can?.add || !['ساري','موقوف'].includes(c.status)" (click)="openVo(c)">+ أمر تغيير</button>
             </div>
+            <h4>المقايسات المربوطة</h4>
+            <div class="table-wrap"><table class="data-table" id="ctBoqs">
+              <thead><tr><th>الكود</th><th>العنوان</th><th>الإجمالي</th><th>الحالة</th><th>الربط</th></tr></thead>
+              <tbody>@for (b of c.boqs ?? []; track b.id) { <tr [attr.data-boq]="b.id"><td>{{ b.code }}</td><td>{{ b.title }}</td><td>{{ money(b.total) }}</td><td>{{ b.status }}</td><td>{{ b.link === 'auto' ? 'تلقائي' : 'يدوي' }}</td></tr> } @empty { <tr><td colspan="5" style="text-align:center;color:var(--ink-soft);padding:12px;">لا مقايسات مربوطة</td></tr> }</tbody>
+            </table></div>
             <h4>أوامر التغيير</h4>
             <div class="table-wrap"><table class="data-table" id="voTable">
               <thead><tr><th>الرقم</th><th>التاريخ</th><th>العنوان</th><th>القيمة</th><th>الحالة</th><th></th></tr></thead>

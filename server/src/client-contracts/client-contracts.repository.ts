@@ -66,4 +66,8 @@ export class ClientContractsRepository {
     const k = Object.keys(set);
     await em.query(`UPDATE client_change_orders SET ${k.map((x, i) => `${x} = $${i + 2}`).join(', ')}, rev = rev + 1, updated_at = now() WHERE id = $1`, [id, ...k.map((x) => set[x])]);
   }
+  /** المقايسات المربوطة بالعقد (backlog #8) — قراءة بس */
+  linkedBoqs(contractId: string): Promise<{ id: string; code: string; title: string; total: string; status: string; contract_link: string }[]> {
+    return this.ds.query(`SELECT id, code, title, total, status, contract_link FROM client_boqs WHERE contract_id = $1 ORDER BY created_at`, [contractId]);
+  }
 }
