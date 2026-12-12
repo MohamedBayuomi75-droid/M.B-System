@@ -35,6 +35,7 @@ const ANY_USER: Record<string, Allowed> = {
   'GET /api/v1/projects': { status: [200], why: 'المشاريع للقراية لكل الأدوار (قوايم الاختيار)، من غير القيمة والميزانية (D-0023، تحت)' },
   'GET /api/v1/projects/form-options': { status: [200], why: 'نفس اللي فوق' },
   'GET /api/v1/projects/{id}': { status: [404], why: 'نفس اللي فوق' },
+  'GET /api/v1/projects/{id}/path': { status: [404], why: 'نفس اللي فوق (قراية المسار زي قراية المشروع)' },
   'POST /api/v1/finance/taxes/compute': { status: [400], why: 'معاينة حساب بالنسب المعتمدة بس، من غير بيانات' },
   'POST /api/v1/finance/formulas/{code}/evaluate': { status: [422], why: 'حساب بالإصدار المعتمد بس، من غير بيانات' },
   // الصلاحية على مستوى السجل نفسه: اللي مش طرف بياخد 404 (مابيعرفش إن السجل موجود أصلًا) — متجرّب بسجل حقيقي تحت
