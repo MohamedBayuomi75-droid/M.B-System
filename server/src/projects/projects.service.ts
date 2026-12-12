@@ -11,7 +11,8 @@ import {
   byNameAr, CLIENT_LISTS, filterProjects, lateSteps, firstStageLabel, HR_RENAME, Hr, J, LINK_SOURCES, linkAll, nextCode, normalizeProjectStatus, normName, onStatusChanged,
   MEMBER_STORES, projectCards, projectNotesIssues, projectStages, renameClientRefs, renameCustomerRefs, resourcesOnProject, stageBadge, stampMembership, toInt, unmatchedReport, WfCtx,
 } from './project-rules';
-import { ListProjectsQuery, SaveProjectDto, UpdateProjectDto } from './projects.dto';
+import { applyPathAction, pathView } from './project-path';
+import { ListProjectsQuery, PathActionDto, SaveProjectDto, UpdateProjectDto } from './projects.dto';
 import { ProjectsRepository } from './projects.repository';
 
 const COLL = 'projects';
@@ -245,6 +246,39 @@ export class ProjectsService {
       },
     });
     return { ...(await this.get(u, id)), propagated: renamed, stageMoved: moved };
+  }
+
+  /** مسار المشروع: الخطوات وحالتها والمناقصة (قراءة) */
+  async path(u: AuthUser, id: string) {
+    this.assert(u, 'view');
+    const [r, wfRaw] = await Promise.all([this.repo.findById(id), this.settingsWorkflow()]);
+    if (!r || !inProjectScope(u, COLL, { ...r.data, id: r.id })) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المشروع غير موجود' });
+    const p = JSON.parse(JSON.stringify({ ...r.data, id: r.id })) as J;
+    return { id, rev: r.rev, ...pathView(p, this.ctx(u, wfRaw)) };
+  }
+
+  /** إجراء على المسار (project-workflow.js): معاملة واحدة، rev إلزامي، وصلاحية تعديل المشروعات. الرفض بيرجّع 400 ومفيش حاجة بتتحفظ */
+  async pathAction(u: AuthUser, id: string, dto: PathActionDto) {
+    this.assert(u, 'edit');
+    await this.data.sync(u, { changes: [] }, {
+      before: async (qr) => {
+        const [all, wfRaw] = await Promise.all([this.all(COLL, qr), this.settingsWorkflow(qr)]);
+        const cur = all.find((r) => r.id === id);
+        if (!cur || !inProjectScope(u, COLL, { ...cur.data, id })) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المشروع غير موجود' });
+        if (cur.rev !== dto.rev) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'المشروع اتعدّل من مستخدم تاني — حدّث الصفحة' });
+        const p = JSON.parse(JSON.stringify({ ...cur.data, id })) as J;
+        const res = applyPathAction(p, dto, this.ctx(u, wfRaw));
+        if (!res.ok) throw new BadRequestException({ statusCode: 400, code: res.code, message: res.msg, ...(res.extra ?? {}) });
+        const ch = this.diff(COLL, cur, p);
+        const changes = ch ? [ch] : [];
+        this.authorize(u, changes, new Map([[`${COLL}\u0000${id}`, cur.data]]));
+        return changes;
+      },
+      after: async (_qr, res) => {
+        if (res.conflicts.length) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'تعذّر الحفظ — حدّث الصفحة', reason: res.conflicts[0].reason });
+      },
+    });
+    return this.path(u, id);
   }
 
   /** حدث project.saved (DEC-0104: صندوق integration_events، مرة واحدة لكل حفظ). مفيش قيود محاسبية */

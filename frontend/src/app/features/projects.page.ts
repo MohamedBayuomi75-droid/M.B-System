@@ -18,6 +18,10 @@ interface Proj {
 interface Stage { value: string; short: string }
 interface Cards { inSection: boolean; count: number; active?: number; done?: number; customers?: number; totalValue: number; shown?: number }
 interface Opts { stages: Stage[]; current: string; nextCode: string; customers: { id: string; code: string; name: string }[]; supervisors: { id: string; code: string; name: string }[] }
+interface PStep { key: string; label: string; optional: boolean; stance: boolean; status: string; endDate: string; skipReason: string }
+interface PathView { rev: number; status: string; tenderStance: string; rejectReason: string; stages: { key: string; label: string; exclusive: boolean; steps: PStep[] }[]; history: { id: string; at: string; action: string; label: string; note?: string; user: string }[] }
+const STEP_LABEL: Record<string, string> = { pending: 'لم تبدأ', in_progress: 'جارية', done: 'تمت', skipped: 'متخطاة', rejected: 'مرفوضة', late: 'متأخرة' };
+const STEP_BADGE: Record<string, string> = { pending: 'badge-muted', in_progress: 'badge-info', done: 'badge-ok', skipped: 'badge-muted', rejected: 'badge-danger', late: 'badge-danger' };
 const PAGE_SIZE = 20;
 const EMPTY = { q: '', stageSel: '', customerId: '', hasRes: '', budget: '' };
 const cairoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -99,6 +103,7 @@ const fmtMoney = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { m
                 } @else { <span class="notes-ok">✓ مكتمل</span> }
               </td>
               <td style="white-space:nowrap;">
+                                <button type="button" class="icon-btn btn-path-proj" [attr.data-id]="p.id" title="مسار المشروع" (click)="openPath(p)">🧭</button>
                                 @if (canEdit) { <button type="button" class="icon-btn btn-edit-proj" [attr.data-id]="p.id" title="تعديل" (click)="openEdit(p)">✏️</button> }
                 @if (canDelete) { <app-party-deactivate kind="project" [id]="p.id" [name]="p.name" /> }
               </td>
@@ -145,7 +150,7 @@ const fmtMoney = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { m
             @if (e.id) {
               <div class="section-title" style="margin-top:12px;font-size:14px;border-top:1px solid var(--line, #ddd);padding-top:10px;">المرفقات والمستندات</div>
               <app-attachments collection="projects" [recordId]="e.id" [canEdit]="canEdit" [legacyDocs]="e.legacyAttachments" />
-              <p style="font-size:12px;color:var(--ink-soft);margin:8px 0 0;">مسار المشروع (الخطوات والمناقصة) من .</p>
+              <p style="font-size:12px;color:var(--ink-soft);margin:8px 0 0;">مسار المشروع (الخطوات والمناقصة): من زرار 🧭 في القايمة.</p>
             }
             @if (error()) { <div class="err" role="alert" id="prError">{{ error() }}</div> }
           </div>
@@ -153,6 +158,51 @@ const fmtMoney = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { m
             <button class="btn btn-outline" (click)="close()">إلغاء</button>
             <button class="btn btn-primary" id="btnSavePr" [disabled]="saving()" (click)="save()">حفظ</button>
           </div>
+        </div>
+      </div>
+    }
+
+    @if (modal() === 'path' && path(); as pt) {
+      <div class="modal-overlay" id="pathModal" (click)="onOverlay($event)">
+        <div class="modal modal-wide" role="dialog" aria-modal="true">
+          <div class="modal-header"><h3>مسار المشروع — {{ pathName }}</h3><button class="modal-close" (click)="close()">×</button></div>
+          <div class="modal-body">
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+              <span class="badge badge-info" id="pathStatus">{{ pt.status }}</span>
+              @if (pt.tenderStance === 'accepted') { <span class="badge badge-ok" id="pathStance">العرض مقبول</span> }
+              @if (pt.tenderStance === 'rejected') { <span class="badge badge-danger" id="pathStance">العرض مرفوض: {{ pt.rejectReason }}</span> }
+            </div>
+            @if (handoverWarn()) { <div class="err" id="pathHandoverWarn" role="alert">⚠️ {{ handoverWarn() }}</div> }
+            @for (st of pt.stages; track st.key) {
+              <div class="section-title" style="font-size:14px;margin:10px 0 4px;">{{ st.label }}@if (canEdit && !st.exclusive) { <button type="button" class="btn btn-outline btn-sm btn-skip-stage" [attr.data-stage]="st.key" style="margin-inline-start:8px;" (click)="doSkipStage(st.key)">تخطي المرحلة</button> }</div>
+              <ul style="list-style:none;margin:0;padding:0;">
+                @for (sp of st.steps; track sp.key) {
+                  <li class="path-step" [attr.data-step]="sp.key" [attr.data-status]="sp.status" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0;border-bottom:1px dashed #ddd;">
+                    <span style="min-width:150px;font-weight:600;">{{ sp.label }}@if (sp.optional) { <small> (اختيارية)</small> }</span>
+                    <span class="badge {{ statusBadge(sp.status) }}">{{ statusLabel(sp.status) }}</span>
+                    @if (sp.endDate) { <small>{{ sp.endDate }}</small> }
+                    @if (sp.skipReason) { <small>سبب التخطي: {{ sp.skipReason }}</small> }
+                    @if (canEdit) {
+                      @if (sp.stance) {
+                        @if (sp.status !== 'done') { <button type="button" class="btn btn-primary btn-sm btn-p-accept" (click)="doAccept(sp.key)">قبول العرض</button> }
+                        @if (sp.status !== 'rejected' && sp.status !== 'done') { <button type="button" class="btn btn-danger btn-sm btn-p-reject" (click)="doReject(sp.key)">رفض</button> }
+                      } @else if (sp.status !== 'done' && sp.status !== 'skipped') {
+                        <button type="button" class="btn btn-primary btn-sm btn-p-done" (click)="doComplete(sp.key)">إتمام</button>
+                        <button type="button" class="btn btn-outline btn-sm btn-p-skip" (click)="doSkip(sp.key)">تخطي</button>
+                      }
+                      @if (sp.status === 'done' || sp.status === 'skipped' || sp.status === 'rejected') { <button type="button" class="btn btn-outline btn-sm btn-p-reopen" (click)="doReopen(sp.key)">إعادة فتح</button> }
+                    }
+                  </li>
+                }
+              </ul>
+            }
+            <div class="section-title" style="font-size:14px;margin:12px 0 4px;">سجل المسار</div>
+            <ul id="pathHistory" style="margin:0;padding-inline-start:18px;max-height:160px;overflow:auto;font-size:12px;">
+              @for (h of pt.history; track h.id) { <li>{{ h.at.slice(0, 10) }} — {{ h.action }} — {{ h.label }}@if (h.note) { ({{ h.note }}) } <small>{{ h.user }}</small></li> } @empty { <li>لا يوجد سجل بعد</li> }
+            </ul>
+            @if (error()) { <div class="err" role="alert" id="pathError">{{ error() }}</div> }
+          </div>
+          <div class="modal-footer"><button class="btn btn-outline" (click)="close()">إغلاق</button></div>
         </div>
       </div>
     }`,
@@ -185,7 +235,10 @@ export class ProjectsPage implements OnInit {
   readonly loaded = signal(false);
   readonly error = signal('');
   readonly page = signal(1);
-  readonly modal = signal<'' | 'edit'>('');
+  readonly modal = signal<'' | 'edit' | 'path'>('');
+  readonly path = signal<PathView | null>(null);
+  readonly handoverWarn = signal('');
+  pathName = ''; pathId = '';
   readonly saving = signal(false);
   readonly opts = signal<Opts | null>(null);
   e = this.blank();
@@ -252,6 +305,38 @@ export class ProjectsPage implements OnInit {
       this.e = e; this.opts.set(o); this.modal.set('edit');
     } catch (err) { this.error.set(errorMessage(err, 'تعذر فتح المشروع')); }
   }
+
+  statusLabel = (s: string) => STEP_LABEL[s] || s;
+  statusBadge = (s: string) => STEP_BADGE[s] || 'badge-muted';
+
+  async openPath(p: Proj) {
+    this.error.set(''); this.handoverWarn.set(''); this.pathName = p.name; this.pathId = p.id;
+    try { this.path.set(await firstValueFrom(this.http.get<PathView>(`/api/v1/projects/${encodeURIComponent(p.id)}/path`))); this.modal.set('path'); }
+    catch (err) { this.error.set(errorMessage(err, 'تعذر فتح المسار')); }
+  }
+  private async act(body: Record<string, unknown>): Promise<boolean> {
+    this.error.set('');
+    try {
+      this.path.set(await firstValueFrom(this.http.post<PathView>(`/api/v1/projects/${encodeURIComponent(this.pathId)}/path`, { rev: this.path()!.rev, ...body })));
+      void this.load(); return true;
+    } catch (err) { this.error.set(errorMessage(err, 'تعذّر تنفيذ الإجراء')); return false; }
+  }
+  /** تحذير التسليم (تحذير مش منع — د-5): قبل تعليم التسليم الابتدائي/النهائي */
+  private async handoverOk(stepKey: string): Promise<boolean> {
+    this.handoverWarn.set('');
+    if (stepKey !== 'prelim_hand' && stepKey !== 'final_hand') return true;
+    try {
+      const r = await firstValueFrom(this.http.get<{ warning?: string | null }>('/api/v1/field-items/handover-check', { params: new HttpParams().set('projectId', this.pathId).set('step', stepKey) }));
+      if (r.warning) { this.handoverWarn.set(r.warning); return confirm(`${r.warning}\n\nتكمّل رغم التحذير؟`); }
+    } catch { /* مفيش صلاحية على البنود: التحذير مش متاح، ومانمنعش */ }
+    return true;
+  }
+  async doComplete(k: string) { if (await this.handoverOk(k)) await this.act({ action: 'complete', stepKey: k }); }
+  async doAccept(k: string) { await this.act({ action: 'accept', stepKey: k }); }
+  async doReject(k: string) { const reason = prompt('سبب الرفض (إلزامي)'); if (reason !== null) await this.act({ action: 'reject', stepKey: k, reason }); }
+  async doSkip(k: string) { const reason = prompt('سبب التخطي (إلزامي)'); if (reason !== null) await this.act({ action: 'skip', stepKey: k, reason }); }
+  async doSkipStage(stageKey: string) { const reason = prompt('سبب تخطي المرحلة (إلزامي)'); if (reason !== null) await this.act({ action: 'skipStage', stageKey, reason }); }
+  async doReopen(k: string) { await this.act({ action: 'reopen', stepKey: k }); }
 
   close() { this.modal.set(''); this.error.set(''); }
   onOverlay(ev: MouseEvent) { if (ev.target === ev.currentTarget) this.close(); }

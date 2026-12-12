@@ -3181,6 +3181,52 @@
     ],
     "type": "object"
    },
+   "PathActionDto": {
+    "properties": {
+     "action": {
+      "enum": [
+       "start",
+       "complete",
+       "advance",
+       "skip",
+       "skipStage",
+       "accept",
+       "reject",
+       "reopen",
+       "data"
+      ],
+      "type": "string"
+     },
+     "data": {
+      "description": "action=data: startDate/endDate/dueDate/responsible/notes",
+      "type": "object"
+     },
+     "date": {
+      "type": "string"
+     },
+     "note": {
+      "type": "string"
+     },
+     "reason": {
+      "description": "سبب التخطي/الرفض (إلزامي لهم)",
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     },
+     "stageKey": {
+      "type": "string"
+     },
+     "stepKey": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "rev",
+     "action"
+    ],
+    "type": "object"
+   },
    "PayDto": {
     "properties": {
      "advance": {
@@ -17772,6 +17818,73 @@
      }
     ],
     "summary": "تعديل مشروع (rev إلزامي): نشر تغيير الاسم وتحريك المسار زي القديم، في معاملة واحدة",
+    "tags": [
+     "v1 projects"
+    ]
+   }
+  },
+  "/api/v1/projects/{id}/path": {
+   "get": {
+    "operationId": "ProjectsController_path",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مسار المشروع: المراحل والخطوات وحالتها وموقف المناقصة والسجل",
+    "tags": [
+     "v1 projects"
+    ]
+   },
+   "post": {
+    "description": "التخطي والرفض بسبب إلزامي، وإتمام خطوة موقف المشروع يستلزم القبول، والانتقال بين المراحل بيحترم شروط المرحلة. صلاحية تعديل المشروعات.",
+    "operationId": "ProjectsController_pathAction",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PathActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إجراء على مسار المشروع (بدء/إتمام/تخطي/قبول/رفض/إعادة فتح/بيانات خطوة) — rev إلزامي",
     "tags": [
      "v1 projects"
     ]

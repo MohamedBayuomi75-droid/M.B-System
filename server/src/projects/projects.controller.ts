@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser, RequirePerms } from '../authz/decorators';
 import { Idempotent } from '../common/idempotency';
-import { ListProjectsQuery, SaveProjectDto, UpdateProjectDto } from './projects.dto';
+import { ListProjectsQuery, PathActionDto, SaveProjectDto, UpdateProjectDto } from './projects.dto';
 import { ProjectsService } from './projects.service';
 
 /** المشروعات (7.4.4، DEC-0117). الحذف ومسار المشروع التفاعلي وكشف المشروع والتكلفة في الواجهة القديمة */
@@ -26,6 +26,12 @@ export class ProjectsController {
   @Get('unmatched-names') @RequirePerms({ flag: 'manageUsers' })
   @ApiOperation({ summary: 'الأسماء المكتوبة في سجلات ومالهاش مشروع (B-34، DEC-0117 د-5) — قراءة بس' })
   unmatched() { return this.svc.unmatched(); }
+
+  @Get(':id/path') @ApiOperation({ summary: 'مسار المشروع: المراحل والخطوات وحالتها وموقف المناقصة والسجل' })
+  path(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.path(u, id); }
+
+  @Post(':id/path') @ApiOperation({ summary: 'إجراء على مسار المشروع (بدء/إتمام/تخطي/قبول/رفض/إعادة فتح/بيانات خطوة) — rev إلزامي', description: 'التخطي والرفض بسبب إلزامي، وإتمام خطوة موقف المشروع يستلزم القبول، والانتقال بين المراحل بيحترم شروط المرحلة. صلاحية تعديل المشروعات.' })
+  pathAction(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: PathActionDto) { return this.svc.pathAction(u, id, dto); }
 
   @Get(':id') get(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.get(u, id); }
 

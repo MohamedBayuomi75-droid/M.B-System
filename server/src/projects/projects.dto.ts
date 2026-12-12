@@ -41,3 +41,16 @@ export class SaveProjectDto {
 export class UpdateProjectDto extends SaveProjectDto {
   @ApiProperty() @IsInt() @Min(1) rev: number;
 }
+
+/** إجراء على مسار المشروع (project-workflow.js القديم): بدء/إتمام/تخطي/قبول/رفض/إعادة فتح… */
+export class PathActionDto {
+  @ApiProperty() @IsInt() @Min(1) rev: number;
+  @ApiProperty({ enum: ['start', 'complete', 'advance', 'skip', 'skipStage', 'accept', 'reject', 'reopen', 'data'] })
+  @IsIn(['start', 'complete', 'advance', 'skip', 'skipStage', 'accept', 'reject', 'reopen', 'data']) action: 'start' | 'complete' | 'advance' | 'skip' | 'skipStage' | 'accept' | 'reject' | 'reopen' | 'data';
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) stepKey?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) stageKey?: string;
+  @ApiPropertyOptional({ description: 'سبب التخطي/الرفض (إلزامي لهم)' }) @IsOptional() @IsString() @MaxLength(1000) reason?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1000) note?: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(DATE_OR_EMPTY) date?: string;
+  @ApiPropertyOptional({ description: 'action=data: startDate/endDate/dueDate/responsible/notes' }) @IsOptional() data?: Record<string, string>;
+}
