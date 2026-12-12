@@ -141,6 +141,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const [c2] = await Promise.all([readResponse(page, (x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
   eq(c2.status(), 201, 'الإجراء اتسجّل'); await settle(600);
   const carId = c2.body.id;
+  await page.waitForSelector(`#fiTable tr[data-id="${carId}"] .fi-src`, { timeout: 15000 });
   ok(await page.evaluate((id) => /CAR-\d{4}-00001/.test(document.querySelector(`#fiTable tr[data-id="${id}"]`).innerText) && /من RSK-\d{4}-00001/.test(document.querySelector(`#fiTable tr[data-id="${id}"] .fi-src`).innerText), carId), 'الجدول بيبيّن رقم المصدر');
   await page.click(`.btn-view-fi[data-id="${carId}"]`); await page.waitForSelector('#fiCarInfo'); await settle(200);
   ok(/RSK-\d{4}-00001/.test(await page.innerText('#fiCarSourceLink')) && /لسه/.test(await page.innerText('#fiCarVerification')), 'التفاصيل: المصدر برابط، والتحقق لسه');
