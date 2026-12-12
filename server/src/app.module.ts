@@ -30,6 +30,7 @@ import { SettingsModule } from './settings/settings.module';
 import { ExpensesModule } from './expenses/expenses.module';
 import { FuelModule } from './fuel/fuel.module';
 import { HrArchiveModule } from './hr-archive/hr-archive.module';
+import { SitesCatalogModule } from './sites-catalog/sites-catalog.module';
 import { ArchiveHubModule } from './archive-hub/archive-hub.module';
 import { CustomFieldsModule } from './custom-fields/custom-fields.module';
 import { ExcelImportModule } from './excel-import/excel-import.module';
@@ -109,6 +110,7 @@ import { HistoryModule } from './history/history.module';
     HrArchiveModule,
     ArchiveHubModule,
     CustomFieldsModule,
+    SitesCatalogModule,
     ExcelImportModule,
     HrReportsModule,
     ExpensesModule,

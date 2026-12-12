@@ -93,6 +93,9 @@ export const COLLECTION_ACCESS: Readonly<Record<string, CollectionAccess>> = {
   'warehouses.movements': { read: ['warehouses.home', 'warehouses.reports'], write: ['warehouses.home'], project: PROJ },
   'warehouses.stocktakes': { read: ['warehouses.home', 'warehouses.reports'], write: ['warehouses.home'] },
   // ---- أرشيف المخازن والحسابات (D3): مجلدات يدوية/تلقائية بمرفقات + سلة (استرجاع بس، من غير حذف نهائي) ----
+  // ---- المواقع وكتالوج البنود (D5) ----
+  'sites': { read: ['projects'], write: ['projects'] },
+  'clients.boqCatalog': { read: ['clients.boqs'], write: ['clients.boqs'] },
   'warehouses.archiveFolders': { read: ['warehouses.archive'], write: ['warehouses.archive'] },
   'warehouses.archiveTrash': { read: ['warehouses.archive'], write: ['warehouses.archive'] },
   'accounts.archiveFolders': { read: ['accounts.archive'], write: ['accounts.archive'] },

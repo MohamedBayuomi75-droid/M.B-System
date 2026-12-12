@@ -1,3 +1,4 @@
+import { RouterLink } from '@angular/router';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -18,11 +19,12 @@ type R = any;
  */
 @Component({
   selector: 'app-client-boqs',
-  imports: [FormsModule, DocAttachComponent, PageToolsComponent],
+  imports: [RouterLink, FormsModule, DocAttachComponent, PageToolsComponent],
   template: `
     <div class="page" id="bqPage">
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
         <div><h2 class="page-title" style="margin:0;">📐 المقايسات</h2><p class="page-sub" style="margin:4px 0 0;">مقايسات الأعمال · مرتبطة بالحصر والعقود</p></div>
+        <a class="btn btn-outline btn-sm" id="btnCatalog" routerLink="/boq-catalog" style="align-self:center;">📚 الكتالوج</a>
         <app-page-tools [spec]="toolsSpec()" /> <button type="button" class="btn btn-outline" id="btnAutoLink" [disabled]="!o()?.can?.edit || busy()" (click)="autoLink()" title="بيربط المقايسات اللي من غير عقد بالعقد الساري الوحيد لنفس العميل والمشروع">🔗 ربط تلقائي بالعقود</button> <button type="button" class="btn btn-primary" id="btnNewBoq" [disabled]="!o()?.can?.add" (click)="openNew()">+ مقايسة</button>
       </div>
       <div class="filters-bar">
@@ -56,7 +58,7 @@ type R = any;
               <label style="grid-column:1/-1;">أعمال حصر مرتبطة<select class="input" id="bqfSurveys" multiple size="3" [(ngModel)]="fm.surveyIds">@for (s of surveys(); track s) { <option [value]="s">{{ s }}</option> }</select></label>
               <label style="grid-column:1/-1;">ملاحظات<textarea class="input" id="bqfNotes" rows="2" [(ngModel)]="fm.notes"></textarea></label>
             </div>
-            <div style="display:flex;justify-content:space-between;margin:12px 0 6px;"><strong>بنود المقايسة</strong><button type="button" class="btn btn-outline btn-sm" id="bqAddItem" (click)="fm.items.push(blank())">+ بند</button></div>
+            <div style="display:flex;justify-content:space-between;margin:12px 0 6px;"><strong>بنود المقايسة</strong><span style="display:flex;gap:6px;">@if (catalog().length) { <select class="input" id="bqCatalogPick" style="max-width:240px;" (change)="fromCatalog(fm, $any($event.target))"><option value="">+ من الكتالوج…</option>@for (c of catalog(); track c.id) { <option [value]="c.id">{{ c.code }} — {{ c.name }}</option> }</select> }<button type="button" class="btn btn-outline btn-sm" id="bqAddItem" (click)="fm.items.push(blank())">+ بند</button></span></div>
             <div class="table-wrap"><table class="data-table"><thead><tr><th>كود</th><th>البند</th><th>وحدة</th><th>كمية</th><th>سعر</th><th></th></tr></thead>
               <tbody id="bqItemsBody">
                 @for (it of fm.items; track $index) {
@@ -109,11 +111,20 @@ export class ClientBoqsPage implements OnInit {
   customerId = ''; q = '';
   readonly contracts = signal<R[]>([]);
   money = money; blank = emptyItem;
+  readonly catalog = signal<R[]>([]);
+  /** بند من الكتالوج: بينسخ الكود والاسم والوحدة والسعر (السعر المقترح، والمستخدم يعدّله) — مفيش ربط بأثر رجعي */
+  fromCatalog(fm: R, el: HTMLSelectElement) {
+    const c = this.catalog().find((x) => x.id === el.value); el.value = ''; if (!c) return;
+    const row = { ...emptyItem(), code: c.code, name: c.name, unit: c.unit || 'م3', price: c.price === '0.000000' ? '' : c.price };
+    const blank = fm.items.findIndex((x: R) => !x.code && !x.name && !String(x.qty ?? '').trim() && !String(x.price ?? '').trim());
+    if (blank >= 0) fm.items[blank] = row; else fm.items.push(row);
+  }
   nameOf = (id: string) => (this.o()?.customers ?? []).find((x: R) => x.id === id)?.name ?? id;
   filtered() { const q = this.q.trim().toLowerCase(); return (this.list() ?? []).filter((b) => !q || `${b.code} ${b.title}`.toLowerCase().includes(q)); }
 
   async ngOnInit() {
     try { this.o.set(await firstValueFrom(this.http.get<R>('/api/v1/client-boqs/options'))); } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل المقايسات')); return; }
+    try { this.catalog.set(((await firstValueFrom(this.http.get<R>('/api/v1/boq-catalog?active=1'))) as R).list ?? []); } catch { this.catalog.set([]); }
     await this.load();
   }
   async load() {

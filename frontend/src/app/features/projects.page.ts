@@ -2,7 +2,7 @@ import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { PageToolsComponent } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { PartyDeactivateComponent } from './party-deactivate.component';
 
@@ -36,7 +36,7 @@ const fmtMoney = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { m
  */
 @Component({
   selector: 'app-projects',
-  imports: [PartyDeactivateComponent, FormsModule, AttachmentsPanelComponent, PageToolsComponent],
+  imports: [RouterLink, PartyDeactivateComponent, FormsModule, AttachmentsPanelComponent, PageToolsComponent],
   template: `
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
@@ -47,6 +47,7 @@ const fmtMoney = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { m
         <div class="btn-row page-header-actions">
           <span class="page-export-bar" style="display:inline-flex;flex-wrap:nowrap;gap:6px;align-items:center;">
                       </span>
+          <a class="btn btn-outline" id="btnSites" routerLink="/sites">📍 المواقع</a>
           @if (canAdd) { <button class="btn btn-primary" id="btnAddProject" (click)="openEdit(null)">+ مشروع</button> }
         </div>
       </div>

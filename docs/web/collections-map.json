@@ -1483,6 +1483,22 @@
       ],
       "unit": "hr",
       "storage": "records (صف لكل سجل)"
+    },
+    "sites": {
+      "kind": "collection",
+      "source": "runtime",
+      "refs": 0,
+      "files": [
+        "server/src/sites-catalog/sites-catalog.module.ts"
+      ]
+    },
+    "clients.boqCatalog": {
+      "kind": "collection",
+      "source": "runtime",
+      "refs": 0,
+      "files": [
+        "server/src/sites-catalog/sites-catalog.module.ts"
+      ]
     }
   }
 }

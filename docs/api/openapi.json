@@ -448,6 +448,37 @@
     ],
     "type": "object"
    },
+   "CatalogItemDto": {
+    "properties": {
+     "active": {
+      "type": "boolean"
+     },
+     "category": {
+      "type": "string"
+     },
+     "code": {
+      "description": "فاضي = ITM- تلقائي",
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "price": {
+      "example": "150.25",
+      "type": "string"
+     },
+     "unit": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
    "CfFieldDto": {
     "properties": {
      "active": {
@@ -824,6 +855,17 @@
     "required": [
      "rev",
      "status"
+    ],
+    "type": "object"
+   },
+   "ConvertSiteDto": {
+    "properties": {
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev"
     ],
     "type": "object"
    },
@@ -4554,6 +4596,62 @@
     ],
     "type": "object"
    },
+   "SiteDto": {
+    "properties": {
+     "address": {
+      "type": "string"
+     },
+     "code": {
+      "type": "string"
+     },
+     "customerId": {
+      "type": "string"
+     },
+     "estValue": {
+      "example": "1500000",
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "visitDate": {
+      "example": "2026-12-20",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "SiteStatusDto": {
+    "properties": {
+     "reason": {
+      "description": "إلزامي للخسران",
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     },
+     "status": {
+      "enum": [
+       "new",
+       "visited",
+       "quoted",
+       "lost"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "rev",
+     "status"
+    ],
+    "type": "object"
+   },
    "StatusDto": {
     "properties": {
      "rev": {
@@ -4970,6 +5068,41 @@
      }
     },
     "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
+   "UpdateCatalogItemDto": {
+    "properties": {
+     "active": {
+      "type": "boolean"
+     },
+     "category": {
+      "type": "string"
+     },
+     "code": {
+      "description": "فاضي = ITM- تلقائي",
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "price": {
+      "example": "150.25",
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     },
+     "unit": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
      "rev"
     ],
     "type": "object"
@@ -5990,6 +6123,41 @@
      },
      "value": {
       "example": "1000000",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "rev"
+    ],
+    "type": "object"
+   },
+   "UpdateSiteDto": {
+    "properties": {
+     "address": {
+      "type": "string"
+     },
+     "code": {
+      "type": "string"
+     },
+     "customerId": {
+      "type": "string"
+     },
+     "estValue": {
+      "example": "1500000",
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     },
+     "visitDate": {
+      "example": "2026-12-20",
       "type": "string"
      }
     },
@@ -8433,6 +8601,119 @@
     ],
     "tags": [
      "v1 attendance"
+    ]
+   }
+  },
+  "/api/v1/boq-catalog": {
+   "get": {
+    "operationId": "BoqCatalogController_list",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "للكتالوج: 1 = الفعّال بس",
+      "in": "query",
+      "name": "active",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "كتالوج بنود المقايسة (active=1 للفعّال بس)",
+    "tags": [
+     "v1 boq-catalog"
+    ]
+   },
+   "post": {
+    "operationId": "BoqCatalogController_create",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CatalogItemDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إضافة بند للكتالوج (الكود ITM- تلقائي، والسعر مبلغ نصي)",
+    "tags": [
+     "v1 boq-catalog"
+    ]
+   }
+  },
+  "/api/v1/boq-catalog/{id}": {
+   "patch": {
+    "operationId": "BoqCatalogController_update",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateCatalogItemDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تعديل بند (الكود ثابت، والتعطيل بدل الحذف)",
+    "tags": [
+     "v1 boq-catalog"
     ]
    }
   },
@@ -19144,6 +19425,223 @@
     "summary": "استعادة القايمة الافتراضية للنوع",
     "tags": [
      "v1 settings"
+    ]
+   }
+  },
+  "/api/v1/sites": {
+   "get": {
+    "operationId": "SitesController_list",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "للكتالوج: 1 = الفعّال بس",
+      "in": "query",
+      "name": "active",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "المواقع (قبل المشروع) مع العدّادات والفلاتر",
+    "tags": [
+     "v1 sites"
+    ]
+   },
+   "post": {
+    "operationId": "SitesController_create",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SiteDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إضافة موقع (الكود SITE- تلقائي)",
+    "tags": [
+     "v1 sites"
+    ]
+   }
+  },
+  "/api/v1/sites/{id}": {
+   "get": {
+    "operationId": "SitesController_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 sites"
+    ]
+   },
+   "patch": {
+    "operationId": "SitesController_update",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateSiteDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تعديل موقع (الكود ثابت). بعد التحويل: الملاحظات بس",
+    "tags": [
+     "v1 sites"
+    ]
+   }
+  },
+  "/api/v1/sites/{id}/convert": {
+   "post": {
+    "operationId": "SitesController_convert",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ConvertSiteDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تحويل الموقع لمشروع (مرة واحدة) بنفس قواعد إنشاء المشروع",
+    "tags": [
+     "v1 sites"
+    ]
+   }
+  },
+  "/api/v1/sites/{id}/status": {
+   "post": {
+    "operationId": "SitesController_status",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SiteStatusDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تغيير الحالة (جديد/اتعاين/اتسعّر/خسران بسبب). «اتحوّل» بالتحويل بس",
+    "tags": [
+     "v1 sites"
     ]
    }
   },
