@@ -26,6 +26,7 @@ const EMPTY_SUB = { q: '', year: '', month: '', from: '', to: '', status: '', me
   selector: 'app-supplier-archive',
   imports: [FormsModule, RouterLink, InvTableComponent, AttachmentsPanelComponent],
   template: `
+    <div class="page">
     <h2 class="page-title">أرشيف الموردين</h2>
     @if (error()) { <div class="alert alert-danger" id="arError">{{ error() }}</div> }
     @if (!sup()) {
@@ -113,7 +114,8 @@ const EMPTY_SUB = { q: '', year: '', month: '', from: '', to: '', status: '', me
           </table></div>
         }
       }
-    }`,
+    }
+    </div>`,
 })
 export class SupplierArchivePage implements OnInit {
   private readonly http = inject(HttpClient);

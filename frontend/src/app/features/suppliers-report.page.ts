@@ -20,6 +20,7 @@ const BUCKET: Record<string, string> = { d0_30: '0–30 يوم', d31_60: '31–6
   selector: 'app-suppliers-report',
   imports: [FormsModule, RouterLink],
   template: `
+    <div class="page">
     <div class="page-header">
       <div><h2 class="page-title">📄 تقرير الموردين</h2>
         <p class="page-sub">الأرصدة وأعمار المستحقات وحركة الفترة — الإجمالي = <a routerLink="/dashboard">لوحة الإدارة</a></p></div>
@@ -78,7 +79,8 @@ const BUCKET: Record<string, string> = { d0_30: '0–30 يوم', d31_60: '31–6
         </table>
       </div>
       <p style="font-size:11px;color:#999;">العمر من تاريخ الفاتورة لحد النهارده. الإجمالي لكل الموردين، و«اللي عليهم مستحقات بس» بتخفي الصفوف من الجدول والملف بس.</p>
-    } @else if (!error()) { <p>جاري التحميل…</p> }`,
+    } @else if (!error()) { <p>جاري التحميل…</p> }
+    </div>`,
 })
 export class SuppliersReportPage implements OnInit {
   private readonly http = inject(HttpClient);

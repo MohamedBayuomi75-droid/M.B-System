@@ -41,6 +41,7 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
   selector: 'app-supplier-invoices',
   imports: [FormsModule, PageToolsComponent, AttachmentsPanelComponent],
   template: `
+    <div class="page">
     <h2 class="page-title">{{ isRet ? 'المرتجعات' : 'كل الفواتير' }}</h2>
     <p class="page-sub">{{ isRet ? 'سجل المرتجعات عبر جميع الموردين — المرتجع بيخصم من حساب المورد' : 'سجل شامل لكل الفواتير عبر جميع الموردين — يتم التحقق تلقائياً من تكرار الفاتورة بمطابقة كل الأعمدة' }}</p>
 
@@ -291,7 +292,8 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
           </div>
         </div>
       </div>
-    }`,
+    }
+    </div>`,
 })
 export class SupplierInvoicesPage implements OnInit {
   private readonly http = inject(HttpClient);

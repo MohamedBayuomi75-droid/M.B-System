@@ -16,6 +16,7 @@ import { errorMessage } from '../core/session.service';
   selector: 'app-approvals',
   imports: [FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule],
   template: `
+    <div class="page">
     <h1>بانتظار اعتمادي</h1>
     @if (loading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (error()) { <div class="err" role="alert" id="apprError">{{ error() }}</div> }
@@ -31,6 +32,7 @@ import { errorMessage } from '../core/session.service';
           <button mat-button color="warn" (click)="decide(r, 'reject')" [disabled]="busy()" data-act="reject">رفض</button>
         </section>
       }
+    </div>
     </div>`,
 })
 export class ApprovalsPage implements OnInit {

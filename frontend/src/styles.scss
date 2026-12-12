@@ -95,3 +95,18 @@ body { color-scheme: light; background: var(--mat-sys-surface); color: var(--mat
 
 /* باك لوج #2: أعمدة مخفية بتفضيل المستخدم (PageTools layout) */
 .col-hidden { display: none !important; }
+
+/* شكل: صف فلاتر فيه أكتر من 8 عناصر (صفحات الموردين: فواتير/مرتجعات/دفعات/تقارير/إشعارات خصم) كان بيتحط في سطر واحد
+   وبيطلع من حافة الصفحة؛ دلوقتي بيلتف لسطر تاني. الصفوف الأقصر زي ما هي. (legacy-skin.css مولَّد فمش بنعدّله) */
+.lx .filters-row:has(> :nth-child(9)),
+.lx .filters-bar:has(> :nth-child(9)) { flex-wrap: wrap !important; overflow-x: visible !important; }
+.lx .filters-row:has(> :nth-child(9)) > *:not(.btn),
+.lx .filters-bar:has(> :nth-child(9)) > *:not(.btn) { flex: 1 1 150px !important; min-width: 130px !important; }
+
+/* شكل: أزرار «استيراد / Excel / طباعة» جنب بعض كانت لازقة في بعض في بعض الصفحات */
+.lx .page-tools { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lx .page-tools + .btn, .lx .btn + .page-tools { margin-inline-start: 6px; }
+
+/* شكل: لينكات «📄 تقرير …» جنب عناوين أقسام لوحة الإدارة بقت بلون الجلد بدل الأزرق الافتراضي */
+.lx .dash-section h3 a { color: var(--ledger-green-2); text-decoration: none; font-weight: 700; }
+.lx .dash-section h3 a:hover { text-decoration: underline; }

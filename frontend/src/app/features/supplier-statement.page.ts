@@ -24,6 +24,7 @@ interface Statement {
   selector: 'app-supplier-statement',
   imports: [FormsModule, PageToolsComponent],
   template: `
+    <div class="page">
     <h2 class="page-title">كشف حساب المورد</h2>
     <p class="page-sub">كشف حركات المورد: فواتير (دائن) · مرتجعات ودفعات (مدين) · رصيد متحرك — بالقاعدة المعتمدة (F-05)</p>
     <div class="filters-row">
@@ -74,7 +75,8 @@ interface Statement {
             <a href="/app/supplier-payments">مراجعتها من صفحة الدفعات</a></div>
         }
       </div></div>
-    } @else { <div class="table-empty" style="padding:28px;text-align:center;color:var(--ink-soft);">اختر مورداً ثم اضغط «عرض الكشف»</div> }`,
+    } @else { <div class="table-empty" style="padding:28px;text-align:center;color:var(--ink-soft);">اختر مورداً ثم اضغط «عرض الكشف»</div> }
+    </div>`,
 })
 export class SupplierStatementPage implements OnInit {
   private readonly http = inject(HttpClient);

@@ -32,6 +32,7 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
   selector: 'app-supplier-payments',
   imports: [FormsModule, PageToolsComponent, AttachmentsPanelComponent],
   template: `
+    <div class="page">
     <h2 class="page-title">كل الدفعات</h2>
     <p class="page-sub">سجل شامل لكل الدفعات مع إمكانية ربط الدفعة بفاتورة أو تسجيلها كدفعة عامة</p>
     <div class="filters-row" id="payFilters">
@@ -175,7 +176,8 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
           </div>
         </div>
       </div>
-    }`,
+    }
+    </div>`,
 })
 export class SupplierPaymentsPage implements OnInit {
   private readonly http = inject(HttpClient);
