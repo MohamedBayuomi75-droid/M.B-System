@@ -19235,6 +19235,36 @@
     ]
    }
   },
+  "/api/v1/search": {
+   "get": {
+    "operationId": "SearchController_search",
+    "parameters": [
+     {
+      "description": "نص البحث (حرفين على الأقل)",
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "بحث شامل: عملاء/مشاريع/موردين/موظفين/مواقع — بصلاحية كل نوع ونطاق المشاريع (اسم وكود وحالة بس)",
+    "tags": [
+     "v1 search"
+    ]
+   }
+  },
   "/api/v1/settings/company": {
    "get": {
     "operationId": "SettingsController_company",

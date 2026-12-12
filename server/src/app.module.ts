@@ -32,6 +32,7 @@ import { FuelModule } from './fuel/fuel.module';
 import { HrArchiveModule } from './hr-archive/hr-archive.module';
 import { SitesCatalogModule } from './sites-catalog/sites-catalog.module';
 import { ArchiveHubModule } from './archive-hub/archive-hub.module';
+import { SearchModule } from './search/search.module';
 import { CustomFieldsModule } from './custom-fields/custom-fields.module';
 import { ExcelImportModule } from './excel-import/excel-import.module';
 import { HrReportsModule } from './hr-reports/hr-reports.module';
@@ -109,6 +110,7 @@ import { HistoryModule } from './history/history.module';
     FuelModule,
     HrArchiveModule,
     ArchiveHubModule,
+    SearchModule,
     CustomFieldsModule,
     SitesCatalogModule,
     ExcelImportModule,

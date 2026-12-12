@@ -37,6 +37,40 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   eq(await page.evaluate(() => localStorage.getItem('uiCompactMoney')), '1', 'الاختيار اتحفظ');
   await page.click('#compactMoneyBtn'); await settle(200);
 
+
+  console.log('[UI2] بحث شامل في الهيدر');
+  await page.goto(url + '/app/customers'); await page.waitForSelector('#gSearch'); await settle(300);
+  await page.fill('#gSearch', 'ج'); await settle(600);
+  eq(await page.$('#gsPop'), null, 'حرف واحد = مفيش بحث');
+  await page.fill('#gSearch', 'عميل'); await page.waitForSelector('#gsPop .gs-grp[data-type="customers"] .gs-item', { timeout: 10000 });
+  ok((await page.textContent('#gsPop')).includes('أ عميل'), 'النتايج فيها العملاء');
+  await page.fill('#gSearch', 'zzzz-لا-يوجد'); await page.waitForSelector('#gsEmpty', { timeout: 10000 }); ok(true, 'رسالة «مفيش نتايج»');
+  await page.fill('#gSearch', 'عميل'); await page.waitForSelector('#gsPop .gs-item'); await page.click('#gsPop .gs-grp[data-type="customers"] .gs-item');
+  await page.waitForURL('**/app/customers'); ok(true, 'الضغط على نتيجة بيفتح صفحتها');
+
+  console.log('[UI2] مفضلة التقارير');
+  await page.goto(url + '/app/all-reports'); await page.waitForSelector('#allReportsPage .ar-star'); await settle(300);
+  eq(await page.$('#arFavs'), null, 'مفيش مفضلة في الأول');
+  await page.click('.ar-star[data-star="/reports/projects"]'); await settle(200);
+  ok(!!(await page.$('#arFavs [data-path="/reports/projects"]')), 'التقرير ظهر في المفضلة');
+  await page.reload(); await page.waitForSelector('#arFavs'); ok(true, 'المفضلة بتفضل بعد التحديث');
+  await page.click('.ar-star[data-star="/reports/projects"]'); await settle(200);
+  eq(await page.$('#arFavs'), null, 'اتشالت من المفضلة');
+
+  console.log('[UI2] حفظ فلتر التقرير');
+  await page.goto(url + '/app/reports/projects'); await page.waitForSelector('#fSave', { timeout: 15000 }); await settle(500);
+  ok(await page.$eval('#fLoad', (b) => b.disabled), 'زرار «المحفوظ» مقفول قبل الحفظ');
+  await page.check('#prActiveOnly').catch(() => {});
+  await page.click('#fSave'); await settle(200);
+  ok(!(await page.$eval('#fLoad', (b) => b.disabled)), 'اتفعّل بعد الحفظ');
+  eq(!!(await page.evaluate(() => localStorage.getItem('rptFilter:/reports/projects'))), true, 'الفلتر اتحفظ في المتصفح');
+
+  console.log('[UI2] كروت الموبايل');
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto(url + '/app/customers'); await page.waitForSelector('#cusTable tbody tr[data-id], #cusTable tbody tr'); await settle(800);
+  eq(await page.$eval('#cusTable tbody tr', (r) => getComputedStyle(r).display), 'block', 'الصف بقى كارت على الموبايل');
+  eq(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, 'مفيش سحب بالعرض');
+
   eq(errors.filter((e) => !/google|favicon|proxy/i.test(e)).length, 0, 'من غير أخطاء JS');
   await browser.close();
   summary();

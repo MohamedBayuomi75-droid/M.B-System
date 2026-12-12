@@ -6,6 +6,7 @@ import { LEGACY_NAV, LegacyNavSection } from '../core/legacy-nav';
 import { PAGE_ROUTES } from '../core/page-routes';
 import { SessionService } from '../core/session.service';
 import { UiEnhancer } from '../core/ui-enhancer.service';
+import { GlobalSearchComponent } from './global-search.component';
 import { NotificationsBellComponent } from './notifications-bell.component';
 
 /** رابط صفحة من أقسام الواجهة القديمة: الصفحة اللي اتنقلت لـ Angular بتفتح هنا، والباقي في الواجهة القديمة بنفس الجلسة */
@@ -27,7 +28,7 @@ const ROLE_LABEL: Record<string, string> = { admin: 'مدير', hr: 'موارد 
  */
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, NotificationsBellComponent],
+  imports: [RouterOutlet, RouterLink, NotificationsBellComponent, GlobalSearchComponent],
   template: `
     <div class="lx-root" [class]="'lx-root ' + bodyClass()" [class.density-compact]="density() === 0" [class.density-wide]="density() === 2">
       <div class="lx"><div class="app shell-head">
@@ -41,6 +42,7 @@ const ROLE_LABEL: Record<string, string> = { admin: 'مدير', hr: 'موارد 
             <button type="button" class="btn btn-outline btn-sm" id="logoutBtn" (click)="logout()">خروج</button>
             <a class="btn btn-outline btn-sm" routerLink="/dashboard" id="navDashboard">لوحة الإدارة</a>
             <a class="btn btn-outline btn-sm" routerLink="/approvals" id="navApprovals">بانتظار اعتمادي</a>
+            <app-global-search />
             <app-notifications-bell />
             <div class="view-controls" title="أدوات العرض">
               <div class="vc-group" title="كثافة العرض">

@@ -51,7 +51,7 @@ export class UiEnhancer {
   setCompact(on: boolean) { this.compactMoney.set(on); this.write('uiCompactMoney', on ? '1' : null); this.schedule(); }
 
   private schedule() { if (this.raf) return; this.raf = requestAnimationFrame(() => { this.raf = 0; this.run(); }); }
-  private run() { this.cards(); this.tables(); }
+  private run() { this.cards(); this.tables(); this.filters(); }
 
   // ───── 1) كروت الأرقام المختصرة ─────
   private cards() {
@@ -152,5 +152,31 @@ export class UiEnhancer {
     if (dec.every((x, i) => x.r === rows[i])) return;
     const anchor = rows[rows.length - 1].nextSibling;
     dec.forEach((x) => body.insertBefore(x.r, anchor));
+  }
+
+  // ───── 4) حفظ فلاتر التقارير (غير التواريخ) في المتصفح — زرارين اختياريين بس، مفيش تطبيق تلقائي ─────
+  private static readonly REPORT_PATH = /^\/(reports\/|client-reports|accounts-reports|hr-reports|supplier-reports)/;
+  private filters() {
+    const path = location.pathname.replace(/^\/app(?=\/)/, '');
+    if (!UiEnhancer.REPORT_PATH.test(path)) return;
+    const first = document.querySelector<HTMLElement>('.lx .filters-row select, .lx .filters-row input, .lx .filters select, .lx .filters input, .lx .page select.input, .lx .page input.input');
+    const row = first ? (first.closest('.filters-row, .filters') as HTMLElement | null) ?? first.closest('label')?.parentElement ?? first.parentElement : null;
+    if (!row || row.dataset['fsave'] === path) return;
+    row.dataset['fsave'] = path;
+    row.querySelectorAll('.fsave-box').forEach((x) => x.remove());
+    const key = `rptFilter:${path}`;
+    const fields = () => Array.from(row.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select')).filter((e) => !(e instanceof HTMLInputElement && ['date', 'month', 'week', 'checkbox', 'radio', 'button', 'submit', 'file'].includes(e.type)) && (e.id || e.name) && !e.closest('.fsave-box'));
+    const box = document.createElement('span'); box.className = 'fsave-box';
+    const mk = (id: string, label: string, title: string, fn: () => void) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-outline btn-sm'; b.id = id; b.textContent = label; b.title = title; b.addEventListener('click', fn); box.appendChild(b); return b; };
+    mk('fSave', '💾 حفظ الفلتر', 'يحفظ الفلاتر الحالية (غير التواريخ) في المتصفح ده', () => {
+      const o: Record<string, string> = {}; fields().forEach((e) => { o[e.id || e.name] = e.value; });
+      this.write(key, JSON.stringify(o)); load.disabled = false; load.title = 'تطبيق الفلتر المحفوظ';
+    });
+    const load = mk('fLoad', '↩ المحفوظ', 'تطبيق الفلتر المحفوظ', () => {
+      let o: Record<string, string> = {}; try { o = JSON.parse(this.read(key) ?? '{}'); } catch { /* */ }
+      fields().forEach((e) => { const v = o[e.id || e.name]; if (v !== undefined && e.value !== v) { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); } });
+    });
+    load.disabled = !this.read(key);
+    row.appendChild(box);
   }
 }

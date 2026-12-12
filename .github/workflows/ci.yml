@@ -259,7 +259,7 @@ jobs:
       - name: التقارير الشاملة (D5)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/all-reports-e2e.js
-      - name: UI enhancements (sort, compact money, empty states)
+      - name: UI enhancements (sort, compact money, search, favorites, mobile cards)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/ui-enhance-e2e.js
       - name: XSS probe

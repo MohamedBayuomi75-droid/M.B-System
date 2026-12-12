@@ -122,3 +122,18 @@ body { color-scheme: light; background: var(--mat-sys-surface); color: var(--mat
   .lx .table-wrap { max-height: none !important; overflow: visible !important; }
   .lx .table-wrap > table > thead > tr > th { position: static; }
 }
+
+/* موبايل: الجداول الرئيسية بتتحول لكروت (صف = كارت، وكل خلية معاها عنوان عمودها من data-label اللي بيحطه ui-enhancer).
+   اختياري بالـ id عشان الجداول اللي فيها تفاصيل شبكية (حركات/أرصدة) تفضل جداول. الطباعة مش متأثرة. */
+@media screen and (max-width: 640px) {
+  .lx :is(#cusTable, #projTable, #pplTable, #attTable, #lvTable, #flTable, #fiTable, #eqTable, #wkTable, #sitesTable, #invTable, #payTable, #expTable, #coTable, #voTable) {
+    display: block; border: 0; width: 100%;
+    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    tbody { display: block; }
+    tr { display: block; margin: 0 0 10px; border: 1px solid var(--line, #d6d3c4); border-radius: 8px; background: #fff; padding: 4px 0; }
+    td { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border: 0; padding: 4px 12px; text-align: end; min-width: 0; overflow-wrap: anywhere; }
+    td[data-label]::before { content: attr(data-label); flex: 0 0 auto; font-size: 11px; font-weight: 700; color: var(--ink-soft, #667); text-align: start; }
+    td[colspan] { display: block; text-align: center; }
+  }
+  .lx .table-wrap { max-height: none; }
+}
