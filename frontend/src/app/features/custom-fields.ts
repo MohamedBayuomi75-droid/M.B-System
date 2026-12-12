@@ -7,7 +7,7 @@ export interface CfDef { id?: string; label: string; type: 'text' | 'number' | '
 export interface CfValue { label: string; value: string }
 
 /** الخانات المخصصة الفعّالة لنوع (عملاء/موردين). لو فشل التحميل بنكمّل من غيرها — الشاشة الأساسية ماتتعطلش */
-export async function loadCustomFields(http: HttpClient, entity: 'customers' | 'suppliers'): Promise<CfDef[]> {
+export async function loadCustomFields(http: HttpClient, entity: 'customers' | 'suppliers' | 'projects' | 'employees'): Promise<CfDef[]> {
   try { return (await firstValueFrom(http.get<{ fields: CfDef[] }>(`/api/v1/custom-fields/${entity}`))).fields; } catch { return []; }
 }
 /** بيضيف صفوف الخانات المعرّفة الناقصة (قيمة فاضية) في أول الخانات، والباقي (الحرّة القديمة) زي ما هو */

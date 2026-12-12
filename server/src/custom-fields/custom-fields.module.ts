@@ -17,7 +17,7 @@ import { DataService } from '../data/data.service';
  * (تغييرهم يفقد ربط القيم القديمة)، ولا بتتمسح (بتتعطّل بس)، وأنواعها نص/رقم/تاريخ/قايمة. خانة الرقم نص مرقّم
  * للعرض والتقارير بس، ومابتدخلش أبدًا في أي حساب مالي.
  */
-export const CF_ENTITIES = { customers: { page: 'clients.customers', label: 'العملاء' }, suppliers: { page: 'ledger.suppliers', label: 'الموردين' } } as const;
+export const CF_ENTITIES = { customers: { page: 'clients.customers', label: 'العملاء' }, suppliers: { page: 'ledger.suppliers', label: 'الموردين' }, projects: { page: 'projects', label: 'المشاريع' }, employees: { page: 'employees', label: 'الموظفين' } } as const;
 export type CfEntity = keyof typeof CF_ENTITIES;
 const TYPES = ['text', 'number', 'date', 'list'] as const;
 const MAX_FIELDS = 30;

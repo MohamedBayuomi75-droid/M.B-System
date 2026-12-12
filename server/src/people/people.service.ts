@@ -1,3 +1,4 @@
+import { CustomFieldsService } from '../custom-fields/custom-fields.module';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import type { AuthUser } from '../auth/auth.types';
@@ -37,7 +38,7 @@ const LABEL: Record<PeopleKind, { one: string; many: string; code: string }> = {
  */
 @Injectable()
 export class PeopleService {
-  constructor(private readonly data: DataService, private readonly repo: PeopleRepository, private readonly leaves: LeavesService) {}
+  constructor(private readonly data: DataService, private readonly repo: PeopleRepository, private readonly leaves: LeavesService, private readonly cf: CustomFieldsService) {}
 
   private async ctx(qr?: QueryRunner): Promise<Ctx & { raw: Record<string, Row[]> }> {
     const em = qr?.manager;
@@ -155,6 +156,7 @@ export class PeopleService {
 
   /** الإضافة والتعديل: نفس زرار الحفظ القديم (payload ← منع التكرار ← commit ← syncPersonResignedState ← stampProjectMembership) */
   private async save(kind: PeopleKind, u: AuthUser, id: string, dto: SavePersonDto, rev?: number) {
+    if (kind === 'employee' && dto.extraFields !== undefined) await this.cf.validate('employees', dto.extraFields);
     const coll = COLL_OF[kind];
     let saved: J = {};
     const hide = hiddenFields(u, coll);

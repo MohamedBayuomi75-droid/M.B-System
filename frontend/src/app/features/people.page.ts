@@ -9,6 +9,7 @@ import { PartyDeactivateComponent } from './party-deactivate.component';
 import { errorCode, errorMessage, SessionService } from '../core/session.service';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
 import { LegacyToast } from './legacy-toast';
+import { CfDef, CfInputComponent, cfRequired, loadCustomFields, withDefs } from './custom-fields';
 import { formMeta } from './legacy-form-order';
 import { Cell, customCols, customValue, effectiveLayout, Head, LayoutDocs, layoutTable, Row } from './legacy-table-layout';
 
@@ -49,7 +50,7 @@ const T = {
  */
 @Component({
   selector: 'app-people',
-  imports: [PartyDeactivateComponent, FormsModule, RouterLink, AttachmentsPanelComponent, PageToolsComponent],
+  imports: [CfInputComponent, PartyDeactivateComponent, FormsModule, RouterLink, AttachmentsPanelComponent, PageToolsComponent],
   template: `
     @if (dept() === null) {
       <div class="page">
@@ -232,7 +233,7 @@ const T = {
                 }
               }
               <!-- customFieldsFormHtml: الخانات الإضافية قبل الملاحظات -->
-              @if (!e.external) { @for (x of e.extraFields; track $index) { <label [style.order]="ord('extra')">{{ x.label }}<input class="input" [(ngModel)]="x.value" [name]="'ef' + $index"></label> } }
+              @if (!e.external) { @for (x of e.extraFields; track $index) { <label [style.order]="ord('extra')">{{ x.label }}@if (req(x.label)) { <b style="color:#b91c1c;"> *</b> }<app-cf-input [x]="x" [defs]="cf()" /></label> } }
               <label [style.order]="ord('Notes')" [style.display]="hid('Notes') ? 'none' : null" style="grid-column:1/-1;">{{ lb('Notes', kind === 'employee' ? 'ملاحظات' : 'الملاحظات') }}<textarea class="input" [id]="t.pfx + 'Notes'" [rows]="kind === 'employee' ? 2 : 4" [(ngModel)]="e.notes"></textarea></label>
             </div>
             @if (e.id) { <div class="section-title" style="margin-top:12px;font-size:14px;">المرفقات والمستندات</div><app-attachments [collection]="t.page" [recordId]="e.id" [canEdit]="canEdit" [legacyDocs]="e.legacyAttachments" /> }
@@ -391,7 +392,10 @@ export class PeoplePage implements OnInit {
     return layoutTable(ent, extMode, head, body, layout, this.byId(), { date: fmtDate }, noWage);
   });
 
+  readonly cf = signal<CfDef[]>([]);
+  req(label: string) { return cfRequired(this.cf(), label); }
   ngOnInit() {
+    if (this.kind === 'employee') void loadCustomFields(this.http, 'employees').then((d) => this.cf.set(d));
     const dept = this.openRoute.snapshot.queryParamMap.get('dept'); // 13م.4أ: من لوحات الموارد البشرية على قسم معيّن
     if (dept !== null) this.dept.set(dept);
     void this.load();
@@ -445,7 +449,7 @@ export class PeoplePage implements OnInit {
     const own: { label: string; value: unknown }[] = Array.isArray(p?.['extraFields']) ? p!['extraFields'] : [];
     const out = defs.map((d) => ({ label: String(d.label), value: customValue(p, d.label) }));
     for (const x of own) if (x && x.label && !out.some((o) => o.label === x.label)) out.push({ label: String(x.label), value: String(x.value ?? '') });
-    return out;
+    return this.kind === 'employee' ? withDefs(out, this.cf()) : out;
   }
   close() { this.modal.set(false); this.error.set(''); }
   onOverlay(ev: MouseEvent) { if (ev.target === ev.currentTarget) this.close(); }

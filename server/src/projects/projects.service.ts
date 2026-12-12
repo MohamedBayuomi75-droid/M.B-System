@@ -1,3 +1,4 @@
+import { CustomFieldsService } from '../custom-fields/custom-fields.module';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { lockedCode } from '../common/code-lock';
 import { randomBytes } from 'node:crypto';
@@ -35,7 +36,7 @@ const CLIENT_COLLS = CLIENT_LISTS.map((k) => `clients.${k}`);
  */
 @Injectable()
 export class ProjectsService {
-  constructor(private readonly data: DataService, private readonly repo: ProjectsRepository) {}
+  constructor(private readonly data: DataService, private readonly repo: ProjectsRepository, private readonly cf: CustomFieldsService) {}
 
   private all(c: string, qr?: QueryRunner): Promise<Rec[]> { return this.repo.rows(c, qr?.manager); }
   private many(cs: string[], qr?: QueryRunner): Promise<Record<string, Rec[]>> {
@@ -169,6 +170,7 @@ export class ProjectsService {
 
   async create(u: AuthUser, dto: SaveProjectDto) {
     this.assert(u, 'add');
+    await this.cf.validate('projects', dto.extraFields ?? []);
     const id = `id_${Date.now().toString(36)}${randomBytes(4).toString('hex').slice(0, 7)}`;
     let saved: J = {};
     await this.data.sync(u, { changes: [] }, {
@@ -194,6 +196,7 @@ export class ProjectsService {
   /** تعديل المشروع زي زرار الحفظ القديم: projLinkAll قبل وبعد، والمسار، ونشر الاسم على سجلات العميل والموارد، والمشرف */
   async update(u: AuthUser, id: string, dto: UpdateProjectDto) {
     this.assert(u, 'edit');
+    if (dto.extraFields !== undefined) await this.cf.validate('projects', dto.extraFields);
     let saved: J = {}, renamed = 0, moved = false;
     await this.data.sync(u, { changes: [] }, {
       before: async (qr) => {

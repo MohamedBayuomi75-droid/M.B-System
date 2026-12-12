@@ -9,6 +9,7 @@ import { PartyDeactivateComponent } from './party-deactivate.component';
 import { errorMessage, SessionService } from '../core/session.service';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
 import { LegacyToast } from './legacy-toast';
+import { CfDef, CfInputComponent, cfRequired, loadCustomFields, withDefs } from './custom-fields';
 
 interface Proj {
   id: string; rev: number; code?: string; name: string; status?: string; stage: string; badge: string; shownValue: number; contractNo?: string; customerId?: string; customerName?: string; customer?: string;
@@ -36,7 +37,7 @@ const fmtMoney = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { m
  */
 @Component({
   selector: 'app-projects',
-  imports: [RouterLink, PartyDeactivateComponent, FormsModule, AttachmentsPanelComponent, PageToolsComponent],
+  imports: [RouterLink, CfInputComponent, PartyDeactivateComponent, FormsModule, AttachmentsPanelComponent, PageToolsComponent],
   template: `
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
@@ -146,7 +147,7 @@ const fmtMoney = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { m
               <label>مشرف المشروع<select class="input" id="prSup" [(ngModel)]="e.supervisorId"><option value="">اختر مشرف...</option>@for (s of o.supervisors; track s.id) { <option [value]="s.id">{{ (s.name || s.code || s.id) + (s.code ? ' — ' + s.code : '') }}</option> }</select></label>
               <label>المسؤول (تعيين)<input class="input" id="prAssigned" [(ngModel)]="e.assignedTo" placeholder="اسم أو كود المسؤول"></label>
               <label style="grid-column:1/-1;">الملاحظات<textarea class="input" id="prNotes" rows="2" [(ngModel)]="e.notes"></textarea></label>
-              @for (x of e.extraFields; track $index) { <label>{{ x.label }}<input class="input" [(ngModel)]="x.value" [name]="'ef' + $index"></label> }
+              @for (x of e.extraFields; track $index) { <label>{{ x.label }}@if (req(x.label)) { <b style="color:#b91c1c;"> *</b> }<app-cf-input [x]="x" [defs]="cf()" /></label> }
             </div>
             @if (e.id) {
               <div class="section-title" style="margin-top:12px;font-size:14px;border-top:1px solid var(--line, #ddd);padding-top:10px;">المرفقات والمستندات</div>
@@ -252,7 +253,10 @@ export class ProjectsPage implements OnInit {
   costOf = (id: string) => this.costs()[id] || { total: '0', legacyTotal: 0, budgetStatus: 'none' };
   min = Math.min;
 
+  readonly cf = signal<CfDef[]>([]);
+  req(label: string) { return cfRequired(this.cf(), label); }
   ngOnInit() {
+    void loadCustomFields(this.http, 'projects').then((d) => this.cf.set(d));
     const open = this.route.snapshot.queryParamMap.get('open'); // 11.7: التنبيه بيفتح المشروع نفسه
     void this.load().then(() => {
       const p = open ? this.allRows().find((x) => x.id === open) : undefined;
@@ -303,6 +307,7 @@ export class ProjectsPage implements OnInit {
           legacyAttachments: Array.isArray(cur.attachments) ? cur.attachments : [] });
       } else { e.code = o.nextCode; e.budget = 0; }
       e.status = o.current;
+      e.extraFields = withDefs(e.extraFields, this.cf());
       this.e = e; this.opts.set(o); this.modal.set('edit');
     } catch (err) { this.error.set(errorMessage(err, 'تعذر فتح المشروع')); }
   }

@@ -32,6 +32,17 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   ok((await page.textContent('#cusError')).includes('رقم السجل التجاري'), 'الإلزام بيرفض الحفظ برسالة واضحة');
   await page.fill('#cusExtra [data-extra="0"] input', '12345'); await page.click('#cusSave'); await settle(1200);
   eq(await page.$('#cusError'), null, 'اتحفظ بعد ملء الخانة المطلوبة');
+
+  console.log('[D6] نفس الخانات للمشاريع');
+  await page.goto(url + '/app/settings'); await page.waitForSelector('.set-tab[data-panel="custom"]', { timeout: 20000 });
+  await page.click('.set-tab[data-panel="custom"]'); await page.waitForSelector('.cf-ent[data-ent="projects"]');
+  await page.click('.cf-ent[data-ent="projects"]'); await settle(300);
+  await page.click('#cfAdd'); await page.waitForSelector('.cf-row'); await page.fill('.cf-row:last-child .cf-label', 'رقم الترخيص');
+  await page.click('#cfSave'); await settle(900);
+  await page.goto(url + '/app/projects'); await page.waitForSelector('#btnAddProject', { timeout: 20000 }); await settle();
+  await page.click('#btnAddProject'); await page.waitForSelector('#appModal');
+  await page.waitForFunction(() => (document.querySelector('#appModal') || {}).textContent.includes('رقم الترخيص'), null, { timeout: 8000 });
+  ok(true, 'خانة المشروع ظاهرة في نموذج المشروع');
   await browser.close();
   summary(errors.filter((e) => !/status of 400/.test(e)));
 })().catch((e) => { console.error(e); process.exit(1); });

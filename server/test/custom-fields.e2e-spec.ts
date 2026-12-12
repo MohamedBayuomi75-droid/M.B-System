@@ -60,4 +60,22 @@ describe('D6: custom fields', () => {
     expect((await t.http().get('/api/v1/custom-fields/customers').set(H())).body.fields).toHaveLength(3);
     expect((await cus([])).status).toBe(201);
   });
+
+  it('projects and employees: same rules, 403 before 400, deactivation lifts them', async () => {
+    const cur = (await t.http().get('/api/v1/settings/custom-fields').set(H())).body;
+    expect(cur.entities.map((e: { id: string }) => e.id)).toEqual(expect.arrayContaining(['projects', 'employees']));
+    expect((await put('projects', cur.rev, [field({ label: 'رقم الترخيص', type: 'text', required: true })])).status).toBe(200);
+    expect((await put('employees', await rev(), [field({ label: 'فصيلة الدم', type: 'list', options: ['A', 'B'], required: true })])).status).toBe(200);
+    const none = (await newUser(t, admin, 'cf_none2', 'custom')).token;
+    const cust = await t.http().post('/api/v1/customers').set(H()).set('Idempotency-Key', `cf-pc-key-${Date.now()}`).send({ name: 'عميل مشروع مخصص' });
+    const proj = (tok: string, extra: unknown) => t.http().post('/api/v1/projects').set(bearer(tok)).set('Idempotency-Key', `cf-pj-key-${++n}-${Date.now()}`).send({ name: `مشروع مخصص ${n}`, customerId: cust.body.id, extraFields: extra });
+    expect((await proj(none, [])).status).toBe(403);
+    expect((await proj(admin, [])).body.code).toBe('CF_REQUIRED');
+    expect((await proj(admin, [{ label: 'رقم الترخيص', value: 'L-1' }])).status).toBe(201);
+    const emp = (extra: unknown) => t.http().post('/api/v1/employees').set(H()).set('Idempotency-Key', `cf-em-key-${++n}-${Date.now()}`).send({ name: `موظف مخصص ${n}`, extraFields: extra });
+    expect((await emp([])).body.code).toBe('CF_REQUIRED');
+    expect((await emp([{ label: 'فصيلة الدم', value: 'Z' }])).body.code).toBe('CF_LIST');
+    expect((await emp([{ label: 'فصيلة الدم', value: 'A' }])).status).toBe(201);
+    expect((await t.http().get('/api/v1/custom-fields/employees').set(bearer(none))).status).toBe(403);
+  });
 });
