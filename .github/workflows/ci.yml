@@ -241,6 +241,24 @@ jobs:
       - name: Client BOQs and work surveys — 13M.6b (survey methods and Money totals, BQ/WS numbering, cancel with reason, view-only)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/client-quantities-e2e.js
+      - name: مركز الأرشيف والسلة (D3)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/archive-hub-e2e.js
+      - name: مسار المشروع (الخطوات والمناقصة)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/project-path-e2e.js
+      - name: استيراد Excel (D4)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/excel-import-e2e.js
+      - name: تعديلات مخصصة — عملاء وموردين ومشاريع (D6)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/custom-fields-e2e.js
+      - name: المواقع وكتالوج البنود (D5)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/sites-catalog-e2e.js
+      - name: التقارير الشاملة (D5)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/all-reports-e2e.js
       - name: XSS probe
         if: matrix.suite == 'web-app-security'
         run: node tools/security/xss-probe.js
