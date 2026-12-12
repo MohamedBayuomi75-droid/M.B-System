@@ -3,6 +3,7 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { errorMessage } from '../core/session.service';
+import { CfDef, CfInputComponent } from './custom-fields';
 import { LegacyToast } from './legacy-toast';
 
 interface Company { companyName: string; companyChairman: string; companyManager: string; companyEmail: string; companyPhone: string; companyTaxId: string; companyAddress: string; workDaysPerMonth: number; rev: number }
@@ -15,7 +16,7 @@ const ELSEWHERE: [string, string][] = [
   ['الأمان ووضع القراية بس', 'الصلاحيات بقت على السيرفر لكل مستخدم (شاشة المستخدمين). «عرض فقط» = دور'],
   ['النسخ الاحتياطي والتخزين والتحديث والشبكة', 'على السيرفر (النسخ اليومية المشفّرة H-4 والتقرير الأسبوعي). مالهاش لازمة على الويب'],
   ['سجل التدقيق', 'التقارير ← سجل التدقيق'],
-  ['الاستيراد والتصدير والتعديلات المخصصة', 'بيتعملوا في 13م.5 (التصدير المشترك وتعديل التخطيط)'],
+  ['الاستيراد والتصدير والتعديلات المخصصة', 'الاستيراد: أزرار «📥 استيراد» في العملاء والمخازن والحضور والإجازات. التصدير: زرار Excel في الصفحات. التعديلات المخصصة: التبويب اللي فوق'],
   ['إعدادات الموردين والعملاء والمخازن', 'مع موديولاتها (13م.3 و13م.6)'],
   ['منطقة الخطر (مسح كل البيانات)', 'اتشالت. مفيش مسح كامل من الشاشة، والرجوع بيبقى من النسخ'],
 ];
@@ -27,7 +28,7 @@ const ELSEWHERE: [string, string][] = [
  */
 @Component({
   selector: 'app-settings',
-  imports: [FormsModule],
+  imports: [FormsModule, CfInputComponent],
   template: `
     <div class="page settings-page" id="settingsPage">
       <div style="margin-bottom:16px;">
@@ -37,6 +38,7 @@ const ELSEWHERE: [string, string][] = [
       <div class="settings-tabs" id="settingsTabs" role="tablist">
         <button type="button" class="settings-tab set-tab" [class.active]="tab() === 'company'" data-panel="company" role="tab" (click)="tab.set('company')"><span class="st-ico">🏢</span>الشركة</button>
         <button type="button" class="settings-tab set-tab" [class.active]="tab() === 'reqdocs'" data-panel="reqdocs" role="tab" (click)="tab.set('reqdocs')"><span class="st-ico">📋</span>أوراق العمل</button>
+        <button type="button" class="settings-tab set-tab" [class.active]="tab() === 'custom'" data-panel="custom" role="tab" (click)="openCustom()"><span class="st-ico">🧩</span>تعديلات مخصصة</button>
         <button type="button" class="settings-tab set-tab" [class.active]="tab() === 'other'" data-panel="other" role="tab" (click)="tab.set('other')"><span class="st-ico">ℹ️</span>باقي الإعدادات</button>
       </div>
       @if (error()) { <div class="err" role="alert" id="settingsError">{{ error() }}</div> }
@@ -96,6 +98,44 @@ const ELSEWHERE: [string, string][] = [
         </div>
       }
 
+      @if (tab() === 'custom') {
+        <div class="settings-panel" data-panel="custom" id="cfPanel">
+          <div class="settings-card">
+            <div class="section-title" style="margin-top:0;">خانات مخصصة للنماذج</div>
+            <p class="page-sub" style="margin:0 0 10px;">أضف خانات إضافية لنموذج العميل أو المورد (نص / رقم / تاريخ / قايمة، ومطلوبة أو لا). الخانة ماتتمسحش، وتتعطّل بس. الاسم والنوع ثابتين بعد الحفظ حتى ما تضيعش القيم القديمة. الخانات للعرض والبحث والتقارير بس، ومابتدخلش في أي حساب مالي.</p>
+            <div class="btn-row" style="gap:6px;margin-bottom:10px;">
+              @for (e of cfEntities(); track e.id) { <button type="button" class="btn btn-sm cf-ent" [class.btn-primary]="cfEnt() === e.id" [class.btn-outline]="cfEnt() !== e.id" [attr.data-ent]="e.id" (click)="cfEnt.set(e.id)">{{ e.label }}</button> }
+            </div>
+            <table class="data-table" id="cfTable">
+              <thead><tr><th>اسم الخانة</th><th>النوع</th><th>مطلوبة</th><th>الاختيارات (للقايمة، بفاصلة)</th><th>فعّالة</th></tr></thead>
+              <tbody>
+                @for (f of cfFields(); track $index; let i = $index) {
+                  <tr class="cf-row">
+                    <td>@if (f.id) { {{ f.label }} } @else { <input class="input cf-label" [(ngModel)]="f.label" placeholder="اسم الخانة" /> }</td>
+                    <td>@if (f.id) { {{ typeLabel(f.type) }} } @else { <select class="input cf-type" [(ngModel)]="f.type">@for (t of cfTypes; track t[0]) { <option [value]="t[0]">{{ t[1] }}</option> }</select> }</td>
+                    <td><input type="checkbox" class="cf-req" [(ngModel)]="f.required" [disabled]="!f.active" /></td>
+                    <td>@if (f.type === 'list') { <input class="input cf-opts" [ngModel]="f.options.join('، ')" (ngModelChange)="f.options = splitOpts($event)" placeholder="أ، ب، ج" /> } @else { — }</td>
+                    <td><input type="checkbox" class="cf-active" [(ngModel)]="f.active" /></td>
+                  </tr>
+                } @empty { <tr><td colspan="5" style="color:var(--ink-soft);">لا خانات معرّفة لهذا النوع بعد</td></tr> }
+              </tbody>
+            </table>
+            <div class="btn-row" style="margin-top:10px;gap:6px;">
+              <button type="button" class="btn btn-outline btn-sm" id="cfAdd" (click)="cfAdd()">+ خانة جديدة</button>
+              <button type="button" class="btn btn-primary btn-sm" id="cfSave" [disabled]="busy()" (click)="cfSave()">حفظ</button>
+            </div>
+          </div>
+          <div class="settings-card" id="cfPreview">
+            <div class="section-title" style="margin-top:0;">معاينة حيّة (بالشكل اللي هتظهر بيه في النموذج)</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;">
+              @for (f of cfPreview(); track $index) {
+                <label class="cf-prev">{{ f.label }}@if (f.required) { <b style="color:#b91c1c;"> *</b> }<app-cf-input [x]="{ label: f.label, value: '' }" [defs]="[f]" /></label>
+              } @empty { <span style="color:var(--ink-soft);font-size:13px;">اكتب اسم خانة عشان تظهر هنا</span> }
+            </div>
+          </div>
+        </div>
+      }
+
       @if (tab() === 'other') {
         <div class="settings-panel" data-panel="other">
           <div class="settings-card">
@@ -113,7 +153,28 @@ export class SettingsPage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly toast = new LegacyToast();
   readonly kinds = KINDS; readonly elsewhere = ELSEWHERE;
-  readonly tab = signal<'company' | 'reqdocs' | 'other'>('company');
+  readonly tab = signal<'company' | 'reqdocs' | 'custom' | 'other'>('company');
+  readonly cfTypes: [string, string][] = [['text', 'نص'], ['number', 'رقم'], ['date', 'تاريخ'], ['list', 'قايمة']];
+  readonly cfEntities = signal<{ id: string; label: string; fields: CfDef[] }[]>([]);
+  readonly cfEnt = signal('customers'); private cfRev = 0;
+  cfFields(): CfDef[] { return this.cfEntities().find((e) => e.id === this.cfEnt())?.fields ?? []; }
+  cfPreview(): CfDef[] { return this.cfFields().filter((f) => f.active && f.label.trim()).map((f) => ({ ...f, label: f.label.trim() })); }
+  typeLabel(t: string) { return this.cfTypes.find((x) => x[0] === t)?.[1] ?? t; }
+  splitOpts(v: string) { return v.split(/[,،]/).map((x) => x.trim()).filter(Boolean); }
+  cfAdd() { this.cfFields().push({ label: '', type: 'text', required: false, options: [], active: true }); this.cfEntities.update((x) => [...x]); }
+  async openCustom() {
+    this.tab.set('custom'); this.error.set('');
+    try { const d = await firstValueFrom(this.http.get<{ rev: number; entities: { id: string; label: string; fields: CfDef[] }[] }>('/api/v1/settings/custom-fields')); this.cfRev = d.rev; this.cfEntities.set(d.entities); }
+    catch (e) { this.error.set(errorMessage(e, 'تعذر تحميل التعديلات المخصصة')); }
+  }
+  async cfSave() {
+    const fields = this.cfFields().filter((f) => f.id || f.label.trim());
+    this.busy.set(true); this.error.set('');
+    try {
+      const d = await firstValueFrom(this.http.put<{ rev: number; entities: { id: string; label: string; fields: CfDef[] }[] }>(`/api/v1/settings/custom-fields/${this.cfEnt()}`, { rev: this.cfRev, fields }));
+      this.cfRev = d.rev; this.cfEntities.set(d.entities); this.toast.show('تم حفظ التعديلات المخصصة');
+    } catch (e) { this.error.set(errorMessage(e, 'تعذر الحفظ')); } finally { this.busy.set(false); }
+  }
   readonly company = signal<Company | null>(null); readonly docs = signal<ReqDocs | null>(null);
   readonly kind = signal('employee'); readonly editing = signal(-1);
   readonly busy = signal(false); readonly error = signal('');

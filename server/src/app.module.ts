@@ -31,6 +31,7 @@ import { ExpensesModule } from './expenses/expenses.module';
 import { FuelModule } from './fuel/fuel.module';
 import { HrArchiveModule } from './hr-archive/hr-archive.module';
 import { ArchiveHubModule } from './archive-hub/archive-hub.module';
+import { CustomFieldsModule } from './custom-fields/custom-fields.module';
 import { ExcelImportModule } from './excel-import/excel-import.module';
 import { HrReportsModule } from './hr-reports/hr-reports.module';
 import { HrOpsModule } from './hr-ops/hr-ops.module';
@@ -107,6 +108,7 @@ import { HistoryModule } from './history/history.module';
     FuelModule,
     HrArchiveModule,
     ArchiveHubModule,
+    CustomFieldsModule,
     ExcelImportModule,
     HrReportsModule,
     ExpensesModule,

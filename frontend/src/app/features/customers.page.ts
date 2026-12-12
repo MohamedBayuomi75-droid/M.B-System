@@ -5,6 +5,7 @@ import { PageToolsComponent } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
+import { CfDef, CfInputComponent, cfRequired, loadCustomFields, withDefs } from './custom-fields';
 import { PartyDeactivateComponent } from './party-deactivate.component';
 
 import { errorMessage, SessionService } from '../core/session.service';
@@ -30,7 +31,7 @@ const copy = (c: Customer): Form => ({ ...c, openingBalance: c.openingBalance ==
  */
 @Component({
   selector: 'app-customers',
-  imports: [RouterLink, PartyDeactivateComponent, FormsModule, AttachmentsPanelComponent, PageToolsComponent],
+  imports: [CfInputComponent, RouterLink, PartyDeactivateComponent, FormsModule, AttachmentsPanelComponent, PageToolsComponent],
   template: `
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
@@ -138,7 +139,7 @@ const copy = (c: Customer): Form => ({ ...c, openingBalance: c.openingBalance ==
                 <label style="grid-column:1/-1;">ملاحظات<textarea class="input" name="notes" data-field="notes" rows="2" [(ngModel)]="f.notes" [readonly]="!canSave()"></textarea></label>
                 <div id="cusExtra" style="display:contents;">
                   @for (x of f.extraFields ?? []; track $index; let i = $index) {
-                    <label [attr.data-extra]="i">{{ x.label || 'خانة' }}<input class="input ef-value" [name]="'xv' + i" [(ngModel)]="x.value" [readonly]="!canSave()" /></label>
+                    <label [attr.data-extra]="i">{{ x.label || 'خانة' }}@if (req(x.label)) { <b style="color:#b91c1c;"> *</b> }<app-cf-input [x]="x" [defs]="cf()" [ro]="!canSave()" /></label>
                   }
                 </div>
                 @if (f.id) { <p class="page-sub" id="cusStatus" style="grid-column:1/-1;margin:0;">الحالة: {{ statusLabel(f.status) }} · <a id="cusStatementLink" [href]="'/app/client-accounts?customerId=' + f.id">كشف الحساب والأرصدة</a></p><div style="grid-column:1/-1;" id="cusAttachments"><app-attachments collection="clients.customers" [recordId]="f.id" [canEdit]="canEdit" /></div> }
@@ -183,7 +184,10 @@ export class CustomersPage implements OnInit {
   readonly pageRows = computed(() => this.filtered().slice(this.start(), this.end()));
   sum(k: keyof CustomerCounts) { return this.filtered().reduce((s, c) => s + c.counts[k], 0); }
 
-  ngOnInit() { void this.load(); }
+  readonly cf = signal<CfDef[]>([]);
+  req(label: string) { return cfRequired(this.cf(), label); }
+  private wd(f: Form): Form { f.extraFields = withDefs(f.extraFields, this.cf()); return f; }
+  ngOnInit() { void this.load(); void loadCustomFields(this.http, 'customers').then((d) => this.cf.set(d)); }
   canSave() { return this.form()?.id ? this.canEdit : this.canAdd; }
   async load() {
     try {
@@ -195,8 +199,8 @@ export class CustomersPage implements OnInit {
   clear() { this.q = ''; this.dept = ''; this.hasProject = ''; this.hasInvoice = ''; this.hasSurvey = ''; this.page.set(1); this.tick.update((n) => n + 1); }
   /** إغلاق النافذة بالضغط على الخلفية بس (زي القديمة). مابيرجّعش قيمة: Angular بيلغي الحدث (preventDefault) لو المعالج رجّع false */
   onOverlay(e: MouseEvent) { if (e.target === e.currentTarget) this.close(); }
-  open(c: Row) { this.error.set(''); this.newDept.set(false); this.form.set(copy(c)); }
-  startNew() { this.error.set(''); this.newDept.set(false); this.form.set({ name: '', code: '', category: '', department: '', contacts: [], extraFields: [], openingBalance: '0' }); }
+  open(c: Row) { this.error.set(''); this.newDept.set(false); this.form.set(this.wd(copy(c))); }
+  startNew() { this.error.set(''); this.newDept.set(false); this.form.set(this.wd({ name: '', code: '', category: '', department: '', contacts: [], extraFields: [], openingBalance: '0' })); }
   close() { this.form.set(null); this.error.set(''); }
   categoryOpts(f: Form) { const cur = f.category || ''; return cur && !CATEGORIES.includes(cur) ? [...CATEGORIES, cur] : CATEGORIES; }
   deptOpts(f: Form) { const cur = (f.department || '').trim(); const ds = this.depts(); return cur && !ds.includes(cur) ? [...ds, cur] : ds; }

@@ -4,6 +4,7 @@ import { PageToolsComponent, ToolsSpec } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
+import { CfDef, CfInputComponent, cfRequired, loadCustomFields, withDefs } from './custom-fields';
 import { PartyDeactivateComponent } from './party-deactivate.component';
 
 import { errorMessage, SessionService } from '../core/session.service';
@@ -29,7 +30,7 @@ const copy = (s: Supplier): Form => ({ ...s, openingBalance: moneyInput(s.openin
  */
 @Component({
   selector: 'app-suppliers',
-  imports: [PartyDeactivateComponent, FormsModule, AttachmentsPanelComponent, PageToolsComponent],
+  imports: [CfInputComponent, PartyDeactivateComponent, FormsModule, AttachmentsPanelComponent, PageToolsComponent],
   template: `
     <div class="layout">
       <div class="sidebar">
@@ -111,8 +112,8 @@ const copy = (s: Supplier): Form => ({ ...s, openingBalance: moneyInput(s.openin
               <div id="supExtra">
                 @for (x of f.extraFields ?? []; track $index; let i = $index) {
                   <div class="field extra-field-row" style="position:relative;" [attr.data-extra]="i">
-                    <label>{{ x.label || 'خانة' }} @if (canEdit) { <span class="ef-remove" title="حذف الخانة" style="cursor:pointer;color:var(--debt);font-weight:900;" (click)="f.extraFields!.splice(i, 1)">✕</span> }</label>
-                    <input class="ef-value" [name]="'xv' + i" [(ngModel)]="x.value" [readonly]="!canEdit" />
+                    <label>{{ x.label || 'خانة' }}@if (req(x.label)) { <b style="color:#b91c1c;"> *</b> } @if (canEdit) { <span class="ef-remove" title="حذف الخانة" style="cursor:pointer;color:var(--debt);font-weight:900;" (click)="f.extraFields!.splice(i, 1)">✕</span> }</label>
+                    <app-cf-input [x]="x" [defs]="cf()" [ro]="!canEdit" />
                   </div>
                 }
               </div>
@@ -153,8 +154,8 @@ const copy = (s: Supplier): Form => ({ ...s, openingBalance: moneyInput(s.openin
                 <div id="m_customFieldsWrap" style="margin-top:4px;">
                   @for (x of m.extraFields ?? []; track $index; let i = $index) {
                     <div class="field extra-field-row" style="position:relative;" [attr.data-extra]="i">
-                      <label>{{ x.label || 'خانة' }} <span class="ef-remove" title="حذف الخانة" style="cursor:pointer;color:var(--debt);font-weight:900;" (click)="m.extraFields!.splice(i, 1)">✕</span></label>
-                      <input class="ef-value" [name]="'mxv' + i" [(ngModel)]="x.value" />
+                      <label>{{ x.label || 'خانة' }}@if (req(x.label)) { <b style="color:#b91c1c;"> *</b> } <span class="ef-remove" title="حذف الخانة" style="cursor:pointer;color:var(--debt);font-weight:900;" (click)="m.extraFields!.splice(i, 1)">✕</span></label>
+                      <app-cf-input [x]="x" [defs]="cf()" />
                     </div>
                   }
                 </div>
@@ -240,7 +241,10 @@ export class SuppliersPage implements OnInit {
   toolsSpec = (): ToolsSpec => ({ title: 'الموردين', file: 'الموردين.xlsx', head: ['الاسم', 'الرقم الضريبي', 'الهاتف', 'الرصيد (F-05)'], numCols: [3],
     rows: this.view().map((x) => [x.name, x.taxId, x.phone, this.bal(x.id)]) });
   q = '';
-  ngOnInit() { void this.load(); void this.loadBalances(); }
+  readonly cf = signal<CfDef[]>([]);
+  req(label: string) { return cfRequired(this.cf(), label); }
+  private wd<T extends { extraFields?: ExtraField[] }>(f: T): T { f.extraFields = withDefs(f.extraFields, this.cf()); return f; }
+  ngOnInit() { void this.load(); void this.loadBalances(); void loadCustomFields(this.http, 'suppliers').then((d) => this.cf.set(d)); }
   async load() {
     try {
       const r = await firstValueFrom(this.http.get<{ items: Supplier[]; all: number }>('/api/v1/suppliers', { params: new HttpParams().set('q', this.q.trim()) }));
@@ -249,8 +253,8 @@ export class SuppliersPage implements OnInit {
   }
   /** إغلاق النافذة بالضغط على الخلفية بس (زي القديمة). مابيرجّعش قيمة: Angular بيلغي الحدث (preventDefault) لو المعالج رجّع false */
   onOverlay(e: MouseEvent) { if (e.target === e.currentTarget) this.adding.set(null); }
-  open(s: Supplier) { this.error.set(''); this.form.set(copy(s)); }
-  startNew() { this.error.set(''); this.showExtra.set(false); this.adding.set({ name: '', extraFields: [] }); }
+  open(s: Supplier) { this.error.set(''); this.form.set(this.wd(copy(s))); }
+  startNew() { this.error.set(''); this.showExtra.set(false); this.adding.set(this.wd({ name: '', extraFields: [] })); }
   promptField(target: Form) { this.prompt.set({ target, label: '' }); }
   addField() {
     const p = this.prompt(); if (!p) return;
@@ -270,7 +274,7 @@ export class SuppliersPage implements OnInit {
     this.busy.set(true); this.error.set('');
     try {
       const r = await firstValueFrom(this.http.post<Supplier>('/api/v1/suppliers', this.body(m, false)));
-      this.adding.set(null); this.form.set(copy(r)); await this.load(); this.toast.show('تمت إضافة المورد');
+      this.adding.set(null); this.form.set(this.wd(copy(r))); await this.load(); this.toast.show('تمت إضافة المورد');
     } catch (e) { this.error.set(errorMessage(e, 'تعذر الحفظ')); } finally { this.busy.set(false); }
   }
   async save() {
@@ -278,7 +282,7 @@ export class SuppliersPage implements OnInit {
     this.busy.set(true); this.error.set('');
     try {
       const r = await firstValueFrom(this.http.patch<Supplier>(`/api/v1/suppliers/${f.id}`, { ...this.body(f, true), rev: f.rev }));
-      this.form.set(copy(r)); await this.load(); this.toast.show('تم حفظ البيانات');
+      this.form.set(this.wd(copy(r))); await this.load(); this.toast.show('تم حفظ البيانات');
     } catch (e) { this.error.set(errorMessage(e, 'تعذر الحفظ')); } finally { this.busy.set(false); }
   }
 }

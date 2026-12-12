@@ -448,6 +448,63 @@
     ],
     "type": "object"
    },
+   "CfFieldDto": {
+    "properties": {
+     "active": {
+      "type": "boolean"
+     },
+     "id": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "options": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "required": {
+      "type": "boolean"
+     },
+     "type": {
+      "enum": [
+       "text",
+       "number",
+       "date",
+       "list"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "label",
+     "type",
+     "required",
+     "options",
+     "active"
+    ],
+    "type": "object"
+   },
+   "CfSaveDto": {
+    "properties": {
+     "fields": {
+      "items": {
+       "$ref": "#/components/schemas/CfFieldDto"
+      },
+      "type": "array"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev",
+     "fields"
+    ],
+    "type": "object"
+   },
    "ChangeEventDto": {
     "properties": {
      "collection": {
@@ -10845,6 +10902,35 @@
     ]
    }
   },
+  "/api/v1/custom-fields/{entity}": {
+   "get": {
+    "operationId": "CustomFieldsReadController_active",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "entity",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "الخانات المخصصة الفعّالة لنوع (لمن يقرأ صفحته)",
+    "tags": [
+     "v1 custom-fields"
+    ]
+   }
+  },
   "/api/v1/customers": {
    "get": {
     "operationId": "CustomersController_list",
@@ -18909,6 +18995,65 @@
      }
     ],
     "summary": "حفظ بيانات الشركة (rev للتعارض). أيام العمل بتأثر في حساب المستحقات",
+    "tags": [
+     "v1 settings"
+    ]
+   }
+  },
+  "/api/v1/settings/custom-fields": {
+   "get": {
+    "operationId": "CustomFieldsAdminController_all",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تعريفات الخانات المخصصة (كلها حتى المعطّلة) — لمدير النظام",
+    "tags": [
+     "v1 settings"
+    ]
+   }
+  },
+  "/api/v1/settings/custom-fields/{entity}": {
+   "put": {
+    "operationId": "CustomFieldsAdminController_save",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "entity",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CfSaveDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حفظ خانات نوع كامل (rev للتعارض). الاسم والنوع ثابتين، والمسح ممنوع (تعطيل بس)",
     "tags": [
      "v1 settings"
     ]

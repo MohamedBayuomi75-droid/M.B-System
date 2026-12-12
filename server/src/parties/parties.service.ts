@@ -6,6 +6,7 @@ import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
 import { DataService } from '../data/data.service';
 import { canRead, hiddenFields, inProjectScope } from '../data/policy';
+import { CustomFieldsService } from '../custom-fields/custom-fields.module';
 import { CreateCustomerDto, CreateSupplierDto, UpdateCustomerDto, UpdateSupplierDto } from './parties.dto';
 import { CUSTOMERS, PartiesRepository, PartyRow, SUPPLIERS } from './parties.repository';
 
@@ -72,7 +73,7 @@ export function customerSummary(c: Json, id: string, projects: Json[], today: st
  */
 @Injectable()
 export class PartiesService {
-  constructor(private readonly repo: PartiesRepository, private readonly data: DataService) {}
+  constructor(private readonly repo: PartiesRepository, private readonly data: DataService, private readonly cf: CustomFieldsService) {}
 
   // ---------------- قراءة
   private assertRead(user: AuthUser, collection: string) {
@@ -175,6 +176,7 @@ export class PartiesService {
   async createSupplier(user: AuthUser, dto: CreateSupplierDto) {
     this.assertPage(user, SUPPLIERS, 'add');
     PartiesService.validateSupplier(dto, true);
+    await this.cf.validate('suppliers', dto.extraFields ?? []);
     const id = PartiesService.newId('sup');
     // نفس شكل السجل الجديد في نافذة الإضافة (modals.js:108)
     const set: Json = { id, name: '', taxId: '', commercialReg: '', businessNature: '', openingBalance: 0, openingBalanceDate: '', phone: '', email: '', address: '', bankAccount: '', iban: '', extraFields: [], notes: '', attachments: [], ...PartiesService.supplierSet(dto) };
@@ -186,6 +188,7 @@ export class PartiesService {
     const cur = await this.repo.one(SUPPLIERS, id);
     if (!cur) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المورد غير موجود' });
     PartiesService.validateSupplier(dto, false, cur.data);
+    if (dto.extraFields !== undefined) await this.cf.validate('suppliers', dto.extraFields);
     const set = PartiesService.supplierSet(dto);
     if (Object.keys(set).length) await this.write(user, SUPPLIERS, id, dto.rev, set);
     return this.getSupplier(user, id);
@@ -224,6 +227,7 @@ export class PartiesService {
   async createCustomer(user: AuthUser, dto: CreateCustomerDto) {
     this.assertPage(user, CUSTOMERS, 'add');
     await this.validateCustomer(dto, true);
+    await this.cf.validate('customers', dto.extraFields ?? []);
     const id = PartiesService.newId('cus');
     const now = new Date().toISOString();
     const set: Json = {
@@ -242,6 +246,7 @@ export class PartiesService {
     const curCus = await this.repo.one(CUSTOMERS, id);
     if (!curCus) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'العميل غير موجود' });
     await this.validateCustomer(dto, false, id);
+    if (dto.extraFields !== undefined) await this.cf.validate('customers', dto.extraFields);
     const set = PartiesService.customerSet(dto);
     // D2: كود العميل ثابت بعد الإنشاء (نفسه أو فاضي = من غير تغيير، ومختلف = 409)
     if ('code' in set) { if (lockedCode(curCus.data.code, set.code)) delete set.code; else if (set.code === '') set.code = await this.nextCustomerCode(); }
