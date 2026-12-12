@@ -1,10 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
 import { firstValueFrom } from 'rxjs';
 import { errorMessage, SessionService } from '../core/session.service';
 
@@ -18,18 +14,17 @@ const STATUS: Record<string, string> = { draft: 'مسودة', pending: 'بانت
  */
 @Component({
   selector: 'app-taxes',
-  imports: [FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule],
+  imports: [FormsModule],
   template: `
     <h1>الضرائب والاستقطاعات والدمغات</h1>
     <p class="muted">مفيش نسبة بتتطبّق قبل اعتمادها من شخص غير اللي أعدّها. الإصدار المعتمد مابيتعدّلش — التغيير = إصدار جديد بتاريخ سريان.</p>
     @if (error()) { <div class="err" role="alert" id="taxError">{{ error() }}</div> }
     @if (canPrepare) {
       <form id="taxCodeForm" (ngSubmit)="createCode()" class="row">
-        <mat-form-field appearance="outline"><mat-label>الكود</mat-label><input matInput name="code" [(ngModel)]="newCode.code" dir="ltr" /></mat-form-field>
-        <mat-form-field appearance="outline"><mat-label>الاسم</mat-label><input matInput name="name" [(ngModel)]="newCode.name" /></mat-form-field>
-        <mat-form-field appearance="outline"><mat-label>النوع</mat-label>
-          <mat-select name="category" [(ngModel)]="newCode.category">@for (c of categories; track c[0]) { <mat-option [value]="c[0]">{{ c[1] }}</mat-option> }</mat-select></mat-form-field>
-        <button mat-flat-button type="submit" id="taxCodeAdd">+ كود</button>
+        <label>الكود <input class="input" name="code" [(ngModel)]="newCode.code" dir="ltr" /></label>
+        <label>الاسم <input class="input" name="name" [(ngModel)]="newCode.name" /></label>
+        <label>النوع <select class="input" name="category" [(ngModel)]="newCode.category">@for (c of categories; track c[0]) { <option [value]="c[0]">{{ c[1] }}</option> }</select></label>
+        <button class="btn" type="submit" id="taxCodeAdd">+ كود</button>
       </form>
     }
     <table class="tbl" id="taxTable">
@@ -42,52 +37,52 @@ const STATUS: Record<string, string> = { draft: 'مسودة', pending: 'بانت
               <td dir="ltr">{{ v.method === 'PERCENT' ? v.rate + '%' : v.method === 'FIXED' ? v.fixed_amount : v.method === 'CONTRACT' ? 'من بند العقد' : 'شرائح' }}{{ v.base_ratio !== '100.000000' ? ' × ' + (+v.base_ratio) + '% من الأساس' : '' }}</td>
               <td dir="ltr">{{ v.effective_from }} → {{ v.effective_to || '…' }}</td><td>{{ v.legal_ref || '—' }}</td>
               <td>
-                @if (canPrepare && v.status === 'draft') { <button mat-button (click)="act(v, 'submit')" data-act="submit">إرسال</button><button mat-button (click)="del(v)">مسح</button> }
-                @if (canApprove && v.status === 'pending' && v.created_by !== me()?.id) { <button mat-button (click)="act(v, 'approve')" data-act="approve">اعتماد</button><button mat-button color="warn" (click)="act(v, 'reject')" data-act="reject">رفض</button> }
-                @if (canApprove && v.status === 'approved') { <button mat-button color="warn" (click)="act(v, 'suspend')" data-act="suspend">إيقاف</button> }
+                @if (canPrepare && v.status === 'draft') { <button class="btn" (click)="act(v, 'submit')" data-act="submit">إرسال</button><button class="btn" (click)="del(v)">مسح</button> }
+                @if (canApprove && v.status === 'pending' && v.created_by !== me()?.id) { <button class="btn" (click)="act(v, 'approve')" data-act="approve">اعتماد</button><button class="btn danger" (click)="act(v, 'reject')" data-act="reject">رفض</button> }
+                @if (canApprove && v.status === 'approved') { <button class="btn danger" (click)="act(v, 'suspend')" data-act="suspend">إيقاف</button> }
               </td>
             </tr>
           } @empty { <tr [attr.data-code]="c.code"><td dir="ltr">{{ c.code }}</td><td>{{ c.name }}</td><td>{{ catLabel(c.category) }}</td><td colspan="6" class="muted">مفيش إصدارات</td></tr> }
         } @empty { <tr><td colspan="9" class="muted" id="taxEmpty">مفيش أكواد — النسب بتتضاف بعد المراجعة الضريبية واعتماد المدير المالي</td></tr> }
       </tbody>
     </table>
-    <mat-form-field appearance="outline" class="wide"><mat-label>ملاحظة القرار (إلزامية للرفض والإيقاف)</mat-label><input matInput id="taxNote" [(ngModel)]="note" /></mat-form-field>
+    <label class="wide">ملاحظة القرار (إلزامية للرفض والإيقاف) <input class="input" id="taxNote" [(ngModel)]="note" /></label>
 
     @if (canPrepare && codes().length) {
       <h2>إصدار جديد (مسودة)</h2>
       <form id="taxVersionForm" (ngSubmit)="createVersion()" class="grid">
-        <mat-form-field appearance="outline"><mat-label>الكود</mat-label><mat-select name="vcode" [(ngModel)]="v.code">@for (c of codes(); track c.code) { <mat-option [value]="c.code">{{ c.code }}</mat-option> }</mat-select></mat-form-field>
-        <mat-form-field appearance="outline"><mat-label>طريقة الحساب</mat-label><mat-select name="method" [(ngModel)]="v.method"><mat-option value="PERCENT">نسبة</mat-option><mat-option value="FIXED">قيمة ثابتة</mat-option><mat-option value="BRACKETS">شرائح</mat-option><mat-option value="CONTRACT">من بند العقد (استقطاع تعاقدي)</mat-option></mat-select></mat-form-field>
-        @if (v.method === 'PERCENT') { <mat-form-field appearance="outline"><mat-label>النسبة %</mat-label><input matInput name="rate" [(ngModel)]="v.rate" dir="ltr" /></mat-form-field> }
-        @if (v.method === 'FIXED') { <mat-form-field appearance="outline"><mat-label>القيمة</mat-label><input matInput name="fixed" [(ngModel)]="v.fixedAmount" dir="ltr" /></mat-form-field> }
-        @if (v.method === 'CONTRACT') { <mat-form-field appearance="outline"><mat-label>قالب افتراضي % (اختياري — مابيتطبّقش مباشرة)</mat-label><input matInput name="templateRate" [(ngModel)]="v.templateRate" dir="ltr" /></mat-form-field> }
-        @if (v.method === 'BRACKETS') { <mat-form-field appearance="outline" class="wide"><mat-label>الشرائح (JSON: [&#123;"upTo":"1000","rate":"0"&#125;,…])</mat-label><input matInput name="brackets" [(ngModel)]="v.bracketsJson" dir="ltr" /></mat-form-field> }
-        <mat-form-field appearance="outline"><mat-label>الأساس</mat-label><mat-select name="base" [(ngModel)]="v.base">@for (b of bases; track b[0]) { <mat-option [value]="b[0]">{{ b[1] }}</mat-option> }</mat-select></mat-form-field>
-        <mat-form-field appearance="outline"><mat-label>% الخاضع من الأساس</mat-label><input matInput name="baseRatio" [(ngModel)]="v.baseRatio" dir="ltr" /></mat-form-field>
-        <mat-form-field appearance="outline"><mat-label>حد أدنى للأساس</mat-label><input matInput name="minBase" [(ngModel)]="v.minBase" dir="ltr" /></mat-form-field>
-        <mat-form-field appearance="outline"><mat-label>المستندات (مفصولة بفاصلة)</mat-label><input matInput name="appliesTo" [(ngModel)]="v.appliesTo" dir="ltr" /></mat-form-field>
-        <mat-form-field appearance="outline"><mat-label>يتحملها</mat-label><mat-select name="bearer" [(ngModel)]="v.bearer"><mat-option value="COUNTERPARTY">الطرف الآخر</mat-option><mat-option value="COMPANY">الشركة</mat-option><mat-option value="EMPLOYEE">العامل/الموظف</mat-option><mat-option value="EMPLOYER">صاحب العمل</mat-option></mat-select></mat-form-field>
-        <mat-form-field appearance="outline"><mat-label>التحصيل/التوريد</mat-label><mat-select name="collector" [(ngModel)]="v.collector"><mat-option value="COUNTERPARTY_CHARGES">يضيفها الطرف الآخر</mat-option><mat-option value="COMPANY_WITHHOLDS">تخصمها الشركة وتورّدها</mat-option><mat-option value="COMPANY_CHARGES">تضيفها الشركة</mat-option><mat-option value="PAID_DIRECTLY">تُسدّد مباشرة</mat-option></mat-select></mat-form-field>
-        <mat-form-field appearance="outline"><mat-label>بداية السريان</mat-label><input matInput type="date" name="from" [(ngModel)]="v.effectiveFrom" /></mat-form-field>
-        <mat-form-field appearance="outline"><mat-label>نهاية السريان</mat-label><input matInput type="date" name="to" [(ngModel)]="v.effectiveTo" /></mat-form-field>
-        <mat-form-field appearance="outline" class="wide"><mat-label>الشروط (JSON: contractDateFrom/To, activities, counterpartyTypes)</mat-label><input matInput name="conditions" [(ngModel)]="v.conditionsJson" dir="ltr" /></mat-form-field>
-        <mat-form-field appearance="outline" class="wide"><mat-label>الإعفاءات (JSON: [&#123;"reason":"…","activities":["…"]&#125;])</mat-label><input matInput name="exemptions" [(ngModel)]="v.exemptionsJson" dir="ltr" /></mat-form-field>
-        <mat-form-field appearance="outline" class="wide"><mat-label>المرجع القانوني (رقم القانون/القرار)</mat-label><input matInput name="legalRef" [(ngModel)]="v.legalRef" /></mat-form-field>
-        <mat-form-field appearance="outline" class="wide"><mat-label>ملاحظات المدير المالي</mat-label><input matInput name="notesCfo" [(ngModel)]="v.notesCfo" /></mat-form-field>
-        <mat-form-field appearance="outline" class="wide"><mat-label>ملاحظات المستشار الضريبي</mat-label><input matInput name="notesAdvisor" [(ngModel)]="v.notesAdvisor" /></mat-form-field>
-        <mat-form-field appearance="outline" class="wide"><mat-label>سبب الإصدار *</mat-label><input matInput name="reason" [(ngModel)]="v.changeReason" /></mat-form-field>
-        <button mat-flat-button type="submit" id="taxVersionAdd">حفظ كمسودة</button>
+        <label>الكود <select class="input" name="vcode" [(ngModel)]="v.code">@for (c of codes(); track c.code) { <option [value]="c.code">{{ c.code }}</option> }</select></label>
+        <label>طريقة الحساب <select class="input" name="method" [(ngModel)]="v.method"><option value="PERCENT">نسبة</option><option value="FIXED">قيمة ثابتة</option><option value="BRACKETS">شرائح</option><option value="CONTRACT">من بند العقد (استقطاع تعاقدي)</option></select></label>
+        @if (v.method === 'PERCENT') { <label>النسبة % <input class="input" name="rate" [(ngModel)]="v.rate" dir="ltr" /></label> }
+        @if (v.method === 'FIXED') { <label>القيمة <input class="input" name="fixed" [(ngModel)]="v.fixedAmount" dir="ltr" /></label> }
+        @if (v.method === 'CONTRACT') { <label>قالب افتراضي % (اختياري — مابيتطبّقش مباشرة) <input class="input" name="templateRate" [(ngModel)]="v.templateRate" dir="ltr" /></label> }
+        @if (v.method === 'BRACKETS') { <label class="wide">الشرائح (JSON: [&#123;"upTo":"1000","rate":"0"&#125;,…]) <input class="input" name="brackets" [(ngModel)]="v.bracketsJson" dir="ltr" /></label> }
+        <label>الأساس <select class="input" name="base" [(ngModel)]="v.base">@for (b of bases; track b[0]) { <option [value]="b[0]">{{ b[1] }}</option> }</select></label>
+        <label>% الخاضع من الأساس <input class="input" name="baseRatio" [(ngModel)]="v.baseRatio" dir="ltr" /></label>
+        <label>حد أدنى للأساس <input class="input" name="minBase" [(ngModel)]="v.minBase" dir="ltr" /></label>
+        <label>المستندات (مفصولة بفاصلة) <input class="input" name="appliesTo" [(ngModel)]="v.appliesTo" dir="ltr" /></label>
+        <label>يتحملها <select class="input" name="bearer" [(ngModel)]="v.bearer"><option value="COUNTERPARTY">الطرف الآخر</option><option value="COMPANY">الشركة</option><option value="EMPLOYEE">العامل/الموظف</option><option value="EMPLOYER">صاحب العمل</option></select></label>
+        <label>التحصيل/التوريد <select class="input" name="collector" [(ngModel)]="v.collector"><option value="COUNTERPARTY_CHARGES">يضيفها الطرف الآخر</option><option value="COMPANY_WITHHOLDS">تخصمها الشركة وتورّدها</option><option value="COMPANY_CHARGES">تضيفها الشركة</option><option value="PAID_DIRECTLY">تُسدّد مباشرة</option></select></label>
+        <label>بداية السريان <input class="input" type="date" name="from" [(ngModel)]="v.effectiveFrom" /></label>
+        <label>نهاية السريان <input class="input" type="date" name="to" [(ngModel)]="v.effectiveTo" /></label>
+        <label class="wide">الشروط (JSON: contractDateFrom/To, activities, counterpartyTypes) <input class="input" name="conditions" [(ngModel)]="v.conditionsJson" dir="ltr" /></label>
+        <label class="wide">الإعفاءات (JSON: [&#123;"reason":"…","activities":["…"]&#125;]) <input class="input" name="exemptions" [(ngModel)]="v.exemptionsJson" dir="ltr" /></label>
+        <label class="wide">المرجع القانوني (رقم القانون/القرار) <input class="input" name="legalRef" [(ngModel)]="v.legalRef" /></label>
+        <label class="wide">ملاحظات المدير المالي <input class="input" name="notesCfo" [(ngModel)]="v.notesCfo" /></label>
+        <label class="wide">ملاحظات المستشار الضريبي <input class="input" name="notesAdvisor" [(ngModel)]="v.notesAdvisor" /></label>
+        <label class="wide">سبب الإصدار * <input class="input" name="reason" [(ngModel)]="v.changeReason" /></label>
+        <button class="btn" type="submit" id="taxVersionAdd">حفظ كمسودة</button>
       </form>
     }
 
     <h2>معاينة الحساب (بالمعتمد الساري بس)</h2>
     <form id="taxPreview" (ngSubmit)="preview()" class="row">
-      <mat-form-field appearance="outline"><mat-label>المستند</mat-label><input matInput name="pdoc" [(ngModel)]="p.documentType" dir="ltr" /></mat-form-field>
-      <mat-form-field appearance="outline"><mat-label>التاريخ</mat-label><input matInput type="date" name="pdate" [(ngModel)]="p.date" /></mat-form-field>
-      <mat-form-field appearance="outline"><mat-label>الأكواد</mat-label><input matInput name="pcodes" [(ngModel)]="p.codes" dir="ltr" /></mat-form-field>
-      <mat-form-field appearance="outline"><mat-label>الأساس</mat-label><input matInput name="pbase" [(ngModel)]="p.amount" dir="ltr" /></mat-form-field>
-      <mat-form-field appearance="outline"><mat-label>تاريخ العقد</mat-label><input matInput type="date" name="pcontract" [(ngModel)]="p.contractDate" /></mat-form-field>
-      <button mat-flat-button type="submit" id="taxPreviewBtn">احسب</button>
+      <label>المستند <input class="input" name="pdoc" [(ngModel)]="p.documentType" dir="ltr" /></label>
+      <label>التاريخ <input class="input" type="date" name="pdate" [(ngModel)]="p.date" /></label>
+      <label>الأكواد <input class="input" name="pcodes" [(ngModel)]="p.codes" dir="ltr" /></label>
+      <label>الأساس <input class="input" name="pbase" [(ngModel)]="p.amount" dir="ltr" /></label>
+      <label>تاريخ العقد <input class="input" type="date" name="pcontract" [(ngModel)]="p.contractDate" /></label>
+      <button class="btn" type="submit" id="taxPreviewBtn">احسب</button>
     </form>
     <ul id="taxPreviewOut">@for (l of lines(); track l.code) { <li dir="ltr">{{ l.code }} v{{ l.version }}: {{ l.amount }} {{ l.exemptReason ? '(' + l.exemptReason + ')' : '' }}</li> }</ul>`,
 })

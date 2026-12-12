@@ -83,7 +83,7 @@ const copy = (c: Customer): Form => ({ ...c, openingBalance: c.openingBalance ==
                 <app-party-deactivate kind="customer" [id]="c.id" [name]="c.name" />
               </td>
             </tr>
-          } @empty { <tr><td colspan="12" style="text-align:center;color:var(--ink-soft);padding:28px;">لا عملاء — اضغط «+ عميل» للبدء</td></tr> }
+          } @empty { <tr><td colspan="12" style="text-align:center;color:var(--ink-soft);padding:28px;">لا عملاء — اضغط «+ عميل» للبدء@if (canAdd) { <div class="empty-actions" style="margin-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;"><button type="button" class="btn btn-primary btn-sm" id="cusEmptyNew" (click)="startNew()">+ عميل</button><a class="btn btn-outline btn-sm" id="cusEmptyImport" routerLink="/excel-import" [queryParams]="{type:'customers'}">📥 استيراد من Excel</a></div> }</td></tr> }
         </tbody>
       </table></div>
       <div class="btn-row table-pager" style="justify-content:space-between;align-items:center;margin-top:10px;flex-wrap:wrap;gap:8px;">

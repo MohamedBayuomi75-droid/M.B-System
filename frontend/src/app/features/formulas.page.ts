@@ -1,10 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
 import { firstValueFrom } from 'rxjs';
 import { errorMessage, SessionService } from '../core/session.service';
 
@@ -25,7 +21,7 @@ const KIND: Record<string, string> = { new: 'جديد', logic: 'تعديل من�
  */
 @Component({
   selector: 'app-formulas',
-  imports: [FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule],
+  imports: [FormsModule],
   template: `
     <h1>إدارة القواعد المالية (Financial Rules Management)</h1>
     <p class="muted">المعادلات المقترحة مش معتمدة لحد قرار المدير المالي. المستند المرحّل بيحتفظ بإصدار المعادلة اللي اتحسب بيه، ومفيش إعادة احتساب.</p>
@@ -58,15 +54,15 @@ const KIND: Record<string, string> = { new: 'جديد', logic: 'تعديل من�
         <h3>سجل الإصدارات</h3>
         <ul id="frmHistory">@for (h of history(); track h.id) { <li>v{{ h.version }} — {{ st(h.status) }} — {{ kind(h.change_kind) }} — {{ h.change_reason }} @if (h.decision_note) { — ملاحظة: {{ h.decision_note }} }</li> }</ul>
         <h3>معاينة النتيجة</h3>
-        <mat-form-field appearance="outline" class="wide"><mat-label>المدخلات (JSON)</mat-label><textarea matInput id="frmPreviewIn" rows="4" dir="ltr" [(ngModel)]="previewIn"></textarea></mat-form-field>
-        <button mat-flat-button id="frmPreviewBtn" (click)="preview(v)">احسب</button>
+        <label class="wide">المدخلات (JSON) <textarea class="input" id="frmPreviewIn" rows="4" dir="ltr" [(ngModel)]="previewIn"></textarea></label>
+        <button class="btn" id="frmPreviewBtn" (click)="preview(v)">احسب</button>
         @if (previewOut()) { <pre id="frmPreviewOut" dir="ltr">{{ previewOut() }}</pre> }
         <div class="row">
-          <mat-form-field appearance="outline" class="wide"><mat-label>ملاحظة القرار (إلزامية للرفض والإيقاف)</mat-label><input matInput id="frmNote" [(ngModel)]="note" /></mat-form-field>
-          @if (canPrepare && v.status === 'draft') { <button mat-button (click)="act(v, 'submit')" data-act="submit">إرسال للاعتماد</button><button mat-button (click)="del(v)">مسح المسودة</button> }
-          @if (canApprove && v.status === 'pending' && v.created_by !== me()?.id) { <button mat-button (click)="act(v, 'approve')" data-act="approve">اعتماد</button><button mat-button color="warn" (click)="act(v, 'reject')" data-act="reject">رفض</button> }
-          @if (canApprove && v.status === 'approved') { <button mat-button color="warn" (click)="act(v, 'suspend')" data-act="suspend">إيقاف</button> }
-          @if (canPrepare) { <button mat-button (click)="startNew(v)" id="frmNewFrom">إصدار جديد من ده</button> }
+          <label class="wide">ملاحظة القرار (إلزامية للرفض والإيقاف) <input class="input" id="frmNote" [(ngModel)]="note" /></label>
+          @if (canPrepare && v.status === 'draft') { <button class="btn" (click)="act(v, 'submit')" data-act="submit">إرسال للاعتماد</button><button class="btn" (click)="del(v)">مسح المسودة</button> }
+          @if (canApprove && v.status === 'pending' && v.created_by !== me()?.id) { <button class="btn" (click)="act(v, 'approve')" data-act="approve">اعتماد</button><button class="btn danger" (click)="act(v, 'reject')" data-act="reject">رفض</button> }
+          @if (canApprove && v.status === 'approved') { <button class="btn danger" (click)="act(v, 'suspend')" data-act="suspend">إيقاف</button> }
+          @if (canPrepare) { <button class="btn" (click)="startNew(v)" id="frmNewFrom">إصدار جديد من ده</button> }
         </div>
       </section>
     }
@@ -74,15 +70,15 @@ const KIND: Record<string, string> = { new: 'جديد', logic: 'تعديل من�
     @if (canPrepare && draft()) {
       <section id="frmNew" class="card">
         <h2>إصدار جديد — {{ draft()!.code }}</h2>
-        <mat-form-field appearance="outline"><mat-label>نوع التعديل</mat-label><mat-select [(ngModel)]="nv.changeKind"><mat-option value="logic">تعديل منطق</mat-option><mat-option value="parameters">تعديل قيم ومعاملات</mat-option><mat-option value="new">جديد</mat-option></mat-select></mat-form-field>
-        <mat-form-field appearance="outline"><mat-label>بداية السريان</mat-label><input matInput type="date" [(ngModel)]="nv.effectiveFrom" /></mat-form-field>
-        <mat-form-field appearance="outline"><mat-label>نهاية السريان</mat-label><input matInput type="date" [(ngModel)]="nv.effectiveTo" /></mat-form-field>
-        <mat-form-field appearance="outline" class="wide"><mat-label>التعريف: المتغيرات والخطوات (JSON)</mat-label><textarea matInput id="frmDef" rows="8" dir="ltr" [(ngModel)]="nv.definition"></textarea></mat-form-field>
-        <mat-form-field appearance="outline" class="wide"><mat-label>حالات الاختبار (JSON) — إلزامية قبل الإرسال</mat-label><textarea matInput id="frmCases" rows="6" dir="ltr" [(ngModel)]="nv.testCases"></textarea></mat-form-field>
-        <mat-form-field appearance="outline" class="wide"><mat-label>الشروط (JSON)</mat-label><input matInput dir="ltr" [(ngModel)]="nv.conditions" /></mat-form-field>
-        <mat-form-field appearance="outline" class="wide"><mat-label>سبب التعديل *</mat-label><input matInput id="frmReason" [(ngModel)]="nv.changeReason" /></mat-form-field>
-        <button mat-flat-button id="frmSave" (click)="saveVersion()">حفظ كمسودة وتشغيل الاختبارات</button>
-        <button mat-button (click)="draft.set(null)">إلغاء</button>
+        <label>نوع التعديل <select class="input" [(ngModel)]="nv.changeKind"><option value="logic">تعديل منطق</option><option value="parameters">تعديل قيم ومعاملات</option><option value="new">جديد</option></select></label>
+        <label>بداية السريان <input class="input" type="date" [(ngModel)]="nv.effectiveFrom" /></label>
+        <label>نهاية السريان <input class="input" type="date" [(ngModel)]="nv.effectiveTo" /></label>
+        <label class="wide">التعريف: المتغيرات والخطوات (JSON) <textarea class="input" id="frmDef" rows="8" dir="ltr" [(ngModel)]="nv.definition"></textarea></label>
+        <label class="wide">حالات الاختبار (JSON) — إلزامية قبل الإرسال <textarea class="input" id="frmCases" rows="6" dir="ltr" [(ngModel)]="nv.testCases"></textarea></label>
+        <label class="wide">الشروط (JSON) <input class="input" dir="ltr" [(ngModel)]="nv.conditions" /></label>
+        <label class="wide">سبب التعديل * <input class="input" id="frmReason" [(ngModel)]="nv.changeReason" /></label>
+        <button class="btn" id="frmSave" (click)="saveVersion()">حفظ كمسودة وتشغيل الاختبارات</button>
+        <button class="btn" (click)="draft.set(null)">إلغاء</button>
       </section>
     }`,
 })

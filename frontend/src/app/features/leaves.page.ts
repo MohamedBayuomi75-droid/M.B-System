@@ -93,7 +93,7 @@ function calcLeaveDays(from: string, to: string, excludeFridays: boolean): numbe
                 <button type="button" class="btn btn-outline btn-sm btn-del-lv" [attr.data-id]="l.id" [disabled]="!canDelete" (click)="askDelete(l)">🗑️</button>
               </td>
             </tr>
-          } @empty { <tr><td colspan="9" style="text-align:center;color:var(--ink-soft);padding:24px;">لا طلبات إجازة</td></tr> }
+          } @empty { <tr><td colspan="9" style="text-align:center;color:var(--ink-soft);padding:24px;">لا طلبات إجازة@if (canAdd) { <div class="empty-actions" style="margin-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;"><button type="button" class="btn btn-primary btn-sm" id="lvEmptyNew" (click)="openEdit(null)">+ طلب إجازة</button><a class="btn btn-outline btn-sm" id="lvEmptyImport" routerLink="/excel-import" [queryParams]="{type:'leaves'}">📥 استيراد من Excel</a></div> }</td></tr> }
         </tbody>
       </table></div>
       <div class="btn-row table-pager" data-pager="leaves" style="justify-content:space-between;align-items:center;margin-top:10px;flex-wrap:wrap;gap:8px;">

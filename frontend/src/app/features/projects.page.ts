@@ -110,7 +110,7 @@ const fmtMoney = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { m
                 @if (canDelete) { <app-party-deactivate kind="project" [id]="p.id" [name]="p.name" /> }
               </td>
             </tr>
-          } @empty { <tr><td colspan="9" style="text-align:center;color:var(--ink-soft);padding:28px;">{{ loaded() ? 'لا مشاريع بعد — اضغط «+ مشروع» لإضافة مشروع جديد بنفس حقول برنامج العملاء' : '' }}</td></tr> }
+          } @empty { <tr><td colspan="9" style="text-align:center;color:var(--ink-soft);padding:28px;">{{ loaded() ? 'لا مشاريع بعد — اضغط «+ مشروع» لإضافة مشروع جديد بنفس حقول برنامج العملاء' : '' }}@if (loaded() && canAdd) { <div class="empty-actions" style="margin-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;"><button type="button" class="btn btn-primary btn-sm" id="prjEmptyNew" (click)="openEdit(null)">+ مشروع</button><a class="btn btn-outline btn-sm" id="prjEmptySites" routerLink="/sites">📍 المواقع</a></div> }</td></tr> }
         </tbody>
       </table></div>
       <div class="btn-row table-pager" data-pager="projects" style="justify-content:space-between;align-items:center;margin-top:10px;flex-wrap:wrap;gap:8px;">

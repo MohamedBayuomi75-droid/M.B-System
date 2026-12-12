@@ -5,6 +5,7 @@ import { filter, map } from 'rxjs';
 import { LEGACY_NAV, LegacyNavSection } from '../core/legacy-nav';
 import { PAGE_ROUTES } from '../core/page-routes';
 import { SessionService } from '../core/session.service';
+import { UiEnhancer } from '../core/ui-enhancer.service';
 import { NotificationsBellComponent } from './notifications-bell.component';
 
 /** رابط صفحة من أقسام الواجهة القديمة: الصفحة اللي اتنقلت لـ Angular بتفتح هنا، والباقي في الواجهة القديمة بنفس الجلسة */
@@ -48,6 +49,10 @@ const ROLE_LABEL: Record<string, string> = { admin: 'مدير', hr: 'موارد 
                 <button type="button" class="vc-btn" [class.active]="density() === 2" (click)="setDensity(2)">واسع</button>
               </div>
               <span class="vc-sep" aria-hidden="true"></span>
+              <div class="vc-group" title="عرض المبالغ في كروت الأرقام: كاملة (6 خانات) أو مختصرة (خانتين)">
+                <button type="button" class="vc-btn" id="compactMoneyBtn" [class.active]="ui.compactMoney()" [attr.aria-pressed]="ui.compactMoney()" (click)="ui.setCompact(!ui.compactMoney())">مبالغ مختصرة</button>
+              </div>
+              <span class="vc-sep" aria-hidden="true"></span>
               <div class="vc-group vc-zoom" title="التكبير">
                 <button type="button" class="vc-btn vc-zoom-btn" id="zoomOutBtn" (click)="setZoom(zoom() - 0.1)" title="تصغير">−</button>
                 <span class="vc-zoom-val" id="zoomLevelLabel">{{ zoomPct() }}%</span>
@@ -81,7 +86,9 @@ const ROLE_LABEL: Record<string, string> = { admin: 'مدير', hr: 'موارد 
   `],
 })
 export class ShellComponent {
+  constructor() { this.ui.start(); }
   private readonly session = inject(SessionService);
+  readonly ui = inject(UiEnhancer);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   readonly me = this.session.me;

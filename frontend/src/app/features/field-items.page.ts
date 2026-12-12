@@ -89,7 +89,7 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
               <td>{{ r.evidence || '—' }}</td>
               <td style="white-space:nowrap;"><button type="button" class="icon-btn btn-view-fi" [attr.data-id]="r.id" title="التفاصيل" (click)="openDetail(r.id)">👁️</button>{{ ' ' }}@if (canEdit && r.status !== 'closed') {<button type="button" class="icon-btn btn-edit-fi" [attr.data-id]="r.id" title="تعديل" (click)="openEditById(r.id)">✏️</button>}</td>
             </tr>
-          } @empty { <tr><td colspan="11" style="text-align:center;color:var(--ink-soft);padding:28px;">لا بنود — اضغط «+ بند جديد»</td></tr> }
+          } @empty { <tr><td colspan="11" style="text-align:center;color:var(--ink-soft);padding:28px;">لا بنود — اضغط «+ بند جديد»@if (canAdd) { <div class="empty-actions" style="margin-top:12px;display:flex;gap:8px;justify-content:center;"><button type="button" class="btn btn-primary btn-sm" id="fiEmptyNew" (click)="openEdit(null)">+ بند جديد</button></div> }</td></tr> }
         </tbody>
       </table></div>
       <div class="btn-row table-pager" data-pager="fieldItems" style="justify-content:space-between;align-items:center;margin-top:10px;flex-wrap:wrap;gap:8px;">
