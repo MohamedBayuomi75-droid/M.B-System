@@ -15,7 +15,7 @@ export const PAGES = [
   'general.overview', 'tasks.my', 'clients.dashboard', 'clients.customers', 'clients.workSurveys', 'clients.boqs', 'clients.contracts', 'clients.invoices',
   'clients.guarantees', 'clients.comparison', 'clients.crm', 'clients.collections', 'clients.accounts', 'clients.reports', 'clients.archive',
   // المخازن + الحسابات
-  'warehouses.home', 'warehouses.reports', 'accounts.reports',
+  'warehouses.home', 'warehouses.reports', 'accounts.reports', 'warehouses.archive', 'accounts.archive',
   // السلامة والجودة (المرحلة 9، DEC-0146) — شاشة جديدة بس
   'safety.items',
   // المحاسبة العامة (المرحلة 10، DEC-0148) — شاشات جديدة بس
@@ -107,7 +107,7 @@ function safetyQualityRole(): Permissions {
 /** المحاسبة العامة (DEC-0148 د-14): المحاسب بينشئ ويراجع (الدليل ومراكز التكلفة والقيود والخزاين)، وبيشوف الفترات والتقارير؛
  *  المدير المالي كل صفحات المحاسبة (وقفل الفترات والاعتماد والترحيل). الاتنين بيشوفوا المشاريع والموردين والمستحقات والتكاليف (مصادر القيود). */
 const GL_SOURCES = ['dashboard', 'general.overview', 'tasks.my', 'projects', 'costs', 'expenses', 'workerDues', 'ledger.dashboard', 'ledger.suppliers', 'ledger.invoices', 'ledger.returns', 'ledger.payments',
-  'clients.customers', 'clients.collections', 'clients.accounts', 'warehouses.home', 'accounts.reports'];
+  'clients.customers', 'clients.collections', 'clients.accounts', 'warehouses.home', 'accounts.reports', 'accounts.archive'];
 function glRole(manager: boolean): Permissions {
   const p = allPages(false, false, false, false);
   for (const k of GL_SOURCES) if (k in p) p[k] = perm(true);

@@ -262,6 +262,14 @@ export const LEGACY_NAV: readonly LegacyNavSection[] = [
       [
         "clients.archive",
         "أرشيف العملاء والمشاريع"
+      ],
+      [
+        "warehouses.archive",
+        "أرشيف المخازن"
+      ],
+      [
+        "accounts.archive",
+        "أرشيف الحسابات"
       ]
     ]
   },

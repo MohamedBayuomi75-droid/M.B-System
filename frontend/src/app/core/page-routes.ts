@@ -85,6 +85,8 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'clients.crm', label: 'CRM العملاء', icon: 'handshake', target: 'angular', path: '/client-crm' },
   { key: 'clients.comparison', label: 'المقارنة وربط السلسلة', icon: 'compare_arrows', target: 'angular', path: '/client-comparison' },
   { key: 'clients.archive', label: 'أرشيف العملاء', icon: 'folder_open', target: 'angular', path: '/client-archive' },
+  { key: 'warehouses.archive', label: 'أرشيف المخازن', icon: 'folder_open', target: 'angular', path: '/warehouse-archive' },
+  { key: 'accounts.archive', label: 'أرشيف الحسابات', icon: 'folder_open', target: 'angular', path: '/accounts-archive' },
   { key: 'accounts.reports', label: 'تقارير الحسابات', icon: 'query_stats', target: 'angular', path: '/accounts-reports' },
   { key: 'clients.guarantees', label: 'خطابات الضمان', icon: 'verified_user', target: 'angular', path: '/client-guarantees' },
   { key: 'clients.collections', label: 'التحصيلات', icon: 'payments', target: 'angular', path: '/client-collections' },

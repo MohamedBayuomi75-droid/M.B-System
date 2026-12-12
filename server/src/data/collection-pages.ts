@@ -92,6 +92,11 @@ export const COLLECTION_ACCESS: Readonly<Record<string, CollectionAccess>> = {
   'warehouses.locations': { read: ['warehouses.home', 'warehouses.reports'], write: ['warehouses.home'] },
   'warehouses.movements': { read: ['warehouses.home', 'warehouses.reports'], write: ['warehouses.home'], project: PROJ },
   'warehouses.stocktakes': { read: ['warehouses.home', 'warehouses.reports'], write: ['warehouses.home'] },
+  // ---- أرشيف المخازن والحسابات (D3): مجلدات يدوية/تلقائية بمرفقات + سلة (استرجاع بس، من غير حذف نهائي) ----
+  'warehouses.archiveFolders': { read: ['warehouses.archive'], write: ['warehouses.archive'] },
+  'warehouses.archiveTrash': { read: ['warehouses.archive'], write: ['warehouses.archive'] },
+  'accounts.archiveFolders': { read: ['accounts.archive'], write: ['accounts.archive'] },
+  'accounts.archiveTrash': { read: ['accounts.archive'], write: ['accounts.archive'] },
 };
 
 /** القوائم المرجعية والإعدادات وأعلام الترحيل: قراءة للكل، كتابة لأي محرّر (D-019) */

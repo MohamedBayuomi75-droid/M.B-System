@@ -58,6 +58,26 @@
       "unit": "hr",
       "storage": "docs: meta (أعلام ترحيل/حالة)"
     },
+    "accounts.archiveFolders": {
+      "kind": "collection",
+      "source": "runtime",
+      "refs": 0,
+      "files": [
+        "server/src/archive-hub/archive-hub.module.ts"
+      ],
+      "unit": "accounts",
+      "storage": "records (صف لكل سجل)"
+    },
+    "accounts.archiveTrash": {
+      "kind": "collection",
+      "source": "runtime",
+      "refs": 0,
+      "files": [
+        "server/src/archive-hub/archive-hub.module.ts"
+      ],
+      "unit": "accounts",
+      "storage": "records (صف لكل سجل)"
+    },
     "alertState": {
       "kind": "doc",
       "source": "runtime",
@@ -1320,6 +1340,26 @@
       ],
       "unit": "hr",
       "storage": "docs (كائن كامل)"
+    },
+    "warehouses.archiveFolders": {
+      "kind": "collection",
+      "source": "runtime",
+      "refs": 0,
+      "files": [
+        "server/src/archive-hub/archive-hub.module.ts"
+      ],
+      "unit": "warehouses",
+      "storage": "records (صف لكل سجل)"
+    },
+    "warehouses.archiveTrash": {
+      "kind": "collection",
+      "source": "runtime",
+      "refs": 0,
+      "files": [
+        "server/src/archive-hub/archive-hub.module.ts"
+      ],
+      "unit": "warehouses",
+      "storage": "records (صف لكل سجل)"
     },
     "warehouses.items": {
       "kind": "collection",

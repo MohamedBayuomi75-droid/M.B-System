@@ -56,6 +56,8 @@
 | المخازن `warehouses.home` | عإتح | عإتح | ع | — | — | — | — | عإت | — | ع | — | ع | ع |
 | تقارير المخازن `warehouses.reports` | عإتح | عإتح | ع | — | — | — | — | عإت | — | — | — | — | — |
 | تقارير الحسابات `accounts.reports` | عإتح | عإتح | ع | — | — | — | — | — | — | — | — | ع | ع |
+| أرشيف المخازن `warehouses.archive` | عإتح | عإتح | ع | — | — | — | — | عإت | — | — | — | — | — |
+| أرشيف الحسابات `accounts.archive` | عإتح | عإتح | ع | — | — | — | — | — | — | — | — | ع | ع |
 | `safety.items` | عإتح | عإتح | ع | — | — | — | — | — | — | عإت | عإت | — | — |
 | `gl.accounts` | عإتح | عإتح | ع | — | — | — | — | — | — | — | — | عإت | عإتح |
 | `gl.costCenters` | عإتح | عإتح | ع | — | — | — | — | — | — | — | — | عإت | عإتح |
@@ -137,6 +139,10 @@
 | `warehouses.locations` | `warehouses.home` `warehouses.reports` | `warehouses.home` | — |
 | `warehouses.movements` | `warehouses.home` `warehouses.reports` | `warehouses.home` | نعم |
 | `warehouses.stocktakes` | `warehouses.home` `warehouses.reports` | `warehouses.home` | — |
+| `warehouses.archiveFolders` | `warehouses.archive` | `warehouses.archive` | — |
+| `warehouses.archiveTrash` | `warehouses.archive` | `warehouses.archive` | — |
+| `accounts.archiveFolders` | `accounts.archive` | `accounts.archive` | — |
+| `accounts.archiveTrash` | `accounts.archive` | `accounts.archive` | — |
 | `workerAttendance` | `workerAttendance` `workerDues` `payroll` `reports` `workers` | `workerAttendance` | نعم |
 | `workerPayments` | `workerDues` `payroll` | `workerDues` `payroll` | — |
 | `workerPenalties` | `workerDues` `payroll` `reports` | `workerDues` `payroll` | — |

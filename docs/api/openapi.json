@@ -1321,6 +1321,28 @@
     ],
     "type": "object"
    },
+   "CreateFolderDto": {
+    "properties": {
+     "autoKey": {
+      "description": "مجلد تلقائي: loc:<id> أو item:<id> (المخازن بس)",
+      "type": "string"
+     },
+     "board": {
+      "type": "string"
+     },
+     "code": {
+      "type": "string"
+     },
+     "name": {
+      "description": "اسم المجلد اليدوي (مطلوب لو مفيش autoKey)",
+      "type": "string"
+     }
+    },
+    "required": [
+     "board"
+    ],
+    "type": "object"
+   },
    "CreateFormulaDto": {
     "properties": {
      "code": {
@@ -2877,6 +2899,8 @@
         "warehouses.home",
         "warehouses.reports",
         "accounts.reports",
+        "warehouses.archive",
+        "accounts.archive",
         "safety.items",
         "gl.accounts",
         "gl.costCenters",
@@ -3134,6 +3158,8 @@
        "warehouses.home",
        "warehouses.reports",
        "accounts.reports",
+       "warehouses.archive",
+       "accounts.archive",
        "safety.items",
        "gl.accounts",
        "gl.costCenters",
@@ -3505,6 +3531,20 @@
     "required": [
      "from",
      "to"
+    ],
+    "type": "object"
+   },
+   "RenameFolderDto": {
+    "properties": {
+     "code": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
     ],
     "type": "object"
    },
@@ -7831,6 +7871,302 @@
     ],
     "tags": [
      "v1 approvals"
+    ]
+   }
+  },
+  "/api/v1/archive-hub/{hub}": {
+   "get": {
+    "operationId": "ArchiveHubController_overview",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "hub",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "أرشيف المخازن/الحسابات: اللوحات بعدد المجلدات والملفات وعدد السلة",
+    "tags": [
+     "v1 archive-hub"
+    ]
+   }
+  },
+  "/api/v1/archive-hub/{hub}/boards/{board}": {
+   "get": {
+    "operationId": "ArchiveHubController_list",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "hub",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "board",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مجلدات لوحة (بحث بالاسم أو الكود)",
+    "tags": [
+     "v1 archive-hub"
+    ]
+   }
+  },
+  "/api/v1/archive-hub/{hub}/folders": {
+   "post": {
+    "operationId": "ArchiveHubController_create",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "hub",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateFolderDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إنشاء مجلد يدوي أو تفعيل مجلد تلقائي",
+    "tags": [
+     "v1 archive-hub"
+    ]
+   }
+  },
+  "/api/v1/archive-hub/{hub}/folders/{id}": {
+   "delete": {
+    "operationId": "ArchiveHubController_trashFolder",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "hub",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "نقل المجلد للسلة (مش حذف: ملفاته محفوظة وبيترجّع)",
+    "tags": [
+     "v1 archive-hub"
+    ]
+   },
+   "get": {
+    "operationId": "ArchiveHubController_folder",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "hub",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مجلد (الملفات من /api/attachments بنفس المجموعة والمعرّف)",
+    "tags": [
+     "v1 archive-hub"
+    ]
+   },
+   "patch": {
+    "operationId": "ArchiveHubController_rename",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "hub",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RenameFolderDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إعادة تسمية مجلد يدوي",
+    "tags": [
+     "v1 archive-hub"
+    ]
+   }
+  },
+  "/api/v1/archive-hub/{hub}/trash": {
+   "get": {
+    "operationId": "ArchiveHubController_trash",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "hub",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "سلة الأرشيف (استرجاع بس)",
+    "tags": [
+     "v1 archive-hub"
+    ]
+   }
+  },
+  "/api/v1/archive-hub/{hub}/trash/{id}/restore": {
+   "post": {
+    "operationId": "ArchiveHubController_restore",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "hub",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "استرجاع مجلد من السلة (صلاحية التعديل)",
+    "tags": [
+     "v1 archive-hub"
     ]
    }
   },

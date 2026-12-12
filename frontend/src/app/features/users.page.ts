@@ -35,7 +35,7 @@ const LABELS: Record<string, string> = {
   'general.overview': 'نظرة عامة', 'tasks.my': 'مهامي', 'clients.dashboard': 'العملاء: لوحة المتابعة', 'clients.customers': 'العملاء',
   'clients.workSurveys': 'أعمال الحصر', 'clients.boqs': 'المقايسات', 'clients.contracts': 'العقود', 'clients.invoices': 'المستخلصات', 'clients.guarantees': 'الضمانات', 'clients.comparison': 'المقارنة',
   'clients.crm': 'CRM', 'clients.collections': 'الإيرادات', 'clients.accounts': 'حسابات العملاء', 'clients.reports': 'تقارير العملاء والمشاريع',
-  'clients.archive': 'أرشيف العملاء والمشاريع', 'warehouses.home': 'المخازن', 'warehouses.reports': 'تقارير المخازن', 'accounts.reports': 'تقارير الحسابات', 'safety.items': 'السلامة والجودة',
+  'clients.archive': 'أرشيف العملاء والمشاريع', 'warehouses.home': 'المخازن', 'warehouses.reports': 'تقارير المخازن', 'warehouses.archive': 'أرشيف المخازن', 'accounts.archive': 'أرشيف الحسابات', 'accounts.reports': 'تقارير الحسابات', 'safety.items': 'السلامة والجودة',
   'gl.accounts': 'المحاسبة — دليل الحسابات', 'gl.costCenters': 'المحاسبة — مراكز التكلفة', 'gl.periods': 'المحاسبة — السنة المالية والفترات', 'gl.journals': 'المحاسبة — القيود اليومية', 'gl.treasury': 'المحاسبة — الخزاين والبنوك', 'gl.reports': 'المحاسبة — التقارير المالية',
 };
 const NAV_LABEL = new Map(LEGACY_NAV.flatMap((s) => s.pages.map(([k, l]) => [k, l] as const)));
