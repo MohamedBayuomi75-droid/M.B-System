@@ -25,14 +25,18 @@ const KINDS = [['employee', 'موظف'], ['worker', 'عامل'], ['supervisor', 
         <div><h2 class="page-title" style="margin:0;">تقييم الأداء</h2><p class="page-sub" style="margin:4px 0 0;">موظفين · عمال · مشرفين · سائقين — التزام · حضور · إنتاجية · جودة</p></div>
         <div class="btn-row">
           <button type="button" class="btn btn-outline btn-sm" id="pfExport" (click)="exportXlsx()">تصدير Excel</button>
-          <button type="button" class="btn btn-primary" id="btnAddPerf" [disabled]="!d()?.can?.add" (click)="openNew('worker')">+ تقييم جديد</button>
+          <button type="button" class="btn btn-primary" id="btnAddPerf" [disabled]="!d()?.can?.add" (click)="openNew(curKind())">+ تقييم جديد</button>
         </div>
       </div>
       @if (error()) { <div class="alert alert-danger" id="pfError">{{ error() }}</div> }
       @if (d(); as d) {
         <div class="stats-row">@for (s of d.sections; track s.kind) { <div class="stat-card" [attr.data-pf-stat]="s.kind"><div class="num">{{ s.count }}</div><div class="lbl">{{ s.stat }}</div></div> }</div>
+        <div class="tabs" id="pfTabs" role="tablist" style="display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin:6px 0 4px;">
+          @for (s of d.sections; track s.kind) { <button type="button" role="tab" class="tab-btn" [class.active]="cur(d) === s.kind" [attr.aria-selected]="cur(d) === s.kind" [attr.data-pf-tab]="s.kind" (click)="tab.set(s.kind)">{{ s.title }} ({{ s.count }})</button> }
+        </div>
         @for (s of d.sections; track s.kind) {
-          <div class="section-title" style="margin-top:20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+         @if (cur(d) === s.kind) {
+          <div class="section-title" style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
             <span>{{ s.title }} ({{ s.count }})</span>
             <button type="button" class="btn btn-outline btn-sm btn-add-perf-kind" [attr.data-kind]="s.kind" [disabled]="!d.can.add" (click)="openNew(s.kind)">+ تقييم {{ s.title.replace(lead, '') }}</button>
           </div>
@@ -49,6 +53,7 @@ const KINDS = [['employee', 'موظف'], ['worker', 'عامل'], ['supervisor', 
               } @empty { <tr><td colspan="10" style="text-align:center;color:var(--ink-soft);padding:16px;">لا تقييمات في هذا القسم</td></tr> }
             </tbody>
           </table></div>
+         }
         }
       } @else if (!error()) { <p>جاري التحميل…</p> }
     </div>
@@ -87,6 +92,10 @@ export class PerformancePage implements OnInit {
   readonly kinds = KINDS;
   readonly lead = /^[^ ]+ /;
   readonly f = signal<R>(null);
+  readonly tab = signal('');
+  /** التبويب الحالي: المختار، وإلا أول قسم فيه تقييمات (وإلا أول قسم) */
+  curKind(): string { const d = this.d(); return d ? this.cur(d) : 'worker'; }
+  cur(d: R): string { const k = this.tab(); return d.sections.some((s: R) => s.kind === k) ? k : (d.sections.find((s: R) => s.count > 0) ?? d.sections[0])?.kind ?? ''; }
   fmtDate = fmtDate;
 
   ngOnInit() { void this.load(); }
@@ -109,7 +118,7 @@ export class PerformancePage implements OnInit {
     this.busy.set(true);
     try {
       await firstValueFrom(this.http.post('/api/v1/performance', { ...f, date: f.date || undefined, commitment: n(f.commitment), attendanceScore: n(f.attendanceScore), productivity: n(f.productivity), quality: n(f.quality), violations: n(f.violations), managerScore: n(f.managerScore) }));
-      this.f.set(null); this.toast.show('تم التقييم'); await this.load();
+      this.tab.set(f.kind); this.f.set(null); this.toast.show('تم التقييم'); await this.load();
     } catch (err) { this.toast.show(errorMessage(err, 'تعذّر الحفظ')); }
     finally { this.busy.set(false); }
   }

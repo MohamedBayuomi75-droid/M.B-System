@@ -60,6 +60,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.goto(url + '/app/performance'); await page.waitForSelector('[data-pf-section="worker"]', { timeout: 20000 }); await settle(300);
   eq(await texts('[data-pf-stat] .num'), ['0', '1', '0', '0'], 'الكروت الأربعة');
   eq(await texts('[data-pf-section="worker"] .pf-score'), ['35'], 'المجموع = 8+9+7+6+7−2');
+  await page.click('[data-pf-tab="employee"]'); await page.waitForSelector('.btn-add-perf-kind[data-kind="employee"]');
   await page.click('.btn-add-perf-kind[data-kind="employee"]'); await page.waitForSelector('#pfModal');
   eq(await page.inputValue('#pfKind'), 'employee', 'الفئة من زرار القسم');
   eq([await page.inputValue('#pfCommit'), await page.inputValue('#pfProd'), await page.inputValue('#pfViol')], ['8', '7', '0'], 'نفس القيم الافتراضية');
