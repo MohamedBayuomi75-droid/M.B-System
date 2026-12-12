@@ -104,7 +104,7 @@ const copy = (c: Customer): Form => ({ ...c, openingBalance: c.openingBalance ==
             </div>
             <div class="modal-body">
               <div class="form-grid form-grid-2">
-                <label>الكود<input class="input" name="code" data-field="code" placeholder="تلقائي" [(ngModel)]="f.code" [readonly]="!canSave()" /></label>
+                <label>الكود<input class="input" name="code" data-field="code" placeholder="تلقائي" [(ngModel)]="f.code" [readonly]="!canSave() || !!f.id" [attr.title]="f.id ? 'الكود ثابت بعد الإنشاء' : null" /></label>
                 <label>الاسم *<input class="input" name="name" data-field="name" [(ngModel)]="f.name" [readonly]="!canSave()" /></label>
                 <label>الهاتف<input class="input" name="phone" data-field="phone" [(ngModel)]="f.phone" [readonly]="!canSave()" /></label>
                 <label>البريد<input class="input" name="email" data-field="email" [(ngModel)]="f.email" [readonly]="!canSave()" /></label>

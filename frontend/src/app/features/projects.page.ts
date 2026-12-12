@@ -128,7 +128,7 @@ const fmtMoney = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { m
           <div class="modal-body">
             <!-- العناوين زي ما النافذة القديمة بتظهر بعد applyFormLayout (الكود، الاسم، الميزانية، الحالة، الملاحظات) -->
             <div class="form-grid form-grid-2">
-              <label>الكود<input class="input" id="prCode" [(ngModel)]="e.code" placeholder="يُولَّد تلقائياً إن تُرك فارغاً"></label>
+              <label>الكود<input class="input" id="prCode" [(ngModel)]="e.code" placeholder="يُولَّد تلقائياً إن تُرك فارغاً" [readonly]="!!e.id" [attr.title]="e.id ? 'الكود ثابت بعد الإنشاء' : null"></label>
               <label>الاسم<input class="input" id="prName" [(ngModel)]="e.name" placeholder="اسم المشروع"></label>
               <label>العميل
                 @if (o.customers.length) {

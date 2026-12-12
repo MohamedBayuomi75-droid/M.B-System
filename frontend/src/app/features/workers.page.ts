@@ -141,7 +141,7 @@ const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{
           <div class="modal-body">
             <div class="form-grid form-grid-2" id="wrkFormGrid">
               <!-- ترتيب الخانات زي ما النافذة القديمة بتظهر بعد applyFormLayout (المؤقت والشركة) -->
-              <label [style.order]="ord('Code')" [style.display]="hid('Code') ? 'none' : null">{{ lb('Code', 'الكود') }}<input class="input" id="wrkCode" [(ngModel)]="e.code" placeholder="WRK-001"></label>
+              <label [style.order]="ord('Code')" [style.display]="hid('Code') ? 'none' : null">{{ lb('Code', 'الكود') }}<input class="input" id="wrkCode" [(ngModel)]="e.code" placeholder="WRK-001" [readonly]="!!e.id" [attr.title]="e.id ? 'الكود ثابت بعد الإنشاء' : null"></label>
               <label [style.order]="ord('Name')" [style.display]="hid('Name') ? 'none' : null">{{ lb('Name', 'الاسم') }}<input class="input" id="wrkName" [(ngModel)]="e.name"></label>
               @if (e.workerType === 'temporary') {
                 <label [style.order]="ord('Supervisor')" [style.display]="hid('Supervisor') ? 'none' : null">{{ lb('Supervisor', 'المشرف') }}<select class="input" id="wrkSupervisor" [(ngModel)]="e.supervisorId"><option value="">اكتب اسم المشرف...</option>@for (s of o.supervisors; track s.id) { <option [value]="s.id">{{ (s.name || s.code) + (s.code ? ' — ' + s.code : '') }}</option> }</select></label>

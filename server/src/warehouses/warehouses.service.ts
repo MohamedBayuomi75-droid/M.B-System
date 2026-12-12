@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { lockedCode } from '../common/code-lock';
 import { randomBytes } from 'node:crypto';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
@@ -117,10 +118,13 @@ export class WarehousesService {
 
   async updateItem(u: AuthUser, id: string, dto: UpdateItemDto) {
     this.assert(u, 'edit');
-    if (!(await this.repo.one('warehouses.items', id))) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'الصنف غير موجود' });
+    const curItem = await this.repo.one('warehouses.items', id);
+    if (!curItem) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'الصنف غير موجود' });
     if (dto.name !== undefined && !dto.name.trim()) throw new BadRequestException({ statusCode: 400, code: 'NAME_REQUIRED', message: 'اسم الصنف مطلوب' });
     const set: Record<string, unknown> = {};
     for (const k of ['name', 'code', 'unit', 'category', 'notes'] as const) if (dto[k] !== undefined) set[k] = s(dto[k]).trim();
+    // D2: كود الصنف ثابت بعد الإنشاء
+    if ('code' in set && lockedCode((curItem as { data?: { code?: unknown } }).data?.code, set.code)) delete set.code;
     if (dto.minQty !== undefined) set.minQty = qtyNumber(dto.minQty);
     if (Object.keys(set).length) await this.write(u, 'warehouses.items', id, dto.rev, set);
     return (await this.overview(u)).items.find((i) => i.id === id);

@@ -9,6 +9,7 @@ import { arBase } from '../common/collate';
  * **مش منقول (DEC-0121 د-6، متسجّل في WORKERS_ACCEPTANCE §7):** تنبيه سن المعاش والإحالة (retirementBannerHtml)، والكروت المخصصة (customCards)،
  * وتخصيص أعمدة الجدول (formLayouts)، والإجراءات الجماعية — كلها من الشاشة الكاملة.
  */
+import { lockedCode } from '../common/code-lock';
 import { normAr, smartPersonBlob, smartSearchList } from '../common/smart-search';
 import { bucket } from '../common/indexed';
 
@@ -324,6 +325,10 @@ export function nextCode(prefix: string, list: J[]): string {
 }
 /** ensureUniqueCode: الكود لو مش مستخدم، وإلا التالي */
 export function ensureUniqueCode(code0: unknown, list: J[], prefix: string, excludeId?: string): string {
+  // D2: كود السجل الموجود ثابت — بيتبعت نفسه أو فاضي بس، وأي كود مختلف ← 409 CODE_LOCKED
+  const cur = excludeId ? list.find((x) => x.id === excludeId) : undefined;
+  const locked = cur ? lockedCode(cur.code, code0) : null;
+  if (locked) return locked;
   const code = String(code0 || '').trim();
   const others = list.filter((x) => x.id !== excludeId);
   const used = new Set(others.map((x) => String(x.code || '').trim().toUpperCase()).filter(Boolean));

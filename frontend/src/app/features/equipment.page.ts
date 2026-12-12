@@ -28,7 +28,7 @@ const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{
 const EQ_FIELDS: ModalField[] = ['Code', 'Type', 'CarType', 'Status', 'Ownership', 'VehicleNumber', 'Color', 'Motor', 'Chassis', 'InsNo', 'InsStatus', 'Model', 'Driver', 'PurchasePrice', 'Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDate', 'LastMaint', 'NextMaint', 'Notes']
   .map((k) => ({ id: k, sels: k === 'Driver' ? ['#eqDriver_text', '#eqDriver'] : [`#eq${k}`] }));
 const EQ_LABEL: Record<string, string> = {
-  Code: 'الكود (تلقائي — قابل للتعديل)', Type: 'نوع الترخيص', CarType: 'نوع السيارة', Status: 'الحالة', Ownership: 'الملكية', VehicleNumber: 'رقم اللوحة', Color: 'اللون', Motor: 'رقم الماتور', Chassis: 'رقم الشاسيه',
+  Code: 'الكود (تلقائي)', Type: 'نوع الترخيص', CarType: 'نوع السيارة', Status: 'الحالة', Ownership: 'الملكية', VehicleNumber: 'رقم اللوحة', Color: 'اللون', Motor: 'رقم الماتور', Chassis: 'رقم الشاسيه',
   InsNo: 'الرقم التأميني', InsStatus: 'حالة التأمين', Model: 'الموديل', Driver: 'اسم السائق', PurchasePrice: 'سعر الشراء', Inspection: 'تاريخ الفحص', LicIssue: 'تاريخ إصدار الرخصة', VehLicExp: 'تاريخ انتهاء رخصة السيارة',
   PurchaseDate: 'تاريخ الشراء', LastMaint: 'تاريخ آخر صيانة', NextMaint: 'موعد الصيانة القادمة', Notes: 'ملاحظات',
 };
@@ -196,7 +196,7 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
                     @case ('Driver') { <select class="input" id="eqDriver" [(ngModel)]="e.driverId"><option value="">اختر السائق من صفحة السائقين...</option>@for (d of o.drivers; track d.id) { <option [value]="d.id">{{ (d.code ? d.code + ' — ' : '') + d.name }}</option> }</select> }
                     @case ('PurchasePrice') { <input class="input" id="eqPurchasePrice" type="number" min="0" step="0.01" [(ngModel)]="e.purchasePrice"> }
                     @case ('Notes') { <textarea class="input" id="eqNotes" rows="2" [(ngModel)]="e.notes"></textarea> }
-                    @default { <input class="input" [id]="'eq' + k" [type]="isDate(k) ? 'date' : 'text'" [(ngModel)]="e[k]"> }
+                    @default { <input class="input" [id]="'eq' + k" [type]="isDate(k) ? 'date' : 'text'" [(ngModel)]="e[k]" [readonly]="k === 'Code' && !!e.id" [attr.title]="k === 'Code' && e.id ? 'الكود ثابت بعد الإنشاء' : null"> }
                   }
                 </label>
               }

@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { lockedCode } from '../common/code-lock';
 import { randomBytes } from 'node:crypto';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
@@ -131,7 +132,7 @@ export class ProjectsService {
     if (!allowed.includes(status)) throw new BadRequestException({ statusCode: 400, code: 'BAD_STAGE', message: 'المرحلة غير موجودة في المسار' });
     const out: J = {
       attachments: (p && p.attachments) || [],
-      code: s(dto.code).trim() || nextCode('PRJ-', all.map((r) => r.data)),
+      code: (p ? lockedCode(p.code, dto.code) : null) ?? (s(dto.code).trim() || nextCode('PRJ-', all.map((r) => r.data))),
       name, customerId: hasCustomers ? cid : (p && p.customerId) || '', customerName: custName, customer: custName,
       contractNo: s(dto.contractNo).trim(), value, budget: budget || value, start: s(dto.start), end: s(dto.end),
       progress: pr === '' ? null : Math.min(100, Math.max(0, toInt(pr))), status, supervisorId: s(dto.supervisorId), assignedTo: s(dto.assignedTo).trim(), notes: s(dto.notes).trim(),

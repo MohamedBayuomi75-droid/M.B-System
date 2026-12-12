@@ -168,7 +168,7 @@ const T = {
           <div class="modal-body">
             <div class="form-grid form-grid-2" [id]="t.pfx + 'FormGrid'">
               <!-- ترتيب الخانات زي ما النوافذ القديمة بتظهر بعد applyFormLayout -->
-              <label [style.order]="ord('Code')" [style.display]="hid('Code') ? 'none' : null">{{ lb('Code', kind === 'employee' ? 'كود الموظف (تلقائي — قابل للتعديل)' : 'الكود') }}<input class="input" [id]="t.pfx + 'Code'" [(ngModel)]="e.code" [placeholder]="kind === 'supervisor' ? 'SUP-001' : kind === 'employee' ? 'EMP-001' : 'DRV-001'"></label>
+              <label [style.order]="ord('Code')" [style.display]="hid('Code') ? 'none' : null">{{ lb('Code', kind === 'employee' ? 'كود الموظف (تلقائي)' : 'الكود') }}<input class="input" [id]="t.pfx + 'Code'" [(ngModel)]="e.code" [readonly]="!!e.id" [attr.title]="e.id ? 'الكود ثابت بعد الإنشاء' : null" [placeholder]="kind === 'supervisor' ? 'SUP-001' : kind === 'employee' ? 'EMP-001' : 'DRV-001'"></label>
               <label [style.order]="ord('Name')" [style.display]="hid('Name') ? 'none' : null">{{ lb('Name', kind === 'employee' ? 'الاسم *' : 'الاسم') }}<input class="input" [id]="t.pfx + 'Name'" [(ngModel)]="e.name"></label>
               @if (e.external) {
                 <label [style.order]="ord('Nid')" [style.display]="hid('Nid') ? 'none' : null">{{ lb('Nid', 'الرقم القومي') }}<input class="input" id="drvNid" [(ngModel)]="e.nationalId" placeholder="14 رقم"></label>

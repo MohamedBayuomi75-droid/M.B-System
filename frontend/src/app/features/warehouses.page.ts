@@ -157,7 +157,7 @@ const matches = (q: string, fields: unknown[]) => { const t = norm(q).split(/\s+
             <div class="modal-body"><div class="form-grid form-grid-2">
               @switch (m.kind) {
                 @case ('item') {
-                  <label>الكود<input class="input" name="whICode" data-field="code" placeholder="تلقائي" [(ngModel)]="f['code']" /></label>
+                  <label>الكود<input class="input" name="whICode" data-field="code" placeholder="تلقائي" [(ngModel)]="f['code']" [readonly]="!!m.id" [attr.title]="m.id ? 'الكود ثابت بعد الإنشاء' : null" /></label>
                   <label>الاسم *<input class="input" name="whIName" data-field="name" [(ngModel)]="f['name']" /></label>
                   <label>الوحدة<input class="input" name="whIUnit" data-field="unit" [(ngModel)]="f['unit']" /></label>
                   <label>التصنيف<input class="input" name="whICat" data-field="category" [(ngModel)]="f['category']" /></label>

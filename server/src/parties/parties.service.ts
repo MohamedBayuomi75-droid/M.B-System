@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { lockedCode } from '../common/code-lock';
 import { randomBytes } from 'node:crypto';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
@@ -238,10 +239,12 @@ export class PartiesService {
   }
   async updateCustomer(user: AuthUser, id: string, dto: UpdateCustomerDto) {
     this.assertPage(user, CUSTOMERS, 'edit');
-    if (!(await this.repo.one(CUSTOMERS, id))) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'العميل غير موجود' });
+    const curCus = await this.repo.one(CUSTOMERS, id);
+    if (!curCus) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'العميل غير موجود' });
     await this.validateCustomer(dto, false, id);
     const set = PartiesService.customerSet(dto);
-    if (set.code === '') set.code = await this.nextCustomerCode();
+    // D2: كود العميل ثابت بعد الإنشاء (نفسه أو فاضي = من غير تغيير، ومختلف = 409)
+    if ('code' in set) { if (lockedCode(curCus.data.code, set.code)) delete set.code; else if (set.code === '') set.code = await this.nextCustomerCode(); }
     if (Object.keys(set).length) await this.write(user, CUSTOMERS, id, dto.rev, { ...set, updatedAt: new Date().toISOString() });
     return this.getCustomer(user, id);
   }

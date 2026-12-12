@@ -5247,3 +5247,20 @@
       .lx .page{box-shadow:none;border:none;}
     }
   
+
+/* ===== شكل الموردين (من نسخة سطح المكتب 1.3.96، مُحسّن): بطاقات + كبسولة رصيد + تمرير داخلي ===== */
+.lx .layout{ grid-template-columns:minmax(300px,380px) 1fr; }
+@media (max-width:900px){ .lx .layout{ grid-template-columns:1fr; } }
+.lx .sidebar{ box-shadow:0 2px 12px rgba(0,0,0,.04); }
+.lx .sidebar-head{ background:linear-gradient(180deg,#f8faf8 0%, var(--paper) 100%); }
+.lx .supplier-list{ padding:6px 8px 12px; max-height:calc(100vh - 300px); min-height:160px; overflow-y:auto; overscroll-behavior:contain; }
+.lx .supplier-item{ border:1px solid transparent; background:var(--card, #fff); box-shadow:0 1px 2px rgba(0,0,0,.03); margin-bottom:6px; padding:11px 12px; transition:border-color .15s, box-shadow .15s; }
+.lx .supplier-item:hover{ border-color:var(--line); background:#fbfcfa; }
+.lx .supplier-item:focus-visible{ outline:2px solid var(--gold-soft, #c9a64a); outline-offset:1px; }
+.lx .supplier-item.active{ border-color:rgba(31,90,60,.25); box-shadow:0 2px 8px rgba(31,90,60,.08); }
+.lx .supplier-item .s-name{ font-size:13.5px; line-height:1.35; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.lx .supplier-item .s-balance{ flex:0 0 auto; font-size:12.5px; padding:3px 9px; border-radius:999px; background:rgba(0,0,0,.04); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.lx .supplier-item .s-balance.debt{ background:rgba(180,40,40,.08); }
+.lx .supplier-item .s-balance.credit{ background:rgba(31,90,60,.1); }
+/* ===== حماية الأكواد (D2): الكود بعد الإنشاء للقراءة بس — شكل واضح إنه مقفول ===== */
+.lx input.input[readonly][title]{ background:#f2f4f0; color:var(--ink-soft, #5b6660); cursor:not-allowed; font-variant-numeric:tabular-nums; }

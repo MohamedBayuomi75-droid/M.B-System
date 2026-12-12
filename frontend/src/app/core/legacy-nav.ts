@@ -111,11 +111,11 @@ export const LEGACY_NAV: readonly LegacyNavSection[] = [
   },
   {
     "id": "suppliers",
-    "label": "الموردون",
+    "label": "الموردين وفواتير الشراء",
     "pages": [
       [
         "ledger.suppliers",
-        "الموردون"
+        "الموردين"
       ],
       [
         "ledger.invoices",

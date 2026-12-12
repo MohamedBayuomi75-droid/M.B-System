@@ -34,7 +34,7 @@ const copy = (s: Supplier): Form => ({ ...s, openingBalance: moneyInput(s.openin
     <div class="layout">
       <div class="sidebar">
         <div class="sidebar-head">
-          <h3>الموردون</h3>
+          <h3>الموردين</h3>
           <input class="search-box" id="supSearch" placeholder="اسم، رقم ضريبي، سجل، هاتف، بريد..." autocomplete="off" [(ngModel)]="q" (ngModelChange)="load()" />
           <div style="display:flex;gap:6px;margin-top:8px;">
             <select id="supBalanceFilter" style="flex:1;min-width:0;font-size:12px;padding:5px 6px;" title="فلتر الرصيد (بقاعدة F-05)" [(ngModel)]="balFilter" (ngModelChange)="refreshView()">
@@ -52,7 +52,7 @@ const copy = (s: Supplier): Form => ({ ...s, openingBalance: moneyInput(s.openin
           @if (view().length) {
             <ul class="supplier-list" id="supList">
               @for (s of view(); track s.id) {
-                <li class="supplier-item" [class.active]="s.id === activeId()" [attr.data-id]="s.id" (click)="open(s)">
+                <li class="supplier-item" [class.active]="s.id === activeId()" [attr.data-id]="s.id" tabindex="0" role="button" [attr.aria-current]="s.id === activeId() ? 'true' : null" (click)="open(s)" (keydown.enter)="open(s)">
                   <span class="s-name">{{ s.name }}</span>
                   <span class="s-balance" [class]="'s-balance ' + balCls(s.id)" [attr.data-balance]="bal(s.id)" [title]="balTitle(s.id)">{{ balText(s.id) }}</span>
                 </li>
