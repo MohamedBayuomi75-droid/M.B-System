@@ -92,3 +92,6 @@ body { color-scheme: light; background: var(--mat-sys-surface); color: var(--mat
   .lx .filters-bar > *, .lx .filters-bar-inline > *, .lx .filters-row > *, .lx .dly-filters > *,
   .lx .filters-bar > .btn, .lx .filters-row > .btn, .lx .dly-filters > .btn, .lx .filters-bar-inline > .btn { flex: 1 1 calc(50% - 5px) !important; }
 }
+
+/* باك لوج #2: أعمدة مخفية بتفضيل المستخدم (PageTools layout) */
+.col-hidden { display: none !important; }

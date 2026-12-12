@@ -1,4 +1,4 @@
-import { Component, input, signal } from '@angular/core';
+import { afterNextRender, Component, computed, ElementRef, inject, input, OnDestroy, signal } from '@angular/core';
 import { buildRows, exportReport } from '../core/report-export';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
 
@@ -35,10 +35,49 @@ export interface ToolsSpec { title: string; file: string; head: string[]; rows: 
     <span class="page-tools no-print">
       <button type="button" class="btn btn-outline btn-sm pt-xlsx" [disabled]="!table() && !spec()?.rows?.length" (click)="xlsx()">📊 Excel</button>
       <button type="button" class="btn btn-outline btn-sm pt-print" (click)="print()">🖨️ طباعة</button>
+      @if (layout() && table()) {
+        <button type="button" class="btn btn-outline btn-sm pt-layout" title="إظهار/إخفاء الأعمدة" (click)="toggleLayout()">⚙️ الأعمدة</button>
+        @if (layoutOpen()) {
+          <span class="pt-layout-panel" style="display:inline-flex;flex-direction:column;gap:2px;position:absolute;z-index:30;background:#fff;border:1px solid #ccc;border-radius:6px;padding:8px;box-shadow:0 4px 14px rgba(0,0,0,.15);">
+            @for (c of cols(); track c.i) { <label style="font-size:12px;white-space:nowrap;"><input type="checkbox" class="pt-col" [checked]="!c.hidden" (change)="setCol(c.i, $any($event.target).checked)"> {{ c.label }}</label> }
+            <button type="button" class="btn btn-outline btn-sm pt-layout-reset" (click)="resetLayout()">الأصلي</button>
+          </span>
+        }
+      }
       @if (err()) { <small style="color:#b91c1c;">{{ err() }}</small> }
     </span>`,
 })
-export class PageToolsComponent {
+export class PageToolsComponent implements OnDestroy {
+  /** تعديل التخطيط (باك لوج #2): مفتاح تفضيل الأعمدة للجدول — تفضيل عرض بس بيتخزّن في المتصفح، ومابيأثرش على أي بيانات */
+  readonly layout = input('');
+  readonly layoutOpen = signal(false);
+  readonly cols = signal<{ i: number; label: string; hidden: boolean }[]>([]);
+  private readonly host = inject(ElementRef);
+  private mo?: MutationObserver;
+  private lsKey = computed(() => `tblLayout:${this.layout()}`);
+  private hiddenSet(): Set<number> { try { return new Set<number>(JSON.parse(localStorage.getItem(this.lsKey()) || '[]')); } catch { return new Set(); } }
+  private saveHidden(s: Set<number>) { try { if (s.size) localStorage.setItem(this.lsKey(), JSON.stringify([...s])); else localStorage.removeItem(this.lsKey()); } catch { /* التخزين مش متاح: التفضيل لجلسة الصفحة بس */ } }
+  private tableEl() { return document.querySelector(this.table()) as HTMLTableElement | null; }
+  /** بيطبّق الأعمدة المخفية على الرأس والصفوف (عمود فيه رأس فاضي — زي الإجراءات — مابيتخفيش أبداً) */
+  applyLayout() {
+    const t = this.tableEl(); if (!t) return;
+    const hidden = this.hiddenSet();
+    const ths = Array.from(t.querySelectorAll('thead th'));
+    ths.forEach((th, i) => th.classList.toggle('col-hidden', hidden.has(i) && !!(th.textContent ?? '').trim()));
+    t.querySelectorAll('tbody tr').forEach((tr) => { if (tr.children.length === ths.length) Array.from(tr.children).forEach((td, i) => td.classList.toggle('col-hidden', ths[i].classList.contains('col-hidden'))); });
+    this.cols.set(ths.map((th, i) => ({ i, label: (th.textContent ?? '').trim(), hidden: th.classList.contains('col-hidden') })).filter((c) => c.label));
+  }
+  private watch() {
+    const t = this.tableEl();
+    this.applyLayout();
+    if (t && !this.mo) { this.mo = new MutationObserver(() => this.applyLayout()); this.mo.observe(t, { childList: true, subtree: true }); }
+  }
+  constructor() { afterNextRender(() => { if (this.layout() && this.table()) setTimeout(() => this.watch(), 300); }); }
+  toggleLayout() { const open = !this.layoutOpen(); this.layoutOpen.set(open); if (open) this.watch(); }
+  setCol(i: number, show: boolean) { const s = this.hiddenSet(); if (show) s.delete(i); else s.add(i); this.saveHidden(s); this.applyLayout(); }
+  resetLayout() { this.saveHidden(new Set()); this.applyLayout(); }
+  ngOnDestroy() { this.mo?.disconnect(); }
+
   readonly spec = input<ToolsSpec | null>(null);
   /** بديل: selector لجدول معروض (التصدير بيطابق اللي على الشاشة، من غير أي حساب في الواجهة). */
   readonly table = input('');
@@ -58,7 +97,7 @@ export class PageToolsComponent {
   private fromTable(): ToolsSpec | null {
     const t = document.querySelector(this.table()) as HTMLTableElement | null; if (!t) return null;
     const ths = Array.from(t.querySelectorAll('thead th'));
-    const keep = ths.map((th, i) => ((th.textContent ?? '').trim() ? i : -1)).filter((i) => i >= 0);
+    const keep = ths.map((th, i) => ((th.textContent ?? '').trim() && !th.classList.contains('col-hidden') ? i : -1)).filter((i) => i >= 0);
     const head = keep.map((i) => (ths[i].textContent ?? '').trim());
     const rows = Array.from(t.querySelectorAll('tbody tr')).map((tr) => Array.from(tr.children))
       .filter((c) => c.length === ths.length).map((c) => keep.map((i) => (((c[i] as HTMLElement).innerText ?? c[i].textContent) ?? '').replace(/\s+/g, ' ').trim()));

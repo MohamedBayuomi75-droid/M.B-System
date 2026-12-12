@@ -83,7 +83,7 @@ const fmtMoney = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { m
       </div>
       @if (error() && !modal()) { <div class="err" role="alert" id="projError">{{ error() }}</div> }
 
-      <app-page-tools table="#projTable" title="المشاريع" file="المشاريع.xlsx" />
+      <app-page-tools table="#projTable" layout="projects" title="المشاريع" file="المشاريع.xlsx" />
       <div class="table-wrap"><table class="data-table" id="projTable">
         <thead><tr><th>الكود</th><th>المشروع</th><th>العميل</th><th>المرحلة</th><th>القيمة</th><th>التقدم</th><th>موارد</th><th>التكلفة</th><th>ملاحظات</th><th></th></tr></thead>
         <tbody>
