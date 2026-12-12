@@ -36,7 +36,7 @@ export const MODULE_PAGES: Readonly<Record<string, readonly string[]>> = {
   warehouses: ['warehouses.home', 'warehouses.reports', 'warehouses.archive'],
   safety: ['safety.items'],
   gl: ['gl.accounts', 'gl.costCenters', 'gl.periods', 'gl.journals', 'gl.treasury', 'gl.reports'],
-  reports: ['reports', 'ledger.reports', 'clients.reports', 'accounts.reports'],
+  reports: ['reports.all', 'reports', 'ledger.reports', 'clients.reports', 'accounts.reports'],
   documents: ['archive', 'accounts.archive'],
   system: ['users', 'backup'],
 };

@@ -230,6 +230,10 @@ export const LEGACY_NAV: readonly LegacyNavSection[] = [
     "label": "التقارير",
     "pages": [
       [
+        "reports.all",
+        "التقارير الشاملة"
+      ],
+      [
         "reports",
         "تقارير الموارد البشرية"
       ],

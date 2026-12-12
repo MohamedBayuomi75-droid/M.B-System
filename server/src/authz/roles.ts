@@ -15,7 +15,7 @@ export const PAGES = [
   'general.overview', 'tasks.my', 'clients.dashboard', 'clients.customers', 'clients.workSurveys', 'clients.boqs', 'clients.contracts', 'clients.invoices',
   'clients.guarantees', 'clients.comparison', 'clients.crm', 'clients.collections', 'clients.accounts', 'clients.reports', 'clients.archive',
   // المخازن + الحسابات
-  'warehouses.home', 'warehouses.reports', 'accounts.reports', 'warehouses.archive', 'accounts.archive',
+  'warehouses.home', 'warehouses.reports', 'accounts.reports', 'warehouses.archive', 'accounts.archive', 'reports.all',
   // السلامة والجودة (المرحلة 9، DEC-0146) — شاشة جديدة بس
   'safety.items',
   // المحاسبة العامة (المرحلة 10، DEC-0148) — شاشات جديدة بس

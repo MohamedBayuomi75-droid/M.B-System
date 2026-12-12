@@ -75,6 +75,7 @@ export const routes: Routes = [
       { path: 'excel-import', data: { skin: 'legacy' }, loadComponent: () => import('./features/excel-import.page').then((m) => m.ExcelImportPage), title: 'استيراد Excel' },
       { path: 'sites', canActivate: [pageGuard], data: { page: 'projects', skin: 'legacy' }, loadComponent: () => import('./features/sites.page').then((m) => m.SitesPage), title: 'المواقع' },
       { path: 'boq-catalog', canActivate: [pageGuard], data: { page: 'clients.boqs', skin: 'legacy' }, loadComponent: () => import('./features/boq-catalog.page').then((m) => m.BoqCatalogPage), title: 'كتالوج البنود' },
+      { path: 'all-reports', canActivate: [pageGuard], data: { page: 'reports.all', skin: 'legacy' }, loadComponent: () => import('./features/all-reports.page').then((m) => m.AllReportsPage), title: 'التقارير الشاملة' },
       { path: 'warehouse-archive', canActivate: [pageGuard], data: { page: 'warehouses.archive', hub: 'warehouses', skin: 'legacy' }, loadComponent: () => import('./features/archive-hub.page').then((m) => m.ArchiveHubPage), title: 'أرشيف المخازن' },
       { path: 'accounts-archive', canActivate: [pageGuard], data: { page: 'accounts.archive', hub: 'accounts', skin: 'legacy' }, loadComponent: () => import('./features/archive-hub.page').then((m) => m.ArchiveHubPage), title: 'أرشيف الحسابات' },
       { path: 'client-archive', canActivate: [pageGuard], data: { page: 'clients.archive', skin: 'legacy' }, loadComponent: () => import('./features/client-archive.page').then((m) => m.ClientArchivePage), title: 'أرشيف العملاء' },

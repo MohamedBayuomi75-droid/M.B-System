@@ -87,6 +87,7 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'clients.archive', label: 'أرشيف العملاء', icon: 'folder_open', target: 'angular', path: '/client-archive' },
   { key: 'warehouses.archive', label: 'أرشيف المخازن', icon: 'folder_open', target: 'angular', path: '/warehouse-archive' },
   { key: 'accounts.archive', label: 'أرشيف الحسابات', icon: 'folder_open', target: 'angular', path: '/accounts-archive' },
+  { key: 'reports.all', label: 'التقارير الشاملة', icon: 'dashboard', target: 'angular', path: '/all-reports' },
   { key: 'accounts.reports', label: 'تقارير الحسابات', icon: 'query_stats', target: 'angular', path: '/accounts-reports' },
   { key: 'clients.guarantees', label: 'خطابات الضمان', icon: 'verified_user', target: 'angular', path: '/client-guarantees' },
   { key: 'clients.collections', label: 'التحصيلات', icon: 'payments', target: 'angular', path: '/client-collections' },
