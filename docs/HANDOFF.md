@@ -25,6 +25,7 @@
 - الفرز بالضغط على العمود على الصفوف المعروضة بس (مش على كل البيانات في السيرفر)؛ ده محدود بالتصميم.
 
 ## ملاحظات تقنية
+- صفحة الدخول اتصمّمت من جديد (M.B System). بتتغيّر حسب الساعة (التحية والشمس)، عشان كده `tools/discovery/capture-app.js` بيصوّرها بساعة ثابتة.
 - **مفيش migrations جديدة** في الشغل ده. آخر migrations: `PartyStatus` و`BoqContractLink`. الحقول المخصصة والمواقع والكتالوج بتتخزن في collections موجودة (مفيش جداول جديدة).
 - endpoint جديد: `GET /api/v1/search` (وحدة `server/src/search`)، وOpenAPI اتجدد.
 - الـ baseline البصري بيتجدّد بسطر في `docs/discovery/app-baseline-ci/REQUEST` ثم البوت؛ لما تتغيّر الواجهة هيفشل «Visual comparison» لحد ما البصمة تتجدد.

@@ -43,10 +43,17 @@ const PAGES = [['home', '/app/'], ['projects', '/app/projects'], ['suppliers', '
   const browser = await chromium.launch({ args: ['--no-sandbox'] });
   try {
     const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, locale: 'ar-EG' });
+    // شاشة الدخول بتتغيّر حسب الساعة (التحية والشمس)، فبتتصوّر في سياق منفصل بساعة ثابتة وبعد ما حالة السيرفر تظهر
+    const loginCtx = await browser.newContext({ viewport: { width: 1366, height: 768 }, locale: 'ar-EG' });
+    const loginPage = await loginCtx.newPage();
+    await loginPage.clock.setFixedTime(new Date('2026-01-01T14:00:00'));
+    await loginPage.goto(srv.base + '/app/login');
+    await loginPage.waitForSelector('.net[data-net="up"]');
+    await loginPage.screenshot({ path: path.join(OUT, 'login.png'), animations: 'disabled', caret: 'hide' });
+    await loginCtx.close();
     const page = await ctx.newPage();
     await page.goto(srv.base + '/app/login');
     await page.waitForSelector('#loginForm');
-    await page.screenshot({ path: path.join(OUT, 'login.png'), animations: 'disabled', caret: 'hide' });
     await page.fill('#username', 'admin'); await page.fill('#password', ADMIN_PW); await page.click('#loginBtn');
     await page.waitForURL((u) => !/\/login/.test(u.pathname), { timeout: 15000 });
     for (const [name, url] of PAGES) {
