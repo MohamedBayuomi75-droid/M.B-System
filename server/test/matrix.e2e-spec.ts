@@ -8,7 +8,9 @@ import { adminToken, bootstrap, createTestApp, newUser, sync, TestApp } from './
  * التوقّع بيتحسب هنا بشكل مستقل (من القوالب مباشرةً) مش من policy.ts.
  */
 const T = roleTemplates();
-const COLLS = Object.keys(COLLECTION_ACCESS).sort();
+// مجموعات السيرفر بس (متابعة/أقسام/تفويضات): مفيش دور — ولا المدير — يقراها أو يكتبها من الـ sync
+const SERVER_ONLY = Object.keys(COLLECTION_ACCESS).filter((c) => COLLECTION_ACCESS[c].write === 'none' && Array.isArray(COLLECTION_ACCESS[c].read) && !COLLECTION_ACCESS[c].read.length).sort();
+const COLLS = Object.keys(COLLECTION_ACCESS).filter((c) => !SERVER_ONLY.includes(c)).sort();
 const SCOPE = ['p1'];
 
 function expected(role: (typeof ROLE_KEYS)[number], coll: string) {
@@ -91,5 +93,12 @@ describe('A3 permission matrix: role × collection × action (over HTTP)', () =>
       }
     }
     expect(mismatches).toEqual([]);
+  });
+
+  it.each([...ROLE_KEYS])('%s: server-only collections are never writable through sync', async (role) => {
+    for (const c of SERVER_ONLY) {
+      const r = await sync(t, tokens[role], { changes: [{ collection: c, id: `${role}-new`, op: 'upsert', baseRev: 0, set: { title: 'x' } }] });
+      expect([c, r.status]).toEqual([c, 403]);
+    }
   });
 });

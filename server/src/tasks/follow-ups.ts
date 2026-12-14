@@ -1,7 +1,8 @@
 import { NotificationsService } from '../notifications/notifications.service';
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Injectable, NotFoundException, Put } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Injectable, NotFoundException, Put, UseGuards } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { ApiBearerAuth, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
+import { AnyViewGuard } from './tasks.guards';
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, MaxLength, Min, ValidateIf } from 'class-validator';
 import { createHash } from 'crypto';
 import { DataSource } from 'typeorm';
@@ -202,6 +203,7 @@ export class FollowUpsService {
 @ApiTags('v1 follow-ups')
 @ApiBearerAuth()
 @Controller('v1/follow-ups')
+@UseGuards(AnyViewGuard)
 export class FollowUpsController {
   constructor(private readonly svc: FollowUpsService) {}
   @Get() @ApiOperation({ summary: 'متابعة المواعيد: المسؤول والحالة والسجل (اللي تشوفه أو المكلّف بيه)' })

@@ -34,6 +34,8 @@ describe('delegations', () => {
     expect((await delegate(outsider.token, { fromUserId: boss.id, toUserId: deputy.id, until: day(3) })).status).toBe(403);
     // deputy مدير: يفوّض غيره، لكن مش لنفسه
     expect((await delegate(deputy.token, { fromUserId: boss.id, toUserId: deputy.id, until: day(3) })).body.code).toBe('SELF_DELEGATION');
+    // عرض فقط ومش معتمِد: مالوش حاجة يفوّضها
+    expect((await delegate(outsider.token, { toUserId: deputy.id, until: day(3) })).status).toBe(403);
     expect((await delegate(boss.token, { toUserId: deputy.id, until: day(-1) })).status).toBe(400);
     expect((await delegate(boss.token, { toUserId: boss.id, until: day(3) })).status).toBe(400);
   });

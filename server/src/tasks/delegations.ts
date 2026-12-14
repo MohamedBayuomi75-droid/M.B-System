@@ -1,6 +1,7 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Injectable, NotFoundException, Put } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Injectable, NotFoundException, Put, UseGuards } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { ApiBearerAuth, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
+import { AnyViewGuard, DelegateGuard } from './tasks.guards';
 import { IsOptional, IsString, IsUUID, Matches, ValidateIf } from 'class-validator';
 import { DataSource } from 'typeorm';
 import type { AuthUser } from '../auth/auth.types';
@@ -72,10 +73,11 @@ export class DelegationsService {
 @ApiTags('v1 delegations')
 @ApiBearerAuth()
 @Controller('v1/delegations')
+@UseGuards(AnyViewGuard)
 export class DelegationsController {
   constructor(private readonly svc: DelegationsService) {}
   @Get() @ApiOperation({ summary: 'التفويضات السارية والجاية (بتاعتي، أو الكل للمدير)' })
   list(@CurrentUser() u: AuthUser) { return this.svc.list(u); }
-  @Put() @ApiOperation({ summary: 'تفويض من تاريخ لتاريخ، أو إلغاؤه' })
+  @Put() @UseGuards(DelegateGuard) @ApiOperation({ summary: 'تفويض من تاريخ لتاريخ، أو إلغاؤه' })
   save(@CurrentUser() u: AuthUser, @Body() dto: SaveDelegationDto) { return this.svc.save(u, dto); }
 }

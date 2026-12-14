@@ -40,7 +40,9 @@ const LAYER1_TABLES = ['attachments', 'audit_log', 'changes', 'docs', 'records',
   // 6.2-ب — فاضية: النقل بأمر تشغيل
   'wh_items', 'wh_locations', 'wh_movements',
   // B-20 — فاضية: المكتبة بتدخل كمسودات بأمر منفصل
-  'document_formula_snapshots', 'financial_formula_versions', 'financial_formulas'].sort();
+  'document_formula_snapshots', 'financial_formula_versions', 'financial_formulas',
+  // مقاولي الباطن (1768000000000 و1768100000000) — فاضيين
+  'subcontractors', 'subcontractor_contracts', 'subcontractor_contract_items', 'subcontractor_certificates', 'subcontractor_certificate_lines', 'subcontractor_payments'].sort();
 
 async function tables(ds: DataSource): Promise<string[]> {
   const rows: { table_name: string }[] = await ds.query(
