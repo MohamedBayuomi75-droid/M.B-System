@@ -17,6 +17,7 @@ export class PeopleRepository {
     const [r] = await em.query(`SELECT data FROM docs WHERE key = $1`, [key]);
     return r?.data && typeof r.data === 'object' ? r.data : {};
   }
+  settingsDoc(): Promise<{ rev: number; data: Record<string, unknown> }[]> { return this.ds.query("SELECT rev, data FROM docs WHERE key = 'settings'"); }
   async docValue(key: string, em: EntityManager = this.ds.manager): Promise<unknown> {
     const [r] = await em.query(`SELECT data FROM docs WHERE key = $1`, [key]);
     return r ? r.data : undefined;

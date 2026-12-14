@@ -1,3 +1,4 @@
+import { backStep } from '../core/back-step';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -33,7 +34,7 @@ const PAGE = 50;
           <div class="board-grid exp-kind-boards">
             <a class="board-card" id="expCompBoard" routerLink="/costs" [queryParams]="{ view: 'comprehensive' }"><div class="board-card-icon">📊</div><div class="board-card-title">التكاليف الشاملة</div><div class="board-card-meta"><span>كل المصادر + الموردين + المخازن</span></div></a>
             @for (b of d.boards; track b.id) {
-              <button type="button" class="board-card exp-kind-board" [attr.data-exp-tab]="b.id" (click)="openTab(b.id)">
+              <button type="button" class="board-card exp-kind-board" [attr.data-exp-tab]="b.id" (click)="step.push(() => openTab(b.id))">
                 <div class="board-card-icon">{{ b.icon }}</div><div class="board-card-title">{{ b.label }}</div>
                 <div class="board-card-meta"><span>{{ b.count }} سجل</span><span class="board-card-amt">{{ money(b.total) }}</span></div>
               </button>
@@ -42,7 +43,6 @@ const PAGE = 50;
         } @else if (!d.tab) { <p>جاري التحميل…</p> } @else if (!showAll) {
           <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
             <div>
-              <button type="button" class="btn btn-outline btn-sm" id="btnExpBackKinds" (click)="openTab('')">← كل المصاريف</button>
               <h2 class="page-title" style="margin:10px 0 0;">{{ d.tab?.label }}</h2>
               <p class="page-sub" style="margin:4px 0 0;">أقسام المصاريف — اضغط لوحة للدخول أو أضف قسماً جديداً</p>
             </div>
@@ -55,17 +55,16 @@ const PAGE = 50;
             </div>
           </div>
           <div class="board-grid exp-sec-boards">
-            <button type="button" class="board-card exp-sec-board" data-exp-sec="" data-show-all="1" (click)="openSection('')"><div class="board-card-icon">📂</div><div class="board-card-title">الكل</div>
+            <button type="button" class="board-card exp-sec-board" data-exp-sec="" data-show-all="1" (click)="step.push(() => openSection(''))"><div class="board-card-icon">📂</div><div class="board-card-title">الكل</div>
               <div class="board-card-meta"><span>{{ d.all.count }} سجل</span><span class="board-card-amt">{{ money(d.all.total) }}</span></div></button>
             @for (s of d.sectionBoards; track s.name) {
-              <button type="button" class="board-card exp-sec-board" [attr.data-exp-sec]="s.name" (click)="openSection(s.name)"><div class="board-card-icon">{{ s.icon }}</div><div class="board-card-title">{{ s.name }}</div>
+              <button type="button" class="board-card exp-sec-board" [attr.data-exp-sec]="s.name" (click)="step.push(() => openSection(s.name))"><div class="board-card-icon">{{ s.icon }}</div><div class="board-card-title">{{ s.name }}</div>
                 <div class="board-card-meta"><span>{{ s.count }} سجل</span><span class="board-card-amt">{{ money(s.total) }}</span></div></button>
             }
           </div>
         } @else {
           <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
             <div>
-              <button type="button" class="btn btn-outline btn-sm" id="btnExpSecBack" (click)="backToSections()">← أقسام {{ d.tab?.label }}</button>
               <h2 class="page-title" style="margin:10px 0 0;" id="expTitle">{{ section ? '📁 ' + section : '📂 كل ' + d.tab?.label }}</h2>
               <p class="page-sub" style="margin:4px 0 0;">{{ d.tab?.label }} — الأقسام من إضافتك</p>
             </div>
@@ -233,6 +232,7 @@ export class ExpensesPage implements OnInit {
   readonly mgr = signal<R>(null);
   readonly det = signal<R>(null);
   readonly sec = signal<R>(null);
+  readonly step = backStep(() => ({ tab: this.tab, section: this.section, showAll: this.showAll }), (s) => { this.tab = s.tab; this.section = s.section; this.showAll = s.showAll; this.pg = 0; void this.load(); });
   readonly error = signal('');
   readonly busy = signal(false);
   tab = ''; section = ''; showAll = false; pg = 0;
@@ -249,7 +249,6 @@ export class ExpensesPage implements OnInit {
   kind(): string { return this.d()?.tab?.kind || ''; }
   openTab(id: string) { this.tab = id; this.section = ''; this.showAll = false; this.pg = 0; void this.load(); }
   openSection(s: string) { this.section = s; this.showAll = true; this.pg = 0; void this.load(); }
-  backToSections() { this.section = ''; this.showAll = false; this.pg = 0; void this.load(); }
   apply() { this.pg = 0; void this.load(); }
   async load() {
     this.error.set('');
@@ -281,7 +280,7 @@ export class ExpensesPage implements OnInit {
     try {
       const r: R = await firstValueFrom(fm.id ? this.http.patch(`/api/v1/expenses/${fm.id}`, body) : this.http.post('/api/v1/expenses', body));
       this.f.set(null); this.toast.show('تم الحفظ — الإجمالي ' + money(r.amount));
-      if (fm.kind === 'equipment') { this.section = r.section || ''; this.showAll = true; }
+      if (fm.kind === 'equipment') this.step.push(() => { this.section = r.section || ''; this.showAll = true; });
       await this.load();
     } catch (err) { this.toast.show(errorMessage(err, 'تعذر الحفظ')); }
     finally { this.busy.set(false); }

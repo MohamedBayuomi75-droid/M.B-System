@@ -206,10 +206,10 @@ export class WarehousesPage implements OnInit {
   readonly kinds = KINDS; readonly pageSize = PAGE_SIZE; readonly min = Math.min;
   readonly items = signal<Item[]>([]); readonly locations = signal<Loc[]>([]); readonly moves = signal<Move[]>([]); readonly adjs = signal<Adj[]>([]);
   readonly movementsCount = signal(0);
-  readonly tab = signal<Tab>('stock'); readonly page = signal(1); readonly error = signal(''); readonly busy = signal(false);
+  readonly tab = signal<Tab>((inject(ActivatedRoute).snapshot.queryParamMap.get('tab') as Tab) || 'stock'); readonly page = signal(1); readonly error = signal(''); readonly busy = signal(false);
   readonly modal = signal<{ kind: 'item' | 'loc' | 'transfer' | 'adj'; title: string; id?: string; rev?: number } | null>(null);
   private readonly tick = signal(0);
-  q = inject(ActivatedRoute).snapshot.queryParamMap.get('q') || ''; loc = ''; f: Record<string, string> = {}; // 11.7: تنبيه الصنف بيفتح الأرصدة متفلترة عليه
+  q = inject(ActivatedRoute).snapshot.queryParamMap.get('q') || ''; loc = inject(ActivatedRoute).snapshot.queryParamMap.get('loc') || ''; f: Record<string, string> = {}; // 11.7: تنبيه الصنف بيفتح الأرصدة متفلترة عليه
   readonly title = computed(() => TITLES[this.tab()]);
 
   readonly stockRows = computed(() => { this.tick(); this.page(); return this.items().filter((i) => matches(this.q, [i.code, i.name, i.unit, i.category])); });

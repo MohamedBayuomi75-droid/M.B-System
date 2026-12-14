@@ -26,3 +26,23 @@ describe('compRowsNew = comprehensive rows (names, order, new)', () => {
     });
   }
 });
+
+/** تعريف معتمد (2026-12-13): «المصاريف» اللي على شخص سلفة بتتخصم من قبضه، مش تكلفة زيادة على المشروع. مصروف المعدة تكلفة حقيقية. */
+describe('project cost: person advances are not cost', () => {
+  const ctx = (): CostCtx => {
+    const projects: J[] = [{ id: 'p', name: 'مشروع', budget: 0 }];
+    const workers = [{ id: 'w1', name: 'عامل', dailyWage: 1500 }];
+    const att = [{ id: 'a1', personType: 'worker', personId: 'w1', workerId: 'w1', date: '2026-02-01', status: 'present', days: 1, project: 'مشروع' }];
+    const expenses: J[] = [
+      { id: 'adv', project: 'مشروع', date: '2026-02-01', personKind: 'worker', personId: 'w1', amount: 100 },
+      { id: 'eq', project: 'مشروع', date: '2026-02-01', personKind: 'equipment', personId: 'e1', amount: 40 },
+      { id: 'free', project: 'مشروع', date: '2026-02-01', amount: 7 },
+    ];
+    return { projects, people: { worker: workers, supervisor: [], driver: [] }, employees: [], equipment: [], att, flags: new Map(), eqDaily: [], fuelLogs: [], equipmentLogs: [], projectDaily: [],
+      expenses, costs: [], invoices: [], suppliers: [], movements: [], items: [], clientInvoices: [], idlePercent: 50 };
+  };
+  it('counts the wage once and keeps real expenses (equipment, unassigned)', () => {
+    const [row] = compRowsNew(ctx());
+    expect([row.new.labor, row.new.expenses, row.new.total]).toEqual(['1500', '47', '1547']);
+  });
+});

@@ -105,7 +105,7 @@ const withBody = async (r) => {
     ok((await A.page.textContent('#whoami')).includes('مدير النظام'), 'shell shows the user and role');
     eq(await A.page.evaluate(() => getComputedStyle(document.body).direction), 'rtl', 'page direction is RTL');
     const nav = await A.page.evaluate(() => ({ app: [...document.querySelectorAll('#nav [data-page]')].map((a) => a.getAttribute('data-page')), legacy: [...document.querySelectorAll('#nav [data-legacy]')].map((a) => a.getAttribute('href')) }));
-    ok(nav.app.includes('ledger.suppliers') && nav.app.includes('clients.customers') && nav.app.includes('hrHome') && nav.app.includes('dashboard') && nav.app.includes('tasks.my') && !nav.legacy.includes('/legacy/#dashboard') && nav.app.includes('transfers') && !nav.legacy.includes('/legacy/#transfers') && !nav.legacy.includes('/legacy/#expenses') && !nav.legacy.includes('/legacy/#fuel') && !nav.legacy.includes('/legacy/#archive'), 'legacy sections (DEC-0093): sections with a moved page open it here (HR → its new boards page since 13M.4a, movements → /transfers since 13M.4b, expenses since 13M.4c), the others open their legacy board/page', nav);
+    ok(nav.app.includes('ledger.suppliers') && nav.app.includes('clients.customers') && nav.app.includes('hrHome') && nav.app.includes('dashboard') && nav.app.includes('tasks.my') && !nav.legacy.includes('/legacy/#dashboard') && nav.app.includes('equipment') && nav.app.includes('projects') && !nav.legacy.includes('/legacy/#transfers') && !nav.legacy.includes('/legacy/#expenses') && !nav.legacy.includes('/legacy/#fuel') && !nav.legacy.includes('/legacy/#archive'), 'legacy sections (DEC-0093): sections with a moved page open it here (HR → its new boards page since 13M.4a, movements → /transfers since 13M.4b, expenses since 13M.4c), the others open their legacy board/page', nav);
     ok(!!(await A.page.$('.lx .top .brand img.mark-logo')) && !!(await A.page.$('.lx nav.nav.nav-sections')), 'legacy header and section tabs');
   }
   r = await api('POST', '/api/auth/login', { username: 'admin', password: PW });
@@ -115,13 +115,14 @@ const withBody = async (r) => {
     { collection: 'projects', id: 'p2', op: 'upsert', baseRev: 0, set: { name: 'مشروع النيل', code: 'PRJ-2', budget: '2000.0000005', status: 'active' } },
   ] }, adminTok);
 
+  await fetch(srv.base + '/api/v1/job-titles', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + adminTok, 'Idempotency-Key': 'e2e-job-title-1' }, body: JSON.stringify({ kind: 'worker', name: 'مساعد' }) }).then((x) => eq(x.status, 201, 'وظيفة اختبار اتضافت'));
+
   console.log('[3] projects screen (7.4.5): legacy look, server list, add + rename through the modal');
   {
-    await A.page.click('#nav [data-section="clients"]');
-    await A.page.click('#navProjects');
+    await A.page.click('#nav [data-section="projects"]');
     await A.page.waitForSelector('#projTable tr[data-id="p1"]');
-    // قلب التوجيه (موافقة 2026-11-23، DEC-0119): «المشاريع» في صف قسم «العملاء والمشاريع» بتفتح الشاشة الجديدة، والقديمة «الشاشة الكاملة»
-    ok((await A.page.$$eval('a', (as) => as.map((x) => x.getAttribute('href') || ''))).some((h) => /\/projects$/.test(h)), 'section link opens /app/projects');
+    // قلب التوجيه (موافقة 2026-11-23، DEC-0119): قسم «المشاريع» بيفتح الشاشة على طول
+    ok(/\/app\/projects$/.test(A.page.url()), 'section link opens /app/projects', A.page.url());
     const rows = await A.page.evaluate(() => [...document.querySelectorAll('#projTable tr[data-id]')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim())));
     eq(rows.length, 2, 'two projects listed');
     eq(rows.map((x) => [x[0], x[3], x[4]]), [['PRJ-1', 'التنفيذ والمتابعة', '١٬٢٥٠٬٠٠٠٫٥ ج.م'], ['PRJ-2', 'التنفيذ والمتابعة', '٢٬٠٠٠ ج.م']], 'code, legacy stage label (active), value like fmtMoney (toInt = 2 decimals)');
@@ -159,28 +160,29 @@ const withBody = async (r) => {
     // قلب التوجيه (موافقة 2026-11-23، DEC-0122): «العمال» في صف قسم الموارد البشرية بتفتح الشاشة الجديدة، والقديمة «الشاشة الكاملة»
     await A.page.goto(srv.base + '/app/projects'); await A.page.waitForSelector('#nav [data-section="hr"]');
     await A.page.click('#nav [data-section="hr"]');
-    await A.page.click('#navWorkers');
+    await A.page.click('[data-hrh-page="workers"]');
     await A.page.waitForSelector('#wkBoards .entity-dept-board');
     ok(/\/app\/workers$/.test(A.page.url()), 'section link opens /app/workers', A.page.url());
-    // قلب التوجيه 8.2 (DEC-0124): «المشرفون» و«السائقون» في نفس الصف بيفتحوا الشاشات الجديدة
+    // قلب التوجيه 8.2 (DEC-0124): «المشرفون» و«السائقون» من لوحات القسم بيفتحوا الشاشات الجديدة
     // و8.3 (DEC-0126): «الموظفين»
-    for (const [id, path] of [['#navSupervisors', '/app/supervisors'], ['#navDrivers', '/app/drivers'], ['#navEmployees', '/app/employees']]) {
-      await A.page.click(id); await A.page.waitForURL((u) => u.pathname.endsWith(path)); await A.page.waitForSelector('#pplBoards .entity-dept-board');
+    const board = async (page) => { await A.page.click('#nav [data-section="hr"]'); await A.page.click('[data-hrh-page="' + page + '"]'); };
+    for (const [id, path] of [['supervisors', '/app/supervisors'], ['drivers', '/app/drivers'], ['employees', '/app/employees']]) {
+      await board(id); await A.page.waitForURL((u) => u.pathname.endsWith(path)); await A.page.waitForSelector('#pplBoards .entity-dept-board');
       ok(A.page.url().endsWith(path), `section link opens ${path}`, A.page.url());
     }
     // و8.4 (DEC-0128): «الإجازات»
-    await A.page.click('#navLeaves'); await A.page.waitForURL((u) => u.pathname.endsWith('/app/leaves')); await A.page.waitForSelector('#lvTable');
+    await board('leaves'); await A.page.waitForURL((u) => u.pathname.endsWith('/app/leaves')); await A.page.waitForSelector('#lvTable');
     ok(A.page.url().endsWith('/app/leaves'), 'section link opens /app/leaves', A.page.url());
-    await A.page.click('#navWorkers'); await A.page.waitForSelector('#wkBoards .entity-dept-board');
+    await board('workers'); await A.page.waitForSelector('#wkBoards .entity-dept-board');
     const boards = await A.page.$$eval('#wkBoards .entity-dept-board', (bs) => bs.map((b) => [b.getAttribute('data-dept'), b.querySelector('.num').textContent.trim()]));
     eq(boards.slice(0, 1).concat(boards.filter(([d]) => d.startsWith('__core_workers'))), [['', '2'], ['__core_workers_perm__', '1'], ['__core_workers_temp__', '1']], 'department boards with counts');
     await A.page.click('#wkBoards .entity-dept-board[data-dept=""]');
     await A.page.waitForSelector('#wkTable tr[data-id="w2"]');
     ok(!(await A.page.$$eval('a', (as) => as.map((x) => x.getAttribute('href') || ''))).some((h) => /legacy/.test(h)), 'no link to any legacy full screen on the workers page');
-    ok(!!(await A.page.$('#wkCards .sc-card')) && !!(await A.page.$('#wkBack')), 'legacy list structure (cards + back to boards)');
+    ok(!!(await A.page.$('#wkCards .sc-card')) && !(await A.page.$('#wkBack')), 'legacy list cards, no back button (browser back instead)');
     await A.page.click('#btnAddTempWorker'); await A.page.waitForSelector('#btnSaveWrk');
     eq(await A.page.inputValue('#wrkCode'), 'WRK-003', 'auto code prefilled');
-    await A.page.fill('#wrkName', 'عامل الواجهة'); await A.page.fill('#wrkWageTemp', '275.555'); await A.page.fill('#wrkPosTemp', 'مساعد');
+    await A.page.fill('#wrkName', 'عامل الواجهة'); await A.page.fill('#wrkWageTemp', '275.555'); await A.page.selectOption('#wrkPosTemp', 'مساعد');
     const [pr] = await Promise.all([A.page.waitForResponse((r) => r.url().endsWith('/api/v1/workers') && r.request().method() === 'POST').then(withBody), A.page.click('#btnSaveWrk')]);
     eq(pr.status(), 201, 'temporary worker created through the modal');
     const created = await pr.json();
@@ -201,7 +203,8 @@ const withBody = async (r) => {
     // جسم الرد ممكن يختفي لو الصفحة اتحدّثت بعد الحفظ (Network.getResponseBody على الـ CI) ← نقرا السجل من السيرفر
     const res = (await api('GET', '/api/v1/workers/w2', null, adminTok)).body;
     eq([res.status, res.departmentId, res.archiveGroup], ['resigned', '__resigned_worker__', 'resigned'], 'resign moves to the resigned department');
-    await A.page.click('#wkBack'); await A.page.waitForSelector('#wkBoards');
+    await A.page.goBack(); await A.page.waitForSelector('#wkBoards');
+    await A.page.waitForFunction(() => document.querySelector('#wkBoards .entity-dept-board[data-dept="__resigned_worker__"] .num')?.textContent.trim() === '1', null, { timeout: 15000 }).catch(() => {});
     ok((await A.page.$eval('#wkBoards .entity-dept-board[data-dept="__resigned_worker__"] .num', (e) => e.textContent.trim())) === '1', 'resigned board counts him');
   }
 
@@ -385,8 +388,9 @@ const withBody = async (r) => {
     const b3 = await api('GET', '/api/bootstrap', null, adminTok);
     eq(b3.body.data.clients.customers.find((x) => x.id === 'cus_x1').extraFields, [{ label: 'المنطقة', value: 'الجيزة' }], 'customer custom field value reaches the legacy record (DEC-0091)');
     // التنقل بأقسام الواجهة القديمة: «الموردون» بيفتح الشاشة الجديدة، وباقي صفحات القسم في الواجهة القديمة
-    const nav = await A.page.$$eval('#nav a', (as) => as.map((x) => [x.textContent.trim(), x.getAttribute('href') || '']));
-    ok(nav.some(([t, h]) => t === 'العملاء' && h.endsWith('/customers')) && nav.some(([t, h]) => t === 'المشاريع' && h.endsWith('/projects')) && nav.filter(([t]) => t === 'المشاريع').length === 1 && nav.some(([t, h]) => t === 'العقود' && h.endsWith('/client-contracts')), 'legacy-style nav: customers and projects → new screens (once each), other pages → legacy', nav.slice(0, 30));
+    await A.page.click('#nav [data-section="clients"]'); await A.page.waitForSelector('#sectionBoards a');
+    const nav = await A.page.$$eval('#sectionBoards a', (as) => as.map((x) => [x.textContent.trim(), x.getAttribute('href') || '']));
+    ok(nav.some(([t, h]) => t.includes('العملاء') && h.endsWith('/customers')) && !nav.some(([, h]) => h.endsWith('/projects')) && nav.some(([t, h]) => t.includes('العقود') && h.endsWith('/client-contracts')), 'section boards: one board per page (customers, contracts; projects is its own section)', nav.slice(0, 30));
   }
 
   console.log('[6d] B-21: taxes screen — admin prepares, a different approver approves, preview uses approved only (test data)');
@@ -527,9 +531,11 @@ const withBody = async (r) => {
     await api('POST', '/api/sync', { changes: [{ collection: 'ledger.suppliers', id: 'si-ui-sup', op: 'upsert', baseRev: 0, set: { id: 'si-ui-sup', name: 'مورد شاشة الفواتير', taxId: '987', commercialReg: 'CR-1', openingBalance: 0, extraFields: [], attachments: [] } }] }, adminTok);
     await A.page.goto(srv.base + '/app/supplier-invoices');
     await A.page.waitForSelector('#invTable');
-    // قلب التوجيه (موافقة 2026-11-22): «الفواتير» و«المرتجعات» في صف القسم بيفتحوا الشاشة الجديدة
+    // قلب التوجيه (موافقة 2026-11-22): «الفواتير» و«المرتجعات» من لوحات القسم بيفتحوا الشاشة الجديدة
+    await A.page.click('#nav [data-section="invoices"]'); await A.page.waitForSelector('#sectionBoards a');
     const navHrefs = await A.page.$$eval('a', (as) => as.map((a) => a.getAttribute('href') || ''));
     ok(navHrefs.some((h) => /\/supplier-invoices$/.test(h)) && navHrefs.some((h) => /\/supplier-returns$/.test(h)), 'section links open /app/supplier-invoices and /app/supplier-returns', navHrefs.filter((h) => /supplier|ledger/.test(h)));
+    await A.page.goto(srv.base + '/app/supplier-invoices'); await A.page.waitForSelector('#invTable');
     ok(!!(await A.page.$('.filters-row #invSearchBox')) && (await A.page.$$('#invStats .stat-card')).length === 6 && (await A.page.$$('#invTable thead th')).length === 17, 'legacy layout: filters row, 6 cards, 17 columns');
     await A.page.click('#openAddInvoiceModalBtnGlobal'); await A.page.waitForSelector('#modalOverlay .modal.wide');
     await A.page.selectOption('#inv_supplier', 'si-ui-sup');
@@ -582,8 +588,10 @@ const withBody = async (r) => {
     ] }, adminTok);
     await A.page.goto(srv.base + '/app/supplier-payments');
     await A.page.waitForSelector('#payTable');
-    // قلب التوجيه (موافقة 2026-11-22): «الدفعات» في صف قسم «الحسابات» بتفتح الشاشة الجديدة
+    // قلب التوجيه (موافقة 2026-11-22): لوحة «الدفعات» في قسم «الحسابات» بتفتح الشاشة الجديدة
+    await A.page.click('#nav [data-section="accounts"]'); await A.page.waitForSelector('#sectionBoards a');
     ok((await A.page.$$eval('a', (as) => as.map((x) => x.getAttribute('href') || ''))).some((h) => /\/supplier-payments$/.test(h)), 'section link opens /app/supplier-payments');
+    await A.page.goto(srv.base + '/app/supplier-payments'); await A.page.waitForSelector('#payTable');
     ok(!!(await A.page.$('.filters-row #paymentsSearchBox')) && (await A.page.$$('#payStats .stat-card')).length === 2 && (await A.page.$$('#payTable thead th')).length === 10, 'legacy layout: filters row, 2 cards, 10 columns');
     // دفعة موزّعة من النافذة: 700 على PUI-1 من 1000 ← سجلين بنفس الـ batch (الفاتورة + الباقي 300)
     await A.page.click('#openAddPaymentPageBtn'); await A.page.waitForSelector('#m_pay_save');

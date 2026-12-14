@@ -46,7 +46,7 @@ export class HrHomePage implements OnInit {
   readonly cards = signal<R[] | null>(null); readonly error = signal('');
 
   async ngOnInit() {
-    try { this.cards.set((await firstValueFrom(this.http.get<R>('/api/v1/hr-home'))).cards); }
+    try { this.cards.set((await firstValueFrom(this.http.get<R>('/api/v1/hr-home'))).cards.filter((c: R) => c['page'] !== 'equipment')); /* المعدات بقت قسم لوحدها */ }
     catch (e) { this.error.set(errorMessage(e, 'تعذر تحميل اللوحات')); }
   }
   /** الصفحة الجديدة لو اتنقلت (جدول التوجيه)، وإلا الواجهة القديمة */

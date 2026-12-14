@@ -23,7 +23,7 @@ const BUCKET: Record<string, string> = { d0_30: '0–30 يوم', d31_60: '31–6
     <div class="page">
     <div class="page-header">
       <div><h2 class="page-title">📄 تقرير الموردين</h2>
-        <p class="page-sub">الأرصدة وأعمار المستحقات وحركة الفترة — الإجمالي = <a routerLink="/dashboard">لوحة الإدارة</a></p></div>
+        <p class="page-sub">الأرصدة وأعمار المستحقات وحركة الفترة — الإجمالي = <a routerLink="/dashboard">مركز المتابعة</a></p></div>
       <div class="page-header-actions no-print" style="display:flex;gap:6px;">
         <button type="button" class="btn btn-outline btn-sm" id="srExport" (click)="exportXlsx()" [disabled]="!r()">⬇️ Excel</button>
         <button type="button" class="btn btn-outline btn-sm" id="srPrint" (click)="print()" [disabled]="!r()">🖨️ طباعة</button>

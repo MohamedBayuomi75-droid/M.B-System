@@ -26,12 +26,12 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.fill('#rcQty', '4'); await page.fill('#rcCost', '11.333333'); await page.click('#rcSave'); await settle(700);
   ok(digits(await page.innerText('#invDone')).includes('10.761905'), 'المتوسط المتحرك 10.761905 (6 خانات)');
   await page.click('[data-tab=issue]'); await page.selectOption('#isItem', 'wi1'); await page.selectOption('#isLoc', 'wl1'); await page.fill('#isQty', '2'); await page.click('#isSave'); await settle(700);
-  ok(digits(await page.innerText('#invDone')).includes('10.761905'), 'الصرف بتكلفة المتوسط');
+  ok(/تكلفة الوحدة 10(\.0+)? /.test(digits(await page.innerText('#invDone'))), 'الصرف من أقدم وارد (FIFO)', await page.innerText('#invDone'));
   await page.fill('#isQty', '100'); await page.click('#isSave'); await page.waitForSelector('#invError'); ok(/سالب|يكفيش/.test(await page.innerText('#invError')), 'الرصيد السالب مرفوض برسالة');
 
   console.log('[13م.8أ] التقييم');
   await page.click('[data-tab=valuation]'); await page.waitForSelector('#invValTable tbody tr'); await settle();
-  ok(digits(await page.innerText('#vlTotal')).includes('53.809525'), 'إجمالي القيمة = 5 × 10.761905');
+  ok(digits(await page.innerText('#vlTotal')).includes('55.333332'), 'إجمالي القيمة = 1×10 + 4×11.333333');
   eq(await page.isEnabled('.pt-xlsx'), true, 'تصدير Excel للتقييم');
 
   console.log('[13م.8أ] الجرد');

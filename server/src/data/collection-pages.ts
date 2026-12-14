@@ -65,6 +65,10 @@ export const COLLECTION_ACCESS: Readonly<Record<string, CollectionAccess>> = {
   costs: { read: ['costs', 'expenses', 'reports'], write: ['costs'], project: PROJ },
   // ---- عام ----
   dailyTasks: { read: 'any', write: 'anyEditor' },
+  // متابعة المواعيد: الكتابة والقراية من /v1/follow-ups بس (بصلاحيات الموعد)
+  followUps: { read: [], write: 'none' },
+  followDepts: { read: [], write: 'none' },
+  delegations: { read: [], write: 'none' },
   customCards: { read: 'any', write: 'anyEditor' },
   // الأرشيف/المهملات فيها لقطة كاملة من الشخص (entity) → صفحة الأرشيف بس، واللقطة محمية في field-guards
   archiveTrash: { read: ['archive'], write: ['archive', 'employees', 'workers', 'supervisors', 'drivers', 'equipment'] },

@@ -93,11 +93,11 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.click('.btn-arch-open-folder'); await page.waitForSelector('#archFilesTable');
   eq(await texts('#archFilesTable tbody tr td:first-child'), ['بطاقة.pdf'], 'الملف القديم');
   ok(await page.$('#archNewFiles #attList'), 'لوحة المرفقات الجديدة (إصدارات)');
-  await page.click('#btnArchBackPeople'); await page.click('#btnArchBackSecs'); await page.waitForSelector('.arch-sec-board');
-  await page.click('#btnArchBackKinds'); await page.waitForSelector('#btnArchOpenTrash');
+  await page.goBack(); await page.goBack(); await page.waitForSelector('.arch-sec-board');
+  await page.goBack(); await page.waitForSelector('#btnArchOpenTrash');
   await page.click('.arch-kind-board[data-arch-kind="project"]'); await page.waitForSelector('.arch-folder-card');
   eq(await texts('.arch-folder-card .board-card-title'), ['مشروع ألف'], 'المشاريع من غير أقسام');
-  await page.click('#btnArchBackSecs'); await page.waitForSelector('#btnArchOpenTrash');
+  await page.goBack(); await page.waitForSelector('#btnArchOpenTrash');
 
   console.log('[13م.4د] السلة: استرجاع وحذف نهائي');
   await page.click('#btnArchOpenTrash'); await page.waitForSelector('#archTrashTable');

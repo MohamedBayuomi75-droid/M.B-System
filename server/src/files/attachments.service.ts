@@ -3,6 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import type { Request } from 'express';
 import { DataSource } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
+import { hasPagePermission } from '../authz/effective-permissions';
 import type { AuthUser } from '../auth/auth.types';
 import { COLLECTIONS_MAP } from '../data/collections-map.generated';
 import { canRead, canWrite, inProjectScope } from '../data/policy';
@@ -31,6 +32,16 @@ export class AttachmentsService {
 
   /** السجل المالك لازم يكون موجود ومش محذوف وفي نطاق المستخدم — وإلا 404 (مانكشفش وجوده) */
   private async ownerOrThrow(user: AuthUser, collection: string, recordId: string, mode: 'read' | 'write') {
+    // إثبات المهام: أطراف المهمة (المكلَّف ولو «عرض فقط»، واللي كلّف) والمدير
+    if (collection === 'dailyTasks' || collection === 'followUps') {
+      const [t] = await this.ds.query(`SELECT data FROM records WHERE collection = $1 AND id = $2 AND deleted_at IS NULL`, [collection, recordId]);
+      const d = t?.data ?? {}, names = [user.name, user.username];
+      const party = [d.byUserId, d.whoUserId, d.ownerUserId, d.assignedBy].includes(user.id) || names.includes(d.who) || names.includes(d.by);
+      if (!(user.role === 'admin' || user.permissions.manageUsers || party)) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'ليس لديك صلاحية على هذه البيانات' });
+      if (!t) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المهمة مش موجودة' });
+      return;
+    }
+    if (collection === 'project-steps') return this.projectStepOwner(user, recordId, mode);
     if (collection === 'stock.adjustments') return this.adjustmentOwner(user, recordId, mode);
     if (collection === 'safety.items') return this.fieldItemOwner(user, recordId, mode);
     if (CLIENT_DOC_OWNERS[collection]) return this.clientDocOwner(user, collection, recordId, mode);
@@ -40,6 +51,14 @@ export class AttachmentsService {
     const [rec] = await this.ds.query(`SELECT data FROM legacy_records WHERE collection = $1 AND id = $2 AND deleted_at IS NULL`, [collection, recordId]);
     if (!rec) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'السجل غير موجود' });
     if (!inProjectScope(user, collection, rec.data)) throw new ForbiddenException({ statusCode: 403, code: 'OUT_OF_PROJECT_SCOPE', message: 'السجل خارج نطاق مشروعاتك' });
+  }
+
+  /** مرفقات خطوة في مسار المشروع (المعرف projectId:stepKey): القراءة بصلاحية المشروعات في النطاق، والرفع بصلاحية تعديلها */
+  private async projectStepOwner(user: AuthUser, recordId: string, mode: 'read' | 'write') {
+    if (!hasPagePermission(user.permissions, 'projects', mode === 'write' ? 'edit' : 'view')) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'ليس لديك صلاحية على هذه البيانات' });
+    const i = recordId.lastIndexOf(':'), id = recordId.slice(0, i);
+    const [rec] = i > 0 && i < recordId.length - 1 ? await this.ds.query(`SELECT data FROM legacy_records WHERE collection = 'projects' AND id = $1 AND deleted_at IS NULL`, [id]) : [];
+    if (!rec || !inProjectScope(user, 'projects', { ...rec.data, id })) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'السجل غير موجود' });
   }
 
   /**

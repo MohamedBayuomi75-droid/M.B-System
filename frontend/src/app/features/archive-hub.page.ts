@@ -1,3 +1,4 @@
+import { backStep } from '../core/back-step';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -25,7 +26,6 @@ type R = any;
       @if (ov(); as o) {
         <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
           <div>
-            @if (level() !== 'boards') { <button type="button" class="btn btn-outline btn-sm" id="ahBack" (click)="back()">← {{ level() === 'folder' ? 'المجلدات' : 'كل الأرشيف' }}</button> }
             <h2 class="page-title" style="margin:{{ level() === 'boards' ? 0 : 10 }}px 0 0;">🗂️ {{ o.title }}</h2>
             <p class="page-sub" style="margin:2px 0 0;">{{ o.sub }}</p>
           </div>
@@ -34,12 +34,12 @@ type R = any;
         @if (level() === 'boards') {
           <div class="cat-grid" id="ahBoards">
             @for (b of o.boards; track b.id) {
-              <div class="cat-card" [attr.data-board]="b.id" tabindex="0" role="button" (click)="openBoard(b)" (keydown.enter)="openBoard(b)">
+              <div class="cat-card" [attr.data-board]="b.id" tabindex="0" role="button" (click)="step.push(() => openBoard(b))" (keydown.enter)="openBoard(b)">
                 <div class="cname">{{ b.icon }} {{ b.label }}</div>
                 <div class="cinfo"><span>📁 {{ b.folders }} مجلد</span><span>📎 {{ b.files }} ملف</span></div>
               </div>
             }
-            <div class="cat-card" id="ahTrashCard" tabindex="0" role="button" (click)="openTrash()" (keydown.enter)="openTrash()">
+            <div class="cat-card" id="ahTrashCard" tabindex="0" role="button" (click)="step.push(() => openTrash())" (keydown.enter)="openTrash()">
               <div class="cname">🗑️ السلة</div>
               <div class="cinfo"><span>{{ o.trash }} مجلد محذوف</span></div>
             </div>
@@ -65,7 +65,7 @@ type R = any;
           @if (b.auto && o.can.edit) { <p class="page-sub" style="margin:0 0 8px;">المجلدات هنا من بيانات النظام — افتح أي مجلد وأرفق ملفاته.</p> }
           <div class="cat-grid" id="ahFolders">
             @for (f of folders(); track f.key) {
-              <div class="cat-card" [attr.data-folder]="f.key" tabindex="0" role="button" (click)="openFolder(f)" (keydown.enter)="openFolder(f)">
+              <div class="cat-card" [attr.data-folder]="f.key" tabindex="0" role="button" (click)="step.push(() => openFolder(f))" (keydown.enter)="openFolder(f)">
                 <div class="cname">📁 {{ f.name }}</div>
                 <div class="cinfo"><span>{{ f.code || '—' }}</span><span>📎 {{ f.files }}</span></div>
               </div>
@@ -115,13 +115,19 @@ export class ArchiveHubPage implements OnInit {
   readonly board = signal<R>(null);
   readonly folders = signal<R[]>([]);
   readonly folder = signal<R>(null);
+  readonly step = backStep(() => ({ level: this.level(), board: this.board(), folderId: this.folder()?.id ?? '' }), (s) => {
+    this.board.set(s.board); void this.loadOverview();
+    if (s.level === 'folder') void this.openFolder({ id: s.folderId });
+    else if (s.level === 'trash') void this.openTrash();
+    else { this.level.set(s.level); if (s.level === 'folders') void this.loadFolders(); }
+  });
   readonly trash = signal<R>(null);
   readonly error = signal('');
   readonly creating = signal(false);
   q = ''; newName = ''; newCode = '';
   fmtDate = fmtDate;
 
-  ngOnInit() { void this.loadOverview(); }
+  ngOnInit() { void this.loadOverview(); if (this.step.saved()) dispatchEvent(new PopStateEvent('popstate', { state: history.state })); }
   private async guard<T>(f: () => Promise<T>, msg: string): Promise<T | undefined> {
     try { this.error.set(''); return await f(); } catch (e) { this.error.set(errorMessage(e, msg)); return undefined; }
   }
@@ -154,15 +160,12 @@ export class ArchiveHubPage implements OnInit {
     if (!window.confirm(`نقل «${f.name}» للسلة؟ ملفاته هتفضل محفوظة وتقدر ترجّعه.`)) return;
     const r = await this.guard(() => firstValueFrom(this.http.delete<R>(`${this.api}/folders/${f.id}`)), 'تعذر النقل للسلة');
     if (!r) return;
-    this.toast.show(`اتنقل «${f.name}» للسلة`); void this.loadOverview(); this.level.set('folders'); await this.loadFolders();
+    this.toast.show(`اتنقل «${f.name}» للسلة`); void this.loadOverview(); if (this.level() === 'folder') history.back(); else await this.loadFolders(); // المجلد اتشال: رجوع خطوة للمجلدات
   }
   async openTrash() { const t = await this.guard(() => firstValueFrom(this.http.get<R>(`${this.api}/trash`)), 'تعذر تحميل السلة'); if (t) { this.trash.set(t); this.level.set('trash'); } }
   async restore(t: R) {
     const r = await this.guard(() => firstValueFrom(this.http.post<R>(`${this.api}/trash/${t.id}/restore`, {})), 'تعذر الاسترجاع');
     if (!r) return;
     this.toast.show(`تم استرجاع «${t.name}» مع ملفاته`); void this.loadOverview(); await this.openTrash();
-  }
-  back() {
-    if (this.level() === 'folder') { this.level.set('folders'); void this.loadFolders(); void this.loadOverview(); } else { this.level.set('boards'); void this.loadOverview(); }
   }
 }

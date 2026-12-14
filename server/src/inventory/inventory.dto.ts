@@ -17,6 +17,7 @@ export class ReceiptDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 2000) notes?: string;
 }
 export class IssueDto {
+  @ApiPropertyOptional({ description: 'بند الأعمال اللي الخامة اتصرفت عليه' }) @IsOptional() @IsString() @Length(0, 200) workItem?: string;
   @ApiProperty() @IsString() @Length(1, 200) itemId: string;
   @ApiProperty() @IsString() @Length(1, 200) locationId: string;
   @ApiProperty({ example: '2.5' }) @Matches(QTY) qty: string;

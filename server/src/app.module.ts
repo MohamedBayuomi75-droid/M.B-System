@@ -15,6 +15,7 @@ import { CommonModule } from './common/common.module';
 import { ProjectsModule } from './projects/projects.module';
 import { WorkersModule } from './workers/workers.module';
 import { PeopleModule } from './people/people.module';
+import { PersonChangesModule } from './person-changes/person-changes.module';
 import { LeavesModule } from './leaves/leaves.module';
 import { DailiesModule } from './dailies/dailies.module';
 import { DuesModule } from './dues/dues.module';
@@ -33,6 +34,7 @@ import { HrArchiveModule } from './hr-archive/hr-archive.module';
 import { SitesCatalogModule } from './sites-catalog/sites-catalog.module';
 import { ArchiveHubModule } from './archive-hub/archive-hub.module';
 import { SearchModule } from './search/search.module';
+import { SectionBoardsModule } from './section-boards/section-boards.module';
 import { CustomFieldsModule } from './custom-fields/custom-fields.module';
 import { ExcelImportModule } from './excel-import/excel-import.module';
 import { HrReportsModule } from './hr-reports/hr-reports.module';
@@ -48,6 +50,7 @@ import { StockModule } from './stock/stock.module';
 import { ClientContractsModule } from './client-contracts/client-contracts.module';
 import { ClientQuantitiesModule } from './client-quantities/client-quantities.module';
 import { ClientCertificatesModule } from './client-certificates/client-certificates.module';
+import { SubcontractorsModule } from './subcontractors/subcontractors.module';
 import { ClientCollectionsModule } from './client-collections/client-collections.module';
 import { AccountsReportsModule } from './accounts-reports/accounts-reports.module';
 import { ClientArchiveModule } from './client-archive/client-archive.module';
@@ -97,7 +100,7 @@ import { HistoryModule } from './history/history.module';
     HealthModule,
     FilesModule,
     ProjectsModule,
-    WorkersModule, PeopleModule, LeavesModule, DailiesModule, DuesModule, EquipmentModule, CostsModule, FieldItemsModule, GlModule, KpisModule,
+    WorkersModule, PeopleModule, PersonChangesModule, LeavesModule, DailiesModule, DuesModule, EquipmentModule, CostsModule, FieldItemsModule, GlModule, KpisModule,
     NumberingModule,
     NotificationsModule,
     OpsModule,
@@ -111,12 +114,13 @@ import { HistoryModule } from './history/history.module';
     HrArchiveModule,
     ArchiveHubModule,
     SearchModule,
+    SectionBoardsModule,
     CustomFieldsModule,
     SitesCatalogModule,
     ExcelImportModule,
     HrReportsModule,
     ExpensesModule,
-    HistoryModule, PartiesModule, ReferenceModule, FinanceRulesModule, StockModule, ClientContractsModule, ClientQuantitiesModule, ClientCertificatesModule, ClientCollectionsModule, ClientGuaranteesModule, ClientAccountsModule, ClientCrmModule, ClientComparisonModule, ClientArchiveModule, AccountsReportsModule, InventoryModule, PartyStatusModule, WarehousesModule, SupplierInvoicesModule, SupplierPaymentsModule,
+    HistoryModule, PartiesModule, ReferenceModule, FinanceRulesModule, StockModule, ClientContractsModule, ClientQuantitiesModule, ClientCertificatesModule, SubcontractorsModule, ClientCollectionsModule, ClientGuaranteesModule, ClientAccountsModule, ClientCrmModule, ClientComparisonModule, ClientArchiveModule, AccountsReportsModule, InventoryModule, PartyStatusModule, WarehousesModule, SupplierInvoicesModule, SupplierPaymentsModule,
   ],
 })
 export class AppModule {}

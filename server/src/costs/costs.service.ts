@@ -9,13 +9,14 @@ import { smartMatch } from '../common/smart-search';
 import { flagsOf } from '../dailies/dailies-rules';
 import type { DocChangeDto, RecordChangeDto } from '../data/data.dto';
 import { DataService } from '../data/data.service';
-import { canRead } from '../data/policy';
+import { canRead, inProjectScope } from '../data/policy';
+import { projectLedger, projectMembers } from './project-details';
 import { cairoTodayIso } from '../parties/parties.service';
 import {
-  addItem, COMP_COST_COLS, compRows, compRowsNew, CostCtx, costItemText, costLines, costPayload, COST_ITEM_DEFAULTS, COST_TABS, itemsUsed, itemSuggestions, J, KIND_LABEL, legacySummary, newSummary,
+  addItem, collected, COMP_COST_COLS, compRows, compRowsNew, CostCtx, costItemText, costLines, costPayload, COST_ITEM_DEFAULTS, COST_TABS, itemsUsed, itemSuggestions, J, KIND_LABEL, legacySummary, newSummary,
   personName, removeItem, renameItemChanges, sumAmounts, supplyLines, tableRows, toInt,
 } from './cost-rules';
-import { CostItemDto, CostSectionDto, CostTableQuery, ProjectCostOneQuery, ProjectCostQuery, SaveCostDto, UpdateCostDto } from './costs.dto';
+import { CostItemDto, CostSectionDto, CostTableQuery, ProjectCostOneQuery, ProjectCostQuery, ProjectDetailsQuery, SaveCostDto, UpdateCostDto } from './costs.dto';
 import { CostsRepository, Row } from './costs.repository';
 import { PartyActiveService } from '../party-status/party-active.service';
 
@@ -46,9 +47,9 @@ export class CostsService {
     const ok = action === 'view' ? canRead(u, COLL) && hasPagePermission(u.permissions, COLL, 'view') : hasPagePermission(u.permissions, COLL, action);
     if (!ok) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية' });
   }
-  /** تكلفة المشروع بتظهر في المشاريع والتكاليف والمصاريف (القديمة) */
+  /** قرار المستخدم 2026-12-13: تكلفة المشروع وربحيته بصلاحية «التكاليف» بس — عرض المشاريع أو المصاريف لوحده مايكفيش */
   private assertCostView(u: AuthUser) {
-    if (!['projects', 'costs', 'expenses'].some((p) => hasPagePermission(u.permissions, p, 'view'))) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية' });
+    if (!hasPagePermission(u.permissions, 'costs', 'view')) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية' });
   }
   private async people(em?: Em) {
     const [w, s, d, e, q] = await Promise.all(['workers', 'supervisors', 'drivers', 'employees', 'equipment'].map((n) => this.repo.rows(n, em)));
@@ -59,17 +60,17 @@ export class CostsService {
   costCtx(em?: Em): Promise<CostCtx> { return em ? this.buildCostCtx(em) : coalesce('costs:ctx', () => this.buildCostCtx()); }
   private async buildCostCtx(em?: Em): Promise<CostCtx> {
     const names = ['projects', 'workerAttendance', 'equipmentDaily', 'fuelLogs', 'equipmentLogs', 'projectDaily', 'expenses', COLL, 'ledger.invoices', 'ledger.suppliers', 'warehouses.movements', 'warehouses.items', 'clients.invoices', 'clients.customers'];
-    const [r, p, settings, rawPeople] = await Promise.all([Promise.all(names.map((n) => this.repo.rows(n, em))), this.people(em), this.repo.doc('settings', em),
-      Promise.all(['workers', 'supervisors', 'drivers'].map((n) => this.repo.rows(n, em)))]); // نفس المصفوفات المشتركة (sharedRows) — مفتاح memo بس
+    const [r, p, settings, rawPeople, subcontract] = await Promise.all([Promise.all(names.map((n) => this.repo.rows(n, em))), this.people(em), this.repo.doc('settings', em),
+      Promise.all(['workers', 'supervisors', 'drivers'].map((n) => this.repo.rows(n, em))), this.repo.subcontractRows(em)]); // نفس المصفوفات المشتركة (sharedRows) — مفتاح memo بس
     // 12.5ب: السياق مرة لكل نسخة بيانات (المصفوفات المشتركة من الكاش) — والنتايج المحفوظة (memoResult) متعلقة بيه
-    return memoOn('costCtx', [...r, ...p.raw, ...rawPeople, settings ?? NO_DOC], () => this.makeCostCtx(r, p, settings, rawPeople));
+    return memoOn('costCtx', [...r, ...p.raw, ...rawPeople, subcontract, settings ?? NO_DOC], () => this.makeCostCtx(r, p, settings, rawPeople, subcontract));
   }
-  private makeCostCtx(r: Awaited<ReturnType<CostsRepository['rows']>>[], p: Awaited<ReturnType<CostsService['people']>>, settings: { data: unknown } | null, rawPeople: Awaited<ReturnType<CostsRepository['rows']>>[]): CostCtx {
+  private makeCostCtx(r: Awaited<ReturnType<CostsRepository['rows']>>[], p: Awaited<ReturnType<CostsService['people']>>, settings: { data: unknown } | null, rawPeople: Awaited<ReturnType<CostsRepository['rows']>>[], subcontract: Record<string, unknown>[]): CostCtx {
     const [projects, att, eqd, fuel, eqLogs, pDaily, exps, costs, invs, sups, mvs, items, cInv, custs] = r.map(flat);
     const st = objOf(settings?.data);
     const people = { worker: p.worker, supervisor: p.supervisor, driver: p.driver };
     return {
-      projects, people, employees: p.employee, equipment: p.equipment, att, flags: memoOn('flags', [r[1], ...rawPeople], () => flagsOf(att, people)), eqDaily: eqd, fuelLogs: fuel, equipmentLogs: eqLogs, projectDaily: pDaily, expenses: exps, costs,
+      subcontract, projects, people, employees: p.employee, equipment: p.equipment, att, flags: memoOn('flags', [r[1], ...rawPeople], () => flagsOf(att, people)), eqDaily: eqd, fuelLogs: fuel, equipmentLogs: eqLogs, projectDaily: pDaily, expenses: exps, costs,
       invoices: invs, suppliers: sups, movements: mvs, items, clientInvoices: [...cInv, ...custs.flatMap((c) => (Array.isArray(c.invoices) ? c.invoices : []))],
       idlePercent: st.equipmentIdlePercent !== undefined && Number(st.equipmentIdlePercent) >= 0 ? Number(st.equipmentIdlePercent) : 50,
     };
@@ -93,6 +94,34 @@ export class CostsService {
       unregistered: rows.filter((r) => !r.registered).map((r) => r.name), pendingDailies: rows.reduce((acc, r) => acc + r.new.pendingDailies, 0),
     };
   }
+  /** لوحة التكلفة: لكل مشروع الميزانية والمتبقي ونسبة الاستهلاك والمتوقّع عند الانتهاء، وتوزيع البنود. كل الحساب هنا بـ Money (ADR-023). */
+  async board(u: AuthUser) {
+    this.assertCostView(u);
+    const c = await this.costCtx();
+    const all = this.comprehensiveOf(c, {} as ProjectCostQuery);
+    const t = (v: Money) => v.toFixed().replace(/\.?0+$/, '') || '0';
+    const share = (part: Money, whole: Money) => (whole.isZero() ? '0' : t(part.times('100').div(whole).round(1)));
+    const partsOf = (src: J, total: Money) => all.cols.map((col) => ({ key: col.key, label: col.label, amount: Money.of(String(src[col.key] ?? 0)) }))
+      .filter((x) => !x.amount.isZero()).map((x) => ({ key: x.key, label: x.label, amount: t(x.amount), pct: share(x.amount, total) }));
+    const rows = all.rows.filter((r) => r.registered || !Money.of(String(r.new.total)).isZero()).map((r) => {
+      const p = c.projects.find((x: J) => String(x.name ?? '').trim() === r.name) as J | undefined;
+      const total = Money.of(String(r.new.total)), budget = Money.of(String(r.new.budget || 0)), collected = Money.of(String(r.collected || 0));
+      const progress = p && p.progress !== null && p.progress !== undefined && p.progress !== '' ? String(p.progress) : null;
+      const has = budget.cmp('0') > 0;
+      const eac = progress !== null && Money.of(progress).cmp('0') > 0 ? total.times('100').div(progress).round(2) : null;
+      return {
+        id: (p?.id as string) ?? r.name, name: r.name, registered: r.registered, total: t(total), budget: has ? t(budget) : null,
+        remaining: has ? t(budget.minus(total)) : null, usedPct: has ? share(total, budget) : null, over: has && total.cmp(budget) > 0,
+        collected: t(collected), net: t(collected.minus(total)), progress, eac: eac ? t(eac) : null,
+        overrun: eac && has ? t(eac.minus(budget)) : null, parts: partsOf(r.new as unknown as J, total),
+      };
+    });
+    const total = Money.sum(rows.map((r) => r.total).concat(['0']));
+    const budget = Money.sum(rows.map((r) => r.budget ?? '0').concat(['0']));
+    const budgeted = Money.sum(rows.filter((r) => r.budget).map((r) => r.total).concat(['0']));
+    const collected = Money.sum(rows.map((r) => r.collected).concat(['0']));
+    return { rows, totals: { total: t(total), budget: t(budget), remaining: t(budget.minus(budgeted)), collected: t(collected), net: t(collected.minus(total)), parts: partsOf(all.totals.new, total) } };
+  }
   /** 11.8: الشاملة بالجديد بس (للمؤشرات): نفس الصفوف وترتيبها وإجمالي الجديد زي comprehensive، من غير حساب القديم لكل صف */
   async comprehensiveNew(u: AuthUser, q: ProjectCostQuery) {
     this.assertCostView(u);
@@ -108,6 +137,30 @@ export class CostsService {
     this.assertCostView(u);
     const c = await this.costCtx();
     return memoResult(c, JSON.stringify(['one', q.name, q.from || '', q.to || '']), () => ({ name: q.name, legacy: legacySummary(c, q.name, q.from, q.to), new: newSummary(c, q.name, q.from, q.to), supplyLines: { legacy: supplyLines(c, q.name, q.from, q.to), new: supplyLines(c, q.name, q.from, q.to, 'new') } }));
+  }
+  /** «تفاصيل المشروع»: الأشخاص والمعدات لصاحب صفحة المشاريع؛ المبالغ ودفتر الحركات بصلاحية التكاليف بس */
+  async details(u: AuthUser, id: string, q: ProjectDetailsQuery) {
+    if (!hasPagePermission(u.permissions, 'projects', 'view')) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'ليس لديك صلاحية على المشروعات' });
+    const from = q.from || '', to = q.to || '';
+    if ([from, to].some((d) => d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) || (from && to && from > to)) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'الفترة غير صحيحة' });
+    const c = await this.costCtx();
+    const p = c.projects.find((x) => x && x.id === id);
+    if (!p || !inProjectScope(u, 'projects', p)) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المشروع مش موجود أو خارج نطاقك' });
+    const name = String(p.name || '').trim(), costs = hasPagePermission(u.permissions, 'costs', 'view');
+    const rows = projectLedger(c, name, from, to);
+    const kinds = ([['worker', 'workers'], ['supervisor', 'supervisors'], ['driver', 'drivers']] as const).filter(([, coll]) => canRead(u, coll)).map(([k]) => k);
+    const members = projectMembers(c, flat(await this.repo.rows('resourceTransfers')), name, rows, from, to, kinds);
+    return {
+      project: { id: p.id, code: p.code || '', name, customerName: p.customerName || p.customer || '', location: p.location || '', contractNo: p.contractNo || '', start: p.start || p.startDate || '', end: p.end || p.endDate || '', notes: p.notes || '' },
+      can: { costs }, from, to,
+      totals: costs ? newSummary(c, name, from, to) : null, collected: costs ? String(collected(c, name)) : null,
+      // صافي التحصيل = المحصّل − التكلفة (كل المدة) — غير «الربحية التقديرية» (القيمة − التكلفة)
+      netCollected: costs ? Money.of(String(collected(c, name))).minus(newSummary(c, name).total).toFixed().replace(/\.?0+$/, '') || '0' : null,
+      ledger: costs ? rows.ledger : null, advances: costs ? rows.advances : null,
+      engineers: canRead(u, 'employees') ? members.engineers : [],
+      people: members.people.map((x) => (costs ? x : { ...x, labor: null, costs: null, advances: null })),
+      equipment: canRead(u, 'equipment') ? members.equipment.map((x) => (costs ? x : { ...x, cost: null })) : [],
+    };
   }
   /** عمود التكلفة وحالة الميزانية لكل مشروع مسجّل (renderProjectsPage) */
   async byProject(u: AuthUser) {

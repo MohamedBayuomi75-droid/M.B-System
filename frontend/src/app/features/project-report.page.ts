@@ -24,7 +24,7 @@ const BUDGET: Record<string, string> = { ok: 'في الحدود', warn: '90% أ�
   template: `
     <div class="page-header">
       <div><h2 class="page-title">📄 تقرير المشاريع</h2>
-        <p class="page-sub">الموقف والتنفيذ والتأخير والتكلفة والميزانية والربحية — الإجمالي = <a routerLink="/dashboard">لوحة الإدارة</a></p></div>
+        <p class="page-sub">الموقف والتنفيذ والتأخير والتكلفة والميزانية والربحية — الإجمالي = <a routerLink="/dashboard">مركز المتابعة</a></p></div>
       <div class="page-header-actions no-print" style="display:flex;gap:6px;">
         <button type="button" class="btn btn-outline btn-sm" id="prExport" (click)="exportXlsx()" [disabled]="!r()">⬇️ Excel</button>
         <button type="button" class="btn btn-outline btn-sm" id="prPrint" (click)="print()" [disabled]="!r()">🖨️ طباعة</button>
@@ -61,7 +61,7 @@ const BUDGET: Record<string, string> = { ok: 'في الحدود', warn: '90% أ�
           <tbody>
             @for (x of shown(); track x.id) {
               <tr [attr.data-id]="x.id" [attr.data-late]="x.late" [attr.data-budget]="x.budgetState">
-                <td>{{ x.code }}</td><td><a [routerLink]="'/projects'" [queryParams]="{}">{{ x.name }}</a></td><td>{{ x.stage }}</td>
+                <td>{{ x.code }}</td><td><a [routerLink]="['/projects', x.id]">{{ x.name }}</a></td><td>{{ x.stage }}</td>
                 <td>{{ x.progress === null ? '—' : num(x.progress) + '%' }}</td>
                 <td [style.color]="x.late ? '#c62828' : null">{{ fmtDate(x.end) }}@if (x.late) { ⚠️ }</td>
                 <td [style.color]="x.lateSteps ? '#b26a00' : null">{{ num(x.lateSteps) }}</td><td>{{ money(x.value) }}</td>

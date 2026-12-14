@@ -45,8 +45,9 @@ export class UpdateProjectDto extends SaveProjectDto {
 /** إجراء على مسار المشروع (project-workflow.js القديم): بدء/إتمام/تخطي/قبول/رفض/إعادة فتح… */
 export class PathActionDto {
   @ApiProperty() @IsInt() @Min(1) rev: number;
-  @ApiProperty({ enum: ['start', 'complete', 'advance', 'skip', 'skipStage', 'accept', 'reject', 'reopen', 'data'] })
-  @IsIn(['start', 'complete', 'advance', 'skip', 'skipStage', 'accept', 'reject', 'reopen', 'data']) action: 'start' | 'complete' | 'advance' | 'skip' | 'skipStage' | 'accept' | 'reject' | 'reopen' | 'data';
+  @ApiProperty({ enum: ['start', 'complete', 'advance', 'skip', 'skipStage', 'accept', 'reject', 'reopen', 'data', 'comment', 'deleteComment', 'restoreComment'] })
+  @IsIn(['start', 'complete', 'advance', 'skip', 'skipStage', 'accept', 'reject', 'reopen', 'data', 'comment', 'deleteComment', 'restoreComment']) action: 'start' | 'complete' | 'advance' | 'skip' | 'skipStage' | 'accept' | 'reject' | 'reopen' | 'data' | 'comment' | 'deleteComment' | 'restoreComment';
+  @ApiPropertyOptional() @IsOptional() @IsString() commentId?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) stepKey?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) stageKey?: string;
   @ApiPropertyOptional({ description: 'سبب التخطي/الرفض (إلزامي لهم)' }) @IsOptional() @IsString() @MaxLength(1000) reason?: string;

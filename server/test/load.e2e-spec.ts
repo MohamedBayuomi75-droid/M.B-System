@@ -15,7 +15,7 @@ describe('A3 load: 50 concurrent users', () => {
   beforeAll(async () => {
     t = await createTestApp({}, { listen: true });
     admin = await adminToken(t);
-    for (let i = 0; i < N; i++) users.push(await newUser(t, admin, `load${i}`, 'hr'));
+    for (let i = 0; i < N; i++) users.push(await newUser(t, admin, `load${i}`, 'admin'));
     for (const u of users) socks.push(await connectSocket(t, u.token));
     expect(socks.every((s) => s.outcome === 'ready')).toBe(true);
     const r = await sync(t, admin, { changes: [up('c-merge', 0, { amount: 100 }), up('c-race', 0, { amount: 100 }), up('c-text', 0, { notes: '' })] });

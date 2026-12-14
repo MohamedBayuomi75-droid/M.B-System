@@ -1,3 +1,6 @@
+import { PersonChangeComponent } from './person-change.component';
+import { JobSelectComponent } from './job-select.component';
+import { backStep } from '../core/back-step';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { PageToolsComponent } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
@@ -37,14 +40,15 @@ const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{
  */
 @Component({
   selector: 'app-workers',
-  imports: [PartyDeactivateComponent, FormsModule, RouterLink, AttachmentsPanelComponent, PageToolsComponent],
+  imports: [JobSelectComponent, PartyDeactivateComponent, FormsModule, RouterLink, AttachmentsPanelComponent, PageToolsComponent, PersonChangeComponent],
   template: `
+    @if (changeFor(); as cid) { <mb-person-change kind="worker" [personId]="cid" (closed)="changeFor.set(''); load()" /> }
     @if (dept() === null) {
       <div class="page">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;"><div><h2 class="page-title" style="margin:0;">العمال</h2></div></div>
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;" class="entity-dept-boards" id="wkBoards">
           @for (b of boards(); track b.id) {
-            <button type="button" class="board-card entity-dept-board" [attr.data-dept]="b.id" style="cursor:pointer;text-align:right;" (click)="enter(b.id)">
+            <button type="button" class="board-card entity-dept-board" [attr.data-dept]="b.id" style="cursor:pointer;text-align:right;" (click)="step.push(() => enter(b.id))">
               <div class="board-card-icon" style="font-size:28px;margin-bottom:6px;">{{ b.icon }}</div>
               <div class="num" style="font-size:22px;">{{ b.count }}</div>
               <div class="lbl" style="font-size:15px;font-weight:800;color:var(--ink);">{{ b.name }}</div>
@@ -58,7 +62,6 @@ const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
           <div>
             <div style="margin-bottom:10px;display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
-              <button type="button" class="btn btn-outline btn-sm btn-entity-back-boards" id="wkBack" (click)="back()">← رجوع للأقسام</button>
               <span style="font-weight:700;font-size:14px;color:var(--ink-soft);">{{ deptLabel() }}</span>
             </div>
             <h2 class="page-title" style="margin:0;">العمال</h2>
@@ -97,6 +100,12 @@ const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{
           @if (f.xCard || f.xIns || f.xDocs || f.xData || f.q.trim()) { <button type="button" class="btn btn-outline btn-sm" id="wrkXClear" (click)="f = { ...empty }; reload()">مسح الفلاتر</button> }
         </div>
         @if (error() && !modal()) { <div class="err" role="alert" id="wkError">{{ error() }}</div> }
+        @if (retirement().due.length; as n) {
+          <div class="ret-banner" id="retBanner">🎂 <b>{{ n }}</b> {{ n === 1 ? 'شخص بلغ' : 'أشخاص بلغوا' }} سن المعاش ({{ retirement().age }} سنة) — يحتاج قراراً: تجديد أو إحالة للمعاشات
+            <button type="button" class="btn btn-primary btn-sm" id="retReview" (click)="retOpen.set(!retOpen())">مراجعة</button>
+            @if (retOpen()) { <div style="flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;">@for (p of retirement().due; track p.id) { <a class="btn btn-outline btn-sm ret-person" [routerLink]="['/person', 'worker', p.id]">{{ p.name }} — {{ p.age }} سنة</a> }</div> }
+          </div>
+        }
         <app-page-tools table="#wkTable" title="العمال" file="العمال.xlsx" />
         <div class="table-wrap"><table class="data-table" id="wkTable" [attr.data-layout-ent]="mode() === 'temp' ? 'workersTemp' : null">
           <!-- الأعمدة بتخطيط الأعمدة المحفوظ زي القديمة (DEC-0122): legacy-table-layout.ts -->
@@ -114,7 +123,7 @@ const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{
                     @case ('contract') { <td [style.display]="c.hide ? 'none' : null">@if (rec(r.id).contractStatus) { <span class="badge {{ rec(r.id).contractStatus === 'active' ? 'badge-ok' : 'badge-err' }}">{{ label(contractStatus, rec(r.id).contractStatus) }}</span> } @else { — }</td> }
                     @case ('ins') { <td [style.display]="c.hide ? 'none' : null">@if (rec(r.id).insuranceStatus) { <span class="badge {{ rec(r.id).insuranceStatus === 'insured' ? 'badge-ok' : rec(r.id).insuranceStatus === 'pending' ? 'badge-warn' : 'badge-err' }}">{{ label(insStatus, rec(r.id).insuranceStatus) }}</span> } @else { — }</td> }
                     @case ('notes') { <td class="notes-cell" [style.display]="c.hide ? 'none' : null">@if (rec(r.id).issues.length) { <ul class="notes-list" [title]="rec(r.id).issues.join('\\n')">@for (i of rec(r.id).issues.slice(0, 3); track $index) { <li>{{ i }}</li> }@if (rec(r.id).issues.length > 3) { <li class="notes-more">+{{ rec(r.id).issues.length - 3 }} أخرى</li> }</ul> } @else { <span class="notes-ok">✓ مكتمل</span> }</td> }
-                    @case ('actions') { <td><div class="row-actions"><a class="row-btn btn-view-wrk" [routerLink]="['/person', 'worker', r.id]" title="صفحة العامل">👁</a>@if (canEdit) { <button type="button" class="row-btn btn-edit-wrk" [attr.data-id]="r.id" title="تعديل" (click)="openEditById(r.id)">✎</button> }@if (canDelete) { <app-party-deactivate kind="worker" [id]="r.id" /> }</div></td> }
+                    @case ('actions') { <td><div class="row-actions">@if (canEdit) { <button type="button" class="icon-btn btn-change" title="طلب تغيير وظيفي" (click)="changeFor.set(r.id)">🔁</button> }<a class="icon-btn icon-view btn-view-wrk" [routerLink]="['/person', 'worker', r.id]" title="صفحة العامل">👁️</a>@if (canEdit) { <button type="button" class="icon-btn icon-edit btn-edit-wrk" [attr.data-id]="r.id" title="تعديل" (click)="openEditById(r.id)">✏️</button> }@if (canDelete) { <app-party-deactivate kind="worker" [id]="r.id" /> }</div></td> }
                     @case ('cust') { <td style="font-size:12.5px;max-width:140px;overflow:hidden;text-overflow:ellipsis;" [title]="c.v" [style.display]="c.hide ? 'none' : null">{{ c.v || '—' }}</td> }
                     @default { <td [style.display]="c.hide ? 'none' : null" [attr.data-auto-col]="c.auto ? '1' : null">{{ c.v }}</td> }
                   }
@@ -146,16 +155,16 @@ const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{
               @if (e.workerType === 'temporary') {
                 <label [style.order]="ord('Supervisor')" [style.display]="hid('Supervisor') ? 'none' : null">{{ lb('Supervisor', 'المشرف') }}<select class="input" id="wrkSupervisor" [(ngModel)]="e.supervisorId"><option value="">اكتب اسم المشرف...</option>@for (s of o.supervisors; track s.id) { <option [value]="s.id">{{ (s.name || s.code) + (s.code ? ' — ' + s.code : '') }}</option> }</select></label>
                 <label [style.order]="ord('NidTemp')" [style.display]="hid('NidTemp') ? 'none' : null">{{ lb('NidTemp', 'الرقم القومي') }}<input class="input" id="wrkNidTemp" [(ngModel)]="e.nationalId"></label>
-                <label [style.order]="ord('PosTemp')" [style.display]="hid('PosTemp') ? 'none' : null">{{ lb('PosTemp', 'الوظيفة') }}<input class="input" id="wrkPosTemp" [(ngModel)]="e.position" placeholder="مثال: نجار، سباك..."></label>
+                <label [style.order]="ord('PosTemp')" [style.display]="hid('PosTemp') ? 'none' : null">{{ lb('PosTemp', 'الوظيفة') }}<mb-job-select selectId="wrkPosTemp" kind="worker" [value]="e.position" (valueChange)="e.position = $event" /></label>
                 <label [style.order]="ord('Dept')" [style.display]="hid('Dept') ? 'none' : null">{{ lb('Dept', 'القسم') }}<input class="input" id="wrkDept" readonly tabindex="-1" [value]="e.position" placeholder="يُقرأ من خانة الوظيفة" style="background:var(--paper-2);cursor:default;"></label>
-                @if (wages()) { <label [style.order]="ord('WageTemp')" [style.display]="hid('WageTemp') ? 'none' : null">{{ lb('WageTemp', 'اليومية') }}<input class="input" id="wrkWageTemp" type="number" min="0" step="0.01" [(ngModel)]="e.dailyWage" placeholder="اليومية"></label> }
+                @if (wages()) { <label [style.order]="ord('WageTemp')" [style.display]="hid('WageTemp') ? 'none' : null">{{ lb('WageTemp', 'اليومية') }}<input class="input" id="wrkWageTemp" [disabled]="!!e.id" [attr.title]="e.id ? 'بيتغيّر بطلب تغيير وظيفي' : null" type="number" min="0" step="0.01" [(ngModel)]="e.dailyWage" placeholder="اليومية"></label> }
                 <label [style.order]="ord('PhoneTemp')" [style.display]="hid('PhoneTemp') ? 'none' : null">{{ lb('PhoneTemp', 'الهاتف') }}<input class="input" id="wrkPhoneTemp" [(ngModel)]="e.phone"></label>
                 <label [style.order]="ord('Address')" [style.display]="hid('Address') ? 'none' : null">{{ lb('Address', 'العنوان') }}<input class="input" id="wrkAddress" [(ngModel)]="e.address"></label>
                 <label [style.order]="ord('Status')" [style.display]="hid('Status') ? 'none' : null">{{ lb('Status', 'الحالة') }}<select class="input" id="wrkStatus" [(ngModel)]="e.status">@if (!e.id) { <option value="">— اختر —</option> }@for (s of statuses; track s.code) { <option [value]="s.code">{{ s.label }}</option> }</select></label>
               } @else {
                 <label [style.order]="ord('Status')" [style.display]="hid('Status') ? 'none' : null">{{ lb('Status', 'الحالة') }}<select class="input" id="wrkStatus" [(ngModel)]="e.status">@if (!e.id) { <option value="">— اختر —</option> }@for (s of statuses; track s.code) { <option [value]="s.code">{{ s.label }}</option> }</select></label>
                 <label [style.order]="ord('Nid')" [style.display]="hid('Nid') ? 'none' : null">{{ lb('Nid', 'الرقم القومي') }}<input class="input" id="wrkNid" [(ngModel)]="e.nationalId" placeholder="14 رقم"></label>
-                <label [style.order]="ord('Pos')" [style.display]="hid('Pos') ? 'none' : null">{{ lb('Pos', 'الوظيفة') }}<input class="input" id="wrkPos" [(ngModel)]="e.position" placeholder="مهندس، محاسب، نجار..."></label>
+                <label [style.order]="ord('Pos')" [style.display]="hid('Pos') ? 'none' : null">{{ lb('Pos', 'الوظيفة') }}<mb-job-select selectId="wrkPos" kind="worker" [value]="e.position" (valueChange)="e.position = $event" /></label>
                 <label [style.order]="ord('Dept')" [style.display]="hid('Dept') ? 'none' : null">{{ lb('Dept', 'القسم') }}<input class="input" id="wrkDept" readonly tabindex="-1" [value]="e.position" placeholder="يُقرأ من خانة الوظيفة" style="background:var(--paper-2);cursor:default;"></label>
                 <label [style.order]="ord('Hire')" [style.display]="hid('Hire') ? 'none' : null">{{ lb('Hire', 'تاريخ التعيين') }}<input class="input" id="wrkHire" type="date" [(ngModel)]="e.hireDate"></label>
                 <label [style.order]="ord('IdCardExp')" [style.display]="hid('IdCardExp') ? 'none' : null">{{ lb('IdCardExp', 'تاريخ انتهاء البطاقة الشخصية') }}<input class="input" id="wrkIdCardExp" type="date" [(ngModel)]="e.idCardExpiry"></label>
@@ -165,7 +174,7 @@ const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{
                 <label [style.order]="ord('InsNo')" [style.display]="hid('InsNo') ? 'none' : null">{{ lb('InsNo', 'الرقم التأميني') }}<input class="input" id="wrkInsNo" [(ngModel)]="e.insuranceNumber" placeholder="رقم التأمين"></label>
                 <label [style.order]="ord('InsStatus')" [style.display]="hid('InsStatus') ? 'none' : null">{{ lb('InsStatus', 'حالة التأمين') }}<select class="input" id="wrkInsStatus" [(ngModel)]="e.insuranceStatus"><option value="">—</option>@for (c of insStatus; track c.code) { <option [value]="c.code">{{ c.label }}</option> }</select></label>
                 <label [style.order]="ord('Supervisor')" [style.display]="hid('Supervisor') ? 'none' : null">{{ lb('Supervisor', 'المشرف') }}<select class="input" id="wrkSupervisor" [(ngModel)]="e.supervisorId"><option value="">اكتب اسم المشرف...</option>@for (s of o.supervisors; track s.id) { <option [value]="s.id">{{ (s.name || s.code) + (s.code ? ' — ' + s.code : '') }}</option> }</select></label>
-                @if (wages()) { <label [style.order]="ord('Salary')" [style.display]="hid('Salary') ? 'none' : null">{{ lb('Salary', 'الراتب') }}<input class="input" id="wrkSalary" type="number" min="0" step="0.01" [(ngModel)]="e.salary"></label> }
+                @if (wages()) { <label [style.order]="ord('Salary')" [style.display]="hid('Salary') ? 'none' : null">{{ lb('Salary', 'الراتب') }}<input class="input" id="wrkSalary" [disabled]="!!e.id" [attr.title]="e.id ? 'بيتغيّر بطلب تغيير وظيفي' : null" type="number" min="0" step="0.01" [(ngModel)]="e.salary"></label> }
                 <label [style.order]="ord('Phone')" [style.display]="hid('Phone') ? 'none' : null">{{ lb('Phone', 'الهاتف') }}<input class="input" id="wrkPhone" [(ngModel)]="e.phone" placeholder="01xxxxxxxxx"></label>
                 <label [style.order]="ord('Project')" [style.display]="hid('Project') ? 'none' : null">{{ lb('Project', 'المشروع') }}<input class="input" id="wrkProject" [(ngModel)]="e.project" list="wrkProjList" placeholder="اكتب أو اختر مشروعاً..."><datalist id="wrkProjList">@for (p of o.projects; track p) { <option [value]="p"></option> }</datalist></label>
                 <label [style.order]="ord('Birth')" [style.display]="hid('Birth') ? 'none' : null">{{ lb('Birth', 'تاريخ الميلاد') }}<input class="input" id="wrkBirth" type="date" [(ngModel)]="e.birthDate"></label>
@@ -223,15 +232,20 @@ export class WorkersPage implements OnInit {
   f = { ...EMPTY };
   /** null = لوحات الأقسام، '' = الكل، وإلا معرّف القسم */
   readonly dept = signal<string | null>(null);
+  readonly step = backStep(() => ({ dept: this.dept() }), (s) => { this.dept.set(s.dept); this.f = { ...EMPTY }; this.page.set(1); void this.load(); });
   readonly boards = signal<Board[]>([]);
   readonly cards = signal<Card[]>([]);
   readonly rows = signal<W[]>([]);
+  readonly retirement = signal<{ age: number; due: { id: string; name: string; age: number }[] }>({ age: 60, due: [] });
+  readonly retOpen = signal(false);
+  /** مربعات اختيار الصفوف (زي الديسكتوب). من غير «حذف المحدد»: الحذف الجماعي ممنوع */
   readonly mode = signal<'temp' | 'company' | 'mixed'>('mixed');
   readonly hidden = signal<string[]>([]);
   readonly supervisors = signal<{ id: string; code: string; name: string }[]>([]);
   readonly projects = signal<string[]>([]);
   readonly error = signal('');
   readonly page = signal(1);
+  readonly changeFor = signal('');
   readonly modal = signal(false);
   readonly saving = signal(false);
   readonly opts = signal<Opts | null>(null);
@@ -300,12 +314,12 @@ export class WorkersPage implements OnInit {
   ngOnInit() {
     const dept = this.openRoute.snapshot.queryParamMap.get('dept'); // 13م.4أ: من لوحات الموارد البشرية على قسم معيّن
     if (dept !== null) this.dept.set(dept);
+    const saved = this.step.saved(); if (saved) this.dept.set(saved.dept);
     void this.load();
     const open = this.openRoute.snapshot.queryParamMap.get('open'); // 11.7: التنبيه بيفتح الشخص نفسه (للي عنده تعديل)
     if (open && this.canEdit) void this.openEditById(open);
   }
   enter(id: string) { this.dept.set(id); this.f = { ...EMPTY }; this.page.set(1); void this.load(); }
-  back() { this.dept.set(null); this.f = { ...EMPTY }; void this.load(); }
   reload(debounce = false) {
     clearTimeout(this.qTimer);
     if (debounce) { this.qTimer = setTimeout(() => { this.page.set(1); void this.load(); }, 220); return; }
@@ -317,7 +331,8 @@ export class WorkersPage implements OnInit {
       let params = new HttpParams();
       const d = this.dept();
       for (const [k, v] of Object.entries({ ...this.f, departmentId: d ?? '' })) if (v) params = params.set(k, v);
-      const r = await firstValueFrom(this.http.get<{ boards: Board[]; cards: Card[]; rows: W[]; mode: 'temp' | 'company' | 'mixed'; hiddenFields: string[]; supervisors: { id: string; code: string; name: string }[]; projects: string[]; layout?: LayoutDocs }>('/api/v1/workers', { params }));
+      const r = await firstValueFrom(this.http.get<{ boards: Board[]; cards: Card[]; rows: W[]; mode: 'temp' | 'company' | 'mixed'; hiddenFields: string[]; supervisors: { id: string; code: string; name: string }[]; projects: string[]; layout?: LayoutDocs; retirement: { age: number; due: { id: string; name: string; age: number }[] } }>('/api/v1/workers', { params }));
+      this.retirement.set(r.retirement);
       this.boards.set(r.boards); this.cards.set(r.cards); this.rows.set(r.rows); this.mode.set(r.mode); this.hidden.set(r.hiddenFields); this.supervisors.set(r.supervisors); this.projects.set(r.projects); this.layoutDocs.set(r.layout ?? null);
     } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل العمال')); }
   }

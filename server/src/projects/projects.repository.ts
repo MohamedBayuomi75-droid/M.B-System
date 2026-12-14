@@ -33,6 +33,14 @@ export class ProjectsRepository {
   rows(collection: string, em?: EntityManager): Promise<{ id: string; data: Record<string, any>; rev: number }[]> { // eslint-disable-line @typescript-eslint/no-explicit-any
     return sharedRows(this.ds, collection, em); // 12.5ب: الكاش برا الـ transaction وجوه الحفظ قبل الكتابة (common/coalesce.ts)
   }
+  /** عدد مرفقات كل خطوة في مسار المشروع (المالك: project-steps، المعرف: projectId:stepKey) */
+  async stepFileCounts(projectId: string, em: EntityManager = this.ds.manager): Promise<Record<string, number>> {
+    const rows: { k: string; n: number }[] = await em.query(
+      `SELECT substring(owner_id FROM length($1) + 2) AS k, count(*)::int AS n FROM attachments
+       WHERE owner_collection = 'project-steps' AND left(owner_id, length($1) + 1) = $1 || ':' AND deleted_at IS NULL AND content IS NOT NULL AND superseded_at IS NULL GROUP BY 1`, [projectId]);
+    return Object.fromEntries(rows.map((r) => [r.k, r.n]));
+  }
+
   /** مسار المشروع المعتمد من إعدادات العملاء (clients.settings.projectWorkflow) — null = الافتراضي */
   async settingsWorkflow(em: EntityManager = this.ds.manager): Promise<unknown> {
     const [r] = await em.query(`SELECT data FROM docs WHERE key = 'clients.settings'`);

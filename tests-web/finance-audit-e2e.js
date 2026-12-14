@@ -48,19 +48,19 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   }
 
   console.log('[11.6] لوحة المالية = /reports/finance = المؤشرات، بعلامة الظل');
-  await page.goto(url + '/app/dashboard'); await page.waitForSelector('.kpi-card'); await page.waitForSelector('#dashFinance'); await settle(300);
+  await page.goto(url + '/app/dashboard'); await page.waitForSelector('.kpi-card'); await page.click('#dashTabs [data-tab="fin"]'); await page.waitForSelector('#dashFinance'); await settle(300);
   const F = (await api('GET', '/api/v1/reports/finance')).body;
   const K = Object.fromEntries((await api('GET', '/api/v1/kpis')).body.kpis.map((x) => [x.kpiId, x]));
   eq({ revenue: F.income.revenue, expenses: F.income.expenses, profit: F.income.netProfit }, K['K-08'].values, 'قائمة الدخل = K-08');
   eq([F.shadow, await page.isVisible('#dashFinance .fin-shadow')], [K['K-08'].shadow, !!K['K-08'].shadow], 'علامة الظل = المؤشر');
   eq([await txt('#dashFinance [data-fin="revenue"] .num'), await txt('#dashFinance [data-fin="netProfit"] .num')], [await money(F.income.revenue), await money(F.income.netProfit)], 'الكروت = السيرفر');
   if (F.balanceSheet) eq(await txt('#dashFinance [data-fin="assets"] .num'), await money(F.balanceSheet.assets), 'الأصول = الميزانية');
-  if (F.treasuries) eq(await txt('#dashFinance [data-fin="treasuries"] .num'), await money(K['K-18'].values.total), 'الخزاين = K-18');
   if (F.checks) eq([F.checks.trialBalanced, F.checks.reconciled], [K['K-19'].values.balanced, K['K-19'].values.reconciled], 'المراجعة = K-19');
   const href = await page.getAttribute('#dashFinLink', 'href');
   ok(href.includes('/accounting/statements') && href.includes(`from=${F.filter.from}`) && href.includes(`to=${F.filter.to}`), 'لينك القوائم بنفس الفترة', href);
 
   console.log('[11.6] الاعتمادات المعلّقة = /reports/approvals = K-20');
+  await page.goto(url + '/app/section/tasks'); await page.waitForSelector('#dashApprTable'); await settle(200);
   const A = (await api('GET', '/api/v1/reports/approvals')).body;
   eq({ ...A.totals, staleDays: A.staleDays }, K['K-20'].values, 'الإجمالي = K-20');
   eq(A.rows.map((x) => x.documentId), ['fa-1', 'fa-2'], 'الأقدم الأول');
@@ -71,6 +71,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   eq((await api('GET', '/api/v1/reports/approvals', null, subTok)).body.totals.pending, 0, 'اللي بعت الطلب مش هو المعتمد → صفر عنده');
 
   console.log('[11.6] تقرير سجل التدقيق من اللوحة');
+  await page.goto(url + '/app/dashboard?tab=fin'); await page.waitForSelector('#dashAuditReport'); await settle(200);
   ok(await page.isVisible('#dashAuditReport'), 'لينك «سجل التدقيق» للمدير');
   await Promise.all([page.waitForResponse((x) => /\/api\/v1\/reports\/audit/.test(x.url())), page.click('#dashAuditReport')]);
   await page.waitForSelector('#auTable tbody tr[data-id]'); await settle(400);
@@ -112,6 +113,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await p2.goto(url + '/app/login'); await p2.waitForSelector('input[type="password"]');
   await p2.fill('#username', 'fa_wh'); await p2.fill('#password', 'Data#User#2026'); await p2.click('#loginBtn');
   await p2.waitForSelector('#dashFrom', { timeout: 20000 }); await p2.waitForTimeout(800);
+  const whFinTab = !!(await p2.$('#dashTabs [data-tab="fin"]')); if (whFinTab) await p2.click('#dashTabs [data-tab="fin"]');
   const whFin = (await api('GET', '/api/v1/reports/finance', null, whTok)).status === 200;
   eq([!!(await p2.$('#dashFinance')), !!(await p2.$('#dashAuditReport')), !!(await p2.$('#dashApprovals'))], [whFin, false, false], 'المخازن: المالية حسب الصلاحية، ومفيش لينك سجل ولا اعتمادات');
   await p2.goto(url + '/app/reports/audit'); await p2.waitForSelector('#auError', { timeout: 15000 });

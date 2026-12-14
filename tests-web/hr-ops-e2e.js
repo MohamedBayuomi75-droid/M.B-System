@@ -8,7 +8,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
   const settle = (ms = 400) => page.waitForTimeout(ms);
-  let adminTok = await page.evaluate(() => WebSession.token());
+  await page.waitForLoadState('networkidle'); let adminTok = await page.evaluate(() => WebSession.token());
   page.on('request', (r) => { const h = r.headers().authorization; if (h && !r.headers()['x-e2e'] && /\/api\//.test(r.url()) && h.startsWith('Bearer ')) adminTok = h.slice(7); });
   page.on('dialog', (d) => d.accept());
   const api = (m, u, body, tok) => page.evaluate(async ([m, u, body, tok]) => {
@@ -77,7 +77,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   const p2err = []; p2.on('console', (m) => { if (m.type() === 'error') p2err.push(m.text()); });
   await p2.goto(url + '/app/login'); await p2.waitForSelector('input[type="password"]');
   await p2.fill('#username', 'ho_v'); await p2.fill('#password', 'Data#User#2026'); await p2.click('#loginBtn');
-  await p2.waitForTimeout(1500);
+  await p2.waitForURL((u) => !u.pathname.endsWith('/login'), { timeout: 30000 });
   await p2.goto(url + '/app/performance'); await p2.waitForSelector('[data-pf-section="worker"]', { timeout: 20000 }); await p2.waitForTimeout(300);
   ok(await p2.$('#btnAddPerf:disabled') && await p2.$('.btn-del-perf:disabled'), 'التقييم: مفيش إضافة ولا حذف');
   await p2.goto(url + '/app/transfers'); await p2.waitForSelector('#trTable', { timeout: 20000 }); await p2.waitForTimeout(300);

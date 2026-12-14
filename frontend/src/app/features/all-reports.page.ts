@@ -7,7 +7,7 @@ interface Rep { label: string; desc: string; path: string; icon: string; page?: 
 interface Sec { id: string; label: string; icon: string; reps: Rep[] }
 
 /** كل تقارير النظام في مكان واحد (D5): بتتجمّع بالقسم، وكل مستخدم بيشوف بس اللي صلاحيته تسمح بيها (السيرفر هو اللي بيفرض). */
-const SECTIONS: Sec[] = [
+export const ALL_REPORTS: Sec[] = [
   { id: 'projects', label: 'المشاريع والعملاء', icon: '🏗️', reps: [
     { label: 'تقرير المشاريع', desc: 'الموقف والتنفيذ والتأخير والتكلفة والميزانية والربحية لكل مشروع', path: '/reports/projects', icon: '📊', page: 'projects' },
     { label: 'تقارير العملاء والمشاريع', desc: 'العملاء والعقود والمستخلصات والتحصيلات والمقايسات', path: '/client-reports', icon: '🧾', page: 'clients.reports' },
@@ -83,7 +83,7 @@ export class AllReportsPage {
     const n = this.isFav(p) ? this.favSet().filter((x) => x !== p) : [...this.favSet(), p];
     this.favSet.set(n); try { localStorage.setItem('arFav', JSON.stringify(n)); } catch { /* */ }
   }
-  readonly favs = computed(() => { const all = SECTIONS.flatMap((s) => s.reps).filter((r) => this.allowed(r)); return this.favSet().map((p) => all.find((r) => r.path === p)).filter((r): r is Rep => !!r); });
+  readonly favs = computed(() => { const all = ALL_REPORTS.flatMap((s) => s.reps).filter((r) => this.allowed(r)); return this.favSet().map((p) => all.find((r) => r.path === p)).filter((r): r is Rep => !!r); });
   private readonly norm = (v: string) => v.toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
   private allowed(r: Rep) {
     if (r.admin) return this.session.me()?.role === 'admin';
@@ -91,6 +91,6 @@ export class AllReportsPage {
   }
   readonly visible = computed(() => {
     const n = this.norm(this.query().trim());
-    return SECTIONS.map((s) => ({ ...s, reps: s.reps.filter((r) => this.allowed(r) && (!n || this.norm(`${r.label} ${r.desc} ${s.label}`).includes(n))) })).filter((s) => s.reps.length);
+    return ALL_REPORTS.map((s) => ({ ...s, reps: s.reps.filter((r) => this.allowed(r) && (!n || this.norm(`${r.label} ${r.desc} ${s.label}`).includes(n))) })).filter((s) => s.reps.length);
   });
 }

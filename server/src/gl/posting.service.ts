@@ -89,7 +89,9 @@ export class PostingService implements OnModuleInit {
     const tr = new Map(treasuries.map((t) => [t.id, t.account_id]));
     const adminCc = centers.find((c) => c.kind === 'admin' && c.active)?.id ?? null;
     const equipmentCc = centers.find((c) => c.kind === 'equipment' && c.active)?.id ?? null;
+    const invoiceById = new Map(invs.map((i) => [i.id, i.data]));
     const ctx: PostCtx = {
+      invoice: (id) => invoiceById.get(id) ?? null,
       ccByProjectId: (id) => ccByProject.get(id) ?? null,
       ccByProjectName: (name) => { const id = name ? projByName.get(name) : undefined; return id ? ccByProject.get(id) ?? null : null; },
       adminCc, equipmentCc,
@@ -112,7 +114,7 @@ export class PostingService implements OnModuleInit {
       if (!(await this.repo.approvals(em)).some((a) => a.doc_type === t.docType && a.version === t.version)) throw bad(`قالب «${t.label}» (نسخة ${t.version}) مش معتمد — المدير المالي يعتمده الأول`, 'TEMPLATE_NOT_APPROVED');
       const { ctx, byKey, byId } = await this.context(em);
       for (const k of t.keys) { const a = byKey.get(k); if (!a) throw bad(`حساب القالب «${k}» مش موجود في الدليل`, 'TEMPLATE_ACCOUNT'); if (a.child_count > 0 || !a.active) throw bad(`حساب القالب ${a.code} مش تحليلي أو موقوف`, 'TEMPLATE_ACCOUNT'); }
-      const docs = ACCRUAL_TYPES[t.docType] ? await this.accrualDocs(t.docType, dto.dateFrom, dto.dateTo, em) : RELATIONAL_TYPES.includes(t.docType) ? await this.repo.collectionDocs(t.docType === 'client-collection-reversal', dto.dateFrom, dto.dateTo, em) : await this.repo.documents(SOURCE_COLLECTION[t.docType], t.docType, dto.dateFrom, dto.dateTo, em);
+      const docs = ACCRUAL_TYPES[t.docType] ? await this.accrualDocs(t.docType, dto.dateFrom, dto.dateTo, em) : RELATIONAL_TYPES.includes(t.docType) ? await this.relationalDocs(t.docType, dto.dateFrom, dto.dateTo, em) : await this.repo.documents(SOURCE_COLLECTION[t.docType], t.docType, dto.dateFrom, dto.dateTo, em);
       const skipped: { id: string; reason: string }[] = [];
       const journals: { id: string; date: string; description: string; total: Money; lines: J[]; sourceId: string }[] = [];
       for (const d of docs) {
@@ -132,6 +134,13 @@ export class PostingService implements OnModuleInit {
       await this.repo.addEvent(em, 'gl-posting-batch.generated', id, { id, docType: t.docType, journals: journals.length, skipped: skipped.length, total: total.toFixed(2) }, u.id);
     }).catch((e) => { if (/uq_gl_journals_source/.test(String(e?.message))) throw bad('فيه مستند اتولّد له قيد في نفس اللحظة — جرّب تاني'); throw e; });
     return this.get(u, id);
+  }
+
+  private relationalDocs(docType: string, from: string, to: string, em?: Parameters<PostingRepository['rows']>[1]) {
+    const reversal = docType.endsWith('-reversal');
+    if (docType.startsWith('subcontractor-payment')) return this.repo.subcontractPayments(reversal, from, to, em);
+    if (docType.startsWith('subcontractor-certificate')) return this.repo.subcontractDocs(reversal, from, to, em);
+    return docType.startsWith('client-certificate') ? this.repo.certificateDocs(reversal, from, to, em) : this.repo.collectionDocs(reversal, from, to, em);
   }
 
   /** مستندات الاستحقاق (شخص × شهر كامل في الفترة) من محرك المستحقات — اللي مالهاش قيد شغّال */
@@ -226,6 +235,7 @@ export class PostingService implements OnModuleInit {
     const prUnposted = new Map<string, Money>();
     const wp = await this.repo.rows('workerPayments');
     simulate('worker-payment', upTo(wp), await this.repo.sourceIds('worker-payment', true), payKeys, prUnposted);
+    simulate('expense-advance', upTo(await this.repo.rows('expenses')), await this.repo.sourceIds('expense-advance', true), payKeys, prUnposted);
     const fm0 = firstMonth(c);
     const start = od && fm0 && fm0 < od.slice(0, 7) ? od.slice(0, 7) : fm0;
     if (start && start <= asOf.slice(0, 7)) {

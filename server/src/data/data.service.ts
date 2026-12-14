@@ -275,6 +275,11 @@ export class DataService {
   /** صلاحية الصفحة/العلم + الحقول المحمية + نطاق المشروع للنسخة الحالية — يرجّع سبب الرفض أو null */
   private authorize(user: AuthUser, c: RecordChangeDto, action: WriteAction, live: RecordRow | null): string | null {
     if (!canWrite(user, c.collection, action)) return 'FORBIDDEN';
+    // المهمة اليومية: اللي كلّف (أو المدير) بس يعدّلها أو يمسحها
+    if (c.collection === 'dailyTasks' && live && user.role !== 'admin' && !user.permissions.manageUsers) {
+      const d = live.data as { byUserId?: string; by?: string };
+      if (d.byUserId ? d.byUserId !== user.id : ![user.name, user.username].includes(String(d.by ?? ''))) return 'FORBIDDEN';
+    }
     const hf = hiddenFields(user, c.collection);
     if (hf.length && [...Object.keys(c.set ?? {}), ...(c.unset ?? [])].some((f) => hf.includes(f))) return 'FIELD_FORBIDDEN';
     if (live && !inProjectScope(user, c.collection, live.data)) return 'OUT_OF_PROJECT_SCOPE';

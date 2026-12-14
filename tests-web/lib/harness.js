@@ -29,7 +29,7 @@ async function startWebServer() {
   let stderr = '';
   proc.stderr.on('data', (d) => { stderr += d; });
   const base = `http://127.0.0.1:${port}`;
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0; i < 600; i++) { // لحد دقيقة: الجهاز البطيء بيتأخر في تشغيل السيرفر
     try { const r = await fetch(base + '/api/health'); if (r.ok) break; } catch (e) { /* لسه */ }
     if (proc.exitCode !== null) throw new Error('server exited: ' + stderr.slice(-500));
     await new Promise((r) => setTimeout(r, 100));

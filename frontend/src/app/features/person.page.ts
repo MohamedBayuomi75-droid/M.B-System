@@ -1,3 +1,4 @@
+import { PersonChangeComponent } from './person-change.component';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -29,7 +30,7 @@ const ST: Record<string, string> = { valid: 'سارية', active: 'سارية', 
  */
 @Component({
   selector: 'app-person-page',
-  imports: [FormsModule, RouterLink, AttachmentsPanelComponent, PageToolsComponent],
+  imports: [FormsModule, RouterLink, AttachmentsPanelComponent, PageToolsComponent, PersonChangeComponent],
   template: `
     @if (error()) { <div class="alert alert-danger" id="pdError">{{ error() }}</div> }
     @if (d(); as d) {
@@ -37,11 +38,12 @@ const ST: Record<string, string> = { valid: 'سارية', active: 'سارية', 
       <div class="page eq-detail-page person-detail-page" id="personPage" [attr.data-kind]="d.kind">
         <div class="eq-detail-head">
           <div>
-            <a class="btn btn-outline btn-sm" id="btnPersonDetBack" [routerLink]="[list().path]">← رجوع للقائمة</a>
             <h2 class="page-title" style="margin:8px 0 0;">{{ p.name }} <span style="font-size:14px;color:var(--ink-soft);">{{ p.code }}</span></h2>
             <p class="page-sub" style="margin:4px 0 0;">{{ d.kindLabel }} · {{ d.view.statusLabel }}</p>
           </div>
           <div class="eq-detail-actions btn-row">
+            @if (d.can.edit) { <button type="button" class="btn btn-outline" id="btnPersonChange" (click)="changing.set(true)">🔁 طلب تغيير وظيفي</button> }
+            @if (changing()) { <mb-person-change [kind]="kind" [personId]="id" (closed)="changing.set(false); load()" /> }
             @if (d.can.edit) { <a class="btn btn-primary" id="btnPersonDetEdit" [routerLink]="[list().path]" [queryParams]="{ open: p.id }">تعديل البيانات</a> }
           </div>
         </div>
@@ -158,6 +160,7 @@ export class PersonPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   readonly d = signal<R>(null); readonly error = signal(''); readonly busy = signal(false);
   kind = 'worker'; id = ''; note = '';
+  readonly changing = signal(false);
   period = 'month'; from = ''; to = '';
   readonly pers = [{ v: 'month', l: 'الشهر الحالي' }, { v: 'prev', l: 'الشهر السابق' }, { v: 'year', l: 'السنة' }, { v: 'all', l: 'الكل' }];
   readonly list = signal(LIST['worker']);
@@ -178,6 +181,8 @@ export class PersonPage implements OnInit {
       const d = await firstValueFrom(this.http.get<R>(`/api/v1/person-page/${encodeURIComponent(this.kind)}/${encodeURIComponent(this.id)}`, { params }));
       this.d.set(d); this.error.set('');
       if (this.period !== 'custom') { this.from = d.range.from; this.to = d.range.to; }
+      // زرار «كشف حساب» في القايمة بيفتح على الحساب المالي
+      if (this.route.snapshot.fragment === 'personFin') setTimeout(() => document.getElementById('personFin')?.scrollIntoView(), 50);
     } catch (e) { this.error.set(errorMessage(e, 'السجل غير موجود')); }
   }
   setPeriod(v: string) { this.period = v; void this.load(); }

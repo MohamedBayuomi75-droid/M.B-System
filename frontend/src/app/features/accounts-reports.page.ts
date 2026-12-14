@@ -14,6 +14,12 @@ type R = any;
  * ربحية المشاريع من جهة العملاء (عقود/مستخلصات معتمدة/محصّل/متبقي/محتجز بـ Money)، والتكلفة والهامش بيظهروا بس لو عندك صلاحية التكاليف.
  * وروابط لباقي التقارير (موردين، مخازن، عمالة، محاسبة عامة…).
  */
+export const ACCOUNTS_REPORT_LINKS = [
+  { path: '/client-reports', label: 'تقارير العملاء' }, { path: '/client-accounts', label: 'حسابات العملاء' }, { path: '/supplier-reports', label: 'تقارير الموردين' },
+  { path: '/reports/projects', label: 'تقرير المشاريع' }, { path: '/reports/warehouses', label: 'تقرير المخازن' }, { path: '/reports/labor', label: 'تقرير العمالة' },
+  { path: '/reports/equipment', label: 'تقرير المعدات' }, { path: '/accounting/statements', label: 'القوائم المالية' },
+];
+
 @Component({
   selector: 'app-accounts-reports',
   imports: [RouterLink, PageToolsComponent],
@@ -55,11 +61,7 @@ export class AccountsReportsPage implements OnInit {
   private readonly http = inject(HttpClient);
   readonly d = signal<R>(null); readonly error = signal('');
   money = money;
-  readonly links = [
-    { path: '/client-reports', label: 'تقارير العملاء' }, { path: '/client-accounts', label: 'حسابات العملاء' }, { path: '/supplier-reports', label: 'تقارير الموردين' },
-    { path: '/reports/projects', label: 'تقرير المشاريع' }, { path: '/reports/warehouses', label: 'تقرير المخازن' }, { path: '/reports/labor', label: 'تقرير العمالة' },
-    { path: '/reports/equipment', label: 'تقرير المعدات' }, { path: '/accounting/statements', label: 'القوائم المالية' },
-  ];
+  readonly links = ACCOUNTS_REPORT_LINKS;
   async ngOnInit() {
     try { this.d.set(await firstValueFrom(this.http.get<R>('/api/v1/accounts-reports/summary'))); } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل تقارير الحسابات')); }
   }

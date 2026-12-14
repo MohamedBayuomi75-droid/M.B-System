@@ -32,12 +32,16 @@ const arAr = (a: string, b: string) => a.localeCompare(b, 'ar');
 
 export interface CostCtx {
   projects: J[]; people: People; employees: J[]; equipment: J[]; att: J[]; flags: Map<string, Flag[]>; eqDaily: J[]; fuelLogs: J[]; equipmentLogs: J[]; projectDaily: J[];
+  /** أعمال مستخلصات مقاولي الباطن المعتمدة (project = اسم المشروع) — بتدخل في عمود «تكاليف» */
+  subcontract?: J[];
   expenses: J[]; costs: J[]; invoices: J[]; suppliers: J[]; movements: J[]; items: J[]; clientInvoices: J[]; idlePercent: number;
 }
 const inRange = (d: unknown, from?: string, to?: string) => !((from && s(d) < from) || (to && s(d) > to));
 const onProject = (x: J, name: string) => !!x && s(x.project) === name;
 /** 11.8: سجلات المشروع من فهرس (مرة واحدة لكل مصفوفة) — وبعدها نفس الشرط `onProject`؛ والاسم الفاضي بيمسح الكل زي الأول */
 const onP = <T extends J>(xs: T[], name: string): T[] => (name ? bucket(xs, 'project', (x: J) => (x ? [s(x.project)] : []), name) : xs);
+
+const NONE: J[] = [];
 
 // ---------------- القديم
 /** projectSupplyCostLines (helpers.js) */
@@ -78,6 +82,7 @@ function legacySummaryCalc(c: CostCtx, projectName: string, from?: string, to?: 
   let expenses = 0, costsAmt = 0;
   for (const e of onP(c.expenses, name)) if (onProject(e, name) && inRange(e.date, from, to)) expenses += toInt(e.amount);
   for (const x of onP(c.costs, name)) if (onProject(x, name) && inRange(x.date, from, to)) costsAmt += toInt(x.amount);
+  for (const x of onP(c.subcontract ?? NONE, name)) if (onProject(x, name) && inRange(x.date, from, to)) costsAmt += toInt(x.amount);
   labor = toInt(labor); equip = toInt(equip); fuel = toInt(fuel); maint = toInt(maint); expenses = toInt(expenses); costsAmt = toInt(costsAmt);
   let suppliers = 0, warehouse = 0;
   for (const l of supplyLines(c, name, from, to)) { if (l.source === 'supplier') suppliers += l.amount; else warehouse += l.amount; }
@@ -91,6 +96,8 @@ function legacySummaryCalc(c: CostCtx, projectName: string, from?: string, to?: 
 export interface NewSummary { labor: string; equip: string; fuel: string; maint: string; advances: string; expenses: string; costs: string; suppliers: string; warehouse: string; total: string; budget: number; budgetStatus: string; pendingDailies: number }
 /** المصروف بكل سطوره (تصليح F-10): السطور لو موجودة، وإلا المبلغ */
 export const expenseAmount = (e: J): string => (Array.isArray(e.lines) && e.lines.length ? m(Money.sum(e.lines.map((l: J) => String(toInt(l && l.amount))).concat(['0']))) : String(toInt(e.amount)));
+/** «المصاريف» اللي على شخص = سلفة بتتخصم من قبضه، فمش تكلفة زيادة (قرار المستخدم 2026-12-13). مصروف المعدة تكلفة حقيقية. العمود القديم (legacy) زي ما هو للمقارنة. */
+export const isPersonAdvance = (e: J): boolean => !!e.personId && (e.personKind || (e.equipmentId ? 'equipment' : '')) !== 'equipment';
 function newSummaryCalc(c: CostCtx, projectName: string, from?: string, to?: string): NewSummary {
   const name = s(projectName);
   const z = () => Money.zero();
@@ -100,8 +107,9 @@ function newSummaryCalc(c: CostCtx, projectName: string, from?: string, to?: str
   for (const f of onP(c.fuelLogs, name)) if (onProject(f, name) && inRange(f.date, from, to)) fuel = fuel.plus(String(toInt(f.cost)));
   for (const l of onP(c.equipmentLogs, name)) if (onProject(l, name) && inRange(l.date, from, to)) maint = maint.plus(String(toInt(l.cost)));
   for (const pd of onP(c.projectDaily, name)) if (onProject(pd, name) && inRange(pd.date, from, to)) { labor = labor.plus(String(toInt(pd.laborCost))); equip = equip.plus(String(toInt(pd.equipCost))); fuel = fuel.plus(String(toInt(pd.fuelCost))); }
-  for (const e of onP(c.expenses, name)) if (onProject(e, name) && inRange(e.date, from, to)) expenses = expenses.plus(expenseAmount(e));
+  for (const e of onP(c.expenses, name)) if (!isPersonAdvance(e) && onProject(e, name) && inRange(e.date, from, to)) expenses = expenses.plus(expenseAmount(e));
   for (const x of onP(c.costs, name)) if (onProject(x, name) && inRange(x.date, from, to)) costsAmt = costsAmt.plus(String(toInt(x.amount)));
+  for (const x of onP(c.subcontract ?? NONE, name)) if (onProject(x, name) && inRange(x.date, from, to)) costsAmt = costsAmt.plus(String(x.amount));
   for (const l of supplyLines(c, name, from, to, 'new')) { if (l.source === 'supplier') suppliers = suppliers.plus(String(l.amount)); else warehouse = warehouse.plus(String(l.amount)); }
   const total = Money.sum([labor, equip, fuel, maint, expenses, costsAmt, suppliers, warehouse].map(m));
   const budget = budgetOf(c, name);
@@ -114,7 +122,7 @@ export function compNames(c: CostCtx): string[] {
   const set = new Map<string, true | 'free'>();
   for (const p of c.projects) if (p && p.name) set.set(s(p.name), true);
   const add = (v: unknown) => { const n = s(v); if (n && !set.has(n)) set.set(n, 'free'); };
-  c.expenses.forEach((e) => e && add(e.project)); c.costs.forEach((x) => x && add(x.project)); c.invoices.forEach((i) => i && add(i.project));
+  c.expenses.forEach((e) => e && add(e.project)); (c.subcontract ?? NONE).forEach((x) => add(x.project)); c.costs.forEach((x) => x && add(x.project)); c.invoices.forEach((i) => i && add(i.project));
   c.movements.forEach((mv) => mv && mv.type === 'out' && add(mv.project));
   return [...set.keys()];
 }
@@ -250,7 +258,7 @@ function projectDepsOf(c: CostCtx, name: string): unknown[] {
   d.push('|eq');
   const eqById = firstById(c.equipment);
   for (const x of onP(c.eqDaily, name)) d.push(x, x && eqById.get(x.equipmentId));
-  for (const xs of [c.fuelLogs, c.equipmentLogs, c.projectDaily, c.expenses, c.costs]) { d.push('|'); for (const x of onP(xs, name)) d.push(x); }
+  for (const xs of [c.fuelLogs, c.equipmentLogs, c.projectDaily, c.expenses, c.costs, c.subcontract ?? NONE]) { d.push('|'); for (const x of onP(xs, name)) d.push(x); }
   d.push('|inv');
   const stocked = groupBy(c.movements, 'stocked', (mv: J) => (mv && (mv.type === 'in' || mv.type === 'adjust_in') && mv.supplierInvoiceId ? [mv.supplierInvoiceId] : []));
   for (const inv of onP(c.invoices, name)) d.push(inv, !!inv && stocked.has(inv.id));

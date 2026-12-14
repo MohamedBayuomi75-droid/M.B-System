@@ -28,6 +28,43 @@ export class PostingRepository {
       ${reversal ? "AND EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'client-collection' AND j.source_id = c.id::text AND j.status = 'posted')" : ''}
       ORDER BY ${dateExpr}, c.id`, [from, to, type, reversal ? 'ملغي' : 'مسجّل']);
   }
+  /** مستخلصات العملاء للترحيل: المعتمدة في الفترة (أو الملغية بعد ترحيلها بتاريخ الإلغاء)، ومبالغها = الفرق عن المستخلص السابق */
+  certificateDocs(reversal: boolean, from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
+    const type = reversal ? 'client-certificate-reversal' : 'client-certificate';
+    const dateExpr = reversal ? `to_char(c.updated_at AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD')` : `to_char(c.cert_date, 'YYYY-MM-DD')`;
+    return this.m(em).query(`SELECT c.id::text AS id, jsonb_build_object('id', c.id::text, 'code', c.code, 'customerId', c.customer_id, 'projectId', c.project_id, 'date', ${dateExpr},
+        'gross', (c.cumulative_gross - c.prev_cumulative_gross)::text, 'payable', c.payable::text, 'vat', c.vat_amount::text,
+        'retention', (c.retention_amount - coalesce(p.retention_amount, 0))::text, 'withholding', (c.withholding_amount - coalesce(p.withholding_amount, 0))::text,
+        'advance', (c.advance_deduct - coalesce(p.advance_deduct, 0))::text, 'deductions', (c.deductions - coalesce(p.deductions, 0))::text) AS data
+      FROM client_certificates c LEFT JOIN client_certificates p ON p.id = c.prev_cert_id
+      WHERE c.status = ANY($4) AND ${dateExpr} BETWEEN $1 AND $2
+      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = $3 AND j.source_id = c.id::text AND j.status <> 'cancelled')
+      ${reversal ? "AND EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'client-certificate' AND j.source_id = c.id::text AND j.status = 'posted')" : ''}
+      ORDER BY ${dateExpr}, c.code`, [from, to, type, reversal ? ['ملغي'] : ['معتمد', 'محصّل جزئياً', 'محصّل']]);
+  }
+  /** مستخلصات مقاولي الباطن: المعتمدة في الفترة، أو الملغية بعد ترحيلها (بتاريخ الإلغاء) */
+  subcontractDocs(reversal: boolean, from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
+    const type = reversal ? 'subcontractor-certificate-reversal' : 'subcontractor-certificate';
+    const dateExpr = reversal ? `to_char(c.updated_at AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD')` : `to_char(c.cert_date, 'YYYY-MM-DD')`;
+    return this.m(em).query(`SELECT c.id::text AS id, jsonb_build_object('id', c.id::text, 'code', c.code, 'party', p.name, 'projectId', c.project_id, 'date', ${dateExpr},
+        'works', c.works::text, 'retention', c.retention_amount::text, 'withholding', c.withholding_amount::text, 'vat', c.vat_amount::text, 'payable', c.payable::text) AS data
+      FROM subcontractor_certificates c JOIN subcontractors p ON p.id = c.subcontractor_id
+      WHERE c.status = $4 AND ${dateExpr} BETWEEN $1 AND $2
+      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = $3 AND j.source_id = c.id::text AND j.status <> 'cancelled')
+      ${reversal ? "AND EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'subcontractor-certificate' AND j.source_id = c.id::text AND j.status = 'posted')" : ''}
+      ORDER BY ${dateExpr}, c.code`, [from, to, type, reversal ? 'ملغي' : 'معتمد']);
+  }
+  /** دفعات مقاولي الباطن: السارية في الفترة، أو الملغاة بعد ترحيلها (بتاريخ الإلغاء) */
+  subcontractPayments(reversal: boolean, from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
+    const type = reversal ? 'subcontractor-payment-reversal' : 'subcontractor-payment';
+    const dateExpr = reversal ? `to_char(c.updated_at AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD')` : `to_char(c.pay_date, 'YYYY-MM-DD')`;
+    return this.m(em).query(`SELECT c.id::text AS id, jsonb_build_object('id', c.id::text, 'code', c.code, 'party', p.name, 'kind', c.kind, 'amount', c.amount::text, 'treasuryId', c.treasury_id, 'date', ${dateExpr}) AS data
+      FROM subcontractor_payments c JOIN subcontractors p ON p.id = c.subcontractor_id
+      WHERE c.status = $4 AND ${dateExpr} BETWEEN $1 AND $2
+      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = $3 AND j.source_id = c.id::text AND j.status <> 'cancelled')
+      ${reversal ? "AND EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'subcontractor-payment' AND j.source_id = c.id::text AND j.status = 'posted')" : ''}
+      ORDER BY ${dateExpr}, c.code`, [from, to, type, reversal ? 'ملغاة' : 'سارية']);
+  }
   accounts(em?: EntityManager): Promise<J[]> {
     return this.m(em).query(`SELECT a.id, a.code, a.name, a.system_key, a.active, a.requires_cost_center, (SELECT count(*)::int FROM gl_accounts c WHERE c.parent_id = a.id) AS child_count FROM gl_accounts a`);
   }

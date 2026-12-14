@@ -62,6 +62,13 @@ export class InventoryRepository {
         ELSE 0 END), 0)::text AS qty
       FROM legacy_records WHERE collection = 'warehouses.movements' AND deleted_at IS NULL AND data->>'itemId' IS NOT NULL GROUP BY 1`, [locationId]);
   }
+  /** حركات صنف واحد بنفس الترتيب الزمني — لبناء طبقات FIFO */
+  async itemMovements(itemId: string, q: Q = this.ds): Promise<{ id: string; type: string; item_id: string; qty: string; location_id: string; to_location_id: string; unit_cost: string | null }[]> {
+    return q.query(`SELECT id, data->>'type' AS type, data->>'itemId' AS item_id, coalesce(data->>'qty','0') AS qty, coalesce(data->>'locationId','') AS location_id,
+        coalesce(data->>'toLocationId','') AS to_location_id, nullif(data->>'unitCost','') AS unit_cost
+      FROM legacy_records WHERE collection = 'warehouses.movements' AND deleted_at IS NULL AND data->>'itemId' = $1
+      ORDER BY coalesce(nullif(data->>'date',''), '0000-01-01'), coalesce((substring(id from '(\\d+)\\s*$'))::bigint, 0), id`, [itemId]);
+  }
   /** كل حركات المخازن لحد تاريخ (شامل) بترتيب زمني ثابت (التاريخ ثم رقم الحركة) — لإعادة بناء التقييم في تاريخ سابق (باك لوج #5). قراءة فقط. */
   async movementsUpTo(asOf: string, q: Q = this.ds): Promise<{ id: string; type: string; item_id: string; qty: string; location_id: string; to_location_id: string; unit_cost: string | null }[]> {
     return q.query(`SELECT id, data->>'type' AS type, data->>'itemId' AS item_id, coalesce(data->>'qty','0') AS qty, coalesce(data->>'locationId','') AS location_id,

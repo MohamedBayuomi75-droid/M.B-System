@@ -31,6 +31,11 @@ describe('roles.ts templates', () => {
     expect(pm.manageUsers || pm.deleteData).toBe(false);
   });
 
+  it('hr: no suppliers / clients / general accounting / project costs (user decision 2026-12-13)', () => {
+    for (const k of PAGES.filter((x) => x === 'costs' || /^(ledger|clients|warehouses|safety|gl)\./.test(x))) expect(T.hr.pages[k].view).toBe(false);
+    expect(T.hr.pages.workers.edit).toBe(true);
+  });
+
   it('templates are fresh copies', () => {
     roleTemplates().admin.pages.dashboard.view = false;
     expect(roleTemplates().admin.pages.dashboard.view).toBe(true);

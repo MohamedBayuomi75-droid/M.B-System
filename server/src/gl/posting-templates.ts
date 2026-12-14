@@ -1,4 +1,5 @@
 import { Money } from '../common/money';
+import { expenseAmount } from '../dues/dues-rules';
 import type { J } from './gl-rules';
 
 /**
@@ -20,6 +21,8 @@ export interface PostCtx {
    * لو الفاتورة اترحّلت قبل الإلغاء، المرتجع بيترحّل عشان يرجّع الأستاذ صفر.
    */
   voidedUnposted?: (invoiceId: string) => boolean;
+  /** فاتورة المورد بمعرّفها — لاستلام المخزن المربوط بيها */
+  invoice?: (invoiceId: string) => J | null;
 }
 /** سطر بمفتاح حساب (أو معرّف حساب مباشر للخزاين) */
 /** `party`: الطرف (مورد / عامل / …) على سطور حسابات المراقبة — عشان مطابقة الحساب الفرعي بالأستاذ (10.5، د-9) */
@@ -77,6 +80,68 @@ function collectionLines(d: J, sign: 1 | -1): Built | { skip: string } {
     { key: 'ar.control', ...(rev ? { debit: a } : { credit: a }), description: `العميل — ${ref}`, party },
   ] };
 }
+/**
+ * مستخلص عميل معتمد (sign=1) أو عكس الملغي (sign=-1). المبالغ = الفرق عن المستخلص السابق (التراكمي ده − التراكمي السابق)،
+ * والمبلغ السالب (رد محتجز مثلاً) بيتقلب للناحية التانية.
+ */
+function certificateLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | { skip: string } {
+  const ref = s(d.code) || s(d.id);
+  const party = { type: 'customer', id: s(d.customerId) };
+  const cc = (d.projectId ? ctx.ccByProjectId(s(d.projectId)) : null) ?? ctx.adminCc;
+  const label = `${sign === 1 ? '' : 'عكس '}مستخلص ${ref}`;
+  const lines: TLine[] = [];
+  const add = (key: string, v: unknown, debitSide: boolean, what: string, extra: Partial<TLine> = {}) => {
+    const m = amt(v);
+    if (m.isZero()) return;
+    const debit = (debitSide !== m.isNegative()) === (sign === 1);
+    lines.push({ key, ...(debit ? { debit: m.abs() } : { credit: m.abs() }), description: `${what} — ${label}`, ...extra });
+  };
+  add('ar.control', d.payable, true, 'العميل', { party });
+  add('ar.retention', d.retention, true, 'محتجز ضمان الأعمال', { party });
+  add('tax.wht_receivable', d.withholding, true, 'خصم من المنبع');
+  add('ar.advances', d.advance, true, 'استهلاك دفعة مقدمة', { party });
+  add('revenue.certificates', d.deductions, true, 'استقطاعات', { cc });
+  add('revenue.certificates', d.gross, false, 'إيراد الأعمال', { cc });
+  add('tax.vat_output', d.vat, false, 'ضريبة القيمة المضافة');
+  if (!lines.length) return { skip: 'المستخلص مالوش مبالغ في الفترة' };
+  return { date: s(d.date), description: label, lines };
+}
+const CERT_KEYS = ['ar.control', 'ar.retention', 'tax.wht_receivable', 'ar.advances', 'revenue.certificates', 'tax.vat_output'];
+/** مستخلص مقاول باطن معتمد (sign=1) أو عكس الملغي (sign=-1). الطرف في وصف السطر (مفيش party_type للمقاولين لسه). */
+function subcontractLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | { skip: string } {
+  const label = `${sign === 1 ? '' : 'عكس '}مستخلص باطن ${s(d.code) || s(d.id)} — ${s(d.party)}`;
+  const cc = (d.projectId ? ctx.ccByProjectId(s(d.projectId)) : null) ?? ctx.adminCc;
+  const lines: TLine[] = [];
+  const add = (key: string, v: unknown, debitSide: boolean, what: string, extra: Partial<TLine> = {}) => {
+    const m = amt(v);
+    if (m.isZero()) return;
+    lines.push({ key, ...(debitSide === (sign === 1) ? { debit: m } : { credit: m }), description: `${what} — ${label}`, ...extra });
+  };
+  add('cost.subcontractors', d.works, true, 'أعمال', { cc });
+  add('tax.vat_input', d.vat, true, 'ضريبة القيمة المضافة');
+  add('ap.subcontractors', d.payable, false, 'مستحق المقاول');
+  add('ap.retention', d.retention, false, 'محتجز ضمان الأعمال');
+  add('tax.wht_payable', d.withholding, false, 'خصم تحت الحساب');
+  if (!lines.length) return { skip: 'المستخلص مالوش مبالغ' };
+  return { date: s(d.date), description: label, lines };
+}
+const SUB_KEYS = ['cost.subcontractors', 'tax.vat_input', 'ap.subcontractors', 'ap.retention', 'tax.wht_payable'];
+/** دفعة مقاول باطن: مدين المقاول (أو المحتجز) / دائن الخزنة، والعكس للملغاة */
+function subPaymentLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | { skip: string } {
+  const a = amt(d.amount);
+  if (!pos(a)) return { skip: 'المبلغ صفر' };
+  const tr = ctx.treasuryAccount(d.treasuryId);
+  if (!tr) return { skip: 'الخزنة مش مربوطة بحساب' };
+  const release = d.kind === 'retention';
+  const label = `${sign === 1 ? '' : 'عكس '}${release ? 'رد محتجز' : 'سداد'} مقاول باطن ${s(d.code) || s(d.id)} — ${s(d.party)}`;
+  return { date: s(d.date), description: label, lines: [
+    { key: release ? 'ap.retention' : 'ap.subcontractors', ...(sign === 1 ? { debit: a } : { credit: a }), description: label },
+    { accountId: tr, ...(sign === 1 ? { credit: a } : { debit: a }), description: `الخزنة — ${label}` },
+  ] };
+}
+const SUB_PAY_KEYS = ['ap.subcontractors', 'ap.retention', 'cash.main'];
+const movementValue = (d: J) => Money.of(String(d.qty ?? 0)).times(String(d.unitCost ?? 0)).round();
+
 export const POSTING_TEMPLATES: Template[] = [
   {
     docType: 'supplier-invoice', version: 2, label: 'فاتورة مورد', source: 'ledger.invoices (مش مرتجع)',
@@ -146,6 +211,23 @@ export const POSTING_TEMPLATES: Template[] = [
     },
   },
   {
+    docType: 'expense-advance', version: 1, label: 'سلفة (مصاريف على شخص)', source: 'expenses (المصاريف المسجّلة على شخص)',
+    spec: ['مدين: سلف العمال / الموظفين (1241 / 1242) — وعليه الشخص كطرف', 'دائن: خزاين المواقع (العُهد) (1212)', 'السلفة بتتقفل في قيد الاستحقاق من قبض الشخص', 'مصروف المعدة أو المصروف اللي مش على شخص مش سلفة — مالوش قيد هنا'],
+    keys: ['advances.workers', 'advances.employees', 'cash.sites'],
+    build: (d) => {
+      const kind = s(d.personKind) || (d.equipmentId ? 'equipment' : '');
+      if (!d.personId || kind === 'equipment') return { skip: 'مش سلفة على شخص' };
+      // نفس مبلغ الخصم في المستحقات (expenseAmount) عشان المطابقة تتقفل بالظبط
+      const a = Money.of(String(expenseAmount(d)));
+      if (!pos(a)) return { skip: 'المبلغ صفر' };
+      const type = kind || 'worker';
+      return { date: s(d.date), description: 'صرف سلفة (مصاريف على الشخص)', lines: [
+        { key: type === 'employee' ? 'advances.employees' : 'advances.workers', debit: a, description: 'سلفة', party: { type, id: s(d.personId) } },
+        { key: 'cash.sites', credit: a, description: 'العُهدة' },
+      ] };
+    },
+  },
+  {
     docType: 'client-collection', version: 1, label: 'تحصيل من عميل', source: 'client_collections (التحصيلات المسجّلة)',
     spec: ['مدين: حساب القناة حسب طريقة التحصيل — نقدي: الخزينة الرئيسية (1211)، تحويل بنكي: البنوك (1213)، شيك: شيكات تحت التحصيل (1214)', 'دائن: العملاء (حساب مراقبة 1221) بنفس المبلغ — وعليه العميل كطرف',
       'طريقة «دفعة مقدمة» أو «أخرى»: بتتخطّى ومش بتتولّد (القناة مش معروفة) — تتسجّل بقيد يدوي', 'المبلغ بدقة 6 خانات (HALF_UP)؛ التحصيل الملغي قبل الترحيل مالوش قيد'],
@@ -159,11 +241,11 @@ export const POSTING_TEMPLATES: Template[] = [
     build: (d) => collectionLines(d, -1),
   },
   {
-    docType: 'labor-accrual', version: 1, label: 'استحقاق أجور العمالة والموظفين', source: 'المستحقات (لكل شخص ولكل شهر) — نفس محرك شاشة المستحقات',
+    docType: 'labor-accrual', version: 2, label: 'استحقاق أجور العمالة والموظفين', source: 'المستحقات (لكل شخص ولكل شهر) — نفس محرك شاشة المستحقات',
     spec: ['مدين: أجور العمال (5121) بمركز تكلفة كل مشروع حسب أجر أيامه فيه (العمال والسواقين والمشرفين)، أو رواتب الموظفين الإداريين (5211) على الإدارة العامة',
-      'مدين: البدلات والمكافآت المستحقة على الإدارة العامة', 'دائن: نفس حساب التكلفة بالخصومات والمصاريف على الشخص (تخفيض)',
+      'مدين: البدلات والمكافآت المستحقة على الإدارة العامة', 'دائن: نفس حساب التكلفة بالخصومات (تخفيض)', 'دائن: سلف العمال / الموظفين (1241 / 1242) بالمصاريف على الشخص (قفل السلفة) — التكلفة بتفضل أجر الأيام كامل',
       'دائن: مستحقات العمال / الموظفين (2221 / 2222) بالصافي — وعليه الشخص كطرف', 'الشهر بيتولّد بعد ما يخلص (قيد واحد لكل شخص في الشهر)'],
-    keys: ['cost.labor', 'expense.admin_salaries', 'payroll.workers_payable', 'payroll.employees_payable'],
+    keys: ['cost.labor', 'expense.admin_salaries', 'payroll.workers_payable', 'payroll.employees_payable', 'advances.workers', 'advances.employees'],
     build: (d, ctx) => accrualLines(d, ctx),
   },
   {
@@ -172,11 +254,91 @@ export const POSTING_TEMPLATES: Template[] = [
     keys: ['cost.equipment', 'payroll.equipment_payable'],
     build: (d, ctx) => accrualLines(d, ctx),
   },
+  {
+    docType: 'client-certificate', version: 1, label: 'مستخلص عميل', source: 'client_certificates (المعتمدة والمحصّلة)',
+    spec: ['مدين: العملاء (1221) بالمستحق، ومحتجز ضمان الأعمال (1223)، وخصم المنبع لنا (1248)، واستهلاك الدفعة المقدمة (2241)، والاستقطاعات من الإيراد (4111)',
+      'دائن: إيرادات المستخلصات (4111) بأعمال الفترة على مركز تكلفة المشروع، وضريبة القيمة المضافة على المبيعات (2231)',
+      'كل مبلغ = الفرق عن المستخلص السابق؛ والسالب بيتقلب. نسب الضرائب هي المسجّلة على المستخلص المعتمد'],
+    keys: CERT_KEYS,
+    build: (d, ctx) => certificateLines(d, ctx, 1),
+  },
+  {
+    docType: 'client-certificate-reversal', version: 1, label: 'عكس مستخلص عميل ملغي', source: 'client_certificates (الملغي بعد ما اترحّل)',
+    spec: ['عكس قيد المستخلص المرحّل بتاريخ الإلغاء — القيد الأصلي ما بيتعدّلش'],
+    keys: CERT_KEYS,
+    build: (d, ctx) => certificateLines(d, ctx, -1),
+  },
+  {
+    docType: 'subcontractor-certificate', version: 1, label: 'مستخلص مقاول باطن', source: 'subcontractor_certificates (المعتمدة)',
+    spec: ['مدين: أعمال مقاولي الباطن (5141) بمركز تكلفة المشروع، وض.ق.م على المشتريات (1247) لو فيه',
+      'دائن: مقاولي الباطن (2212) بالمستحق، ومحتجزات مقاولي الباطن (2213)، وضرائب الخصم والإضافة المستحقة (2232)'],
+    keys: SUB_KEYS,
+    build: (d, ctx) => subcontractLines(d, ctx, 1),
+  },
+  {
+    docType: 'subcontractor-certificate-reversal', version: 1, label: 'عكس مستخلص مقاول باطن ملغي', source: 'subcontractor_certificates (الملغي بعد ما اترحّل)',
+    spec: ['عكس قيد المستخلص المرحّل بتاريخ الإلغاء — القيد الأصلي ما بيتعدّلش'],
+    keys: SUB_KEYS,
+    build: (d, ctx) => subcontractLines(d, ctx, -1),
+  },
+  {
+    docType: 'subcontractor-payment', version: 1, label: 'دفعة مقاول باطن', source: 'subcontractor_payments (السارية)',
+    spec: ['سداد: مدين مقاولي الباطن (2212) / دائن حساب الخزنة', 'رد محتجز: مدين محتجزات مقاولي الباطن (2213) / دائن حساب الخزنة'],
+    keys: SUB_PAY_KEYS,
+    build: (d, ctx) => subPaymentLines(d, ctx, 1),
+  },
+  {
+    docType: 'subcontractor-payment-reversal', version: 1, label: 'عكس دفعة مقاول باطن ملغاة', source: 'subcontractor_payments (الملغاة بعد ما اترحّلت)',
+    spec: ['عكس قيد الدفعة المرحّل بتاريخ الإلغاء — القيد الأصلي ما بيتعدّلش'],
+    keys: SUB_PAY_KEYS,
+    build: (d, ctx) => subPaymentLines(d, ctx, -1),
+  },
+  {
+    docType: 'stock-receipt', version: 1, label: 'استلام مخزني بفاتورة مورد', source: 'warehouses.movements (الوارد المربوط بفاتورة)',
+    spec: ['مدين: مخزون مواد البناء (1231) = الكمية × تكلفة الوحدة', 'دائن: مشتريات مباشرة للمواقع (5112) — بيعكس تحميل الفاتورة على المشروع لحد ما الصنف يتصرف',
+      'استلام من غير فاتورة مسجّلة بيتخطّى (قيد يدوي)'],
+    keys: ['inventory.materials', 'cost.direct_purchases'],
+    build: (d, ctx) => {
+      if (d.type !== 'in' && d.type !== 'adjust_in') return { skip: 'مش استلام — قالبه لوحده' };
+      if (!d.supplierInvoiceId) return { skip: 'استلام من غير فاتورة مورد — قيد يدوي' };
+      const inv = ctx.invoice?.(s(d.supplierInvoiceId));
+      if (!inv || inv.cancelled || inv.isReturn) return { skip: 'رقم الفاتورة مش مربوط بفاتورة مورد سارية' };
+      const a = movementValue(d);
+      if (!pos(a)) return { skip: 'الاستلام من غير تكلفة' };
+      const cc = ctx.ccByProjectName(s(inv.project)) ?? ctx.adminCc;
+      const ref = s(inv.invoiceNo) || s(d.supplierInvoiceId);
+      return { date: s(d.date), description: `استلام مخزني — فاتورة ${ref}`, lines: [
+        { key: 'inventory.materials', debit: a, description: `وارد — ${ref}` },
+        { key: 'cost.direct_purchases', cc, credit: a, description: `تحويل للمخزون — ${ref}` },
+      ] };
+    },
+  },
+  {
+    docType: 'stock-issue', version: 1, label: 'صرف مخزني', source: 'warehouses.movements (المنصرف)',
+    spec: ['مدين: مواد بناء مستهلكة (5111) بمركز تكلفة المشروع (أو الإدارة العامة) = الكمية × تكلفة الصرف المثبّتة', 'دائن: مخزون مواد البناء (1231)', 'التحويل بين المخازن مالوش قيد، والتسويات قيد يدوي'],
+    keys: ['cost.materials', 'inventory.materials'],
+    build: (d, ctx) => {
+      if (d.type !== 'out') return { skip: 'مش صرف — قالبه لوحده' };
+      const a = movementValue(d);
+      if (!pos(a)) return { skip: 'الصرف من غير تكلفة' };
+      const cc = (d.projectId ? ctx.ccByProjectId(s(d.projectId)) : null) ?? ctx.ccByProjectName(s(d.project)) ?? ctx.adminCc;
+      const label = `صرف مخزني${d.project ? ` — ${s(d.project)}` : ''}${d.workItem ? ` — ${s(d.workItem)}` : ''}`;
+      return { date: s(d.date), description: label, lines: [
+        { key: 'cost.materials', cc, debit: a, description: label },
+        { key: 'inventory.materials', credit: a, description: label },
+      ] };
+    },
+  },
 ];
 /** سطور الاستحقاق من مستند الاستحقاق (accruals.ts) */
 function accrualLines(d: J, ctx: PostCtx): Built | { skip: string } {
   const net = d.net as Money, base = d.base as Money, extras = d.extras as Money, ded = d.deductions as Money;
-  if (net.isNegative() || net.isZero()) return { skip: 'الصافي صفر أو سالب (الخصومات أكبر من المستحق)' };
+  const advances = d.kind === 'equipment' ? Money.zero() : (d.advances as Money | undefined) ?? Money.zero();
+  const available = net.plus(advances);
+  if (!pos(available)) return { skip: 'الصافي صفر أو سالب (الخصومات أكبر من المستحق)' };
+  // السلفة بتتقفل في حدود المستحق؛ الزيادة بتفضل على حساب السلف
+  const closed = advances.minus(available).isNegative() ? advances : available;
+  const payable = available.minus(closed);
   const party = { type: String(d.kind), id: String(d.personId) };
   const label = `استحقاق ${d.month} — ${d.name}`;
   if (d.kind === 'equipment') {
@@ -201,14 +363,16 @@ function accrualLines(d: J, ctx: PostCtx): Built | { skip: string } {
     if (!parts.length && pos(base)) lines.push({ key: costKey, cc: ctx.adminCc, debit: base, description: 'أيام' });
   }
   if (pos(extras)) lines.push({ key: costKey, cc: ctx.adminCc, debit: extras, description: 'بدلات ومكافآت مستحقة' });
-  if (pos(ded)) lines.push({ key: costKey, cc: ctx.adminCc, credit: ded, description: 'خصومات ومصاريف على الشخص' });
-  lines.push({ key: emp ? 'payroll.employees_payable' : 'payroll.workers_payable', credit: net, description: label, party });
+  const penalties = ded.minus(advances);
+  if (pos(penalties)) lines.push({ key: costKey, cc: ctx.adminCc, credit: penalties, description: 'خصومات على الشخص' });
+  if (pos(closed)) lines.push({ key: emp ? 'advances.employees' : 'advances.workers', credit: closed, description: 'قفل سلف الشهر', party });
+  if (pos(payable)) lines.push({ key: emp ? 'payroll.employees_payable' : 'payroll.workers_payable', credit: payable, description: label, party });
   return { date: d.date, description: label, lines };
 }
 export const templateOf = (docType: string) => POSTING_TEMPLATES.find((t) => t.docType === docType) || null;
 /** المجموعة المصدر لكل نوع */
-/** مصادر علائقية (مش legacy_records): التحصيلات من جدول client_collections */
-export const RELATIONAL_TYPES: readonly string[] = ['client-collection', 'client-collection-reversal'];
-export const SOURCE_COLLECTION: Record<string, string> = { 'supplier-invoice': 'ledger.invoices', 'supplier-return': 'ledger.invoices', 'supplier-payment': 'ledger.payments', 'worker-payment': 'workerPayments', cost: 'costs' };
+/** مصادر علائقية (مش legacy_records): جدولا client_collections و client_certificates */
+export const RELATIONAL_TYPES: readonly string[] = ['client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal'];
+export const SOURCE_COLLECTION: Record<string, string> = { 'supplier-invoice': 'ledger.invoices', 'supplier-return': 'ledger.invoices', 'supplier-payment': 'ledger.payments', 'worker-payment': 'workerPayments', cost: 'costs', 'expense-advance': 'expenses', 'stock-receipt': 'warehouses.movements', 'stock-issue': 'warehouses.movements' };
 /** قوالب الاستحقاق: مستنداتها افتراضية (شخص × شهر) من محرك المستحقات */
 export const ACCRUAL_TYPES: Record<string, readonly string[]> = { 'labor-accrual': ['worker', 'driver', 'supervisor', 'employee'], 'equipment-accrual': ['equipment'] };

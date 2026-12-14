@@ -5,8 +5,8 @@ import { canonicalStatus, current, J, stepStatus, Stage, TERMINAL, WfCtx, workfl
  * زي القديم (pwStart/pwComplete/pwSkip/pwSkipStage/pwAccept/pwReject/pwReopen/pwSetStepData). مفيش كتابة هنا: الخدمة
  * هي اللي بتحفظ عن طريق DataService.sync بنفس قواعد الصلاحيات و rev.
  */
-export type PathAction = 'start' | 'complete' | 'advance' | 'skip' | 'skipStage' | 'accept' | 'reject' | 'reopen' | 'data';
-export interface PathInput { action: PathAction; stepKey?: string; stageKey?: string; reason?: string; note?: string; date?: string; data?: J }
+export type PathAction = 'start' | 'complete' | 'advance' | 'skip' | 'skipStage' | 'accept' | 'reject' | 'reopen' | 'data' | 'comment' | 'deleteComment' | 'restoreComment';
+export interface PathInput { action: PathAction; stepKey?: string; stageKey?: string; reason?: string; note?: string; date?: string; data?: J; commentId?: string }
 export type PathResult = { ok: true } | { ok: false; code: string; msg: string; extra?: J };
 const ok = (): PathResult => ({ ok: true });
 const bad = (code: string, msg: string, extra?: J): PathResult => ({ ok: false, code, msg, extra });
@@ -55,8 +55,8 @@ function canComplete(p: J, k: string, c: C): PathResult {
   if (!f) return bad('UNKNOWN_STEP', 'خطوة غير موجودة');
   const missing: string[] = [];
   // المرفقات بتتحفظ في ملفات الخطوة (stepFiles) لو موجودة
-  if (f.step.needsAttach && !((p.stepFiles || {})[k] || []).length) missing.push('مرفق');
-  if (f.step.needsReason && !String(metaFor(p, k).notes || '').trim()) missing.push('ملاحظة');
+  if (f.step.needsAttach && !((p.stepFiles || {})[k] || []).length && !(c.attached || []).includes(k)) missing.push('مرفق');
+  if (f.step.needsReason && !String(metaFor(p, k).notes || '').trim() && !liveComments(metaFor(p, k)).length) missing.push('ملاحظة');
   if (f.step.stance && p.tenderStance !== 'accepted') missing.push('قبول العرض (موقف المشروع)');
   return missing.length ? bad('MISSING_REQUIREMENTS', 'مطلوب قبل الإتمام: ' + missing.join('، '), { missing }) : ok();
 }
@@ -184,6 +184,28 @@ export function applyPathAction(p: J, inp: PathInput, c: C): PathResult {
       log(p, c, curIdx > i ? 'رجوع لخطوة' : 'إعادة فتح خطوة', k, { from: cur.stepKey, to: k, note: inp.note || '' });
       syncStatus(p, c); return ok();
     }
+    case 'comment': {
+      if (!find(wf, k)) return bad('UNKNOWN_STEP', 'خطوة غير موجودة');
+      const text = String(inp.note || '').trim();
+      if (!text) return bad('TEXT_REQUIRED', 'اكتب التعليق أولاً');
+      const m = metaFor(p, k);
+      m.comments = [...(m.comments || []), { id: c.uid(), at: c.nowIso, user: c.userName, text }];
+      m.updatedAt = c.nowIso;
+      log(p, c, 'إضافة تعليق', k, { note: text });
+      return ok();
+    }
+    // الحذف علامة بس (التعليق بيفضل محفوظ ويترجع) — ممنوع الحذف النهائي
+    case 'deleteComment':
+    case 'restoreComment': {
+      if (!find(wf, k)) return bad('UNKNOWN_STEP', 'خطوة غير موجودة');
+      const m = metaFor(p, k), remove = inp.action === 'deleteComment';
+      const cm = ((m.comments || []) as J[]).find((x) => x.id === inp.commentId);
+      if (!cm || !!cm.deletedAt === remove) return bad('UNKNOWN_COMMENT', 'التعليق غير موجود');
+      cm.deletedAt = remove ? c.nowIso : ''; cm.deletedBy = remove ? c.userName : '';
+      m.updatedAt = c.nowIso;
+      log(p, c, remove ? 'حذف تعليق' : 'استرجاع تعليق', k, { note: cm.text });
+      return ok();
+    }
     case 'data': {
       if (!find(wf, k)) return bad('UNKNOWN_STEP', 'خطوة غير موجودة');
       const d = inp.data || {}, m = metaFor(p, k);
@@ -198,6 +220,8 @@ export function applyPathAction(p: J, inp: PathInput, c: C): PathResult {
   return bad('UNKNOWN_ACTION', 'إجراء غير معروف');
 }
 
+function liveComments(m: J): J[] { return ((m.comments || []) as J[]).filter((x) => !x.deletedAt); }
+
 /** عرض المسار للواجهة: المراحل والخطوات وحالة كل خطوة */
 export function pathView(p: J, c: C) {
   const cur = current(p, c);
@@ -206,7 +230,9 @@ export function pathView(p: J, c: C) {
     steps: st.steps.map((sp) => {
       const m = (p.stepMeta || {})[sp.key] || {};
       return { key: sp.key, label: sp.label, optional: sp.optional, stance: sp.stance, needsAttach: sp.needsAttach, needsReason: sp.needsReason, status: stepStatus(p, sp.key, c),
-        startDate: m.startDate || '', endDate: m.endDate || '', dueDate: m.dueDate || '', responsible: m.responsible || '', notes: m.notes || '', skipReason: m.skipReason || '', rejectReason: m.rejectReason || '' };
+        startDate: m.startDate || '', endDate: m.endDate || '', dueDate: m.dueDate || '', responsible: m.responsible || '', notes: m.notes || '', skipReason: m.skipReason || '', rejectReason: m.rejectReason || '',
+        comments: (m.comments || []) as J[],
+        legacyFiles: ((p.stepFiles || {})[sp.key] || []).map((d: J) => ({ id: d.id, name: d.name, storedName: d.storedName, date: d.date })) };
     }),
   }));
   const status = canonicalStatus(p.status, c);

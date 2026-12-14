@@ -9,6 +9,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
   const settle = (ms = 400) => page.waitForTimeout(ms);
+  await page.waitForLoadState('networkidle'); // التوكن بيتجدد أول التحميل
   let adminTok = await page.evaluate(() => WebSession.token());
   page.on('request', (r) => { const h = r.headers().authorization; if (h && !r.headers()['x-e2e'] && /\/api\//.test(r.url()) && h.startsWith('Bearer ')) adminTok = h.slice(7); });
   page.on('dialog', (d) => d.accept());
@@ -85,9 +86,9 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.goto(url + '/app/dashboard'); await page.waitForTimeout(1200);
   ok((await page.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')))).some((h) => /\/app\/hr-home$/.test(h)), 'زرار «الموارد البشرية» في القايمة بيفتح اللوحات الجديدة');
   await page.goto(url + '/app/hr-home'); await page.waitForSelector('.hrh-card', { timeout: 20000 }); await settle(300);
-  ok(await page.$('a[href$="/app/employees"]'), 'صف صفحات الموارد البشرية ظاهر فوق اللوحات');
+  ok(!(await page.$('a[href$="/app/employees"]')), 'مفيش صف صفحات فوق اللوحات (اللوحات نفسها هي التنقل)');
   eq(await page.evaluate(() => [...document.querySelectorAll('.hrh-card')].map((c) => c.getAttribute('data-hrh-page'))),
-    ['employees', 'supervisors', 'workers', 'drivers', 'equipment', 'attendance', 'workerAttendance', 'leaves', 'performance'], 'نفس الكروت بنفس الترتيب');
+    ['employees', 'supervisors', 'workers', 'drivers', 'attendance', 'workerAttendance', 'leaves', 'performance'], 'نفس الكروت بنفس الترتيب');
   eq(await page.innerText('.hrh-card[data-hrh-page="workers"] .hrh-num'), '2', 'عدد العمال');
   // الواجهة القديمة لما بتفتح بتحط العامل اللي من غير قسم في «عمال الشركة» (ensureCoreDepartments) — فالأعداد من نفس السجلات بعد كده
   const chips = await page.evaluate(() => [...document.querySelectorAll('.hrh-card[data-hrh-page="workers"] [data-hrh-dept]')].map((c) => [c.getAttribute('data-hrh-dept'), c.querySelector('b').textContent]));
@@ -100,6 +101,30 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   eq(shown, inDept, 'القسم بيفتح عمّاله بس', shown);
   ok(inDept.includes('WRK-001'), 'العامل في قسمه');
 
+  await page.goto(url + '/app/supervisors?dept='); await page.waitForSelector('.btn-stmt-sup', { timeout: 20000 });
+  ok(!(await page.$('.row-check')) && (await page.$$('.btn-stmt-sup')).length > 0, 'زرار «كشف حساب» لكل مشرف من غير مربعات اختيار');
+  await page.click('.btn-stmt-sup'); await page.waitForSelector('#personFin'); ok(/\/person\/supervisor\/.+#personFin$/.test(page.url()), '«كشف حساب» بيفتح على الحساب المالي', page.url());
+
+  await page.goto(url + '/app/workers?dept='); await page.waitForSelector('.btn-view-wrk', { timeout: 20000 });
+
+  await page.goto(url + '/app/employees'); await page.waitForSelector('#btnDepts', { timeout: 20000 }); await page.click('#btnDepts');
+  await page.fill('#deptNew', 'المكتب الفني'); await page.click('#btnDeptAdd'); await page.waitForSelector('#deptModal .dept-row');
+  await page.click('#deptModal .modal-close'); await page.waitForSelector('#pplBoards .entity-dept-board:has-text("المكتب الفني")');
+  await page.click('#pplBoards .entity-dept-board:has-text("المكتب الفني")'); await page.waitForSelector('#btnAddEmployee'); await page.click('#btnAddEmployee'); await page.waitForSelector('#empDept');
+  eq(await page.$$eval('#empDept option', (o) => o.map((x) => x.textContent.trim())), ['الموظفين', 'المكتب الفني', 'المستقيلين', 'المعاشات'], 'قايمة أقسام الموظف فيها القسم المضاف');
+
+  await page.goto(url + '/app/job-titles'); await page.waitForSelector('.job-kind[data-kind=employee] .job-new', { timeout: 20000 });
+  await page.fill('.job-kind[data-kind=employee] .job-new', 'مهندس اختبار'); await page.click('.job-kind[data-kind=employee] .job-add'); await page.waitForSelector('.job-kind[data-kind=employee] .job-row:has-text("مهندس اختبار")');
+  await page.goto(url + '/app/employees'); await page.waitForSelector('#pplBoards .entity-dept-board', { timeout: 20000 }); await page.click('#pplBoards .entity-dept-board'); await page.waitForSelector('#btnAddEmployee'); await page.click('#btnAddEmployee');
+  await page.waitForSelector('#empPos option[value="مهندس اختبار"]', { state: 'attached' }); ok(true, 'الوظيفة المضافة ظاهرة في قايمة نافذة الموظف');
+
+  eq((await api('POST', '/api/users', { username: 'hr_head', password: 'Data#User#2026', name: 'رئيس الموارد', role: 'hr' })).status, 201, 'مستخدم رئيس الموارد البشرية');
+  await page.goto(url + '/app/workers?dept='); await page.waitForSelector('.btn-change', { timeout: 20000 }); await page.click('tr:has-text("WRK-001") .btn-change');
+  await page.waitForSelector('#changeApprover option[value]:not([value=""])', { state: 'attached' }); await page.selectOption('#changeApprover', { label: 'رئيس الموارد' }); await page.waitForTimeout(800);
+  await page.fill('#changeReason', 'اختبار'); await page.selectOption('#changePos', 'مهندس اختبار').catch(() => {}); await page.fill(await page.$('#changeSalary') ? '#changeSalary' : '#changeWage', '999');
+  await page.click('#btnSendChange'); await page.waitForSelector('#changeDone, #changeError');
+  ok(!!(await page.$('#changeDone')) && /مستني الاعتماد/.test(await page.textContent('#changeModal')), 'طلب التغيير الوظيفي اتبعت للاعتماد وظاهر في السجل', await page.textContent('#changeModal .modal-body'));
+
   console.log('[13م.4أ] الأسامي القديمة');
   await page.goto(url + '/app/fuel'); await page.waitForURL(/\/app\/fuel-logs/); ok(true, 'fuel ← صرف الوقود (13م.4د)');
   await page.goto(url + '/app/payroll'); await page.waitForURL(/\/app\/worker-dues/); ok(true, 'payroll ← المستحقات');
@@ -108,14 +133,14 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 
   console.log('[13م.4أ] الصلاحيات: «عرض فقط»');
   await page.goto(url + '/app/'); await page.waitForFunction(() => typeof WebSession !== 'undefined' && WebSession.token(), null, { timeout: 15000 });
-  adminTok = await page.evaluate(() => WebSession.token()); // التوكن اتجدد بعد التنقل
+  await page.waitForLoadState('networkidle'); adminTok = await page.evaluate(() => WebSession.token()); // التوكن اتجدد بعد التنقل
   eq((await api('POST', '/api/users', { username: 'pp_v', password: 'Data#User#2026', name: 'مشاهد', role: 'viewer' })).status, 201, 'مستخدم «عرض فقط»');
   const ctx2 = await browser.newContext({ viewport: { width: 1400, height: 900 }, locale: 'ar-EG' });
   const p2 = await ctx2.newPage();
   const p2err = []; p2.on('console', (m) => { if (m.type() === 'error') p2err.push(m.text()); });
   await p2.goto(url + '/app/login'); await p2.waitForSelector('input[type="password"]');
   await p2.fill('#username', 'pp_v'); await p2.fill('#password', 'Data#User#2026'); await p2.click('#loginBtn');
-  await p2.waitForTimeout(1500);
+  await p2.waitForURL((u) => !u.pathname.endsWith('/login'), { timeout: 30000 });
   await p2.goto(url + '/app/person/worker/w1'); await p2.waitForSelector('#personPage', { timeout: 20000 }); await p2.waitForTimeout(400);
   ok(!(await p2.$('#btnPersonDetEdit')) && await p2.$('#btnPersonDetSaveNote:disabled'), 'مفيش تعديل ولا ملاحظات');
   ok(!p2err.some((x) => /40[0-9]/.test(x)), 'مفيش أخطاء طلبات في الكونسول', p2err);

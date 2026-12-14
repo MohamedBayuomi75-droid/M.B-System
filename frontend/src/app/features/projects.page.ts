@@ -105,6 +105,7 @@ const fmtMoney = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { m
                 } @else { <span class="notes-ok">✓ مكتمل</span> }
               </td>
               <td style="white-space:nowrap;">
+                                <a class="icon-btn btn-view-proj" [attr.data-id]="p.id" [routerLink]="['/projects', p.id]" title="تفاصيل المشروع">👁️</a>
                                 <button type="button" class="icon-btn btn-path-proj" [attr.data-id]="p.id" title="مسار المشروع" (click)="openPath(p)">🧭</button>
                                 @if (canEdit) { <button type="button" class="icon-btn btn-edit-proj" [attr.data-id]="p.id" title="تعديل" (click)="openEdit(p)">✏️</button> }
                 @if (canDelete) { <app-party-deactivate kind="project" [id]="p.id" [name]="p.name" /> }

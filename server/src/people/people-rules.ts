@@ -212,9 +212,9 @@ export function employeePayload(f: PeopleForm, cur: J | null, all: J[], today: s
  * لو القسم مش قسم مستقيلين/معاشات ومش «الموظفين»، القسم القديم بيتحفظ في legacyDepartmentId (لو فاضي) والقسم بيبقى «الموظفين».
  * نفس النتيجة النهائية اللي القديمة بتوصلها عند التحميل (اتأكدت في بروفة 8.3: E8).
  */
-export function assignCoreDept(rec: J): void {
+export function assignCoreDept(rec: J, keep: ReadonlySet<string> = new Set()): void {
   const cur = String(rec.departmentId || rec.categoryId || '');
-  if (cur && isResignedDeptId(cur)) return;
+  if (cur && (isResignedDeptId(cur) || keep.has(cur))) return; // قسم أضافه المستخدم (قرار 2026-12-13)
   const want = coreDeptOf('employee', rec);
   if (cur === want) return;
   if (cur && !rec.legacyDepartmentId) rec.legacyDepartmentId = cur;

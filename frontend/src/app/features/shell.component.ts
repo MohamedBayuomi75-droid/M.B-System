@@ -2,28 +2,19 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
-import { LEGACY_NAV, LegacyNavSection } from '../core/legacy-nav';
-import { PAGE_ROUTES } from '../core/page-routes';
+import { LegacyNavSection } from '../core/legacy-nav';
+import { NavService } from '../core/nav.service';
 import { SessionService } from '../core/session.service';
 import { UiEnhancer } from '../core/ui-enhancer.service';
 import { GlobalSearchComponent } from './global-search.component';
 import { NotificationsBellComponent } from './notifications-bell.component';
 
-/** رابط صفحة من أقسام الواجهة القديمة: الصفحة اللي اتنقلت لـ Angular بتفتح هنا، والباقي في الواجهة القديمة بنفس الجلسة */
-interface NavLink { key: string; label: string; path?: string }
-/** صفحات Angular الجديدة اللي مالهاش مقابل في الواجهة القديمة ← القسم اللي بتظهر فيه */
-const EXTRA_PAGES: { id: string; section: string; label: string; path: string; key: string; show: 'all' | 'finance' }[] = [
-  { id: 'navTaxes', section: 'settings', label: 'الضرائب والاستقطاعات', path: '/taxes', key: '', show: 'finance' },
-  { id: 'navFormulas', section: 'settings', label: 'إدارة القواعد المالية', path: '/formulas', key: '', show: 'finance' },
-];
 const ROLE_LABEL: Record<string, string> = { admin: 'مدير', hr: 'موارد بشرية', payroll: 'رواتب' };
 
 /**
  * الهيكل بنفس شكل الواجهة القديمة (DEC-0093 أ — renderer/core/app.js render() وmodules.js renderNav()):
- * الترويسة (اللوجو والاسم والمستخدم وأدوات العرض)، وصف الأقسام، وصف صفحات القسم، والكلاسات نفسها من legacy-skin.css.
- * - القسم اللي فيه صفحة اتنقلت لـ Angular بيعرض صف صفحاته هنا. وباقي الأقسام بتفتح لوحتها في الواجهة القديمة
- *   (اللوحات ماتنقلتش) — فرق متسجّل في docs/modules/PARTIES_VISUAL_PARITY.md.
- * - صفحات Angular اللي مالهاش مقابل في القديمة (الاعتمادات، والضرائب، والقواعد المالية) في أقسامها. («المشاريع» بقت صفحة القسم بعد قلب التوجيه 7.4.)
+ * الترويسة (اللوجو والاسم والمستخدم وأدوات العرض)، وصف الأقسام، والكلاسات نفسها من legacy-skin.css.
+ * - القسم اللي فيه أكتر من صفحة بيفتح لوحاته (section-boards.page)، زي برنامج الديسكتوب — مفيش صف تاني بأسماء الصفحات.
  * - الشاشات المطابقة (route data: skin = 'legacy') بتلبس كلاسات الواجهة القديمة (.lx)، وباقي صفحات Angular زي ما هي.
  */
 @Component({
@@ -40,7 +31,6 @@ const ROLE_LABEL: Record<string, string> = { admin: 'مدير', hr: 'موارد 
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <span class="offline-badge" id="whoami">👤 {{ me()?.name }} — {{ roleLabel() }}</span>
             <button type="button" class="btn btn-outline btn-sm" id="logoutBtn" (click)="logout()">خروج</button>
-            <a class="btn btn-outline btn-sm" routerLink="/dashboard" id="navDashboard">لوحة الإدارة</a>
             <a class="btn btn-outline btn-sm" routerLink="/approvals" id="navApprovals">بانتظار اعتمادي</a>
             <app-global-search />
             <app-notifications-bell />
@@ -67,16 +57,9 @@ const ROLE_LABEL: Record<string, string> = { admin: 'مدير', hr: 'موارد 
           <nav class="nav nav-sections">
             @for (s of sections(); track s.id) {
               @let l = sectionLink(s);
-              @if (l.path) { <a class="nav-btn" [class.active]="s.id === current()?.id" [routerLink]="l.path" [attr.data-page]="l.key" [attr.data-section]="s.id">{{ s.label }}</a> }
+              @if (l.path) { <a class="nav-btn" [class.active]="s.id === current()?.id" [routerLink]="l.path" [attr.data-page]="l.key" [attr.data-section]="s.id">@if (s.id === 'general') {<svg class="nav-screen" width="22" height="22" viewBox="0 0 48 48" aria-hidden="true" style="vertical-align:-5px;margin-inline-end:6px"><rect x="2" y="5" width="44" height="33" rx="6" fill="#fff" stroke="#D97757" stroke-width="2.5"/><path d="M2 12a7 7 0 0 1 7-7h30a7 7 0 0 1 7 7v2H2Z" fill="#D97757"/><rect x="7" y="18" width="15" height="7" rx="2" fill="#f5c4b3"/><rect x="7" y="28" width="15" height="6" rx="2" fill="#eda100"/><circle cx="34" cy="26" r="7" fill="none" stroke="#f1ebe2" stroke-width="5"/><path d="M34 19a7 7 0 1 1-6.6 9.3" fill="none" stroke="#1baf7a" stroke-width="5"/><path d="M16 44h16" stroke="#D97757" stroke-width="3" stroke-linecap="round"/></svg>مركز المتابعة} @else {{{ s.label }}}</a> }
             }
           </nav>
-          @if (pagesRow().length > 1) {
-            <nav class="nav nav-pages">
-              @for (p of pagesRow(); track p.label) {
-                @if (p.path) { <a class="nav-btn" [class.active]="p.path === url()" [routerLink]="p.path" [attr.data-page]="p.key" [attr.id]="extraId(p)">{{ p.label }}</a> }
-              }
-            </nav>
-          }
         </div>
       </div></div>
       <div [class.lx]="skin()"><div class="app shell-body" [style.zoom]="zoom()"><router-outlet /></div></div>
@@ -94,6 +77,7 @@ export class ShellComponent {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   readonly me = this.session.me;
+  private readonly nav = inject(NavService);
   readonly roleLabel = computed(() => ROLE_LABEL[this.me()?.role ?? ''] ?? 'مستخدم');
 
   // الصفحة الحالية (route data: page / skin) — بتتحدّث مع كل تنقّل
@@ -107,43 +91,16 @@ export class ShellComponent {
     let r = this.route.snapshot; while (r.firstChild) r = r.firstChild;
     return { url: '/' + r.pathFromRoot.flatMap((x) => x.url.map((u) => u.path)).filter(Boolean).join('/'), page: r.data['page'] as string | undefined, skin: r.data['skin'] as string | undefined, bodyClass: r.data['bodyClass'] as string | undefined };
   }
-  private visible(key: string) { return !!this.me() && this.session.can(key, 'view'); }
-  private finance() { const m = this.me(); return !!(m?.permissions?.manageUsers || m?.docActions?.approve); }
-
-  /** رابط صفحة: Angular لو اتنقلت (جدول التوجيه)، وإلا الواجهة القديمة */
-  private link(key: string, label: string): NavLink | null {
-    const a = PAGE_ROUTES.find((p) => p.key === key && p.target === 'angular' && !p.pilot);
-    return a ? { key, label, path: a.path } : null;
-  }
-  private pagesOf(s: LegacyNavSection): NavLink[] {
-    const admin = !!this.me()?.permissions?.manageUsers;
-    const adminOnly = (k: string) => PAGE_ROUTES.some((p) => p.key === k && p.target === 'angular' && p.manageUsers);
-    const pages = s.pages.filter(([k]) => k !== 'hrHome' && this.visible(k) && (admin || !adminOnly(k))).map(([k, l]) => this.link(k, l)).filter((x): x is NavLink => !!x);
-    const extra = EXTRA_PAGES.filter((x) => x.section === s.id && (x.show === 'finance' ? this.finance() : this.visible(x.key))).map((x) => ({ key: x.key, label: x.label, path: x.path }));
-    return [...pages, ...extra];
-  }
-  readonly sections = computed(() => (this.me() ? LEGACY_NAV.filter((s) => s.pages.some(([k]) => this.visible(k)) || (s.id === 'settings' && this.finance())) : []));
-  /** القسم الحالي: القسم اللي فيه الصفحة المفتوحة */
+  readonly sections = this.nav.sections;
+  /** القسم الحالي: لوحات القسم نفسه، أو القسم اللي فيه الصفحة المفتوحة */
   readonly current = computed(() => {
     const url = this.url(); const page = this.leaf().page;
-    // الصفحة المفتوحة جوه القسم، حتى لو رابطها في القايمة لسه للواجهة القديمة (زي فواتير الموردين قبل قلب التوجيه — 7.2)
-    // لوحات الموارد البشرية وصفحة الشخص (13م.4أ) مش في صف الصفحات، بس قسمهم «الموارد البشرية»
+    if (url.startsWith('/section/')) return this.sections().find((s) => url === '/section/' + s.id);
     if (page === 'hrHome' || page === 'personDetail') return this.sections().find((s) => s.id === 'hr');
-    return this.sections().find((s) => this.pagesOf(s).some((p) => (p.path && p.path === url) || (!!page && p.key === page)));
+    const has = (f: (p: { key: string; path?: string }) => boolean) => this.sections().find((s) => this.nav.pagesOf(s).some(f));
+    return has((p) => !!p.path && p.path === url) ?? has((p) => !!page && p.key === page);
   });
-  readonly pagesRow = computed(() => { const s = this.current(); return s ? this.pagesOf(s) : []; });
-  /** زر القسم: لو فيه صفحة Angular يفتح أول صفحة Angular فيه، وإلا لوحة القسم (أو صفحته الوحيدة) في الواجهة القديمة */
-  sectionLink(s: LegacyNavSection): NavLink {
-    const pages = this.pagesOf(s);
-    // 13م.4أ: زرار «الموارد البشرية» بيفتح لوحاته الجديدة (زي القديمة) لو فيه صفحتين أو أكتر
-    const hrHome = PAGE_ROUTES.find((p) => p.key === 'hrHome' && p.target === 'angular');
-    if (s.id === 'hr' && hrHome?.path && pages.length > 1) return { key: 'hrHome', label: s.label, path: hrHome.path };
-    const ng = pages.find((p) => p.path);
-    if (ng) return ng;
-    return pages[0] ?? { key: '', label: s.label, path: '/dashboard' };
-  }
-  /** معرّفات ثابتة للروابط (للاختبارات): «المشاريع» (7.4) و«العمال» (8.1) بعد قلب التوجيه */
-  extraId(p: NavLink) { return EXTRA_PAGES.find((x) => x.path === p.path)?.id ?? ({ '/projects': 'navProjects', '/workers': 'navWorkers', '/supervisors': 'navSupervisors', '/drivers': 'navDrivers', '/employees': 'navEmployees', '/leaves': 'navLeaves' } as Record<string, string>)[p.path ?? ''] ?? null; }
+  sectionLink(s: LegacyNavSection) { return this.nav.sectionLink(s); }
 
   // أدوات العرض: نفس مفاتيح التخزين بتاعة الواجهة القديمة (uiDensity / uiZoom)، فالإعداد واحد في الواجهتين
   readonly density = signal(this.readNum('uiDensity', 1, (n) => n === 0 || n === 1 || n === 2));

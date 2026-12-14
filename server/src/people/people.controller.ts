@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../authz/decorators';
 import { Idempotent } from '../common/idempotency';
-import { ListPeopleQuery, SavePersonDto, UpdatePersonDto } from './people.dto';
+import { ListPeopleQuery, EmployeeDepartmentDto, JobTitleDto, SavePersonDto, UpdatePersonDto } from './people.dto';
 import { PeopleService } from './people.service';
 
 /** المشرفين (8.2.4، DEC-0123). كشف الحساب، وصفحة المشرف، والحذف، والإجراءات الجماعية في الواجهة القديمة */
@@ -52,4 +52,28 @@ export class EmployeesController {
   create(@CurrentUser() u: AuthUser, @Body() dto: SavePersonDto) { return this.svc.create('employee', u, dto); }
   @Patch(':id') @ApiOperation({ summary: 'تعديل موظف (rev إلزامي): الدمج، والاستقالة (النهارده)، وأرشيف المستقيلين — في معاملة واحدة' })
   update(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: UpdatePersonDto) { return this.svc.update('employee', u, id, dto); }
+}
+
+@ApiTags('v1 employee departments')
+@ApiBearerAuth()
+@Controller('v1/employee-departments')
+export class EmployeeDepartmentsController {
+  constructor(private readonly svc: PeopleService) {}
+  @Post() @Idempotent() @ApiOperation({ summary: 'إضافة قسم موظفين (صلاحية الأقسام)' })
+  create(@CurrentUser() u: AuthUser, @Body() dto: EmployeeDepartmentDto) { return this.svc.saveDepartment(u, null, dto); }
+  @Patch(':id') @ApiOperation({ summary: 'تغيير اسم قسم موظفين أو إيقافه/تفعيله (مفيش حذف)' })
+  update(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: EmployeeDepartmentDto) { return this.svc.saveDepartment(u, id, dto); }
+}
+
+@ApiTags('v1 job titles')
+@ApiBearerAuth()
+@Controller('v1/job-titles')
+export class JobTitlesController {
+  constructor(private readonly svc: PeopleService) {}
+  @Get() @ApiOperation({ summary: 'قايمة الوظايف حسب الفئة: المضافة + المكتوبة على الأفراد' })
+  list(@CurrentUser() u: AuthUser) { return this.svc.jobTitles(u); }
+  @Post() @Idempotent() @ApiOperation({ summary: 'إضافة وظيفة لفئة (صلاحية الأقسام)' })
+  create(@CurrentUser() u: AuthUser, @Body() dto: JobTitleDto) { return this.svc.saveJobTitle(u, dto, true); }
+  @Patch() @ApiOperation({ summary: 'إيقاف/تفعيل وظيفة (مفيش حذف)' })
+  update(@CurrentUser() u: AuthUser, @Body() dto: JobTitleDto) { return this.svc.saveJobTitle(u, dto, false); }
 }

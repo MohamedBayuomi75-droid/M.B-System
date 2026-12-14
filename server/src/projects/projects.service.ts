@@ -258,7 +258,22 @@ export class ProjectsService {
     const [r, wfRaw] = await Promise.all([this.repo.findById(id), this.settingsWorkflow()]);
     if (!r || !inProjectScope(u, COLL, { ...r.data, id: r.id })) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المشروع غير موجود' });
     const p = JSON.parse(JSON.stringify({ ...r.data, id: r.id })) as J;
-    return { id, rev: r.rev, ...pathView(p, this.ctx(u, wfRaw)) };
+    const files = await this.repo.stepFileCounts(id);
+    const view = pathView(p, this.ctx(u, wfRaw));
+    const stages = view.stages.map((st) => ({ ...st, steps: st.steps.map((x) => ({ ...x, files: (files[x.key] ?? 0) + x.legacyFiles.length })) }));
+    // قائمة المسؤولين (بالقسم) لمن يقدر يعدّل المشروع ويقرا الموظفين — من غير أي بيانات تانية عنهم
+    return { id, rev: r.rev, ...view, stages, ...(await this.pickers(u)) };
+  }
+
+  private async pickers(u: AuthUser) {
+    if (!hasPagePermission(u.permissions, COLL, 'edit') || !canRead(u, 'employees')) return { departments: [], employees: [] };
+    const [emps, deps] = await Promise.all([this.all('employees'), this.all('departments')]);
+    const employees = emps.filter((e) => inProjectScope(u, 'employees', { ...e.data, id: e.id }))
+      .map((e) => ({ name: String(e.data.name ?? '').trim(), departmentId: String(e.data.departmentId || e.data.categoryId || '') }))
+      .filter((e) => e.name).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+    const used = new Set(employees.map((e) => e.departmentId));
+    const departments = deps.filter((d) => used.has(d.id)).map((d) => ({ id: d.id, name: String(d.data.name ?? '') })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+    return { departments, employees };
   }
 
   /** إجراء على المسار (project-workflow.js): معاملة واحدة، rev إلزامي، وصلاحية تعديل المشروعات. الرفض بيرجّع 400 ومفيش حاجة بتتحفظ */
@@ -271,7 +286,8 @@ export class ProjectsService {
         if (!cur || !inProjectScope(u, COLL, { ...cur.data, id })) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المشروع غير موجود' });
         if (cur.rev !== dto.rev) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'المشروع اتعدّل من مستخدم تاني — حدّث الصفحة' });
         const p = JSON.parse(JSON.stringify({ ...cur.data, id })) as J;
-        const res = applyPathAction(p, dto, this.ctx(u, wfRaw));
+        const attached = Object.keys(await this.repo.stepFileCounts(id, qr.manager));
+        const res = applyPathAction(p, dto, { ...this.ctx(u, wfRaw), attached });
         if (!res.ok) throw new BadRequestException({ statusCode: 400, code: res.code, message: res.msg, ...(res.extra ?? {}) });
         const ch = this.diff(COLL, cur, p);
         const changes = ch ? [ch] : [];

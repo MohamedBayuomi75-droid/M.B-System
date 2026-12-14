@@ -45,7 +45,7 @@ function calcLeaveDays(from: string, to: string, excludeFridays: boolean): numbe
           <p class="page-sub" style="margin:4px 0 0;">طلبات الإجازات والموافقات — موظفين وعمال ومشرفين وسائقين</p>
         </div>
         <div class="btn-row page-header-actions" style="display:flex;flex-wrap:nowrap;gap:8px;align-items:center;">
-          <span class="page-export-bar" style="display:inline-flex;gap:6px;"></span>
+          <span class="page-export-bar" style="display:inline-flex;gap:6px;align-items:center;"><a class="btn btn-outline btn-sm" routerLink="/excel-import" [queryParams]="{type:'leaves'}">📥 استيراد</a> <app-page-tools table="#lvTable" title="الإجازات" file="الإجازات.xlsx" /></span>
           @if (canAdd) { <button type="button" class="btn btn-primary" id="btnAddLeave" (click)="openEdit(null)">+ طلب إجازة</button> }
         </div>
       </div>
@@ -69,9 +69,9 @@ function calcLeaveDays(from: string, to: string, excludeFridays: boolean): numbe
       </div>
       @if (error() && !modal()) { <div class="err" role="alert" id="lvError">{{ error() }}</div> }
 
-      <a class="btn btn-outline btn-sm" routerLink="/excel-import" [queryParams]="{type:'leaves'}">📥 استيراد</a> <app-page-tools table="#lvTable" title="الإجازات" file="الإجازات.xlsx" />
+      
       <div class="table-wrap"><table class="data-table" id="lvTable">
-        <thead><tr><th>الاسم</th><th>الفئة</th><th>النوع</th><th>من</th><th>إلى</th><th>أيام</th><th>الحالة</th><th>السبب</th><th></th></tr></thead>
+        <thead><tr><th>الاسم</th><th>الفئة</th><th>نوع الإجازة</th><th>من</th><th>إلى</th><th>عدد الأيام</th><th>الحالة</th><th>السبب</th><th></th></tr></thead>
         <tbody>
           @for (l of pageRows(); track l.id) {
             <tr [attr.data-id]="l.id">

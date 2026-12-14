@@ -16,10 +16,28 @@ export function printDocHtml(d: PrintDoc): string {
   </style></head><body><h1>${esc(d.title)}</h1>${d.subtitle ? `<p class="sub">${esc(d.subtitle)}</p>` : ''}<table>${rows}</table><div class="sigs">${sig}</div></body></html>`;
 }
 
-export function printDoc(d: PrintDoc): void {
+/** تقرير من كذا جدول (كشف حساب) — كل خلية مهرّبة */
+export interface ReportSection { title: string; head: string[]; rows: string[][]; foot?: string[] }
+export interface ReportDoc { title: string; subtitle?: string; sections: ReportSection[] }
+
+export function reportDocHtml(d: ReportDoc): string {
+  const tr = (cells: string[], tag: 'td' | 'th') => `<tr>${cells.map((c) => `<${tag}>${esc(c)}</${tag}>`).join('')}</tr>`;
+  const body = d.sections.map((s) => `<h2>${esc(s.title)}</h2><table><thead>${tr(s.head, 'th')}</thead><tbody>${
+    s.rows.map((r) => tr(r, 'td')).join('') || `<tr><td colspan="${s.head.length}">لا سجلات</td></tr>`}</tbody>${s.foot ? `<tfoot>${tr(s.foot, 'th')}</tfoot>` : ''}</table>`).join('');
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(d.title)}</title><style>
+    @page{size:A4 landscape;margin:10mm}body{font-family:Tahoma,Arial,sans-serif;margin:16px;color:#111}h1{font-size:19px;margin:0 0 4px}h2{font-size:14px;margin:16px 0 6px}p.sub{margin:0;color:#555}
+    table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:4px 6px;text-align:right;font-size:11.5px}thead th,tfoot th{background:#f2f2f2}tr{break-inside:avoid}
+  </style></head><body><h1>${esc(d.title)}</h1>${d.subtitle ? `<p class="sub">${esc(d.subtitle)}</p>` : ''}${body}</body></html>`;
+}
+
+export function printReport(d: ReportDoc): void { printHtml(reportDocHtml(d)); }
+
+export function printDoc(d: PrintDoc): void { printHtml(printDocHtml(d)); }
+
+function printHtml(html: string): void {
   const f = document.createElement('iframe');
   f.setAttribute('aria-hidden', 'true'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
-  f.srcdoc = printDocHtml(d);
+  f.srcdoc = html;
   f.onload = () => { try { f.contentWindow?.focus(); f.contentWindow?.print(); } finally { setTimeout(() => f.remove(), 2000); } };
   document.body.appendChild(f);
 }

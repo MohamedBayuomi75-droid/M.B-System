@@ -22,7 +22,7 @@ const KIND: Record<string, string> = { worker: 'عامل', supervisor: 'مشرف
   template: `
     <div class="page-header">
       <div><h2 class="page-title">📄 تقرير العمالة</h2>
-        <p class="page-sub">الحضور والأجور والمستحقات والصرف — الإجمالي = <a routerLink="/dashboard">لوحة الإدارة</a></p></div>
+        <p class="page-sub">الحضور والأجور والمستحقات والصرف — الإجمالي = <a routerLink="/dashboard">مركز المتابعة</a></p></div>
       <div class="page-header-actions no-print" style="display:flex;gap:6px;">
         <button type="button" class="btn btn-outline btn-sm" id="lrExport" (click)="exportXlsx()" [disabled]="!r()">⬇️ Excel</button>
         <button type="button" class="btn btn-outline btn-sm" id="lrPrint" (click)="print()" [disabled]="!r()">🖨️ طباعة</button>

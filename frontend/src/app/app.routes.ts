@@ -14,12 +14,13 @@ export const routes: Routes = [
     path: '', component: ShellComponent, canActivate: [authGuard], children: [
       // 11.2 (DEC-0150 د-1): اللوحة التنفيذية هي الصفحة الرئيسية. كل كارت بصلاحية مصدره (من السيرفر)، فمفيش حارس صفحة هنا
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
-      { path: 'dashboard', loadComponent: () => import('./features/dashboard.page').then((m) => m.DashboardPage), title: 'لوحة الإدارة', data: { skin: 'legacy' } },
+      { path: 'dashboard', loadComponent: () => import('./features/dashboard.page').then((m) => m.DashboardPage), title: 'مركز المتابعة', data: { skin: 'legacy' } },
       // 13م.4أ (DEC-0156 م-2): صفحة الشخص، ولوحات الموارد البشرية، والأسامي القديمة اللي كانت بتحوّل لصفحات تانية (ق-5)
       { path: 'person/:kind/:id', data: { skin: 'legacy', page: 'personDetail' }, loadComponent: () => import('./features/person.page').then((m) => m.PersonPage), title: 'صفحة الشخص' },
       { path: 'expenses', data: { skin: 'legacy', page: 'expenses' }, loadComponent: () => import('./features/expenses.page').then((m) => m.ExpensesPage), title: 'المصاريف' },
       { path: 'transfers', data: { skin: 'legacy', page: 'transfers' }, loadComponent: () => import('./features/transfers.page').then((m) => m.TransfersPage), title: 'حركة ونقل الموارد' },
       { path: 'performance', data: { skin: 'legacy', page: 'performance' }, loadComponent: () => import('./features/performance.page').then((m) => m.PerformancePage), title: 'تقييم الأداء' },
+      { path: 'section/:id', data: { skin: 'legacy' }, loadComponent: () => import('./features/section-boards.page').then((m) => m.SectionBoardsPage), title: 'لوحات القسم' },
       { path: 'hr-home', data: { skin: 'legacy', page: 'hrHome' }, loadComponent: () => import('./features/hr-home.page').then((m) => m.HrHomePage), title: 'لوحات الموارد البشرية' },
       // 13م.4د (DEC-0156 م-2): صرف الوقود، وأرشيف الموارد البشرية (والاسم القديم documents)، والأقسام (= لوحات الموارد البشرية)
       { path: 'fuel-logs', data: { skin: 'legacy', page: 'equipment' }, loadComponent: () => import('./features/fuel-logs.page').then((m) => m.FuelLogsPage), title: 'صرف الوقود' },
@@ -39,9 +40,12 @@ export const routes: Routes = [
       { path: 'leaves', canActivate: [pageGuard], data: { page: 'leaves', skin: 'legacy' }, loadComponent: () => import('./features/leaves.page').then((m) => m.LeavesPage), title: 'الإجازات' },
       { path: 'worker-attendance', canActivate: [pageGuard], data: { page: 'workerAttendance', skin: 'legacy' }, loadComponent: () => import('./features/worker-attendance.page').then((m) => m.WorkerAttendancePage), title: 'اليوميات' },
       { path: 'attendance', canActivate: [pageGuard], data: { page: 'attendance', skin: 'legacy' }, loadComponent: () => import('./features/attendance.page').then((m) => m.AttendancePage), title: 'حضور الموظفين' },
+      { path: 'supervisor-statement/:id', canActivate: [pageGuard], data: { page: 'workerDues', skin: 'legacy' }, loadComponent: () => import('./features/supervisor-statement.page').then((m) => m.SupervisorStatementPage), title: 'كشف حساب مشرف' },
       { path: 'worker-dues', canActivate: [pageGuard], data: { page: 'workerDues', skin: 'legacy' }, loadComponent: () => import('./features/worker-dues.page').then((m) => m.WorkerDuesPage), title: 'المستحقات' },
       { path: 'equipment', canActivate: [pageGuard], data: { page: 'equipment', skin: 'legacy' }, loadComponent: () => import('./features/equipment.page').then((m) => m.EquipmentPage), title: 'المعدات والمركبات' },
       { path: 'costs', canActivate: [pageGuard], data: { page: 'costs', skin: 'legacy' }, loadComponent: () => import('./features/costs.page').then((m) => m.CostsPage), title: 'التكاليف' },
+      { path: 'subcontractors', canActivate: [pageGuard], data: { page: 'subcontractors.home', skin: 'legacy' }, loadComponent: () => import('./features/subcontractors.page').then((m) => m.SubcontractorsPage), title: 'مقاولي الباطن' },
+      { path: 'subcontractor-certificates', canActivate: [pageGuard], data: { page: 'subcontractors.home', skin: 'legacy' }, loadComponent: () => import('./features/subcontractor-certificates.page').then((m) => m.SubcontractorCertificatesPage), title: 'مستخلصات مقاولي الباطن' },
       { path: 'field-items', canActivate: [pageGuard], data: { page: 'safety.items', skin: 'legacy' }, loadComponent: () => import('./features/field-items.page').then((m) => m.FieldItemsPage), title: 'سجل البنود — السلامة والجودة' },
       { path: 'accounting/accounts', canActivate: [pageGuard], data: { page: 'gl.accounts', skin: 'legacy', tab: 'accounts' }, loadComponent: () => import('./features/accounting.page').then((m) => m.AccountingPage), title: 'دليل الحسابات — المحاسبة العامة' },
       { path: 'accounting/cost-centers', canActivate: [pageGuard], data: { page: 'gl.costCenters', skin: 'legacy', tab: 'costCenters' }, loadComponent: () => import('./features/accounting.page').then((m) => m.AccountingPage), title: 'مراكز التكلفة — المحاسبة العامة' },
@@ -62,6 +66,7 @@ export const routes: Routes = [
       { path: 'reports/audit', data: { skin: 'legacy' }, loadComponent: () => import('./features/audit-report.page').then((m) => m.AuditReportPage), title: 'سجل التدقيق' },
       { path: 'my-tasks', data: { skin: 'legacy', page: 'tasks.my' }, loadComponent: () => import('./features/my-tasks.page').then((m) => m.MyTasksPage), title: 'مهامي' },
       { path: 'alerts', data: { skin: 'legacy' }, loadComponent: () => import('./features/alerts.page').then((m) => m.AlertsPage), title: 'مركز التنبيهات' },
+      { path: 'projects/:id', canActivate: [pageGuard], data: { page: 'projects', skin: 'legacy' }, loadComponent: () => import('./features/project-details.page').then((m) => m.ProjectDetailsPage), title: 'تفاصيل المشروع' },
       { path: 'projects', canActivate: [pageGuard], data: { page: 'projects', skin: 'legacy' }, loadComponent: () => import('./features/projects.page').then((m) => m.ProjectsPage), title: 'المشاريع' },
       { path: 'suppliers', canActivate: [pageGuard], data: { page: 'ledger.suppliers', skin: 'legacy', bodyClass: 'module-ledger' }, loadComponent: () => import('./features/suppliers.page').then((m) => m.SuppliersPage), title: 'الموردين' },
       // 13م.6أ (DEC-0156 م-4): عقود العملاء وأوامر التغيير
@@ -99,6 +104,7 @@ export const routes: Routes = [
       { path: 'warehouses', canActivate: [pageGuard], data: { page: 'warehouses.home', skin: 'legacy' }, loadComponent: () => import('./features/warehouses.page').then((m) => m.WarehousesPage), title: 'المخازن' },
       { path: 'formulas', canActivate: [financeRulesGuard], loadComponent: () => import('./features/formulas.page').then((m) => m.FormulasPage), title: 'إدارة القواعد المالية', data: { skin: 'legacy' } },
       { path: 'taxes', canActivate: [financeRulesGuard], loadComponent: () => import('./features/taxes.page').then((m) => m.TaxesPage), title: 'الضرائب والاستقطاعات', data: { skin: 'legacy' } },
+      { path: 'job-titles', data: { skin: 'legacy' }, loadComponent: () => import('./features/job-titles.page').then((m) => m.JobTitlesPage), title: 'الوظايف' },
       { path: 'users', canActivate: [manageUsersGuard], data: { skin: 'legacy' }, loadComponent: () => import('./features/users.page').then((m) => m.UsersPage), title: 'المستخدمون والصلاحيات' },
       { path: 'settings', canActivate: [manageUsersGuard], data: { skin: 'legacy' }, loadComponent: () => import('./features/settings.page').then((m) => m.SettingsPage), title: 'الإعدادات العامة' },
       { path: 'approvals', loadComponent: () => import('./features/approvals.page').then((m) => m.ApprovalsPage), title: 'بانتظار اعتمادي', data: { skin: 'legacy' } },

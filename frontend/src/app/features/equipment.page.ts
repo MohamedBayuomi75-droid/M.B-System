@@ -1,3 +1,4 @@
+import { backStep } from '../core/back-step';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { PageToolsComponent } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
@@ -48,7 +49,6 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
       <div class="page">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
           <div>
-            <button type="button" class="btn btn-outline btn-sm" id="btnEqDailyBack" (click)="view.set('list')">← رجوع للمعدات</button>
             <h2 class="page-title" style="margin:10px 0 0;">جدول كشف أيام معدة</h2>
             <p class="page-sub" style="margin:4px 0 0;">علامة تحت اليوم = تشغيل · اضغط للتعديل · كشف يومية لكل معدة</p>
           </div>
@@ -100,7 +100,7 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;"><div><h2 class="page-title" style="margin:0;">المعدات والمركبات</h2></div></div>
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;" class="entity-dept-boards" id="eqBoards">
           @for (b of boards(); track b.id) {
-            <button type="button" class="board-card entity-dept-board" [attr.data-dept]="b.id" style="cursor:pointer;text-align:right;" (click)="enter(b.id)">
+            <button type="button" class="board-card entity-dept-board" [attr.data-dept]="b.id" style="cursor:pointer;text-align:right;" (click)="step.push(() => enter(b.id))">
               <div class="board-card-icon" style="font-size:28px;margin-bottom:6px;">{{ b.icon }}</div>
               <div class="num" style="font-size:22px;">{{ b.count }}</div>
               <div class="lbl" style="font-size:15px;font-weight:800;color:var(--ink);">{{ b.name }}</div>
@@ -114,7 +114,6 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
           <div>
             <div style="margin-bottom:10px;display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
-              <button type="button" class="btn btn-outline btn-sm btn-entity-back-boards" id="eqBack" (click)="back()">← رجوع للأقسام</button>
               <span style="font-weight:700;font-size:14px;color:var(--ink-soft);">{{ deptLabel() }}</span>
             </div>
             <h2 class="page-title" style="margin:0;">المعدات والمركبات</h2>
@@ -175,7 +174,7 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
           <span style="font-size:13px;color:var(--ink-soft);">عرض {{ rows().length ? (curPage() - 1) * 20 + 1 : 0 }}–{{ min(curPage() * 20, rows().length) }} من {{ rows().length }} <span style="opacity:.75;">(20 صف لكل صفحة)</span></span>
           <div style="display:flex;gap:8px;align-items:center;"><button type="button" class="btn btn-outline btn-sm" [disabled]="curPage() <= 1" (click)="page.set(curPage() - 1)">السابق</button><span style="font-size:13px;font-weight:700;">صفحة {{ curPage() }} / {{ pages() }}</span><button type="button" class="btn btn-outline btn-sm" [disabled]="curPage() >= pages()" (click)="page.set(curPage() + 1)">التالي</button></div>
         </div>
-        <div style="margin-top:14px;"><button type="button" class="btn btn-outline" id="btnEqDailyView" (click)="openGrid()">📅 جدول كشف أيام المعدات</button></div>
+        <div style="margin-top:14px;"><button type="button" class="btn btn-outline" id="btnEqDailyView" (click)="step.push(() => openGrid())">📅 جدول كشف أيام المعدات</button></div>
       </div>
     }
 
@@ -266,6 +265,7 @@ export class EquipmentPage implements OnInit {
   readonly months = Array.from({ length: 12 }, (_, i) => ({ n: i + 1, l: ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'][i] }));
   readonly view = signal<'list' | 'daily'>('list');
   readonly dept = signal<string | null>(null);
+  readonly step = backStep(() => ({ dept: this.dept(), view: this.view() }), (s) => { this.dept.set(s.dept); this.view.set(s.view); this.f = { ...EMPTY }; this.page.set(1); void this.load(); });
   readonly boards = signal<Board[]>([]);
   readonly cards = signal<Card[]>([]);
   readonly rows = signal<P[]>([]);
@@ -318,9 +318,8 @@ export class EquipmentPage implements OnInit {
     return layoutTable('equipment', false, head, body, layout, this.byId(), { date: fmtDate });
   });
 
-  ngOnInit() { const dept = this.route.snapshot.queryParamMap.get('dept'); if (dept !== null) this.dept.set(dept); void this.load(); if (this.route.snapshot.queryParamMap.get('view') === 'daily') this.openGrid(); }
+  ngOnInit() { const dept = this.route.snapshot.queryParamMap.get('dept'); if (dept !== null) this.dept.set(dept); const saved = this.step.saved(); if (saved) { this.dept.set(saved.dept); this.view.set(saved.view); } void this.load(); if (this.route.snapshot.queryParamMap.get('view') === 'daily') this.openGrid(); const open = this.route.snapshot.queryParamMap.get('open'); if (open) void this.openEditById(open); }
   enter(id: string) { this.dept.set(id); this.f = { ...EMPTY }; this.page.set(1); void this.load(); }
-  back() { this.dept.set(null); this.f = { ...EMPTY }; void this.load(); }
   reload(debounce = false) {
     clearTimeout(this.qTimer);
     if (debounce) { this.qTimer = setTimeout(() => { this.page.set(1); void this.load(); }, 220); return; }

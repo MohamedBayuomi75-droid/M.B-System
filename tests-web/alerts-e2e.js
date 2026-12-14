@@ -51,12 +51,13 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   const openFrom = async (key) => { await gotoAlerts(); await page.click(`#alTable tr[data-id="${key}"] .al-open`); await settle(900); };
 
   console.log('[11.7] الشريط في اللوحة = API');
-  await page.goto(url + '/app/dashboard'); await page.waitForSelector('.kpi-card'); await page.waitForSelector('#dashAlerts'); await settle(300);
+  await page.goto(url + '/app/dashboard'); await page.waitForSelector('.kpi-card'); await page.waitForSelector('#bellBadge .nav-badge'); await settle(300);
   const A = (await api('GET', '/api/v1/alerts')).body;
-  ok(/التنبيهات/.test(await page.innerText('#dashAlerts')) && (await page.innerText('#dashAlerts')).includes(await ar(A.totals.total)), 'العدد في الشريط', A.totals.total);
-  ok((await page.innerText('#dashAlerts [data-lvl="danger"]')).includes(await ar(A.totals.danger)), 'عدد «محتاج تصرف»');
-  await Promise.all([alertsResp(), page.click('#dashAlerts')]); await page.waitForSelector('#alTable'); await settle(300);
-  ok(page.url().includes('/app/alerts'), 'الشريط بيفتح مركز التنبيهات');
+  ok(Number(await page.innerText('#bellBadge .nav-badge')) >= A.totals.total, 'العدد على الجرس', A.totals.total);
+  await page.click('#bellBtn'); await page.waitForSelector('#bellAlerts'); await settle(200);
+  ok((await page.innerText('#bellAlerts')).includes(await ar(A.totals.total)) && (await page.innerText('#bellAlerts [data-lvl="danger"]')).includes(await ar(A.totals.danger)), 'العدد وعدد «محتاج تصرف» في القايمة');
+  await Promise.all([alertsResp(), page.click('#bellAlerts')]); await page.waitForSelector('#alTable'); await settle(300);
+  ok(page.url().includes('/app/alerts'), 'القايمة بتفتح مركز التنبيهات');
 
   console.log('[11.7] القواعد بالبيانات التجريبية');
   const keys = A.rows.map((x) => x.key);

@@ -31,8 +31,8 @@ export class AuditQuery {
 
 /** 11.7: فلتر مركز التنبيهات */
 export class AlertsQuery {
-  @ApiPropertyOptional({ enum: ['', 'budget', 'supplier-age', 'approval', 'project-steps', 'field-item', 'person-doc', 'stock-min'] })
-  @IsOptional() @IsIn(['', 'budget', 'supplier-age', 'approval', 'project-steps', 'field-item', 'person-doc', 'stock-min']) rule?: string;
+  @ApiPropertyOptional({ enum: ['', 'budget', 'supplier-age', 'approval', 'project-steps', 'field-item', 'person-doc', 'equip-doc', 'stock-min'] })
+  @IsOptional() @IsIn(['', 'budget', 'supplier-age', 'approval', 'project-steps', 'field-item', 'person-doc', 'equip-doc', 'stock-min']) rule?: string;
   @ApiPropertyOptional({ enum: ['', 'danger', 'warn'] }) @IsOptional() @IsIn(['', 'danger', 'warn']) level?: string;
 }
 

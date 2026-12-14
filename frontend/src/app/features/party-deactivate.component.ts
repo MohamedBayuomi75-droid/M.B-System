@@ -33,7 +33,7 @@ export class PartyStatusStore {
   imports: [FormsModule],
   template: `
     @if (store.has(kind(), id())) { <span class="badge badge-muted party-inactive-tag" title="موقوف">موقوف</span> }
-    <button type="button" class="icon-btn icon-del btn-deact" [attr.data-id]="id()" [title]="store.has(kind(), id()) ? 'إعادة تفعيل' : 'إيقاف / أرشفة بسبب'" (click)="open($event)">{{ store.has(kind(), id()) ? '♻️' : '⛔' }}</button>
+    <button type="button" class="icon-btn icon-del btn-deact" [attr.data-id]="id()" [title]="store.has(kind(), id()) ? 'إعادة تفعيل' : 'إيقاف / أرشفة بسبب'" (click)="open($event)">{{ store.has(kind(), id()) ? '♻️' : '🗑️' }}</button>
     @if (show()) {
       <div class="modal-backdrop" style="position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:100000;display:flex;align-items:center;justify-content:center;" (click)="close($event)">
         <div class="modal party-deact-modal" role="dialog" style="background:#fff;border-radius:12px;padding:18px;max-width:460px;width:92%;" (click)="$event.stopPropagation()">

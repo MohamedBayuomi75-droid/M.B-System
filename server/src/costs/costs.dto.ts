@@ -50,3 +50,9 @@ export class ProjectCostQuery {
 export class ProjectCostOneQuery extends ProjectCostQuery {
   @ApiProperty() @IsString() @MaxLength(200) name: string;
 }
+
+/** التحقق من التاريخ في الخدمة بعد الصلاحية (403 قبل 400) */
+export class ProjectDetailsQuery {
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(10) from?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(10) to?: string;
+}

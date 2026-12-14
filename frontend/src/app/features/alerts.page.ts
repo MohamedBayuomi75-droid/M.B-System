@@ -26,7 +26,7 @@ const TH = [
   template: `
     <div class="page-header">
       <div><h2 class="page-title">🔔 مركز التنبيهات</h2>
-        <p class="page-sub">الحاجات اللي محتاجة تتعمل دلوقتي — من <a routerLink="/dashboard">لوحة الإدارة</a></p></div>
+        <p class="page-sub">الحاجات اللي محتاجة تتعمل دلوقتي — من <a routerLink="/dashboard">مركز المتابعة</a></p></div>
       <div class="page-header-actions no-print" style="display:flex;gap:6px;">
         <button type="button" class="btn btn-outline btn-sm" id="alExport" (click)="exportXlsx()" [disabled]="!r()">⬇️ Excel</button>
         <button type="button" class="btn btn-outline btn-sm" id="alPrint" (click)="print()" [disabled]="!r()">🖨️ طباعة</button>

@@ -2,22 +2,12 @@ import { Money } from '../common/money';
 
 /**
  * قواعد تكلفة المخزون (13م.8أ — B-20/B-50): دوال نقية بـ Money (6 خانات، HALF_UP) من غير JS Number.
- * المتوسط المتحرك بالصنف على كل المخازن (زي الواجهة القديمة helpers.js whAddMovement) لكن بدقة 6 خانات بدل خانتين.
+ * التكلفة «الوارد أولاً يصرف أولاً» (FIFO)، و`avgCost` بتاع الصنف = متوسط الرصيد الباقي (للعرض).
  */
 export const costOf = (avg: string | null | undefined, last: string | null | undefined): Money => {
   const a = Money.of(avg || '0'); if (!a.isZero()) return a;
   return Money.of(last || '0');
 };
-
-/** استلام: متوسط جديد = (كمية قديمة × متوسط قديم + كمية جديدة × تكلفة) ÷ (قديمة + جديدة) — لو مفيش رصيد قبل كده المتوسط = تكلفة الاستلام */
-export function receiveAverage(oldQty: string, oldAvg: Money, qty: string, unitCost: string): { avgCost: Money; lastCost: Money } {
-  const oq = Money.of(oldQty);
-  const c = Money.of(unitCost);
-  const avg = oq.cmp('0') > 0
-    ? oq.times(oldAvg).plus(Money.of(qty).times(c)).div(oq.plus(qty)).round()
-    : c.round();
-  return { avgCost: avg, lastCost: c.round() };
-}
 
 /** قيمة = كمية × تكلفة، بتقريب 6 خانات HALF_UP لكل بند */
 export const valueOf = (qty: string, cost: Money): Money => Money.of(qty).times(cost).round();
@@ -31,37 +21,88 @@ export const todayISO = (d: Date = new Date()) => `${d.getFullYear()}-${String(d
 
 export interface MoveRow { type: string; item_id: string; qty: string; location_id: string; to_location_id: string; unit_cost: string | null }
 /**
- * إعادة بناء الرصيد والمتوسط المتحرك لكل صنف من حركات لحد تاريخ (باك لوج #5) — نفس قاعدة `receiveAverage` على إجمالي المخازن (B-20).
- * - استلام (in) بتكلفة: متوسط جديد. استلام من غير تكلفة / تسوية بالزيادة: الكمية بتزيد بنفس المتوسط الحالي.
- * - صرف/تسوية بالنقص: الكمية بتنقص والمتوسط ثابت. التحويل: صفر على الإجمالي، وبيأثر على رصيد المخزن بس.
- * - لو المتوسط المعاد بناؤه صفر (مفيش تكلفة مسجلة في الحركات) → `noHistoricalCost` والمستدعي بيرجع لتكلفة الصنف الحالية ويعلّمها تقديرية.
- * الكميات بـ Money (6 خانات) — مفيش Number.
+ * تكلفة الصرف «الوارد أولاً يصرف أولاً» (قرار المستخدم 2026-12-14): طبقات لكل صنف في كل مخزن، بتتبني من الحركات بترتيبها.
+ *  - وارد/تسوية بالزيادة: طبقة جديدة بتكلفتها (ومن غير تكلفة ← آخر تكلفة معروفة للصنف).
+ *  - منصرف/تسوية بالنقص: من أقدم طبقة. التحويل: نفس الطبقات بتكلفتها وعمرها للمخزن التاني.
+ *  - عجز في بيانات قديمة (صرف قبل وارده) بيتخصم من أول وارد بعده.
+ * الحركات القديمة مابتتعدّلش؛ الطبقات للحساب بس.
  */
-export function replayMovements(rows: MoveRow[], locationId: string | null): Map<string, { qty: Money; avg: Money }> {
-  const total = new Map<string, { qty: Money; avg: Money }>();
-  const loc = new Map<string, Money>();
-  for (const r of rows) {
-    const t = total.get(r.item_id) ?? { qty: Money.of('0'), avg: Money.of('0') };
-    const q = Money.of(r.qty || '0');
-    let dTotal = Money.of('0');
-    if (r.type === 'in') {
-      if (r.unit_cost != null) t.avg = receiveAverage(t.qty.toFixed(), t.avg, r.qty, r.unit_cost).avgCost;
-      dTotal = q;
-    } else if (r.type === 'adjust_in') dTotal = q;
-    else if (r.type === 'out' || r.type === 'adjust_out') dTotal = q.neg();
-    t.qty = t.qty.plus(dTotal);
-    total.set(r.item_id, t);
-    if (locationId) {
-      const k = r.item_id;
-      let d = Money.of('0');
-      if (r.type === 'in' || r.type === 'adjust_in') { if (r.location_id === locationId) d = q; }
-      else if (r.type === 'out' || r.type === 'adjust_out') { if (r.location_id === locationId) d = q.neg(); }
-      else if (r.type === 'transfer') { if (r.location_id === locationId) d = q.neg(); if (r.to_location_id === locationId) d = d.plus(q); }
-      loc.set(k, (loc.get(k) ?? Money.of('0')).plus(d));
-    }
+export interface Layer { qty: Money; cost: Money | null; seq: number }
+export interface FifoStock { layers: Map<string, Layer[]>; last: Map<string, Money> }
+const key = (item: string, loc: string) => `${item}\u0000${loc}`;
+const zero = () => Money.zero();
+
+/** بياخد الكمية من أقدم الطبقات (بيعدّل القايمة)، وبيرجّع المأخوذ والعجز */
+function take(list: Layer[], qty: Money): { taken: Layer[]; short: Money } {
+  const taken: Layer[] = [];
+  let need = qty;
+  while (need.cmp('0') > 0 && list.length) {
+    const l = list[0];
+    const q = l.qty.cmp(need) > 0 ? need : l.qty;
+    taken.push({ qty: q, cost: l.cost, seq: l.seq });
+    need = need.minus(q);
+    if (q.cmp(l.qty) === 0) list.shift();
+    else list[0] = { ...l, qty: l.qty.minus(q) };
   }
-  if (!locationId) return total;
-  const out = new Map<string, { qty: Money; avg: Money }>();
-  for (const [k, v] of total) out.set(k, { qty: loc.get(k) ?? Money.of('0'), avg: v.avg });
-  return out;
+  return { taken, short: need };
+}
+
+export function fifoStock(rows: MoveRow[]): FifoStock {
+  const layers = new Map<string, Layer[]>();
+  const last = new Map<string, Money>();
+  const debt = new Map<string, Money>();
+  const at = (k: string) => { let v = layers.get(k); if (!v) layers.set(k, (v = [])); return v; };
+  const put = (k: string, l: Layer) => {
+    const owed = debt.get(k) ?? zero();
+    const used = owed.cmp(l.qty) > 0 ? l.qty : owed;
+    debt.set(k, owed.minus(used));
+    const left = l.qty.minus(used);
+    if (left.isZero()) return;
+    const list = at(k);
+    const i = list.findIndex((x) => x.seq > l.seq);
+    list.splice(i < 0 ? list.length : i, 0, { ...l, qty: left });
+  };
+  rows.forEach((r, seq) => {
+    const qty = Money.of(r.qty || '0');
+    const k = key(r.item_id, r.location_id);
+    if (r.type === 'in' || r.type === 'adjust_in') {
+      if (r.unit_cost != null) last.set(r.item_id, Money.of(r.unit_cost));
+      put(k, { qty, cost: last.get(r.item_id) ?? null, seq });
+    } else if (r.type === 'out' || r.type === 'adjust_out') {
+      const { short } = take(at(k), qty);
+      if (!short.isZero()) debt.set(k, (debt.get(k) ?? zero()).plus(short));
+    } else if (r.type === 'transfer') {
+      const { taken, short } = take(at(k), qty);
+      const dest = key(r.item_id, r.to_location_id);
+      for (const l of taken) put(dest, l);
+      if (!short.isZero()) { debt.set(k, (debt.get(k) ?? zero()).plus(short)); put(dest, { qty: short, cost: last.get(r.item_id) ?? null, seq }); }
+    }
+  });
+  return { layers, last };
+}
+
+/** الطبقة اللي من غير تكلفة مسجّلة بتاخد تكلفة الصنف (fallback)؛ الوارد المجاني المسجّل بصفر بيفضل صفر */
+const sumValue = (ls: Layer[], fallback: Money) => Money.sum(ls.map((l) => l.qty.times(l.cost ?? fallback).round())).round();
+
+/** تكلفة صرف كمية من مخزن (من غير ما يغيّر الطبقات) */
+export function issueCost(s: FifoStock, item: string, location: string, qty: string, fallback: Money): { value: Money; unitCost: Money } {
+  const q = Money.of(qty);
+  const { taken, short } = take([...(s.layers.get(key(item, location)) ?? [])], q);
+  if (!short.isZero()) taken.push({ qty: short, cost: s.last.get(item) ?? null, seq: 0 });
+  const value = sumValue(taken, fallback);
+  return { value, unitCost: q.isZero() ? zero() : value.div(q).round() };
+}
+
+/** الباقي من صنف: في مخزن واحد أو على كل المخازن (location = null). estimated = فيه كمية من غير تكلفة مسجّلة */
+export function stockValue(s: FifoStock, item: string, location: string | null, fallback: Money = zero()): { qty: Money; value: Money; estimated: boolean } {
+  const ls = location
+    ? s.layers.get(key(item, location)) ?? []
+    : [...s.layers.entries()].filter(([k]) => k.startsWith(`${item}\u0000`)).flatMap(([, v]) => v);
+  return { qty: Money.sum(ls.map((l) => l.qty)), value: sumValue(ls, fallback), estimated: ls.some((l) => l.cost === null) };
+}
+
+/** متوسط تكلفة الرصيد الباقي (للعرض في بطاقة الصنف)؛ لو الرصيد خلص بنسيب القيمة الحالية */
+export function remainingAverage(rows: MoveRow[], item: string, fallback: Money): Money {
+  const v = stockValue(fifoStock(rows), item, null, fallback);
+  return v.qty.isZero() ? fallback.round() : v.value.div(v.qty).round();
 }

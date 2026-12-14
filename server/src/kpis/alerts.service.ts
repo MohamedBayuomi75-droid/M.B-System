@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth.types';
 import { DataService } from '../data/data.service';
+import { EquipmentService } from '../equipment/equipment.service';
 import { FieldItemsService } from '../field-items/field-items.service';
 import { PeopleService } from '../people/people.service';
 import { expiryState } from '../workers/worker-rules';
@@ -21,6 +22,7 @@ export const ALERT_RULES = [
   { id: 'project-steps', label: 'خطوات مشاريع متأخرة', icon: '⏰' },
   { id: 'field-item', label: 'بنود سلامة / جودة متأخرة', icon: '🦺' },
   { id: 'person-doc', label: 'مستندات أشخاص منتهية / قربت', icon: '🪪' },
+  { id: 'equip-doc', label: 'رخص معدات منتهية / قربت', icon: '🚜' },
   { id: 'stock-min', label: 'أصناف تحت الحد الأدنى', icon: '📦' },
 ] as const;
 type RuleId = (typeof ALERT_RULES)[number]['id'];
@@ -43,6 +45,7 @@ export class AlertsService {
     private readonly fieldItems: FieldItemsService,
     private readonly people: PeopleService,
     private readonly data: DataService,
+    private readonly equipment: EquipmentService,
   ) {}
 
   /** 11.8: الطلب جزء من تحميل اللوحة (x-load-id) — المشاركة مع المؤشرات جوه التحميل ده */
@@ -135,6 +138,16 @@ export class AlertsService {
         });
         return out;
       })();
+      case 'equip-doc': return soft(async () => {
+        const rows = (await this.equipment.list(u, {} as never)).rows as J[];
+        return rows.flatMap((e): Alert[] => {
+          const d = String(e.vehicleExpiry || '').slice(0, 10), st = expiryState(d, today, th.docSoonDays);
+          if (st !== 'expired' && st !== 'soon') return [];
+          const n = days(today, d);
+          return [{ key: `equip-doc:${e.id}`, rule: 'equip-doc', level: st === 'expired' ? 'danger' : 'warn', title: st === 'expired' ? 'رخصة معدة منتهية' : 'رخصة معدة قربت تنتهي',
+            subject: `${e.code ? e.code + ' — ' : ''}${e.name || e.id}`, detail: st === 'expired' ? `انتهت من ${-n} يوم (${d})` : `باقي ${n} يوم (${d})`, date: d, value: n, link: { path: '/equipment', query: { open: e.id } } }];
+        });
+      });
       case 'stock-min': return soft(async () => {
         const ov = await this.kpis.whOverview(u);
         return ov.items.filter((i) => Number(i.minQty) > 0 && Number(i.total) < Number(i.minQty)).map((i): Alert => ({

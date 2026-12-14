@@ -17,13 +17,15 @@ interface Card { who: string; daily: P[]; items: P[]; open: number }
  * - الحاجات المعيّنة (المشاريع اللي عليها مسؤول)، و«بانتظار اعتمادي»، و«تنبيهاتي» — من الـ APIs الموجودة.
  * - ق-1: المسؤول من المستخدمين أو اسم مكتوب. ق-2: الكل بيشوف الكل، والشاشة بتفتح على «بتاعتي».
  */
+import { TaskClaimComponent } from './task-claim.component';
+
 @Component({
   selector: 'app-my-tasks',
-  imports: [FormsModule, RouterLink],
+  imports: [TaskClaimComponent, FormsModule, RouterLink],
   template: `
     <div class="page" id="tasksPage">
       <div class="page-header">
-        <div><h2 class="page-title">✅ مهامي</h2>
+        <div><h2 class="page-title">✅ الاعتمادات والمهام</h2>
           <p class="page-sub">المهام اليومية، والحاجات المعيّنة ليك، واللي مستني اعتمادك</p></div>
       </div>
       @if (error()) { <div class="alert alert-danger" id="tasksError">{{ error() }}</div> }
@@ -55,9 +57,9 @@ interface Card { who: string; daily: P[]; items: P[]; open: number }
                   <ul>
                     @for (t of c.daily; track t.id) {
                       <li class="fc-daily task-daily" [class.is-done]="t.done" [attr.data-id]="t.id">
-                        <input type="checkbox" class="task-done" [checked]="t.done" [disabled]="!canWrite() || busy()" (change)="toggle(t, $any($event.target).checked)">
-                        <span class="fc-task-title">{{ t.text }}<small>كتبها: {{ t.by || '—' }}</small></span>
-                        @if (canWrite()) { <button type="button" class="fc-x task-del" title="حذف" [disabled]="busy()" (click)="remove(t)">×</button> }
+                        <input type="checkbox" class="task-done" [checked]="t.done" [disabled]="!t.canManage || busy()" (change)="toggle(t, $any($event.target).checked)">
+                        <span class="fc-task-title">{{ t.text }}@if (t.lateDays) { <b style="color:#8e2626;font-size:12px;margin-inline-start:6px">متأخرة {{ t.lateDays }} يوم</b> }<small>كتبها: {{ t.by || '—' }}</small><app-task-claim [t]="t" (changed)="load()" /></span>
+                        @if (t.canManage) { <button type="button" class="fc-x task-del" title="حذف" [disabled]="busy()" (click)="remove(t)">×</button> }
                       </li>
                     }
                     @for (t of c.items; track t.id) {
@@ -120,6 +122,7 @@ interface Card { who: string; daily: P[]; items: P[]; open: number }
             <textarea class="input" id="tText" rows="3" [(ngModel)]="f.text" placeholder="مثال: متابعة توريد الحديد للمشروع" maxlength="1000"></textarea>
             <label class="form-label" style="margin-top:10px;">التاريخ</label>
             <input class="input" type="date" id="tDate" [(ngModel)]="f.date">
+            <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="tProof" [(ngModel)]="f.needProof"> «خلصت» محتاجة صورة أو مستند</label>
             @if (formError()) { <div class="alert alert-danger" id="taskFormError" style="margin-top:8px;">{{ formError() }}</div> }
           </div>
           <div class="modal-footer">
@@ -143,7 +146,7 @@ export class MyTasksPage implements OnInit {
   readonly busy = signal(false);
   readonly date = signal('');
   readonly whoSel = signal('mine');
-  readonly form = signal<{ whoUserId: string; who: string; text: string; date: string } | null>(null);
+  readonly form = signal<{ whoUserId: string; who: string; text: string; date: string; needProof?: boolean } | null>(null);
   readonly formError = signal('');
   /** نفس قاعدة السيرفر (dailyTasks: write anyEditor) */
   readonly canWrite = computed(() => {
@@ -193,7 +196,7 @@ export class MyTasksPage implements OnInit {
     if ((!f.whoUserId && !f.who.trim()) || !f.text.trim()) { this.formError.set('اكتب اسم الموظف والمهمة'); return; }
     this.busy.set(true);
     try {
-      await firstValueFrom(this.http.post('/api/v1/my-tasks', { ...(f.whoUserId ? { whoUserId: f.whoUserId } : { who: f.who.trim() }), text: f.text.trim(), date: f.date }));
+      await firstValueFrom(this.http.post('/api/v1/my-tasks', { ...(f.whoUserId ? { whoUserId: f.whoUserId } : { who: f.who.trim() }), text: f.text.trim(), date: f.date, ...(f.needProof ? { needProof: true } : {}) }));
       this.form.set(null); this.toast.show('اتضافت المهمة');
       this.date.set(f.date); await this.load();
     } catch (e) { this.formError.set(errorMessage(e)); } finally { this.busy.set(false); }

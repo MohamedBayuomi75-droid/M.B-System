@@ -434,6 +434,20 @@
     ],
     "type": "object"
    },
+   "CancelExtractDto": {
+    "properties": {
+     "reason": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
    "CancelGuaranteeDto": {
     "properties": {
      "reason": {
@@ -533,6 +547,17 @@
     "required": [
      "rev",
      "fields"
+    ],
+    "type": "object"
+   },
+   "ChangeApproverDto": {
+    "properties": {
+     "userId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "userId"
     ],
     "type": "object"
    },
@@ -830,6 +855,31 @@
     },
     "required": [
      "name"
+    ],
+    "type": "object"
+   },
+   "ContractItemDto": {
+    "properties": {
+     "description": {
+      "type": "string"
+     },
+     "price": {
+      "example": "200.000000",
+      "type": "string"
+     },
+     "qty": {
+      "example": "50",
+      "type": "string"
+     },
+     "unit": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "description",
+     "unit",
+     "qty",
+     "price"
     ],
     "type": "object"
    },
@@ -1420,6 +1470,39 @@
     ],
     "type": "object"
    },
+   "CreateExtractDto": {
+    "properties": {
+     "certDate": {
+      "type": "string"
+     },
+     "contractId": {
+      "type": "string"
+     },
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/ExtractLineDto"
+      },
+      "type": "array"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "vatPct": {
+      "description": "يدوي وغير معتمد",
+      "type": "string"
+     },
+     "withholdingPct": {
+      "description": "يدوي وغير معتمد",
+      "type": "string"
+     }
+    },
+    "required": [
+     "contractId",
+     "certDate",
+     "lines"
+    ],
+    "type": "object"
+   },
    "CreateFolderDto": {
     "properties": {
      "autoKey": {
@@ -1703,6 +1786,32 @@
     ],
     "type": "object"
    },
+   "CreatePartyDto": {
+    "properties": {
+     "address": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "phone": {
+      "type": "string"
+     },
+     "specialty": {
+      "type": "string"
+     },
+     "taxId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
    "CreatePaymentDto": {
     "properties": {
      "allocations": {
@@ -1830,6 +1939,90 @@
     ],
     "type": "object"
    },
+   "CreateSubContractDto": {
+    "properties": {
+     "contractDate": {
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ContractItemDto"
+      },
+      "type": "array"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "retentionPct": {
+      "type": "string"
+     },
+     "subcontractorId": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "subcontractorId",
+     "projectId",
+     "title",
+     "contractDate",
+     "items"
+    ],
+    "type": "object"
+   },
+   "CreateSubPaymentDto": {
+    "properties": {
+     "amount": {
+      "example": "1000.000000",
+      "type": "string"
+     },
+     "date": {
+      "type": "string"
+     },
+     "kind": {
+      "description": "سداد المستحق أو رد المحتجز",
+      "enum": [
+       "pay",
+       "retention"
+      ],
+      "type": "string"
+     },
+     "method": {
+      "enum": [
+       "نقدي",
+       "تحويل بنكي",
+       "شيك",
+       "أخرى"
+      ],
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "subcontractorId": {
+      "type": "string"
+     },
+     "transferRef": {
+      "type": "string"
+     },
+     "treasuryId": {
+      "description": "الخزنة / البنك — إلزامي لو فيه خزاين متعرّفة",
+      "type": "string"
+     }
+    },
+    "required": [
+     "subcontractorId",
+     "kind",
+     "date",
+     "amount"
+    ],
+    "type": "object"
+   },
    "CreateSupplierDto": {
     "properties": {
      "address": {
@@ -1922,6 +2115,10 @@
     "properties": {
      "date": {
       "type": "string"
+     },
+     "needProof": {
+      "description": "«خلصت» محتاجة صورة أو مستند",
+      "type": "boolean"
      },
      "text": {
       "type": "string"
@@ -2457,6 +2654,18 @@
     ],
     "type": "object"
    },
+   "EmployeeDepartmentDto": {
+    "properties": {
+     "active": {
+      "description": "false = موقوف: مايتختارش، واللي فيه بيفضلوا",
+      "type": "boolean"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "ErrorDto": {
     "properties": {
      "code": {
@@ -2600,6 +2809,22 @@
     ],
     "type": "object"
    },
+   "ExtractLineDto": {
+    "properties": {
+     "itemId": {
+      "type": "string"
+     },
+     "qty": {
+      "example": "10",
+      "type": "string"
+     }
+    },
+    "required": [
+     "itemId",
+     "qty"
+    ],
+    "type": "object"
+   },
    "GenerateBatchDto": {
     "properties": {
      "dateFrom": {
@@ -2615,10 +2840,19 @@
        "supplier-payment",
        "worker-payment",
        "cost",
+       "expense-advance",
        "labor-accrual",
        "equipment-accrual",
        "client-collection",
-       "client-collection-reversal"
+       "client-collection-reversal",
+       "client-certificate",
+       "client-certificate-reversal",
+       "stock-receipt",
+       "stock-issue",
+       "subcontractor-certificate",
+       "subcontractor-certificate-reversal",
+       "subcontractor-payment",
+       "subcontractor-payment-reversal"
       ],
       "type": "string"
      }
@@ -2720,6 +2954,10 @@
      "qty": {
       "example": "2.5",
       "type": "string"
+     },
+     "workItem": {
+      "description": "بند الأعمال اللي الخامة اتصرفت عليه",
+      "type": "string"
      }
     },
     "required": [
@@ -2804,6 +3042,31 @@
     },
     "required": [
      "pool"
+    ],
+    "type": "object"
+   },
+   "JobTitleDto": {
+    "properties": {
+     "active": {
+      "description": "false = موقوفة: مابتظهرش في الاختيار",
+      "type": "boolean"
+     },
+     "kind": {
+      "enum": [
+       "worker",
+       "supervisor",
+       "employee",
+       "driver"
+      ],
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "name"
     ],
     "type": "object"
    },
@@ -3016,6 +3279,7 @@
         "warehouses.archive",
         "accounts.archive",
         "reports.all",
+        "subcontractors.home",
         "safety.items",
         "gl.accounts",
         "gl.costCenters",
@@ -3276,6 +3540,7 @@
        "warehouses.archive",
        "accounts.archive",
        "reports.all",
+       "subcontractors.home",
        "safety.items",
        "gl.accounts",
        "gl.costCenters",
@@ -3335,8 +3600,14 @@
        "accept",
        "reject",
        "reopen",
-       "data"
+       "data",
+       "comment",
+       "deleteComment",
+       "restoreComment"
       ],
+      "type": "string"
+     },
+     "commentId": {
       "type": "string"
      },
      "data": {
@@ -3508,6 +3779,49 @@
      "deleteData",
      "manageUsers",
      "pages"
+    ],
+    "type": "object"
+   },
+   "PersonChangeDto": {
+    "properties": {
+     "dailyWage": {
+      "type": "string"
+     },
+     "departmentId": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "worker",
+       "supervisor",
+       "employee",
+       "driver"
+      ],
+      "type": "string"
+     },
+     "position": {
+      "type": "string"
+     },
+     "project": {
+      "type": "string"
+     },
+     "reason": {
+      "type": "string"
+     },
+     "salary": {
+      "type": "string"
+     },
+     "supervisorId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "id",
+     "reason"
     ],
     "type": "object"
    },
@@ -3951,6 +4265,28 @@
     ],
     "type": "object"
    },
+   "SaveDelegationDto": {
+    "properties": {
+     "fromUserId": {
+      "description": "المدير بس يقدر يحدد حد غيره",
+      "type": "string"
+     },
+     "since": {
+      "type": "string"
+     },
+     "toUserId": {
+      "description": "فاضي = إلغاء التفويض",
+      "type": "string"
+     },
+     "until": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "toUserId"
+    ],
+    "type": "object"
+   },
    "SaveEquipmentDailyDto": {
     "properties": {
      "dailyCost": {
@@ -4195,6 +4531,70 @@
     ],
     "type": "object"
    },
+   "SaveFollowUpDto": {
+    "properties": {
+     "dept": {
+      "description": "المدير بس",
+      "enum": [
+       "eng",
+       "sales",
+       "fin",
+       "acc",
+       "store",
+       "hr",
+       "fleet",
+       "safety"
+      ],
+      "type": "string"
+     },
+     "due": {
+      "type": "string"
+     },
+     "extra": {
+      "type": "string"
+     },
+     "key": {
+      "example": "project-end:p1",
+      "type": "string"
+     },
+     "needProof": {
+      "type": "boolean"
+     },
+     "note": {
+      "type": "string"
+     },
+     "ownerUserId": {
+      "description": "فاضي = من غير مسؤول محدد",
+      "type": "string"
+     },
+     "priority": {
+      "enum": [
+       "urgent",
+       "high",
+       "normal"
+      ],
+      "type": "string"
+     },
+     "rev": {
+      "description": "0 لأول حفظ",
+      "type": "number"
+     },
+     "status": {
+      "enum": [
+       "todo",
+       "doing",
+       "done",
+       "review"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "key",
+     "rev"
+    ],
+    "type": "object"
+   },
    "SaveInvoiceDto": {
     "properties": {
      "baseValue": {
@@ -4350,6 +4750,37 @@
     ],
     "type": "object"
    },
+   "SaveMemberDto": {
+    "properties": {
+     "dept": {
+      "description": "فاضي = من غير قسم",
+      "enum": [
+       "",
+       "eng",
+       "sales",
+       "fin",
+       "acc",
+       "store",
+       "hr",
+       "fleet",
+       "safety"
+      ],
+      "type": "string"
+     },
+     "head": {
+      "type": "boolean"
+     },
+     "userId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "userId",
+     "dept",
+     "head"
+    ],
+    "type": "object"
+   },
    "SavePersonDto": {
     "properties": {
      "address": {
@@ -4373,6 +4804,10 @@
      },
      "dailyWage": {
       "description": "اليومية (المشرف والسواق الخارجي) — حقل محمي (B-48)",
+      "type": "string"
+     },
+     "departmentId": {
+      "description": "قسم الموظف (الموظفين فقط): «الموظفين» أو قسم مضاف ومفعّل",
       "type": "string"
      },
      "email": {
@@ -4663,6 +5098,27 @@
       "enum": [
        "ساري",
        "قيد التجديد"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "rev",
+     "status"
+    ],
+    "type": "object"
+   },
+   "SubContractStatusDto": {
+    "properties": {
+     "rev": {
+      "type": "number"
+     },
+     "status": {
+      "enum": [
+       "مسودة",
+       "ساري",
+       "منتهي",
+       "ملغي"
       ],
       "type": "string"
      }
@@ -5541,6 +5997,35 @@
     ],
     "type": "object"
    },
+   "UpdateExtractDto": {
+    "properties": {
+     "certDate": {
+      "type": "string"
+     },
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/ExtractLineDto"
+      },
+      "type": "array"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     },
+     "vatPct": {
+      "type": "string"
+     },
+     "withholdingPct": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
    "UpdateFieldItemDto": {
     "properties": {
      "date": {
@@ -5908,6 +6393,38 @@
     ],
     "type": "object"
    },
+   "UpdatePartyDto": {
+    "properties": {
+     "active": {
+      "type": "boolean"
+     },
+     "address": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "phone": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     },
+     "specialty": {
+      "type": "string"
+     },
+     "taxId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
    "UpdatePaymentDto": {
     "properties": {
      "amount": {
@@ -5987,6 +6504,10 @@
      },
      "dailyWage": {
       "description": "اليومية (المشرف والسواق الخارجي) — حقل محمي (B-48)",
+      "type": "string"
+     },
+     "departmentId": {
+      "description": "قسم الموظف (الموظفين فقط): «الموظفين» أو قسم مضاف ومفعّل",
       "type": "string"
      },
      "email": {
@@ -6169,6 +6690,35 @@
     ],
     "type": "object"
    },
+   "UpdateSubContractDto": {
+    "properties": {
+     "contractDate": {
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ContractItemDto"
+      },
+      "type": "array"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "retentionPct": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
    "UpdateSupplierDto": {
     "properties": {
      "address": {
@@ -6266,8 +6816,16 @@
    },
    "UpdateTaskDto": {
     "properties": {
+     "claim": {
+      "description": "المكلَّف بيقول «خلصت» ومستني التأكيد (الملاحظة إلزامية)",
+      "type": "boolean"
+     },
      "done": {
       "type": "boolean"
+     },
+     "note": {
+      "description": "ملاحظة «خلصت» أو سبب الإرجاع",
+      "type": "string"
      },
      "rev": {
       "type": "number"
@@ -7671,6 +8229,7 @@
         "project-steps",
         "field-item",
         "person-doc",
+        "equip-doc",
         "stock-min"
        ],
        "type": "string"
@@ -11905,6 +12464,54 @@
     ]
    }
   },
+  "/api/v1/delegations": {
+   "get": {
+    "operationId": "DelegationsController_list",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "التفويضات السارية والجاية (بتاعتي، أو الكل للمدير)",
+    "tags": [
+     "v1 delegations"
+    ]
+   },
+   "put": {
+    "operationId": "DelegationsController_save",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SaveDelegationDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تفويض من تاريخ لتاريخ، أو إلغاؤه",
+    "tags": [
+     "v1 delegations"
+    ]
+   }
+  },
   "/api/v1/drivers": {
    "get": {
     "operationId": "DriversController_list",
@@ -12288,6 +12895,59 @@
     ]
    }
   },
+  "/api/v1/dues/supervisor-statement/{id}": {
+   "get": {
+    "operationId": "DuesController_statement",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "كشف حساب المشرف الكامل: المشرف وعماله (حسب المشروع) ومعداته ومصاريفه وتكاليفه، بفلتر الفترة والمشروع",
+    "tags": [
+     "v1 dues"
+    ]
+   }
+  },
   "/api/v1/dues/table": {
    "get": {
     "operationId": "DuesController_table",
@@ -12399,6 +13059,75 @@
     "summary": "حذف من السجل (src = pay أو empPen، وrev في الـ query)",
     "tags": [
      "v1 dues"
+    ]
+   }
+  },
+  "/api/v1/employee-departments": {
+   "post": {
+    "operationId": "EmployeeDepartmentsController_create",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EmployeeDepartmentDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إضافة قسم موظفين (صلاحية الأقسام)",
+    "tags": [
+     "v1 employee departments"
+    ]
+   }
+  },
+  "/api/v1/employee-departments/{id}": {
+   "patch": {
+    "operationId": "EmployeeDepartmentsController_update",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EmployeeDepartmentDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تغيير اسم قسم موظفين أو إيقافه/تفعيله (مفيش حذف)",
+    "tags": [
+     "v1 employee departments"
     ]
    }
   },
@@ -14400,6 +15129,84 @@
     ],
     "tags": [
      "v1 finance rules — taxes"
+    ]
+   }
+  },
+  "/api/v1/follow-ups": {
+   "get": {
+    "operationId": "FollowUpsController_list",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "متابعة المواعيد: المسؤول والحالة والسجل (اللي تشوفه أو المكلّف بيه)",
+    "tags": [
+     "v1 follow-ups"
+    ]
+   },
+   "put": {
+    "operationId": "FollowUpsController_save",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SaveFollowUpDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "توزيع موعد أو تغيير حالته (برقم النسخة)",
+    "tags": [
+     "v1 follow-ups"
+    ]
+   }
+  },
+  "/api/v1/follow-ups/members": {
+   "put": {
+    "operationId": "FollowUpsController_saveMember",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SaveMemberDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "قسم المستخدم ورئيس القسم (المدير)",
+    "tags": [
+     "v1 follow-ups"
     ]
    }
   },
@@ -17055,6 +17862,82 @@
     ]
    }
   },
+  "/api/v1/job-titles": {
+   "get": {
+    "operationId": "JobTitlesController_list",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "قايمة الوظايف حسب الفئة: المضافة + المكتوبة على الأفراد",
+    "tags": [
+     "v1 job titles"
+    ]
+   },
+   "patch": {
+    "operationId": "JobTitlesController_update",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/JobTitleDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إيقاف/تفعيل وظيفة (مفيش حذف)",
+    "tags": [
+     "v1 job titles"
+    ]
+   },
+   "post": {
+    "operationId": "JobTitlesController_create",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/JobTitleDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إضافة وظيفة لفئة (صلاحية الأقسام)",
+    "tags": [
+     "v1 job titles"
+    ]
+   }
+  },
   "/api/v1/kpis": {
    "get": {
     "operationId": "KpisController_list",
@@ -18021,6 +18904,101 @@
     ]
    }
   },
+  "/api/v1/person-changes": {
+   "get": {
+    "operationId": "PersonChangesController_info",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "بيانات طلب التغيير الوظيفي للشخص وسجله الوظيفي",
+    "tags": [
+     "v1 person changes"
+    ]
+   },
+   "post": {
+    "operationId": "PersonChangesController_create",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PersonChangeDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "طلب تغيير وظيفي — بيتنفّذ بعد اعتماد رئيس الموارد البشرية",
+    "tags": [
+     "v1 person changes"
+    ]
+   }
+  },
+  "/api/v1/person-changes/approver": {
+   "put": {
+    "operationId": "PersonChangesController_approver",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChangeApproverDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تحديد معتمِد التغيير الوظيفي (مدير النظام)",
+    "tags": [
+     "v1 person changes"
+    ]
+   }
+  },
   "/api/v1/person-page/{kind}/{id}": {
    "get": {
     "operationId": "PersonPageController_page",
@@ -18321,6 +19299,26 @@
     ]
    }
   },
+  "/api/v1/project-cost/board": {
+   "get": {
+    "operationId": "ProjectCostController_board",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "لوحة التكلفة: الميزانية والمتبقي والمتوقّع وتوزيع البنود لكل مشروع",
+    "tags": [
+     "v1 project-cost"
+    ]
+   }
+  },
   "/api/v1/project-cost/by-project": {
    "get": {
     "operationId": "ProjectCostController_byProject",
@@ -18336,6 +19334,51 @@
      }
     ],
     "summary": "التكلفة وحالة الميزانية لكل مشروع مسجّل (عمود صفحة المشاريع)",
+    "tags": [
+     "v1 project-cost"
+    ]
+   }
+  },
+  "/api/v1/project-cost/details/{id}": {
+   "get": {
+    "operationId": "ProjectCostController_details",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تفاصيل المشروع: دفتر الحركات (مجموعه = تكلفة الداشبورد)، والسلف، والأشخاص بتاريخ الانضمام، والمهندسين، والمعدات",
     "tags": [
      "v1 project-cost"
     ]
@@ -19265,6 +20308,26 @@
     ]
    }
   },
+  "/api/v1/section-boards": {
+   "get": {
+    "operationId": "SectionBoardsController_counts",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "أعداد لوحات الأقسام: عدد السجلات لكل صفحة المستخدم يقدر يشوفها (أعداد بس، بنطاق مشاريعه)",
+    "tags": [
+     "v1 section-boards"
+    ]
+   }
+  },
   "/api/v1/settings/company": {
    "get": {
     "operationId": "SettingsController_company",
@@ -19881,6 +20944,578 @@
     ],
     "tags": [
      "v1 stock adjustments"
+    ]
+   }
+  },
+  "/api/v1/subcontractors/certificates": {
+   "get": {
+    "operationId": "SubcontractorsController_certificates",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "contractId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 subcontractors"
+    ]
+   },
+   "post": {
+    "operationId": "SubcontractorsController_createExtract",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateExtractDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مستخلص جديد (مسودة) بالكميات — SCC-سنة-nnnnn بدون فجوات",
+    "tags": [
+     "v1 subcontractors"
+    ]
+   }
+  },
+  "/api/v1/subcontractors/certificates/{id}": {
+   "get": {
+    "operationId": "SubcontractorsController_certificate",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 subcontractors"
+    ]
+   },
+   "patch": {
+    "operationId": "SubcontractorsController_updateExtract",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateExtractDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 subcontractors"
+    ]
+   }
+  },
+  "/api/v1/subcontractors/certificates/{id}/cancel": {
+   "post": {
+    "operationId": "SubcontractorsController_cancel",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CancelExtractDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 subcontractors"
+    ]
+   }
+  },
+  "/api/v1/subcontractors/certificates/{id}/submit": {
+   "post": {
+    "operationId": "SubcontractorsController_submit",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 subcontractors"
+    ]
+   }
+  },
+  "/api/v1/subcontractors/contracts": {
+   "get": {
+    "operationId": "SubcontractorsController_contracts",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "subcontractorId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 subcontractors"
+    ]
+   },
+   "post": {
+    "operationId": "SubcontractorsController_createContract",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateSubContractDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 subcontractors"
+    ]
+   }
+  },
+  "/api/v1/subcontractors/contracts/{id}": {
+   "get": {
+    "operationId": "SubcontractorsController_contract",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "العقد ببنوده والمنفّذ والمتبقي",
+    "tags": [
+     "v1 subcontractors"
+    ]
+   },
+   "patch": {
+    "operationId": "SubcontractorsController_updateContract",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateSubContractDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 subcontractors"
+    ]
+   }
+  },
+  "/api/v1/subcontractors/contracts/{id}/status": {
+   "post": {
+    "operationId": "SubcontractorsController_status",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SubContractStatusDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 subcontractors"
+    ]
+   }
+  },
+  "/api/v1/subcontractors/options": {
+   "get": {
+    "operationId": "SubcontractorsController_options",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "المشاريع وصلاحيات الشاشة",
+    "tags": [
+     "v1 subcontractors"
+    ]
+   }
+  },
+  "/api/v1/subcontractors/parties": {
+   "get": {
+    "operationId": "SubcontractorsController_parties",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "سجل المقاولين بإجماليات المستخلصات المعتمدة",
+    "tags": [
+     "v1 subcontractors"
+    ]
+   },
+   "post": {
+    "operationId": "SubcontractorsController_createParty",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreatePartyDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 subcontractors"
+    ]
+   }
+  },
+  "/api/v1/subcontractors/parties/{id}": {
+   "patch": {
+    "operationId": "SubcontractorsController_updateParty",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdatePartyDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 subcontractors"
+    ]
+   }
+  },
+  "/api/v1/subcontractors/parties/{id}/statement": {
+   "get": {
+    "operationId": "SubcontractorsController_statement",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "كشف حساب المقاول",
+    "tags": [
+     "v1 subcontractors"
+    ]
+   }
+  },
+  "/api/v1/subcontractors/payments": {
+   "get": {
+    "operationId": "SubcontractorsController_payments",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "subcontractorId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 subcontractors"
+    ]
+   },
+   "post": {
+    "operationId": "SubcontractorsController_createPayment",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateSubPaymentDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "سداد أو رد محتجز — SCP-سنة-nnnnn",
+    "tags": [
+     "v1 subcontractors"
+    ]
+   }
+  },
+  "/api/v1/subcontractors/payments/{id}/cancel": {
+   "post": {
+    "operationId": "SubcontractorsController_cancelPayment",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CancelExtractDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 subcontractors"
     ]
    }
   },

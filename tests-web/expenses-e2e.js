@@ -45,7 +45,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.click('#expDetail .modal-close');
 
   console.log('[13م.4ج] مصروف مشرف بالبنود (والنسخة القديمة)');
-  await Promise.all([listResp(), page.click('#btnExpSecBack')]); await Promise.all([listResp(), page.click('#btnExpBackKinds')]); await settle(200);
+  await Promise.all([listResp(), page.goBack()]); await Promise.all([listResp(), page.goBack()]); await settle(200);
   await Promise.all([listResp(), page.click('.exp-kind-board[data-exp-tab="supervisors"]')]); await settle(300);
   await page.click('#btnAddExp'); await page.waitForSelector('#expModal');
   eq(await page.inputValue('#exSection'), 'انتقالات', 'نوع المصاريف = أول قسم');
@@ -73,7 +73,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.click('#expItemsModal .modal-close'); await page.click('#expModal .modal-close');
 
   console.log('[13م.4ج] مصروف معدة');
-  await Promise.all([listResp(), page.click('#btnExpSecBack')]); await Promise.all([listResp(), page.click('#btnExpBackKinds')]); await settle(200);
+  await Promise.all([listResp(), page.goBack()]); await Promise.all([listResp(), page.goBack()]); await settle(200);
   await Promise.all([listResp(), page.click('.exp-kind-board[data-exp-tab="equipment"]')]); await settle(300);
   ok(await page.$('#btnExpFuel'), '⛽ صرف وقود');
   await page.click('#btnAddExp'); await page.waitForSelector('#vexpDept');
@@ -84,7 +84,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   eq(await texts('#expTable tbody tr td:nth-child(2)'), ['لودر كبير'], 'اسم المعدة');
 
   console.log('[13م.4ج] الأقسام');
-  await Promise.all([listResp(), page.click('#btnExpSecBack')]); await settle(200);
+  await Promise.all([listResp(), page.goBack()]); await settle(200);
   await page.click('#btnExpAddSec'); await page.fill('#expSecName', 'تشغيل');
   await Promise.all([listResp(), page.click('#btnDoExpSec')]); await settle(300);
   eq(await texts('.exp-sec-board .board-card-title'), ['الكل', 'تشغيل'], 'قسم جديد');

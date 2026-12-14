@@ -24,7 +24,7 @@ const OPEN = ['Submitted', 'Under Review'];
  * أنواع مستندات فصل المهام فيها إلزامي **من غير أي استثناء** (حتى بمرجع إدارة):
  * B-51 (2026-11-17): «لا يسمح للمنشئ باعتماد طلبه» في التسويات المخزنية.
  */
-export const SOD_MANDATORY_TYPES = new Set(['stock-adjustment', 'gl-journal', 'gl-posting-batch', 'gl-opening', 'client-change-order', 'client-certificate']); // + القيود اليومية (Policy D، DEC-0148 د-4)
+export const SOD_MANDATORY_TYPES = new Set(['stock-adjustment', 'gl-journal', 'gl-posting-batch', 'gl-opening', 'client-change-order', 'client-certificate', 'subcontractor-certificate']); // + القيود اليومية (Policy D، DEC-0148 د-4)
 /** بعد ما الطلب يوصل حالة نهائية (معتمد/مرفوض/مرتجع/ملغى/مسحوب) — الموديولات المالكة بتسجّل نفسها (مثلًا الترحيل الآلي للتسوية بعد الاعتماد) */
 export type FinalStatusHandler = (e: { requestId: string; documentType: string; documentId: string; status: string; actor: AuthUser }) => Promise<void>;
 
@@ -125,8 +125,13 @@ export class ApprovalsService {
     return this.get(result, actor);
   }
 
+  /** علامة التفويض في نص القرار: السيرفر بس اللي بيكتبها (بتتشال من تعليق المستخدم ومن العرض) */
+  private static readonly MARK = / ?\[delegator:[^\]]*\]/g;
+  private clean(s: string | null | undefined) { return s ? s.replace(ApprovalsService.MARK, '') : s; }
+
   private async notifyStep(requestId: string, approvers: { users: string[] }[], submitter: string, allowSelf: boolean, docName: string, docId: string, em: Parameters<NotificationsService['notify']>[1]) {
-    const users = [...new Set(approvers.flatMap((a) => a.users))].filter((u) => allowSelf || u !== submitter);
+    const own = [...new Set(approvers.flatMap((a) => a.users))].filter((u) => allowSelf || u !== submitter);
+    const users = [...new Set([...own, ...(await this.repo.delegatesOf(own, em as never))])].filter((u) => allowSelf || u !== submitter);
     await this.notifications.notify(users.map((u) => ({ userId: u, kind: 'approval.pending', title: `طلب اعتماد: ${docName}`, body: `المستند ${docId} بانتظار اعتمادك`, entity: 'approval_requests', entityId: requestId })), em);
   }
 
@@ -138,9 +143,12 @@ export class ApprovalsService {
       if (!OPEN.includes(r.status)) throw new ConflictException({ statusCode: 409, code: 'NOT_OPEN', message: `الطلب حالته «${r.status}»` });
       const steps = await this.repo.steps(id, em);
       const step = steps.find((s) => s.sequence === r.current_sequence)!;
-      this.assertCanDecide(r, step, steps, await this.repo.decisions(id, em), actor);
+      const user = comment?.replace(ApprovalsService.MARK, '').trim() || '';
+      const from = await this.repo.delegatorsOf(actor.id, em);
+      const onBehalf = this.assertCanDecide(r, step, steps, await this.repo.decisions(id, em), actor, from);
+      const note = onBehalf ? `بالتفويض عن ${onBehalf.name} [delegator:${onBehalf.id}]${user ? ' — ' + user : ''}` : user || null;
       const decision = cmd === 'approve' ? 'APPROVE' : cmd === 'reject' ? 'REJECT' : 'RETURN';
-      try { await this.repo.insertDecision(id, step.id, actor.id, decision, comment?.trim() || null, em); }
+      try { await this.repo.insertDecision(id, step.id, actor.id, decision, note, em); }
       catch (e) { if ((e as { code?: string }).code === '23505') throw new ConflictException({ statusCode: 409, code: 'ALREADY_DECIDED', message: 'قرارك على المستوى ده متسجّل' }); throw e; }
       let to = r.status, seq: number | null = r.current_sequence;
       if (cmd === 'reject') { await this.repo.setStepStatus(step.id, 'Rejected', em); to = 'Rejected'; seq = null; }
@@ -155,21 +163,29 @@ export class ApprovalsService {
         } else to = 'Under Review';
       }
       await this.repo.setRequestStatus(id, to, seq, em);
-      if (to !== r.status) await this.repo.logState(id, r.status, to, cmd, actor.id, comment?.trim() || null, em);
+      if (to !== r.status) await this.repo.logState(id, r.status, to, cmd, actor.id, note, em);
       if (['Approved', 'Rejected', 'Returned'].includes(to)) await this.notifications.notify([{ userId: r.submitted_by, kind: `approval.${to.toLowerCase()}`, title: `طلب الاعتماد: ${to === 'Approved' ? 'اتعتمد' : to === 'Rejected' ? 'اترفض' : 'اترجّع للتعديل'}`, body: `${r.document_type} ${r.document_id}${comment ? ' — ' + comment : ''}`, entity: 'approval_requests', entityId: id }], em);
-      return { r, to };
+      return { r, to, onBehalf };
     });
-    await this.audit.record({ action: `approvals.${cmd}`, userId: actor.id, username: actor.username, entity: out.r.document_type, entityId: out.r.document_id, details: { requestId: id, from: out.r.status, to: out.to, comment: comment ?? null }, req });
+    await this.audit.record({ action: `approvals.${cmd}`, userId: actor.id, username: actor.username, entity: out.r.document_type, entityId: out.r.document_id, details: { requestId: id, from: out.r.status, to: out.to, comment: this.clean(comment) ?? null, ...(out.onBehalf ? { onBehalfOf: out.onBehalf.name } : {}) }, req });
     if (out.to !== out.r.status && !OPEN.includes(out.to)) await this.fireFinal({ requestId: id, documentType: out.r.document_type, documentId: out.r.document_id, status: out.to, actor });
     return this.get(id, actor);
   }
 
-  private assertCanDecide(r: RequestRow, step: StepRow, steps: StepRow[], decisions: { step_id: string; decided_by: string }[], actor: AuthUser) {
-    const eligible = step.approvers.some((a) => a.users.includes(actor.id));
-    if (!eligible) throw new ForbiddenException({ statusCode: 403, code: 'NOT_AN_APPROVER', message: 'مش من معتمدي المستوى الحالي' });
+  /** بيرجّع صاحب الصلاحية لو القرار بالتفويض، أو null لو المستخدم بيقرر بنفسه. التفويض مابيتخطّاش فصل المهام. */
+  private assertCanDecide(r: RequestRow, step: StepRow, steps: StepRow[], decisions: { step_id: string; decided_by: string; comment: string | null }[], actor: AuthUser, from: { id: string; name: string }[]): { id: string; name: string } | null {
+    const is = (id: string) => step.approvers.some((a) => a.users.includes(id));
+    const candidates = [{ id: actor.id, name: '' }, ...from].filter((p) => is(p.id));
+    if (!candidates.length) throw new ForbiddenException({ statusCode: 403, code: 'NOT_AN_APPROVER', message: 'مش من معتمدي المستوى الحالي' });
     if (!r.allow_self_approval && r.submitted_by === actor.id) throw new ForbiddenException({ statusCode: 403, code: 'SELF_APPROVAL', message: 'مقدّم الطلب مايعتمدش مستنده (حسب إعداد المسار)' });
-    if (!r.allow_same_approver_across_levels && decisions.some((d) => d.decided_by === actor.id && d.step_id !== step.id && steps.some((s) => s.id === d.step_id)))
-      throw new ForbiddenException({ statusCode: 403, code: 'SAME_APPROVER_OTHER_LEVEL', message: 'قررت في مستوى سابق لنفس الطلب (حسب إعداد المسار)' });
+    const covers = (d: { decided_by: string; comment: string | null }, id: string) => d.decided_by === id || !!d.comment?.includes(`[delegator:${id}]`);
+    const otherLevel = (id: string) => !r.allow_same_approver_across_levels && decisions.some((d) => d.step_id !== step.id && steps.some((s) => s.id === d.step_id) && covers(d, id));
+    if (otherLevel(actor.id)) throw new ForbiddenException({ statusCode: 403, code: 'SAME_APPROVER_OTHER_LEVEL', message: 'قررت في مستوى سابق لنفس الطلب (حسب إعداد المسار)' });
+    // اللي اتقرّر عنه في المستوى ده (بنفسه أو بمفوَّض تاني) مايتحسبش مرتين
+    const ok = candidates.find((p) => (r.allow_self_approval || r.submitted_by !== p.id) && !otherLevel(p.id)
+      && !decisions.some((d) => d.step_id === step.id && d.decided_by !== actor.id && covers(d, p.id)));
+    if (!ok) throw new ForbiddenException({ statusCode: 403, code: 'DELEGATION_NOT_ALLOWED', message: 'القرار عن المستوى ده اتسجّل بالفعل، أو التفويض مايسمحش (فصل المهام)' });
+    return ok.id === actor.id ? null : ok;
   }
 
   /** سحب (المقدّم، قبل أي قرار) أو إلغاء (المقدّم أو المدير، بسبب) */
@@ -221,15 +237,16 @@ export class ApprovalsService {
     if (!r) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'الطلب غير موجود' });
     const steps = await this.repo.steps(id);
     const involved = r.submitted_by === actor.id || actor.permissions.manageUsers || steps.some((s) => s.approvers.some((a) => a.users.includes(actor.id)));
-    if (!involved) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'الطلب غير موجود' });
+    const acting = involved ? [] : (await this.repo.delegatorsOf(actor.id)).map((f) => f.id);
+    if (!involved && !steps.some((s) => s.approvers.some((a) => a.users.some((x) => acting.includes(x)))))  throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'الطلب غير موجود' });
     const decisions = await this.repo.decisions(id);
     return {
       id: r.id, documentType: r.document_type, documentId: r.document_id, cycle: r.cycle, workflowVersion: r.workflow_version,
       amount: r.amount, status: r.status, currentLevel: r.current_sequence, submittedBy: r.submitted_by, submittedAt: r.submitted_at,
       allowSelfApproval: r.allow_self_approval, allowSameApproverAcrossLevels: r.allow_same_approver_across_levels,
       steps: steps.map((s) => ({ sequence: s.sequence, mode: s.mode, requiredCount: s.required_count, status: s.status, approvers: s.approvers.map((a) => ({ type: a.type, ref: a.ref })),
-        decisions: decisions.filter((d) => d.step_id === s.id).map((d) => ({ by: d.decided_by, username: (d as unknown as { username: string }).username, decision: d.decision, comment: d.comment, at: d.decided_at })) })),
-      log: await this.repo.stateLog(id),
+        decisions: decisions.filter((d) => d.step_id === s.id).map((d) => ({ by: d.decided_by, username: (d as unknown as { username: string }).username, decision: d.decision, comment: this.clean(d.comment), at: d.decided_at })) })),
+      log: (await this.repo.stateLog(id)).map((l: { reason: string | null }) => ({ ...l, reason: this.clean(l.reason) })),
     };
   }
 }

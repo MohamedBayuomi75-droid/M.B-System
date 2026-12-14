@@ -1499,6 +1499,30 @@
       "files": [
         "server/src/sites-catalog/sites-catalog.module.ts"
       ]
+    },
+    "followUps": {
+      "kind": "collection",
+      "source": "static",
+      "refs": 0,
+      "files": [],
+      "unit": "hr",
+      "storage": "records (صف لكل سجل)"
+    },
+    "followDepts": {
+      "kind": "collection",
+      "source": "static",
+      "refs": 0,
+      "files": [],
+      "unit": "hr",
+      "storage": "records (صف لكل سجل)"
+    },
+    "delegations": {
+      "kind": "collection",
+      "source": "static",
+      "refs": 0,
+      "files": [],
+      "unit": "hr",
+      "storage": "records (صف لكل سجل)"
     }
   }
 }

@@ -1,3 +1,4 @@
+import { backStep } from '../core/back-step';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { PageToolsComponent } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
@@ -36,7 +37,6 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
           <div><h2 class="page-title" style="margin:0;">🏗️ التكاليف الشاملة — كل المشاريع</h2>
           <p class="page-sub" style="margin:4px 0 0;">عمالة + معدات + وقود + صيانة + مصروفات + تكاليف + سلف + فواتير موردين + صرف مخازن (بدون حساب مزدوج)</p></div>
-          <button type="button" class="btn btn-outline btn-sm" id="compCostsBack" (click)="tab.set(''); loadBoards()">◀ رجوع</button>
         </div>
         <div class="filters-bar" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
           <input class="input" id="ccQ" type="search" placeholder="بحث باسم المشروع…" [(ngModel)]="cc.q" (ngModelChange)="loadComp(true)">
@@ -79,10 +79,10 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
         </div>
         <div class="board-grid exp-kind-boards" id="costKinds">
           @if (boards(); as b) {
-            <button type="button" class="board-card cost-kind-board" data-cost-tab="__all" (click)="openComp()"><div class="board-card-icon">🏗️</div><div class="board-card-title">تكلفة المشاريع الشاملة</div>
+            <button type="button" class="board-card cost-kind-board" data-cost-tab="__all" (click)="step.push(() => openComp())"><div class="board-card-icon">🏗️</div><div class="board-card-title">تكلفة المشاريع الشاملة</div>
               <div class="board-card-meta"><span>كل المصادر + الموردين + المخازن</span><span class="board-card-amt">{{ fmtNew(b.comprehensive.total) }}</span></div></button>
             @for (t of b.kinds; track t.id) {
-              <button type="button" class="board-card cost-kind-board" [attr.data-cost-tab]="t.id" (click)="enterTab(t.id)"><div class="board-card-icon">{{ t.icon }}</div><div class="board-card-title">{{ t.label }}</div>
+              <button type="button" class="board-card cost-kind-board" [attr.data-cost-tab]="t.id" (click)="step.push(() => enterTab(t.id))"><div class="board-card-icon">{{ t.icon }}</div><div class="board-card-title">{{ t.label }}</div>
                 <div class="board-card-meta"><span>{{ t.count }} سجل</span><span class="board-card-amt">{{ fmtMoney(t.total) }}</span></div></button>
             }
           }
@@ -92,7 +92,6 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
       <div class="page">
         <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
           <div>
-            <button type="button" class="btn btn-outline btn-sm" id="btnCostBackKinds" (click)="tab.set(''); loadBoards()">← كل التكاليف</button>
             <h2 class="page-title" style="margin:10px 0 0;">{{ t()?.label }}</h2>
             <p class="page-sub" style="margin:4px 0 0;">أقسام التكاليف — اضغط لوحة للدخول أو أضف قسماً جديداً</p>
           </div>
@@ -105,7 +104,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
         </div>
         <div class="board-grid exp-sec-boards" id="costSecs">
           @for (s of t()?.sections || []; track s.id + s.all) {
-            <button type="button" class="board-card cost-sec-board" [attr.data-cost-sec]="s.id" [attr.data-show-all]="s.all ? '1' : null" (click)="enterSection(s.id)">
+            <button type="button" class="board-card cost-sec-board" [attr.data-cost-sec]="s.id" [attr.data-show-all]="s.all ? '1' : null" (click)="step.push(() => enterSection(s.id))">
               <div class="board-card-icon">{{ s.all ? '📂' : '📁' }}</div><div class="board-card-title">{{ s.name }}</div>
               <div class="board-card-meta"><span>{{ s.count }} سجل</span><span class="board-card-amt">{{ fmtMoney(s.total) }}</span></div>
             </button>
@@ -116,7 +115,6 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
       <div class="page">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
           <div>
-            <button type="button" class="btn btn-outline btn-sm" id="btnCostBackSecs" (click)="section.set(null); f = { ...empty }; loadTable()">← أقسام {{ t()?.label }}</button>
             <h2 class="page-title" style="margin:10px 0 0;">{{ t()?.label }} — {{ section() || 'الكل' }}</h2>
           </div>
           <div class="btn-row page-header-actions" style="display:flex;flex-wrap:nowrap;gap:8px;align-items:center;">
@@ -252,6 +250,10 @@ export class CostsPage implements OnInit {
   readonly kindsLab: Record<string, string> = { worker: 'العمال', supervisor: 'المشرفين', driver: 'السائقين', employee: 'الموظفين', equipment: 'المعدات والمركبات' };
   readonly tab = signal('');
   readonly section = signal<string | null>(null);
+  readonly step = backStep(() => ({ tab: this.tab(), section: this.section() }), (s) => {
+    this.tab.set(s.tab); this.section.set(s.section); this.page.set(1);
+    if (!s.tab) void this.loadBoards(); else if (s.tab === '__all') void this.loadComp(); else void this.loadTable();
+  });
   readonly boards = signal<P | null>(null);
   readonly t = signal<P | null>(null);
   readonly comp = signal<P | null>(null);

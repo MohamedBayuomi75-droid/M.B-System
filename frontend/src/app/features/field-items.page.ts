@@ -26,7 +26,7 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
         <div><h2 class="page-title" style="margin:0;">سجل البنود — السلامة والجودة</h2><p class="page-sub" style="margin:4px 0 0;">كل بند ليه مسؤول وموعد، وبيتقفل بدليل ومن شخص غير اللي فتحه</p></div>
-        <div class="btn-row"><button type="button" class="btn btn-outline" id="btnReport" (click)="toggleReport()">{{ view() === 'report' ? '← السجل' : '📊 تقرير المشروع' }}</button>@if (canAdd && view() === 'list') { <button type="button" class="btn btn-primary" id="btnAddItem" (click)="openEdit(null)">+ بند جديد</button> }</div>
+        <div class="btn-row"><button type="button" class="btn btn-outline" id="btnReport" (click)="toggleReport()">{{ view() === 'report' ? '📋 السجل' : '📊 تقرير المشروع' }}</button>@if (canAdd && view() === 'list') { <button type="button" class="btn btn-primary" id="btnAddItem" (click)="openEdit(null)">+ بند جديد</button> }</div>
       </div>
       @if (view() === 'report') {
         <div class="filters-bar" id="fiReportFilters">

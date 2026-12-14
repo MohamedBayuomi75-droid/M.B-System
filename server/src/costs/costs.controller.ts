@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../authz/decorators';
 import { Idempotent } from '../common/idempotency';
-import { CostItemDto, CostSectionDto, CostTableQuery, ProjectCostOneQuery, ProjectCostQuery, SaveCostDto, UpdateCostDto } from './costs.dto';
+import { CostItemDto, CostSectionDto, CostTableQuery, ProjectCostOneQuery, ProjectCostQuery, ProjectDetailsQuery, SaveCostDto, UpdateCostDto } from './costs.dto';
 import { CostsService } from './costs.service';
 
 /** التكاليف (8.8.3، DEC-0142): الصفحة بلوحاتها وأقسامها وجدولها، والحفظ بالسطور، والأقسام والبنود. التصدير من الشاشة الكاملة */
@@ -30,6 +30,8 @@ export class CostsController {
 export class ProjectCostController {
   constructor(private readonly svc: CostsService) {}
   @Get() @ApiOperation({ summary: 'تكلفة المشاريع الشاملة بالحسابين (الأعمدة التسعة، والمحصّل، والأسماء الغير مسجّلة)' }) comprehensive(@CurrentUser() u: AuthUser, @Query() q: ProjectCostQuery) { return this.svc.comprehensive(u, q); }
+  @Get('board') @ApiOperation({ summary: 'لوحة التكلفة: الميزانية والمتبقي والمتوقّع وتوزيع البنود لكل مشروع' }) board(@CurrentUser() u: AuthUser) { return this.svc.board(u); }
   @Get('by-project') @ApiOperation({ summary: 'التكلفة وحالة الميزانية لكل مشروع مسجّل (عمود صفحة المشاريع)' }) byProject(@CurrentUser() u: AuthUser) { return this.svc.byProject(u); }
+  @Get('details/:id') @ApiOperation({ summary: 'تفاصيل المشروع: دفتر الحركات (مجموعه = تكلفة الداشبورد)، والسلف، والأشخاص بتاريخ الانضمام، والمهندسين، والمعدات' }) details(@CurrentUser() u: AuthUser, @Param('id') id: string, @Query() q: ProjectDetailsQuery) { return this.svc.details(u, id, q); }
   @Get('one') @ApiOperation({ summary: 'تكلفة مشروع واحد بالحسابين وبنود الموردين والمخازن' }) one(@CurrentUser() u: AuthUser, @Query() q: ProjectCostOneQuery) { return this.svc.one(u, q); }
 }

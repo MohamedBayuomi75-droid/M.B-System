@@ -11,7 +11,7 @@ import { StockService } from '../stock/stock.service';
 import { PartyStatusService } from '../party-status/party-status.service';
 import { CancelCountDto, CreateCountDto, AddCountLineDto, IssueDto, ReceiptDto, SaveCountLinesDto } from './inventory.dto';
 import { CountRow, InventoryRepository, LineRow } from './inventory.repository';
-import { codeOf, costOf, receiveAverage, replayMovements, todayISO, valueOf, varianceOf, year } from './inventory-rules';
+import { codeOf, costOf, fifoStock, issueCost, remainingAverage, stockValue, todayISO, valueOf, varianceOf, year } from './inventory-rules';
 
 const err = (s: number, code: string, message: string) => ({ statusCode: s, code, message });
 const s = (v: unknown) => (v == null ? '' : String(v));
@@ -84,17 +84,22 @@ export class InventoryService {
         const changes: { collection: string; id: string; op: 'upsert'; baseRev: number; set: Record<string, unknown> }[] = [];
         if (kind === 'receipt') {
           const r = dto as ReceiptDto;
-          const a = receiveAverage(await this.repo.totalQty(dto.itemId, qr), cur, dto.qty, r.unitCost);
-          out.unitCost = Money.of(r.unitCost).round().toFixed(); out.avgCost = a.avgCost.toFixed(); out.lastCost = a.lastCost.toFixed();
+          out.unitCost = Money.of(r.unitCost).round().toFixed(); out.lastCost = out.unitCost;
+          const added = { type: 'in', item_id: dto.itemId, qty: dto.qty, location_id: dto.locationId, to_location_id: '', unit_cost: out.unitCost };
+          out.avgCost = remainingAverage([...(await this.repo.itemMovements(dto.itemId, qr)), added], dto.itemId, cur).toFixed();
           changes.push({ collection: 'warehouses.movements', id, op: 'upsert', baseRev: 0, set: { id, type: 'in', itemId: dto.itemId, qty: jsonNumber(dto.qty), locationId: dto.locationId, date, unitCost: jsonNumber(out.unitCost),
             ...(r.supplierName ? { supplierName: r.supplierName } : {}), ...(r.supplierInvoiceId ? { supplierInvoiceId: r.supplierInvoiceId } : {}), notes: r.notes?.trim() ?? '' } });
           changes.push({ collection: 'warehouses.items', id: item.id, op: 'upsert', baseRev: item.rev, set: { avgCost: jsonNumber(out.avgCost), lastCost: jsonNumber(out.lastCost) } });
         } else {
           const avail = Money.of(await this.repo.locationQty(dto.itemId, dto.locationId, qr));
           if (qty.cmp(avail) > 0) throw this.mapConflict({ fields: ['negative_stock'] });
-          out.unitCost = cur.round().toFixed(); out.avgCost = cur.round().toFixed();
+          const moves = await this.repo.itemMovements(dto.itemId, qr);
+          out.unitCost = issueCost(fifoStock(moves), dto.itemId, dto.locationId, dto.qty, cur).unitCost.toFixed();
+          const taken = { type: 'out', item_id: dto.itemId, qty: dto.qty, location_id: dto.locationId, to_location_id: '', unit_cost: null };
+          out.avgCost = remainingAverage([...moves, taken], dto.itemId, cur).toFixed();
+          changes.push({ collection: 'warehouses.items', id: item.id, op: 'upsert', baseRev: item.rev, set: { avgCost: jsonNumber(out.avgCost) } });
           changes.push({ collection: 'warehouses.movements', id, op: 'upsert', baseRev: 0, set: { id, type: 'out', itemId: dto.itemId, qty: jsonNumber(dto.qty), locationId: dto.locationId, date, unitCost: jsonNumber(out.unitCost),
-            ...(project ? { project: project.name, projectId: project.id } : {}), notes: (dto as IssueDto).notes?.trim() ?? '' } });
+            ...(project ? { project: project.name, projectId: project.id } : {}), ...((dto as IssueDto).workItem?.trim() ? { workItem: (dto as IssueDto).workItem!.trim() } : {}), notes: (dto as IssueDto).notes?.trim() ?? '' } });
         }
         out.id = id;
         return changes as never;
@@ -118,33 +123,34 @@ export class InventoryService {
       if (asOf > today) throw new BadRequestException(err(400, 'FUTURE_DATE', 'مينفعش تقييم لتاريخ مستقبلي'));
       if (asOf < today) return this.valuationAsOf(locationId, category, asOf);
     }
-    const [items, bal] = await Promise.all([this.repo.items(), this.repo.balancesByItem(locationId || null)]);
+    const [items, bal, moves] = await Promise.all([this.repo.items(), this.repo.balancesByItem(locationId || null), this.repo.movementsUpTo('9999-12-31')]);
     const qtyOf = new Map(bal.map((b) => [b.item_id, b.qty]));
+    const stock = fifoStock(moves);
     const rows = items.filter((i) => !category || s(i.data.category) === category).map((i) => {
       const qty = Money.of(qtyOf.get(i.id) ?? '0');
-      const cost = costOf(s(i.data.avgCost) || null, s(i.data.lastCost) || null);
+      const fallback = costOf(s(i.data.avgCost) || null, s(i.data.lastCost) || null);
+      const v = stockValue(stock, i.id, locationId || null, fallback);
+      const cost = v.qty.isZero() ? fallback : v.value.div(v.qty).round();
       return { itemId: i.id, code: s(i.data.code), name: s(i.data.name), unit: s(i.data.unit), category: s(i.data.category), qty: qty.toFixed(5), avgCost: cost.toFixed(), lastCost: s(i.data.lastCost ?? ''),
-        value: valueOf(qty.toFixed(5), cost).toFixed(), noCost: qty.cmp('0') > 0 && cost.isZero() };
+        value: v.value.toFixed(), noCost: qty.cmp('0') > 0 && cost.isZero() };
     }).filter((r) => !Money.of(r.qty).isZero());
     return { asOf: today, locationId: locationId ?? null, rows, totals: { value: Money.sum(rows.map((r) => r.value)).round().toFixed(), items: rows.length, withoutCost: rows.filter((r) => r.noCost).length },
-      note: 'متوسط متحرك على إجمالي المخازن (B-20)؛ الأصناف بدون تكلفة بتتقيّم بصفر وبتتعلّم.' };
+      note: 'الوارد أولاً يصرف أولاً (FIFO)؛ الأصناف بدون تكلفة بتتقيّم بصفر وبتتعلّم.' };
   }
 
   /** تقييم لتاريخ سابق (باك لوج #5): إعادة تشغيل حركات المخازن لحد التاريخ بنفس قاعدة المتوسط المتحرك (6 خانات HALF_UP). قراءة فقط — مفيش كتابة ولا تعديل لأي سجل. */
   private async valuationAsOf(locationId: string | undefined, category: string | undefined, asOf: string) {
     const [items, moves] = await Promise.all([this.repo.items(), this.repo.movementsUpTo(asOf)]);
-    const state = replayMovements(moves.map((m) => ({ type: m.type, item_id: m.item_id, qty: m.qty, location_id: m.location_id, to_location_id: m.to_location_id, unit_cost: m.unit_cost })), locationId || null);
+    const stock = fifoStock(moves);
     const rows = items.filter((i) => !category || s(i.data.category) === category).map((i) => {
-      const st = state.get(i.id);
-      const qty = st?.qty ?? Money.of('0');
-      const replayed = st?.avg ?? Money.of('0');
-      const estimated = replayed.isZero();
-      const cost = estimated ? costOf(s(i.data.avgCost) || null, s(i.data.lastCost) || null) : replayed;
-      return { itemId: i.id, code: s(i.data.code), name: s(i.data.name), unit: s(i.data.unit), category: s(i.data.category), qty: qty.toFixed(5), avgCost: cost.toFixed(), lastCost: s(i.data.lastCost ?? ''),
-        value: valueOf(qty.toFixed(5), cost).toFixed(), noCost: qty.cmp('0') > 0 && cost.isZero(), costEstimated: qty.cmp('0') > 0 && estimated && !cost.isZero() };
+      const fallback = costOf(s(i.data.avgCost) || null, s(i.data.lastCost) || null);
+      const v = stockValue(stock, i.id, locationId || null, fallback);
+      const cost = v.qty.isZero() ? fallback : v.value.div(v.qty).round();
+      return { itemId: i.id, code: s(i.data.code), name: s(i.data.name), unit: s(i.data.unit), category: s(i.data.category), qty: v.qty.toFixed(5), avgCost: cost.toFixed(), lastCost: s(i.data.lastCost ?? ''),
+        value: v.value.toFixed(), noCost: v.qty.cmp('0') > 0 && cost.isZero(), costEstimated: v.estimated && !cost.isZero() };
     }).filter((r) => !Money.of(r.qty).isZero());
     return { asOf, locationId: locationId ?? null, rows, totals: { value: Money.sum(rows.map((r) => r.value)).round().toFixed(), items: rows.length, withoutCost: rows.filter((r) => r.noCost).length, estimatedCost: rows.filter((r) => r.costEstimated).length },
-      note: 'تقييم تاريخي بإعادة تشغيل الحركات المسجّلة لحد التاريخ (متوسط متحرك على إجمالي المخازن). الأصناف اللي حركاتها من غير تكلفة بتاخد تكلفة الصنف الحالية وبتتعلّم «تقديرية»؛ ومبيعكسش تعديلات حركات اتعدلت بعد التاريخ.' };
+      note: 'تقييم تاريخي بإعادة تشغيل الحركات المسجّلة لحد التاريخ (الوارد أولاً يصرف أولاً). الأصناف اللي حركاتها من غير تكلفة بتاخد تكلفة الصنف الحالية وبتتعلّم «تقديرية»؛ ومبيعكسش تعديلات حركات اتعدلت بعد التاريخ.' };
   }
 
   // ---------------- الجرد

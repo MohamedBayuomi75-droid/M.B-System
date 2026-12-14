@@ -227,7 +227,9 @@ export function boards(c: Ctx, all: J[], kind: PersonKind = 'worker') {
     ...sys.filter((d) => !order.includes(d.id) && !isResignedDeptId(d.id)).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'))];
   const count = (id: string) => (id === DEPT_NONE ? all.filter((x) => entityNoDeptOrJob(x)).length : id === '' ? all.length : all.filter((x) => entityDepartmentId(x) === id).length);
   return [{ id: '', name: 'الكل', icon: '📋' }, { id: DEPT_NONE, name: 'بدون قسم أو وظيفة', icon: '📂' }, ...fixed.map((d) => ({ ...d, icon: d.id === RES ? '🚪' : '🏖️' })), ...deps.map((d) => ({ id: d.id, name: d.name, icon: ({ worker: '🧑‍🔧', supervisor: '👷', driver: '🧑‍🚒', employee: '👔' } as Record<PersonKind, string>)[kind] }))]
-    .map((b) => ({ ...b, count: count(b.id) }));
+    .map((b) => ({ ...b, count: count(b.id) }))
+    // قسم موقوف وفاضي مابيظهرش
+    .filter((b) => b.count > 0 || !c.departments.some((d) => d.id === b.id && d.active === false));
 }
 
 // ---------------- العمر (extras.js: personBirthDate / personAge)
@@ -446,3 +448,31 @@ export function stampMembership(prev: J | null, r: J, today: string): void {
   const p = String(prev.project || '').trim(), ps = prev.projectSince || '';
   if (p !== cur && (!r.projectSince || r.projectSince === ps)) r.projectSince = today;
 }
+
+/** retirementDue (extras.js): بلغ سن المعاش (الإعداد retirementAge أو 60) وما اتأجلش قراره؛ تاريخ الميلاد من الخانة أو من الرقم القومي */
+export function retirementDue(list: J[], today: string, ageLimit?: unknown) {
+  const limit = Number(ageLimit) > 0 ? Number(ageLimit) : 60;
+  const birth = (p: J) => {
+    if (p.birthDate) return String(p.birthDate);
+    const n = String(p.nationalId || '').replace(/\D/g, '');
+    const century = n[0] === '2' ? 1900 : n[0] === '3' ? 2000 : 0;
+    return n.length === 14 && century ? `${century + Number(n.slice(1, 3))}-${n.slice(3, 5)}-${n.slice(5, 7)}` : '';
+  };
+  return list.flatMap((p) => {
+    const b = birth(p);
+    if (!b || isResignedStatus(p.status) || (p.retireDeferredUntil && p.retireDeferredUntil > today)) return [];
+    const age = Number(today.slice(0, 4)) - Number(b.slice(0, 4)) - (today.slice(5) < b.slice(5) ? 1 : 0);
+    return age >= limit ? [{ id: String(p.id), name: String(p.name || p.code || ''), age }] : [];
+  });
+}
+
+/**
+ * قرار 2026-12-13: تعديل الشخص ما بيغيّرش الأجر (ولا نوع العامل) — ده بطلب تغيير وظيفي باعتماد. بيرجّع اسم الخانة
+ * المقفولة اللي اتغيّرت، أو '' لو مفيش.
+ */
+export function lockedWageChange(prev: J, next: J): string {
+  if (toInt(prev.salary ?? prev.basicSalary ?? 0) !== toInt(next.salary ?? next.basicSalary ?? 0)) return 'الراتب';
+  if (toInt(prev.dailyWage ?? 0) !== toInt(next.dailyWage ?? 0)) return 'اليومية';
+  return '';
+}
+export const useChangeRequest = (field: string) => ({ statusCode: 403, code: 'USE_CHANGE_REQUEST', message: `${field} بيتغيّر بـ«طلب تغيير وظيفي» بعد الاعتماد، مش من نافذة التعديل` });

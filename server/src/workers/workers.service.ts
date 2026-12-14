@@ -9,7 +9,7 @@ import { DUP_TEXT, findEntityDuplicates } from '../common/person-duplicates';
 import { canRead, canWrite, hiddenFields, inProjectScope, stripHidden } from '../data/policy';
 import { cairoTodayIso } from '../parties/parties.service';
 import {
-  boards, cards, Ctx, deptName, EMPLOYEE_STATUS, fmtDate, isResignedStatus, J, nextCode, notesIssues, RESIGNED_DEPT, RETIRED_DEPT, stampMembership, statusFromExpiry,
+  boards, cards, Ctx, deptName, EMPLOYEE_STATUS, fmtDate, isResignedStatus, J, nextCode, notesIssues, RESIGNED_DEPT, RETIRED_DEPT, retirementDue, stampMembership, lockedWageChange, useChangeRequest, statusFromExpiry,
   statusLabel, supName, syncResigned, tableMode, warning, WORKER_TYPES, CONTRACT_TYPE_OPTS, activeLeaveOf, commitWorker, filterWorkers, isTemporaryWorker, workerPayload,
 } from './worker-rules';
 import { ListWorkersQuery, SaveWorkerDto, UpdateWorkerDto } from './workers.dto';
@@ -59,7 +59,10 @@ export class WorkersService {
     const all: J[] = this.visible(u, rows);
     const list = filterWorkers(c, all, q);
     const deptF = q.departmentId || '';
+    const settings = (await this.repo.doc('settings')) as J | null;
+    const ageLimit = Number(settings?.retirementAge) > 0 ? Number(settings?.retirementAge) : 60;
     return {
+      retirement: { age: ageLimit, due: hide.includes('birthDate') ? [] : retirementDue(filterWorkers(c, all, { departmentId: deptF }), c.today, ageLimit) },
       source: await this.repo.source(), boards: boards(c, all),
       cards: cards(c, list, deptF).filter((x) => !hide.length || !['إجمالي الرواتب', 'إجمالي اليوميات'].includes(x.label)),
       mode: tableMode(deptF, q.type || '', list.slice(0, 20)), hiddenFields: hide,
@@ -146,6 +149,10 @@ export class WorkersService {
         const payload = workerPayload(form, w, all, c.today);
         await this.guardDuplicates(u, em, payload, w ? id : null, rows, !!dto.confirmDuplicates);
         const rec = commitWorker(payload, w, id);
+        if (w) {
+          const locked = isTemporaryWorker(w) !== isTemporaryWorker(rec) ? 'نوع العامل' : lockedWageChange(w, rec);
+          if (locked) throw new ForbiddenException(useChangeRequest(locked));
+        }
         const arch = syncResigned(rec, archive.map((a) => ({ ...a.data, id: a.id })), c.today, new Date().toISOString(), uid);
         stampMembership(w, rec, c.today);
         saved = rec;

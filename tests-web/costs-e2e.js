@@ -111,7 +111,7 @@ const eq = (a, b, name) => { if (b === ANY) return lib.ok(a !== undefined && a !
   await settle(500); await page.click('#appSubModal .modal-close'); await page.click('#appModal .modal-close'); await settle(300);
   ok(await page.evaluate(() => [...document.querySelectorAll('#cstTable tbody tr')].some((tr) => /خامات ١٠٠ \+ انتقالات ٣٠/.test(tr.innerText))), 'اسم البند اتغيّر في التكاليف');
   // الأقسام
-  await page.click('#btnCostBackSecs'); await page.waitForSelector('#costSecs .board-card'); await settle(300);
+  await page.goBack(); await page.waitForSelector('#costSecs .board-card'); await settle(300);
   await page.click('#btnCostAddSec'); await page.waitForSelector('#costSecName'); await page.fill('#costSecName', 'مكتب');
   eq(await after(/\/api\/v1\/costs\/sections$/, 'POST', () => page.click('#btnDoCostSec')), 201, 'إضافة قسم'); await settle(400);
   await page.click('#btnCostRenSec'); await page.waitForSelector('#costRenOld'); await page.selectOption('#costRenOld', 'مواقع'); await page.fill('#costRenNew', 'المواقع');

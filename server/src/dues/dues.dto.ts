@@ -9,6 +9,11 @@ export class DuesQuery {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(10) to?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) q?: string;
 }
+export class StatementQuery {
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(10) from?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(10) to?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) project?: string;
+}
 export class PayLineDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) item?: string;
   @ApiProperty({ description: 'المبلغ (نص أو رقم زي خانة النافذة)' }) @IsString() @MaxLength(30) amount: string;

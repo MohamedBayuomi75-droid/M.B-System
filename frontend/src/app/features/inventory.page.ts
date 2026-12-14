@@ -1,3 +1,4 @@
+import { backStep } from '../core/back-step';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -14,7 +15,7 @@ const COUNT_STATUS: Record<string, string> = { draft: 'مسودة', submitted: '
 const ADJ_STATUS: Record<string, string> = { draft: 'مسودة', submitted: 'بانتظار الاعتماد', approved: 'معتمدة', posted: 'مرحّلة', rejected: 'مرفوضة', returned: 'مرتجعة', cancelled: 'ملغاة' };
 
 /**
- * تكلفة المخزون والتقييم والجرد (13م.8أ). كل الحساب على السيرفر: المتوسط المتحرك بـ6 خانات HALF_UP، والصرف بتكلفة المتوسط وقت الحركة،
+ * تكلفة المخزون والتقييم والجرد (13م.8أ). كل الحساب على السيرفر: الوارد أولاً يصرف أولاً (FIFO) بـ6 خانات HALF_UP، والصرف بتكلفة المتوسط وقت الحركة،
  * والرصيد السالب ممنوع (B-50)، والجرد بيطلّع فروقه تسويات B-51 معتمدة (الجرد نفسه ما بيغيّرش الرصيد). الشاشة بتعرض بس.
  */
 @Component({
@@ -23,7 +24,7 @@ const ADJ_STATUS: Record<string, string> = { draft: 'مسودة', submitted: 'ب
   template: `
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-        <div><h2 class="page-title" style="margin:0;">استلام وصرف وتقييم وجرد</h2><p class="page-sub" style="margin:4px 0 0;">متوسط متحرك بـ6 خانات · رصيد سالب ممنوع · الجرد ← تسويات معتمدة · <a routerLink="/warehouses">رجوع للمخازن</a></p></div>
+        <div><h2 class="page-title" style="margin:0;">استلام وصرف وتقييم وجرد</h2><p class="page-sub" style="margin:4px 0 0;">الصرف من الأقدم (الوارد أولاً يصرف أولاً) · رصيد سالب ممنوع · الجرد ← تسويات معتمدة · <a routerLink="/warehouses">رجوع للمخازن</a></p></div>
       </div>
       <div class="btn-row" style="margin-bottom:12px;gap:6px;flex-wrap:wrap;" id="invTabs">
         @for (t of tabs; track t[0]) { <button type="button" class="btn btn-sm" [class.btn-primary]="tab() === t[0]" [class.btn-outline]="tab() !== t[0]" [attr.data-tab]="t[0]" (click)="setTab(t[0])">{{ t[1] }}</button> }
@@ -50,12 +51,13 @@ const ADJ_STATUS: Record<string, string> = { draft: 'مسودة', submitted: 'ب
         }
         @case ('issue') {
           <div class="card" style="padding:14px;max-width:640px;">
-            <h3 style="margin-top:0;">صرف (بتكلفة المتوسط)</h3>
+            <h3 style="margin-top:0;">صرف (من أقدم وارد)</h3>
             <div class="form-grid" style="display:grid;gap:10px;">
               <label>الصنف <select id="isItem" class="input" [(ngModel)]="is.itemId"><option value="">— اختر —</option>@for (i of items(); track i.id) { <option [value]="i.id">{{ i.code }} {{ i.name }}</option> }</select></label>
               <label>المخزن <select id="isLoc" class="input" [(ngModel)]="is.locationId"><option value="">— اختر —</option>@for (l of locs(); track l.id) { <option [value]="l.id">{{ l.name }}</option> }</select></label>
               <label>الكمية <input id="isQty" class="input" inputmode="decimal" [(ngModel)]="is.qty"></label>
               <label>المشروع <select id="isProject" class="input" [(ngModel)]="is.projectId"><option value="">— بدون —</option>@for (p of projects(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }</select></label>
+              <label>بند الأعمال <input id="isWork" class="input" maxlength="200" placeholder="مثال: خرسانة الأساسات" [(ngModel)]="is.workItem"></label>
               <label>ملاحظات <input id="isNotes" class="input" [(ngModel)]="is.notes"></label>
             </div>
             @if (curCost(is.itemId); as c) { <p style="font-size:12px;color:#666;">تكلفة الوحدة وقت الصرف: {{ c }}</p> }
@@ -80,13 +82,12 @@ const ADJ_STATUS: Record<string, string> = { draft: 'مسودة', submitted: 'ب
           @if (!cur()) {
             <div style="display:flex;gap:8px;align-items:flex-end;margin-bottom:12px;flex-wrap:wrap;" class="no-print">
               <label style="font-size:13px;">مخزن الجرد <select id="scLoc" class="input" [(ngModel)]="scLoc"><option value="">— اختر —</option>@for (l of locs(); track l.id) { <option [value]="l.id">{{ l.name }}</option> }</select></label>
-              <button type="button" class="btn btn-primary btn-sm" id="scNew" [disabled]="!scLoc || saving() || !can().add" (click)="newCount()">+ جرد جديد</button>
+              <button type="button" class="btn btn-primary btn-sm" id="scNew" [disabled]="!scLoc || saving() || !can().add" (click)="step.push(() => newCount())">+ جرد جديد</button>
             </div>
             <div class="table-wrap"><table class="data-table" id="scList"><thead><tr><th>الرقم</th><th>المخزن</th><th>التاريخ</th><th>الحالة</th><th>أصناف</th><th></th></tr></thead>
-              <tbody>@for (c of counts(); track c.id) { <tr><td>{{ c.code }}</td><td>{{ c.locationName }}</td><td>{{ c.date }}</td><td>{{ cs(c.status) }}</td><td>{{ c.counted }}/{{ c.lines }}</td><td><button type="button" class="btn btn-outline btn-sm sc-open" [attr.data-id]="c.id" (click)="openCount(c.id)">فتح</button></td></tr> } @empty { <tr><td colspan="6">مفيش جرد</td></tr> }</tbody></table></div>
+              <tbody>@for (c of counts(); track c.id) { <tr><td>{{ c.code }}</td><td>{{ c.locationName }}</td><td>{{ c.date }}</td><td>{{ cs(c.status) }}</td><td>{{ c.counted }}/{{ c.lines }}</td><td><button type="button" class="btn btn-outline btn-sm sc-open" [attr.data-id]="c.id" (click)="step.push(() => openCount(c.id))">فتح</button></td></tr> } @empty { <tr><td colspan="6">مفيش جرد</td></tr> }</tbody></table></div>
           } @else {
             @if (cur(); as c) {
-              <div class="no-print" style="margin-bottom:10px;"><button type="button" class="btn btn-outline btn-sm" id="scBack" (click)="cur.set(null); loadCounts()">← القايمة</button></div>
               <h3 id="scTitle">{{ c.code }} — {{ c.locationName }} ({{ cs(c.status) }})</h3>
               <p style="font-size:12px;color:#666;">الكمية الدفترية متثبتة وقت إنشاء الجرد · فروق: {{ c.totals.withVariance }} · قيمة الفروق: {{ c.totals.varianceValue }}</p>
               <div class="table-wrap"><table class="data-table" id="scLines"><thead><tr><th>الكود</th><th>الصنف</th><th>الدفتري</th><th>الفعلي</th><th>الفرق</th><th>قيمة الفرق</th><th>التسوية</th></tr></thead>
@@ -126,8 +127,9 @@ export class InventoryPage implements OnInit {
   readonly val = signal<P>(null);
   readonly counts = signal<P[]>([]);
   readonly cur = signal<P>(null);
+  readonly step = backStep(() => ({ cur: this.cur()?.id ?? '' }), (s) => { if (s.cur) { this.tab.set('counts'); void this.openCount(s.cur); } else { this.cur.set(null); void this.loadCounts(); } });
   rc: P = { itemId: '', locationId: '', qty: '', unitCost: '', supplierName: '', supplierInvoiceId: '', notes: '' };
-  is: P = { itemId: '', locationId: '', qty: '', projectId: '', notes: '' };
+  is: P = { itemId: '', locationId: '', qty: '', projectId: '', workItem: '', notes: '' };
   vlLoc = ''; vlAsOf = ''; readonly today = new Date().toISOString().slice(0, 10); scLoc = ''; scAdd = ''; cancelReason = '';
   edit: Record<string, string> = {};
 

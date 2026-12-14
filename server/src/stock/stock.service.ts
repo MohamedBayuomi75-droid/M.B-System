@@ -5,7 +5,7 @@ import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { DataService } from '../data/data.service';
-import { costOf } from '../inventory/inventory-rules';
+import { costOf, fifoStock, issueCost } from '../inventory/inventory-rules';
 import { CreateAdjustmentDto, UpdateAdjustmentDto } from './stock.dto';
 import { AdjustmentRow, StockRepository } from './stock.repository';
 
@@ -125,7 +125,11 @@ export class StockService implements OnModuleInit {
     const moveId = `adj-${a.id}`;
     // 13م.8أ: تكلفة التسوية بتتثبّت بمتوسط الصنف وقت الترحيل (للتقييم) — مابتغيّرش المتوسط نفسه
     const ic = await this.repo.itemCost(a.item_id);
-    const unitCost = a.direction === 'transfer' ? null : costOf(ic?.avg, ic?.last).round().toFixed();
+    // الصرف بالعجز من أقدم طبقة (FIFO)؛ الزيادة بمتوسط الرصيد الحالي؛ التحويل بينقل الطبقات بتكلفتها
+    const current = costOf(ic?.avg, ic?.last);
+    const unitCost = a.direction === 'transfer' ? null
+      : a.direction === 'out' ? issueCost(fifoStock(await this.repo.itemMovements(a.item_id)), a.item_id, a.location_id, String(qtyNum), current).unitCost.toFixed()
+      : current.round().toFixed();
     const set: Record<string, unknown> = { id: moveId, type: MOVE_TYPE[a.direction], itemId: a.item_id, qty: qtyNum, locationId: a.location_id, date: new Date().toISOString().slice(0, 10),
       adjustmentId: a.id, adjustmentKind: a.kind, notes: a.reason, ...(unitCost !== null ? { unitCost: Number(unitCost) } : {}), ...(a.to_location_id ? { toLocationId: a.to_location_id } : {}) };
     const res = await this.data.sync(u, { changes: [{ collection: 'warehouses.movements', id: moveId, op: 'upsert', baseRev: 0, set }] }, { trusted: true });

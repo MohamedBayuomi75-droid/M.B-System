@@ -20,6 +20,7 @@ export class ListPeopleQuery {
 }
 /** نافذة المشرف ونافذتي السواق (الشركة والخارجي): نفس الخانات كنصوص، والسيرفر بيحسب زي زرار الحفظ القديم */
 export class SavePersonDto {
+  @ApiPropertyOptional({ description: 'قسم الموظف (الموظفين فقط): «الموظفين» أو قسم مضاف ومفعّل' }) @IsOptional() @IsString() @MaxLength(80) departmentId?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(60) code?: string;
   @ApiProperty() @IsString() @MaxLength(200) name: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) status?: string;
@@ -49,4 +50,15 @@ export class SavePersonDto {
 }
 export class UpdatePersonDto extends SavePersonDto {
   @ApiProperty() @IsInt() @Min(1) rev: number;
+}
+
+export class EmployeeDepartmentDto {
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) name?: string;
+  @ApiPropertyOptional({ description: 'false = موقوف: مايتختارش، واللي فيه بيفضلوا' }) @IsOptional() @IsBoolean() active?: boolean;
+}
+
+export class JobTitleDto {
+  @ApiProperty({ enum: ['worker', 'supervisor', 'employee', 'driver'] }) @IsOptional() @IsIn(['worker', 'supervisor', 'employee', 'driver']) kind: 'worker' | 'supervisor' | 'employee' | 'driver';
+  @ApiProperty() @IsOptional() @IsString() @MaxLength(200) name: string;
+  @ApiPropertyOptional({ description: 'false = موقوفة: مابتظهرش في الاختيار' }) @IsOptional() @IsBoolean() active?: boolean;
 }

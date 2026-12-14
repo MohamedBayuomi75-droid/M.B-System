@@ -30,6 +30,7 @@ const eq = (a, b, msg) => (b === ANY ? ok(a !== undefined && a !== null && JSON.
     equipmentDaily: [{ id: 'ed1', equipmentId: 'q1', date: '2026-03-02', days: 1, project: 'برج النيل' }],
     workerAttendance: [
       W('a1', 'w1', { date: '2026-03-01', dayWage: 300, days: 1.5, project: 'مشروع الشروق' }),
+      W('a7', 'w1', { date: '2026-03-01', dayWage: 300, days: 0.5, project: 'برج النيل' }),
       W('a2', 'w1', { date: '2026-03-02', status: 'half', dayWage: 300, project: 'مشروع الشروق' }),
       W('a3', 'w1', { date: '2026-03-03', status: 'late', dayWage: 300, deduction: 50, project: 'برج النيل' }),
       W('a4', 'w1', { date: '2026-03-04', status: 'absent', dayWage: 300, project: 'مشروع الشروق' }),
@@ -143,6 +144,29 @@ const eq = (a, b, msg) => (b === ANY ? ok(a !== undefined && a !== null && JSON.
   eq(await after(/\/api\/v1\/dues\/pay\/p2/, 'DELETE', () => page.click('#btnConfirmDel')), 200, 'حذف من السجل');
   await settle(400);
   ok(await page.evaluate(() => !document.querySelector('#duesLog .btn-del-pay[data-id="p2"]')), 'السجل اتحدّث');
+  console.log('[كشف حساب المشرف]');
+  await page.goto(url + '/app/supervisors'); await page.waitForSelector('.board-card');
+  await page.locator('.board-card').first().click(); await page.waitForSelector('.btn-stmt-sup');
+  await page.click('.btn-stmt-sup'); await page.waitForSelector('#supStmtCards .stat-card');
+  ok(/\/app\/supervisor-statement\/s1$/.test(page.url()), 'زرار «كشف حساب» بيفتح صفحة الكشف');
+  const secs = () => page.$$eval('table[data-sec]', (ts) => ts.map((t) => t.getAttribute('data-sec')));
+  const cards = () => page.$$eval('#supStmtCards .stat-card', (cs) => cs.map((c) => c.innerText.replace(/\s+/g, ' ').trim()));
+  eqStrict([...new Set(await secs())], ['summary', 'costs', 'equipment', 'own', 'workers', 'multiSite'], 'أقسام الكشف');
+  ok(/عامل أول.*برج النيل.*مشروع الشروق/.test((await page.innerText('table[data-sec=multiSite]')).replace(/\s+/g, ' ')), 'تنبيه أكتر من موقع');
+  eqStrict((await cards())[0], '٢ عمال تابعين', 'عدد العمال');
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
+  await page.selectOption('#supStmtShow', 'equipment');
+  eqStrict(await secs(), ['equipment'], 'عرض المعدات بس');
+  await page.selectOption('#supStmtShow', '');
+  const filtered = page.waitForResponse((r) => /supervisor-statement\/s1\?project=/.test(r.url()));
+  await page.selectOption('#supStmtProject', 'برج النيل'); eqStrict((await filtered).status(), 200, 'فلتر المشروع'); await settle(300);
+  ok(/برج النيل/.test(await page.innerText('.page-sub')), 'العنوان بيقول المشروع');
+  for (const [btn, title] of [['#btnPrintSupStmt', 'كشف حساب مشرف'], ['#btnPrintSupDays', 'كشف أيام مشرف']]) {
+    await page.click(btn);
+    const doc = await page.waitForSelector('iframe[aria-hidden="true"]', { state: 'attached' });
+    ok((await doc.getAttribute('srcdoc')).includes(title), 'طباعة: ' + title);
+    await page.waitForSelector('iframe[aria-hidden="true"]', { state: 'detached' });
+  }
   eq(errors, [], 'من غير أخطاء');
   await browser.close();
   summary();

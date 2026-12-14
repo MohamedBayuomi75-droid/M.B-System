@@ -13,6 +13,15 @@ export class CostsRepository {
   rows(collection: string, em?: EntityManager): Promise<Row[]> {
     return sharedRows(this.ds, collection, em); // 12.5ب: الكاش برا الـ transaction وجوه الحفظ قبل الكتابة (common/coalesce.ts)
   }
+  private subcontract: { sig: string; rows: Record<string, unknown>[] } = { sig: '[]', rows: [] };
+  /** أعمال المستخلصات المعتمدة لمقاولي الباطن. نفس المصفوفة طول ما البيانات ماتغيرتش (عشان memo التكلفة) */
+  async subcontractRows(em: EntityManager = this.ds.manager): Promise<Record<string, unknown>[]> {
+    const rows = await em.query(`SELECT c.id::text AS id, coalesce(r.data->>'name', '') AS project, to_char(c.cert_date, 'YYYY-MM-DD') AS date, c.works::text AS amount
+      FROM subcontractor_certificates c JOIN legacy_records r ON r.collection = 'projects' AND r.id = c.project_id WHERE c.status = 'معتمد' ORDER BY c.id`);
+    const sig = JSON.stringify(rows);
+    if (sig !== this.subcontract.sig) this.subcontract = { sig, rows };
+    return this.subcontract.rows;
+  }
   async doc(key: string, em: EntityManager = this.ds.manager): Promise<{ data: unknown; rev: number } | null> {
     const [r] = await em.query(`SELECT data, rev FROM docs WHERE key = $1`, [key]);
     return r ? { data: r.data, rev: Number(r.rev) } : null;

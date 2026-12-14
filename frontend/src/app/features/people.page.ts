@@ -1,3 +1,6 @@
+import { PersonChangeComponent } from './person-change.component';
+import { JobSelectComponent } from './job-select.component';
+import { backStep } from '../core/back-step';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { PageToolsComponent } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
@@ -50,14 +53,39 @@ const T = {
  */
 @Component({
   selector: 'app-people',
-  imports: [CfInputComponent, PartyDeactivateComponent, FormsModule, RouterLink, AttachmentsPanelComponent, PageToolsComponent],
+  imports: [JobSelectComponent, CfInputComponent, PartyDeactivateComponent, FormsModule, RouterLink, AttachmentsPanelComponent, PageToolsComponent, PersonChangeComponent],
   template: `
+    @if (changeFor(); as cid) { <mb-person-change [kind]="kind" [personId]="cid" (closed)="changeFor.set(''); load()" /> }
     @if (dept() === null) {
       <div class="page">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;"><div><h2 class="page-title" style="margin:0;">{{ t.title }}</h2></div></div>
+        @if (deptRights().add || deptRights().edit) { <div style="margin-bottom:12px;"><button type="button" class="btn btn-outline btn-sm" id="btnDepts" (click)="newDept = ''; deptError.set(''); deptModal.set(true)">⚙️ إدارة الأقسام</button></div> }
+        @if (deptModal()) {
+          <div class="modal-overlay" id="deptModal" (click)="$event.target === $event.currentTarget && deptModal.set(false)">
+            <div class="modal" style="max-width:520px;">
+              <div class="modal-header"><h3>أقسام الموظفين</h3><button type="button" class="modal-close" (click)="deptModal.set(false)">×</button></div>
+              <div class="modal-body">
+                @if (deptError()) { <div class="err" role="alert">{{ deptError() }}</div> }
+                @for (d of customDepts(); track d.id) {
+                  <div class="dept-row" [attr.data-dept]="d.id" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+                    <input class="input dept-name" [value]="d.name" [disabled]="!deptRights().edit" #nm style="flex:1;">
+                    @if (!d.active) { <span class="badge badge-muted">موقوف</span> }
+                    @if (deptRights().edit) {
+                      <button type="button" class="btn btn-outline btn-sm dept-save" (click)="saveDept(d.id, { name: nm.value })">حفظ الاسم</button>
+                      <button type="button" class="btn btn-outline btn-sm dept-toggle" (click)="saveDept(d.id, { active: !d.active })">{{ d.active ? 'إيقاف' : 'تفعيل' }}</button>
+                    }
+                  </div>
+                } @empty { <p class="page-sub">لسه مفيش أقسام مضافة — كل الموظفين في قسم «الموظفين».</p> }
+                @if (deptRights().add) {
+                  <div style="display:flex;gap:8px;margin-top:12px;"><input class="input" id="deptNew" placeholder="اسم القسم الجديد" [(ngModel)]="newDept" (keydown.enter)="saveDept(null, { name: newDept })" style="flex:1;"><button type="button" class="btn btn-primary" id="btnDeptAdd" (click)="saveDept(null, { name: newDept })">+ إضافة قسم</button></div>
+                }
+              </div>
+            </div>
+          </div>
+        }
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;" class="entity-dept-boards" id="pplBoards">
           @for (b of boards(); track b.id) {
-            <button type="button" class="board-card entity-dept-board" [attr.data-dept]="b.id" style="cursor:pointer;text-align:right;" (click)="enter(b.id)">
+            <button type="button" class="board-card entity-dept-board" [attr.data-dept]="b.id" style="cursor:pointer;text-align:right;" (click)="step.push(() => enter(b.id))">
               <div class="board-card-icon" style="font-size:28px;margin-bottom:6px;">{{ b.icon }}</div>
               <div class="num" style="font-size:22px;">{{ b.count }}</div>
               <div class="lbl" style="font-size:15px;font-weight:800;color:var(--ink);">{{ b.name }}</div>
@@ -71,7 +99,6 @@ const T = {
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
           <div>
             <div style="margin-bottom:10px;display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
-              <button type="button" class="btn btn-outline btn-sm btn-entity-back-boards" id="pplBack" (click)="back()">← رجوع للأقسام</button>
               <span style="font-weight:700;font-size:14px;color:var(--ink-soft);">{{ deptLabel() }}</span>
             </div>
             <h2 class="page-title" style="margin:0;">{{ t.title }}</h2>
@@ -142,7 +169,7 @@ const T = {
                     @case ('ins') { <td [style.display]="c.hide ? 'none' : null">@if (rec(r.id).insuranceStatus) { <span class="badge {{ rec(r.id).insuranceStatus === 'insured' ? 'badge-ok' : rec(r.id).insuranceStatus === 'pending' ? 'badge-warn' : 'badge-err' }}">{{ label(insStatus, rec(r.id).insuranceStatus) }}</span> } @else { — }</td> }
                     @case ('secstatus') { <td><span class="badge badge-err">{{ c.v }}</span></td> }
                     @case ('notes') { <td class="notes-cell" [style.display]="c.hide ? 'none' : null">@if (rec(r.id).issues.length) { <ul class="notes-list" [title]="rec(r.id).issues.join('\\n')">@for (i of rec(r.id).issues.slice(0, 3); track $index) { <li>{{ i }}</li> }@if (rec(r.id).issues.length > 3) { <li class="notes-more">+{{ rec(r.id).issues.length - 3 }} أخرى</li> }</ul> } @else { <span class="notes-ok">✓ مكتمل</span> }</td> }
-                    @case ('actions') { <td style="white-space:nowrap;">@if (kind === 'supervisor') { }<div class="row-actions" style="display:inline-flex;"><a class="row-btn btn-view-{{ t.pfx }}" [routerLink]="['/person', kind, r.id]" title="صفحة الشخص">👁</a>@if (canEdit) { <button type="button" class="row-btn btn-edit-{{ t.pfx }}" [attr.data-id]="r.id" title="تعديل" (click)="openEditById(r.id)">✎</button> }@if (canDelete) { <app-party-deactivate [kind]="kind" [id]="r.id" /> }</div></td> }
+                    @case ('actions') { <td style="white-space:nowrap;">@if (kind === 'supervisor') { <a class="btn btn-outline btn-sm btn-stmt-sup" [routerLink]="canStatement ? ['/supervisor-statement', r.id] : ['/person', kind, r.id]" [fragment]="canStatement ? undefined : 'personFin'" style="margin-inline-end:6px;">كشف حساب</a> }<div class="row-actions" style="display:inline-flex;">@if (canEdit) { <button type="button" class="icon-btn btn-change" title="طلب تغيير وظيفي" (click)="changeFor.set(r.id)">🔁</button> }<a class="icon-btn icon-view btn-view-{{ t.pfx }}" [routerLink]="['/person', kind, r.id]" title="صفحة الشخص">👁️</a>@if (canEdit) { <button type="button" class="icon-btn icon-edit btn-edit-{{ t.pfx }}" [attr.data-id]="r.id" title="تعديل" (click)="openEditById(r.id)">✏️</button> }@if (canDelete) { <app-party-deactivate [kind]="kind" [id]="r.id" /> }</div></td> }
                     @case ('cust') { <td style="font-size:12.5px;max-width:140px;overflow:hidden;text-overflow:ellipsis;" [title]="c.v" [style.display]="c.hide ? 'none' : null">{{ c.v || '—' }}</td> }
                     @default { <td [style.display]="c.hide ? 'none' : null" [attr.data-auto-col]="c.auto ? '1' : null">{{ c.v }}</td> }
                   }
@@ -174,17 +201,17 @@ const T = {
               @if (e.external) {
                 <label [style.order]="ord('Nid')" [style.display]="hid('Nid') ? 'none' : null">{{ lb('Nid', 'الرقم القومي') }}<input class="input" id="drvNid" [(ngModel)]="e.nationalId" placeholder="14 رقم"></label>
                 <label [style.order]="ord('Phone')" [style.display]="hid('Phone') ? 'none' : null">{{ lb('Phone', 'الهاتف') }}<input class="input" id="drvPhone" [(ngModel)]="e.phone" placeholder="01xxxxxxxxx"></label>
-                <label [style.order]="ord('Pos')" [style.display]="hid('Pos') ? 'none' : null">{{ lb('Pos', 'الوظيفة') }}<input class="input" id="drvPos" [(ngModel)]="e.position" placeholder="سائق ..."></label>
+                <label [style.order]="ord('Pos')" [style.display]="hid('Pos') ? 'none' : null">{{ lb('Pos', 'الوظيفة') }}<mb-job-select selectId="drvPos" kind="driver" [value]="e.position" (valueChange)="e.position = $event" /></label>
                 <label [style.order]="ord('Dept')" [style.display]="hid('Dept') ? 'none' : null">{{ lb('Dept', 'القسم') }}<input class="input" id="drvDept" readonly tabindex="-1" [value]="e.position" style="background:var(--paper-2);cursor:default;"></label>
                 @if (wages()) { <label [style.order]="ord('Wage')" [style.display]="hid('Wage') ? 'none' : null">{{ lb('Wage', 'اليومية (ج.م)') }}<input class="input" id="drvWage" type="number" min="0" step="0.01" [(ngModel)]="e.dailyWage"></label> }
                 <label [style.order]="ord('Address')" [style.display]="hid('Address') ? 'none' : null">{{ lb('Address', 'العنوان') }}<input class="input" id="drvAddress" [(ngModel)]="e.address"></label>
                 <label [style.order]="ord('Status')" [style.display]="hid('Status') ? 'none' : null">{{ lb('Status', 'الحالة') }}<select class="input" id="drvStatus" [(ngModel)]="e.status">@if (!e.id) { <option value="">— اختر —</option> }@for (s of statuses; track s.code) { <option [value]="s.code">{{ s.label }}</option> }</select></label>
               } @else if (kind === 'employee') {
                 <!-- openEmployeeModal بترتيب الـ DOM (القسم، والحالة، ونوع التوظيف، وpersonHrFieldsHtml بالراتب والرخصة، والبريد، ورصيد الإجازة). مفيش خانة تاريخ استقالة -->
-                <label [style.order]="ord('Dept')" [style.display]="hid('Dept') ? 'none' : null">{{ lb('Dept', 'القسم (من الوظيفة)') }}<input class="input" id="empDept" readonly tabindex="-1" [value]="e.position" placeholder="يُقرأ من خانة الوظيفة" style="background:var(--paper-2);cursor:default;"></label>
+                <label [style.order]="ord('Dept')" [style.display]="hid('Dept') ? 'none' : null">{{ lb('Dept', 'القسم') }}<select class="input" id="empDept" [ngModel]="empDeptValue()" (ngModelChange)="setEmpDept($event)">@for (d of empDepts(); track d.id) { <option [value]="d.id" [disabled]="deptLocked(d.id)">{{ d.name }}</option> }</select></label>
                 <label [style.order]="ord('Status')" [style.display]="hid('Status') ? 'none' : null">{{ lb('Status', 'الحالة') }}<select class="input" id="empStatus" [(ngModel)]="e.status">@if (!e.id) { <option value="">— اختر —</option> }@for (s of statuses; track s.code) { <option [value]="s.code">{{ s.label }}</option> }</select></label>
                 <label [style.order]="ord('Type')" [style.display]="hid('Type') ? 'none' : null">{{ lb('Type', 'نوع التوظيف') }}<select class="input" id="empType" [(ngModel)]="e.employmentType">@if (!e.id) { <option value="">— اختر —</option> }@for (c of employmentTypes; track c.code) { <option [value]="c.code">{{ c.label }}</option> }</select></label>
-                <label [style.order]="ord('Pos')" [style.display]="hid('Pos') ? 'none' : null">{{ lb('Pos', 'الوظيفة') }}<input class="input" id="empPos" [(ngModel)]="e.position" placeholder="مهندس، محاسب، نجار..."></label>
+                <label [style.order]="ord('Pos')" [style.display]="hid('Pos') ? 'none' : null">{{ lb('Pos', 'الوظيفة') }}<mb-job-select selectId="empPos" kind="employee" [value]="e.position" (valueChange)="e.position = $event" /></label>
                 <label [style.order]="ord('Nid')" [style.display]="hid('Nid') ? 'none' : null">{{ lb('Nid', 'الرقم القومي') }}<input class="input" id="empNid" [(ngModel)]="e.nationalId" placeholder="14 رقم"></label>
                 <label [style.order]="ord('Birth')" [style.display]="hid('Birth') ? 'none' : null">{{ lb('Birth', 'تاريخ الميلاد') }}<input class="input" id="empBirth" type="date" [(ngModel)]="e.birthDate"></label>
                 <label [style.order]="ord('IdCardExp')" [style.display]="hid('IdCardExp') ? 'none' : null">{{ lb('IdCardExp', 'تاريخ انتهاء البطاقة الشخصية') }}<input class="input" id="empIdCardExp" type="date" [(ngModel)]="e.idCardExpiry"></label>
@@ -194,7 +221,7 @@ const T = {
                 <label [style.order]="ord('Hire')" [style.display]="hid('Hire') ? 'none' : null">{{ lb('Hire', 'تاريخ التعيين') }}<input class="input" id="empHire" type="date" [(ngModel)]="e.hireDate"></label>
                 <label [style.order]="ord('ContractType')" [style.display]="hid('ContractType') ? 'none' : null">{{ lb('ContractType', 'نوع العقد') }}<select class="input" id="empContractType" [(ngModel)]="e.contractType"><option value="">—</option>@for (c of byAr(o.contractTypes); track c.code) { <option [value]="c.code">{{ c.label }}</option> }</select></label>
                 <label [style.order]="ord('ContractStatus')" [style.display]="hid('ContractStatus') ? 'none' : null">{{ lb('ContractStatus', 'حالة العقد') }}<select class="input" id="empContractStatus" [(ngModel)]="e.contractStatus"><option value="">—</option>@for (c of contractStatus; track c.code) { <option [value]="c.code">{{ c.label }}</option> }</select></label>
-                @if (wages()) { <label [style.order]="ord('Salary')" [style.display]="hid('Salary') ? 'none' : null">{{ lb('Salary', 'الراتب الأساسي') }}<input class="input" id="empSalary" type="number" min="0" step="0.01" [(ngModel)]="e.salary"></label> }
+                @if (wages()) { <label [style.order]="ord('Salary')" [style.display]="hid('Salary') ? 'none' : null">{{ lb('Salary', 'الراتب الأساسي') }}<input class="input" id="empSalary" [disabled]="!!e.id" [attr.title]="e.id ? 'بيتغيّر بطلب تغيير وظيفي' : null" type="number" min="0" step="0.01" [(ngModel)]="e.salary"></label> }
                 <label [style.order]="ord('InsNo')" [style.display]="hid('InsNo') ? 'none' : null">{{ lb('InsNo', 'الرقم التأميني') }}<input class="input" id="empInsNo" [(ngModel)]="e.insuranceNumber" placeholder="رقم التأمين"></label>
                 <label [style.order]="ord('InsStatus')" [style.display]="hid('InsStatus') ? 'none' : null">{{ lb('InsStatus', 'حالة التأمين') }}<select class="input" id="empInsStatus" [(ngModel)]="e.insuranceStatus"><option value="">—</option>@for (c of insStatus; track c.code) { <option [value]="c.code">{{ c.label }}</option> }</select></label>
                 <label [style.order]="ord('Phone')" [style.display]="hid('Phone') ? 'none' : null">{{ lb('Phone', 'الهاتف') }}<input class="input" id="empPhone" [(ngModel)]="e.phone" placeholder="01xxxxxxxxx"></label>
@@ -204,7 +231,7 @@ const T = {
               } @else {
                 <label [style.order]="ord('Nid')" [style.display]="hid('Nid') ? 'none' : null">{{ lb('Nid', 'الرقم القومي') }}<input class="input" [id]="t.pfx + 'Nid'" [(ngModel)]="e.nationalId" placeholder="14 رقم"></label>
                 <label [style.order]="ord('Birth')" [style.display]="hid('Birth') ? 'none' : null">{{ lb('Birth', 'تاريخ الميلاد') }}<input class="input" [id]="t.pfx + 'Birth'" type="date" [(ngModel)]="e.birthDate"></label>
-                <label [style.order]="ord('Pos')" [style.display]="hid('Pos') ? 'none' : null">{{ lb('Pos', 'الوظيفة') }}<input class="input" [id]="t.pfx + 'Pos'" [(ngModel)]="e.position" placeholder="مهندس، محاسب، نجار..."></label>
+                <label [style.order]="ord('Pos')" [style.display]="hid('Pos') ? 'none' : null">{{ lb('Pos', 'الوظيفة') }}<mb-job-select [selectId]="t.pfx + 'Pos'" [kind]="kind" [value]="e.position" (valueChange)="e.position = $event" /></label>
                 <label [style.order]="ord('Phone')" [style.display]="hid('Phone') ? 'none' : null">{{ lb('Phone', 'الهاتف') }}<input class="input" [id]="t.pfx + 'Phone'" [(ngModel)]="e.phone" placeholder="01xxxxxxxxx"></label>
                 @if (kind === 'supervisor') { <label [style.order]="ord('Dept')" [style.display]="hid('Dept') ? 'none' : null">{{ lb('Dept', 'القسم') }}<input class="input" id="supDept" readonly tabindex="-1" [value]="e.position" placeholder="يُقرأ من خانة الوظيفة" style="background:var(--paper-2);cursor:default;"></label> }
                 @else { <label [style.order]="ord('LicGrade')" [style.display]="hid('LicGrade') ? 'none' : null">{{ lb('LicGrade', 'درجة الرخصة') }}<select class="input" id="drvLicGrade" [(ngModel)]="e.licenseGrade"><option value="">— اختر —</option>@for (g of gradeOptions(o); track g) { <option [value]="g">{{ g }}</option> }</select></label> }
@@ -216,8 +243,8 @@ const T = {
                 <label [style.order]="ord('ContractType')" [style.display]="hid('ContractType') ? 'none' : null">{{ lb('ContractType', 'نوع العقد') }}<select class="input" [id]="t.pfx + 'ContractType'" [(ngModel)]="e.contractType"><option value="">—</option>@for (c of byAr(o.contractTypes); track c.code) { <option [value]="c.code">{{ c.label }}</option> }</select></label>
                 <label [style.order]="ord('ContractStatus')" [style.display]="hid('ContractStatus') ? 'none' : null">{{ lb('ContractStatus', 'حالة العقد') }}<select class="input" [id]="t.pfx + 'ContractStatus'" [(ngModel)]="e.contractStatus"><option value="">—</option>@for (c of contractStatus; track c.code) { <option [value]="c.code">{{ c.label }}</option> }</select></label>
                 @if (wages()) {
-                  @if (kind === 'supervisor') { <label [style.order]="ord('Wage')" [style.display]="hid('Wage') ? 'none' : null">{{ lb('Wage', 'اليومية') }}<input class="input" id="supWage" type="number" min="0" step="0.01" [(ngModel)]="e.dailyWage"></label> }
-                  @else { <label [style.order]="ord('Salary')" [style.display]="hid('Salary') ? 'none' : null">{{ lb('Salary', 'الراتب') }}<input class="input" id="drvSalary" type="number" min="0" step="0.01" [(ngModel)]="e.salary"></label> }
+                  @if (kind === 'supervisor') { <label [style.order]="ord('Wage')" [style.display]="hid('Wage') ? 'none' : null">{{ lb('Wage', 'اليومية') }}<input class="input" id="supWage" [disabled]="!!e.id" [attr.title]="e.id ? 'بيتغيّر بطلب تغيير وظيفي' : null" type="number" min="0" step="0.01" [(ngModel)]="e.dailyWage"></label> }
+                  @else { <label [style.order]="ord('Salary')" [style.display]="hid('Salary') ? 'none' : null">{{ lb('Salary', 'الراتب') }}<input class="input" id="drvSalary" [disabled]="!!e.id" [attr.title]="e.id ? 'بيتغيّر بطلب تغيير وظيفي' : null" type="number" min="0" step="0.01" [(ngModel)]="e.salary"></label> }
                 }
                 <label [style.order]="ord('InsNo')" [style.display]="hid('InsNo') ? 'none' : null">{{ lb('InsNo', 'الرقم التأميني') }}<input class="input" [id]="t.pfx + 'InsNo'" [(ngModel)]="e.insuranceNumber" placeholder="رقم التأمين"></label>
                 <label [style.order]="ord('InsStatus')" [style.display]="hid('InsStatus') ? 'none' : null">{{ lb('InsStatus', 'حالة التأمين') }}<select class="input" [id]="t.pfx + 'InsStatus'" [(ngModel)]="e.insuranceStatus"><option value="">—</option>@for (c of insStatus; track c.code) { <option [value]="c.code">{{ c.label }}</option> }</select></label>
@@ -280,6 +307,7 @@ export class PeoplePage implements OnInit {
   readonly employmentTypes = byAr(EMPLOYMENT_TYPES);
   readonly t = T[this.kind];
   readonly ext = EXT;
+  readonly canStatement = this.session.can('workerDues', 'view');
   readonly canAdd = this.session.can(this.t.page, 'add');
   private readonly openRoute = inject(ActivatedRoute);
   readonly canEdit = this.session.can(this.t.page, 'edit');
@@ -289,7 +317,9 @@ export class PeoplePage implements OnInit {
   readonly pageSize = PAGE_SIZE;
   f = { ...EMPTY };
   readonly dept = signal<string | null>(null);
+  readonly step = backStep(() => ({ dept: this.dept() }), (s) => { this.dept.set(s.dept); this.f = { ...EMPTY }; this.page.set(1); void this.load(); });
   readonly boards = signal<Board[]>([]);
+  /** مربعات اختيار الصفوف (زي الديسكتوب). من غير «حذف المحدد»: الحذف الجماعي ممنوع */
   readonly cards = signal<Card[]>([]);
   readonly rows = signal<P[]>([]);
   readonly mode = signal<'company' | 'external' | 'resigned' | 'retired'>('company');
@@ -299,6 +329,7 @@ export class PeoplePage implements OnInit {
   readonly layoutDocs = signal<LayoutDocs | null>(null);
   readonly error = signal('');
   readonly page = signal(1);
+  readonly changeFor = signal('');
   readonly modal = signal(false);
   readonly saving = signal(false);
   readonly opts = signal<Opts | null>(null);
@@ -325,6 +356,39 @@ export class PeoplePage implements OnInit {
   label = (list: { code: string; label: string }[], v: string) => list.find((x) => x.code === v)?.label ?? v;
   cardValue = (c: Card) => (typeof c.value === 'number' ? (/إجمالي/.test(c.label) ? fmtMoney(c.value) : fmtNum(c.value)) : c.value);
   fromDate = (d: unknown) => { const v = String(d || ''); if (!v || !this.opts()) return ''; return v < this.opts()!.today ? 'expired' : 'valid'; };
+  /** أقسام الموظفين الأساسية. السيرفر بيحدد القسم من الحالة (DEC-0126)، فاختيار القسم = اختيار الحالة المقابلة */
+  readonly deptOptions = signal<{ id: string; name: string }[]>([]);
+  readonly customDepts = signal<{ id: string; name: string; active: boolean }[]>([]);
+  readonly deptRights = signal({ add: false, edit: false });
+  readonly deptModal = signal(false);
+  readonly deptError = signal('');
+  newDept = '';
+  /** الأقسام المتاحة + المستقيلين والمعاشات (اختيارهم = اختيار الحالة). قسم الموظف الموقوف بيفضل ظاهر له */
+  empDepts() {
+    const own = this.customDepts().find((d) => d.id === this.e['departmentId'] && !d.active);
+    return [...this.deptOptions(), ...(own ? [{ id: own.id, name: own.name + ' (موقوف)' }] : []), { id: 'resigned', name: 'المستقيلين' }, { id: 'retired', name: 'المعاشات' }];
+  }
+  empDeptValue() {
+    if (String(this.e['status'] || '') === 'retired') return 'retired';
+    if (this.resigned()) return 'resigned';
+    return this.empDepts().some((d) => d.id === this.e['departmentId']) ? String(this.e['departmentId']) : '__core_employees__';
+  }
+  /** سجل موجود: القسم بيتغيّر بطلب تغيير وظيفي — المسموح هنا قسمه الحالي والاستقالة/المعاش */
+  deptLocked(id: string) { return !!this.e['id'] && id !== 'resigned' && id !== 'retired' && id !== (String(this.e['departmentId'] || '') || '__core_employees__') && !this.resigned(); }
+  setEmpDept(v: string) {
+    if (v === 'resigned' || v === 'retired') { this.e['status'] = v; return; }
+    if (this.resigned()) this.e['status'] = 'active';
+    this.e['departmentId'] = v;
+  }
+  async saveDept(id: string | null, body: { name?: string; active?: boolean }) {
+    this.deptError.set('');
+    try {
+      if (id) await firstValueFrom(this.http.patch(`/api/v1/employee-departments/${encodeURIComponent(id)}`, body));
+      else await firstValueFrom(this.http.post('/api/v1/employee-departments', body, { headers: new HttpHeaders({ 'Idempotency-Key': `dept-${crypto.randomUUID()}` }) }));
+      this.newDept = '';
+      await this.load();
+    } catch (e) { this.deptError.set(errorMessage(e, 'تعذر حفظ القسم')); }
+  }
   resigned = () => ['resigned', 'left', 'terminated', 'retired'].includes(String(this.e['status'] || '').toLowerCase());
   modalTitle = () => (this.e['external'] ? (this.e['id'] ? 'تعديل سائق خارجي' : 'إضافة سائق خارجي') : this.kind === 'employee' ? (this.e['id'] ? 'تعديل موظف' : 'إضافة موظف جديد') : this.kind === 'supervisor' ? (this.e['id'] ? 'تعديل مشرف' : 'إضافة مشرف جديد') : this.e['id'] ? 'تعديل سائق' : 'إضافة سائق جديد');
   /** درجة الرخصة: القايمة الثابتة، والقيمة القديمة لو مش فيها بتتضاف أولها (زي openDriverModal) */
@@ -398,12 +462,12 @@ export class PeoplePage implements OnInit {
     if (this.kind === 'employee') void loadCustomFields(this.http, 'employees').then((d) => this.cf.set(d));
     const dept = this.openRoute.snapshot.queryParamMap.get('dept'); // 13م.4أ: من لوحات الموارد البشرية على قسم معيّن
     if (dept !== null) this.dept.set(dept);
+    const saved = this.step.saved(); if (saved) this.dept.set(saved.dept);
     void this.load();
     const open = this.openRoute.snapshot.queryParamMap.get('open'); // 11.7: التنبيه بيفتح الشخص نفسه (للي عنده تعديل)
     if (open && this.canEdit) void this.openEditById(open);
   }
   enter(id: string) { this.dept.set(id); this.f = { ...EMPTY }; this.page.set(1); void this.load(); }
-  back() { this.dept.set(null); this.f = { ...EMPTY }; void this.load(); }
   reload(debounce = false) {
     clearTimeout(this.qTimer);
     if (debounce) { this.qTimer = setTimeout(() => { this.page.set(1); void this.load(); }, 220); return; }
@@ -414,8 +478,8 @@ export class PeoplePage implements OnInit {
     try {
       let params = new HttpParams();
       for (const [k, v] of Object.entries({ ...this.f, departmentId: this.dept() ?? '' })) if (v) params = params.set(k, v);
-      const r = await firstValueFrom(this.http.get<{ boards: Board[]; cards: Card[]; rows: P[]; mode: 'company' | 'external' | 'resigned' | 'retired'; hiddenFields: string[]; layout?: LayoutDocs; options?: { positions?: string[]; resignYears?: string[] } }>(this.t.api, { params }));
-      this.boards.set(r.boards); this.cards.set(r.cards); this.rows.set(r.rows); this.mode.set(r.mode); this.hidden.set(r.hiddenFields); this.layoutDocs.set(r.layout ?? null); this.options.set(r.options ?? {});
+      const r = await firstValueFrom(this.http.get<{ boards: Board[]; cards: Card[]; rows: P[]; mode: 'company' | 'external' | 'resigned' | 'retired'; hiddenFields: string[]; layout?: LayoutDocs; departmentOptions?: { id: string; name: string }[]; departments?: { id: string; name: string; active: boolean }[]; canAddDepartment?: boolean; canEditDepartment?: boolean; options?: { positions?: string[]; resignYears?: string[] } }>(this.t.api, { params }));
+      this.deptOptions.set(r.departmentOptions ?? []); this.customDepts.set(r.departments ?? []); this.deptRights.set({ add: !!r.canAddDepartment, edit: !!r.canEditDepartment }); this.boards.set(r.boards); this.cards.set(r.cards); this.rows.set(r.rows); this.mode.set(r.mode); this.hidden.set(r.hiddenFields); this.layoutDocs.set(r.layout ?? null); this.options.set(r.options ?? {});
     } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); }
   }
   async openEditById(id: string) {
@@ -437,7 +501,7 @@ export class PeoplePage implements OnInit {
         nationalId: s(p?.['nationalId']), phone: s(p?.['phone']), address: s(p?.['address']), notes: s(p?.['notes']), birthDate: s(p?.['birthDate']), idCardExpiry: s(p?.['idCardExpiry']),
         licenseExpiry: s(p?.['licenseExpiry']), hireDate: s(p?.['hireDate']) || o.today, contractType: s(p?.['contractType']), contractStatus: s(p?.['contractStatus']),
         insuranceNumber: s(p?.['insuranceNumber']), insuranceStatus: s(p?.['insuranceStatus']), licenseGrade: s(p?.['licenseGrade']),
-        dailyWage: toInt2(p?.['dailyWage']), salary: toInt2(p && (p['salary'] || p['basicSalary'])),
+        departmentId: s(p?.['departmentId']), dailyWage: toInt2(p?.['dailyWage']), salary: toInt2(p && (p['salary'] || p['basicSalary'])),
         extraFields: this.extraFieldsFor(p), legacyAttachments: Array.isArray(p?.['attachments']) ? p!['attachments'] : [],
       };
       this.opts.set(o); this.modal.set(true);
@@ -463,7 +527,7 @@ export class PeoplePage implements OnInit {
       : { code: e['code'], name: e['name'], status: e['status'], resignedAt: this.resigned() ? e['resignedAt'] : '', position: e['position'], nationalId: e['nationalId'], birthDate: e['birthDate'],
         idCardExpiry: e['idCardExpiry'], licenseExpiry: e['licenseExpiry'], hireDate: e['hireDate'], contractType: e['contractType'], contractStatus: e['contractStatus'], insuranceNumber: e['insuranceNumber'],
         insuranceStatus: e['insuranceStatus'], phone: e['phone'], address: e['address'], notes: e['notes'], extraFields: e['extraFields'], ...(this.kind === 'driver' ? { licenseGrade: e['licenseGrade'] } : {}),
-        ...(this.kind === 'employee' ? { employmentType: e['employmentType'], email: e['email'], leaveBalance: String(e['leaveBalance'] ?? ''), resignedAt: '' } : {}) };
+        ...(this.kind === 'employee' ? { employmentType: e['employmentType'], email: e['email'], leaveBalance: String(e['leaveBalance'] ?? ''), resignedAt: '', ...(this.deptOptions().some((d) => d.id === e['departmentId']) ? { departmentId: e['departmentId'] } : {}) } : {}) };
     if (this.wages()) { if (e['external'] || this.kind === 'supervisor') body['dailyWage'] = String(e['dailyWage'] ?? ''); else body['salary'] = String(e['salary'] ?? ''); }
     if (confirmDuplicates) body['confirmDuplicates'] = true;
     try {

@@ -21,7 +21,7 @@ const when = (iso: string) => new Date(iso).toLocaleString('ar-EG', { timeZone: 
   template: `
     <div class="page-header">
       <div><h2 class="page-title">📄 سجل التدقيق</h2>
-        <p class="page-sub">مين عمل إيه وإمتى — من <a routerLink="/dashboard">لوحة الإدارة</a></p></div>
+        <p class="page-sub">مين عمل إيه وإمتى — من <a routerLink="/dashboard">مركز المتابعة</a></p></div>
       <div class="page-header-actions no-print" style="display:flex;gap:6px;">
         <button type="button" class="btn btn-outline btn-sm" id="auExport" (click)="exportXlsx()" [disabled]="!r()">⬇️ Excel</button>
         <button type="button" class="btn btn-outline btn-sm" id="auPrint" (click)="print()" [disabled]="!r()">🖨️ طباعة</button>

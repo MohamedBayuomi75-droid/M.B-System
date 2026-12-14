@@ -15,7 +15,8 @@ import { CORE_DEPTS_OF, J } from '../workers/worker-rules';
 import {
   configuredSalary, costsOf, Ctx, employeePenaltyTotal, employeeRow, equipmentRow, expensesOf, expensesTotal, isActualPayment, paymentsOf, laborRow, logTotals, logView, paymentsLog, PKind, smartMatch, supervisorRow, supervisorStatement, unpaidBonuses,
 } from './dues-rules';
-import { DuesQuery, ItemsDto, PayDto } from './dues.dto';
+import { DuesQuery, ItemsDto, PayDto, StatementQuery } from './dues.dto';
+import { supervisorFullStatement } from './supervisor-statement';
 import { DuesRepository, Row } from './dues.repository';
 import { DUES_COLLECTIONS, sharedDuesCtx } from '../gl/accruals';
 
@@ -124,6 +125,17 @@ export class DuesService {
       expenses_: expensesOf(c, kind, id, F, T).sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))), costs_: costs, payments_: pays,
       lastPayment: pays[0] ? { date: pays[0].date || '', amount: toInt(pays[0].amount) } : null,
     };
+  }
+
+  /** كشف حساب المشرف الكامل (بنفس صلاحية المستحقات) — 403 قبل 400/404 */
+  async supervisorStatement(u: AuthUser, id: string, q: StatementQuery) {
+    this.assert(u, 'view');
+    const day = /^\d{4}-\d{2}-\d{2}$/;
+    if ([q.from, q.to].some((d) => d && !day.test(d)) || (q.from && q.to && q.from > q.to)) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'الفترة غير صحيحة' });
+    const c = await this.ctx();
+    const s = c.people.supervisor.find((x) => x.id === id);
+    if (!s) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المشرف غير موجود' });
+    return supervisorFullStatement(c, s, q.from || undefined, q.to || undefined, q.project || '');
   }
 
   async boards(u: AuthUser) {

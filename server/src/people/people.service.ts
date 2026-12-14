@@ -10,14 +10,14 @@ import { LeavesService } from '../leaves/leaves.service';
 import { canRead, canWrite, hiddenFields, inProjectScope, stripHidden } from '../data/policy';
 import { cairoTodayIso } from '../parties/parties.service';
 import {
-  activeLeaveOf, boards, CONTRACT_TYPE_OPTS, Ctx, deptName, EMPLOYEE_STATUS, fmtDate, isResignedDeptId, isResignedStatus, J, nextCode, notesIssues, resignedDeptOf, retiredDeptOf, stampMembership,
+  activeLeaveOf, boards, CONTRACT_TYPE_OPTS, lockedWageChange, useChangeRequest, Ctx, deptName, EMPLOYEE_STATUS, fmtDate, isResignedDeptId, isResignedStatus, J, nextCode, notesIssues, resignedDeptOf, retiredDeptOf, stampMembership,
   statusFromExpiry, statusLabel, syncResigned, warning,
 } from '../workers/worker-rules';
 import {
   COLL_OF, commitPerson, driverPayload, employeePayload, employeePositions, employeeResignYears, EMPLOYMENT_TYPES, EXT_DEPT, externalDriverPayload, filterDrivers,
   assignCoreDept, filterEmployees, filterSupervisors, INSURANCE_STATUS_OPTS, PeopleKind, peopleCards, supervisorPayload, workersOf,
 } from './people-rules';
-import { ListPeopleQuery, SavePersonDto, UpdatePersonDto } from './people.dto';
+import { ListPeopleQuery, EmployeeDepartmentDto, JobTitleDto, SavePersonDto, UpdatePersonDto } from './people.dto';
 import { PeopleRepository, Row } from './people.repository';
 
 type QueryRunner = Parameters<NonNullable<NonNullable<Parameters<DataService['sync']>[2]>['before']>>[0];
@@ -76,6 +76,7 @@ export class PeopleService {
     const options = kind === 'employee' ? { positions: employeePositions(all), resignYears: employeeResignYears(all, deptF.indexOf('__retired_') === 0) } : undefined;
     return {
       source: await this.repo.source(coll), boards: boards(c, all, kind),
+      ...(kind === 'employee' ? { departmentOptions: this.departmentOptions(c), departments: this.customDepts(c).map((d) => ({ id: d.id, name: String(d.data.name), active: d.data.active !== false })), canAddDepartment: hasPagePermission(u.permissions, 'departments', 'add'), canEditDepartment: hasPagePermission(u.permissions, 'departments', 'edit') } : {}),
       cards: peopleCards(c, kind, list, deptF, workers).filter((x) => !hide.length || !['إجمالي الرواتب', 'إجمالي اليوميات'].includes(x.label)),
       mode: kind === 'driver' && deptF === EXT_DEPT ? 'external' : kind === 'employee' && isResignedDeptId(deptF) ? (deptF.indexOf('__retired_') === 0 ? 'retired' : 'resigned') : 'company', hiddenFields: hide,
       ...(options ? { options } : {}),
@@ -154,6 +155,70 @@ export class PeopleService {
     throw new ConflictException({ statusCode: 409, code: hard ? 'DUPLICATE' : 'DUPLICATE_SOFT', message: hard ? DUP_TEXT.hardMsg : DUP_TEXT.softMsg, title: hard ? DUP_TEXT.hardTitle : DUP_TEXT.softTitle, matches });
   }
 
+  /** أقسام الموظفين المضافة (departments بـ kind=employees و userAdded — «custom» محجوز للخانات المخصصة) */
+  private customDepts(c: { raw: Record<string, Row[]> }) { return c.raw.departments.filter((d) => d.data.userAdded === true && d.data.kind === 'employees'); }
+  private departmentOptions(c: { raw: Record<string, Row[]> }) {
+    const own = this.customDepts(c).filter((d) => d.data.active !== false).map((d) => ({ id: d.id, name: String(d.data.name) }));
+    return [{ id: '__core_employees__', name: 'الموظفين' }, ...own.sort((a, b) => a.name.localeCompare(b.name, 'ar'))];
+  }
+  private assertDepartments(u: AuthUser, action: 'add' | 'edit') {
+    if (!hasPagePermission(u.permissions, 'departments', action)) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية إدارة الأقسام' });
+  }
+  /** إضافة (id = null) أو تعديل قسم موظفين. مفيش حذف: الإيقاف بس (السجلات التاريخية) */
+  async saveDepartment(u: AuthUser, id: string | null, dto: EmployeeDepartmentDto) {
+    this.assertDepartments(u, id ? 'edit' : 'add');
+    const c = await this.ctx();
+    const own = this.customDepts(c);
+    const cur = id ? own.find((d) => d.id === id) : undefined;
+    if (id && !cur) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'القسم غير موجود' });
+    const name = String(dto.name ?? cur?.data.name ?? '').trim();
+    if (!name) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'اسم القسم مطلوب' });
+    const taken = ['الموظفين', 'المستقيلين', 'المعاشات', ...own.filter((d) => d.id !== id).map((d) => String(d.data.name))];
+    if (taken.includes(name)) throw new BadRequestException({ statusCode: 400, code: 'DUPLICATE', message: 'فيه قسم بنفس الاسم' });
+    const newId = id ?? `empdept_${uid()}`;
+    const data = { id: newId, name, kind: 'employees', system: true, userAdded: true, active: dto.active ?? cur?.data.active ?? true };
+    const ch = this.diff('departments', cur, data, newId);
+    if (ch) await this.data.sync(u, { changes: [ch] });
+    return { id: newId, name, active: data.active };
+  }
+
+  /**
+   * قايمة الوظايف لكل فئة: المضافة (settings.jobTitles) + المكتوبة فعلاً على الناس. مفيش حذف ولا تغيير اسم:
+   * السجلات القديمة محتفظة بالنص، فالإيقاف بس.
+   */
+  private async jobList(): Promise<{ kind: string; name: string; active: boolean; used: number }[]> {
+    const kinds = ['worker', 'supervisor', 'employee', 'driver'] as const;
+    const [settings, ...people] = await Promise.all([this.repo.doc('settings'), ...kinds.map((k) => this.repo.rows(`${k}s`))]);
+    const map = new Map<string, { kind: string; name: string; active: boolean; used: number }>();
+    for (const j of (settings.jobTitles as J[] | undefined) ?? []) map.set(`${j.kind}|${j.name}`, { kind: String(j.kind), name: String(j.name), active: j.active !== false, used: 0 });
+    kinds.forEach((kind, i) => people[i].forEach((r) => {
+      const name = String(r.data.position || r.data.skill || r.data.jobTitle || r.data.job || '').trim();
+      if (!name) return;
+      const cur = map.get(`${kind}|${name}`) ?? { kind, name, active: true, used: 0 };
+      map.set(`${kind}|${name}`, { ...cur, used: cur.used + 1 });
+    }));
+    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  }
+  async jobTitles(u: AuthUser) {
+    const seen = new Set((['worker', 'supervisor', 'employee', 'driver'] as const).filter((k) => canRead(u, `${k}s`)) as string[]);
+    if (!seen.size) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'ليس لديك صلاحية على الأفراد' });
+    return { items: (await this.jobList()).filter((j) => seen.has(j.kind)), canAdd: hasPagePermission(u.permissions, 'departments', 'add'), canEdit: hasPagePermission(u.permissions, 'departments', 'edit') };
+  }
+  async saveJobTitle(u: AuthUser, dto: JobTitleDto, isNew: boolean) {
+    this.assertDepartments(u, isNew ? 'add' : 'edit');
+    const name = String(dto.name ?? '').trim();
+    if (!dto.kind) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'الفئة مطلوبة' });
+    if (!name) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'اسم الوظيفة مطلوب' });
+    const cur = (await this.jobList()).find((j) => j.kind === dto.kind && j.name === name);
+    if (isNew && cur) throw new BadRequestException({ statusCode: 400, code: 'DUPLICATE', message: 'الوظيفة موجودة في نفس الفئة' });
+    if (!isNew && !cur) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'الوظيفة غير موجودة' });
+    const job = { kind: dto.kind, name, active: dto.active ?? cur?.active ?? true };
+    const [doc] = await this.repo.settingsDoc();
+    const list = ((doc?.data.jobTitles as J[] | undefined) ?? []).filter((j) => !(j.kind === job.kind && j.name === name));
+    await this.data.sync(u, { docs: [{ key: 'settings', baseRev: doc?.rev ?? 0, op: 'patch', set: { jobTitles: [...list, job] } }] }, { trusted: true });
+    return job;
+  }
+
   /** الإضافة والتعديل: نفس زرار الحفظ القديم (payload ← منع التكرار ← commit ← syncPersonResignedState ← stampProjectMembership) */
   private async save(kind: PeopleKind, u: AuthUser, id: string, dto: SavePersonDto, rev?: number) {
     if (kind === 'employee' && dto.extraFields !== undefined) await this.cf.validate('employees', dto.extraFields);
@@ -172,6 +237,8 @@ export class PeopleService {
         }
         if (!String(dto.name || '').trim()) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'الاسم مطلوب' });
         const p0: J | null = cur ? { ...cur.data, id } : null;
+        const pick = kind === 'employee' && dto.departmentId && !isResignedDeptId(dto.departmentId) ? dto.departmentId : '';
+        if (pick && pick !== p0?.departmentId && !this.departmentOptions(c).some((d) => d.id === pick)) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'القسم غير موجود أو موقوف' });
         const all = rows.map((r) => ({ ...r.data, id: r.id }));
         // نافذة السواق الخارجي: الإضافة من زرار «سائق خارجي»، والتعديل بنوع السجل المخزن (openDriverModal ← openExternalDriverModal)
         const external = kind === 'driver' && (p0 ? !!p0.external : !!dto.external);
@@ -180,10 +247,18 @@ export class PeopleService {
         const payload = kind === 'supervisor' ? supervisorPayload(form, p0, all, c.today) : kind === 'employee' ? employeePayload(form, p0, all, c.today)
           : external ? externalDriverPayload(form, p0, all) : driverPayload(form, p0, all, c.today);
         await this.guardDuplicates(kind, u, em, payload, p0 ? id : null, rows, !!dto.confirmDuplicates);
+        if (pick && !isResignedStatus(payload.status)) { payload.departmentId = pick; payload.categoryId = pick; }
         const rec = commitPerson(payload, p0, id, !external);
+        // السواق الخارجي مش على قوة الشركة (مالوش طلب تغيير)، فأجره بيتعدّل من نافذته
+        if (p0 && !external) {
+          const from = String(p0.departmentId || '__core_employees__');
+          const moved = !!pick && pick !== from && !isResignedStatus(p0.status);
+          const locked = moved ? 'القسم' : lockedWageChange(p0, rec);
+          if (locked) throw new ForbiddenException(useChangeRequest(locked));
+        }
         const arch = syncResigned(rec, archive.map((a) => ({ ...a.data, id: a.id })), c.today, new Date().toISOString(), uid, kind);
         // الموظف: القسم الأساسي وقت الحفظ (DEC-0126) — القديمة بتحطه عند التحميل الجاي (assignCoreDepartments)
-        if (kind === 'employee') assignCoreDept(rec);
+        if (kind === 'employee') assignCoreDept(rec, new Set(this.customDepts(c).map((d) => d.id)));
         stampMembership(p0, rec, c.today);
         saved = rec;
         const changes: RecordChangeDto[] = [];

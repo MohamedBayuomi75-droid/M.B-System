@@ -58,9 +58,9 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   const printed = async (btn) => { await page.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; }; }); await page.click(btn); return page.evaluate(() => window.__printed); };
 
   console.log('[11.5] اللينكات من اللوحة بنفس الفترة');
-  await page.goto(url + '/app/dashboard'); await page.waitForSelector('.kpi-card'); await settle(300);
-  ok(await page.isVisible('#dashLaborReport') && await page.isVisible('#dashEqReport'), 'لينكات «تقرير العمالة» و«تقرير المعدات» في قسم العمالة والمعدات');
-  await page.fill('#dashFrom', FROM); await Promise.all([page.waitForResponse((x) => /\/api\/v1\/kpis\?/.test(x.url())), page.click('#dashApply')]); await settle(300);
+  await page.goto(url + '/app/dashboard?tab=hr'); await page.waitForSelector('.kpi-card'); await settle(300);
+  ok(await page.isVisible('#dashLaborReport'), 'لينك «تقرير العمالة» في تبويب الموارد البشرية');
+  await page.fill('#dashFrom', FROM); await Promise.all([page.waitForResponse((x) => /\/api\/v1\/kpis\?/.test(x.url()) && x.url().includes('from=' + FROM)), page.click('#dashApply')]); await settle(300);
   await Promise.all([page.waitForResponse((x) => /\/api\/v1\/reports\/labor/.test(x.url())), page.click('#dashLaborReport')]);
   await page.waitForSelector('#lrTable tbody tr[data-id]'); await settle(400);
   eq([await page.inputValue('#lrFrom'), await page.inputValue('#lrTo')], [FROM, today], 'تقرير العمالة: نفس فترة اللوحة');
@@ -91,8 +91,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   ok(/الحضور بس/.test(await page.innerText('#lrFilter')) && !(await page.$('#lrCards [data-k="balance"]')), 'المستحقات مخفية مع فلتر المشروع، ومكتوب ليه');
 
   console.log('[11.5] تقرير المعدات = السيرفر = K-15');
-  await page.goto(url + '/app/dashboard'); await page.waitForSelector('.kpi-card'); await settle(300);
-  await page.fill('#dashFrom', FROM); await Promise.all([page.waitForResponse((x) => /\/api\/v1\/kpis\?/.test(x.url())), page.click('#dashApply')]); await settle(300);
+  await page.goto(url + '/app/dashboard?tab=equip'); await page.waitForSelector('.kpi-card'); await settle(300);
+  await page.fill('#dashFrom', FROM); await Promise.all([page.waitForResponse((x) => /\/api\/v1\/kpis\?/.test(x.url()) && x.url().includes('from=' + FROM)), page.click('#dashApply')]); await settle(300);
   await Promise.all([page.waitForResponse((x) => /\/api\/v1\/reports\/equipment/.test(x.url())), page.click('#dashEqReport')]);
   await page.waitForSelector('#erTable tbody tr[data-id]'); await settle(400);
   const Q = (await api('GET', `/api/v1/reports/equipment?from=${FROM}&to=${today}`)).body;

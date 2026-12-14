@@ -44,7 +44,7 @@ describe('13M.2 my tasks', () => {
 
     // نفس شكل السجل اللي الواجهة القديمة بتقراه (follow-center.js)
     const [row] = await t.ds.query(`SELECT data FROM records WHERE collection = 'dailyTasks' AND id = $1`, [a.body.id]);
-    expect(Object.keys(row.data).sort()).toEqual(['at', 'by', 'date', 'done', 'id', 'text', 'who', 'whoUserId']);
+    expect(Object.keys(row.data).sort()).toEqual(['at', 'by', 'byUserId', 'date', 'done', 'id', 'text', 'who', 'whoUserId']);
   });
 
   it('done / text edit with rev, conflict on stale rev, delete; validation', async () => {

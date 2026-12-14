@@ -36,7 +36,7 @@ describe('inventory costing & stocktake', () => {
     expect((await api(keeper.token).post(`${I}/receipts`, { itemId: 'ic1', locationId: 'IL1', qty: 'x', unitCost: '1' })).status).toBe(400);
   });
 
-  it('receipts compute moving weighted average at 6 decimals HALF_UP; issue freezes cost', async () => {
+  it('issue takes the oldest receipt first (FIFO); item shows the average of what is left', async () => {
     const r1 = await api(keeper.token).post(`${I}/receipts`, { itemId: 'ic1', locationId: 'IL1', qty: '3', unitCost: '10' });
     expect(r1.status).toBe(201);
     const r2 = await api(keeper.token).post(`${I}/receipts`, { itemId: 'ic1', locationId: 'IL1', qty: '4', unitCost: '11.333333' });
@@ -47,8 +47,8 @@ describe('inventory costing & stocktake', () => {
     const iss = await api(keeper.token).post(`${I}/issues`, { itemId: 'ic1', locationId: 'IL1', qty: '2' });
     expect(iss.status).toBe(201);
     const mv = { c: String((await t.ds.query(`SELECT data FROM legacy_records WHERE collection='warehouses.movements' AND data->>'type'='out' AND data->>'itemId'='ic1'`))[0].data.unitCost) };
-    expect(mv.c).toBe('10.761905');
-    expect(String((await item('ic1')).avgCost)).toBe('10.761905'); // الصرف مايغيّرش المتوسط
+    expect(mv.c).toBe('10'); // من أقدم وارد
+    expect(String((await item('ic1')).avgCost)).toBe('11.066666'); // (1×10 + 4×11.333333) ÷ 5
   });
 
   it('negative stock is refused with 409', async () => {
@@ -63,7 +63,7 @@ describe('inventory costing & stocktake', () => {
     expect(v.status).toBe(200);
     const row = (v.body.rows ?? v.body.items ?? []).find((x: { itemId: string }) => x.itemId === 'ic1');
     expect(row).toBeTruthy();
-    expect(Number(row.value)).toBeCloseTo(5 * 10.761905, 5);
+    expect(Number(row.value)).toBeCloseTo(55.333332, 5);
   });
 
   it('stocktake: numbering without gaps, lines, submit creates adjustments (NO_WORKFLOW surfaces), cancel releases number', async () => {
@@ -94,7 +94,7 @@ describe('inventory costing & stocktake', () => {
     expect(after.lines.find((l: { itemId: string }) => l.itemId === 'ic1').adjustmentId).toBeTruthy();
   });
 
-  it('valuation as-of a past date replays movements (moving average 6dp), read-only, validated (backlog #5)', async () => {
+  it('valuation as-of a past date replays movements (FIFO layers), read-only, validated (backlog #5)', async () => {
     await sync(t, admin, { changes: [{ collection: 'warehouses.items', id: 'ia1', op: 'upsert', baseRev: 0, set: { id: 'ia1', name: 'صنف تاريخي', code: 'IA1' } }] });
     const A = api(keeper.token);
     expect((await A.post(`${I}/receipts`, { itemId: 'ia1', locationId: 'IL1', qty: '3', unitCost: '10', date: '2020-01-10' })).status).toBe(201);
@@ -106,9 +106,9 @@ describe('inventory costing & stocktake', () => {
     let r = await at('2020-01-31'); expect(r.status).toBe(200); expect(r.body.asOf).toBe('2020-01-31');
     expect(row(r.body)).toMatchObject({ qty: '3.00000', avgCost: '10.000000', value: '30.000000', costEstimated: false });
     r = await at('2020-02-15');
-    expect(row(r.body)).toMatchObject({ qty: '7.00000', avgCost: '10.761905', value: '75.333335' }); // 7 × 10.761905
+    expect(row(r.body)).toMatchObject({ qty: '7.00000', avgCost: '10.761905', value: '75.333332' }); // 3×10 + 4×11.333333
     r = await at('2020-03-05');
-    expect(row(r.body)).toMatchObject({ qty: '5.00000', avgCost: '10.761905', value: '53.809525' });
+    expect(row(r.body)).toMatchObject({ qty: '5.00000', avgCost: '11.066666', value: '55.333332' });
     r = await at('2019-12-31'); expect(r.body.rows.find((x: { itemId: string }) => x.itemId === 'ia1')).toBeUndefined();
     r = await at('2020-03-05', '&locationId=IL1'); expect(row(r.body).qty).toBe('5.00000');
     // اليوم = نفس نتيجة التقييم الحالي

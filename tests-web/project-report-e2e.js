@@ -36,8 +36,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   const card = (k) => page.innerText(`#prCards [data-k="${k}"] .num`).then((s) => s.trim());
 
   console.log('[11.3] الرابط من اللوحة بنفس الفلتر');
-  await page.goto(url + '/app/dashboard'); await page.waitForSelector('.kpi-card'); await settle(300);
-  await page.fill('#dashFrom', shift(-30)); await Promise.all([page.waitForResponse((x) => /\/api\/v1\/kpis\?/.test(x.url())), page.click('#dashApply')]); await settle(300);
+  await page.goto(url + '/app/dashboard?tab=proj'); await page.waitForSelector('#dashProjReport'); await settle(300);
+  await page.fill('#dashFrom', shift(-30)); await Promise.all([page.waitForResponse((x) => /\/api\/v1\/kpis\?/.test(x.url()) && x.url().includes('from=' + shift(-30))), page.click('#dashApply')]); await settle(300);
   await Promise.all([page.waitForResponse((x) => /\/api\/v1\/reports\/projects/.test(x.url())), page.click('#dashProjReport')]);
   await page.waitForSelector('#prTable'); await settle(400);
   ok(/\/app\/reports\/projects\?/.test(page.url()) && page.url().includes(`from=${shift(-30)}`), 'التقرير اتفتح بفترة اللوحة', page.url());
@@ -92,9 +92,9 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   const whTok = (await (await whCtx.post('/api/auth/login', { data: { username: 'rep_wh', password: 'Data#User#2026' } })).json()).accessToken;
   await whCtx.dispose();
   const W = await api('GET', '/api/v1/reports/projects', null, whTok);
-  // تكلفة المشروع الشاملة بتفتح لأي حد يشوف المشاريع (نفس عمود التكلفة في شاشة المشاريع)، والمحاسبة لأ
-  eq([W.status, W.body.can, W.body.rows.map((x) => x.id), W.body.rows[0].accounting, W.body.totals.accounting], [200, { costs: true, accounting: false }, R.rows.map((x) => x.id), null, null],
-    'أمين المخزن: الموقف والتكلفة أيوه (صلاحية المصدر)، والمحاسبة لأ');
+  // قرار المستخدم 2026-12-13: تكلفة المشاريع محتاجة صلاحية صفحة التكاليف، وأمين المخزن مالوش
+  eq([W.status, W.body.can, W.body.rows.map((x) => x.id), W.body.rows[0].accounting, W.body.totals.accounting], [200, { costs: false, accounting: false }, R.rows.map((x) => x.id), null, null],
+    'أمين المخزن: الموقف أيوه، والتكلفة والمحاسبة لأ');
   eq((await api('GET', '/api/v1/kpis?ids=K-08', null, whTok)).body.kpis.length, 0, 'ونفس الكلام في اللوحة: K-08 مش راجع له');
 
   await browser.close();

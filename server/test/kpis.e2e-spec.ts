@@ -452,7 +452,7 @@ describe('11.1 KPI engine', () => {
   it('11.7 alerts permissions: a rule is available only when its source screens open; scope applies', async () => {
     const SRC: Record<string, string[][]> = {
       budget: [['/api/v1/projects', '/api/v1/project-cost']], 'supplier-age': [['/api/v1/supplier-invoices']], approval: [['/api/v1/approvals/inbox']],
-      'project-steps': [['/api/v1/projects']], 'field-item': [['/api/v1/field-items']], 'stock-min': [['/api/v1/warehouses']],
+      'project-steps': [['/api/v1/projects']], 'field-item': [['/api/v1/field-items']], 'stock-min': [['/api/v1/warehouses']], 'equip-doc': [['/api/v1/equipment']],
       'person-doc': [['/api/v1/workers'], ['/api/v1/supervisors'], ['/api/v1/drivers'], ['/api/v1/employees']],
     };
     for (const [name, role, extra] of [['kp_r7_wh', 'warehouse', {}], ['kp_r7_gl', 'glAccountant', {}], ['kp_r7_pm', 'projectManager', { projectScope: ['pC'] }], ['kp_r7_hr', 'hr', {}]] as [string, string, R][]) {

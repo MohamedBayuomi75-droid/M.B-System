@@ -32,7 +32,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 
   console.log('[D3] نقل للسلة ثم استرجاع');
   await page.click('#ahTrash'); await page.waitForSelector('#ahFolders'); await settle(600);
-  await page.click('#ahBack'); await page.waitForSelector('#ahBoards'); await settle(300);
+  await page.goBack(); await page.waitForSelector('#ahBoards'); await settle(300);
   ok((await page.textContent('#ahTrashCard')).includes('1'), 'السلة فيها مجلد');
   await page.click('#ahTrashCard'); await page.waitForSelector('#ahTrashTable tbody tr[data-trash]');
   await page.click('.btn-ah-restore'); await settle(900);

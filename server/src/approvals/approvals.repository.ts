@@ -99,17 +99,30 @@ export class ApprovalsRepository {
   logState(requestId: string, from: string | null, to: string, command: string, userId: string, reason: string | null, em: EntityManager) {
     return em.query(`INSERT INTO approval_state_log (request_id, from_status, to_status, command, user_id, reason) VALUES ($1, $2, $3, $4, $5, $6)`, [requestId, from, to, command, userId, reason]);
   }
-  /** الطلبات المفتوحة اللي المستخدم ضمن معتمدي مستواها الحالي ولسه ماقررش */
+  /** اللي فوّضوا المستخدم والتفويض ساري النهارده (بتوقيت القاهرة) */
+  async delegatorsOf(userId: string, em?: EntityManager): Promise<{ id: string; name: string }[]> {
+    return this.m(em).query(`SELECT u.id::text AS id, coalesce(nullif(u.name, ''), u.username) AS name FROM records r JOIN users u ON u.id::text = r.data->>'from' AND u.active
+      WHERE r.collection = 'delegations' AND r.deleted_at IS NULL AND r.data->>'to' = $1 AND (now() AT TIME ZONE 'Africa/Cairo')::date::text BETWEEN r.data->>'since' AND r.data->>'until'`, [userId]);
+  }
+  async delegatesOf(userIds: string[], em?: EntityManager): Promise<string[]> {
+    const rows: { id: string }[] = await this.m(em).query(`SELECT r.data->>'to' AS id FROM records r WHERE r.collection = 'delegations' AND r.deleted_at IS NULL AND r.data->>'from' = ANY($1::text[])
+      AND (now() AT TIME ZONE 'Africa/Cairo')::date::text BETWEEN r.data->>'since' AND r.data->>'until'`, [userIds]);
+    return rows.map((r) => r.id);
+  }
+  /** الطلبات المفتوحة اللي المستخدم (أو حد فوّضه) ضمن معتمدي مستواها الحالي ولسه ماقررش */
   inbox(userId: string): Promise<(RequestRow & { step_id: string; doc_name: string })[]> {
-    return this.ds.query(`SELECT r.*, s.id AS step_id, t.name AS doc_name FROM approval_requests r
+    return this.delegatorsOf(userId).then((from) => this.ds.query(`SELECT r.*, s.id AS step_id, t.name AS doc_name FROM approval_requests r
       JOIN approval_request_steps s ON s.request_id = r.id AND s.sequence = r.current_sequence
       JOIN approval_document_types t ON t.code = r.document_type
       WHERE r.status IN ('Submitted','Under Review')
-        AND EXISTS (SELECT 1 FROM jsonb_array_elements(s.approvers) a, jsonb_array_elements_text(a->'users') u WHERE u = $1)
+        AND EXISTS (SELECT 1 FROM unnest($2::text[]) p WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(s.approvers) a, jsonb_array_elements_text(a->'users') u WHERE u = p)
+          AND (r.allow_self_approval OR r.submitted_by::text <> p)
+          AND NOT EXISTS (SELECT 1 FROM approval_decisions d3 WHERE d3.step_id = s.id AND d3.decided_by::text <> $1 AND (d3.decided_by::text = p OR d3.comment LIKE '%[delegator:' || p || ']%'))
+          AND (r.allow_same_approver_across_levels OR NOT EXISTS (SELECT 1 FROM approval_decisions d4 WHERE d4.request_id = r.id AND (d4.decided_by::text = p OR d4.comment LIKE '%[delegator:' || p || ']%'))))
         AND NOT EXISTS (SELECT 1 FROM approval_decisions d WHERE d.step_id = s.id AND d.decided_by::text = $1)
         AND (r.allow_self_approval OR r.submitted_by::text <> $1)
         AND (r.allow_same_approver_across_levels OR NOT EXISTS (SELECT 1 FROM approval_decisions d2 WHERE d2.request_id = r.id AND d2.decided_by::text = $1))
-      ORDER BY r.submitted_at`, [userId]);
+      ORDER BY r.submitted_at`, [userId, [userId, ...from.map((f) => f.id)]]));
   }
   rows = rowsOf;
 }

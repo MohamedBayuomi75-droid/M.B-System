@@ -36,7 +36,7 @@ describe('A3 data layer: bootstrap + sync', () => {
       expect(Array.isArray(b.data.warehouses.movements)).toBe(true);
       expect(b.data.employees).toEqual([{ id: 'e1', name: 'محمد', salary: 9000, phone: '010' }]);
       expect(b.meta.revs.employees).toEqual({ e1: 1 });
-      expect(b.meta.hidden).toEqual([]);
+      expect(b.meta.hidden).toEqual(['delegations', 'followDepts', 'followUps']); // مجموعات السيرفر بس (بتتقري من endpoints بتاعتها)
       expect(b.meta.writable.employees).toEqual({ add: true, edit: true, delete: true });
       expect(b.seq).toBeGreaterThan(0);
     });

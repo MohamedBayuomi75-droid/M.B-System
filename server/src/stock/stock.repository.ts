@@ -17,6 +17,13 @@ export class StockRepository {
   async itemCost(itemId: string): Promise<{ avg: string | null; last: string | null } | null> {
     return (await this.ds.query(`SELECT data->>'avgCost' AS avg, data->>'lastCost' AS last FROM legacy_records WHERE collection = 'warehouses.items' AND id = $1 AND deleted_at IS NULL`, [itemId]))[0] ?? null;
   }
+  /** حركات الصنف بالترتيب الزمني — لتكلفة العجز من أقدم طبقة (FIFO) */
+  itemMovements(itemId: string): Promise<{ type: string; item_id: string; qty: string; location_id: string; to_location_id: string; unit_cost: string | null }[]> {
+    return this.ds.query(`SELECT data->>'type' AS type, data->>'itemId' AS item_id, coalesce(data->>'qty','0') AS qty, coalesce(data->>'locationId','') AS location_id,
+        coalesce(data->>'toLocationId','') AS to_location_id, nullif(data->>'unitCost','') AS unit_cost
+      FROM legacy_records WHERE collection = 'warehouses.movements' AND deleted_at IS NULL AND data->>'itemId' = $1
+      ORDER BY coalesce(nullif(data->>'date',''), '0000-01-01'), coalesce((substring(id from '(\\d+)\\s*$'))::bigint, 0), id`, [itemId]);
+  }
   list(): Promise<AdjustmentRow[]> { return this.ds.query(`SELECT * FROM stock_adjustments ORDER BY created_at DESC LIMIT 500`); }
   async get(id: string, em?: EntityManager, lock = false): Promise<AdjustmentRow | null> {
     return (await this.m(em).query(`SELECT * FROM stock_adjustments WHERE id::text = $1 ${lock ? 'FOR UPDATE' : ''}`, [id]))[0] ?? null;

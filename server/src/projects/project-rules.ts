@@ -109,7 +109,9 @@ export function normalizeWorkflow(raw: unknown): Stage[] {
 }
 
 /** السياق اللي القواعد محتاجاه من برّه: مسار الإعدادات (clients.settings.projectWorkflow)، والنهارده، والوقت، واسم المستخدم، ومولّد المعرّفات */
-export interface WfCtx { settingsWorkflow: unknown; today: string; nowIso: string; userName: string; uid: () => string }
+export interface WfCtx { settingsWorkflow: unknown; today: string; nowIso: string; userName: string; uid: () => string;
+  /** خطوات المسار اللي ليها مرفقات مرفوعة (شرط الإتمام needsAttach) */
+  attached?: string[] }
 /** 11.8: مسار الإعدادات بيتطبّع مرة واحدة لكل قيمة إعدادات (كان بيتطبّع لكل مشروع) — النتيجة للقراية بس */
 const WF = new WeakMap<object, Stage[]>();
 const settingsWf = (c: Pick<WfCtx, 'settingsWorkflow'>) => {

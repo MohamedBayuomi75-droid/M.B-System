@@ -1,7 +1,7 @@
 import { memoOn, stableMap } from '../common/coalesce';
 import { Money } from '../common/money';
 import { flagsOf, newNet } from '../dailies/dailies-rules';
-import { acrossPerson, attOf, Ctx, employeeRow, equipmentRow, laborRow, supervisorStatement } from '../dues/dues-rules';
+import { acrossPerson, attOf, Ctx, employeeRow, equipmentRow, laborRow, supervisorStatement, expenseAmount } from '../dues/dues-rules';
 import type { J } from './gl-rules';
 
 /**
@@ -11,7 +11,7 @@ import type { J } from './gl-rules';
  */
 export type AccKind = 'worker' | 'driver' | 'supervisor' | 'employee' | 'equipment';
 export const LABOR_KINDS: AccKind[] = ['worker', 'driver', 'supervisor', 'employee'];
-export interface AccrualDoc {
+export interface AccrualDoc { advances: Money;
   id: string; kind: AccKind; personId: string; name: string; month: string; date: string; from: string; to: string;
   net: Money; base: Money; extras: Money; deductions: Money;
   /** أجر الأيام لكل مشروع (اسم المشروع ← المبلغ) */
@@ -62,7 +62,7 @@ export function accrualOf(c: Ctx, kind: AccKind, p: J, month: string, to: string
 export const accrualDirect = (c: Ctx, kind: AccKind, p: J, month: string, to: string) => accrualCalc(c, kind, p, month, to);
 function accrualCalc(c: Ctx, kind: AccKind, p: J, month: string, to: string): AccrualDoc | null {
   const from = `${month}-01`;
-  let base = Money.zero(), extras = Money.zero(), deductions = Money.zero();
+  let base = Money.zero(), extras = Money.zero(), deductions = Money.zero(), advances = Money.zero();
   const byProject = new Map<string, Money>();
   const days = (k: 'worker' | 'driver' | 'supervisor') => {
     for (const a of attOf(c, k, p.id, from, to)) {
@@ -73,20 +73,23 @@ function accrualCalc(c: Ctx, kind: AccKind, p: J, month: string, to: string): Ac
   };
   if (kind === 'worker' || kind === 'driver') {
     const r = laborRow(c, kind, p, from, to);
-    base = Money.of(r.baseDue); extras = Money.of(String(r.extras)); deductions = Money.of(String(r.penalty)).plus(String(r.expenses));
+    base = Money.of(r.baseDue); extras = Money.of(String(r.extras)); advances = Money.of(String(r.expenses)); deductions = Money.of(String(r.penalty)).plus(advances);
     days(kind);
   } else if (kind === 'supervisor') {
     const st = supervisorStatement(c, p, from, to, true);
     base = Money.of(st.ownBaseDue); extras = Money.of(String(st.ownExtras)); deductions = Money.of(String(st.ownPenalty)).plus(String(st.ownExpenses));
+    // اللي ليه قيد سلفة هو المسجّل في expenses بس (مصاريف المشرف القديمة supervisorExpenses مالهاش قيد صرف)
+    const own = c.expenses.filter((e) => e && e.personKind === 'supervisor' && e.personId === p.id && String(e.date || '') >= from && String(e.date || '') <= to);
+    advances = Money.sum(own.map((e) => String(expenseAmount(e))).concat(['0']));
     days('supervisor');
   } else if (kind === 'employee') {
     const r = employeeRow(c, p, from, to);
-    base = Money.of(r.baseDue); extras = Money.of(String(r.extras)); deductions = Money.of(String(r.penalty)).plus(String(r.expenses));
+    base = Money.of(r.baseDue); extras = Money.of(String(r.extras)); advances = Money.of(String(r.expenses)); deductions = Money.of(String(r.penalty)).plus(advances);
   } else {
     const r = equipmentRow(c, p, from, to);
     base = Money.of(r.baseDue); extras = Money.of(String(r.extras)); deductions = Money.of(String(r.penalty)).plus(String(r.expenses));
   }
   const net = base.plus(extras).minus(deductions);
   if (base.isZero() && extras.isZero() && deductions.isZero()) return null;
-  return { id: `${kind}:${p.id}:${month}`, kind, personId: p.id, name: String(p.name || p.code || p.id), month, date: to, from, to, net, base, extras, deductions, byProject };
+  return { id: `${kind}:${p.id}:${month}`, kind, personId: p.id, name: String(p.name || p.code || p.id), month, date: to, from, to, net, base, extras, deductions, advances, byProject };
 }

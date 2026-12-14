@@ -54,7 +54,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   console.log('[11.4] اللينكات من اللوحة بنفس الفترة');
   await page.goto(url + '/app/dashboard'); await page.waitForSelector('.kpi-card'); await settle(300);
   ok(await page.isVisible('#dashSupReport') && await page.isVisible('#dashWhReport'), 'لينكات «تقرير الموردين» و«تقرير المخازن» في قسم الموردين والمخازن');
-  await page.fill('#dashFrom', shift(-60)); await Promise.all([page.waitForResponse((x) => /\/api\/v1\/kpis\?/.test(x.url())), page.click('#dashApply')]); await settle(300);
+  await page.fill('#dashFrom', shift(-60)); await Promise.all([page.waitForResponse((x) => /\/api\/v1\/kpis\?/.test(x.url()) && x.url().includes('from=' + shift(-60))), page.click('#dashApply')]); await settle(300);
   await Promise.all([page.waitForResponse((x) => /\/api\/v1\/reports\/suppliers/.test(x.url())), page.click('#dashSupReport')]);
   await page.waitForSelector('#srTable'); await settle(400);
   eq([await page.inputValue('#srFrom'), await page.inputValue('#srTo')], [shift(-60), today], 'تقرير الموردين: نفس فترة اللوحة');
