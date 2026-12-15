@@ -23,6 +23,9 @@ export class ClientAccountsService {
   /** العميل مرئي لمحدود النطاق لو عنده أي مستند في نطاقه (أو مفيش تقييد) */
   private scoped(u: AuthUser) { return !(u.role === 'admin' || !u.projectScope); }
 
+  /** التحصيلات المسجّلة بالمشروع (للوحة التكلفة) — القراية عبر الخدمة مش المستودع */
+  projectCollections() { return this.repo.collections(); }
+
   async summary(u: AuthUser) {
     this.assert(u, 'clients.accounts');
     const [custs, certs, colls] = await Promise.all([this.repo.customers(), this.repo.certs(), this.repo.collections()]);

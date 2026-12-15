@@ -134,7 +134,8 @@ export class InventoryService {
       return { itemId: i.id, code: s(i.data.code), name: s(i.data.name), unit: s(i.data.unit), category: s(i.data.category), qty: qty.toFixed(5), avgCost: cost.toFixed(), lastCost: s(i.data.lastCost ?? ''),
         value: v.value.toFixed(), noCost: qty.cmp('0') > 0 && cost.isZero() };
     }).filter((r) => !Money.of(r.qty).isZero());
-    return { asOf: today, locationId: locationId ?? null, rows, totals: { value: Money.sum(rows.map((r) => r.value)).round().toFixed(), items: rows.length, withoutCost: rows.filter((r) => r.noCost).length },
+    return { asOf: today, locationId: locationId ?? null, rows, totals: { value: Money.sum(rows.map((r) => r.value)).round().toFixed(), items: rows.length, withoutCost: rows.filter((r) => r.noCost).length,
+      byCategory: [...new Set(rows.map((r) => r.category))].map((cat) => ({ category: cat, value: Money.sum(rows.filter((r) => r.category === cat).map((r) => r.value)).round().toFixed() })).sort((a, b) => Money.of(b.value).cmp(a.value)) },
       note: 'الوارد أولاً يصرف أولاً (FIFO)؛ الأصناف بدون تكلفة بتتقيّم بصفر وبتتعلّم.' };
   }
 

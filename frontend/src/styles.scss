@@ -143,13 +143,13 @@ body { color-scheme: light; background: var(--mat-sys-surface); color: var(--mat
 
 /* شكل الجداول الموحّد في البرنامج: رأس غامق، صفوف متبادلة، وصف إجمالي. للشاشة بس (الطباعة زي ما هي) */
 @media screen and (min-width: 601px) {
-  .lx table.data-table { border: 0; border-collapse: separate; border-spacing: 0; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 10px rgba(60, 45, 30, .07); font-variant-numeric: tabular-nums; }
-  .lx table.data-table thead th { background: #2b2620 !important; color: #fff !important; font-weight: 600; border: 0 !important; padding: 10px 12px; }
-  .lx table.data-table tbody td, .lx table.data-table tfoot td { border: 0 !important; border-bottom: 1px solid #f0ebe2 !important; padding: 10px 12px; }
-  .lx table.data-table tbody tr:nth-child(odd) td { background: #fff !important; }
-  .lx table.data-table tbody tr:nth-child(even) td { background: #fbf8f3 !important; }
-  .lx table.data-table tbody tr:hover td { background: #fdf2e9 !important; }
-  .lx table.data-table tbody tr.total td, .lx table.data-table tfoot td { background: #fbeade !important; font-weight: 700; }
+  .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #arPapers, #arPayments, #sgItems, #sgProjects) { border: 0; border-collapse: separate; border-spacing: 0; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 10px rgba(60, 45, 30, .07); font-variant-numeric: tabular-nums; }
+  .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #arPapers, #arPayments, #sgItems, #sgProjects) thead th { background: #2b2620 !important; color: #fff !important; font-weight: 600; border: 0 !important; padding: 10px 12px; }
+  .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #arPapers, #arPayments, #sgItems, #sgProjects) tbody td, .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #arPapers, #arPayments, #sgItems, #sgProjects) tfoot td { border: 0 !important; border-bottom: 1px solid #f0ebe2 !important; padding: 10px 12px; }
+  .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #arPapers, #arPayments, #sgItems, #sgProjects) tbody tr:nth-child(odd) td { background: #fff !important; }
+  .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #arPapers, #arPayments, #sgItems, #sgProjects) tbody tr:nth-child(even) td { background: #fbf8f3 !important; }
+  .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #arPapers, #arPayments, #sgItems, #sgProjects) tbody tr:hover td { background: #fdf2e9 !important; }
+  .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #arPapers, #arPayments, #sgItems, #sgProjects) tbody tr.total td, .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #arPapers, #arPayments, #sgItems, #sgProjects) tfoot td { background: #fbeade !important; font-weight: 700; }
 }
 .lx table.data-table.dz-table { width: 100%; }
 .lx table.data-table.dz-table th, .lx table.data-table.dz-table td { text-align: right; }
@@ -161,3 +161,37 @@ body { color-scheme: light; background: var(--mat-sys-surface); color: var(--mat
 .lx .dz-pct i { flex: 0 0 90px; height: 7px; border-radius: 9px; background: #f0ebe2; overflow: hidden; display: block; }
 .lx .dz-pct i b { display: block; height: 100%; background: #d97757; }
 .lx .dz-pct.err i b { background: #8e2626; } .lx .dz-pct.warn i b { background: #d9a400; }
+
+/* هيدر كل الشاشات زي هيدر «مركز المتابعة» (شريط غامق). للشاشة بس، والداشبورد ليه هيدره (.dz-bar) */
+@media screen {
+  .lx :is(.page-header, .page > div:first-child:has(> div > h2.page-title), .page > div > div:has(> div > h2.page-title), .page > h2.page-title:first-child) {
+    padding: 16px 20px; margin: 0 0 14px !important; border-radius: 16px; background: linear-gradient(120deg, #2b2620, #4a3b30); color: #fff; box-shadow: 0 6px 18px rgba(60, 45, 30, .18);
+  }
+  .lx .page-header { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; }
+  .lx :is(.page-header, .page div:has(> div > h2.page-title)) h2.page-title, .lx .page > h2.page-title:first-child { color: #fff !important; }
+  .lx :is(.page-header, .page div:has(> div > h2.page-title)) .page-sub { color: #e6dfd3 !important; margin-bottom: 0 !important; }
+  .lx :is(.page-header, .page div:has(> div > h2.page-title)) .page-sub a { color: #fbd7c2; }
+  .lx .page-header .btn-outline { background: #fff !important; color: #2b2620 !important; border-color: #fff !important; }
+}
+
+/* أزرار البرنامج (اختيار «ب»): كبسولة — برتقالي للإضافة، غامق للحفظ والتأكيد، بيج للتعديل والطباعة، وإطار أحمر للمسح */
+@media screen {
+  .lx .btn { border-radius: 999px !important; }
+  .lx .btn-primary { background: #b4532f !important; border-color: #b4532f !important; color: #fff !important; }
+  .lx .btn-primary:hover { background: #99441f !important; }
+  .lx .btn-primary:is([type='submit'], [id*='Save'], [id*='save'], [data-save], [data-send], [data-confirm]),
+  .lx :is(.modal, .modal-backdrop, [role='dialog']) .btn-primary:not([id*='Add']),
+  .lx .btn-primary:is([data-tab], [data-t], [data-rule], [role='tab'], .active, .on, .rep-tab, .req-kind-tab, .cf-ent, .site-set, .wh-tab) { background: #2b2620 !important; border-color: #2b2620 !important; }
+  .lx .btn-outline { background: #f3ede3 !important; border-color: #f3ede3 !important; color: #2b2620 !important; }
+  .lx .btn-outline:hover { background: #e9e0d0 !important; }
+  .lx .btn-danger, .lx .btn.btn-danger, .lx .btn-outline[class*='btn-del'] { background: #fff !important; border: 1px solid #8e2626 !important; color: #8e2626 !important; }
+  .lx .btn-danger:hover, .lx .btn.btn-danger:hover { background: #fbeaea !important; }
+  .lx .page-header .btn-outline { background: #fff !important; border-color: #fff !important; }
+}
+@media screen { .lx .add-supplier-btn { border-radius: 999px !important; background: #b4532f !important; border-color: #b4532f !important; color: #fff !important; } .lx .add-supplier-btn:hover { background: #99441f !important; } }
+
+/* تقليل الفراغ فوق هيدر الصفحات: كان 40px تحت قايمة الأقسام + 12px قبل الصفحة */
+@media screen {
+  .lx-root .lx .app.shell-head, .lx-root.density-compact .lx .app.shell-head, .lx-root.density-wide .lx .app.shell-head { padding-bottom: 8px; }
+  .lx-root .lx .app.shell-body, .lx-root.density-compact .lx .app.shell-body, .lx-root.density-wide .lx .app.shell-body { padding-top: 4px; }
+}

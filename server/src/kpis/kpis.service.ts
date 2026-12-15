@@ -115,7 +115,41 @@ export class KpisService {
   bindLoad(u: AuthUser, loadId?: string) { if (u && loadId && LOAD_ID.test(loadId)) LOADS.set(u, loadId); }
 
   /** القوائم اللي المؤشرات والتنبيهات بيطلبوها مع بعض (11.8) */
+  /** أرصدة الموردين مرة واحدة للتحميل (K-09 وأعمار المستحقات بيستخدموها) */
+  private supplierBalances(u: AuthUser) { return this.flight(u, `sup-bal|${u.id}`, () => this.payments.balances(u)); }
   openInvoices(u: AuthUser) { return this.flight(u, `inv-open|${u.id}`, () => this.invoices.list(u, { mode: 'invoices' })); }
+  /**
+   * أعمار المستحقات: السداد «على الحساب» (من غير فاتورة) بيتخصم من أقدم الفواتير المفتوحة، فمجموع الأعمار مايزيدش عن رصيد المورد (F-05).
+   * من غير صلاحية الأرصدة الفواتير بتتعرض زي ما هي.
+   */
+  private async agedInvoices(u: AuthUser): Promise<{ rows: J[] }> {
+    const [open, bal] = await Promise.all([this.openInvoices(u), this.supplierBalances(u).catch(() => null)]);
+    if (!bal) return open as { rows: J[] };
+    // تمريرة واحدة على الفواتير (الحجم الكبير: آلاف الفواتير)
+    const by = new Map<string, J[]>();
+    const rows = (open.rows as J[]).map((r) => {
+      if (!(Number(r.remaining) > 0)) return r;
+      const copy = { ...r }, id = String(r.supplierId);
+      const list = by.get(id); if (list) list.push(copy); else by.set(id, [copy]);
+      return copy;
+    });
+    const zero = Money.of('0');
+    for (const b of bal as J[]) {
+      const mine = by.get(String(b.supplierId));
+      if (!mine) continue;
+      const owed = Money.of(String(b.balance || 0));
+      let extra = Money.sum(mine.map((r) => String(r.remaining))).minus(owed.cmp(zero) > 0 ? owed : zero);
+      if (extra.cmp(zero) <= 0) continue;
+      for (const r of mine.sort((x, y) => (String(x.date) < String(y.date) ? -1 : String(x.date) > String(y.date) ? 1 : 0))) {
+        const left = Money.of(String(r.remaining));
+        const cut = extra.cmp(left) > 0 ? left : extra;
+        r.remaining = left.minus(cut).toFixed();
+        extra = extra.minus(cut);
+        if (extra.cmp(zero) <= 0) break;
+      }
+    }
+    return { rows };
+  }
   workersList(u: AuthUser) { return this.flight(u, `workers|${u.id}`, () => this.workers.list(u, {} as never)); }
   whOverview(u: AuthUser) { return this.flight(u, `wh-ov|${u.id}`, () => this.warehouses.overview(u)); }
   inbox(u: AuthUser) { return this.flight(u, `inbox|${u.id}`, () => this.approvals.inbox(u)); }
@@ -161,7 +195,7 @@ export class KpisService {
       const cc = st ? ccBy.get(p.code) : undefined;
       return {
         id: p.id, code: p.code || '', name: p.name || '', stage: p.stage, active: !TERMINAL.includes(p.stage), progress: p.progress === null || p.progress === undefined || p.progress === '' ? null : Number(p.progress),
-        value: Number(p.value) > 0 ? m2(p.value) : null, shownValue: p.shownValue === null || p.shownValue === undefined ? null : Number(p.shownValue || 0), end: p.end || '', late: !!(p.end && String(p.end) < today && !TERMINAL.includes(p.stage)), lateSteps: Number(p.lateSteps || 0),
+        value: Number(p.value) > 0 ? m2(p.value) : null, shownValue: p.shownValue === null || p.shownValue === undefined ? null : Number(p.shownValue || 0), end: p.end || '', late: !!(p.end && String(p.end) < today && !TERMINAL.includes(p.stage) && !(Number(p.progress) >= 100)), lateSteps: Number(p.lateSteps || 0),
         costPeriod: per ? m2(perBy.get(nm)?.new.total ?? 0) : null, costTotal, budget: life ? (budget > 0 ? m2(budget) : null) : null,
         budgetUse: ratio === null ? null : Math.round(ratio * 1000) / 10, budgetState: ratio === null ? (life ? 'none' : null) : ratio > 1 ? 'over' : ratio >= warn ? 'warn' : 'ok',
         estProfit: costTotal !== null && Number(p.value) > 0 ? Money.of(m2(p.value)).minus(costTotal).toFixed(2) : null,
@@ -195,7 +229,7 @@ export class KpisService {
   async suppliersReport(u: AuthUser, q: KpisQuery) {
     const { asOf, today } = await this.repo.clock();
     const { from, to } = this.period(q, today);
-    const [bal, open, inv, pay] = await Promise.all([soft(() => this.payments.balances(u)), soft(() => this.openInvoices(u)),
+    const [bal, open, inv, pay] = await Promise.all([soft(() => this.supplierBalances(u)), soft(() => this.agedInvoices(u)),
       soft(() => this.invoices.list(u, { from, to })), soft(() => this.payments.list(u, { from, to, direction: 'pay' }))]);
     if (!bal && !open) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية' });
     const group = <T extends J>(xs: T[], k: string) => { const g = new Map<string, T[]>(); for (const x of xs) { const id = String(x[k] || ''); g.set(id, [...(g.get(id) ?? []), x]); } return g; };
@@ -444,7 +478,7 @@ export class KpisService {
         return { values: { lateSteps: rows.reduce((s, p) => s + Number(p.lateSteps || 0), 0), projects: rows.filter((p) => Number(p.lateSteps || 0) > 0).length } };
       }
       case 'K-04': {
-        const late = (await this.projOnly(c)).filter((p) => p.end && String(p.end) < c.today && !TERMINAL.includes(p.stage));
+        const late = (await this.projOnly(c)).filter((p) => p.end && String(p.end) < c.today && !TERMINAL.includes(p.stage) && !(Number(p.progress) >= 100));
         return { values: { lateProjects: late.length } };
       }
       case 'K-05': {
@@ -474,11 +508,11 @@ export class KpisService {
         return { shadow: st.shadow, values: { revenue: m2(st.income.revenue.total), expenses: m2(st.income.expenses.total), profit: m2(st.income.netProfit) } };
       }
       case 'K-09': {
-        const rows = await this.payments.balances(c.u) as J[];
+        const rows = await this.supplierBalances(c.u) as J[];
         return { values: { total: sum2(rows.map((r) => r.balance)), suppliers: rows.filter((r) => Number(r.balance) > 0).length, differs: rows.filter((r) => r.differs).length } };
       }
       case 'K-10': {
-        const rows = ((await this.openInvoices(c.u)).rows as J[]).filter((r) => Number(r.remaining) > 0);
+        const rows = ((await this.agedInvoices(c.u)).rows as J[]).filter((r) => Number(r.remaining) > 0);
         const v: Values = {};
         for (const [k, lo, hi] of AGING_BUCKETS) v[k] = sum2(rows.filter((r) => { const a = days(String(r.date).slice(0, 10), c.today); return a >= lo && a <= hi; }).map((r) => r.remaining));
         return { values: { ...v, total: sum2(rows.map((r) => r.remaining)), invoices: rows.length } };

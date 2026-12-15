@@ -18,6 +18,7 @@ const COLORS: Record<string, string> = { expenses: '#eb6834', suppliers: '#2a78d
         <div class="cs-tile"><span>🧮 إجمالي التكلفة</span><b>{{ money(d.totals.total) }}</b></div>
         <div class="cs-tile"><span>🎯 إجمالي الميزانيات</span><b>{{ money(d.totals.budget) }}</b></div>
         <div class="cs-tile"><span>💼 المتبقي من الميزانيات</span><b [class.bad]="neg(d.totals.remaining)">{{ money(d.totals.remaining) }}</b></div>
+        @if (gross() && !projectId()) { <div class="cs-tile" id="costGross"><span>📐 مجمل ربح المشاريع</span><b [class.bad]="neg(gross())">{{ money(gross()) }}</b></div> }
         <div class="cs-tile"><span>💵 المحصّل من العملاء</span><b>{{ money(d.totals.collected) }}</b><small [class.bad]="neg(d.totals.net)">{{ neg(d.totals.net) ? 'بنسحب' : 'فايض' }} {{ money(abs(d.totals.net)) }}</small></div>
       </div>
 
@@ -96,6 +97,7 @@ export class DashCostComponent {
   private readonly http = inject(HttpClient);
   readonly stamp = input.required<string>();
   readonly projectId = input('');
+  readonly gross = input('');
   private readonly all = signal<P>(null);
   readonly part = signal('');
   readonly open = signal('');

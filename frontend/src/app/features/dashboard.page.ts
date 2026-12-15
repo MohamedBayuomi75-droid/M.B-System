@@ -10,6 +10,7 @@ import { DashboardTablesComponent } from './dashboard-tables';
 import { AR_NUM, CountUpDirective, fromAr } from './count-up.directive';
 import { DashDatesComponent } from './dash-dates.component';
 import { DashCostComponent } from './dash-cost.component';
+import { DashProjectsComponent } from './dash-projects.component';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
@@ -74,8 +75,8 @@ const TAB_SECTION: Record<string, string> = { hr: 'hr', equip: 'equipment', cli:
 const VIEWS: Record<string, (v: P) => View> = {
   'K-01': (v) => ({ main: num(v.active), mainLabel: 'مشروع جاري', lines: [{ label: 'كل المشاريع', value: num(v.total) }], path: '/projects', qp: () => ({}) }),
   'K-02': (v) => ({ main: pct(v.weightedProgress), mainLabel: 'متوسط مرجّح بالقيمة', lines: [{ label: 'المتوسط البسيط', value: pct(v.averageProgress) }, { label: 'مشاريع ليها نسبة', value: num(v.projects) }], path: '/projects', qp: () => ({}) }),
-  'K-03': (v) => ({ main: num(v.lateSteps), mainLabel: 'خطوة متأخرة', tone: v.lateSteps ? 'warn' : '', lines: [{ label: 'في مشاريع', value: num(v.projects) }], path: '/projects', qp: () => ({}) }),
-  'K-04': (v) => ({ main: num(v.lateProjects), mainLabel: 'مشروع فات ميعاد نهايته', tone: v.lateProjects ? 'warn' : '', lines: [], path: '/projects', qp: () => ({}) }),
+  'K-03': (v) => ({ main: num(v.lateSteps), mainLabel: 'خطوة متأخرة', tone: v.lateSteps ? 'warn' : '', lines: [{ label: 'في مشاريع', value: num(v.projects) }], path: '/projects', qp: () => ({ late: 'steps' }) }),
+  'K-04': (v) => ({ main: num(v.lateProjects), mainLabel: 'مشروع فات ميعاد نهايته', tone: v.lateProjects ? 'warn' : '', lines: [], path: '/projects', qp: () => ({ late: '1' }) }),
   'K-05': (v) => ({ main: money(v.total), mainLabel: 'تكلفة الفترة (الحساب الجديد)', lines: [{ label: 'مشاريع', value: num(v.projects) }, { label: 'يوميات مستنية مراجعة', value: num(v.pendingDailies), tone: v.pendingDailies ? 'warn' : '' }],
     path: '/costs', qp: (k) => ({ view: 'comprehensive', ...period(k) }) }),
   'K-06': (v) => ({ main: num(v.over100), mainLabel: 'مشروع متجاوز الميزانية', tone: v.over100 ? 'err' : '', lines: [{ label: `${v.warnPct ?? 90}% أو أكتر`, value: num(v.over90), tone: v.over90 ? 'warn' : '' }, { label: 'ليها ميزانية', value: num(v.withBudget) }],
@@ -91,7 +92,7 @@ const VIEWS: Record<string, (v: P) => View> = {
   'K-11': (v) => ({ main: money(v.invoicesNet), mainLabel: 'صافي فواتير الفترة', lines: [{ label: 'فواتير', value: num(v.invoices) }, { label: 'المدفوع', value: money(v.paid) }, { label: 'دفعات', value: num(v.payments) }],
     path: '/supplier-invoices', qp: (k) => period(k) }),
   'K-12': (v) => ({ main: num(v.belowMin), mainLabel: 'صنف تحت حد الطلب', tone: v.belowMin ? 'warn' : '', lines: [{ label: 'الأصناف', value: num(v.items) }, { label: 'حركات الفترة', value: num(v.movements) }, { label: 'منها تحويلات', value: num(v.transfers) }],
-    path: '/warehouses', qp: () => ({}) }),
+    path: '/warehouses', qp: (): Record<string, string> => (v.belowMin ? { low: '1' } : {}) }),
   'K-13': (v) => ({ main: num(v.attendanceDays, 2), mainLabel: 'يوم حضور في الفترة', lines: [{ label: 'عمال نشطين', value: num(v.activeWorkers) }, { label: 'حاضرين النهارده', value: num(v.presentToday) }, { label: 'يوميات', value: num(v.records) }],
     path: '/worker-attendance', qp: (k) => withProject(k, period(k)) }),
   'K-14': (v) => ({ main: money(v.total), mainLabel: 'المتبقي للعمالة', lines: [{ label: 'العمال', value: money(v.workers) }, { label: 'المشرفين', value: money(v.supervisors) }, { label: 'السواقين', value: money(v.drivers) }],
@@ -114,7 +115,7 @@ const VIEWS: Record<string, (v: P) => View> = {
  */
 @Component({
   selector: 'app-dashboard',
-  imports: [FormsModule, RouterLink, CountUpDirective, DashboardChartsComponent, DashboardTablesComponent, DashDatesComponent, DashCostComponent],
+  imports: [FormsModule, RouterLink, CountUpDirective, DashboardChartsComponent, DashboardTablesComponent, DashDatesComponent, DashCostComponent, DashProjectsComponent],
   template: `
     <div class="dz">
     <div class="dz-bar">
@@ -147,7 +148,7 @@ const VIEWS: Record<string, (v: P) => View> = {
       </nav>
         @if (moneyCards().length) {
           <section class="dash-money" id="dashMoney">
-            <h3>💰 الفلوس <small>من حسابات العملاء</small></h3>
+            <h3>💰 الفلوس <small>{{ tab() === 'stock' ? 'تقييم المخزون' : 'من حسابات العملاء' }}</small></h3>
             <div class="dz-grid">
               @for (m of moneyCards(); track m.id; let i = $index) {
                 <a class="stat-card" [attr.data-money-card]="m.id" [routerLink]="m.path" [style.animation-delay.ms]="i * 60" [title]="m.label + ': ' + m.full">
@@ -163,10 +164,7 @@ const VIEWS: Record<string, (v: P) => View> = {
           <div class="dz-grid">
             @for (k of s.kpis; track k.kpiId; let i = $index) {
               @if (k.status === 'deferred') {
-                <div class="stat-card kpi-card" [attr.data-kpi]="k.kpiId" data-status="deferred" [style.animation-delay.ms]="i * 60" style="opacity:.7;text-align:right;">
-                  <div class="lbl" style="font-weight:600;">{{ icon(k) }} {{ k.name }}</div>
-                  <div style="font-size:12px;margin-top:6px;" class="kpi-note">{{ k.note }}</div>
-                </div>
+                <!-- مؤشر موديوله لسه مش في اللوحة: مايتعرضش -->
               } @else {
                 @let v = view(k);
                 <a class="stat-card kpi-card" [attr.data-kpi]="k.kpiId" data-status="ok" [routerLink]="v.path" [queryParams]="v.qp(k)" [title]="'افتح الشاشة: ' + k.name + ' — ' + v.main" [style.animation-delay.ms]="i * 60"
@@ -193,9 +191,10 @@ const VIEWS: Record<string, (v: P) => View> = {
           </div>
         </section>
       }
-      @if (tab() === 'cost') { <app-dash-cost [stamp]="d.asOf" [projectId]="d.filter.projectId" /> }
+      @if (tab() === 'cost') { <app-dash-cost [stamp]="d.asOf" [projectId]="d.filter.projectId" [gross]="grossProfit()" /> }
+      @if (tab() === 'proj') { <app-dash-projects [stamp]="d.asOf + d.filter.projectId" [today]="today()" [projectId]="d.filter.projectId" [projects]="ends()?.rows ?? []" /> }
       @if (dateRules().length) { <app-dash-dates [alerts]="alerts()" [ends]="ends()" [rules]="dateRules()" [manage]="true" [depts]="false" /> }
-      <app-dash-charts [tab]="tab()" [stamp]="d.asOf + d.filter.projectId" [today]="today()" [projectId]="d.filter.projectId" [projects]="ends()?.rows ?? []" (series)="months.set($event)" />
+      <app-dash-charts [tab]="tab()" [stamp]="d.asOf + d.filter.projectId" [today]="today()" [projectId]="d.filter.projectId" [projects]="ends()?.rows ?? []" (series)="months.set($event)" [stock]="valuation()?.totals?.byCategory ?? []" />
       <app-dash-tables [tab]="tab()" [stamp]="d.asOf" />
       @if (tab() === 'fin' && fin(); as fz) {
         <section class="dash-section" data-section="finance" id="dashFinance" style="margin-bottom:16px;">
@@ -253,7 +252,7 @@ const VIEWS: Record<string, (v: P) => View> = {
     .dz .dash-money h3 small { font-size: 12px; font-weight: 400; color: #7a6f62; }
     .dz a.stat-card { color: inherit; text-decoration: none; }
     .dz a.stat-card:hover { translate: 0 -3px; box-shadow: 0 10px 22px rgba(43, 38, 32, .12); }
-    :host { display: block; margin-top: -34px; }
+    :host { display: block; margin-top: 0; }
     .dz .dz-bar { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: center; justify-content: space-between; margin-bottom: 14px; padding: 18px 22px; border-radius: 18px; background: linear-gradient(120deg, #2b2620, #4a3b30); color: #fff; box-shadow: 0 8px 24px rgba(43, 38, 32, .18); }
     .dz .dz-hello h2 { margin: 0; font-size: 24px; color: #fff; }
     .dz .dz-hello p { margin: 2px 0 8px; font-size: 13px; color: #e6dfd3; }
@@ -352,11 +351,16 @@ export class DashboardPage implements OnInit {
   });
   readonly ends = signal<P>(null);
   readonly clientAccounts = signal<P>(null);
+  readonly valuation = signal<P>(null);
+  /** مجمل ربح المشاريع (K-07) من السيرفر — بيظهر في تبويب التكلفة */
+  readonly grossProfit = computed<string>(() => String(this.allKpis().find((k) => k.kpiId === 'K-07')?.values?.profit ?? ''));
 
   readonly moneyCards = computed(() => {
     const c = this.clientAccounts(), out: { id: string; icon: string; label: string; full: string; note: string; path: string }[] = [];
     if (c?.totals) out.push({ id: 'receivable', icon: '🤝', label: 'مستحق لنا', full: money(c.totals.balance), note: 'أرصدة العملاء', path: '/client-accounts' });
-    return this.tab() === 'cli' ? out : [];
+    if (this.tab() === 'cli') return out;
+    const t = this.valuation()?.totals;
+    return this.tab() === 'stock' && t ? [{ id: 'stock-value', icon: '💎', label: 'قيمة المخزون', full: money(t.value), note: t.withoutCost ? `${num(t.withoutCost)} صنف من غير تكلفة` : `${num(t.items)} صنف برصيد`, path: '/warehouses/inventory' }] : [];
   });
   readonly today = computed(() => String(this.alerts()?.today ?? this.data()?.asOf ?? new Date().toISOString()).slice(0, 10));
   readonly months = signal<MonthPoint[]>([]);
@@ -370,7 +374,7 @@ export class DashboardPage implements OnInit {
       const max = Math.max(...(v as number[]));
       const points = (v as number[]).map((x, i) => `${100 - (i * 100) / (v.length - 1)},${22 - (x / max) * 20}`).join(' ');
       const last = v[v.length - 2]!, before = v[v.length - 3]!;
-      const pctText = before ? `${last >= before ? '▲' : '▼'} ${num(Math.abs((last - before) / before) * 100, 1)}% ${list[list.length - 2].label} عن ${list[list.length - 3].label}` : '';
+      const pctText = before ? `${last >= before ? '▲' : '▼'} ${num(Math.abs((last - before) / before) * 100, 1)}% آخر شهر كامل (${list[list.length - 2].label}) عن ${list[list.length - 3].label}` : '';
       out[id] = { points, change: pctText };
     }
     return out;
@@ -444,8 +448,11 @@ export class DashboardPage implements OnInit {
       const isAdmin = this.session.me()?.role === 'admin';
       const [d, fin, al, pj, lg] = await Promise.all([firstValueFrom(this.http.get<P>('/api/v1/kpis', { params, headers })), soft('/api/v1/reports/finance', fp), soft('/api/v1/alerts'),
         soft('/api/v1/reports/projects', new HttpParams({ fromObject: this.f.projectId ? { projectId: this.f.projectId } : {} })), isAdmin ? soft('/api/v1/reports/audit', new HttpParams().set('limit', 14)) : Promise.resolve(null)]);
+      // خانات الفترة تتملى مع أول ظهور للكروت، قبل أي طلب إضافي
+      this.f.from = d.filter.from; this.f.to = d.filter.to;
       this.data.set(d); this.fin.set(fin); this.alerts.set(al); this.ends.set(pj);
-      this.clientAccounts.set(this.session.can('clients.accounts', 'view') ? await soft('/api/v1/client-accounts') : null); this.log.set(lg); this.f.from = d.filter.from; this.f.to = d.filter.to;
+      this.clientAccounts.set(this.session.can('clients.accounts', 'view') ? await soft('/api/v1/client-accounts') : null);
+      void soft('/api/v1/inventory/valuation').then((v) => this.valuation.set(v)); this.log.set(lg);
     } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل المؤشرات')); }
     finally { this.loading.set(false); }
   }

@@ -1,3 +1,4 @@
+import { ActivatedRoute } from '@angular/router';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -147,9 +148,12 @@ export class ClientContractsPage implements OnInit {
   nextStatuses = (s: string) => this.NEXT[s] ?? [];
   nameOf = (l: R[] | undefined, id: string | null) => (l ?? []).find((x) => x.id === id)?.name ?? (id ?? '');
 
+  private readonly route = inject(ActivatedRoute);
   async ngOnInit() {
     try { this.o.set(await firstValueFrom(this.http.get<R>('/api/v1/client-contracts/options'))); } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل عقود العملاء')); return; }
     await this.load();
+    const one = this.route.snapshot.queryParamMap.get('open'); // من اللوحة: يفتح العقد نفسه
+    if (one) await this.open(one);
   }
   async load() {
     this.error.set('');

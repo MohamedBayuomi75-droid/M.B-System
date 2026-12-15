@@ -19,13 +19,16 @@ const bar = (text: string, pct: number, tone?: Cell['tone']): Cell => ({ text, t
 const share = (part: unknown, whole: unknown) => (Number(whole) > 0 ? (Number(part) * 100) / Number(whole) : 0);
 const row = (path: string, qp: Record<string, string> | undefined, ...cells: Cell[]): Row => ({ cells, path, qp });
 
+/** أيام التأخير في التحصيل: من الاعتماد لحد النهارده، طول ما المستخلص لسه ما اتحصّلش كله */
+const sinceApproval = (k: P): Cell => {
+  if (!k.approvedAt || k.status === 'محصّل' || k.status === 'ملغي') return c('—');
+  const days = Math.max(0, Math.floor((Date.now() - Date.parse(k.approvedAt)) / 86400000));
+  return c(`${n(days)} يوم`, days > 30 ? 'err' : undefined);
+};
 const nameOf = (list: P[], id: string) => list?.find((x: P) => x.id === id)?.name ?? '—';
 const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 
 const SPECS: Spec[] = [
-  { id: 'projects', tabs: ['proj'], title: '🏗️ المشاريع', path: '/projects', cols: ['المشروع', 'المرحلة', 'الإنجاز', 'القيمة', 'استهلاك الميزانية', 'ميعاد التسليم'],
-    load: async (get) => (await get('/api/v1/reports/projects')).rows.map((p: P) => row('/projects', { open: p.id }, c(p.name), c(p.stage), p.progress === null ? c('—') : bar(`${n(p.progress)}%`, p.progress), c(n(p.value)),
-      p.budgetUse === null || p.budgetUse === undefined ? c('—') : bar(`${n(p.budgetUse)}%`, p.budgetUse, p.budgetState === 'over' ? 'err' : p.budgetState === 'warn' ? 'warn' : undefined), c(d(p.end), p.late ? 'err' : undefined))) },
   { id: 'pnl', tabs: ['fin'], title: '📆 الربح والخسارة شهر بشهر (القيود المرحّلة)', path: '/accounting/statements', cols: ['الشهر', 'الإيرادات', 'المصروفات', 'صافي الربح'],
     load: async (get) => {
       // كل رقم (والإجمالي) محسوب في السيرفر؛ هنا عرض بس
@@ -41,45 +44,59 @@ const SPECS: Spec[] = [
       return all.map((r, i) => ({ r, x: res[i].income })).filter(({ x }, i) => !i || Number(x.revenue) || Number(x.expenses))
         .map(({ r, x }) => ({ ...row('/accounting/statements', { from: r.from, to: r.to }, c(r.label), c(n(x.revenue)), c(n(x.expenses)), c(n(x.netProfit), Number(x.netProfit) < 0 ? 'err' : 'ok')), total: r.label.startsWith('إجمالي') }));
     } },
+  { id: 'changes', tabs: ['cli'], title: '📝 أوامر التغيير', path: '/client-contracts', cols: ['الأمر', 'العقد', 'العنوان', 'القيمة', 'الحالة', 'التاريخ'],
+    load: async (get) => {
+      const list = await get('/api/v1/client-contracts');
+      const full = await Promise.all(list.map((k: P) => get(`/api/v1/client-contracts/${k.id}`)));
+      return full.flatMap((k: P) => (k.changeOrders ?? []).map((o: P) => ({ o, k }))).sort((a: P, b: P) => String(b.o.orderDate).localeCompare(a.o.orderDate))
+        .map(({ o, k }: P) => row('/client-contracts', { open: k.id }, c(o.code), c(k.code), c(o.title), c(n(o.amount)), c(o.status), c(d(o.orderDate))));
+    } },
+  { id: 'guarantees', tabs: ['cli'], title: '🛡️ خطابات الضمان', path: '/client-guarantees', cols: ['الخطاب', 'النوع', 'العميل', 'القيمة', 'ينتهي', 'باقي', 'الحالة'],
+    load: async (get) => {
+      const [list, o] = await Promise.all([get('/api/v1/client-guarantees'), get('/api/v1/client-guarantees/options')]);
+      return [...list.items].sort((a: P, b: P) => (a.daysLeft ?? 1e9) - (b.daysLeft ?? 1e9)).map((g: P) => row('/client-guarantees', { open: g.id }, c(g.letterNo || g.code), c(g.type), c(nameOf(o.customers, g.customerId)), c(n(g.amount)), c(d(g.expiryDate)),
+        g.daysLeft === null ? c('—') : c(g.daysLeft < 0 ? `فات ${n(-g.daysLeft)} يوم` : `${n(g.daysLeft)} يوم`, g.daysLeft < 0 ? 'err' : g.daysLeft <= 30 ? 'warn' : undefined), c(g.effectiveStatus)));
+    } },
   { id: 'contracts', tabs: ['cli'], title: '📑 العقود', path: '/client-contracts', cols: ['العقد', 'العميل', 'المشروع', 'القيمة الحالية', 'ينتهي', 'الحالة'],
     load: async (get) => {
       const [list, o] = await Promise.all([get('/api/v1/client-contracts'), get('/api/v1/client-contracts/options')]);
-      return list.map((k: P) => row('/client-contracts', undefined, c(`${k.code} — ${k.title}`), c(nameOf(o.customers, k.customerId)), c(nameOf(o.projects, k.projectId)), c(n(k.currentValue)), c(d(k.endDate)), c(k.status)));
+      return list.map((k: P) => row('/client-contracts', { open: k.id }, c(`${k.code} — ${k.title}`), c(nameOf(o.customers, k.customerId)), c(nameOf(o.projects, k.projectId)), c(n(k.currentValue)), c(d(k.endDate)), c(k.status)));
     } },
-  { id: 'certificates', tabs: ['cli'], title: '📐 المستخلصات', path: '/client-certificates', cols: ['المستخلص', 'التاريخ', 'العميل', 'المستحق', 'المحصّل', 'نسبة التحصيل', 'الحالة'],
+  { id: 'certificates', tabs: ['cli'], title: '📐 المستخلصات', path: '/client-certificates', cols: ['المستخلص', 'التاريخ', 'العميل', 'المستحق', 'المحصّل', 'نسبة التحصيل', 'الحالة', 'من اعتماده'],
     load: async (get) => {
       const [list, o] = await Promise.all([get('/api/v1/client-certificates'), get('/api/v1/client-certificates/options')]);
-      return [...list].sort((a: P, b: P) => String(b.certDate).localeCompare(a.certDate)).map((k: P) => row('/client-certificates', undefined, c(k.code), c(d(k.certDate)), c(nameOf(o.customers, k.customerId)), c(n(k.payable)), c(n(k.collected)), bar(`${n(Math.round(share(k.collected, k.payable)))}%`, share(k.collected, k.payable)), c(k.status)));
+      return [...list].sort((a: P, b: P) => String(b.certDate).localeCompare(a.certDate)).map((k: P) => row('/client-certificates', { open: k.id }, c(k.code), c(d(k.certDate)), c(nameOf(o.customers, k.customerId)), c(n(k.payable)), c(n(k.collected)), bar(`${n(Math.round(share(k.collected, k.payable)))}%`, share(k.collected, k.payable)), c(k.status), sinceApproval(k)));
     } },
   { id: 'clients', tabs: ['cli'], title: '🤝 حسابات العملاء', path: '/client-accounts', cols: ['العميل', 'المستخلصات', 'المحصّل', 'نسبة التحصيل', 'المتبقي', 'المحتجز'],
     load: async (get) => {
       const res = await get('/api/v1/client-accounts');
-      const line = (name: string, x: P) => row('/client-accounts', undefined, c(name), c(n(x.billed)), c(n(x.collected)), bar(`${n(Math.round(share(x.collected, x.billed)))}%`, share(x.collected, x.billed)), c(n(x.balance)), c(n(x.retained)));
+      const line = (name: string, x: P) => row('/client-accounts', x.customerId ? { customerId: x.customerId } : undefined, c(name), c(n(x.billed)), c(n(x.collected)), bar(`${n(Math.round(share(x.collected, x.billed)))}%`, share(x.collected, x.billed)), c(n(x.balance)), c(n(x.retained)));
       const rows = res.rows.map((x: P) => line(x.name, x));
       return res.totals && rows.length ? [...rows, { ...line('الإجمالي', res.totals), total: true }] : rows;
     } },
-  { id: 'balances', tabs: ['sup'], title: '🚚 أرصدة الموردين', path: '/supplier-payments', cols: ['المورد', 'آخر حركة', 'المستحق'],
-    load: async (get) => (await get('/api/v1/supplier-payments/balances')).sort((a: P, b: P) => Number(b.balance) - Number(a.balance)).map((s: P) => row('/supplier-payments', undefined, c(s.name), c(d(s.lastActivity)), c(n(s.balance)))) },
+  { id: 'balances', tabs: ['sup'], title: '🚚 أرصدة الموردين وأعمارها', path: '/supplier-payments', cols: ['المورد', 'آخر حركة', 'المستحق', '0–30 يوم', '31–60', '61–90', 'أكتر من 90'],
+    load: async (get) => (await get('/api/v1/reports/suppliers')).rows.filter((s: P) => Number(s.balance)).sort((a: P, b: P) => Number(b.balance) - Number(a.balance))
+      .map((s: P) => row('/supplier-statement', { supplierId: s.supplierId }, c(s.name), c(d(s.lastActivity)), c(n(s.balance)), c(n(s.aging.d0_30)), c(n(s.aging.d31_60)), c(n(s.aging.d61_90)), c(n(s.aging.d90p), Number(s.aging.d90p) ? 'warn' : undefined))) },
   { id: 'invoices', tabs: ['sup'], title: '🧾 فواتير الموردين', path: '/supplier-invoices', cols: ['التاريخ', 'رقم الفاتورة', 'المورد', 'المشروع', 'الصافي'],
-    load: async (get) => [...(await get('/api/v1/supplier-invoices')).rows].sort((a: P, b: P) => String(b.date).localeCompare(a.date)).map((i: P) => row('/supplier-invoices', undefined, c(d(i.date)), c(i.invoiceNo), c(i.supplierName), c(i.project), c(n(i.netInvoice)))) },
+    load: async (get) => [...(await get('/api/v1/supplier-invoices')).rows].sort((a: P, b: P) => String(b.date).localeCompare(a.date)).map((i: P) => row('/supplier-invoices', { open: i.id }, c(d(i.date)), c(i.invoiceNo), c(i.supplierName), c(i.project), c(n(i.netInvoice)))) },
   { id: 'payments', tabs: ['sup'], title: '💳 دفعات الموردين', path: '/supplier-payments', cols: ['التاريخ', 'المورد', 'الفاتورة', 'الطريقة', 'المبلغ'],
-    load: async (get) => [...(await get('/api/v1/supplier-payments')).rows].sort((a: P, b: P) => String(b.date).localeCompare(a.date)).map((p: P) => row('/supplier-payments', undefined, c(d(p.date)), c(p.supplierName), c(p.invoiceNo), c(p.method), c(n(p.amount)))) },
+    load: async (get) => [...(await get('/api/v1/supplier-payments')).rows].sort((a: P, b: P) => String(b.date).localeCompare(a.date)).map((p: P) => row('/supplier-payments', { open: p.id }, c(d(p.date)), c(p.supplierName), c(p.invoiceNo), c(p.method), c(n(p.amount)))) },
   { id: 'items', tabs: ['stock'], title: '📦 أرصدة الأصناف', path: '/warehouses', cols: ['الكود', 'الصنف', 'الوحدة', 'الرصيد', 'الحد الأدنى'],
     load: async (get) => (await get('/api/v1/warehouses')).items.map((i: P) => ({ i, low: Number(i.total) < Number(i.minQty) })).sort((a: P, b: P) => Number(b.low) - Number(a.low))
-      .map(({ i, low }: P) => row('/warehouses', undefined, c(i.code), c(i.name), c(i.unit), c(n(i.total), low ? 'err' : undefined), c(n(i.minQty)))) },
+      .map(({ i, low }: P) => row('/warehouses', { q: i.code }, c(i.code), c(i.name), c(i.unit), c(n(i.total), low ? 'err' : undefined), c(n(i.minQty)))) },
   { id: 'moves', tabs: ['stock'], title: '🔄 آخر حركات المخزن', path: '/warehouses', cols: ['التاريخ', 'الحركة', 'الصنف', 'المخزن', 'الكمية'],
     load: async (get) => {
       const [w, m] = await Promise.all([get('/api/v1/warehouses'), get('/api/v1/warehouses/movements')]);
       const name = (list: P[], id: string) => list.find((x) => x.id === id)?.name ?? id;
       const types: Record<string, string> = { in: 'وارد', out: 'منصرف', transfer: 'تحويل', return: 'مرتجع', adjust: 'تسوية' };
-      return [...m].sort((a: P, b: P) => String(b.date).localeCompare(a.date)).map((x: P) => row('/warehouses', undefined, c(d(x.date)), c(types[x.type] ?? x.type), c(name(w.items, x.itemId)), c(name(w.locations, x.locationId)), c(n(x.qty))));
+      return [...m].sort((a: P, b: P) => String(b.date).localeCompare(a.date)).map((x: P) => row('/warehouses', { tab: 'moves', q: x.id }, c(d(x.date)), c(types[x.type] ?? x.type), c(name(w.items, x.itemId)), c(name(w.locations, x.locationId)), c(n(x.qty))));
     } },
   { id: 'equipment', tabs: ['equip'], title: '🚜 المعدات', path: '/equipment', cols: ['الكود', 'المعدة', 'المشروع', 'تكلفة اليوم', 'انتهاء الرخصة'],
     load: async (get) => (await get('/api/v1/equipment')).rows.map((e: P) => row('/equipment', { open: e.id }, c(e.code), c(e.name), c(e.project), c(n(e.dailyCost)), c(d(e.vehicleExpiry ?? e.vehicleLicenseExpiry)))) },
   { id: 'workers', tabs: ['hr'], title: '👷 العمال', path: '/workers', cols: ['الكود', 'الاسم', 'اليومية', 'انتهاء البطاقة'],
-    load: async (get) => (await get('/api/v1/workers')).rows.map((w: P) => row('/workers', undefined, c(w.code), c(w.name), c(n(w.dailyWage)), c(d(w.idCardExpiry)))) },
+    load: async (get) => (await get('/api/v1/workers')).rows.map((w: P) => row(`/person/worker/${w.id}`, undefined, c(w.code), c(w.name), c(n(w.dailyWage)), c(d(w.idCardExpiry)))) },
   { id: 'field', tabs: ['safety'], title: '🦺 بنود السلامة والجودة', path: '/field-items', cols: ['الرقم', 'البند', 'المشروع', 'المسؤول', 'الميعاد', 'الحالة'],
-    load: async (get) => (await get('/api/v1/field-items')).rows.map((f: P) => row('/field-items', undefined, c(f.number), c(f.title), c(f.project), c(f.owner), c(d(f.dueDate), f.overdue ? 'err' : undefined), c(f.statusLabel))) },
+    load: async (get) => (await get('/api/v1/field-items')).rows.map((f: P) => row('/field-items', { open: f.id }, c(f.number), c(f.title), c(f.project), c(f.owner), c(d(f.dueDate), f.overdue ? 'err' : undefined), c(f.statusLabel))) },
 ];
 
 /** جداول التفاصيل لكل تبويب: بتتحمّل لما التبويب يتفتح بس، واللي المستخدم مالوش صلاحية عليه مابيظهرش */

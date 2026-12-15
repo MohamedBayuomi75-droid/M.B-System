@@ -68,6 +68,7 @@ const matches = (q: string, fields: unknown[]) => { const t = norm(q).split(/\s+
             <input type="search" id="whSearch" class="input" placeholder="بحث أصناف..." style="min-width:200px;flex:1;" [(ngModel)]="q" (ngModelChange)="page.set(1)" />
             <select id="whLoc" class="input" style="min-width:160px;" [(ngModel)]="loc" (ngModelChange)="page.set(1)"><option value="">كل المخازن</option>@for (l of locations(); track l.id) { <option [value]="l.id">{{ l.name }}</option> }</select>
           </div>
+          @if (low) { <div class="alert" id="whLow">عرض: الأصناف تحت حد الطلب <button type="button" class="btn btn-outline btn-sm" (click)="low = false; page.set(1)">عرض الكل</button></div> }
           <div class="table-wrap"><table class="data-table" id="whItems">
             <thead><tr><th>الكود</th><th>الصنف</th><th>الوحدة</th><th>الرصيد</th><th>تكلفة متوسطة</th><th>القيمة</th><th>ملاحظات</th></tr></thead>
             <tbody>
@@ -209,10 +210,10 @@ export class WarehousesPage implements OnInit {
   readonly tab = signal<Tab>((inject(ActivatedRoute).snapshot.queryParamMap.get('tab') as Tab) || 'stock'); readonly page = signal(1); readonly error = signal(''); readonly busy = signal(false);
   readonly modal = signal<{ kind: 'item' | 'loc' | 'transfer' | 'adj'; title: string; id?: string; rev?: number } | null>(null);
   private readonly tick = signal(0);
-  q = inject(ActivatedRoute).snapshot.queryParamMap.get('q') || ''; loc = inject(ActivatedRoute).snapshot.queryParamMap.get('loc') || ''; f: Record<string, string> = {}; // 11.7: تنبيه الصنف بيفتح الأرصدة متفلترة عليه
+  low = inject(ActivatedRoute).snapshot.queryParamMap.get('low') === '1'; q = inject(ActivatedRoute).snapshot.queryParamMap.get('q') || ''; loc = inject(ActivatedRoute).snapshot.queryParamMap.get('loc') || ''; f: Record<string, string> = {}; // 11.7: تنبيه الصنف بيفتح الأرصدة متفلترة عليه
   readonly title = computed(() => TITLES[this.tab()]);
 
-  readonly stockRows = computed(() => { this.tick(); this.page(); return this.items().filter((i) => matches(this.q, [i.code, i.name, i.unit, i.category])); });
+  readonly stockRows = computed(() => { this.tick(); this.page(); return this.items().filter((i) => (!this.low || (Number(i.minQty) > 0 && Number(i.total) < Number(i.minQty))) && matches(this.q, [i.code, i.name, i.unit, i.category])); });
   readonly itemRows = this.stockRows;
   readonly moveRows = computed(() => {
     this.tick(); this.page();

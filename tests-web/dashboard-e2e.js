@@ -46,14 +46,12 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   // مفيش تبويب «مركز المتابعة»: كل مؤشر بقى في تبويبه
   const allTabs = await page.evaluate(() => [...document.querySelectorAll('#dashTabs [data-tab]')].map((b) => b.getAttribute('data-tab')));
   let c = [];
-  const texts = {};
-  for (const t of allTabs) { await page.click(`#dashTabs [data-tab="${t}"]`); await settle(1500); c.push(...await cards()); if (t === 'cli') texts.k21 = await page.innerText('.kpi-card[data-kpi="K-21"]'); }
+  for (const t of allTabs) { await page.click(`#dashTabs [data-tab="${t}"]`); await settle(1500); c.push(...await cards()); }
   c.sort((a, b) => a.id.localeCompare(b.id));
   // K-05..K-08 معلومتهم في لوحة التكلفة والقوائم المالية، فمالهمش كروت (منع التكرار)
-  const NO_CARD = ['K-05', 'K-06', 'K-07', 'K-08'];
+  const NO_CARD = ['K-05', 'K-06', 'K-07', 'K-08', 'K-21', 'K-22'];
   eq(c.map((x) => x.id), k.kpis.map((x) => x.kpiId).filter((id) => !NO_CARD.includes(id)).sort(), 'المؤشرات موزّعة على التبويبات من غير تكرار');
-  eq(c.filter((x) => x.status === 'deferred').map((x) => x.id), ['K-21', 'K-22'], 'المؤجلين (العقود والمشتريات)');
-  ok(/مستني موديول العقود/.test(texts.k21), 'سبب التأجيل ظاهر');
+  eq(c.filter((x) => x.status === 'deferred').map((x) => x.id), [], 'مفيش كروت «مستني موديول»');
   eq(c.filter((x) => x.shadow).map((x) => x.id), ['K-18', 'K-19'], 'علامة «وضع ظل» على المحاسبة بس');
   const V = Object.fromEntries(k.kpis.map((x) => [x.kpiId, x.values]));
   const M = Object.fromEntries(c.map((x) => [x.id, x.main]));
@@ -94,7 +92,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 
   console.log('[التكلفة] لوحة المشاريع');
   await page.goto(url + '/app/dashboard?tab=cost'); await page.waitForSelector('app-dash-cost .cs-card');
-  eq([await page.$$eval('.cs-tile', (x) => x.length), await page.$$eval('#costCompare', (x) => x.length)], [4, 0], 'أربع مربعات من غير صندوق المقارنة');
+  eq([await page.$$eval('.cs-tile', (x) => x.length), await page.$$eval('#costCompare', (x) => x.length)], [5, 0], 'خمس مربعات (ومنها مجمل ربح المشاريع) من غير صندوق المقارنة');
 
   console.log('[11.2] الصلاحيات: الكروت حسب صلاحيتك');
   eq((await api('POST', '/api/users', { username: 'dash_wh', password: 'Data#User#2026', name: 'أمين المخزن', role: 'warehouse' })).status, 201, 'مستخدم «مخازن»');

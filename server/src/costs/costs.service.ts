@@ -1,3 +1,4 @@
+import { ClientAccountsService } from '../client-accounts/client-accounts.service';
 import { arBase } from '../common/collate';
 import { coalesce, memoOn, memoResult, stableMap } from '../common/coalesce';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
@@ -41,7 +42,7 @@ const NO_DOC = Object.freeze({});
 
 @Injectable()
 export class CostsService {
-  constructor(private readonly data: DataService, private readonly repo: CostsRepository, private readonly partyActive: PartyActiveService) {}
+  constructor(private readonly data: DataService, private readonly repo: CostsRepository, private readonly partyActive: PartyActiveService, private readonly clients: ClientAccountsService) {}
 
   private assert(u: AuthUser, action: 'view' | 'add' | 'edit' | 'delete') {
     const ok = action === 'view' ? canRead(u, COLL) && hasPagePermission(u.permissions, COLL, 'view') : hasPagePermission(u.permissions, COLL, action);
@@ -99,13 +100,15 @@ export class CostsService {
     this.assertCostView(u);
     const c = await this.costCtx();
     const all = this.comprehensiveOf(c, {} as ProjectCostQuery);
+    // المحصّل = التحصيلات المسجّلة على المشروع (نفس مصدر «حسابات العملاء»)
+    const got = await this.clients.projectCollections();
     const t = (v: Money) => v.toFixed().replace(/\.?0+$/, '') || '0';
     const share = (part: Money, whole: Money) => (whole.isZero() ? '0' : t(part.times('100').div(whole).round(1)));
     const partsOf = (src: J, total: Money) => all.cols.map((col) => ({ key: col.key, label: col.label, amount: Money.of(String(src[col.key] ?? 0)) }))
       .filter((x) => !x.amount.isZero()).map((x) => ({ key: x.key, label: x.label, amount: t(x.amount), pct: share(x.amount, total) }));
     const rows = all.rows.filter((r) => r.registered || !Money.of(String(r.new.total)).isZero()).map((r) => {
       const p = c.projects.find((x: J) => String(x.name ?? '').trim() === r.name) as J | undefined;
-      const total = Money.of(String(r.new.total)), budget = Money.of(String(r.new.budget || 0)), collected = Money.of(String(r.collected || 0));
+      const total = Money.of(String(r.new.total)), budget = Money.of(String(r.new.budget || 0)), collected = Money.sum(got.filter((x) => p && x.project_id === p.id).map((x) => String(x.amount)).concat(['0']));
       const progress = p && p.progress !== null && p.progress !== undefined && p.progress !== '' ? String(p.progress) : null;
       const has = budget.cmp('0') > 0;
       const eac = progress !== null && Money.of(progress).cmp('0') > 0 ? total.times('100').div(progress).round(2) : null;

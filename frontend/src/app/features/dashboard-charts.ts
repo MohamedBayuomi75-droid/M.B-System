@@ -1,5 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 type P = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -19,9 +20,16 @@ const bars = (list: Omit<Bar, 'pct'>[], max?: number): Bar[] => {
   return list.map((x) => ({ ...x, pct: top > 0 ? Math.max(x.value > 0 ? 2 : 0, Math.min(100, (x.value / top) * 100)) : 0 }));
 };
 
+const monthRange = (key: string, today: string): Record<string, string> => {
+  const [y, m] = key.split('-').map(Number);
+  const end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  return { from: `${key}-01`, to: end > today ? today : end };
+};
+
 /** رسوم اللوحة: اتجاه آخر 6 شهور، وتوزيع التكلفة، وأكبر الموردين، وموقف المشاريع. كل رسمة بتظهر لو السيرفر رجّع بياناتها لصلاحياتك */
 @Component({
   selector: 'app-dash-charts',
+  imports: [RouterLink],
 
   template: `
     <div class="ch-grid">
@@ -30,18 +38,21 @@ const bars = (list: Omit<Bar, 'pct'>[], max?: number): Bar[] => {
           <h3>📈 تكلفة المشاريع آخر 6 شهور</h3>
           <div class="ch-cols">
             @for (b of monthBars(); track b.id; let i = $index) {
-              <div class="ch-col" [title]="b.label + ': ' + b.text">
+              <a class="ch-col" [title]="b.label + ': ' + b.text + ' — افتح تقرير الشهر'" routerLink="/reports/projects" [queryParams]="b.qp">
                 <span class="ch-val" [class.on]="b.show">{{ b.text }}</span>
                 <i [class.dim]="b.dim" [style.height.%]="b.pct" [style.animation-delay.ms]="i * 70"></i>
                 <small>{{ b.label }}</small>
-              </div>
+              </a>
             }
           </div>
           <details><summary>الأرقام في جدول</summary><table class="data-table"><tbody>@for (b of monthBars(); track b.id) { <tr><td>{{ b.label }}</td><td>{{ b.text }} ج.م</td></tr> }</tbody></table></details>
         </section>
       }
       @if (show('proj') && stageBars().length) { <section class="ch" data-chart="stages"><h3>🧭 المشاريع في أنهي مرحلة</h3>
-        @for (b of stageBars(); track b.id; let i = $index) { <div class="ch-row" [title]="b.label + ': ' + b.text"><span>{{ b.label }}</span><span class="ch-track"><i [style.width.%]="b.pct" [style.animation-delay.ms]="i * 70"></i></span><b>{{ b.text }}</b></div> }
+        @for (b of stageBars(); track b.id; let i = $index) { <a class="ch-row" [title]="b.label + ': ' + b.text + ' — افتح مشاريع المرحلة'" routerLink="/projects" [queryParams]="b.qp"><span>{{ b.label }}</span><span class="ch-track"><i [style.width.%]="b.pct" [style.animation-delay.ms]="i * 70"></i></span><b>{{ b.text }}</b></a> }
+      </section> }
+      @if (show('stock') && catBars().length) { <section class="ch" data-chart="categories"><h3>💎 قيمة المخزون حسب الفئة</h3>
+        @for (b of catBars(); track b.id) { <a class="ch-row" routerLink="/warehouses/inventory"><span>{{ b.label }}</span><span class="ch-track"><i [style.width.%]="b.pct"></i></span><b>{{ b.text }} ج.م</b></a> }
       </section> }
     </div>`,
   styles: [`
@@ -50,7 +61,7 @@ const bars = (list: Omit<Bar, 'pct'>[], max?: number): Bar[] => {
     .ch { flex: 1 1 min(360px, 100%); background: #fff; border: 1px solid #e6dfd3; border-radius: 12px; padding: 14px 16px; animation: chIn .45s both; min-width: 0; }
     .ch h3 { margin: 0 0 10px; font-size: 15px; }
     .ch-cols { display: flex; gap: 10px; align-items: flex-end; height: 170px; }
-    .ch-col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; min-width: 0; }
+    .ch-col { color: inherit; text-decoration: none; flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; min-width: 0; }
     .ch-col i { display: block; width: 100%; max-width: 34px; background: #d97757; border-radius: 4px 4px 0 0; transform-origin: bottom; animation: chRise .6s ease-out both; transition: filter .15s ease; }
     .ch-col i.dim { background: #ecc3b2; }
     .ch-col:hover i { filter: brightness(.9); }
@@ -79,6 +90,8 @@ export class DashboardChartsComponent {
   readonly today = input.required<string>();
   readonly projectId = input('');
   readonly projects = input<P[]>([]);
+  /** قيمة كل فئة من السيرفر */
+  readonly stock = input<P[]>([]);
   /** نقاط الشهور للكروت (الرسمة الصغيرة ونسبة التغيّر) */
   readonly series = output<MonthPoint[]>();
 
@@ -109,12 +122,13 @@ export class DashboardChartsComponent {
     const list = this.months().filter((p) => p.cost !== null);
     if (!list.some((p) => p.cost)) return [];
     const max = Math.max(...list.map((p) => p.cost!));
-    return bars(list.map((p) => ({ id: p.key, label: p.current ? `${p.label} (لسه)` : p.label, value: p.cost!, text: short(p.cost!), dim: p.current, show: p.cost === max || p.current })));
+    return bars(list.map((p) => ({ id: p.key, label: p.current ? `${p.label} (لسه)` : p.label, value: p.cost!, text: short(p.cost!), dim: p.current, show: p.cost === max || p.current, qp: monthRange(p.key, this.today()) })));
   });
+  readonly catBars = computed(() => bars(this.stock().filter((x: P) => Number(x.value) > 0).map((x: P) => ({ id: x.category || '-', label: x.category || 'من غير فئة', value: Number(x.value), text: short(Number(x.value)) }))));
   readonly stageBars = computed(() => {
     const count = new Map<string, number>();
     for (const p of this.projects()) count.set(p.stage || 'من غير مرحلة', (count.get(p.stage || 'من غير مرحلة') ?? 0) + 1);
-    return bars([...count].map(([stage, v]) => ({ id: stage, label: stage, value: v, text: short(v) })));
+    return bars([...count].map(([stage, v]) => ({ id: stage, label: stage, value: v, text: short(v), qp: { stage } as Record<string, string> })));
   });
 
 }
