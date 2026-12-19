@@ -44,12 +44,15 @@ export class UiEnhancer {
 
   start() {
     if (this.mo || typeof document === 'undefined') return;
-    this.mo = new MutationObserver(() => this.schedule());
+    // مع كل تغيير في الصفحة (وعدّ الأرقام بيغيّر النص كل فريم) بنستنى الهدوء 100ms وبعدين نشتغل مرة واحدة
+    this.mo = new MutationObserver(() => this.later());
     this.mo.observe(document.body, { childList: true, subtree: true, characterData: true });
     this.schedule();
   }
   setCompact(on: boolean) { this.compactMoney.set(on); this.write('uiCompactMoney', on ? '1' : null); this.schedule(); }
 
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private later() { clearTimeout(this.timer); this.timer = setTimeout(() => this.schedule(), 100); }
   private schedule() { if (this.raf) return; this.raf = requestAnimationFrame(() => { this.raf = 0; this.run(); }); }
   private run() { this.cards(); this.tables(); this.filters(); }
 
@@ -82,10 +85,10 @@ export class UiEnhancer {
         this.bound.add(t);
         head.addEventListener('click', (ev) => this.onHeadClick(t, ev));
       }
+      const st = this.state(t); // مرة واحدة للجدول (كان بيتحسب لكل عمود)
       ths.forEach((th, i) => {
         const sortable = this.sortable(th);
         if (sortable && !th.dataset['sortable']) { th.dataset['sortable'] = '1'; th.title = th.title || 'اضغط للترتيب (على الصفوف المعروضة)'; }
-        const st = this.state(t);
         const dir = st && st.col === i ? (st.dir === 1 ? 'asc' : 'desc') : '';
         if ((th.dataset['sort'] ?? '') !== dir) { if (dir) th.dataset['sort'] = dir; else delete th.dataset['sort']; }
       });

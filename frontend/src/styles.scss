@@ -195,3 +195,32 @@ body { color-scheme: light; background: var(--mat-sys-surface); color: var(--mat
   .lx-root .lx .app.shell-head, .lx-root.density-compact .lx .app.shell-head, .lx-root.density-wide .lx .app.shell-head { padding-bottom: 8px; }
   .lx-root .lx .app.shell-body, .lx-root.density-compact .lx .app.shell-body, .lx-root.density-wide .lx .app.shell-body { padding-top: 4px; }
 }
+
+/* حركات موحّدة (زي لوحة التحكم): 150ms للأزرار والتحويم، 200ms للنوافذ، وبدون نبض متكرر ولا تحريك للصفحة كلها */
+@media screen {
+  .lx-root .lx .page { animation: none; }
+  .lx-root .lx .btn, .lx-root .lx .nav-btn, .lx-root .lx .stat-card, .lx-root .lx .board-card, .lx-root .lx .fc-tile, .lx-root .lx .fc-kpi, .lx-root .lx .hrh-card {
+    transition-duration: .15s; transition-timing-function: ease;
+  }
+  .lx-root .lx .stat-card:hover, .lx-root .lx .board-card:hover, .lx-root .lx .hrh-card:hover { transform: translateY(-1px); }
+  .lx-root .lx .modal-overlay, .lx-root .lx .modal, .lx-root .lx .settings-panel, .lx-root .lx .settings-panel.active { animation-duration: .2s; }
+  .lx-root .lx .login-shell, .lx-root .lx .login-card { animation-duration: .2s; }
+  .lx-root .lx [class*="ppt-"] { animation: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lx-root .lx *, .lx-root .lx *::before, .lx-root .lx *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+/* أزرار الهيدر موحّدة في كل الصفحات: مجموعة واحدة في الجنب الشمال، الزرار الأساسي أول واحد، والباقي أبيض على الشريط الغامق */
+@media screen {
+  .lx-root .lx .page-header-actions { display: flex !important; flex-wrap: wrap !important; align-items: center; gap: 8px; }
+  .lx-root .lx .page-header-actions .btn-primary { order: -1; }
+  .lx-root .lx .page-header-actions .btn-outline { background: #fff !important; color: #2b2620 !important; border-color: #fff !important; }
+  .lx-root .lx .page-header-actions .page-tools, .lx-root .lx .page-header-actions .page-export-bar { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+}
+
+/* هيكل تحميل اللوحة: مربعات رمادية بدل نص «جاري التحميل» */
+.lx .dz-skel { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+.lx .dz-skel i { display: block; height: 96px; border-radius: 14px; background: #efe9de; animation: dzSkel 1.2s ease-in-out infinite alternate; }
+@keyframes dzSkel { from { opacity: .55; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .lx .dz-skel i { animation: none; } }

@@ -223,7 +223,7 @@ const VIEWS: Record<string, (v: P) => View> = {
           </ul>
         </section>
       }
-    } @else if (loading()) { <p>جاري التحميل…</p> }
+    } @else if (loading()) { <div class="dz-skel" role="status" aria-label="جاري التحميل"><i></i><i></i><i></i><i></i><i></i><i></i></div> }
     </div>`,
   styles: [`
     .dz { background: #f6f1e9; color: #2b2620; border-radius: 16px; padding: 14px; }
@@ -380,8 +380,11 @@ export class DashboardPage implements OnInit {
     return out;
   });
   spark(id: string) { return this.sparks()[id] ?? null; }
+  /** تقييم المخزون بيتطلب لما تفتح تبويب المخازن بس */
+  private async loadValuation() { if (!this.valuation()) this.valuation.set(await firstValueFrom(this.http.get<P>('/api/v1/inventory/valuation')).catch(() => null)); }
   pick(id: string) {
     this.chosen.set(id);
+    if (id === 'stock') void this.loadValuation();
     void this.router.navigate([], { relativeTo: this.route, queryParams: { tab: id }, queryParamsHandling: 'merge', replaceUrl: true });
   }
   readonly compact = compact;
@@ -446,13 +449,15 @@ export class DashboardPage implements OnInit {
       const fp = new HttpParams({ fromObject: Object.fromEntries(Object.entries({ from: this.f.from, to: this.f.to }).filter(([, v]) => v)) });
       // سجل التدقيق للمدير بس (السيرفر بيرفض غيره) — مانطلبهوش لغيره عشان مايبقاش فيه 403
       const isAdmin = this.session.me()?.role === 'admin';
-      const [d, fin, al, pj, lg] = await Promise.all([firstValueFrom(this.http.get<P>('/api/v1/kpis', { params, headers })), soft('/api/v1/reports/finance', fp), soft('/api/v1/alerts'),
-        soft('/api/v1/reports/projects', new HttpParams({ fromObject: this.f.projectId ? { projectId: this.f.projectId } : {} })), isAdmin ? soft('/api/v1/reports/audit', new HttpParams().set('limit', 14)) : Promise.resolve(null)]);
+      const canCli = this.session.can('clients.accounts', 'view');
+      const [d, fin, al, pj, lg, ca] = await Promise.all([firstValueFrom(this.http.get<P>('/api/v1/kpis', { params, headers })), soft('/api/v1/reports/finance', fp), soft('/api/v1/alerts'),
+        soft('/api/v1/reports/projects', new HttpParams({ fromObject: this.f.projectId ? { projectId: this.f.projectId } : {} })), isAdmin ? soft('/api/v1/reports/audit', new HttpParams().set('limit', 14)) : Promise.resolve(null),
+        canCli ? soft('/api/v1/client-accounts') : Promise.resolve(null)]); // بالتوازي بدل ما يستنى اللي قبله
       // خانات الفترة تتملى مع أول ظهور للكروت، قبل أي طلب إضافي
       this.f.from = d.filter.from; this.f.to = d.filter.to;
       this.data.set(d); this.fin.set(fin); this.alerts.set(al); this.ends.set(pj);
-      this.clientAccounts.set(this.session.can('clients.accounts', 'view') ? await soft('/api/v1/client-accounts') : null);
-      void soft('/api/v1/inventory/valuation').then((v) => this.valuation.set(v)); this.log.set(lg);
+      this.clientAccounts.set(ca); this.valuation.set(null); this.log.set(lg);
+      if (this.tab() === 'stock') void this.loadValuation();
     } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل المؤشرات')); }
     finally { this.loading.set(false); }
   }

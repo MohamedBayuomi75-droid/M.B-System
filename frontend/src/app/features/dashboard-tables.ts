@@ -147,13 +147,16 @@ export class DashboardTablesComponent {
   private readonly queries = signal<Record<string, string>>({});
   readonly n = n;
   private run = 0;
+  private cache = new Map<string, Promise<P>>(); private cacheStamp = '';
   private readonly reload = effect(() => { const tab = this.tab(); this.stamp(); untracked(() => void this.load(tab)); });
 
   private async load(tab: string) {
     const run = ++this.run;
     this.tables.set([]); this.all.set({}); this.queries.set({});
-    const cache = new Map<string, Promise<P>>();
-    const get: Get = (url) => { if (!cache.has(url)) cache.set(url, firstValueFrom(this.http.get<P>(url))); return cache.get(url)!; };
+    // الطلبات بتتحفظ لحد ما اللوحة تتحدّث، فالرجوع لتبويب فتحته قبل كده فوري
+    const st = this.stamp(); if (st !== this.cacheStamp) { this.cache = new Map(); this.cacheStamp = st; }
+    const cache = this.cache;
+    const get: Get = (url) => { if (!cache.has(url)) cache.set(url, firstValueFrom(this.http.get<P>(url)).catch((e) => { cache.delete(url); throw e; })); return cache.get(url)!; };
     const done = await Promise.all(SPECS.filter((s) => s.tabs.includes(tab)).map((s) => s.load(get).then((rows): Table => ({ id: s.id, title: s.title, path: s.path, cols: s.cols, rows })).catch(() => null)));
     if (run === this.run) this.tables.set(done.filter((t): t is Table => !!t));
   }

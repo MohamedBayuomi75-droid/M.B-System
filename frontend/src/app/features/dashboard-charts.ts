@@ -27,6 +27,9 @@ const monthRange = (key: string, today: string): Record<string, string> => {
 };
 
 /** رسوم اللوحة: اتجاه آخر 6 شهور، وتوزيع التكلفة، وأكبر الموردين، وموقف المشاريع. كل رسمة بتظهر لو السيرفر رجّع بياناتها لصلاحياتك */
+/** كاش الشهور الفايتة للرسمة والكروت الصغيرة (على مستوى الجلسة) */
+const PAST = new Map<string, { t: number; v: P }>();
+
 @Component({
   selector: 'app-dash-charts',
   imports: [RouterLink],
@@ -109,7 +112,12 @@ export class DashboardChartsComponent {
     });
     const soft = (url: string, q: Record<string, string> = {}) => firstValueFrom(this.http.get<P>(url, { params: new HttpParams({ fromObject: q }) })).catch(() => null);
     const pid: Record<string, string> = this.projectId() ? { projectId: this.projectId() } : {};
-    const kpis = await Promise.all(ranges.map((r) => soft('/api/v1/kpis', { from: r.from, to: r.to, ...pid })));
+    // الشهور اللي فاتت مابتتغيرش: بنحتفظ بها 10 دقايق ونطلب الشهر الحالي بس (كانت 6 طلبات تقيلة مع كل تحميل)
+    const kpis = await Promise.all(ranges.map((r) => {
+      const key = `${this.projectId()}|${r.from}`, hit = r.current ? undefined : PAST.get(key);
+      if (hit && Date.now() - hit.t < 600000) return hit.v;
+      return soft('/api/v1/kpis', { from: r.from, to: r.to, ...pid }).then((v) => { if (!r.current && v) PAST.set(key, { t: Date.now(), v }); return v; });
+    }));
     if (run !== this.run) return;
     const of = (d: P, id: string) => d?.kpis?.find((k: P) => k.kpiId === id)?.values;
     const points = ranges.map((r, i) => ({ key: r.key, label: r.label, current: r.current, cost: val(of(kpis[i], 'K-05')?.total), invoices: val(of(kpis[i], 'K-11')?.invoicesNet), attendance: val(of(kpis[i], 'K-13')?.attendanceDays) }));
