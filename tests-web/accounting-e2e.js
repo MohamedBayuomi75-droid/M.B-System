@@ -35,7 +35,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 
   console.log('[القسم والدليل الفاضي]');
   await page.goto(url + '/app/accounting/accounts'); await page.waitForSelector('#glEmpty'); await settle(400);
-  ok(await page.evaluate(() => [...document.querySelectorAll('.nav-sections a, .nav-sections button')].some((b) => /المحاسبة العامة/.test(b.textContent))), 'قسم «المحاسبة العامة» في القايمة');
+  ok(await page.evaluate(() => [...document.querySelectorAll('.nav-sections a, .nav-sections button')].some((b) => /المحاسبة والحسابات/.test(b.textContent))), 'قسم «المحاسبة والحسابات» في القايمة');
   ok(/وضع ظل/.test(await page.innerText('.page-sub')), 'الشاشة بتقول إنها وضع ظل');
 
   console.log('[الدليل المقترح]');

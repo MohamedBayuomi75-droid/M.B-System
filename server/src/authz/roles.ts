@@ -137,6 +137,7 @@ function build(): Record<RoleKey, Permissions> {
   // قرار المستخدم 2026-12-13 (جدول الأقسام): الموارد البشرية في صفحاتها + تقارير الحسابات للعرض. مفيش موردين ولا عملاء ولا مخازن ولا سلامة ولا محاسبة عامة ولا تكاليف مشاريع
   for (const k of PAGES) if (k === 'costs' || k === 'reports.all' || k === 'accounts.archive' || ['ledger.', 'clients.', 'warehouses.', 'safety.', 'gl.', 'subcontractors.'].some((x) => k.startsWith(x))) hrPages[k] = perm(false);
   hrPages['accounts.reports'] = perm(true);
+  hrPages['reports.statements'] = { ...hrPages['accounts.reports'] }; // بيورث من الأم زي باقي المفاتيح الجديدة
 
   const payrollPages = allPages(false, false, false, false);
   // 12.8 (قرار المستخدم 2026-12-06): «اليوميات» اتضافت للدور (عرض وإضافة وتعديل، من غير حذف) — المحاسب هو اللي بيسجّلها
