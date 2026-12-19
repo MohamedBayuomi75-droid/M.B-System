@@ -3036,6 +3036,7 @@
        "worker-payment",
        "cost",
        "expense-advance",
+       "expense-general",
        "labor-accrual",
        "equipment-accrual",
        "client-collection",

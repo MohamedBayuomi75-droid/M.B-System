@@ -238,11 +238,28 @@ export const POSTING_TEMPLATES: Template[] = [
     },
   },
   {
+    docType: 'expense-general', version: 1, label: 'مصروف عام (نثريات / مصروفات مواقع)', source: 'expenses (المصاريف من غير شخص أو معدة)',
+    spec: ['مدين: مصروفات تشغيل المواقع (5153) بمركز تكلفة المشروع (أو الإدارة العامة) = مبلغ المصروف', 'دائن: خزاين المواقع (العُهد) (1212)', 'المصروف المسجّل على شخص (سلفة) أو معدة قالبه لوحده'],
+    keys: ['cost.site_misc', 'cash.sites'],
+    build: (d, ctx) => {
+      if (d.personId || d.equipmentId || d.personKind) return { skip: 'مصروف على شخص أو معدة — قالبه لوحده' };
+      const a = Money.of(String(expenseAmount(d)));
+      if (!pos(a)) return { skip: 'المبلغ صفر' };
+      const cc = (d.projectId ? ctx.ccByProjectId(s(d.projectId)) : null) ?? ctx.ccByProjectName(s(d.project)) ?? ctx.adminCc;
+      const item = s(d.type) || s(d.item) || 'مصروف';
+      return { date: s(d.date), description: `مصروف: ${item}${d.project ? ` — ${s(d.project)}` : ''}`, lines: [
+        { key: 'cost.site_misc', cc, debit: a, description: item },
+        { key: 'cash.sites', credit: a, description: 'العُهدة' },
+      ] };
+    },
+  },
+  {
     docType: 'expense-advance', version: 1, label: 'سلفة (مصاريف على شخص)', source: 'expenses (المصاريف المسجّلة على شخص)',
     spec: ['مدين: سلف العمال / الموظفين (1241 / 1242) — وعليه الشخص كطرف', 'دائن: خزاين المواقع (العُهد) (1212)', 'السلفة بتتقفل في قيد الاستحقاق من قبض الشخص', 'مصروف المعدة أو المصروف اللي مش على شخص مش سلفة — مالوش قيد هنا'],
     keys: ['advances.workers', 'advances.employees', 'cash.sites'],
     build: (d) => {
       const kind = s(d.personKind) || (d.equipmentId ? 'equipment' : '');
+      if (!d.personId && !kind) return { skip: 'مصروف عام — قالبه لوحده' };
       if (!d.personId || kind === 'equipment') return { skip: 'مش سلفة على شخص' };
       // نفس مبلغ الخصم في المستحقات (expenseAmount) عشان المطابقة تتقفل بالظبط
       const a = Money.of(String(expenseAmount(d)));
@@ -453,6 +470,6 @@ export const templateOf = (docType: string) => POSTING_TEMPLATES.find((t) => t.d
 /** المجموعة المصدر لكل نوع */
 /** مصادر علائقية (مش legacy_records): جدولا client_collections و client_certificates */
 export const RELATIONAL_TYPES: readonly string[] = ['cheque-settlement', 'supply-extract', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal'];
-export const SOURCE_COLLECTION: Record<string, string> = { 'supplier-invoice': 'ledger.invoices', 'supplier-return': 'ledger.invoices', 'supplier-payment': 'ledger.payments', 'worker-payment': 'workerPayments', cost: 'costs', 'expense-advance': 'expenses', 'stock-receipt': 'warehouses.movements', 'stock-issue': 'warehouses.movements', 'stock-adjustment': 'warehouses.movements' };
+export const SOURCE_COLLECTION: Record<string, string> = { 'supplier-invoice': 'ledger.invoices', 'supplier-return': 'ledger.invoices', 'supplier-payment': 'ledger.payments', 'worker-payment': 'workerPayments', cost: 'costs', 'expense-advance': 'expenses', 'expense-general': 'expenses', 'stock-receipt': 'warehouses.movements', 'stock-issue': 'warehouses.movements', 'stock-adjustment': 'warehouses.movements' };
 /** قوالب الاستحقاق: مستنداتها افتراضية (شخص × شهر) من محرك المستحقات */
 export const ACCRUAL_TYPES: Record<string, readonly string[]> = { 'labor-accrual': ['worker', 'driver', 'supervisor', 'employee'], 'equipment-accrual': ['equipment'] };
