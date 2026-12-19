@@ -7,7 +7,7 @@ import { ActivationRepository } from './activation.repository';
 import { COA_TEMPLATE, TYPE_OF_ROOT } from './coa-template';
 import { CreateAccountDto, CreateCostCenterDto, CreateTreasuryDto, CreateYearDto, PeriodActionDto, UpdateAccountDto, UpdateCostCenterDto, UpdateTreasuryDto } from './gl.dto';
 import { Money } from '../common/money';
-import { ACCOUNT_TYPES, accountCodeError, closeError, COST_CENTER_KINDS, defaultRequiresCostCenter, J, labelOf, MONTHS, monthlyPeriods, PERIOD_STATUSES, reopenError, sideOf, SIDES, TREASURY_KINDS } from './gl-rules';
+import { ACCOUNT_TYPES, accountCodeError, closeError, isTreasuryAccount, COST_CENTER_KINDS, defaultRequiresCostCenter, J, labelOf, MONTHS, monthlyPeriods, PERIOD_STATUSES, reopenError, sideOf, SIDES, TREASURY_KINDS } from './gl-rules';
 import { GlRepository } from './gl.repository';
 import { JournalsService } from './journals.service';
 import { PostingService } from './posting.service';
@@ -205,7 +205,7 @@ export class GlService {
     return {
       kinds: TREASURY_KINDS, rows: rows.map((t) => this.treasuryView(t)), shadow: await this.activation.isShadow(),
       // الحسابات المتاحة للربط: تحليلية، أصول، شغّالة، ومش مربوطة بخزنة
-      accounts: accounts.filter((a) => a.type === 'asset' && a.child_count === 0 && a.active && !used.has(a.id)).map((a) => ({ id: a.id, code: a.code, name: a.name, systemKey: a.system_key })),
+      accounts: accounts.filter((a) => a.type === 'asset' && a.child_count === 0 && a.active && isTreasuryAccount(a) && !used.has(a.id)).map((a) => ({ id: a.id, code: a.code, name: a.name, systemKey: a.system_key })),
     };
   }
   async createTreasury(u: AuthUser, dto: CreateTreasuryDto) {
@@ -219,6 +219,7 @@ export class GlService {
       if (!a) throw bad('اختار الحساب في الدليل');
       if (a.type !== 'asset') throw bad('حساب الخزنة لازم يبقى من الأصول');
       if (a.child_count > 0) throw bad(`الحساب ${a.code} مش تحليلي — اختار حساب من المستوى الأخير`);
+      if (!isTreasuryAccount(a)) throw bad(`الحساب ${a.code} مش من حسابات النقدية والبنوك (مجموعة 121) — اختار خزنة أو بنك`, 'NOT_TREASURY_ACCOUNT');
       if (!a.active) throw bad(`الحساب ${a.code} موقوف`);
       if ((await this.repo.treasuries(em)).some((t) => t.account_id === a.id)) throw bad(`الحساب ${a.code} مربوط بخزنة تانية`);
       await this.repo.insertTreasury(em, { id, code, name, kind: dto.kind, account_id: a.id, bank_name: (dto.bankName || '').trim(), account_no: (dto.accountNo || '').trim(), created_by: u.id });

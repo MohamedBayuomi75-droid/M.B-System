@@ -103,10 +103,10 @@ export const GL_MODALS = `
     @if (modal() === 'jdetail' && jd(); as x) {
       <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
         <div class="modal" role="dialog" aria-modal="true" style="max-width:900px;">
-          <div class="modal-header"><h3>{{ x.number || 'قيد (مسودة)' }} — {{ x.statusLabel }}</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
+          <div class="modal-header"><h3>{{ x.number || 'قيد بدون رقم' }} — {{ x.statusLabel }}</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
           <div class="modal-body">
             <div class="form-grid form-grid-2" id="glJInfo" style="font-size:13.5px;">
-              <div><b>التاريخ:</b> {{ x.date }}</div><div><b>الحالة:</b>{{ ' ' }}<span id="glJStatusNow">{{ x.statusLabel }}</span>@if (x.approvalStatus) { <span class="muted" style="font-size:12px;"> (الاعتماد: {{ x.approvalStatus }})</span> }</div>
+              <div><b>التاريخ:</b> {{ x.date }}</div><div><b>الحالة:</b>{{ ' ' }}<span id="glJStatusNow">{{ x.statusLabel }}</span>@if (x.approvalStatus) { <span class="muted" style="font-size:12px;"> (الاعتماد: {{ apprLabel(x.approvalStatus) }})</span> }</div>
               <div><b>عمله:</b> {{ x.createdBy }}</div>@if (x.postedBy) { <div><b>رحّله:</b> {{ x.postedBy }} — {{ fmtTime(x.postedAt) }}</div> }
               <div style="grid-column:1/-1;"><b>البيان:</b> {{ x.description || '—' }}</div>
               @if (x.reversalOfNumber) { <div style="grid-column:1/-1;"><b>عكس القيد:</b>{{ ' ' }}<a href="#" (click)="$event.preventDefault(); openJournalDetail(x.reversalOf)">{{ x.reversalOfNumber }}</a></div> }
@@ -235,6 +235,8 @@ export abstract class AccountingBase implements OnInit {
   readonly fy = signal<P | null>(null);
   readonly error = signal('');
   readonly saving = signal(false);
+  /** حالة طلب الاعتماد بالعربي (القيمة من المحرك بالإنجليزي) */
+  apprLabel(s: string): string { return ({ Submitted: 'اتبعت', 'Under Review': 'تحت المراجعة', Approved: 'معتمد', Rejected: 'مرفوض', Returned: 'مرتجع للتعديل', Withdrawn: 'مسحوب', Cancelled: 'ملغي' } as Record<string, string>)[s] || s; }
   readonly modal = signal<'account' | 'cc' | 'reopen' | 'closeAccept' | 'journal' | 'jdetail' | 'treasury' | 'batch' | null>(null);
   readonly trs = signal<P | null>(null);
   readonly rc = signal<P | null>(null);

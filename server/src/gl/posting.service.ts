@@ -109,6 +109,11 @@ export class PostingService implements OnModuleInit {
     if (dto.dateFrom > dto.dateTo) throw bad('بداية الفترة بعد نهايتها');
     const od = await this.repo.openingDate();
     if (od && dto.dateFrom < od) throw bad(`المستندات قبل ${od} مغطّاة بالأرصدة الافتتاحية — ابدأ الفترة من ${od}`, 'BEFORE_OPENING');
+    // الاستحقاق بالشهور: مايتولّدش قبل أول شهر فيه بيانات مستحقات (غير كده بيتحسب مرتب شهور قبل التشغيل وبيبوّظ المطابقة)
+    if (ACCRUAL_TYPES[t.docType]) {
+      const fm = firstMonth(await this.duesContext());
+      if (fm && dto.dateFrom.slice(0, 7) < fm) throw bad(`الاستحقاق مايبدأش قبل أول شهر فيه بيانات مستحقات (${fm}) — ابدأ الفترة من ${fm}-01`, 'BEFORE_FIRST_DATA');
+    }
     const id = randomUUID();
     await this.tx.run(async (em) => {
       if (!(await this.repo.approvals(em)).some((a) => a.doc_type === t.docType && a.version === t.version)) throw bad(`قالب «${t.label}» (نسخة ${t.version}) مش معتمد — المدير المالي يعتمده الأول`, 'TEMPLATE_NOT_APPROVED');
@@ -267,12 +272,14 @@ export class PostingService implements OnModuleInit {
       if (r.subledger !== '0.00' || r.ledger !== '0.00' || r.unposted !== '0.00') people.push(r);
     };
     // 12.5ب: أرصدة شاشة المستحقات لحد التاريخ (من غير الأستاذ) — مرة لكل نسخة بيانات
-    const subBalances = memoResult(c, JSON.stringify(['rcBalances', asOf]), () => [
+    // الموظف والمعدة مستحقهم بالشهور: من غير بداية الدالة بتحسب شهر واحد، فبنبدأ من نفس أول شهر بيستخدمه محرك الاستحقاق (غير كده يحصل فرق مش مفسّر)
+    const from0 = start ? `${start}-01` : undefined;
+    const subBalances = memoResult(c, JSON.stringify(['rcBalances', asOf, from0]), () => [
       ...c.people.worker.map((p) => ['worker', p, laborRow(c, 'worker', p, undefined, asOf).bal] as const),
       ...c.people.driver.map((p) => ['driver', p, laborRow(c, 'driver', p, undefined, asOf).bal] as const),
       ...c.people.supervisor.map((p) => ['supervisor', p, supervisorStatement(c, p, undefined, asOf, true).ownBal] as const),
-      ...c.people.employee.map((p) => ['employee', p, employeeRow(c, p, undefined, asOf).bal] as const),
-      ...c.people.equipment.map((p) => ['equipment', p, equipmentRow(c, p, undefined, asOf).bal] as const),
+      ...c.people.employee.map((p) => ['employee', p, employeeRow(c, p, from0, asOf).bal] as const),
+      ...c.people.equipment.map((p) => ['equipment', p, equipmentRow(c, p, from0, asOf).bal] as const),
     ]);
     for (const [kind, p, bal] of subBalances) push(kind, p, bal);
 

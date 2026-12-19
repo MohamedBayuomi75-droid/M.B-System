@@ -3044,6 +3044,7 @@
        "client-certificate-reversal",
        "stock-receipt",
        "stock-issue",
+       "stock-adjustment",
        "subcontractor-certificate",
        "subcontractor-certificate-reversal",
        "subcontractor-payment",

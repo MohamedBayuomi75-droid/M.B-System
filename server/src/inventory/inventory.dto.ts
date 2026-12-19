@@ -75,7 +75,7 @@ export class CreateCountDto {
 }
 export class CountLineDto {
   @ApiProperty() @IsString() @Length(1, 200) itemId: string;
-  @ApiProperty({ example: '10', description: 'الكمية الفعلية (0 مسموح)' }) @Matches(QTY) countedQty: string;
+  @ApiProperty({ example: '10', description: 'الكمية الفعلية (0 مسموح)' }) @Matches(QTY, { message: 'الكمية الفعلية لازم تكون رقم من صفر لفوق (لحد 5 خانات عشرية)' }) countedQty: string;
 }
 export class SaveCountLinesDto {
   @ApiProperty() @IsInt() @Min(1) rev: number;

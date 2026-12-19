@@ -39,6 +39,9 @@ describe('10.3 treasuries and banks', () => {
     const tr = (b: Record<string, unknown>) => post(`${G}/treasuries`, { code: 'CASH-1', name: 'الخزينة الرئيسية', kind: 'cash', accountId: code['1211'], ...b }, acc);
     expect((await tr({ accountId: code['121'] })).body.message).toBe('الحساب 121 مش تحليلي — اختار حساب من المستوى الأخير');
     expect((await tr({ accountId: code['3111'] })).body.message).toBe('حساب الخزنة لازم يبقى من الأصول');
+    const fixed = await tr({ accountId: code['1111'] }); // أصل ثابت مش نقدية
+    expect(fixed.status).toBe(400); expect(fixed.body.code).toBe('NOT_TREASURY_ACCOUNT');
+    expect((await tr({ accountId: code['1214'] })).body.code).toBe('NOT_TREASURY_ACCOUNT'); // الشيكات تحت التحصيل لها دورتها
     const a = await tr({});
     expect([a.status, a.body.kindLabel, a.body.accountCode, a.body.balance]).toEqual([201, 'خزنة', '1211', '0.00']);
     expect((await tr({ code: 'CASH-2' })).body.message).toBe('الحساب 1211 مربوط بخزنة تانية');

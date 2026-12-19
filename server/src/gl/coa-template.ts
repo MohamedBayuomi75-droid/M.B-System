@@ -129,6 +129,7 @@ export const COA_TEMPLATE: CoaRow[] = [
   { code: '5153', name: 'مصروفات تشغيل المواقع (مياه وكهرباء ونثريات)', key: 'cost.site_misc', cc: true },
   { code: '5154', name: 'خصم مكتب العمل من المستخلصات', key: 'cost.labor_office', cc: true },
   { code: '5155', name: 'تأمينات اجتماعية مخصومة من المستخلصات', key: 'cost.contracting_insurance', cc: true },
+  { code: '5156', name: 'عجز وتلف مخزون (فروق الجرد)', key: 'cost.inventory_variance', cc: true },
   { code: '52', name: 'المصروفات العمومية والإدارية' },
   { code: '521', name: 'الرواتب والأجور الإدارية' },
   { code: '5211', name: 'رواتب الموظفين الإداريين', key: 'expense.admin_salaries', cc: true },

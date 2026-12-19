@@ -392,6 +392,23 @@ export const POSTING_TEMPLATES: Template[] = [
       ] };
     },
   },
+  {
+    docType: 'stock-adjustment', version: 1, label: 'تسوية جرد مخزني (عجز / زيادة / تلف)', source: 'warehouses.movements (حركات التسوية المعتمدة)',
+    spec: ['عجز أو تلف: مدين عجز وتلف مخزون (5156) بمركز الإدارة العامة / دائن مخزون مواد البناء (1231) = الكمية × تكلفة التسوية المثبّتة', 'زيادة: العكس (مدين مخزون / دائن نفس الحساب)', 'تحويل بين مخازن مش بيتقيّد (مخزون لمخزون)'],
+    keys: ['cost.inventory_variance', 'inventory.materials'],
+    build: (d, ctx) => {
+      if (d.type !== 'adjust_in' && d.type !== 'adjust_out') return { skip: 'مش تسوية — قالبها لوحده' };
+      if (d.supplierInvoiceId) return { skip: 'استلام بفاتورة مورد — قالبه لوحده' };
+      const a = movementValue(d);
+      if (!pos(a)) return { skip: 'التسوية من غير تكلفة' };
+      const kinds: Record<string, string> = { increase: 'زيادة', deficit: 'عجز', damage: 'تلف', correction: 'تصحيح', stocktake: 'جرد' };
+      const label = `تسوية مخزنية — ${kinds[s(d.adjustmentKind)] || (d.type === 'adjust_out' ? 'عجز' : 'زيادة')}`;
+      const out = d.type === 'adjust_out';
+      return { date: s(d.date), description: label, lines: out
+        ? [{ key: 'cost.inventory_variance', cc: ctx.adminCc, debit: a, description: label }, { key: 'inventory.materials', credit: a, description: label }]
+        : [{ key: 'inventory.materials', debit: a, description: label }, { key: 'cost.inventory_variance', cc: ctx.adminCc, credit: a, description: label }] };
+    },
+  },
 ];
 /** سطور الاستحقاق من مستند الاستحقاق (accruals.ts) */
 function accrualLines(d: J, ctx: PostCtx): Built | { skip: string } {
@@ -436,6 +453,6 @@ export const templateOf = (docType: string) => POSTING_TEMPLATES.find((t) => t.d
 /** المجموعة المصدر لكل نوع */
 /** مصادر علائقية (مش legacy_records): جدولا client_collections و client_certificates */
 export const RELATIONAL_TYPES: readonly string[] = ['cheque-settlement', 'supply-extract', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal'];
-export const SOURCE_COLLECTION: Record<string, string> = { 'supplier-invoice': 'ledger.invoices', 'supplier-return': 'ledger.invoices', 'supplier-payment': 'ledger.payments', 'worker-payment': 'workerPayments', cost: 'costs', 'expense-advance': 'expenses', 'stock-receipt': 'warehouses.movements', 'stock-issue': 'warehouses.movements' };
+export const SOURCE_COLLECTION: Record<string, string> = { 'supplier-invoice': 'ledger.invoices', 'supplier-return': 'ledger.invoices', 'supplier-payment': 'ledger.payments', 'worker-payment': 'workerPayments', cost: 'costs', 'expense-advance': 'expenses', 'stock-receipt': 'warehouses.movements', 'stock-issue': 'warehouses.movements', 'stock-adjustment': 'warehouses.movements' };
 /** قوالب الاستحقاق: مستنداتها افتراضية (شخص × شهر) من محرك المستحقات */
 export const ACCRUAL_TYPES: Record<string, readonly string[]> = { 'labor-accrual': ['worker', 'driver', 'supervisor', 'employee'], 'equipment-accrual': ['equipment'] };

@@ -58,3 +58,6 @@ export function reopenError(periods: { period_no: number; status: string }[], no
 }
 
 export const TREASURY_KINDS = [{ code: 'cash', label: 'خزنة' }, { code: 'bank', label: 'حساب بنك' }] as const;
+
+/** حسابات الخزن والبنوك المسموحة: مجموعة النقدية (121) من غير حساب الشيكات تحت التحصيل (بيتقيّد بالدورة المستندية للشيكات) */
+export const isTreasuryAccount = (a: J) => a.code.startsWith('121') && a.code.length > 3 && a.system_key !== 'cheques.receivable';
