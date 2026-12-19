@@ -80,6 +80,13 @@ describe('13م.6و client accounts + reports', () => {
     const rp = (await api(u.acc.token).get('/api/v1/client-reports/summary')).body;
     expect(rp.counts).toMatchObject({ contracts: 2, certificates: 3 });
     expect(rp.totals).toMatchObject({ contractValue: '1500000.000000', billed: '154000.000000', collected: '0.000000', outstanding: '154000.000000', retained: '16000.000000' });
+    // أرصدة العملاء حسب المشروع (زي H@rdsoft): مستخلصات − تحصيلات لكل مشروع
+    const bp = (await api(u.acc.token).get('/api/v1/client-reports/by-project')).body;
+    expect(bp.rows.map((r: { customerId: string; projectId: string; billed: string; balance: string; retained: string }) => [r.customerId, r.projectId, r.billed, r.balance, r.retained])).toEqual([
+      ['cu1', 'p1', '135000.000000', '135000.000000', '15000.000000'], ['cu2', 'p2', '19000.000000', '19000.000000', '1000.000000']]);
+    expect(bp.totals).toMatchObject({ billed: '154000.000000', balance: '154000.000000', retained: '16000.000000' });
+    expect((await api(u.acc.token).get('/api/v1/client-reports/by-project?projectId=p2')).body.rows.length).toBe(1);
+    expect((await api(u.none.token).get('/api/v1/client-reports/by-project')).status).toBe(403);
   });
 
   it('403 before anything for no permission; accounts-only cannot read reports; project scope hides other projects and the card opening', async () => {

@@ -473,6 +473,17 @@
     ],
     "type": "object"
    },
+   "CancelSupplyExtractDto": {
+    "properties": {
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason"
+    ],
+    "type": "object"
+   },
    "CatalogItemDto": {
     "properties": {
      "active": {
@@ -2201,6 +2212,62 @@
     },
     "type": "object"
    },
+   "CreateSupplyExtractDto": {
+    "properties": {
+     "customerId": {
+      "type": "string"
+     },
+     "date": {
+      "type": "string"
+     },
+     "movementIds": {
+      "description": "معرّفات حركات الصرف؛ لو فاضية بتتاخد كل الصرفات غير المفوترة لحد التاريخ",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "customerId",
+     "projectId",
+     "date"
+    ],
+    "type": "object"
+   },
+   "CreateSupplyPriceDto": {
+    "properties": {
+     "customerId": {
+      "type": "string"
+     },
+     "itemId": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "price": {
+      "example": "85.5",
+      "type": "string"
+     },
+     "validFrom": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "customerId",
+     "itemId",
+     "price",
+     "validFrom"
+    ],
+    "type": "object"
+   },
    "CreateSurveyDto": {
     "properties": {
      "customerId": {
@@ -2981,7 +3048,8 @@
        "subcontractor-certificate-reversal",
        "subcontractor-payment",
        "subcontractor-payment-reversal",
-       "cheque-settlement"
+       "cheque-settlement",
+       "supply-extract"
       ],
       "type": "string"
      }
@@ -3110,7 +3178,23 @@
    },
    "IssueDto": {
     "properties": {
+     "clientPrice": {
+      "description": "توريد: سعر العميل (لو ماتحددش بيتسحب من أسعار التوريد)",
+      "type": "string"
+     },
+     "cubic": {
+      "description": "توريد: التكعيب",
+      "type": "string"
+     },
      "date": {
+      "type": "string"
+     },
+     "haulFee": {
+      "description": "توريد: أجرة النقل (اختيارية)",
+      "type": "string"
+     },
+     "haulier": {
+      "description": "توريد: مقاول النقل (اسمه)",
       "type": "string"
      },
      "itemId": {
@@ -3132,6 +3216,18 @@
      },
      "subcontractorId": {
       "description": "مقاول باطن: الصرف بيتخصم من مستحقه (لازم projectId)",
+      "type": "string"
+     },
+     "supplyCustomerId": {
+      "description": "توريد لعميل (G8): معرّف العميل — لازم projectId",
+      "type": "string"
+     },
+     "trips": {
+      "description": "توريد: عدد النقلات",
+      "type": "string"
+     },
+     "vehicleNo": {
+      "description": "توريد: رقم السيارة",
       "type": "string"
      },
      "workItem": {
@@ -11677,6 +11773,35 @@
     "summary": "ساري ⇄ قيد التجديد",
     "tags": [
      "v1 client guarantees"
+    ]
+   }
+  },
+  "/api/v1/client-reports/by-project": {
+   "get": {
+    "operationId": "ClientReportsController_byProject",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "projectId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "أرصدة العملاء حسب المشروع (مستخلصات − تحصيلات) والمحتجز، وسطر «من غير مشروع»",
+    "tags": [
+     "v1 client reports"
     ]
    }
   },
@@ -23877,6 +24002,239 @@
     "summary": "تعديل بيانات مورد (rev إلزامي)",
     "tags": [
      "v1 suppliers"
+    ]
+   }
+  },
+  "/api/v1/supply/extracts": {
+   "get": {
+    "operationId": "SupplyController_extracts",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مستخلصات التوريد",
+    "tags": [
+     "v1 supply"
+    ]
+   },
+   "post": {
+    "operationId": "SupplyController_createExtract",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateSupplyExtractDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مستخلص توريد (مسودة) — TSE-سنة-nnnnn",
+    "tags": [
+     "v1 supply"
+    ]
+   }
+  },
+  "/api/v1/supply/extracts/{id}/approve": {
+   "post": {
+    "operationId": "SupplyController_approve",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "اعتماد مستخلص توريد (مش ترحيل)",
+    "tags": [
+     "v1 supply"
+    ]
+   }
+  },
+  "/api/v1/supply/extracts/{id}/cancel": {
+   "post": {
+    "operationId": "SupplyController_cancel",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CancelSupplyExtractDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إلغاء مستخلص لسه مالوش قيد",
+    "tags": [
+     "v1 supply"
+    ]
+   }
+  },
+  "/api/v1/supply/prices": {
+   "get": {
+    "operationId": "SupplyController_prices",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "أسعار التوريد للعملاء",
+    "tags": [
+     "v1 supply"
+    ]
+   },
+   "post": {
+    "operationId": "SupplyController_create",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateSupplyPriceDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "سعر توريد لعميل وصنف بتاريخ سريان",
+    "tags": [
+     "v1 supply"
+    ]
+   }
+  },
+  "/api/v1/supply/prices/{id}/expire": {
+   "post": {
+    "operationId": "SupplyController_expire",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إنهاء سعر (مش حذف)",
+    "tags": [
+     "v1 supply"
+    ]
+   }
+  },
+  "/api/v1/supply/reports": {
+   "get": {
+    "operationId": "SupplyController_reports",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تقارير التوريد الثمانية بفلتر فترة",
+    "tags": [
+     "v1 supply"
+    ]
+   }
+  },
+  "/api/v1/supply/unbilled": {
+   "get": {
+    "operationId": "SupplyController_unbilled",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "صرفات التوريد غير المفوترة لعميل ومشروع لحد تاريخ",
+    "tags": [
+     "v1 supply"
     ]
    }
   },

@@ -36,3 +36,15 @@ export function retainedByCustomer(certs: CertLite[]): Map<string, string> {
   return new Map([...out].map(([k, v]) => [k, v.round().toFixed()]));
 }
 export const sum = (xs: string[]): string => Money.sum(xs.map((x) => Money.of(x))).round().toFixed();
+
+export interface ProjectBalance { customerId: string; projectId: string | null; billed: string; collected: string; balance: string; retained: string }
+/** أرصدة العملاء حسب المشروع (زي H@rdsoft): مستخلصات − تحصيلات لكل (عميل، مشروع)، والتحصيل من غير مشروع في سطر مستقل (مشروع = null). المحتجز من آخر مستخلص لكل عقد */
+export function balancesByProject(certs: (CertLite & { id: string })[], colls: { customer_id: string; project_id: string | null; amount: string }[]): ProjectBalance[] {
+  const key = (c: string, p: string | null) => `${c}\u0000${p ?? ''}`;
+  const acc = new Map<string, { customerId: string; projectId: string | null; billed: Money; collected: Money; certs: CertLite[] }>();
+  const slot = (c: string, p: string | null) => { const k = key(c, p); let s = acc.get(k); if (!s) { s = { customerId: c, projectId: p, billed: Money.zero(), collected: Money.zero(), certs: [] }; acc.set(k, s); } return s; };
+  for (const c of certs) { const s = slot(c.customer_id, c.project_id); s.billed = s.billed.plus(c.payable); s.certs.push(c); }
+  for (const c of colls) { const s = slot(c.customer_id, c.project_id); s.collected = s.collected.plus(c.amount); }
+  return [...acc.values()].map((s) => ({ customerId: s.customerId, projectId: s.projectId, billed: s.billed.round().toFixed(), collected: s.collected.round().toFixed(),
+    balance: s.billed.minus(s.collected).round().toFixed(), retained: retainedByCustomer(s.certs).get(s.customerId) ?? '0.000000' }));
+}

@@ -46,6 +46,7 @@ const matches = (q: string, fields: unknown[]) => { const t = norm(q).split(/\s+
         @if (canAdd && (tab() === 'stock' || tab() === 'moves')) {
           <a class="btn btn-primary btn-sm" routerLink="/warehouses/inventory" id="btnWhIn" title="استلام بتكلفة">+ استلام</a>
           <a class="btn btn-outline btn-sm" routerLink="/warehouses/inventory" id="btnWhOut" title="صرف بتكلفة المتوسط">+ صرف</a>
+          <a class="btn btn-outline btn-sm" routerLink="/warehouses/supply" id="btnWhSupply" title="أسعار التوريد ومستخلصات التوريد للعملاء">🚚 توريد لعميل</a>
           <a class="btn btn-outline btn-sm" routerLink="/warehouses/inventory" [queryParams]="{ tab: 'issue', sub: '1' }" id="btnWhSubIssue" title="صرف خامات لمقاول باطن">+ صرف لمقاول</a>
           <a class="btn btn-outline btn-sm" routerLink="/warehouses/inventory" id="btnWhCount" title="تقييم وجرد">تقييم وجرد</a>
           <a class="btn btn-outline btn-sm" routerLink="/warehouses/inventory" [queryParams]="{ tab: 'convert' }" id="btnWhConvert" title="تحويل خامات لصنف">+ تحويل خامات</a>

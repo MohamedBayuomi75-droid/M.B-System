@@ -49,9 +49,9 @@ export class InventoryService {
 
   async options(u: AuthUser) {
     this.assert(u, 'view');
-    const [items, locations, projects, subcontractors] = await Promise.all([this.repo.items(), this.repo.locations(), this.repo.projects(), this.repo.subcontractors()]);
+    const [items, locations, projects, subcontractors, customers] = await Promise.all([this.repo.items(), this.repo.locations(), this.repo.projects(), this.repo.subcontractors(), this.repo.customers()]);
     return {
-      subcontractors,
+      subcontractors, customers,
       items: items.map((i) => ({ id: i.id, code: s(i.data.code), name: s(i.data.name), unit: s(i.data.unit), avgCost: s(i.data.avgCost ?? ''), lastCost: s(i.data.lastCost ?? '') })),
       locations, projects: projects.filter((p) => inScope(u, p.id)),
       can: { add: u.permissions.manageUsers || hasPagePermission(u.permissions, 'warehouses.home', 'add'), edit: u.permissions.manageUsers || hasPagePermission(u.permissions, 'warehouses.home', 'edit') },
@@ -77,6 +77,24 @@ export class InventoryService {
     if (subId) {
       if (!project) throw new BadRequestException(err(400, 'PROJECT_REQUIRED', 'صرف المقاول لازم يتحدد له مشروع'));
       if (!(await this.repo.subcontractorActive(subId))) throw new BadRequestException(err(400, 'UNKNOWN_SUBCONTRACTOR', 'مقاول الباطن غير موجود أو موقوف'));
+    }
+    const sup = kind === 'issue' ? (dto as IssueDto) : null;
+    if (sup?.supplyCustomerId) {
+      if (!project) throw new BadRequestException(err(400, 'PROJECT_REQUIRED', 'التوريد لعميل لازم يتحدد له مشروع'));
+      if (subId) throw new BadRequestException(err(400, 'BAD_SUPPLY', 'التوريد لعميل مايتخلطش بصرف مقاول باطن'));
+      if (!(await this.repo.customerExists(sup.supplyCustomerId))) throw new BadRequestException(err(400, 'UNKNOWN_CUSTOMER', 'العميل غير موجود'));
+    } else if (sup && (sup.vehicleNo || sup.haulier || sup.cubic || sup.trips || sup.clientPrice || sup.haulFee)) throw new BadRequestException(err(400, 'SUPPLY_FIELDS', 'بيانات التوريد محتاجة العميل'));
+    const supply: Record<string, unknown> = {};
+    if (sup?.supplyCustomerId) {
+      const date = sup.date ?? todayISO();
+      const price = sup.clientPrice ?? (await this.repo.supplyPrice(sup.supplyCustomerId, dto.itemId, date));
+      if (price === null) throw new BadRequestException(err(400, 'NO_SUPPLY_PRICE', 'مفيش سعر توريد ساري للعميل والصنف — حدد سعر أو سجّل سعر في أسعار التوريد'));
+      supply.supplyCustomerId = sup.supplyCustomerId; supply.clientPrice = Money.of(price).round().toFixed(); supply.priceSource = sup.clientPrice ? 'manual' : 'price-list';
+      supply.clientTotal = Money.of(dto.qty).times(price).round().toFixed();
+      if (sup.vehicleNo?.trim()) supply.vehicleNo = sup.vehicleNo.trim();
+      if (sup.haulier?.trim()) supply.haulier = sup.haulier.trim();
+      if (sup.cubic) supply.cubic = sup.cubic; if (sup.trips) supply.trips = sup.trips;
+      if (sup.haulFee) supply.haulFee = Money.of(sup.haulFee).round().toFixed();
     }
     const out: { id: string; unitCost: string; avgCost: string; lastCost: string } = { id: '', unitCost: '', avgCost: '', lastCost: '' };
     await this.data.sync(u, { changes: [] }, {
@@ -105,7 +123,7 @@ export class InventoryService {
           out.avgCost = remainingAverage([...moves, taken], dto.itemId, cur).toFixed();
           changes.push({ collection: 'warehouses.items', id: item.id, op: 'upsert', baseRev: item.rev, set: { avgCost: jsonNumber(out.avgCost) } });
           changes.push({ collection: 'warehouses.movements', id, op: 'upsert', baseRev: 0, set: { id, type: 'out', itemId: dto.itemId, qty: jsonNumber(dto.qty), locationId: dto.locationId, date, unitCost: jsonNumber(out.unitCost),
-            ...(subId ? { projectId: project!.id, subcontractorId: subId } : project ? { project: project.name, projectId: project.id } : {}), ...((dto as IssueDto).workItem?.trim() ? { workItem: (dto as IssueDto).workItem!.trim() } : {}), notes: (dto as IssueDto).notes?.trim() ?? '' } });
+            ...(subId ? { projectId: project!.id, subcontractorId: subId } : project ? { project: project.name, projectId: project.id } : {}), ...((dto as IssueDto).workItem?.trim() ? { workItem: (dto as IssueDto).workItem!.trim() } : {}), ...supply, notes: (dto as IssueDto).notes?.trim() ?? '' } });
         }
         out.id = id;
         return changes as never;

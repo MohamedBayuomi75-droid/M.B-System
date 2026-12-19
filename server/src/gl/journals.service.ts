@@ -314,6 +314,23 @@ export class JournalsService implements OnModuleInit {
     };
     const revenue = section('revenue'), expenses = section('expense');
     const net = Money.of(revenue.total).minus(expenses.total);
+    // تبويب «قائمة دخل المشروع» زي H@rdsoft: إجمالي الربح = الإيراد − التكاليف المباشرة (المواد والعمالة والمعدات ومقاولي الباطن: 511 إلى 514)، وصافي الربح بعد الاستقطاعات والمصروفات غير المباشرة
+    const DIRECT = ['511', '512', '513', '514'];
+    const byCode = new Map(accounts.map((x) => [x.code, x]));
+    const split = (direct: boolean) => {
+      const groups = new Map<string, { code: string; name: string; total: Money }>();
+      for (const [id, v] of amt) {
+        const a = byId.get(id)!; if (a.type !== 'expense' || v.isZero() || DIRECT.includes(a.code.slice(0, 3)) !== direct) continue;
+        const key = a.code.slice(0, 3);
+        const g = groups.get(key) ?? { code: key, name: byCode.get(key)?.name ?? key, total: Money.zero() };
+        g.total = g.total.plus(v); groups.set(key, g);
+      }
+      const list = [...groups.values()].sort((x, y) => x.code.localeCompare(y.code)).map((g) => ({ ...g, total: g.total.toFixed(2) }));
+      return { groups: list, total: Money.sum(list.map((g) => g.total)).toFixed(2) };
+    };
+    const direct = split(true), indirect = split(false);
+    const grossProfit = Money.of(revenue.total).minus(direct.total);
+    const projectLayout = { revenue: revenue.total, direct, grossProfit: grossProfit.toFixed(2), indirect, netProfit: grossProfit.minus(indirect.total).toFixed(2) };
     // ---- الميزانية (للشركة)
     let balanceSheet = null;
     if (!q.costCenterId) {
@@ -343,7 +360,7 @@ export class JournalsService implements OnModuleInit {
     const ccName = new Map(centers.map((c) => [c.id, c]));
     const byCostCenter = [...ccAmt.entries()].map(([id, v]) => ({ costCenterId: id || null, code: ccName.get(id)?.code || '—', name: ccName.get(id)?.name || 'من غير مركز تكلفة', kind: ccName.get(id)?.kind || '',
       revenue: v.rev.toFixed(2), expenses: v.exp.toFixed(2), profit: v.rev.minus(v.exp).toFixed(2) })).sort((a, b) => a.code.localeCompare(b.code));
-    return { from, to, costCenterId: q.costCenterId || '', shadow: await this.activation.isShadow(), income: { revenue, expenses, netProfit: net.toFixed(2) }, balanceSheet, byCostCenter };
+    return { from, to, costCenterId: q.costCenterId || '', shadow: await this.activation.isShadow(), income: { revenue, expenses, netProfit: net.toFixed(2), projectLayout }, balanceSheet, byCostCenter };
   }
 
   /** قيد إقفال السنة: الإيرادات والمصروفات (بمراكز تكلفتها) ← الأرباح المرحّلة. مسودة بتمشي نفس الدورة، وواحد لكل سنة */

@@ -39,15 +39,28 @@ type R = any;
             } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:24px;">لا بيانات</td></tr> }
           </tbody>
         </table></div>
+        @if (bp(); as b) {
+          <div class="section-title" style="margin-top:18px;">أرصدة العملاء حسب المشروع</div>
+          <div class="table-wrap"><table class="data-table" id="rpByProject">
+            <thead><tr><th>المشروع</th><th>العميل</th><th>مستخلصات</th><th>محصّل</th><th>الرصيد</th><th>محتجز</th></tr></thead>
+            <tbody>
+              @for (x of b.rows; track x.customerId + (x.projectId || '')) {
+                <tr [attr.data-project]="x.projectId || ''"><td>{{ x.projectName }}</td><td>{{ x.customerName }}</td><td>{{ money(x.billed) }}</td><td>{{ money(x.collected) }}</td><td><b>{{ money(x.balance) }}</b></td><td>{{ money(x.retained) }}</td></tr>
+              } @empty { <tr><td colspan="6" style="text-align:center;color:var(--ink-soft);padding:24px;">لا بيانات</td></tr> }
+            </tbody>
+            <tfoot><tr style="font-weight:700;"><td colspan="2">الإجمالي</td><td>{{ money(b.totals.billed) }}</td><td>{{ money(b.totals.collected) }}</td><td id="rpByProjectTotal">{{ money(b.totals.balance) }}</td><td>{{ money(b.totals.retained) }}</td></tr></tfoot>
+          </table></div>
+        }
       } @else if (!error()) { <p>جاري التحميل…</p> }
     </div>`,
 })
 export class ClientReportsPage implements OnInit {
   private readonly http = inject(HttpClient);
+  readonly bp = signal<R>(null);
   readonly d = signal<R>(null); readonly error = signal('');
   money = money;
   async ngOnInit() {
-    try { this.d.set(await firstValueFrom(this.http.get<R>('/api/v1/client-reports/summary'))); } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل التقارير')); }
+    try { this.d.set(await firstValueFrom(this.http.get<R>('/api/v1/client-reports/summary'))); this.bp.set(await firstValueFrom(this.http.get<R>('/api/v1/client-reports/by-project'))); } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل التقارير')); }
   }
   toolsSpec = (): ToolsSpec => ({ title: 'تقارير العملاء والمشاريع', file: 'تقارير-العملاء.xlsx', head: ['العميل', 'عقود', 'قيمة العقود', 'مستخلصات', 'المطلوب', 'محصّل', 'متبقي', 'محتجز'], numCols: [2, 4, 5, 6, 7],
     rows: (this.d()?.rows ?? []).map((x: R) => [x.name, x.contracts, x.contractValue, x.certificates, x.billed, x.collected, x.outstanding, x.retained]) });

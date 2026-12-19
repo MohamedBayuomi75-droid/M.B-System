@@ -75,6 +75,13 @@ export class PostingRepository {
       FROM cheque_settlements c WHERE c.status = 'مسجّل' AND c.settle_date BETWEEN $1 AND $2
       AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'cheque-settlement' AND j.source_id = c.id::text AND j.status <> 'cancelled') ORDER BY c.settle_date, c.notice_code, c.id`, [from, to]);
   }
+  /** مستخلصات التوريد المعتمدة اللي مالهاش قيد شغّال */
+  supplyExtractDocs(from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
+    return this.m(em).query(`SELECT e.id::text AS id, jsonb_build_object('id', e.id::text, 'code', e.code, 'customerId', e.customer_id, 'customerName', (SELECT coalesce(l.data->>'name', '') FROM legacy_records l WHERE l.collection = 'clients.customers' AND l.id = e.customer_id),
+        'projectId', e.project_id, 'revenue', e.revenue::text, 'cost', e.cost::text, 'haulFee', e.haul_fee::text, 'date', to_char(e.extract_date, 'YYYY-MM-DD')) AS data
+      FROM supply_extracts e WHERE e.status = 'معتمد' AND e.extract_date BETWEEN $1 AND $2
+      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'supply-extract' AND j.source_id = e.id::text AND j.status <> 'cancelled') ORDER BY e.extract_date, e.code, e.id`, [from, to]);
+  }
   accounts(em?: EntityManager): Promise<J[]> {
     return this.m(em).query(`SELECT a.id, a.code, a.name, a.system_key, a.active, a.requires_cost_center, (SELECT count(*)::int FROM gl_accounts c WHERE c.parent_id = a.id) AS child_count FROM gl_accounts a`);
   }

@@ -329,6 +329,26 @@ export const POSTING_TEMPLATES: Template[] = [
     build: (d, ctx) => chequeLines(d, ctx),
   },
   {
+    docType: 'supply-extract', version: 1, label: 'مستخلص توريد خامات لعميل', source: 'supply_extracts (المعتمدة)',
+    spec: ['إيراد: مدين العملاء (1221) وعليه العميل / دائن إيرادات توريد الخامات (4131) بمركز تكلفة المشروع = إجمالي العميل',
+      'تكلفة: مدين تكلفة مبيعات الخامات (5135) بمركز المشروع / دائن مخزون مواد البناء (1231) = تكلفة FIFO المثبّتة وقت الصرف',
+      'أجرة النقل (لو فيه): مدين 5135 / دائن مستحقات المعدات والسيارات المؤجرة (2223)',
+      'الصرف نفسه من غير قيد (قالب الصرف بيتخطّاه). الضريبة والاستقطاع مش محسوبين لحد المراجعة الموثقة'],
+    keys: ['ar.control', 'revenue.supply', 'cost.supply', 'inventory.materials', 'payroll.equipment_payable'],
+    build: (d, ctx) => {
+      const rev = amt(d.revenue), cost = amt(d.cost), haul = amt(d.haulFee);
+      if (!pos(rev) && !pos(cost) && !pos(haul)) return { skip: 'المستخلص من غير مبالغ' };
+      const cc = ctx.ccByProjectId(s(d.projectId)) ?? ctx.adminCc;
+      const label = `مستخلص توريد ${s(d.code)}${d.customerName ? ` — ${s(d.customerName)}` : ''}`;
+      const party = d.customerId ? { type: 'customer', id: s(d.customerId) } : undefined;
+      const lines: TLine[] = [];
+      if (pos(rev)) lines.push({ key: 'ar.control', debit: rev, description: label, ...(party ? { party } : {}) }, { key: 'revenue.supply', cc, credit: rev, description: label });
+      if (pos(cost)) lines.push({ key: 'cost.supply', cc, debit: cost, description: `تكلفة ${label}` }, { key: 'inventory.materials', credit: cost, description: `تكلفة ${label}` });
+      if (pos(haul)) lines.push({ key: 'cost.supply', cc, debit: haul, description: `أجرة نقل ${label}` }, { key: 'payroll.equipment_payable', credit: haul, description: `أجرة نقل ${label}` });
+      return { date: s(d.date), description: label, lines };
+    },
+  },
+  {
     docType: 'stock-receipt', version: 1, label: 'استلام مخزني بفاتورة مورد', source: 'warehouses.movements (الوارد المربوط بفاتورة)',
     spec: ['مدين: مخزون مواد البناء (1231) = الكمية × تكلفة الوحدة', 'دائن: مشتريات مباشرة للمواقع (5112) — بيعكس تحميل الفاتورة على المشروع لحد ما الصنف يتصرف',
       'استلام من غير فاتورة مسجّلة بيتخطّى (قيد يدوي)'],
@@ -349,11 +369,12 @@ export const POSTING_TEMPLATES: Template[] = [
     },
   },
   {
-    docType: 'stock-issue', version: 3, label: 'صرف مخزني', source: 'warehouses.movements (المنصرف)',
+    docType: 'stock-issue', version: 4, label: 'صرف مخزني', source: 'warehouses.movements (المنصرف)',
     spec: ['مدين: مواد بناء مستهلكة (5111) بمركز تكلفة المشروع (أو الإدارة العامة) = الكمية × تكلفة الصرف المثبّتة', 'دائن: مخزون مواد البناء (1231)', 'التحويل بين المخازن مالوش قيد، والتسويات قيد يدوي'],
     keys: ['cost.materials', 'inventory.materials', 'ap.subcontractors'],
     build: (d, ctx) => {
       if (d.type !== 'out') return { skip: 'مش صرف — قالبه لوحده' };
+      if (d.supplyCustomerId) return { skip: 'توريد لعميل — قيده مع مستخلص التوريد (قالبه لوحده)' };
       if (d.conversionId) return { skip: 'تحويل خامات لصنف — مخزون لمخزون من غير قيد (قالبه لوحده)' };
       if (d.subcontractorId) { // خامات لمقاول باطن: بتقلّل مستحقه بدل ما تتحمّل مصروف (قيمتها جوه أعمال مستخلصه)
         const v = movementValue(d);
@@ -414,7 +435,7 @@ function accrualLines(d: J, ctx: PostCtx): Built | { skip: string } {
 export const templateOf = (docType: string) => POSTING_TEMPLATES.find((t) => t.docType === docType) || null;
 /** المجموعة المصدر لكل نوع */
 /** مصادر علائقية (مش legacy_records): جدولا client_collections و client_certificates */
-export const RELATIONAL_TYPES: readonly string[] = ['cheque-settlement', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal'];
+export const RELATIONAL_TYPES: readonly string[] = ['cheque-settlement', 'supply-extract', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal'];
 export const SOURCE_COLLECTION: Record<string, string> = { 'supplier-invoice': 'ledger.invoices', 'supplier-return': 'ledger.invoices', 'supplier-payment': 'ledger.payments', 'worker-payment': 'workerPayments', cost: 'costs', 'expense-advance': 'expenses', 'stock-receipt': 'warehouses.movements', 'stock-issue': 'warehouses.movements' };
 /** قوالب الاستحقاق: مستنداتها افتراضية (شخص × شهر) من محرك المستحقات */
 export const ACCRUAL_TYPES: Record<string, readonly string[]> = { 'labor-accrual': ['worker', 'driver', 'supervisor', 'employee'], 'equipment-accrual': ['equipment'] };

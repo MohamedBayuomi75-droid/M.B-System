@@ -23,5 +23,6 @@ export class ClientAccountsController {
 @Controller('v1/client-reports')
 export class ClientReportsController {
   constructor(private readonly svc: ClientAccountsService) {}
+  @Get('by-project') @ApiOperation({ summary: 'أرصدة العملاء حسب المشروع (مستخلصات − تحصيلات) والمحتجز، وسطر «من غير مشروع»' }) byProject(@CurrentUser() u: AuthUser, @Query('projectId') projectId?: string) { return this.svc.byProject(u, projectId); }
   @Get('summary') @ApiOperation({ summary: 'ملخص الدورة التجارية للعملاء (عقود، مستخلصات، تحصيلات، متبقي، محتجز) + ملخص لكل عميل' }) summary(@CurrentUser() u: AuthUser) { return this.svc.reports(u); }
 }

@@ -17,6 +17,9 @@ export class ClientAccountsRepository {
   customers(): Promise<{ id: string; name: string; opening: string }[]> {
     return this.ds.query(`SELECT id, coalesce(data->>'name', id) AS name, coalesce(nullif(data->>'openingBalance', ''), '0') AS opening FROM legacy_records WHERE collection = 'clients.customers' AND deleted_at IS NULL ORDER BY 2 LIMIT 5000`);
   }
+  projectNames(): Promise<{ id: string; name: string }[]> {
+    return this.ds.query(`SELECT id, coalesce(data->>'name', id) AS name FROM legacy_records WHERE collection = 'projects' AND deleted_at IS NULL`);
+  }
   async customer(id: string): Promise<{ id: string; name: string; opening: string } | null> {
     return (await this.ds.query(`SELECT id, coalesce(data->>'name', id) AS name, coalesce(nullif(data->>'openingBalance', ''), '0') AS opening FROM legacy_records WHERE collection = 'clients.customers' AND id = $1 AND deleted_at IS NULL`, [id]))[0] ?? null;
   }

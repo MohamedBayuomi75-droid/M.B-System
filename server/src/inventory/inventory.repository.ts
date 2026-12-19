@@ -78,6 +78,14 @@ export class InventoryRepository {
   async project(id: string, q: Q = this.ds): Promise<{ id: string; name: string } | null> {
     return (await q.query(`SELECT id, coalesce(data->>'name', id) AS name FROM legacy_records WHERE collection = 'projects' AND id = $1 AND deleted_at IS NULL`, [id]))[0] ?? null;
   }
+  customers(): Promise<{ id: string; name: string }[]> { return this.ds.query(`SELECT id, coalesce(data->>'name', id) AS name FROM legacy_records WHERE collection = 'clients.customers' AND deleted_at IS NULL ORDER BY 2 LIMIT 2000`); }
+  async customerExists(id: string, q: Q = this.ds): Promise<boolean> {
+    return (await q.query(`SELECT 1 FROM legacy_records WHERE collection = 'clients.customers' AND id = $1 AND deleted_at IS NULL`, [id])).length > 0;
+  }
+  /** سعر التوريد الساري للعميل والصنف يوم التاريخ (أحدث سريان لحد التاريخ) */
+  async supplyPrice(customerId: string, itemId: string, date: string, q: Q = this.ds): Promise<string | null> {
+    return (await q.query(`SELECT price::text AS p FROM supply_prices WHERE customer_id = $1 AND item_id = $2 AND status = 'سارية' AND valid_from <= $3::date ORDER BY valid_from DESC LIMIT 1`, [customerId, itemId, date]))[0]?.p ?? null;
+  }
   async movementPrefix(q: Q = this.ds): Promise<string> {
     const r = (await q.query(`SELECT data->>'movementPrefix' AS p FROM docs WHERE key = 'warehouses.settings'`))[0];
     return r?.p || 'MV-';

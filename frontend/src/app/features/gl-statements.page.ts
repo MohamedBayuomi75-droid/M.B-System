@@ -29,6 +29,19 @@ import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_MODALS } from './account
               </tbody>
               <tfoot><tr style="font-weight:700;"><td>{{ +f.income.netProfit < 0 ? 'صافي الخسارة' : 'صافي الربح' }}</td><td id="glIsNet">{{ money(f.income.netProfit) }}</td></tr></tfoot>
             </table></div>
+            @if (f.costCenterId && f.income.projectLayout; as pl) {
+              <div class="section-title">قائمة دخل المشروع (إجمالي الربح وصافيه)</div>
+              <div class="table-wrap"><table class="data-table" id="glPlTable">
+                <thead><tr><th>البيان</th><th>المبلغ</th></tr></thead>
+                <tbody>
+                  <tr style="font-weight:700;"><td>إيراد الأعمال</td><td id="glPlRevenue">{{ money(pl.revenue) }}</td></tr>
+                  @for (g of pl.direct.groups; track g.code) { <tr><td>{{ g.name }}</td><td>− {{ money(g.total) }}</td></tr> }
+                  <tr style="font-weight:700;"><td>إجمالي الربح</td><td id="glPlGross">{{ money(pl.grossProfit) }}</td></tr>
+                  @for (g of pl.indirect.groups; track g.code) { <tr><td>{{ g.name }}</td><td>− {{ money(g.total) }}</td></tr> }
+                </tbody>
+                <tfoot><tr style="font-weight:700;"><td>صافي الربح</td><td id="glPlNet">{{ money(pl.netProfit) }}</td></tr></tfoot>
+              </table></div>
+            }
             @if (f.balanceSheet; as b) {
               <div class="section-title" style="margin-top:14px;">الميزانية في {{ b.asOf }} <span class="badge {{ b.balanced ? 'badge-ok' : 'badge-err' }}" id="glBsBalanced">{{ b.balanced ? 'متوازنة' : 'مش متوازنة' }}</span></div>
               <div class="table-wrap"><table class="data-table" id="glBsTable">

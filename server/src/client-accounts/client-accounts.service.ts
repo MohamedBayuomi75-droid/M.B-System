@@ -2,7 +2,7 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
-import { buildStatement, Move, retainedByCustomer, sum } from './client-accounts-rules';
+import { balancesByProject, buildStatement, Move, retainedByCustomer, sum } from './client-accounts-rules';
 import { ClientAccountsRepository } from './client-accounts.repository';
 
 const err = (s: number, code: string, message: string) => ({ statusCode: s, code, message });
@@ -39,6 +39,18 @@ export class ClientAccountsService {
     }).filter((r) => !this.scoped(u) || Number(r.billed) || Number(r.collected));
     rows.sort((a, b) => Math.abs(Number(b.balance)) - Math.abs(Number(a.balance)));
     return { rows, totals: { opening: sum(rows.map((r) => r.opening)), billed: sum(rows.map((r) => r.billed)), collected: sum(rows.map((r) => r.collected)), balance: sum(rows.map((r) => r.balance)), retained: sum(rows.map((r) => r.retained)) } };
+  }
+
+  /** أرصدة العملاء حسب المشروع (مستخلصات معتمدة − تحصيلات) + المحتجز؛ «من غير مشروع» للمدير/غير المقيّد بس */
+  async byProject(u: AuthUser, projectId?: string) {
+    this.assert(u, 'clients.reports');
+    const [custs, certs, colls, projects] = await Promise.all([this.repo.customers(), this.repo.certs(), this.repo.collections(), this.repo.projectNames()]);
+    const cn = new Map(custs.map((c) => [c.id, c.name])); const pn = new Map(projects.map((p) => [p.id, p.name]));
+    const rows = balancesByProject(certs.filter((c) => this.inScope(u, c.project_id)), colls.filter((c) => this.inScope(u, c.project_id)))
+      .filter((r) => !projectId || r.projectId === projectId)
+      .map((r) => ({ ...r, customerName: cn.get(r.customerId) ?? r.customerId, projectName: r.projectId ? (pn.get(r.projectId) ?? r.projectId) : 'من غير مشروع' }))
+      .sort((a, b) => a.projectName.localeCompare(b.projectName, 'ar') || a.customerName.localeCompare(b.customerName, 'ar'));
+    return { rows, totals: { billed: sum(rows.map((r) => r.billed)), collected: sum(rows.map((r) => r.collected)), balance: sum(rows.map((r) => r.balance)), retained: sum(rows.map((r) => r.retained)) } };
   }
 
   async statement(u: AuthUser, customerId: string, from?: string, to?: string) {

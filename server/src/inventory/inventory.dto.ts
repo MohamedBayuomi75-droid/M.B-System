@@ -61,6 +61,13 @@ export class IssueDto {
   @ApiPropertyOptional({ description: 'المشروع اللي الصرف عليه (معرّف المشروع)' }) @IsOptional() @IsString() @Length(1, 200) projectId?: string;
   @ApiPropertyOptional() @IsOptional() @Matches(DATE) date?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 2000) notes?: string;
+  @ApiPropertyOptional({ description: 'توريد لعميل (G8): معرّف العميل — لازم projectId' }) @IsOptional() @IsString() @Length(1, 200) supplyCustomerId?: string;
+  @ApiPropertyOptional({ description: 'توريد: رقم السيارة' }) @IsOptional() @IsString() @Length(0, 60) vehicleNo?: string;
+  @ApiPropertyOptional({ description: 'توريد: مقاول النقل (اسمه)' }) @IsOptional() @IsString() @Length(0, 200) haulier?: string;
+  @ApiPropertyOptional({ description: 'توريد: التكعيب' }) @IsOptional() @Matches(QTY) cubic?: string;
+  @ApiPropertyOptional({ description: 'توريد: عدد النقلات' }) @IsOptional() @Matches(QTY) trips?: string;
+  @ApiPropertyOptional({ description: 'توريد: سعر العميل (لو ماتحددش بيتسحب من أسعار التوريد)' }) @IsOptional() @Matches(QTY) clientPrice?: string;
+  @ApiPropertyOptional({ description: 'توريد: أجرة النقل (اختيارية)' }) @IsOptional() @Matches(QTY) haulFee?: string;
 }
 export class CreateCountDto {
   @ApiProperty() @IsString() @Length(1, 200) locationId: string;

@@ -54,6 +54,10 @@ describe('10.7 financial statements, period close and year-end closing', () => {
     // قايمة دخل مشروع (من غير ميزانية)
     const p = await get(`${G}/reports/statements?from=2027-01-01&to=2027-12-31&costCenterId=${cc['PRJ-001']}`, acc.token);
     expect([p.income.netProfit, p.balanceSheet]).toEqual(['7000.00', null]);
+    // تبويب H@rdsoft: إجمالي الربح بعد التكاليف المباشرة، وصافي الربح بعد غير المباشرة
+    const pl = p.income.projectLayout;
+    expect(pl.grossProfit).toBe((Number(pl.revenue) - Number(pl.direct.total)).toFixed(2));
+    expect([pl.netProfit, (Number(pl.direct.total) + Number(pl.indirect.total)).toFixed(2)]).toEqual(['7000.00', p.income.expenses.total]);
   });
 
   it('period close conditions: pending documents block; December needs a posted and current year-closing entry', async () => {

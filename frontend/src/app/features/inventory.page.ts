@@ -128,6 +128,15 @@ const ADJ_STATUS: Record<string, string> = { draft: 'مسودة', submitted: 'ب
               <label>مقاول باطن (اختياري — بيتخصم من مستحقه) <select id="isSub" class="input" [(ngModel)]="is.subcontractorId"><option value="">— بدون —</option>@for (s of subs(); track s.id) { <option [value]="s.id">{{ s.name }}</option> }</select></label>
               <label>المشروع <select id="isProject" class="input" [(ngModel)]="is.projectId"><option value="">— بدون —</option>@for (p of projects(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }</select></label>
               <label>بند الأعمال <input id="isWork" class="input" maxlength="200" placeholder="مثال: خرسانة الأساسات" [(ngModel)]="is.workItem"></label>
+              <label>توريد لعميل (اختياري — بيتحسب في مستخلص توريد) <select id="isSupplyCust" class="input" [(ngModel)]="is.supplyCustomerId"><option value="">— مش توريد —</option>@for (c of customers(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></label>
+              @if (is.supplyCustomerId) {
+                <label>رقم السيارة <input id="isVehicle" class="input" maxlength="60" [(ngModel)]="is.vehicleNo"></label>
+                <label>مقاول النقل <input id="isHaulier" class="input" maxlength="200" [(ngModel)]="is.haulier"></label>
+                <label>التكعيب <input id="isCubic" class="input" inputmode="decimal" [(ngModel)]="is.cubic"></label>
+                <label>عدد النقلات <input id="isTrips" class="input" inputmode="decimal" [(ngModel)]="is.trips"></label>
+                <label>سعر العميل (فاضي = من أسعار التوريد) <input id="isClientPrice" class="input" inputmode="decimal" [(ngModel)]="is.clientPrice"></label>
+                <label>أجرة النقل (اختياري) <input id="isHaulFee" class="input" inputmode="decimal" [(ngModel)]="is.haulFee"></label>
+              }
               <label>ملاحظات <input id="isNotes" class="input" [(ngModel)]="is.notes"></label>
             </div>
             @if (curCost(is.itemId); as c) { <p style="font-size:12px;color:#666;">تكلفة الوحدة وقت الصرف: {{ c }}</p> }
@@ -203,6 +212,7 @@ export class InventoryPage implements OnInit {
   readonly items = computed<P[]>(() => this.opts()?.items ?? []);
   readonly locs = computed<P[]>(() => this.opts()?.locations ?? []);
   readonly projects = computed<P[]>(() => this.opts()?.projects ?? []);
+  readonly customers = computed<P[]>(() => this.opts()?.customers ?? []);
   readonly subs = computed<P[]>(() => this.opts()?.subcontractors ?? []);
   readonly can = computed<{ add: boolean; edit: boolean }>(() => this.opts()?.can ?? { add: false, edit: false });
   readonly val = signal<P>(null);
@@ -245,7 +255,7 @@ export class InventoryPage implements OnInit {
   readonly ivInfo = signal<P>(null);
   ivId = ''; ivLoc = ''; ivDate = ''; ivRows: Record<number, { on: boolean; itemId: string; qty: string }> = {};
   rc: P = { itemId: '', locationId: '', qty: '', unitCost: '', supplierName: '', supplierInvoiceId: '', notes: '' };
-  is: P = { itemId: '', locationId: '', qty: '', subcontractorId: '', projectId: '', workItem: '', notes: '' };
+  is: P = { itemId: '', locationId: '', qty: '', subcontractorId: '', projectId: '', workItem: '', notes: '', supplyCustomerId: '', vehicleNo: '', haulier: '', cubic: '', trips: '', clientPrice: '', haulFee: '' };
   vlLoc = ''; vlAsOf = ''; readonly today = new Date().toISOString().slice(0, 10); scLoc = ''; scAdd = ''; cancelReason = '';
   edit: Record<string, string> = {};
 
