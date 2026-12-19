@@ -5,7 +5,7 @@ import { DataSource, EntityManager } from 'typeorm';
 export type Tx = EntityManager;
 export interface CertRow {
   id: string; code: string; contract_id: string; customer_id: string; project_id: string | null; cert_no: number; cert_date: string; prev_cert_id: string | null;
-  prev_cumulative_gross: string; prev_cumulative_net: string; current_works: string; extras: string; excluded: string; deductions: string; advance_deduct: string;
+  prev_cumulative_gross: string; prev_cumulative_net: string; current_works: string; extras: string; excluded: string; deductions: string; labor_office_deduction: string; insurance_deduction: string; advance_deduct: string;
   retention_pct: string; withholding_pct: string; vat_pct: string; tax_unapproved: boolean; cumulative_gross: string; retention_amount: string; withholding_amount: string;
   cumulative_net: string; period_due: string; vat_amount: string; payable: string; collected: string; status: string; approval_request_id: string | null;
   approved_at: Date | null; cancel_reason: string | null; notes: string | null; rev: number; created_by: string; created_at: Date; updated_at: Date;

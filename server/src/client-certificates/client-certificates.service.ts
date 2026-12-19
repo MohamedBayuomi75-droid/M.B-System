@@ -63,14 +63,14 @@ export class ClientCertificatesService implements OnModuleInit {
   private dto(c: CertRow) {
     return { id: c.id, code: c.code, contractId: c.contract_id, customerId: c.customer_id, projectId: c.project_id, certNo: c.cert_no, certDate: dateOnly(c.cert_date), prevCertId: c.prev_cert_id,
       prevCumulativeGross: c.prev_cumulative_gross, prevCumulativeNet: c.prev_cumulative_net, currentWorks: c.current_works, extras: c.extras, excluded: c.excluded, deductions: c.deductions,
-      advanceDeduct: c.advance_deduct, retentionPct: c.retention_pct, withholdingPct: c.withholding_pct, vatPct: c.vat_pct, taxUnapproved: c.tax_unapproved,
+      laborOfficeDeduction: c.labor_office_deduction, insuranceDeduction: c.insurance_deduction, advanceDeduct: c.advance_deduct, retentionPct: c.retention_pct, withholdingPct: c.withholding_pct, vatPct: c.vat_pct, taxUnapproved: c.tax_unapproved,
       cumulativeGross: c.cumulative_gross, retentionAmount: c.retention_amount, withholdingAmount: c.withholding_amount, cumulativeNet: c.cumulative_net, periodDue: c.period_due,
       vatAmount: c.vat_amount, payable: c.payable, collected: c.collected, status: c.status, approvalRequestId: c.approval_request_id, approvedAt: c.approved_at,
       cancelReason: c.cancel_reason, notes: c.notes, rev: c.rev, createdBy: c.created_by, createdAt: c.created_at, updatedAt: c.updated_at };
   }
 
   /** الحساب + التحقق (periodDue مايبقاش سالب) */
-  private calc(prev: CertRow | null, i: { currentWorks: string; extras: string; excluded: string; deductions: string; advanceDeduct: string; retentionPct: string; withholdingPct: string; vatPct: string }) {
+  private calc(prev: CertRow | null, i: { currentWorks: string; extras: string; excluded: string; deductions: string; laborOfficeDeduction: string; insuranceDeduction: string; advanceDeduct: string; retentionPct: string; withholdingPct: string; vatPct: string }) {
     const out = computeCertificate({ prevGross: prev?.cumulative_gross ?? '0', prevNet: prev?.cumulative_net ?? '0', ...i });
     if (Money.of(out.periodDue).isNegative()) throw new UnprocessableEntityException(err(422, 'NEGATIVE_PERIOD', 'مستحق الفترة سالب — راجع الاستقطاعات/المقدم التراكمية'));
     if (Money.of(out.cumulativeGross).isNegative()) throw new UnprocessableEntityException(err(422, 'NEGATIVE_GROSS', 'إجمالي التراكمي سالب'));
@@ -105,7 +105,7 @@ export class ClientCertificatesService implements OnModuleInit {
     const id = await this.tx.run(async (em) => {
       await this.mustContract(u, dto.contractId, em, true); // قفل العقد لتسلسل رقم المستخلص
       const prev = await this.repo.lastApproved(dto.contractId, em);
-      const inp = { currentWorks: this.nz(dto.currentWorks), extras: this.nz(dto.extras), excluded: this.nz(dto.excluded), deductions: this.nz(dto.deductions), advanceDeduct: this.nz(dto.advanceDeduct),
+      const inp = { currentWorks: this.nz(dto.currentWorks), extras: this.nz(dto.extras), excluded: this.nz(dto.excluded), deductions: this.nz(dto.deductions), laborOfficeDeduction: this.nz(dto.laborOfficeDeduction), insuranceDeduction: this.nz(dto.insuranceDeduction), advanceDeduct: this.nz(dto.advanceDeduct),
         retentionPct: dto.retentionPct ?? contract.retention_pct, withholdingPct: dto.withholdingPct ?? '0', vatPct: dto.vatPct ?? '0' };
       const out = this.calc(prev, inp);
       const id = await this.repo.newId(em);
@@ -113,7 +113,7 @@ export class ClientCertificatesService implements OnModuleInit {
       const n = await this.numbering.issue(em, `client-certificate:${y}`, CERT_DOC_TYPE, id, u.id);
       await this.repo.insert(em, id, { code: codeOf(y, n), contract_id: dto.contractId, customer_id: contract.customer_id, project_id: contract.project_id, cert_no: await this.repo.nextNo(em, dto.contractId),
         cert_date: dto.certDate, prev_cert_id: prev?.id ?? null, prev_cumulative_gross: prev?.cumulative_gross ?? '0', prev_cumulative_net: prev?.cumulative_net ?? '0',
-        current_works: inp.currentWorks, extras: inp.extras, excluded: inp.excluded, deductions: inp.deductions, advance_deduct: inp.advanceDeduct,
+        current_works: inp.currentWorks, extras: inp.extras, excluded: inp.excluded, deductions: inp.deductions, labor_office_deduction: inp.laborOfficeDeduction, insurance_deduction: inp.insuranceDeduction, advance_deduct: inp.advanceDeduct,
         retention_pct: inp.retentionPct, withholding_pct: inp.withholdingPct, vat_pct: inp.vatPct, tax_unapproved: out.taxUnapproved,
         cumulative_gross: out.cumulativeGross, retention_amount: out.retentionAmount, withholding_amount: out.withholdingAmount, cumulative_net: out.cumulativeNet,
         period_due: out.periodDue, vat_amount: out.vatAmount, payable: out.payable, notes: dto.notes ?? null, created_by: u.id });
@@ -133,11 +133,11 @@ export class ClientCertificatesService implements OnModuleInit {
       if (dto.rev !== c.rev) throw new ConflictException(err(409, 'CONFLICT', 'المستخلص اتعدّل من حد تاني — حدّث الصفحة'));
       if (c.status !== 'مسودة') throw new ConflictException(err(409, 'IMMUTABLE', 'المستخلص مابيتعدّلش بعد الإرسال'));
       const prev = await this.repo.lastApproved(c.contract_id, em); // نحدّث «السابق» لو اتغير
-      const inp = { currentWorks: this.nz(dto.currentWorks, c.current_works), extras: this.nz(dto.extras, c.extras), excluded: this.nz(dto.excluded, c.excluded), deductions: this.nz(dto.deductions, c.deductions),
+      const inp = { currentWorks: this.nz(dto.currentWorks, c.current_works), extras: this.nz(dto.extras, c.extras), excluded: this.nz(dto.excluded, c.excluded), deductions: this.nz(dto.deductions, c.deductions), laborOfficeDeduction: this.nz(dto.laborOfficeDeduction, c.labor_office_deduction), insuranceDeduction: this.nz(dto.insuranceDeduction, c.insurance_deduction),
         advanceDeduct: this.nz(dto.advanceDeduct, c.advance_deduct), retentionPct: dto.retentionPct ?? c.retention_pct, withholdingPct: dto.withholdingPct ?? c.withholding_pct, vatPct: dto.vatPct ?? c.vat_pct };
       const out = this.calc(prev, inp);
       await this.repo.update(em, id, { cert_date: dto.certDate ?? dateOnly(c.cert_date), notes: dto.notes ?? c.notes, prev_cert_id: prev?.id ?? null, prev_cumulative_gross: prev?.cumulative_gross ?? '0', prev_cumulative_net: prev?.cumulative_net ?? '0',
-        current_works: inp.currentWorks, extras: inp.extras, excluded: inp.excluded, deductions: inp.deductions, advance_deduct: inp.advanceDeduct,
+        current_works: inp.currentWorks, extras: inp.extras, excluded: inp.excluded, deductions: inp.deductions, labor_office_deduction: inp.laborOfficeDeduction, insurance_deduction: inp.insuranceDeduction, advance_deduct: inp.advanceDeduct,
         retention_pct: inp.retentionPct, withholding_pct: inp.withholdingPct, vat_pct: inp.vatPct, tax_unapproved: out.taxUnapproved,
         cumulative_gross: out.cumulativeGross, retention_amount: out.retentionAmount, withholding_amount: out.withholdingAmount, cumulative_net: out.cumulativeNet,
         period_due: out.periodDue, vat_amount: out.vatAmount, payable: out.payable });

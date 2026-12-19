@@ -1,9 +1,10 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, effect, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { fmtDate } from '../core/legacy-format';
+import { journalLabel, JournalState, loadJournalStates } from '../core/journal-status';
 import { errorMessage } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 import { money } from './supplier-extras.shared';
@@ -40,15 +41,16 @@ const API = '/api/v1/client-collections';
           <div class="stat-card"><div class="num" id="coTotal">{{ money(d.totalCollected) }}</div><div class="lbl">إجمالي المحصّل</div></div>
         </div>
         <div class="table-wrap"><table class="data-table" id="coTable">
-          <thead><tr><th>الكود</th><th>التاريخ</th><th>العميل</th><th>المبلغ</th><th>الطريقة</th><th>مستخلص</th><th>الحالة</th><th></th></tr></thead>
+          <thead><tr><th>الكود</th><th>التاريخ</th><th>العميل</th><th>المبلغ</th><th>الطريقة</th><th>مستخلص</th><th>الحالة</th><th>القيد</th><th></th></tr></thead>
           <tbody>
             @for (c of d.items; track c.id) {
               <tr [attr.data-co]="c.id">
                 <td>{{ c.code }}</td><td>{{ fmtDate(c.collectionDate) }}</td><td>{{ nameOf(c.customerId) }}</td><td><b>{{ money(c.amount) }}</b></td><td>{{ c.method }}</td>
                 <td>{{ certCode(c.certificateId) }}</td><td>{{ c.status }}@if (c.cancelReason) { <div style="font-size:.8em;color:var(--ink-soft);">{{ c.cancelReason }}</div> }</td>
+                <td class="co-journal" [attr.data-journal]="c.id">{{ jlabel(c.id) }}</td>
                 <td style="white-space:nowrap;"><app-doc-attach collection="client-collections" [recordId]="c.id" [canEdit]="!!o()?.can?.edit && c.status !== 'ملغي'" /> @if (c.status === 'مسجّل') { <button type="button" class="btn btn-outline btn-sm btn-cancel-co" [attr.data-id]="c.id" [disabled]="!o()?.can?.edit || busy()" (click)="cancel(c)">إلغاء</button> }</td>
               </tr>
-            } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:24px;">لا تحصيلات</td></tr> }
+            } @empty { <tr><td colspan="9" style="text-align:center;color:var(--ink-soft);padding:24px;">لا تحصيلات</td></tr> }
           </tbody>
         </table></div>
       } @else if (!error()) { <p>جاري التحميل…</p> }
@@ -80,6 +82,10 @@ const API = '/api/v1/client-collections';
 export class ClientCollectionsPage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly toast = new LegacyToast();
+  /** حالة القيد المحاسبي لكل تحصيل (العمود اختياري: فاضي لو مفيش صلاحية ترحيل) */
+  readonly jstate = signal<Record<string, JournalState>>({});
+  jlabel = (id: string) => journalLabel(this.jstate()[id]);
+  private readonly jfx = effect(() => { const ids = ((this.data()?.items ?? []) as { id: string }[]).map((x) => x.id); if (ids.length) void loadJournalStates(this.http, 'client-collection', ids).then((r) => this.jstate.update((o) => ({ ...o, ...r }))); });
   readonly data = signal<R>(null); readonly o = signal<R>(null); readonly error = signal(''); readonly busy = signal(false); readonly f = signal<R>(null);
   customerId = ''; status = '';
   readonly methods = ['تحويل بنكي', 'شيك', 'نقدي', 'دفعة مقدمة', 'أخرى'];

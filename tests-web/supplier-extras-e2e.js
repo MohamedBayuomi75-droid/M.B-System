@@ -28,7 +28,16 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
     inv('i5', { supplierId: 'sx2', invoiceNo: 'C-1', date: '2027-05-05', baseValue: 400, withheld: 4, totalInvoice: 400, netInvoice: 396, category: 'مصاريف', project: '' }),
     up('ledger.payments', 'px1', { supplierId: 'sx1', invoiceId: 'i1', amount: 990, date: '2027-01-20', method: 'تحويل', paymentNo: 1 }),
   ] })).status, 200, 'بيانات تجريبية');
-  const navHas = async (p) => { const h = await page.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'))); return h.some((x) => x.endsWith('/app/' + p)); };
+  // القايمة بقت أقسام بلوحات (section boards): الرابط بيظهر في لوحة قسمه مش في صف تاني فوق الصفحة
+  const navHas = async (p) => {
+    const here = page.url();
+    for (const s of ['invoices', 'suppliers', 'reports', 'archive', 'settings', 'accounts', 'clients']) {
+      await page.goto(url + '/app/section/' + s); await page.waitForTimeout(500);
+      const h = await page.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')));
+      if (h.some((x) => x.endsWith('/app/' + p))) { await page.goto(here); return true; }
+    }
+    await page.goto(here); return false;
+  };
   const txt = (sel) => page.innerText(sel).then((s) => s.trim());
   const ids = (sel) => page.evaluate((sel) => [...document.querySelectorAll(`${sel} tbody tr[data-id]`)].map((x) => x.getAttribute('data-id')), sel);
 

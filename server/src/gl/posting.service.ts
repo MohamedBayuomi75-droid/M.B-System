@@ -138,6 +138,7 @@ export class PostingService implements OnModuleInit {
 
   private relationalDocs(docType: string, from: string, to: string, em?: Parameters<PostingRepository['rows']>[1]) {
     const reversal = docType.endsWith('-reversal');
+    if (docType === 'cheque-settlement') return this.repo.chequeDocs(from, to, em);
     if (docType.startsWith('subcontractor-payment')) return this.repo.subcontractPayments(reversal, from, to, em);
     if (docType.startsWith('subcontractor-certificate')) return this.repo.subcontractDocs(reversal, from, to, em);
     return docType.startsWith('client-certificate') ? this.repo.certificateDocs(reversal, from, to, em) : this.repo.collectionDocs(reversal, from, to, em);
@@ -296,6 +297,19 @@ export class PostingService implements OnModuleInit {
       status: b.status, statusLabel: labelOf(JOURNAL_STATUSES, b.status), journalCount: b.journal_count, total: Money.of(b.total).toFixed(2), skippedCount: (b.skipped || []).length,
       createdBy: n.get(b.created_by) || '', postedBy: b.posted_by ? n.get(b.posted_by) || '' : '', postedAt: b.posted_at, cancelReason: b.cancel_reason, approvalRequestId: b.approval_request_id, rev: b.row_version,
     };
+  }
+  /** حالة القيد لمستندات من نوع واحد: القيد الأصلي وقيد العكس (لو فيه) */
+  async statusOf(u: AuthUser, docType: string, idsCsv: string) {
+    this.assert(u, 'gl.posting', 'view');
+    const t = templateOf(docType);
+    if (!t || docType.endsWith('-reversal')) throw bad('نوع المستند غير معروف');
+    const ids = [...new Set((idsCsv || '').split(',').map((x) => x.trim()).filter(Boolean))];
+    if (!ids.length || ids.length > 200) throw bad('ابعت من 1 لـ 200 مستند');
+    const rows = await this.repo.journalsOfSources([docType, `${docType}-reversal`], ids);
+    const out: Record<string, { journal: { id: string; number: string | null; status: string } | null; reversal: { id: string; number: string | null; status: string } | null }> = {};
+    for (const id of ids) out[id] = { journal: null, reversal: null };
+    for (const r of rows) out[r.source_id][r.source_type === docType ? 'journal' : 'reversal'] = { id: r.id, number: r.number, status: r.status };
+    return out;
   }
   async list(u: AuthUser) {
     this.assert(u, 'gl.posting', 'view');

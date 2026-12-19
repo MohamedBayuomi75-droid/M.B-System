@@ -1,0 +1,72 @@
+import { Injectable } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource, EntityManager } from 'typeorm';
+
+export type Tx = EntityManager;
+export interface ChequeSource {
+  sourceType: string; sourceId: string; code: string; date: string; amount: string; partyType: string; partyId: string; partyName: string; payKind: string; treasuryId: string;
+}
+export interface SettlementRow {
+  id: string; notice_id: string; notice_code: string; direction: string; outcome: string; source_type: string; source_id: string; source_code: string | null; party_type: string | null; party_id: string | null;
+  party_name: string | null; amount: string; settle_date: string; treasury_id: string | null; notes: string | null; status: string; cancel_reason: string | null; rev: number; created_by: string; created_at: string;
+}
+const LIVE = `NOT EXISTS (SELECT 1 FROM cheque_settlements s WHERE s.source_type = $T AND s.source_id = $ID AND s.status = 'مسجّل')`;
+const live = (t: string, id: string) => LIVE.replace('$T', t).replace('$ID', id);
+
+/** الشيكات تحت التحصيل/الصرف + دفتر الإشعارات — SQL بس */
+@Injectable()
+export class ChequesRepository {
+  constructor(@InjectDataSource() private readonly ds: DataSource) {}
+  private m(em?: Tx) { return em ?? this.ds.manager; }
+
+  /** شيكات واردة من تحصيلات العملاء (طريقة «شيك») وملهاش إشعار شغّال */
+  incoming(em?: Tx): Promise<ChequeSource[]> {
+    return this.m(em).query(`SELECT 'client-collection' AS "sourceType", c.id::text AS "sourceId", c.code, to_char(c.collection_date, 'YYYY-MM-DD') AS date, c.amount::text AS amount,
+        'customer' AS "partyType", c.customer_id AS "partyId", coalesce(nullif((SELECT l.data->>'name' FROM legacy_records l WHERE l.collection = 'clients.customers' AND l.id = c.customer_id AND l.deleted_at IS NULL LIMIT 1), ''), nullif(cu.name, ''), c.customer_id) AS "partyName", '' AS "payKind", '' AS "treasuryId"
+      FROM client_collections c LEFT JOIN customers cu ON cu.id = c.customer_id
+      WHERE c.method = 'شيك' AND c.status = 'مسجّل' AND ${live("'client-collection'", 'c.id::text')} ORDER BY c.collection_date, c.code`);
+  }
+  /** شيكات صادرة: دفعات الموردين ومقاولي الباطن بطريقة «شيك» (سداد بس) وملهاش إشعار شغّال */
+  outgoing(em?: Tx): Promise<ChequeSource[]> {
+    return this.m(em).query(`
+      SELECT 'supplier-payment' AS "sourceType", r.id AS "sourceId", coalesce(nullif(r.data->>'internalNo', ''), '#' || coalesce(r.data->>'paymentNo', '')) AS code, r.data->>'date' AS date,
+        amt AS amount, 'supplier' AS "partyType", coalesce(r.data->>'supplierId', '') AS "partyId",
+        coalesce((SELECT s.data->>'name' FROM legacy_records s WHERE s.collection = 'ledger.suppliers' AND s.id = r.data->>'supplierId' LIMIT 1), '') AS "partyName", '' AS "payKind", coalesce(r.data->>'treasuryId', '') AS "treasuryId"
+      FROM (SELECT *, (data->>'amount')::numeric::text AS amt FROM legacy_records WHERE collection = 'ledger.payments' AND deleted_at IS NULL) r
+      WHERE r.data->>'method' = 'شيك' AND r.data->>'direction' = 'pay' AND coalesce(r.data->>'cancelled', 'false') <> 'true' AND ${live("'supplier-payment'", 'r.id')}
+      UNION ALL
+      SELECT 'subcontractor-payment', p.id::text, p.code, to_char(p.pay_date, 'YYYY-MM-DD'), p.amount::text, 'subcontractor', p.subcontractor_id::text, s.name, p.kind, coalesce(p.treasury_id, '')
+      FROM subcontractor_payments p JOIN subcontractors s ON s.id = p.subcontractor_id
+      WHERE p.method = 'شيك' AND p.status = 'سارية' AND ${live("'subcontractor-payment'", 'p.id::text')}
+      ORDER BY date, code`);
+  }
+  /** مصدر واحد (للتحقق وقت الإشعار) — بيرجع فقط لو شيك سارٍ */
+  async source(type: string, id: string, em?: Tx): Promise<ChequeSource | null> {
+    const all = type === 'client-collection' ? await this.incoming(em) : await this.outgoing(em);
+    return all.find((x) => x.sourceType === type && x.sourceId === id) ?? null;
+  }
+  /** أقل إصدار قالب اترحّل بيه قيد الدفعة (لو اترحّلت) — الدفعات المرحّلة قبل نظام الشيكات خرجت من البنك وقت الإصدار */
+  async postedVersion(type: string, id: string, em?: Tx): Promise<number | null> {
+    const r = await this.m(em).query(`SELECT min(b.template_version)::int AS v FROM gl_journals j JOIN gl_posting_batches b ON b.id = j.batch_id WHERE j.source_type = $1 AND j.source_id = $2 AND j.status = 'posted'`, [type, id]);
+    return r[0]?.v ?? null;
+  }
+  async liveJournals(ids: string[], em?: Tx): Promise<number> {
+    if (!ids.length) return 0;
+    const r = await this.m(em).query(`SELECT count(*)::int AS n FROM gl_journals WHERE source_type = 'cheque-settlement' AND source_id = ANY($1) AND status <> 'cancelled'`, [ids]);
+    return r[0].n;
+  }
+  list(em?: Tx): Promise<SettlementRow[]> {
+    return this.m(em).query(`SELECT *, settle_date::text AS settle_date, created_at::text AS created_at FROM cheque_settlements ORDER BY cheque_settlements.created_at DESC, notice_code DESC, id`);
+  }
+  byNotice(noticeId: string, em?: Tx, lock = false): Promise<SettlementRow[]> {
+    return this.m(em).query(`SELECT *, settle_date::text AS settle_date, created_at::text AS created_at FROM cheque_settlements WHERE notice_id::text = $1 ORDER BY id ${lock ? 'FOR UPDATE' : ''}`, [noticeId]);
+  }
+  async newId(em: Tx): Promise<string> { return (await em.query(`SELECT gen_random_uuid()::text AS id`))[0].id; }
+  async insert(em: Tx, r: Record<string, unknown>): Promise<void> {
+    const keys = Object.keys(r);
+    await em.query(`INSERT INTO cheque_settlements (${keys.join(', ')}) VALUES (${keys.map((_, i) => `$${i + 1}`).join(', ')})`, keys.map((k) => r[k]));
+  }
+  async cancelNotice(em: Tx, noticeId: string, reason: string): Promise<void> {
+    await em.query(`UPDATE cheque_settlements SET status = 'ملغي', cancel_reason = $2, rev = rev + 1, updated_at = now() WHERE notice_id::text = $1`, [noticeId, reason]);
+  }
+}

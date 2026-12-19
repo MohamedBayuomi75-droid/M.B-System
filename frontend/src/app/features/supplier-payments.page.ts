@@ -1,9 +1,10 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, effect, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { legacyFmt, fmtDate, plain } from '../core/legacy-format';
+import { journalLabel, JournalState, loadJournalStates } from '../core/journal-status';
 
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
@@ -37,6 +38,7 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
       <div><a class="page-back" id="payBack" routerLink="/hub/payments" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ المدفوعات</a>
         <h2 class="page-title" style="margin:0;">كل الدفعات</h2><p class="page-sub" style="margin:4px 0 0;">سجل شامل لكل الدفعات مع إمكانية ربط الدفعة بفاتورة أو تسجيلها كدفعة عامة</p></div>
       <div class="btn-row page-header-actions" id="payHeaderActions">
+      <app-page-tools table="#payTable" title="دفعات الموردين" file="دفعات-الموردين.xlsx" />
       @if (canAdd) { <button class="btn btn-primary" id="openAddPaymentPageBtn" (click)="openEdit(null)">+ إضافة دفعة</button> }
             @if (unclassifiedCount()) {
         <button class="btn btn-sm" [class.btn-gold]="review()" [class.btn-outline]="!review()" id="payReviewBtn" (click)="review.set(!review()); page.set(1)" title="الدفعات من غير اتجاه — مابتدخلش الرصيد لحد مراجعتها (B-53)">
@@ -67,9 +69,8 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
       <div class="stat-card"><div class="num">{{ fmt(shownTotal()) }}</div><div class="lbl">إجمالي الدفعات</div></div>
     </div>
     @if (review()) { <p class="page-sub" id="payReviewHint">مراجعة الدفعات من غير اتجاه (B-53): حدّد اتجاه كل دفعة لوحدها بعد مراجعة المستند. التغيير بيتسجّل في التدقيق، ومفيش تصنيف جماعي.</p> }
-    <app-page-tools table="#payTable" title="دفعات الموردين" file="دفعات-الموردين.xlsx" />
     <div class="table-wrap"><table id="payTable">
-      <thead><tr><th>رقم الدفعة</th><th>التاريخ</th><th>المورد</th><th>النوع</th><th>طريقة الدفع</th><th>الفاتورة المرتبطة</th><th>رقم التحويل / تفاصيل</th><th>ملاحظات</th><th>المبلغ</th><th></th></tr></thead>
+      <thead><tr><th>رقم الدفعة</th><th>التاريخ</th><th>المورد</th><th>النوع</th><th>طريقة الدفع</th><th>الفاتورة المرتبطة</th><th>رقم التحويل / تفاصيل</th><th>ملاحظات</th><th>المبلغ</th><th>القيد</th><th></th></tr></thead>
       <tbody>
         @for (p of pageRows(); track p.id) {
           <tr [attr.data-viewpay]="p.id" style="cursor:pointer;" title="اضغط لعرض التفاصيل" (click)="openView(p.id)">
@@ -82,6 +83,7 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
             <td>{{ refBits(p) || '-' }}</td>
             <td>{{ p.notes || '-' }}</td>
             <td class="amount-cell payment">{{ fmt(p.amount) }}</td>
+            <td class="pay-journal" [attr.data-journal]="p.id">{{ jlabel(p.id) }}</td>
             <td (click)="$event.stopPropagation()"><div class="row-actions">
               @if (review() && p.unclassified && canEdit) {
                 <button class="btn btn-outline btn-sm" [attr.data-classify-pay]="p.id" (click)="classify(p, 'pay')">سداد (دائن)</button>
@@ -93,7 +95,7 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
               }
             </div></td>
           </tr>
-        } @empty { <tr><td colspan="10" class="table-empty">{{ loaded() && !anyRows() ? 'لا توجد دفعات مسجلة بعد' : 'لا توجد دفعات مطابقة — جرّب تعديل البحث أو اضغط «مسح الفلاتر»' }}</td></tr> }
+        } @empty { <tr><td colspan="11" class="table-empty">{{ loaded() && !anyRows() ? 'لا توجد دفعات مسجلة بعد' : 'لا توجد دفعات مطابقة — جرّب تعديل البحث أو اضغط «مسح الفلاتر»' }}</td></tr> }
       </tbody>
     </table></div>
     <div class="btn-row table-pager" data-pager="payments" style="justify-content:space-between;align-items:center;margin-top:10px;flex-wrap:wrap;gap:8px;">
@@ -190,6 +192,10 @@ export class SupplierPaymentsPage implements OnInit {
   readonly rows = signal<Pay[]>([]); readonly years = signal<string[]>([]); readonly methodsSeen = signal<string[]>([]); readonly suppliers = signal<Sup[]>([]);
   readonly unclassifiedCount = signal(0); readonly review = signal(false); readonly loaded = signal(false); readonly anyRows = signal(false);
   readonly page = signal(1); readonly error = signal(''); readonly busy = signal(false);
+  /** حالة القيد المحاسبي لدفعات الصفحة الحالية (العمود اختياري: فاضي لو مفيش صلاحية ترحيل) */
+  readonly jstate = signal<Record<string, JournalState>>({});
+  jlabel = (id: string) => journalLabel(this.jstate()[id]);
+  private readonly jfx = effect(() => { const ids = this.pageRows().map((p) => p.id); if (ids.length) void loadJournalStates(this.http, 'supplier-payment', ids).then((r) => this.jstate.update((o) => ({ ...o, ...r }))); });
   readonly modal = signal<'edit' | 'view' | null>(null); readonly view = signal<Pay | null>(null);
   f = { ...EMPTY };
   e: any = {}; // eslint-disable-line @typescript-eslint/no-explicit-any -- نموذج النافذة بنفس خانات القديمة (نصوص)

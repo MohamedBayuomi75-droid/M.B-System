@@ -1,0 +1,94 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import type { Request } from 'express';
+import { AuditService } from '../audit/audit.service';
+import type { AuthUser } from '../auth/auth.types';
+import { Money } from '../common/money';
+import { TransactionRunner } from '../common/transaction';
+import { GlService } from '../gl/gl.service';
+import { NumberingService } from '../numbering/numbering.service';
+import { CancelChequeNoticeDto, CreateChequeNoticeDto } from './cheques.dto';
+import { ChequesRepository, ChequeSource, SettlementRow } from './cheques.repository';
+
+export const CHEQUE_DOC_TYPE = 'cheque-notice';
+/** أقل إصدار لقالب دفعة اتحسب بيه الشيك على «أوراق الدفع» (قبله كان بيخرج من البنك وقت الإصدار) */
+const MIN_PAYABLE_VERSION: Record<string, number> = { 'supplier-payment': 3, 'subcontractor-payment': 2 };
+const err = (s: number, code: string, message: string) => ({ statusCode: s, code, message });
+const year = () => new Date().getUTCFullYear();
+const pad = (n: number) => String(n).padStart(5, '0');
+const TYPE_LABEL: Record<string, string> = { 'client-collection': 'تحصيل عميل', 'supplier-payment': 'دفعة مورد', 'subcontractor-payment': 'دفعة مقاول باطن' };
+
+/**
+ * دورة الشيكات: الشيك الوارد (تحصيل عميل بطريقة «شيك») بيقعد على «شيكات تحت التحصيل» لحد إشعار البنك (اتحصّل ← مدين البنك، أو ارتد ← مدين العميل).
+ * الشيك الصادر (دفعة مورد/مقاول بطريقة «شيك») بيقعد على «أوراق الدفع» لحد ما البنك يصرفه (أو يرتد فيرجع التزام الطرف).
+ * الإشعار مصدر لقيد بيتولّد من «الترحيل من المستندات» بقالب لازم المدير المالي يعتمده؛ والمرحَّل مابيتلغيش (تصحيحه بقيد عكسي).
+ */
+@Injectable()
+export class ChequesService {
+  constructor(private readonly repo: ChequesRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly audit: AuditService, private readonly gl: GlService) {}
+
+  private dto(r: SettlementRow) {
+    return { id: r.id, noticeId: r.notice_id, noticeCode: r.notice_code, direction: r.direction, outcome: r.outcome, sourceType: r.source_type, sourceTypeLabel: TYPE_LABEL[r.source_type] ?? r.source_type, sourceId: r.source_id, sourceCode: r.source_code,
+      partyType: r.party_type, partyId: r.party_id, partyName: r.party_name, amount: Money.of(r.amount).toFixed(), date: r.settle_date, treasuryId: r.treasury_id, notes: r.notes, status: r.status, cancelReason: r.cancel_reason, rev: r.rev, createdAt: r.created_at };
+  }
+  private row(c: ChequeSource) { return { ...c, amount: Money.of(c.amount).toFixed(), sourceTypeLabel: TYPE_LABEL[c.sourceType] ?? c.sourceType }; }
+
+  /** بيان الشيكات تحت التحصيل (واردة) وتحت الصرف (صادرة) */
+  async pending(direction: string) {
+    if (direction !== 'in' && direction !== 'out') throw new BadRequestException(err(400, 'BAD_DIRECTION', 'الاتجاه in أو out'));
+    const rows = (direction === 'in' ? await this.repo.incoming() : await this.repo.outgoing()).map((c) => this.row(c));
+    return { direction, rows, totals: { count: rows.length, amount: Money.sum(rows.map((r) => r.amount)).round().toFixed() } };
+  }
+  async list() { return { rows: (await this.repo.list()).map((r) => this.dto(r)) }; }
+
+  async create(u: AuthUser, dto: CreateChequeNoticeDto, req: Request) {
+    const D = dto.date;
+    if (Number.isNaN(Date.parse(D))) throw new BadRequestException(err(400, 'BAD_DATE', 'التاريخ غير صالح'));
+    const keys = dto.items.map((i) => `${i.sourceType}\u0000${i.sourceId}`);
+    if (new Set(keys).size !== keys.length) throw new BadRequestException(err(400, 'DUP_ITEM', 'نفس الشيك مكرر'));
+    const dirs = new Set(dto.items.map((i) => (i.sourceType === 'client-collection' ? 'in' : 'out')));
+    if (dirs.size > 1) throw new BadRequestException(err(400, 'MIXED_DIRECTION', 'الإشعار للشيكات الواردة بس أو الصادرة بس'));
+    const direction = [...dirs][0];
+    const cleared = dto.outcome === 'cleared';
+    const given = dto.treasuryId ? await this.gl.resolveTreasury(dto.treasuryId) : null;
+    if (cleared && !given && direction === 'in') throw new BadRequestException(err(400, 'TREASURY_REQUIRED', 'اختار البنك اللي اتحصّل فيه الشيك'));
+    const out = await this.tx.run(async (em) => {
+      const srcs: ChequeSource[] = [];
+      for (const [i, it] of dto.items.entries()) {
+        const s = await this.repo.source(it.sourceType, it.sourceId, em);
+        if (!s) throw new ConflictException(err(409, 'NOT_PENDING', `الشيك ${i + 1} مش تحت التحصيل/الصرف (مش شيك، أو متسجّل له إشعار، أو ملغي)`));
+        if (D < s.date) throw new BadRequestException(err(400, 'BAD_DATE', `تاريخ الإشعار قبل تاريخ الشيك ${s.code} (${s.date})`));
+        const min = MIN_PAYABLE_VERSION[it.sourceType];
+        if (min) {
+          const v = await this.repo.postedVersion(it.sourceType, it.sourceId, em);
+          if (v != null && v < min) throw new ConflictException(err(409, 'PAID_BEFORE_CHEQUES', `الدفعة ${s.code} اترحّلت قبل نظام الشيكات — الشيك اتحسب خارج من البنك وقت الإصدار`));
+        }
+        srcs.push(s);
+      }
+      const noticeId = await this.repo.newId(em); const y = year();
+      const n = await this.numbering.issue(em, `${CHEQUE_DOC_TYPE}:${y}`, CHEQUE_DOC_TYPE, noticeId, u.id);
+      const code = `CHQ-${y}-${pad(n)}`;
+      for (const s of srcs) {
+        await this.repo.insert(em, { id: await this.repo.newId(em), notice_id: noticeId, notice_code: code, direction, outcome: dto.outcome, source_type: s.sourceType, source_id: s.sourceId, source_code: s.code,
+          party_type: s.partyType, party_id: s.partyId, party_name: s.partyName, amount: Money.of(s.amount).toFixed(), settle_date: D,
+          treasury_id: cleared ? (given ?? (s.treasuryId || null)) : null, notes: dto.notes?.trim() || null, created_by: u.id });
+      }
+      return { noticeId, code, count: srcs.length, total: Money.sum(srcs.map((s) => s.amount)).round().toFixed() };
+    });
+    await this.audit.record({ action: 'cheque-notice.create', userId: u.id, username: u.username, entity: 'cheque_settlements', entityId: out.noticeId, details: { code: out.code, outcome: dto.outcome, direction, count: out.count, total: out.total }, req });
+    return { ...out, direction, outcome: dto.outcome };
+  }
+
+  /** إلغاء إشعار كامل: بس لو مالوش أي قيد شغّال (متولّد أو مرحَّل) — بعد كده التصحيح بقيد عكسي */
+  async cancel(u: AuthUser, noticeId: string, dto: CancelChequeNoticeDto, req: Request) {
+    await this.tx.run(async (em) => {
+      const rows = await this.repo.byNotice(noticeId, em, true);
+      if (!rows.length) throw new NotFoundException(err(404, 'NOT_FOUND', 'الإشعار غير موجود'));
+      if (rows[0].status === 'ملغي') throw new ConflictException(err(409, 'NOT_CANCELLABLE', 'الإشعار ملغي'));
+      if (await this.repo.liveJournals(rows.map((r) => r.id), em)) throw new ConflictException(err(409, 'HAS_JOURNAL', 'للإشعار قيد (متولّد أو مرحَّل) — الغي دفعة الترحيل لو لسه ما اترحّلتش، أو صحّح بقيد عكسي'));
+      await this.repo.cancelNotice(em, noticeId, dto.reason.trim());
+      await this.numbering.cancel(em, CHEQUE_DOC_TYPE, noticeId, u.id, dto.reason);
+    });
+    await this.audit.record({ action: 'cheque-notice.cancel', userId: u.id, username: u.username, entity: 'cheque_settlements', entityId: noticeId, details: { reason: dto.reason }, req });
+    return { rows: (await this.repo.byNotice(noticeId)).map((r) => this.dto(r)) };
+  }
+}

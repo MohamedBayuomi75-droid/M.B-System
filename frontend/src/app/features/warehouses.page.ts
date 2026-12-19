@@ -41,18 +41,24 @@ const matches = (q: string, fields: unknown[]) => { const t = norm(q).split(/\s+
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
         <div><h2 class="page-title" style="margin:0;">{{ title()[0] }}</h2><p class="page-sub" style="margin:4px 0 0;">{{ title()[1] }}</p></div>
+        <div class="btn-row page-header-actions">
+        @if (tab() === 'stock' || tab() === 'moves') { <a class="btn btn-outline btn-sm" routerLink="/warehouses/journals" id="btnWhJournals" title="المشتريات والتحويلات وحركة الصنف">📒 اليوميات</a> }
+        @if (canAdd && (tab() === 'stock' || tab() === 'moves')) {
+          <a class="btn btn-primary btn-sm" routerLink="/warehouses/inventory" id="btnWhIn" title="استلام بتكلفة">+ استلام</a>
+          <a class="btn btn-outline btn-sm" routerLink="/warehouses/inventory" id="btnWhOut" title="صرف بتكلفة المتوسط">+ صرف</a>
+          <a class="btn btn-outline btn-sm" routerLink="/warehouses/inventory" [queryParams]="{ tab: 'issue', sub: '1' }" id="btnWhSubIssue" title="صرف خامات لمقاول باطن">+ صرف لمقاول</a>
+          <a class="btn btn-outline btn-sm" routerLink="/warehouses/inventory" id="btnWhCount" title="تقييم وجرد">تقييم وجرد</a>
+          <a class="btn btn-outline btn-sm" routerLink="/warehouses/inventory" [queryParams]="{ tab: 'convert' }" id="btnWhConvert" title="تحويل خامات لصنف">+ تحويل خامات</a>
+          <button type="button" class="btn btn-outline btn-sm" id="btnWhTransfer" (click)="openTransfer()">+ تحويل</button>
+          <a class="btn btn-outline btn-sm" routerLink="/warehouses/inventory" [queryParams]="{ tab: 'transfer' }" id="btnWhTransferMany" title="تحويل بين مخزنين بأكتر من صنف">+ تحويل أصناف</a>
+        }
+        @if (canAdd && tab() === 'items') { <a class="btn btn-outline btn-sm" id="btnWhImport" routerLink="/excel-import" [queryParams]="{type:'whItems'}">📥 استيراد</a><button type="button" class="btn btn-primary btn-sm" id="btnWhAddItem" (click)="openItem()">+ صنف</button> }
+        @if (canAdd && tab() === 'locations') { <button type="button" class="btn btn-primary btn-sm" id="btnWhAddLoc" (click)="openLoc()">+ مخزن</button> }
+        @if (canAdd && tab() === 'adjustments') { <button type="button" class="btn btn-primary btn-sm" id="btnWhAddAdj" (click)="openAdj()">+ تسوية</button> }
+        </div>
       </div>
       <div class="btn-row" style="margin-bottom:12px;flex-wrap:wrap;gap:6px;" id="whTabs">
         @for (t of tabs; track t[0]) { <button type="button" class="btn btn-sm wh-tab" [class.btn-primary]="tab() === t[0]" [class.btn-outline]="tab() !== t[0]" [attr.data-tab]="t[0]" (click)="setTab(t[0])">{{ t[1] }}</button> }
-        @if (canAdd && (tab() === 'stock' || tab() === 'moves')) {
-          <a class="btn btn-primary btn-sm" routerLink="/warehouses/inventory" id="btnWhIn" style="margin-right:auto;" title="استلام بتكلفة">+ استلام</a>
-          <a class="btn btn-outline btn-sm" routerLink="/warehouses/inventory" id="btnWhOut" title="صرف بتكلفة المتوسط">+ صرف</a>
-          <a class="btn btn-outline btn-sm" routerLink="/warehouses/inventory" id="btnWhCount" title="تقييم وجرد">تقييم وجرد</a>
-          <button type="button" class="btn btn-outline btn-sm" id="btnWhTransfer" (click)="openTransfer()">+ تحويل</button>
-        }
-        @if (canAdd && tab() === 'items') { <a class="btn btn-outline btn-sm" id="btnWhImport" routerLink="/excel-import" [queryParams]="{type:'whItems'}" style="margin-right:auto;">📥 استيراد</a><button type="button" class="btn btn-primary btn-sm" id="btnWhAddItem" (click)="openItem()">+ صنف</button> }
-        @if (canAdd && tab() === 'locations') { <button type="button" class="btn btn-primary btn-sm" id="btnWhAddLoc" style="margin-right:auto;" (click)="openLoc()">+ مخزن</button> }
-        @if (canAdd && tab() === 'adjustments') { <button type="button" class="btn btn-primary btn-sm" id="btnWhAddAdj" style="margin-right:auto;" (click)="openAdj()">+ تسوية</button> }
       </div>
       @if (error() && !modal()) { <div class="err" role="alert" id="whError">{{ error() }}</div> }
 

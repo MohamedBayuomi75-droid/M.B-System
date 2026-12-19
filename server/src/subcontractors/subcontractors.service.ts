@@ -23,13 +23,14 @@ const pct = (v: string | undefined, d = '0') => Money.of(v ?? d).round().toFixed
 const year = () => new Date().getUTCFullYear();
 const pad = (n: number) => String(n).padStart(5, '0');
 /** أرصدة مقاول من مستخلصاته المعتمدة ودفعاته السارية */
-function balances(certs: CertRow[], payments: PaymentRow[]) {
+function balances(certs: CertRow[], payments: PaymentRow[], materialValues: string[] = []) {
   const ok = certs.filter((c) => c.status === 'معتمد');
   const live = payments.filter((p) => p.status === 'سارية');
   const total = (xs: string[]) => Money.sum(xs);
   const payable = total(ok.map((c) => c.payable)), retention = total(ok.map((c) => c.retention_amount));
   const paid = total(live.filter((p) => p.kind === 'pay').map((p) => p.amount)), returned = total(live.filter((p) => p.kind === 'retention').map((p) => p.amount));
-  return { payable, paid, due: payable.minus(paid), retention, returned, retentionDue: retention.minus(returned) };
+  const materials = total(materialValues);
+  return { payable, paid, materials, due: payable.minus(paid).minus(materials), retention, returned, retentionDue: retention.minus(returned) };
 }
 const fixed = (b: ReturnType<typeof balances>) => Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v.toFixed()])) as Record<keyof ReturnType<typeof balances>, string>;
 
@@ -71,17 +72,17 @@ export class SubcontractorsService implements OnModuleInit {
   // ---------- السجل
   private partyDto(p: PartyRow) { return { id: p.id, code: p.code, name: p.name, specialty: p.specialty, phone: p.phone, address: p.address, taxId: p.tax_id, notes: p.notes, active: p.active, rev: p.rev }; }
   async parties(u: AuthUser) {
-    const [parties, contracts, certs, payments] = await Promise.all([this.repo.parties(), this.repo.contracts(), this.repo.certificates(), this.repo.payments()]);
+    const [parties, contracts, certs, payments, mats] = await Promise.all([this.repo.parties(), this.repo.contracts(), this.repo.certificates(), this.repo.payments(), this.repo.materials()]);
     return parties.map((p) => {
       const all = certs.filter((c) => c.subcontractor_id === p.id);
       const mine = all.filter((c) => this.inScope(u, c.project_id));
-      const b = fixed(balances(mine, payments.filter((x) => x.subcontractor_id === p.id)));
+      const b = fixed(balances(mine, payments.filter((x) => x.subcontractor_id === p.id), mats.filter((m) => m.subcontractor_id === p.id).map((m) => m.value)));
       const works = Money.sum(mine.filter((c) => c.status === 'معتمد').map((c) => c.works)).toFixed();
       const value = contracts.filter((c) => c.subcontractor_id === p.id && ['ساري', 'منتهي'].includes(c.status) && this.inScope(u, c.project_id)).map((c) => c.total_value);
       // الدفعات على مستوى المقاول — اللي مش شايف كل مشروعاته مايشوفش أرصدة السداد
       const full = mine.length === all.length;
       return { ...this.partyDto(p), contractsValue: Money.sum(value).toFixed(), works, retention: b.retention, payable: b.payable,
-        paid: full ? b.paid : null, due: full ? b.due : null, returned: full ? b.returned : null, retentionDue: full ? b.retentionDue : null };
+        paid: full ? b.paid : null, materials: full ? b.materials : null, due: full ? b.due : null, returned: full ? b.returned : null, retentionDue: full ? b.retentionDue : null };
     });
   }
   private async mustParty(id: string, em?: Tx, lock = false): Promise<PartyRow> {
@@ -276,7 +277,7 @@ export class SubcontractorsService implements OnModuleInit {
       const cur = await this.mustCert(u, id, em, true);
       if (cur.status === 'معتمد') {
         const rest = (await this.repo.partyCerts(cur.subcontractor_id, em)).filter((x) => x.id !== id);
-        const b = balances(rest, await this.repo.payments(cur.subcontractor_id, em));
+        const b = balances(rest, await this.repo.payments(cur.subcontractor_id, em), (await this.repo.materials(cur.subcontractor_id, em)).map((m) => m.value));
         if (b.due.isNegative() || b.retentionDue.isNegative()) throw new ConflictException(err(409, 'PAID_EXCEEDS', 'اتدفع من المستخلص ده — ألغ الدفعة الأول'));
       }
       if (cur.status === 'معتمد' && await this.repo.laterLive(cur.contract_id, cur.cert_no, em)) throw new ConflictException(err(409, 'NOT_LATEST', 'فيه مستخلص أحدث — الغي الأحدث الأول'));
@@ -312,7 +313,7 @@ export class SubcontractorsService implements OnModuleInit {
     const id = await this.tx.run(async (em) => {
       await this.mustParty(dto.subcontractorId, em, true);
       const certs = await this.fullView(u, dto.subcontractorId, em);
-      const b = balances(certs, await this.repo.payments(dto.subcontractorId, em));
+      const b = balances(certs, await this.repo.payments(dto.subcontractorId, em), (await this.repo.materials(dto.subcontractorId, em)).map((m) => m.value));
       const left = dto.kind === 'pay' ? b.due : b.retentionDue;
       if (amount.cmp(left.toFixed()) > 0) throw new UnprocessableEntityException(err(422, 'OVER_BALANCE', `المبلغ أكبر من ${dto.kind === 'pay' ? 'المستحق الباقي' : 'المحتجز الباقي'} (${left.toFixed()})`));
       const id = await this.repo.newId(em); const y = year();
@@ -343,18 +344,20 @@ export class SubcontractorsService implements OnModuleInit {
     const party = await this.mustParty(partyId);
     const certs = await this.fullView(u, partyId);
     const payments = await this.repo.payments(partyId);
+    const mats = await this.repo.materials(partyId);
     const zero = '0.000000';
     const lines = [
       ...certs.filter((c) => c.status === 'معتمد').map((c) => ({ date: c.cert_date, order: 0, code: c.code, type: 'مستخلص', amount: c.payable, retention: c.retention_amount })),
+      ...mats.map((m) => ({ date: m.date, order: 1, code: m.id, type: 'خامات مصروفة', amount: m.value, retention: zero, note: `${m.item} × ${m.qty}` })),
       ...payments.filter((p) => p.status === 'سارية').map((p) => ({ date: p.pay_date, order: 1, code: p.code, type: p.kind === 'pay' ? 'سداد' : 'رد محتجز', amount: p.amount, retention: zero })),
     ].sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order || a.code.localeCompare(b.code));
     let due = Money.zero(), held = Money.zero();
     const rows = lines.map(({ order: _order, retention, amount, ...l }) => {
       if (l.type === 'مستخلص') { due = due.plus(amount); held = held.plus(retention); }
-      else if (l.type === 'سداد') due = due.minus(amount);
+      else if (l.type === 'سداد' || l.type === 'خامات مصروفة') due = due.minus(amount);
       else held = held.minus(amount);
       return { ...l, amount, retention, due: due.toFixed(), retentionDue: held.toFixed() };
     });
-    return { party: this.partyDto(party), rows, ...fixed(balances(certs, payments)) };
+    return { party: this.partyDto(party), rows, ...fixed(balances(certs, payments, mats.map((m) => m.value))) };
   }
 }

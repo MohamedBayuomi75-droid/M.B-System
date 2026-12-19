@@ -100,13 +100,15 @@ function certificateLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | { skip: str
   add('ar.retention', d.retention, true, 'محتجز ضمان الأعمال', { party });
   add('tax.wht_receivable', d.withholding, true, 'خصم من المنبع');
   add('ar.advances', d.advance, true, 'استهلاك دفعة مقدمة', { party });
-  add('revenue.certificates', d.deductions, true, 'استقطاعات', { cc });
+  add('revenue.certificates', d.deductions, true, 'استقطاعات أخرى', { cc });
+  add('cost.labor_office', d.laborOffice, true, 'خصم مكتب العمل', { cc });
+  add('cost.contracting_insurance', d.insurance, true, 'خصم التأمينات', { cc });
   add('revenue.certificates', d.gross, false, 'إيراد الأعمال', { cc });
   add('tax.vat_output', d.vat, false, 'ضريبة القيمة المضافة');
   if (!lines.length) return { skip: 'المستخلص مالوش مبالغ في الفترة' };
   return { date: s(d.date), description: label, lines };
 }
-const CERT_KEYS = ['ar.control', 'ar.retention', 'tax.wht_receivable', 'ar.advances', 'revenue.certificates', 'tax.vat_output'];
+const CERT_KEYS = ['ar.control', 'ar.retention', 'tax.wht_receivable', 'ar.advances', 'revenue.certificates', 'tax.vat_output', 'cost.labor_office', 'cost.contracting_insurance'];
 /** مستخلص مقاول باطن معتمد (sign=1) أو عكس الملغي (sign=-1). الطرف في وصف السطر (مفيش party_type للمقاولين لسه). */
 function subcontractLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | { skip: string } {
   const label = `${sign === 1 ? '' : 'عكس '}مستخلص باطن ${s(d.code) || s(d.id)} — ${s(d.party)}`;
@@ -134,12 +136,36 @@ function subPaymentLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | { skip: stri
   if (!tr) return { skip: 'الخزنة مش مربوطة بحساب' };
   const release = d.kind === 'retention';
   const label = `${sign === 1 ? '' : 'عكس '}${release ? 'رد محتجز' : 'سداد'} مقاول باطن ${s(d.code) || s(d.id)} — ${s(d.party)}`;
+  // الشيك بيتسجّل على «أوراق الدفع» من الإصدار 2؛ وعكس دفعة اترحّلت بإصدار 1 بيعكس اللي اتسجّل فعلًا (البنك)
+  const viaPayable = d.method === 'شيك' && (sign === 1 || Number(d.origVersion) >= 2);
   return { date: s(d.date), description: label, lines: [
     { key: release ? 'ap.retention' : 'ap.subcontractors', ...(sign === 1 ? { debit: a } : { credit: a }), description: label },
-    { accountId: tr, ...(sign === 1 ? { credit: a } : { debit: a }), description: `الخزنة — ${label}` },
+    viaPayable ? { key: 'cheques.payable', ...(sign === 1 ? { credit: a } : { debit: a }), description: `شيك صادر تحت الصرف — ${label}` } : { accountId: tr, ...(sign === 1 ? { credit: a } : { debit: a }), description: `الخزنة — ${label}` },
   ] };
 }
-const SUB_PAY_KEYS = ['ap.subcontractors', 'ap.retention', 'cash.main'];
+/** إشعار شيك: اتجاه (in/out) × نتيجة (cleared/bounced) — الدفعة الصادرة المرحّلة قبل نظام الشيكات مرفوضة وقت الإشعار فمش هتوصل هنا */
+function chequeLines(d: J, ctx: PostCtx): Built | { skip: string } {
+  const a = amt(d.amount);
+  if (!pos(a)) return { skip: 'المبلغ صفر' };
+  const label = `${d.direction === 'in' ? 'شيك وارد' : 'شيك صادر'} ${s(d.sourceCode)} — ${d.outcome === 'cleared' ? (d.direction === 'in' ? 'اتحصّل' : 'اتصرف') : 'ارتد'} (إشعار ${s(d.code)})${d.partyName ? ` — ${s(d.partyName)}` : ''}`;
+  // مقاول الباطن مالوش نوع طرف على القيود (زي قوالب مستخلصاته ودفعاته)
+  const party = d.partyId && (d.partyType === 'supplier' || d.partyType === 'customer') ? { type: s(d.partyType), id: s(d.partyId) } : undefined;
+  const bank = ctx.treasuryAccount(d.treasuryId);
+  if (d.outcome === 'cleared' && !bank) return { skip: 'البنك مش مربوط بحساب' };
+  let lines: TLine[];
+  if (d.direction === 'in') {
+    lines = d.outcome === 'cleared'
+      ? [{ accountId: bank as string, debit: a, description: `البنك — ${label}` }, { key: 'cheques.receivable', credit: a, description: label }]
+      : [{ key: 'ar.control', debit: a, description: label, ...(party ? { party } : {}) }, { key: 'cheques.receivable', credit: a, description: label }];
+  } else {
+    const liability = d.sourceType === 'supplier-payment' ? 'ap.control' : d.payKind === 'retention' ? 'ap.retention' : 'ap.subcontractors';
+    lines = d.outcome === 'cleared'
+      ? [{ key: 'cheques.payable', debit: a, description: label }, { accountId: bank as string, credit: a, description: `البنك — ${label}` }]
+      : [{ key: 'cheques.payable', debit: a, description: label }, { key: liability, credit: a, description: label, ...(party ? { party } : {}) }];
+  }
+  return { date: s(d.date), description: label, lines };
+}
+const SUB_PAY_KEYS = ['ap.subcontractors', 'ap.retention', 'cash.main', 'cheques.payable'];
 const movementValue = (d: J) => Money.of(String(d.qty ?? 0)).times(String(d.unitCost ?? 0)).round();
 
 export const POSTING_TEMPLATES: Template[] = [
@@ -159,9 +185,9 @@ export const POSTING_TEMPLATES: Template[] = [
       : invoiceLines(d, ctx, -1)),
   },
   {
-    docType: 'supplier-payment', version: 2, label: 'دفعة مورد', source: 'ledger.payments',
-    spec: ['سداد للمورد: مدين الموردين (2211) / دائن حساب الخزنة (الخزنة الرئيسية 1211 لو الدفعة من غير خزنة)', 'تحصيل من المورد: العكس'],
-    keys: ['ap.control', 'cash.main'],
+    docType: 'supplier-payment', version: 3, label: 'دفعة مورد', source: 'ledger.payments',
+    spec: ['سداد للمورد: مدين الموردين (2211) / دائن حساب الخزنة (الخزنة الرئيسية 1211 لو الدفعة من غير خزنة)', 'سداد بشيك: الدائن «أوراق الدفع» (2214) بدل البنك لحد ما البنك يصرف الشيك (إشعار الشيكات الصادرة)', 'تحصيل من المورد: العكس'],
+    keys: ['ap.control', 'cash.main', 'cheques.payable'],
     build: (d, ctx) => {
       const a = amt(d.amount);
       if (!pos(a)) return { skip: 'المبلغ صفر' };
@@ -172,7 +198,7 @@ export const POSTING_TEMPLATES: Template[] = [
       const pay = d.direction === 'pay';
       return { date: s(d.date), description: `${pay ? 'سداد لمورد' : 'تحصيل من مورد'} ${ref}`, lines: [
         { key: 'ap.control', ...(pay ? { debit: a } : { credit: a }), description: `المورد — ${ref}`, party: { type: 'supplier', id: s(d.supplierId) } },
-        { accountId: tr, ...(pay ? { credit: a } : { debit: a }), description: `الخزنة — ${ref}` },
+        d.method === 'شيك' && pay ? { key: 'cheques.payable', credit: a, description: `شيك صادر تحت الصرف — ${ref}` } : { accountId: tr, ...(pay ? { credit: a } : { debit: a }), description: `الخزنة — ${ref}` },
       ] };
     },
   },
@@ -256,15 +282,15 @@ export const POSTING_TEMPLATES: Template[] = [
     build: (d, ctx) => accrualLines(d, ctx),
   },
   {
-    docType: 'client-certificate', version: 1, label: 'مستخلص عميل', source: 'client_certificates (المعتمدة والمحصّلة)',
-    spec: ['مدين: العملاء (1221) بالمستحق، ومحتجز ضمان الأعمال (1223)، وخصم المنبع لنا (1248)، واستهلاك الدفعة المقدمة (2241)، والاستقطاعات من الإيراد (4111)',
+    docType: 'client-certificate', version: 2, label: 'مستخلص عميل', source: 'client_certificates (المعتمدة والمحصّلة)',
+    spec: ['مدين: العملاء (1221) بالمستحق، ومحتجز ضمان الأعمال (1223)، وخصم المنبع لنا (1248)، واستهلاك الدفعة المقدمة (2241)، والاستقطاعات الأخرى من الإيراد (4111)، وخصم مكتب العمل (5154) والتأمينات (5155)',
       'دائن: إيرادات المستخلصات (4111) بأعمال الفترة على مركز تكلفة المشروع، وضريبة القيمة المضافة على المبيعات (2231)',
       'كل مبلغ = الفرق عن المستخلص السابق؛ والسالب بيتقلب. نسب الضرائب هي المسجّلة على المستخلص المعتمد'],
     keys: CERT_KEYS,
     build: (d, ctx) => certificateLines(d, ctx, 1),
   },
   {
-    docType: 'client-certificate-reversal', version: 1, label: 'عكس مستخلص عميل ملغي', source: 'client_certificates (الملغي بعد ما اترحّل)',
+    docType: 'client-certificate-reversal', version: 2, label: 'عكس مستخلص عميل ملغي', source: 'client_certificates (الملغي بعد ما اترحّل)',
     spec: ['عكس قيد المستخلص المرحّل بتاريخ الإلغاء — القيد الأصلي ما بيتعدّلش'],
     keys: CERT_KEYS,
     build: (d, ctx) => certificateLines(d, ctx, -1),
@@ -283,16 +309,24 @@ export const POSTING_TEMPLATES: Template[] = [
     build: (d, ctx) => subcontractLines(d, ctx, -1),
   },
   {
-    docType: 'subcontractor-payment', version: 1, label: 'دفعة مقاول باطن', source: 'subcontractor_payments (السارية)',
-    spec: ['سداد: مدين مقاولي الباطن (2212) / دائن حساب الخزنة', 'رد محتجز: مدين محتجزات مقاولي الباطن (2213) / دائن حساب الخزنة'],
+    docType: 'subcontractor-payment', version: 2, label: 'دفعة مقاول باطن', source: 'subcontractor_payments (السارية)',
+    spec: ['سداد: مدين مقاولي الباطن (2212) / دائن حساب الخزنة', 'رد محتجز: مدين محتجزات مقاولي الباطن (2213) / دائن حساب الخزنة', 'الدفع بشيك: الدائن «أوراق الدفع» (2214) بدل البنك لحد ما البنك يصرف الشيك'],
     keys: SUB_PAY_KEYS,
     build: (d, ctx) => subPaymentLines(d, ctx, 1),
   },
   {
-    docType: 'subcontractor-payment-reversal', version: 1, label: 'عكس دفعة مقاول باطن ملغاة', source: 'subcontractor_payments (الملغاة بعد ما اترحّلت)',
+    docType: 'subcontractor-payment-reversal', version: 2, label: 'عكس دفعة مقاول باطن ملغاة', source: 'subcontractor_payments (الملغاة بعد ما اترحّلت)',
     spec: ['عكس قيد الدفعة المرحّل بتاريخ الإلغاء — القيد الأصلي ما بيتعدّلش'],
     keys: SUB_PAY_KEYS,
     build: (d, ctx) => subPaymentLines(d, ctx, -1),
+  },
+  {
+    docType: 'cheque-settlement', version: 1, label: 'إشعار شيكات (تحصيل/صرف أو ارتداد)', source: 'cheque_settlements (الإشعارات المسجّلة)',
+    spec: ['وارد اتحصّل: مدين حساب البنك المختار / دائن شيكات تحت التحصيل (1214)', 'وارد ارتد: مدين العملاء (1221) وعليه العميل / دائن شيكات تحت التحصيل (1214)',
+      'صادر اتصرف: مدين أوراق الدفع (2214) / دائن حساب البنك', 'صادر ارتد: مدين أوراق الدفع (2214) / دائن الموردين (2211) أو مقاولي الباطن (2212) أو محتجزاتهم (2213) — رجوع التزام الطرف',
+      'الإشعار مالوش حذف: الملغي قبل ما يتولّد له قيد مالوش أثر، وبعد الترحيل التصحيح بقيد عكسي'],
+    keys: ['cheques.receivable', 'cheques.payable', 'ar.control', 'ap.control', 'ap.subcontractors', 'ap.retention', 'cash.main'],
+    build: (d, ctx) => chequeLines(d, ctx),
   },
   {
     docType: 'stock-receipt', version: 1, label: 'استلام مخزني بفاتورة مورد', source: 'warehouses.movements (الوارد المربوط بفاتورة)',
@@ -315,11 +349,18 @@ export const POSTING_TEMPLATES: Template[] = [
     },
   },
   {
-    docType: 'stock-issue', version: 1, label: 'صرف مخزني', source: 'warehouses.movements (المنصرف)',
+    docType: 'stock-issue', version: 3, label: 'صرف مخزني', source: 'warehouses.movements (المنصرف)',
     spec: ['مدين: مواد بناء مستهلكة (5111) بمركز تكلفة المشروع (أو الإدارة العامة) = الكمية × تكلفة الصرف المثبّتة', 'دائن: مخزون مواد البناء (1231)', 'التحويل بين المخازن مالوش قيد، والتسويات قيد يدوي'],
-    keys: ['cost.materials', 'inventory.materials'],
+    keys: ['cost.materials', 'inventory.materials', 'ap.subcontractors'],
     build: (d, ctx) => {
       if (d.type !== 'out') return { skip: 'مش صرف — قالبه لوحده' };
+      if (d.conversionId) return { skip: 'تحويل خامات لصنف — مخزون لمخزون من غير قيد (قالبه لوحده)' };
+      if (d.subcontractorId) { // خامات لمقاول باطن: بتقلّل مستحقه بدل ما تتحمّل مصروف (قيمتها جوه أعمال مستخلصه)
+        const v = movementValue(d);
+        if (!pos(v)) return { skip: 'الصرف من غير تكلفة' };
+        const label = `خامات مصروفة لمقاول باطن${d.workItem ? ` — ${s(d.workItem)}` : ''}`;
+        return { date: s(d.date), description: label, lines: [{ key: 'ap.subcontractors', debit: v, description: label }, { key: 'inventory.materials', credit: v, description: label }] };
+      }
       const a = movementValue(d);
       if (!pos(a)) return { skip: 'الصرف من غير تكلفة' };
       const cc = (d.projectId ? ctx.ccByProjectId(s(d.projectId)) : null) ?? ctx.ccByProjectName(s(d.project)) ?? ctx.adminCc;
@@ -373,7 +414,7 @@ function accrualLines(d: J, ctx: PostCtx): Built | { skip: string } {
 export const templateOf = (docType: string) => POSTING_TEMPLATES.find((t) => t.docType === docType) || null;
 /** المجموعة المصدر لكل نوع */
 /** مصادر علائقية (مش legacy_records): جدولا client_collections و client_certificates */
-export const RELATIONAL_TYPES: readonly string[] = ['client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal'];
+export const RELATIONAL_TYPES: readonly string[] = ['cheque-settlement', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal'];
 export const SOURCE_COLLECTION: Record<string, string> = { 'supplier-invoice': 'ledger.invoices', 'supplier-return': 'ledger.invoices', 'supplier-payment': 'ledger.payments', 'worker-payment': 'workerPayments', cost: 'costs', 'expense-advance': 'expenses', 'stock-receipt': 'warehouses.movements', 'stock-issue': 'warehouses.movements' };
 /** قوالب الاستحقاق: مستنداتها افتراضية (شخص × شهر) من محرك المستحقات */
 export const ACCRUAL_TYPES: Record<string, readonly string[]> = { 'labor-accrual': ['worker', 'driver', 'supervisor', 'employee'], 'equipment-accrual': ['equipment'] };

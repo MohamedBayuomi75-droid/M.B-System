@@ -1,9 +1,12 @@
+import { ActivatedRoute } from '@angular/router';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { fmtDate } from '../core/legacy-format';
 import { errorMessage } from '../core/session.service';
+import { journalLabel, JournalState, loadJournalStates } from '../core/journal-status';
+import { RouterLink } from '@angular/router';
 import { LegacyToast } from './legacy-toast';
 import { money } from './supplier-extras.shared';
 
@@ -21,7 +24,7 @@ const API = '/api/v1/client-certificates';
  */
 @Component({
   selector: 'app-client-certificates',
-  imports: [FormsModule, DocAttachComponent, PageToolsComponent],
+  imports: [FormsModule, RouterLink, DocAttachComponent, PageToolsComponent],
   template: `
     <div class="page" id="crPage">
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
@@ -36,15 +39,16 @@ const API = '/api/v1/client-certificates';
       @if (list(); as l) {
         <div class="stats-row" style="margin-bottom:12px;"><div class="stat-card"><div class="num" id="crCount">{{ l.length }}</div><div class="lbl">مستخلصات</div></div></div>
         <div class="table-wrap"><table class="data-table" id="crTable">
-          <thead><tr><th>الرقم</th><th>العقد</th><th>م.</th><th>التاريخ</th><th>مستحق الفترة</th><th>المطلوب تحصيله</th><th>الحالة</th><th></th></tr></thead>
+          <thead><tr><th>الرقم</th><th>العقد</th><th>م.</th><th>التاريخ</th><th>مستحق الفترة</th><th>المطلوب تحصيله</th><th>الحالة</th>@if (hasJournals()) { <th>القيد</th> }<th></th></tr></thead>
           <tbody>
             @for (c of l; track c.id) {
               <tr [attr.data-cr]="c.id">
                 <td>{{ c.code }}</td><td>{{ contractCode(c.contractId) }}</td><td>{{ c.certNo }}</td><td>{{ fmtDate(c.certDate) }}</td>
                 <td>{{ money(c.periodDue) }}</td><td><b>{{ money(c.payable) }}</b>@if (c.taxUnapproved) { <span class="badge" title="نسب ضريبية غير معتمدة"> ⚠ ضرائب غير معتمدة</span> }</td><td>{{ c.status }}</td>
+                @if (hasJournals()) { <td><a routerLink="/accounting/journals" class="jr-link" [attr.data-jr]="c.id" style="font-size:12px;">{{ jlabel(c.id) }}</a></td> }
                 <td style="white-space:nowrap;"><button type="button" class="btn btn-outline btn-sm btn-open-cr" [attr.data-id]="c.id" (click)="open(c.id)">فتح</button> <app-doc-attach collection="client-certificates" [recordId]="c.id" [canEdit]="!!o()?.can?.edit && c.status !== 'ملغي'" /></td>
               </tr>
-            } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:24px;">لا مستخلصات</td></tr> }
+            } @empty { <tr><td colspan="9" style="text-align:center;color:var(--ink-soft);padding:24px;">لا مستخلصات</td></tr> }
           </tbody>
         </table></div>
       } @else if (!error()) { <p>جاري التحميل…</p> }
@@ -62,7 +66,9 @@ const API = '/api/v1/client-certificates';
               <label>أعمال الفترة *<input class="input" id="crfWorks" inputmode="decimal" [(ngModel)]="fm.currentWorks" /></label>
               <label>إضافات<input class="input" id="crfExtras" inputmode="decimal" [(ngModel)]="fm.extras" /></label>
               <label>مستبعد<input class="input" id="crfExcluded" inputmode="decimal" [(ngModel)]="fm.excluded" /></label>
-              <label>استقطاعات (تراكمي)<input class="input" id="crfDeduct" inputmode="decimal" [(ngModel)]="fm.deductions" /></label>
+              <label>خصم مكتب العمل (تراكمي)<input class="input" id="crfLabor" inputmode="decimal" [(ngModel)]="fm.laborOfficeDeduction" /></label>
+              <label>خصم التأمينات (تراكمي)<input class="input" id="crfInsurance" inputmode="decimal" [(ngModel)]="fm.insuranceDeduction" /></label>
+              <label>استقطاعات أخرى (تراكمي)<input class="input" id="crfDeduct" inputmode="decimal" [(ngModel)]="fm.deductions" /></label>
               <label>استرداد المقدم (تراكمي)<input class="input" id="crfAdvance" inputmode="decimal" [(ngModel)]="fm.advanceDeduct" /></label>
               <label>نسبة الاحتجاز %<input class="input" id="crfRet" inputmode="decimal" [(ngModel)]="fm.retentionPct" placeholder="من العقد" /></label>
               <label>الخصم تحت الحساب % (غير معتمد)<input class="input" id="crfWht" inputmode="decimal" [(ngModel)]="fm.withholdingPct" /></label>
@@ -96,7 +102,10 @@ const API = '/api/v1/client-certificates';
               <tr><td>أعمال الفترة + إضافات − مستبعد</td><td>{{ money(c.currentWorks) }} + {{ money(c.extras) }} − {{ money(c.excluded) }}</td></tr>
               <tr><td>المحتجز ({{ c.retentionPct }}%)</td><td>{{ money(c.retentionAmount) }}</td></tr>
               <tr><td>الخصم تحت الحساب ({{ c.withholdingPct }}%)</td><td>{{ money(c.withholdingAmount) }}</td></tr>
-              <tr><td>استرداد المقدم + الاستقطاعات (تراكمي)</td><td>{{ money(c.advanceDeduct) }} + {{ money(c.deductions) }}</td></tr>
+              <tr><td>استرداد المقدم (تراكمي)</td><td>{{ money(c.advanceDeduct) }}</td></tr>
+              <tr><td>خصم مكتب العمل (تراكمي)</td><td>{{ money(c.laborOfficeDeduction) }}</td></tr>
+              <tr><td>خصم التأمينات (تراكمي)</td><td>{{ money(c.insuranceDeduction) }}</td></tr>
+              <tr><td>استقطاعات أخرى (تراكمي)</td><td>{{ money(c.deductions) }}</td></tr>
               <tr><td>ضريبة القيمة المضافة ({{ c.vatPct }}%)</td><td>{{ money(c.vatAmount) }}</td></tr>
               <tr><td>المحصّل</td><td>{{ money(c.collected) }}</td></tr>
             </tbody></table>
@@ -116,6 +125,10 @@ const API = '/api/v1/client-certificates';
 })
 export class ClientCertificatesPage implements OnInit {
   private readonly http = inject(HttpClient);
+  readonly jstate = signal<Record<string, JournalState>>({});
+  hasJournals() { return Object.keys(this.jstate()).length > 0; }
+  jlabel(id: string) { return journalLabel(this.jstate()[id]); }
+  private async loadJournals() { this.jstate.set(await loadJournalStates(this.http, 'client-certificate', (this.list() ?? []).map((c) => c.id))); }
   private readonly toast = new LegacyToast();
   readonly list = signal<R[] | null>(null); readonly o = signal<R>(null); readonly error = signal(''); readonly busy = signal(false);
   readonly f = signal<R>(null); readonly det = signal<R>(null); readonly prev = signal<R>(null);
@@ -124,23 +137,26 @@ export class ClientCertificatesPage implements OnInit {
   fmtDate = fmtDate; money = money;
   contractCode = (id: string) => (this.o()?.contracts ?? []).find((c: R) => c.id === id)?.code ?? '';
 
+  private readonly route = inject(ActivatedRoute);
   async ngOnInit() {
     try { this.o.set(await firstValueFrom(this.http.get<R>(`${API}/options`))); } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل المستخلصات')); return; }
     await this.load();
+    const one = this.route.snapshot.queryParamMap.get('open'); // من اللوحة: يفتح المستخلص نفسه
+    if (one) await this.open(one);
   }
   async load() {
     this.error.set('');
     let p = new HttpParams();
     if (this.contractId) p = p.set('contractId', this.contractId);
     if (this.status) p = p.set('status', this.status);
-    try { this.list.set(await firstValueFrom(this.http.get<R[]>(API, { params: p }))); }
+    try { this.list.set(await firstValueFrom(this.http.get<R[]>(API, { params: p }))); void this.loadJournals(); }
     catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل المستخلصات')); }
   }
   async open(id: string) {
     try { this.det.set(await firstValueFrom(this.http.get<R>(`${API}/${id}`))); }
     catch (err) { this.toast.show(errorMessage(err, 'تعذر التحميل')); }
   }
-  openNew() { this.prev.set(null); this.f.set({ contractId: '', certDate: new Date().toISOString().slice(0, 10), currentWorks: '', extras: '', excluded: '', deductions: '', advanceDeduct: '', retentionPct: '', withholdingPct: '', vatPct: '', notes: '' }); }
+  openNew() { this.prev.set(null); this.f.set({ contractId: '', certDate: new Date().toISOString().slice(0, 10), currentWorks: '', extras: '', excluded: '', laborOfficeDeduction: '', insuranceDeduction: '', deductions: '', advanceDeduct: '', retentionPct: '', withholdingPct: '', vatPct: '', notes: '' }); }
   openEdit(c: R) {
     this.det.set(null);
     this.f.set({ ...c, extras: c.extras, notes: c.notes ?? '' });
@@ -162,7 +178,7 @@ export class ClientCertificatesPage implements OnInit {
     if (!f.contractId) { this.toast.show('اختر العقد'); return; }
     if (!String(f.currentWorks).trim()) { this.toast.show('أدخل أعمال الفترة'); return; }
     const body: R = { certDate: f.certDate };
-    for (const k of ['currentWorks', 'extras', 'excluded', 'deductions', 'advanceDeduct', 'retentionPct', 'withholdingPct', 'vatPct', 'notes']) if (String(f[k] ?? '').trim()) body[k] = String(f[k]).trim();
+    for (const k of ['currentWorks', 'extras', 'excluded', 'laborOfficeDeduction', 'insuranceDeduction', 'deductions', 'advanceDeduct', 'retentionPct', 'withholdingPct', 'vatPct', 'notes']) if (String(f[k] ?? '').trim()) body[k] = String(f[k]).trim();
     this.busy.set(true);
     try {
       if (f.id) { await firstValueFrom(this.http.patch(`${API}/${f.id}`, { ...body, rev: f.rev })); this.f.set(null); await this.open(f.id); }

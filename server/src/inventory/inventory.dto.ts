@@ -16,11 +16,48 @@ export class ReceiptDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 200) supplierInvoiceId?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 2000) notes?: string;
 }
+export class InvoiceReceiptLineDto {
+  @ApiProperty({ description: 'ترتيب البند في الفاتورة (من صفر)' }) @IsInt() @Min(0) index: number;
+  @ApiProperty({ description: 'الصنف في المخزن' }) @IsString() @Length(1, 200) itemId: string;
+  @ApiPropertyOptional({ description: 'كمية أقل من الفاتورة (استلام جزئي)؛ الأصل كل الباقي' }) @IsOptional() @Matches(QTY) qty?: string;
+}
+export class InvoiceReceiptDto {
+  @ApiProperty() @IsString() @Length(1, 200) invoiceId: string;
+  @ApiProperty() @IsString() @Length(1, 200) locationId: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(DATE) date?: string;
+  @ApiProperty({ type: [InvoiceReceiptLineDto] }) @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => InvoiceReceiptLineDto) lines: InvoiceReceiptLineDto[];
+}
+export class ConversionInputDto {
+  @ApiProperty() @IsString() @Length(1, 200) itemId: string;
+  @ApiProperty({ example: '4' }) @Matches(QTY) qty: string;
+}
+export class ConversionDto {
+  @ApiProperty({ description: 'المخزن اللي بتتصرف منه الخامات' }) @IsString() @Length(1, 200) locationId: string;
+  @ApiPropertyOptional({ description: 'المخزن اللي بيدخله الصنف الناتج؛ الأصل نفس مخزن الخامات' }) @IsOptional() @IsString() @Length(1, 200) toLocationId?: string;
+  @ApiProperty() @IsString() @Length(1, 200) outputItemId: string;
+  @ApiProperty({ example: '3' }) @Matches(QTY) outputQty: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(DATE) date?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 2000) notes?: string;
+  @ApiProperty({ type: [ConversionInputDto] }) @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => ConversionInputDto) inputs: ConversionInputDto[];
+}
+export class TransferLineDto {
+  @ApiProperty() @IsString() @Length(1, 200) itemId: string;
+  @ApiProperty({ example: '4' }) @Matches(QTY) qty: string;
+}
+/** تحويل بين مخزنين بأكتر من صنف في مستند واحد — كله أو لا شيء */
+export class TransferDocDto {
+  @ApiProperty() @IsString() @Length(1, 200) fromLocationId: string;
+  @ApiProperty() @IsString() @Length(1, 200) toLocationId: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(DATE) date?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 2000) notes?: string;
+  @ApiProperty({ type: [TransferLineDto] }) @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => TransferLineDto) lines: TransferLineDto[];
+}
 export class IssueDto {
   @ApiPropertyOptional({ description: 'بند الأعمال اللي الخامة اتصرفت عليه' }) @IsOptional() @IsString() @Length(0, 200) workItem?: string;
   @ApiProperty() @IsString() @Length(1, 200) itemId: string;
   @ApiProperty() @IsString() @Length(1, 200) locationId: string;
   @ApiProperty({ example: '2.5' }) @Matches(QTY) qty: string;
+  @ApiPropertyOptional({ description: 'مقاول باطن: الصرف بيتخصم من مستحقه (لازم projectId)' }) @IsOptional() @IsString() @Length(1, 200) subcontractorId?: string;
   @ApiPropertyOptional({ description: 'المشروع اللي الصرف عليه (معرّف المشروع)' }) @IsOptional() @IsString() @Length(1, 200) projectId?: string;
   @ApiPropertyOptional() @IsOptional() @Matches(DATE) date?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 2000) notes?: string;

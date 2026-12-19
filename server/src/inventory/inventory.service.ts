@@ -9,9 +9,9 @@ import { DataService } from '../data/data.service';
 import { NumberingService } from '../numbering/numbering.service';
 import { StockService } from '../stock/stock.service';
 import { PartyStatusService } from '../party-status/party-status.service';
-import { CancelCountDto, CreateCountDto, AddCountLineDto, IssueDto, ReceiptDto, SaveCountLinesDto } from './inventory.dto';
+import { CancelCountDto, ConversionDto, CreateCountDto, AddCountLineDto, InvoiceReceiptDto, IssueDto, ReceiptDto, SaveCountLinesDto, TransferDocDto } from './inventory.dto';
 import { CountRow, InventoryRepository, LineRow } from './inventory.repository';
-import { codeOf, costOf, fifoStock, issueCost, remainingAverage, stockValue, todayISO, valueOf, varianceOf, year } from './inventory-rules';
+import { codeOf, costLayers, costOf, fifoStock, invoiceLines, issueCost, remainingAverage, stockValue, todayISO, valueOf, varianceOf, year } from './inventory-rules';
 
 const err = (s: number, code: string, message: string) => ({ statusCode: s, code, message });
 const s = (v: unknown) => (v == null ? '' : String(v));
@@ -49,8 +49,9 @@ export class InventoryService {
 
   async options(u: AuthUser) {
     this.assert(u, 'view');
-    const [items, locations, projects] = await Promise.all([this.repo.items(), this.repo.locations(), this.repo.projects()]);
+    const [items, locations, projects, subcontractors] = await Promise.all([this.repo.items(), this.repo.locations(), this.repo.projects(), this.repo.subcontractors()]);
     return {
+      subcontractors,
       items: items.map((i) => ({ id: i.id, code: s(i.data.code), name: s(i.data.name), unit: s(i.data.unit), avgCost: s(i.data.avgCost ?? ''), lastCost: s(i.data.lastCost ?? '') })),
       locations, projects: projects.filter((p) => inScope(u, p.id)),
       can: { add: u.permissions.manageUsers || hasPagePermission(u.permissions, 'warehouses.home', 'add'), edit: u.permissions.manageUsers || hasPagePermission(u.permissions, 'warehouses.home', 'edit') },
@@ -58,7 +59,7 @@ export class InventoryService {
   }
 
   /** كتابة حركة + تحديث تكلفة الصنف في معاملة المزامنة نفسها (تحت قفل الكتابة العام) */
-  private async post(u: AuthUser, kind: 'receipt' | 'issue', dto: ReceiptDto | IssueDto, req: Request) {
+  private async post(u: AuthUser, kind: 'receipt' | 'issue', dto: ReceiptDto | IssueDto, req: Request, invoiceLine?: number) {
     const qty = Money.of(dto.qty);
     if (qty.cmp('0') <= 0) throw new BadRequestException(err(400, 'BAD_QTY', 'الكمية لازم تكون أكبر من صفر'));
     if (kind === 'receipt' && Money.of((dto as ReceiptDto).unitCost).isNegative()) throw new BadRequestException(err(400, 'BAD_COST', 'تكلفة الوحدة لا تكون سالبة'));
@@ -71,6 +72,11 @@ export class InventoryService {
       project = await this.repo.project(pid);
       if (!project) throw new BadRequestException(err(400, 'UNKNOWN_PROJECT', 'المشروع غير موجود'));
       if (!inScope(u, project.id)) throw new ForbiddenException(err(403, 'OUT_OF_PROJECT_SCOPE', 'المشروع خارج نطاق مشروعاتك'));
+    }
+    const subId = kind === 'issue' ? (dto as IssueDto).subcontractorId?.trim() || '' : '';
+    if (subId) {
+      if (!project) throw new BadRequestException(err(400, 'PROJECT_REQUIRED', 'صرف المقاول لازم يتحدد له مشروع'));
+      if (!(await this.repo.subcontractorActive(subId))) throw new BadRequestException(err(400, 'UNKNOWN_SUBCONTRACTOR', 'مقاول الباطن غير موجود أو موقوف'));
     }
     const out: { id: string; unitCost: string; avgCost: string; lastCost: string } = { id: '', unitCost: '', avgCost: '', lastCost: '' };
     await this.data.sync(u, { changes: [] }, {
@@ -88,7 +94,7 @@ export class InventoryService {
           const added = { type: 'in', item_id: dto.itemId, qty: dto.qty, location_id: dto.locationId, to_location_id: '', unit_cost: out.unitCost };
           out.avgCost = remainingAverage([...(await this.repo.itemMovements(dto.itemId, qr)), added], dto.itemId, cur).toFixed();
           changes.push({ collection: 'warehouses.movements', id, op: 'upsert', baseRev: 0, set: { id, type: 'in', itemId: dto.itemId, qty: jsonNumber(dto.qty), locationId: dto.locationId, date, unitCost: jsonNumber(out.unitCost),
-            ...(r.supplierName ? { supplierName: r.supplierName } : {}), ...(r.supplierInvoiceId ? { supplierInvoiceId: r.supplierInvoiceId } : {}), notes: r.notes?.trim() ?? '' } });
+            ...(r.supplierName ? { supplierName: r.supplierName } : {}), ...(r.supplierInvoiceId ? { supplierInvoiceId: r.supplierInvoiceId } : {}), ...(invoiceLine !== undefined ? { invoiceLine } : {}), notes: r.notes?.trim() ?? '' } });
           changes.push({ collection: 'warehouses.items', id: item.id, op: 'upsert', baseRev: item.rev, set: { avgCost: jsonNumber(out.avgCost), lastCost: jsonNumber(out.lastCost) } });
         } else {
           const avail = Money.of(await this.repo.locationQty(dto.itemId, dto.locationId, qr));
@@ -99,7 +105,7 @@ export class InventoryService {
           out.avgCost = remainingAverage([...moves, taken], dto.itemId, cur).toFixed();
           changes.push({ collection: 'warehouses.items', id: item.id, op: 'upsert', baseRev: item.rev, set: { avgCost: jsonNumber(out.avgCost) } });
           changes.push({ collection: 'warehouses.movements', id, op: 'upsert', baseRev: 0, set: { id, type: 'out', itemId: dto.itemId, qty: jsonNumber(dto.qty), locationId: dto.locationId, date, unitCost: jsonNumber(out.unitCost),
-            ...(project ? { project: project.name, projectId: project.id } : {}), ...((dto as IssueDto).workItem?.trim() ? { workItem: (dto as IssueDto).workItem!.trim() } : {}), notes: (dto as IssueDto).notes?.trim() ?? '' } });
+            ...(subId ? { projectId: project!.id, subcontractorId: subId } : project ? { project: project.name, projectId: project.id } : {}), ...((dto as IssueDto).workItem?.trim() ? { workItem: (dto as IssueDto).workItem!.trim() } : {}), notes: (dto as IssueDto).notes?.trim() ?? '' } });
         }
         out.id = id;
         return changes as never;
@@ -110,7 +116,220 @@ export class InventoryService {
       details: { itemId: dto.itemId, locationId: dto.locationId, qty: Money.of(dto.qty).toFixed(5), unitCost: out.unitCost, avgCost: out.avgCost, projectId: project?.id ?? null }, req });
     return { id: out.id, itemId: dto.itemId, qty: Money.of(dto.qty).toFixed(5), unitCost: out.unitCost, avgCost: out.avgCost, lastCost: out.lastCost || null, value: valueOf(dto.qty, Money.of(out.unitCost)).toFixed() };
   }
-  receive(u: AuthUser, dto: ReceiptDto, req: Request) { this.assert(u, 'add'); return this.post(u, 'receipt', dto, req); }
+  async receive(u: AuthUser, dto: ReceiptDto, req: Request) {
+    this.assert(u, 'add');
+    if (dto.supplierInvoiceId?.trim()) { // الخانة لازم تشاور على فاتورة مورد موجودة — رقم الفاتورة بيتحوّل لمعرّفها
+      const ref = dto.supplierInvoiceId.trim();
+      let inv = await this.repo.invoice(ref);
+      if (!inv) { const byNo = await this.repo.invoiceByNo(ref); if (byNo.length > 1) throw new ConflictException(err(409, 'AMBIGUOUS_INVOICE', 'رقم الفاتورة متكرر — اختار الفاتورة من القايمة')); inv = byNo[0] ?? null; }
+      if (!inv) throw new BadRequestException(err(400, 'UNKNOWN_INVOICE', 'فاتورة المورد غير موجودة'));
+      dto = { ...dto, supplierInvoiceId: inv.id };
+    }
+    return this.post(u, 'receipt', dto, req);
+  }
+
+  /** تحويل خامات لصنف: الخامات بتتصرف بتكلفة الأقدم والصنف الناتج بيدخل بإجمالي تكلفتها — كله أو لا شيء (محاولة واحدة تحت قفل المزامنة) */
+  async convert(u: AuthUser, dto: ConversionDto, req: Request) {
+    this.assert(u, 'add');
+    if (!dto.inputs.length) throw new BadRequestException(err(400, 'NO_INPUTS', 'ضيف خامة واحدة على الأقل'));
+    const ids = dto.inputs.map((i) => i.itemId);
+    if (new Set(ids).size !== ids.length) throw new BadRequestException(err(400, 'DUP_INPUT', 'نفس الخامة مكررة'));
+    if (ids.includes(dto.outputItemId)) throw new BadRequestException(err(400, 'SAME_ITEM', 'الصنف الناتج مايبقاش من الخامات'));
+    if (Money.of(dto.outputQty).cmp('0') <= 0 || dto.inputs.some((i) => Money.of(i.qty).cmp('0') <= 0)) throw new BadRequestException(err(400, 'BAD_QTY', 'الكميات لازم تكون أكبر من صفر'));
+    const toLoc = dto.toLocationId || dto.locationId;
+    for (const l of new Set([dto.locationId, toLoc])) if (!(await this.repo.locationExists(l))) throw new BadRequestException(err(400, 'UNKNOWN_LOCATION', 'المخزن غير موجود'));
+    for (const id of [...ids, dto.outputItemId]) { if (!(await this.repo.item(id))) throw new BadRequestException(err(400, 'UNKNOWN_ITEM', 'صنف غير موجود')); await this.partyStatus.assertActive('item', id); }
+    const out = { id: '', totalCost: '', unitCost: '' };
+    await this.data.sync(u, { changes: [] }, {
+      before: async (qr) => {
+        const prefix = await this.repo.movementPrefix(qr);
+        let no = await this.repo.nextMovementNo(qr);
+        const mid = () => prefix + String(no++).padStart(4, '0');
+        const date = dto.date ?? todayISO();
+        const outId = mid(); const conv = outId;
+        const changes: { collection: string; id: string; op: 'upsert'; baseRev: number; set: Record<string, unknown> }[] = [];
+        let total = Money.zero();
+        for (const inp of dto.inputs) {
+          const item = await this.repo.item(inp.itemId, qr);
+          if (!item) throw new BadRequestException(err(400, 'UNKNOWN_ITEM', 'صنف غير موجود'));
+          const cur = costOf(s(item.data.avgCost) || null, s(item.data.lastCost) || null);
+          if (Money.of(inp.qty).cmp(Money.of(await this.repo.locationQty(inp.itemId, dto.locationId, qr))) > 0) throw this.mapConflict({ fields: ['negative_stock'] });
+          const moves = await this.repo.itemMovements(inp.itemId, qr);
+          const unit = issueCost(fifoStock(moves), inp.itemId, dto.locationId, inp.qty, cur).unitCost;
+          total = total.plus(valueOf(inp.qty, unit));
+          const taken = { type: 'out', item_id: inp.itemId, qty: inp.qty, location_id: dto.locationId, to_location_id: '', unit_cost: null };
+          changes.push({ collection: 'warehouses.items', id: item.id, op: 'upsert', baseRev: item.rev, set: { avgCost: jsonNumber(remainingAverage([...moves, taken], inp.itemId, cur).toFixed()) } });
+          const id = mid();
+          changes.push({ collection: 'warehouses.movements', id, op: 'upsert', baseRev: 0, set: { id, type: 'out', itemId: inp.itemId, qty: jsonNumber(inp.qty), locationId: dto.locationId, date, unitCost: jsonNumber(unit.toFixed()), conversionId: conv, notes: dto.notes?.trim() ?? '' } });
+        }
+        const unitCost = total.div(dto.outputQty).round();
+        const outItem = await this.repo.item(dto.outputItemId, qr);
+        if (!outItem) throw new BadRequestException(err(400, 'UNKNOWN_ITEM', 'صنف غير موجود'));
+        const curOut = costOf(s(outItem.data.avgCost) || null, s(outItem.data.lastCost) || null);
+        const added = { type: 'in', item_id: dto.outputItemId, qty: dto.outputQty, location_id: toLoc, to_location_id: '', unit_cost: unitCost.toFixed() };
+        const outAvg = remainingAverage([...(await this.repo.itemMovements(dto.outputItemId, qr)), added], dto.outputItemId, curOut).toFixed();
+        changes.push({ collection: 'warehouses.items', id: outItem.id, op: 'upsert', baseRev: outItem.rev, set: { avgCost: jsonNumber(outAvg), lastCost: jsonNumber(unitCost.toFixed()) } });
+        changes.push({ collection: 'warehouses.movements', id: outId, op: 'upsert', baseRev: 0, set: { id: outId, type: 'in', itemId: dto.outputItemId, qty: jsonNumber(dto.outputQty), locationId: toLoc, date, unitCost: jsonNumber(unitCost.toFixed()), conversionId: conv, notes: dto.notes?.trim() ?? '' } });
+        out.id = outId; out.totalCost = total.round().toFixed(); out.unitCost = unitCost.toFixed();
+        return changes as never;
+      },
+      after: async (_qr, res) => { if (res.conflicts.length) throw this.mapConflict(res.conflicts[0]); },
+    });
+    await this.audit.record({ action: 'inventory.conversion', userId: u.id, username: u.username, entity: 'warehouses.movements', entityId: out.id,
+      details: { outputItemId: dto.outputItemId, outputQty: Money.of(dto.outputQty).toFixed(5), totalCost: out.totalCost, inputs: dto.inputs.map((i) => ({ itemId: i.itemId, qty: Money.of(i.qty).toFixed(5) })) }, req });
+    return out;
+  }
+  /** تحويل متعدد الأصناف بين مخزنين: مستند واحد (transferId = رقم أول حركة)، كله أو لا شيء، ومنع الرصيد السالب على المخزن المصدر. التكلفة مابتتغيّرش (الطبقات بتنتقل) */
+  async transferMany(u: AuthUser, dto: TransferDocDto, req: Request) {
+    this.assert(u, 'add');
+    if (!dto.lines.length) throw new BadRequestException(err(400, 'NO_LINES', 'ضيف صنف واحد على الأقل'));
+    if (dto.fromLocationId === dto.toLocationId) throw new BadRequestException(err(400, 'BAD_TRANSFER', 'اختر مخزناً مختلفاً للتحويل'));
+    const ids = dto.lines.map((l) => l.itemId);
+    if (new Set(ids).size !== ids.length) throw new BadRequestException(err(400, 'DUP_ITEM', 'نفس الصنف مكرر — اجمع الكميات في سطر واحد'));
+    if (dto.lines.some((l) => Money.of(l.qty).cmp('0') <= 0)) throw new BadRequestException(err(400, 'BAD_QTY', 'الكميات لازم تكون أكبر من صفر'));
+    for (const l of [dto.fromLocationId, dto.toLocationId]) if (!(await this.repo.locationExists(l))) throw new BadRequestException(err(400, 'UNKNOWN_LOCATION', 'المخزن غير موجود'));
+    for (const id of ids) { if (!(await this.repo.item(id))) throw new BadRequestException(err(400, 'UNKNOWN_ITEM', 'صنف غير موجود')); await this.partyStatus.assertActive('item', id); }
+    const out = { id: '', count: 0, movements: [] as string[] };
+    await this.data.sync(u, { changes: [] }, {
+      before: async (qr) => {
+        const prefix = await this.repo.movementPrefix(qr);
+        let no = await this.repo.nextMovementNo(qr);
+        const date = dto.date ?? todayISO();
+        const changes: { collection: string; id: string; op: 'upsert'; baseRev: number; set: Record<string, unknown> }[] = [];
+        const doc = prefix + String(no).padStart(4, '0');
+        for (const l of dto.lines) {
+          if (Money.of(l.qty).cmp(Money.of(await this.repo.locationQty(l.itemId, dto.fromLocationId, qr))) > 0) throw this.mapConflict({ fields: ['negative_stock'] });
+          const id = prefix + String(no++).padStart(4, '0');
+          changes.push({ collection: 'warehouses.movements', id, op: 'upsert', baseRev: 0, set: { id, type: 'transfer', itemId: l.itemId, qty: jsonNumber(l.qty), locationId: dto.fromLocationId, toLocationId: dto.toLocationId, date, transferId: doc, notes: dto.notes?.trim() ?? '' } });
+          out.movements.push(id);
+        }
+        out.id = doc; out.count = dto.lines.length;
+        return changes as never;
+      },
+      after: async (_qr, res) => { if (res.conflicts.length) throw this.mapConflict(res.conflicts[0]); },
+    });
+    await this.audit.record({ action: 'inventory.transfer', userId: u.id, username: u.username, entity: 'warehouses.movements', entityId: out.id,
+      details: { fromLocationId: dto.fromLocationId, toLocationId: dto.toLocationId, lines: dto.lines.map((l) => ({ itemId: l.itemId, qty: Money.of(l.qty).toFixed(5) })) }, req });
+    return out;
+  }
+  /** دفاتر المخازن: purchases | transfers | conversions | item (حركة صنف برصيد جاري) */
+  async journals(u: AuthUser, q: { kind?: string; from?: string; to?: string; locationId?: string; itemId?: string }) {
+    this.assert(u, 'view');
+    const kind = q.kind ?? '';
+    if (!['purchases', 'transfers', 'conversions', 'item', 'items'].includes(kind)) throw new BadRequestException(err(400, 'BAD_KIND', 'نوع الدفتر غير معروف'));
+    const D = /^\d{4}-\d{2}-\d{2}$/;
+    for (const d of [q.from, q.to]) if (d && (!D.test(d) || Number.isNaN(Date.parse(d)))) throw new BadRequestException(err(400, 'BAD_DATE', 'التاريخ غير صالح (YYYY-MM-DD)'));
+    if (kind === 'item' && !q.itemId) throw new BadRequestException(err(400, 'ITEM_REQUIRED', 'اختار الصنف'));
+    const [items, locs] = await Promise.all([this.repo.items(), this.repo.locations()]);
+    const iName = new Map(items.map((i) => [i.id, { name: s(i.data.name) || i.id, code: s(i.data.code) }]));
+    const lName = new Map(locs.map((l) => [l.id, l.name]));
+    const from = q.from || '0000-01-01', to = q.to || '9999-12-31', loc = q.locationId || '';
+    const moves = await this.repo.journalMoves(to, kind === 'item' ? null : from, kind === 'item' ? q.itemId! : null);
+    const base = (m: (typeof moves)[number]) => ({ id: m.id, date: m.date, itemId: m.item_id, code: iName.get(m.item_id)?.code ?? '', name: iName.get(m.item_id)?.name ?? m.item_id, fromName: lName.get(m.location_id) ?? '', toName: m.to_location_id ? lName.get(m.to_location_id) ?? '' : '', notes: m.notes });
+    const value = (m: (typeof moves)[number]) => (m.unit_cost == null ? Money.zero() : valueOf(m.qty, Money.of(m.unit_cost)));
+    if (kind === 'purchases') {
+      const rows = moves.filter((m) => m.type === 'in' && !m.conversion_id && (!loc || m.location_id === loc)).map((m) => ({ ...base(m), qty: Money.of(m.qty).toFixed(5), unitCost: m.unit_cost == null ? '' : Money.of(m.unit_cost).toFixed(), value: value(m).toFixed(), supplier: m.supplier, invoice: m.invoice }));
+      return { kind, rows, totals: { value: Money.sum(rows.map((r) => r.value)).round().toFixed(), count: rows.length } };
+    }
+    if (kind === 'transfers') {
+      const rows = moves.filter((m) => m.type === 'transfer' && (!loc || m.location_id === loc || m.to_location_id === loc)).map((m) => ({ ...base(m), qty: Money.of(m.qty).toFixed(5) }));
+      return { kind, rows, totals: { count: rows.length } };
+    }
+    if (kind === 'conversions') {
+      const all = (await this.conversions(u)).rows.filter((c: { date: string }) => c.date >= from && c.date <= to);
+      // الإجماليات المجمّعة: لكل صنف ناتج (كمية وتكلفة) ولكل خام اتصرف (كمية وقيمة)
+      const agg = (pairs: { id: string; name: string; qty: string; value: Money }[]) => {
+        const m = new Map<string, { id: string; name: string; qty: Money; value: Money; count: number }>();
+        for (const p of pairs) { const e = m.get(p.id) ?? { id: p.id, name: p.name, qty: Money.zero(), value: Money.zero(), count: 0 }; e.qty = e.qty.plus(p.qty); e.value = e.value.plus(p.value); e.count += 1; m.set(p.id, e); }
+        return [...m.values()].map((e) => ({ id: e.id, name: e.name, qty: e.qty.toFixed(5), value: e.value.round().toFixed(), count: e.count }));
+      };
+      type Cv = { outputItemId: string; outputName: string; qty: string; unitCost: string; inputs: { itemId: string; name: string; qty: string; unitCost: string }[] };
+      const cv = all as unknown as Cv[];
+      const byOutput = agg(cv.map((c) => ({ id: c.outputItemId, name: c.outputName, qty: c.qty, value: valueOf(c.qty, Money.of(c.unitCost || '0')) })));
+      const byInput = agg(cv.flatMap((c) => c.inputs.map((i) => ({ id: i.itemId, name: i.name, qty: i.qty, value: valueOf(i.qty, Money.of(i.unitCost || '0')) }))));
+      return { kind, rows: all, byOutput, byInput, totals: { count: all.length, outputValue: Money.sum(byOutput.map((r) => r.value)).round().toFixed(), inputValue: Money.sum(byInput.map((r) => r.value)).round().toFixed() } };
+    }
+    // حركة الأصناف مجمّعة: لكل صنف إجمالي الوارد والمنصرف والتحويل والتسويات في الفترة
+    if (kind === 'items') {
+      const m = new Map<string, { id: string; code: string; name: string; in: Money; out: Money; transfer: Money; adjIn: Money; adjOut: Money; opening: Money }>();
+      const row = (id: string) => { let e = m.get(id); if (!e) { e = { id, code: iName.get(id)?.code ?? '', name: iName.get(id)?.name ?? id, in: Money.zero(), out: Money.zero(), transfer: Money.zero(), adjIn: Money.zero(), adjOut: Money.zero(), opening: Money.zero() }; m.set(id, e); } return e; };
+      const all = await this.repo.journalMoves(to, null, null);
+      for (const mv of all) {
+        if (loc && mv.location_id !== loc && mv.to_location_id !== loc) continue;
+        const e = row(mv.item_id); const n = Money.of(mv.qty);
+        const sign = mv.type === 'in' || mv.type === 'adjust_in' ? n : mv.type === 'out' || mv.type === 'adjust_out' ? Money.zero().minus(n) : mv.type === 'transfer' ? (loc ? (mv.location_id === loc ? Money.zero().minus(n) : n) : Money.zero()) : Money.zero();
+        if (mv.date < from) { e.opening = e.opening.plus(sign); continue; }
+        if (mv.type === 'in') e.in = e.in.plus(n); else if (mv.type === 'out') e.out = e.out.plus(n); else if (mv.type === 'transfer') e.transfer = e.transfer.plus(n);
+        else if (mv.type === 'adjust_in') e.adjIn = e.adjIn.plus(n); else if (mv.type === 'adjust_out') e.adjOut = e.adjOut.plus(n);
+      }
+      const rows = [...m.values()].map((e) => ({ itemId: e.id, code: e.code, name: e.name, opening: e.opening.toFixed(5), in: e.in.toFixed(5), out: e.out.toFixed(5), transfer: e.transfer.toFixed(5), adjIn: e.adjIn.toFixed(5), adjOut: e.adjOut.toFixed(5),
+        closing: e.opening.plus(e.in).minus(e.out).plus(e.adjIn).minus(e.adjOut).toFixed(5) })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+      return { kind, rows, totals: { items: rows.length } };
+    }
+    // حركة صنف: رصيد جاري (التحويل صافيه صفر على كل المخازن)
+    let bal = Money.zero(); let opening = Money.zero();
+    const delta = (m: (typeof moves)[number]) => {
+      const n = Money.of(m.qty);
+      if (m.type === 'in' || m.type === 'adjust_in') return !loc || m.location_id === loc ? n : Money.zero();
+      if (m.type === 'out' || m.type === 'adjust_out') return !loc || m.location_id === loc ? Money.zero().minus(n) : Money.zero();
+      if (m.type === 'transfer') return !loc ? Money.zero() : m.location_id === loc ? Money.zero().minus(n) : m.to_location_id === loc ? n : Money.zero();
+      return Money.zero();
+    };
+    const label: Record<string, string> = { in: 'استلام', out: 'صرف', transfer: 'تحويل', adjust_in: 'تسوية+', adjust_out: 'تسوية-' };
+    const rows: (ReturnType<typeof base> & { type: string; qty: string; balance: string; ref: string })[] = [];
+    for (const m of moves) {
+      const d = delta(m);
+      if (m.date < from) { opening = opening.plus(d); bal = bal.plus(d); continue; }
+      bal = bal.plus(d);
+      if (loc && m.location_id !== loc && m.to_location_id !== loc) continue;
+      rows.push({ ...base(m), type: label[m.type] ?? m.type, qty: d.toFixed(5), balance: bal.toFixed(5), ref: m.invoice || m.supplier || m.project || (m.conversion_id ? `تحويل ${m.conversion_id}` : '') });
+    }
+    return { kind, itemId: q.itemId, opening: opening.toFixed(5), closing: bal.toFixed(5), rows };
+  }
+  /** دفتر التحويلات: الصنف الناتج وخاماته */
+  async conversions(u: AuthUser) {
+    this.assert(u, 'view');
+    const [moves, items] = await Promise.all([this.repo.conversionMoves(), this.repo.items()]);
+    const name = new Map(items.map((i) => [i.id, s(i.data.name) || i.id]));
+    const rows = new Map<string, { id: string; date: string; outputItemId: string; outputName: string; qty: string; unitCost: string; locationId: string; inputs: { itemId: string; name: string; qty: string; unitCost: string }[] }>();
+    for (const m of moves) if (m.data.type === 'in') rows.set(s(m.data.conversionId), { id: s(m.data.conversionId), date: s(m.data.date), outputItemId: s(m.data.itemId), outputName: name.get(s(m.data.itemId)) ?? '', qty: Money.of(s(m.data.qty)).toFixed(5), unitCost: Money.of(s(m.data.unitCost)).toFixed(), locationId: s(m.data.locationId), inputs: [] });
+    for (const m of moves) if (m.data.type === 'out') rows.get(s(m.data.conversionId))?.inputs.push({ itemId: s(m.data.itemId), name: name.get(s(m.data.itemId)) ?? '', qty: Money.of(s(m.data.qty)).toFixed(5), unitCost: Money.of(s(m.data.unitCost)).toFixed() });
+    return { rows: [...rows.values()] };
+  }
+
+  /** فواتير الموردين المتاحة للاستلام + بنودها (الكمية والسعر والباقي) */
+  async invoiceChoices(u: AuthUser) { this.assert(u, 'view'); return { rows: await this.repo.invoiceChoices() }; }
+  async invoiceLinesOf(u: AuthUser, invoiceId: string) {
+    this.assert(u, 'view');
+    const inv = await this.repo.invoice(invoiceId);
+    if (!inv) throw new NotFoundException(err(404, 'NOT_FOUND', 'الفاتورة غير موجودة'));
+    const [received, items] = await Promise.all([this.repo.receivedByLine(inv.id), this.repo.items()]);
+    const byCode = new Map(items.filter((i) => s(i.data.code)).map((i) => [s(i.data.code), i.id]));
+    return { id: inv.id, invoiceNo: s(inv.data.invoiceNo) || inv.id, date: s(inv.data.date), supplierName: await this.repo.supplierName(s(inv.data.supplierId)), isReturn: !!inv.data.isReturn, cancelled: !!inv.data.cancelled,
+      lines: invoiceLines(inv.data).map((l) => { const got = received.get(l.index) ?? '0'; return { ...l, received: Money.of(got).toFixed(5), remaining: l.qty ? Money.of(l.qty).minus(got).toFixed(5) : null, suggestedItemId: byCode.get(l.internalCode) ?? '' }; }) };
+  }
+  /** استلام بنود من فاتورة مورد: الكمية والتكلفة من الفاتورة، والمجموع المستلم لكل بند ماينفعش يعدّي كمية الفاتورة */
+  async receiveFromInvoice(u: AuthUser, dto: InvoiceReceiptDto, req: Request) {
+    this.assert(u, 'add');
+    const info = await this.invoiceLinesOf(u, dto.invoiceId);
+    if (info.isReturn || info.cancelled) throw new ConflictException(err(409, 'INVOICE_NOT_RECEIVABLE', 'الفاتورة مرتجع أو ملغية — مينفعش استلام منها'));
+    if (!dto.lines.length) throw new BadRequestException(err(400, 'NO_LINES', 'اختار بند واحد على الأقل'));
+    const plan: { dto: ReceiptDto; index: number }[] = [];
+    const left = new Map(info.lines.map((l) => [l.index, l]));
+    const seen = new Set<number>();
+    for (const l of dto.lines) {
+      const line = left.get(l.index);
+      if (!line || !line.qty || !line.unitPrice) throw new BadRequestException(err(400, 'BAD_LINE', `البند ${l.index + 1} مش موجود أو من غير كمية وسعر`));
+      if (seen.has(l.index)) throw new BadRequestException(err(400, 'DUP_LINE', 'نفس البند مكرر'));
+      seen.add(l.index);
+      const qty = l.qty ?? line.remaining!;
+      if (Money.of(qty).cmp('0') <= 0 || Money.of(qty).cmp(line.remaining!) > 0) throw new ConflictException(err(409, 'OVER_RECEIPT', `الكمية المطلوبة أكبر من الباقي في البند ${l.index + 1} (${line.remaining})`));
+      plan.push({ index: l.index, dto: { itemId: l.itemId, locationId: dto.locationId, qty: Money.of(qty).toFixed(5).replace(/\.?0+$/, ''), unitCost: line.unitPrice, date: dto.date, supplierName: info.supplierName || undefined, supplierInvoiceId: info.id, notes: `فاتورة ${info.invoiceNo}` } });
+    }
+    const ids: string[] = [];
+    for (const p of plan) ids.push((await this.post(u, 'receipt', p.dto, req, p.index)).id);
+    return { invoiceId: info.id, movements: ids };
+  }
   issue(u: AuthUser, dto: IssueDto, req: Request) { this.assert(u, 'add'); return this.post(u, 'issue', dto, req); }
 
   /** تقييم المخزون: كمية × متوسط التكلفة لكل صنف (إجمالي المخازن أو مخزن واحد) + إجمالي بـ Money */
@@ -152,6 +371,32 @@ export class InventoryService {
     }).filter((r) => !Money.of(r.qty).isZero());
     return { asOf, locationId: locationId ?? null, rows, totals: { value: Money.sum(rows.map((r) => r.value)).round().toFixed(), items: rows.length, withoutCost: rows.filter((r) => r.noCost).length, estimatedCost: rows.filter((r) => r.costEstimated).length },
       note: 'تقييم تاريخي بإعادة تشغيل الحركات المسجّلة لحد التاريخ (الوارد أولاً يصرف أولاً). الأصناف اللي حركاتها من غير تكلفة بتاخد تكلفة الصنف الحالية وبتتعلّم «تقديرية»؛ ومبيعكسش تعديلات حركات اتعدلت بعد التاريخ.' };
+  }
+
+  /** طبقات التكلفة الباقية لصنف: تاريخ الوارد والكمية والتكلفة والقيمة (الوارد أولاً يصرف أولاً) — للعرض بس */
+  async layers(u: AuthUser, itemId: string, locationId?: string, asOf?: string) {
+    this.assert(u, 'view');
+    if (!itemId) throw new BadRequestException(err(400, 'ITEM_REQUIRED', 'اختار الصنف'));
+    if (locationId && !(await this.repo.locationExists(locationId))) throw new BadRequestException(err(400, 'UNKNOWN_LOCATION', 'المخزن غير موجود'));
+    const today = todayISO();
+    if (asOf) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(asOf) || Number.isNaN(Date.parse(asOf))) throw new BadRequestException(err(400, 'BAD_DATE', 'تاريخ التقييم غير صالح (YYYY-MM-DD)'));
+      if (asOf > today) throw new BadRequestException(err(400, 'FUTURE_DATE', 'مينفعش تقييم لتاريخ مستقبلي'));
+    }
+    const [items, locs, moves] = await Promise.all([this.repo.items(), this.repo.locations(), this.repo.movementsUpTo(asOf || '9999-12-31')]);
+    const item = items.find((i) => i.id === itemId);
+    if (!item) throw new NotFoundException(err(404, 'NOT_FOUND', 'الصنف غير موجود'));
+    const lName = new Map(locs.map((l) => [l.id, l.name]));
+    const fallback = costOf(s(item.data.avgCost) || null, s(item.data.lastCost) || null);
+    const rows = costLayers(fifoStock(moves), itemId, locationId || null).map((l) => {
+      const unit = l.cost ?? fallback;
+      return { date: moves[l.seq]?.date ?? '', locationId: l.locationId, locationName: lName.get(l.locationId) ?? l.locationId, qty: l.qty.toFixed(5), unitCost: unit.toFixed(), value: l.qty.times(unit).round().toFixed(), estimated: l.cost == null };
+    });
+    const qty = Money.sum(rows.map((r) => r.qty));
+    const value = Money.sum(rows.map((r) => r.value)).round();
+    return { itemId, code: s(item.data.code), name: s(item.data.name), unit: s(item.data.unit), asOf: asOf || today, locationId: locationId ?? null, rows,
+      totals: { qty: qty.toFixed(5), value: value.toFixed(), layers: rows.length, avgCost: qty.isZero() ? '0.000000' : value.div(qty).round().toFixed() },
+      note: 'طبقات الوارد الباقية بالترتيب اللي بتتصرف بيه. «تقديرية» = الطبقة من غير تكلفة مسجّلة وبتتقيّم بآخر تكلفة للصنف.' };
   }
 
   // ---------------- الجرد

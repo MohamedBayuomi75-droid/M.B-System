@@ -396,6 +396,17 @@
     ],
     "type": "object"
    },
+   "CancelChequeNoticeDto": {
+    "properties": {
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason"
+    ],
+    "type": "object"
+   },
    "CancelCollectionDto": {
     "properties": {
      "reason": {
@@ -645,6 +656,26 @@
      "seq",
      "hasMore",
      "changes"
+    ],
+    "type": "object"
+   },
+   "ChequeItemDto": {
+    "properties": {
+     "sourceId": {
+      "type": "string"
+     },
+     "sourceType": {
+      "enum": [
+       "client-collection",
+       "supplier-payment",
+       "subcontractor-payment"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "sourceType",
+     "sourceId"
     ],
     "type": "object"
    },
@@ -905,6 +936,60 @@
     "required": [
      "rev",
      "status"
+    ],
+    "type": "object"
+   },
+   "ConversionDto": {
+    "properties": {
+     "date": {
+      "type": "string"
+     },
+     "inputs": {
+      "items": {
+       "$ref": "#/components/schemas/ConversionInputDto"
+      },
+      "type": "array"
+     },
+     "locationId": {
+      "description": "المخزن اللي بتتصرف منه الخامات",
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "outputItemId": {
+      "type": "string"
+     },
+     "outputQty": {
+      "example": "3",
+      "type": "string"
+     },
+     "toLocationId": {
+      "description": "المخزن اللي بيدخله الصنف الناتج؛ الأصل نفس مخزن الخامات",
+      "type": "string"
+     }
+    },
+    "required": [
+     "locationId",
+     "outputItemId",
+     "outputQty",
+     "inputs"
+    ],
+    "type": "object"
+   },
+   "ConversionInputDto": {
+    "properties": {
+     "itemId": {
+      "type": "string"
+     },
+     "qty": {
+      "example": "4",
+      "type": "string"
+     }
+    },
+    "required": [
+     "itemId",
+     "qty"
     ],
     "type": "object"
    },
@@ -1200,13 +1285,21 @@
       "type": "string"
      },
      "deductions": {
-      "description": "استقطاعات تراكمية لحد المستخلص ده",
+      "description": "استقطاعات أخرى تراكمية لحد المستخلص ده",
       "type": "string"
      },
      "excluded": {
       "type": "string"
      },
      "extras": {
+      "type": "string"
+     },
+     "insuranceDeduction": {
+      "description": "خصم التأمينات الاجتماعية (تراكمي)",
+      "type": "string"
+     },
+     "laborOfficeDeduction": {
+      "description": "خصم مكتب العمل (تراكمي)",
       "type": "string"
      },
      "notes": {
@@ -1256,6 +1349,41 @@
      "orderDate",
      "amount",
      "reason"
+    ],
+    "type": "object"
+   },
+   "CreateChequeNoticeDto": {
+    "properties": {
+     "date": {
+      "example": "2026-12-19",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ChequeItemDto"
+      },
+      "type": "array"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "outcome": {
+      "description": "اتحصّل/اتصرف من البنك، أو ارتد",
+      "enum": [
+       "cleared",
+       "bounced"
+      ],
+      "type": "string"
+     },
+     "treasuryId": {
+      "description": "البنك: إلزامي للتحصيل/الصرف، ومالوش لازمة للارتداد",
+      "type": "string"
+     }
+    },
+    "required": [
+     "outcome",
+     "date",
+     "items"
     ],
     "type": "object"
    },
@@ -2852,7 +2980,8 @@
        "subcontractor-certificate",
        "subcontractor-certificate-reversal",
        "subcontractor-payment",
-       "subcontractor-payment-reversal"
+       "subcontractor-payment-reversal",
+       "cheque-settlement"
       ],
       "type": "string"
      }
@@ -2933,6 +3062,52 @@
     ],
     "type": "object"
    },
+   "InvoiceReceiptDto": {
+    "properties": {
+     "date": {
+      "type": "string"
+     },
+     "invoiceId": {
+      "type": "string"
+     },
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/InvoiceReceiptLineDto"
+      },
+      "type": "array"
+     },
+     "locationId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "invoiceId",
+     "locationId",
+     "lines"
+    ],
+    "type": "object"
+   },
+   "InvoiceReceiptLineDto": {
+    "properties": {
+     "index": {
+      "description": "ترتيب البند في الفاتورة (من صفر)",
+      "type": "number"
+     },
+     "itemId": {
+      "description": "الصنف في المخزن",
+      "type": "string"
+     },
+     "qty": {
+      "description": "كمية أقل من الفاتورة (استلام جزئي)؛ الأصل كل الباقي",
+      "type": "string"
+     }
+    },
+    "required": [
+     "index",
+     "itemId"
+    ],
+    "type": "object"
+   },
    "IssueDto": {
     "properties": {
      "date": {
@@ -2953,6 +3128,10 @@
      },
      "qty": {
       "example": "2.5",
+      "type": "string"
+     },
+     "subcontractorId": {
+      "description": "مقاول باطن: الصرف بيتخصم من مستحقه (لازم projectId)",
       "type": "string"
      },
      "workItem": {
@@ -3625,6 +3804,8 @@
        "reject",
        "reopen",
        "data",
+       "approve",
+       "returnDoc",
        "comment",
        "deleteComment",
        "restoreComment"
@@ -5132,6 +5313,42 @@
     ],
     "type": "object"
    },
+   "StepSettingDto": {
+    "properties": {
+     "days": {
+      "description": "المدة بالأيام (0 = من غير ميعاد تلقائي)",
+      "type": "number"
+     },
+     "key": {
+      "type": "string"
+     },
+     "responsible": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "key"
+    ],
+    "type": "object"
+   },
+   "StepSettingsDto": {
+    "properties": {
+     "rev": {
+      "type": "number"
+     },
+     "steps": {
+      "items": {
+       "$ref": "#/components/schemas/StepSettingDto"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "rev",
+     "steps"
+    ],
+    "type": "object"
+   },
    "SubContractStatusDto": {
     "properties": {
      "rev": {
@@ -5317,6 +5534,34 @@
     ],
     "type": "object"
    },
+   "TransferDocDto": {
+    "properties": {
+     "date": {
+      "type": "string"
+     },
+     "fromLocationId": {
+      "type": "string"
+     },
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/TransferLineDto"
+      },
+      "type": "array"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "toLocationId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "fromLocationId",
+     "toLocationId",
+     "lines"
+    ],
+    "type": "object"
+   },
    "TransferDto": {
     "properties": {
      "date": {
@@ -5343,6 +5588,22 @@
      "itemId",
      "fromLocationId",
      "toLocationId",
+     "qty"
+    ],
+    "type": "object"
+   },
+   "TransferLineDto": {
+    "properties": {
+     "itemId": {
+      "type": "string"
+     },
+     "qty": {
+      "example": "4",
+      "type": "string"
+     }
+    },
+    "required": [
+     "itemId",
      "qty"
     ],
     "type": "object"
@@ -5604,13 +5865,21 @@
       "type": "string"
      },
      "deductions": {
-      "description": "استقطاعات تراكمية لحد المستخلص ده",
+      "description": "استقطاعات أخرى تراكمية لحد المستخلص ده",
       "type": "string"
      },
      "excluded": {
       "type": "string"
      },
      "extras": {
+      "type": "string"
+     },
+     "insuranceDeduction": {
+      "description": "خصم التأمينات الاجتماعية (تراكمي)",
+      "type": "string"
+     },
+     "laborOfficeDeduction": {
+      "description": "خصم مكتب العمل (تراكمي)",
       "type": "string"
      },
      "notes": {
@@ -9359,6 +9628,122 @@
     "summary": "لوجو الشركة (PNG). من غير لوجو مرفوع بيحوّل للوجو الأصلي",
     "tags": [
      "v1 settings"
+    ]
+   }
+  },
+  "/api/v1/cheques/notices": {
+   "get": {
+    "operationId": "ChequesController_list",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "دفتر إشعارات الشيكات",
+    "tags": [
+     "v1 cheques"
+    ]
+   },
+   "post": {
+    "operationId": "ChequesController_create",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateChequeNoticeDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إشعار شيكات: اتحصّل/اتصرف من البنك أو ارتد — CHQ-سنة-nnnnn",
+    "tags": [
+     "v1 cheques"
+    ]
+   }
+  },
+  "/api/v1/cheques/notices/{id}/cancel": {
+   "post": {
+    "operationId": "ChequesController_cancel",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CancelChequeNoticeDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إلغاء إشعار لسه مالوش قيد",
+    "tags": [
+     "v1 cheques"
+    ]
+   }
+  },
+  "/api/v1/cheques/pending": {
+   "get": {
+    "operationId": "ChequesController_pending",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "direction",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "بيان الشيكات تحت التحصيل (direction=in) أو تحت الصرف (direction=out)",
+    "tags": [
+     "v1 cheques"
     ]
    }
   },
@@ -16772,6 +17157,43 @@
     ]
    }
   },
+  "/api/v1/gl/posting/status": {
+   "get": {
+    "operationId": "PostingController_status",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "docType",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "ids",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حالة القيد لمستندات من نوع واحد (docType + ids مفصولة بفاصلة): القيد الأصلي وقيد العكس",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
   "/api/v1/gl/posting/templates": {
    "get": {
     "operationId": "PostingController_templates",
@@ -17599,6 +18021,54 @@
     ]
    }
   },
+  "/api/v1/inventory/conversions": {
+   "get": {
+    "operationId": "InventoryController_conversions",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "دفتر تحويلات الخامات",
+    "tags": [
+     "v1 inventory"
+    ]
+   },
+   "post": {
+    "operationId": "InventoryController_convert",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ConversionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تحويل خامات لصنف: الخامات بتتصرف بتكلفة الأقدم والناتج بيدخل بإجمالي تكلفتها (كله أو لا شيء)",
+    "tags": [
+     "v1 inventory"
+    ]
+   }
+  },
   "/api/v1/inventory/counts": {
    "get": {
     "operationId": "InventoryController_listCounts",
@@ -17821,6 +18291,55 @@
     ]
    }
   },
+  "/api/v1/inventory/invoice-lines/{id}": {
+   "get": {
+    "operationId": "InventoryController_invoiceLines",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "بنود فاتورة مورد: الكمية والسعر والمستلم والباقي والصنف المقترح بالكود الداخلي",
+    "tags": [
+     "v1 inventory"
+    ]
+   }
+  },
+  "/api/v1/inventory/invoices": {
+   "get": {
+    "operationId": "InventoryController_invoiceChoices",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "فواتير الموردين السارية للاختيار في شاشة الاستلام",
+    "tags": [
+     "v1 inventory"
+    ]
+   }
+  },
   "/api/v1/inventory/issues": {
    "post": {
     "operationId": "InventoryController_issue",
@@ -17846,6 +18365,112 @@
      }
     ],
     "summary": "صرف بتكلفة المتوسط وقت الحركة (مثبّتة) — الرصيد السالب ممنوع (B-50)",
+    "tags": [
+     "v1 inventory"
+    ]
+   }
+  },
+  "/api/v1/inventory/journals": {
+   "get": {
+    "operationId": "InventoryController_journals",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "from",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "locationId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "itemId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "دفاتر المخازن: purchases|transfers|conversions|items (مجمّعة)|item (حركة صنف برصيد جاري)",
+    "tags": [
+     "v1 inventory"
+    ]
+   }
+  },
+  "/api/v1/inventory/layers": {
+   "get": {
+    "operationId": "InventoryController_layers",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "itemId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "locationId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "asOf",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "طبقات التكلفة الباقية لصنف (تاريخ الوارد والكمية والتكلفة) — الوارد أولاً يصرف أولاً",
     "tags": [
      "v1 inventory"
     ]
@@ -17896,6 +18521,66 @@
      }
     ],
     "summary": "استلام بتكلفة وحدة — المتوسط المتحرك بيتحسب على السيرفر (6 خانات HALF_UP)",
+    "tags": [
+     "v1 inventory"
+    ]
+   }
+  },
+  "/api/v1/inventory/receipts/from-invoice": {
+   "post": {
+    "operationId": "InventoryController_receiveFromInvoice",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/InvoiceReceiptDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "استلام بنود فاتورة مورد في مخزن — الكمية والتكلفة من الفاتورة، والمستلم ماعدّيش كمية البند",
+    "tags": [
+     "v1 inventory"
+    ]
+   }
+  },
+  "/api/v1/inventory/transfers": {
+   "post": {
+    "operationId": "InventoryController_transferMany",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TransferDocDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تحويل بين مخزنين بأكتر من صنف في مستند واحد — كله أو لا شيء، الرصيد السالب ممنوع (B-50)، والطبقات بتنتقل بتكلفتها",
     "tags": [
      "v1 inventory"
     ]
@@ -19678,6 +20363,54 @@
      }
     ],
     "summary": "خطة ترحيل المشروعات — قراءة بس (dry-run)",
+    "tags": [
+     "v1 projects"
+    ]
+   }
+  },
+  "/api/v1/projects/step-settings": {
+   "get": {
+    "operationId": "ProjectsController_stepSettings",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إعدادات خطوات المسار: المدة والمسؤول الافتراضي لكل خطوة",
+    "tags": [
+     "v1 projects"
+    ]
+   },
+   "put": {
+    "operationId": "ProjectsController_saveStepSettings",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StepSettingsDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حفظ مدة ومسؤول كل خطوة (برقم النسخة)",
     "tags": [
      "v1 projects"
     ]

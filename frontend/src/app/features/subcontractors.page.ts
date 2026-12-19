@@ -1,5 +1,6 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { journalLabel, JournalState, loadJournalStates } from '../core/journal-status';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -146,12 +147,13 @@ const micro = (v: unknown): bigint => { const [i, d = ''] = String(v || '0').spl
             }
             @case ('payments') {
               <div class="table-wrap"><table class="data-table" id="ptPayments">
-                <thead><tr><th>الرقم</th><th>النوع</th><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th><th>المرجع</th><th>الحالة</th><th></th></tr></thead>
+                <thead><tr><th>الرقم</th><th>النوع</th><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th><th>المرجع</th><th>الحالة</th>@if (hasJournals()) { <th>القيد</th> }<th></th></tr></thead>
                 <tbody>@for (x of payments(); track x.id) {
                   <tr><td>{{ x.code }}</td><td>{{ kind(x.kind) }}</td><td>{{ x.date }}</td><td>{{ m(x.amount) }}</td><td>{{ x.method }}</td><td>{{ x.transferRef }}</td>
                     <td>{{ x.status }}@if (x.cancelReason) { <small> — {{ x.cancelReason }}</small> }</td>
+                    @if (hasJournals()) { <td><a routerLink="/accounting/journals" class="jr-link" [attr.data-jr]="x.id" style="font-size:12px;">{{ jlabel(x.id) }}</a></td> }
                     <td>@if (can().edit && x.status === 'سارية') { <button type="button" class="btn btn-outline btn-sm py-cancel" (click)="cancelling.set(x.id); reason = ''">إلغاء</button> }</td></tr>
-                } @empty { <tr><td colspan="8">مفيش دفعات للمقاول ده لسه</td></tr> }</tbody></table></div>
+                } @empty { <tr><td colspan="9">مفيش دفعات للمقاول ده لسه</td></tr> }</tbody></table></div>
               @if (cancelling()) {
                 <div class="btn-row" style="gap:6px;margin-top:8px;flex-wrap:wrap;">
                   <input id="pyReason" class="input" placeholder="سبب إلغاء الدفعة" [(ngModel)]="reason">
@@ -162,7 +164,7 @@ const micro = (v: unknown): bigint => { const [i, d = ''] = String(v || '0').spl
               @if (can().add && p.due !== null) {
                 <div class="card" style="padding:14px;margin-top:12px;">
                   <h3 style="margin-top:0;">دفعة جديدة</h3>
-                  <p style="margin:0 0 8px;font-size:12.5px;color:var(--ink-soft);">المستحق الباقي {{ m(p.due) }} · المحتجز الباقي {{ m(p.retentionDue) }}</p>
+                  <p style="margin:0 0 8px;font-size:12.5px;color:var(--ink-soft);">المستحق الباقي {{ m(p.due) }} · المحتجز الباقي {{ m(p.retentionDue) }}@if (p.materials && m(p.materials) !== m('0')) { · خامات مصروفة {{ m(p.materials) }} }</p>
                   <div class="info-grid">
                     <div class="info-field"><label>النوع</label><select id="pyKind" [(ngModel)]="py.kind"><option value="pay">سداد من المستحق</option><option value="retention">رد محتجز</option></select></div>
                     <div class="info-field"><label>المبلغ *</label><input id="pyAmount" inputmode="decimal" [(ngModel)]="py.amount"></div>
@@ -229,6 +231,10 @@ const micro = (v: unknown): bigint => { const [i, d = ''] = String(v || '0').spl
 })
 export class SubcontractorsPage implements OnInit {
   private readonly http = inject(HttpClient);
+  readonly jstate = signal<Record<string, JournalState>>({});
+  hasJournals() { return Object.keys(this.jstate()).length > 0; }
+  jlabel(id: string) { return journalLabel(this.jstate()[id]); }
+  private async loadJournals() { this.jstate.set(await loadJournalStates(this.http, 'subcontractor-payment', this.payments().map((x: { id: string }) => x.id))); }
   private readonly toast = new LegacyToast();
   readonly tabs: [Tab, string][] = [['info', 'البيانات'], ['contracts', 'العقود'], ['certs', 'المستخلصات'], ['payments', 'الدفعات'], ['statement', 'كشف الحساب']];
   readonly tab = signal<Tab>('info');
@@ -297,7 +303,7 @@ export class SubcontractorsPage implements OnInit {
   }
   private async loadPayments() {
     this.payments.set([]);
-    try { this.payments.set(await this.get<P[]>(`/payments?subcontractorId=${this.activeId()}`)); } catch (e) { this.error.set(errorMessage(e, 'تعذر التحميل')); }
+    try { this.payments.set(await this.get<P[]>(`/payments?subcontractorId=${this.activeId()}`)); void this.loadJournals(); } catch (e) { this.error.set(errorMessage(e, 'تعذر التحميل')); }
   }
   private async loadStatement() {
     this.statement.set(null);

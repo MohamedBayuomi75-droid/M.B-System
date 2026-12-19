@@ -65,7 +65,7 @@ describe('posting: client certificates and warehouse movements', () => {
     }
     ids.contract = (await post('/api/v1/client-contracts', { customerId: 'cu1', projectId: 'p1', title: 'عقد', originalValue: '1000000', retentionPct: '10' })).body.id;
     ids.c1 = await certificate({ certDate: '2027-02-10', currentWorks: '100000.10', extras: '0.20', excluded: '0.05', deductions: '1000', advanceDeduct: '2000', withholdingPct: '3', vatPct: '14' });
-    ids.c2 = await certificate({ certDate: '2027-03-10', currentWorks: '50000', deductions: '1000', advanceDeduct: '2000', withholdingPct: '3', vatPct: '14' });
+    ids.c2 = await certificate({ certDate: '2027-03-10', currentWorks: '50000', deductions: '1000', laborOfficeDeduction: '400', insuranceDeduction: '800', advanceDeduct: '2000', withholdingPct: '3', vatPct: '14' });
     ids.draft = (await post(C, { contractId: ids.contract, certDate: '2027-03-20', currentWorks: '7' })).body.id;
 
     const receive = async (body: Record<string, unknown>) => (await post(`${I}/receipts`, { itemId: 'it1', locationId: 'L1', ...body })).body.id as string;
@@ -91,11 +91,13 @@ describe('posting: client certificates and warehouse movements', () => {
     ]);
     // التاني: الفرق عن الأول بس (الاستقطاع ودفعة المقدم تراكميين وماتغيروش)
     expect(await stored('client-certificate', ids.c2)).toEqual([
-      '1221|50500.000000|0.000000||cu1',
+      '1221|49300.000000|0.000000||cu1',
       '1223|5000.000000|0.000000||cu1',
       '1248|1500.000000|0.000000||',
       '2231|0.000000|7000.000000||',
       '4111|0.000000|50000.000000|p1|',
+      '5154|400.000000|0.000000|p1|',
+      '5155|800.000000|0.000000|p1|',
     ]);
     expect(await stored('client-certificate', ids.draft)).toEqual([]);
     expect((await gen('client-certificate')).body.code).toBe('NOTHING_TO_POST');
@@ -112,12 +114,23 @@ describe('posting: client certificates and warehouse movements', () => {
     const g = await gen('client-certificate-reversal', '2020-01-01', '2099-12-31');
     expect([g.status, g.body.journalCount]).toEqual([201, 1]);
     expect(await stored('client-certificate-reversal', ids.c2)).toEqual([
-      '1221|0.000000|50500.000000||cu1',
+      '1221|0.000000|49300.000000||cu1',
       '1223|0.000000|5000.000000||cu1',
       '1248|0.000000|1500.000000||',
       '2231|7000.000000|0.000000||',
       '4111|50000.000000|0.000000|p1|',
+      '5154|0.000000|400.000000|p1|',
+      '5155|0.000000|800.000000|p1|',
     ]);
+    // حالة القيد لكل مستند (لعمود «القيد» في الشاشات)
+    const S = `${P}/status?docType=client-certificate&ids=${ids.c1},${ids.c2},${ids.draft}`;
+    const st = (await t.http().get(S).set(bearer(fm.token))).body;
+    expect(st[ids.c1].journal).toMatchObject({ status: expect.any(String), id: expect.any(String) });
+    expect(st[ids.c2].journal).not.toBeNull();
+    expect(st[ids.c2].reversal).not.toBeNull();
+    expect(st[ids.draft]).toEqual({ journal: null, reversal: null });
+    expect((await t.http().get(S).set(bearer(approver.token))).status).toBe(403);
+    expect((await t.http().get(`${P}/status?docType=nope&ids=x`).set(bearer(fm.token))).status).toBe(400);
   });
 
   it('receipt linked to a supplier invoice moves its value from direct purchases to inventory; unlinked is skipped', async () => {

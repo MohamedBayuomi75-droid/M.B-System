@@ -17,6 +17,8 @@ export class PostingController {
   @Post('templates/:docType/approve') @ApiOperation({ summary: 'اعتماد نسخة القالب (المدير المالي)' }) approve(@CurrentUser() u: AuthUser, @Param('docType') docType: string, @Body() dto: ApproveTemplateDto) { return this.svc.approveTemplate(u, docType, dto.note); }
   @Get('reconciliation') @ApiOperation({ summary: 'مطابقة الحسابات الفرعية (الموردين والمستحقات) بالأستاذ لحد تاريخ، بالفروق المفسّرة (افتتاحي، مش مترحّل، الشهر الجاري) والمش مفسّرة' })
   reconciliation(@CurrentUser() u: AuthUser, @Query() q: ReconciliationQuery) { return this.svc.reconciliation(u, q); }
+  @Get('status') @ApiOperation({ summary: 'حالة القيد لمستندات من نوع واحد (docType + ids مفصولة بفاصلة): القيد الأصلي وقيد العكس' })
+  status(@CurrentUser() u: AuthUser, @Query('docType') docType: string, @Query('ids') ids: string) { return this.svc.statusOf(u, docType, ids); }
   @Get('batches') @ApiOperation({ summary: 'دفعات الترحيل' }) list(@CurrentUser() u: AuthUser) { return this.svc.list(u); }
   @Get('batches/:id') @ApiOperation({ summary: 'دفعة بقيودها والمستندات المتخطّاة بأسبابها' }) get(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.get(u, id); }
   @Post('batches') @Idempotent() @ApiOperation({ summary: 'توليد دفعة: قيد مسودة لكل مستند في الفترة مالوش قيد (بقالب معتمد) — Idempotency-Key إلزامي' }) generate(@CurrentUser() u: AuthUser, @Body() dto: GenerateBatchDto) { return this.svc.generate(u, dto); }

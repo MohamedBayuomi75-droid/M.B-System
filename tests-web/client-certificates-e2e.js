@@ -46,6 +46,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.click('#btnSaveCert'); await settle(900);
   eq((await texts('#crTable tbody tr td:first-child')).length, 1, 'مستخلص واحد');
   ok(/^CC-\d{4}-00001$/.test((await texts('#crTable tbody tr td:first-child'))[0]), 'رقم CC بدون فجوات');
+  await page.waitForSelector('#crTable .jr-link', { timeout: 10000 });
+  ok((await page.innerText('#crTable .jr-link')).includes('لسه ما اترحّلش'), 'عمود «القيد» بيقول إن المستخلص لسه ما اترحّلش');
   ok((await page.innerText('#crTable')).includes('ضرائب غير معتمدة'), 'علامة الضرائب غير المعتمدة');
   await page.click('.btn-open-cr'); await page.waitForSelector('#crDetail'); await settle(300);
   ok(digits(await page.innerText('#crdGross')).startsWith('100000'), 'إجمالي تراكمي 100000');

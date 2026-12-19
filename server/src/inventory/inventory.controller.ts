@@ -4,7 +4,7 @@ import type { Request } from 'express';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../authz/decorators';
 import { Idempotent } from '../common/idempotency';
-import { AddCountLineDto, CancelCountDto, CreateCountDto, IssueDto, ReceiptDto, SaveCountLinesDto } from './inventory.dto';
+import { AddCountLineDto, CancelCountDto, ConversionDto, CreateCountDto, InvoiceReceiptDto, IssueDto, ReceiptDto, SaveCountLinesDto, TransferDocDto } from './inventory.dto';
 import { InvAddGuard, InvEditGuard } from './inventory.guards';
 import { InventoryService } from './inventory.service';
 
@@ -17,6 +17,19 @@ export class InventoryController {
   @Get('options') @ApiOperation({ summary: 'الأصناف بتكلفتها + المخازن + المشاريع + صلاحيات الشاشة' }) options(@CurrentUser() u: AuthUser) { return this.svc.options(u); }
   @Post('receipts') @HttpCode(201) @UseGuards(InvAddGuard) @Idempotent() @ApiOperation({ summary: 'استلام بتكلفة وحدة — المتوسط المتحرك بيتحسب على السيرفر (6 خانات HALF_UP)' })
   receive(@CurrentUser() u: AuthUser, @Body() dto: ReceiptDto, @Req() req: Request) { return this.svc.receive(u, dto, req); }
+  @Post('receipts/from-invoice') @HttpCode(201) @UseGuards(InvAddGuard) @Idempotent() @ApiOperation({ summary: 'استلام بنود فاتورة مورد في مخزن — الكمية والتكلفة من الفاتورة، والمستلم ماعدّيش كمية البند' })
+  receiveFromInvoice(@CurrentUser() u: AuthUser, @Body() dto: InvoiceReceiptDto, @Req() req: Request) { return this.svc.receiveFromInvoice(u, dto, req); }
+  @Get('invoices') @ApiOperation({ summary: 'فواتير الموردين السارية للاختيار في شاشة الاستلام' }) invoiceChoices(@CurrentUser() u: AuthUser) { return this.svc.invoiceChoices(u); }
+  @Get('invoice-lines/:id') @ApiOperation({ summary: 'بنود فاتورة مورد: الكمية والسعر والمستلم والباقي والصنف المقترح بالكود الداخلي' }) invoiceLines(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.invoiceLinesOf(u, id); }
+  @Post('conversions') @HttpCode(201) @UseGuards(InvAddGuard) @Idempotent() @ApiOperation({ summary: 'تحويل خامات لصنف: الخامات بتتصرف بتكلفة الأقدم والناتج بيدخل بإجمالي تكلفتها (كله أو لا شيء)' })
+  convert(@CurrentUser() u: AuthUser, @Body() dto: ConversionDto, @Req() req: Request) { return this.svc.convert(u, dto, req); }
+  @Post('transfers') @HttpCode(201) @UseGuards(InvAddGuard) @Idempotent() @ApiOperation({ summary: 'تحويل بين مخزنين بأكتر من صنف في مستند واحد — كله أو لا شيء، الرصيد السالب ممنوع (B-50)، والطبقات بتنتقل بتكلفتها' })
+  transferMany(@CurrentUser() u: AuthUser, @Body() dto: TransferDocDto, @Req() req: Request) { return this.svc.transferMany(u, dto, req); }
+  @Get('journals') @ApiOperation({ summary: 'دفاتر المخازن: purchases|transfers|conversions|items (مجمّعة)|item (حركة صنف برصيد جاري)' })
+  journals(@CurrentUser() u: AuthUser, @Query('kind') kind?: string, @Query('from') from?: string, @Query('to') to?: string, @Query('locationId') locationId?: string, @Query('itemId') itemId?: string) { return this.svc.journals(u, { kind, from, to, locationId, itemId }); }
+  @Get('layers') @ApiOperation({ summary: 'طبقات التكلفة الباقية لصنف (تاريخ الوارد والكمية والتكلفة) — الوارد أولاً يصرف أولاً' })
+  layers(@CurrentUser() u: AuthUser, @Query('itemId') itemId?: string, @Query('locationId') locationId?: string, @Query('asOf') asOf?: string) { return this.svc.layers(u, itemId ?? '', locationId, asOf); }
+  @Get('conversions') @ApiOperation({ summary: 'دفتر تحويلات الخامات' }) conversions(@CurrentUser() u: AuthUser) { return this.svc.conversions(u); }
   @Post('issues') @HttpCode(201) @UseGuards(InvAddGuard) @Idempotent() @ApiOperation({ summary: 'صرف بتكلفة المتوسط وقت الحركة (مثبّتة) — الرصيد السالب ممنوع (B-50)' })
   issue(@CurrentUser() u: AuthUser, @Body() dto: IssueDto, @Req() req: Request) { return this.svc.issue(u, dto, req); }
   @Get('valuation') @ApiOperation({ summary: 'تقييم المخزون: كمية × متوسط التكلفة (إجمالي أو مخزن واحد) — asOf=YYYY-MM-DD لتاريخ سابق' })

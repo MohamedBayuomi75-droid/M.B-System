@@ -113,6 +113,34 @@ describe('subcontractors (phase 1)', () => {
     expect((await api(u.scoped.token).post(`${B}/payments`, { subcontractorId: p, kind: 'pay', date: '2027-03-01', amount: '1' })).status).toBe(403);
   });
 
+  it('materials issued from the warehouse to a subcontractor reduce what he is owed and show in his statement', async () => {
+    const p = (await api(admin).post(`${B}/parties`, { name: 'مقاول خامات' }).expect(201)).body.id;
+    let c = (await api(admin).post(`${B}/contracts`, { subcontractorId: p, projectId: 'p1', title: 'عقد خامات', contractDate: '2027-01-01', retentionPct: '10', items: [{ description: 'دهانات', unit: 'م', qty: '50', price: '200' }] }).expect(201)).body;
+    c = (await api(admin).post(`${B}/contracts/${c.id}/status`, { rev: c.rev, status: 'ساري' }).expect(200)).body;
+    await approve((await mk(c, '20').expect(201)).body); // مستحق 3600
+    await sync(t, admin, { changes: [
+      { collection: 'warehouses.items', id: 'sm1', op: 'upsert', baseRev: 0, set: { id: 'sm1', name: 'دهان' } },
+      { collection: 'warehouses.locations', id: 'SL1', op: 'upsert', baseRev: 0, set: { id: 'SL1', name: 'مخزن المقاول' } },
+    ] });
+    const inv = (path: string, b: object) => api(admin).post(`/api/v1/inventory/${path}`, b);
+    expect((await inv('receipts', { itemId: 'sm1', locationId: 'SL1', qty: '10', unitCost: '7.5' })).status).toBe(201);
+    const issue = (o: object) => inv('issues', { itemId: 'sm1', locationId: 'SL1', qty: '4', ...o });
+    expect((await issue({ subcontractorId: p })).status).toBe(400); // لازم مشروع
+    expect((await issue({ subcontractorId: '00000000-0000-4000-8000-000000000000', projectId: 'p1' })).status).toBe(400);
+    const ok = await issue({ subcontractorId: p, projectId: 'p1', date: '2027-03-02' });
+    expect(ok.status).toBe(201);
+    const mv = (await t.ds.query(`SELECT data FROM legacy_records WHERE collection='warehouses.movements' AND id=$1`, [ok.body.id]))[0].data;
+    expect(mv).toMatchObject({ subcontractorId: p, projectId: 'p1' });
+    expect(mv.project).toBeUndefined(); // مش تكلفة مشروع تانية: قيمتها جوه أعمال المستخلص
+    const row = async () => (await api(admin).get(`${B}/parties`)).body.find((x: { id: string }) => x.id === p);
+    expect(await row()).toMatchObject({ payable: '3600.000000', materials: '30.000000', due: '3570.000000' });
+    const st = (await api(admin).get(`${B}/parties/${p}/statement`).expect(200)).body;
+    expect(st.rows.map((r: { type: string; due: string }) => [r.type, r.due])).toEqual([['مستخلص', '3600.000000'], ['خامات مصروفة', '3570.000000']]);
+    const pay = (amount: string) => api(admin).post(`${B}/payments`, { subcontractorId: p, kind: 'pay', date: '2027-03-03', amount, method: 'نقدي' });
+    expect((await pay('3570.01')).body.code).toBe('OVER_BALANCE');
+    expect((await pay('3570')).status).toBe(201);
+  });
+
   it('project scope: another project is invisible', async () => {
     const c = await mkContract();
     expect((await api(u.scoped.token).get(`${B}/contracts/${c.id}`)).status).toBe(404);

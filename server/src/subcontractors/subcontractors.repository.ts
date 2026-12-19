@@ -73,6 +73,14 @@ export class SubcontractorsRepository {
   async nextNo(em: Tx, contractId: string): Promise<number> {
     return (await em.query(`SELECT (coalesce(max(cert_no), 0) + 1)::int AS n FROM subcontractor_certificates WHERE contract_id = $1`, [contractId]))[0].n;
   }
+  /** خامات اتصرفت من المخزن للمقاول (قيمة الحركة = الكمية × التكلفة المثبّتة) */
+  async materials(subcontractorId?: string, em?: Tx): Promise<{ subcontractor_id: string; id: string; date: string; item: string; qty: string; value: string }[]> {
+    return this.m(em).query(`SELECT m.data->>'subcontractorId' AS subcontractor_id, m.id, coalesce(m.data->>'date', '') AS date, coalesce(i.data->>'name', m.data->>'itemId') AS item,
+        (m.data->>'qty')::numeric::text AS qty, round((m.data->>'qty')::numeric * coalesce((m.data->>'unitCost')::numeric, 0), 6)::text AS value
+      FROM legacy_records m LEFT JOIN legacy_records i ON i.collection = 'warehouses.items' AND i.id = m.data->>'itemId'
+      WHERE m.collection = 'warehouses.movements' AND m.deleted_at IS NULL AND m.data->>'type' = 'out' AND m.data->>'subcontractorId' IS NOT NULL
+        AND ($1::text IS NULL OR m.data->>'subcontractorId' = $1) ORDER BY 3, m.id`, [subcontractorId ?? null]);
+  }
   payments(subcontractorId?: string, em?: Tx): Promise<PaymentRow[]> {
     return this.m(em).query(`SELECT *, pay_date::text AS pay_date FROM subcontractor_payments WHERE ($1::text IS NULL OR subcontractor_id::text = $1) ORDER BY created_at DESC, code DESC LIMIT 5000`, [subcontractorId ?? null]);
   }

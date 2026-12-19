@@ -106,3 +106,30 @@ export function remainingAverage(rows: MoveRow[], item: string, fallback: Money)
   const v = stockValue(fifoStock(rows), item, null, fallback);
   return v.qty.isZero() ? fallback.round() : v.value.div(v.qty).round();
 }
+
+/** بنود فاتورة المورد: الحقول بتتخزّن نص، كل بند في سطر (نفس ترتيب شاشة الفاتورة) */
+export interface InvoiceLine { index: number; desc: string; internalCode: string; qty: string | null; unitPrice: string | null }
+export function invoiceLines(d: Record<string, unknown>): InvoiceLine[] {
+  const L = (k: string) => (d[k] == null ? [] : String(d[k]).split('\n').map((x) => x.trim()));
+  const desc = L('description'), code = L('internalCode'), qty = L('quantity'), price = L('unitPrice');
+  const num = (v: string | undefined) => (v && /^\d{1,13}(\.\d{1,6})?$/.test(v) ? v : null);
+  const n = Math.max(desc.length, code.length, qty.length, price.length);
+  const out: InvoiceLine[] = [];
+  for (let i = 0; i < n; i++) {
+    const q = num(qty[i]), p = num(price[i]);
+    if (!q && !p && !(desc[i] ?? '') && !(code[i] ?? '')) continue; // سطر فاضي
+    out.push({ index: i, desc: desc[i] ?? '', internalCode: code[i] ?? '', qty: q ? Money.of(q).toFixed(5) : null, unitPrice: p ? Money.of(p).round().toFixed() : null });
+  }
+  return out;
+}
+
+/** طبقات التكلفة الباقية لصنف (كل مخزن أو مخزن واحد)، من الأقدم للأحدث — للعرض بس، مابتغيّرش الحساب */
+export function costLayers(s: FifoStock, item: string, location: string | null): { locationId: string; qty: Money; cost: Money | null; seq: number }[] {
+  const out: { locationId: string; qty: Money; cost: Money | null; seq: number }[] = [];
+  for (const [k, list] of s.layers.entries()) {
+    const [it, loc] = k.split('\u0000');
+    if (it !== item || (location && loc !== location)) continue;
+    for (const l of list) out.push({ locationId: loc, qty: l.qty, cost: l.cost, seq: l.seq });
+  }
+  return out.sort((a, b) => a.seq - b.seq);
+}

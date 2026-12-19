@@ -1,0 +1,51 @@
+// دورة الشيكات: شاشة «الشيكات» (واردة تحت التحصيل، صادرة تحت الصرف، الإشعارات) وإنشاء/إلغاء إشعار.
+// التشغيل: node tests-web/gl-cheques-e2e.js (build للسيرفر والواجهة + PostgreSQL).
+'use strict';
+const path = require('path');
+const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
+const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+(async () => {
+  const seed = { users: [baseUser], schemaVersion: 9 };
+  const { browser, page, base: url, errors } = await openWebApp(seed);
+  const settle = (ms = 400) => page.waitForTimeout(ms);
+  let adminTok = await page.evaluate(() => WebSession.token());
+  page.on('request', (r) => { const h = r.headers().authorization; if (h && !r.headers()['x-e2e'] && /\/api\//.test(r.url()) && h.startsWith('Bearer ')) adminTok = h.slice(7); });
+  const api = (m, u, body) => page.evaluate(async ([m, u, body, tok]) => {
+    const res = await fetch(u, { method: m, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok, 'x-e2e': '1', 'Idempotency-Key': 'e2e-' + Math.random().toString(36).slice(2, 12) }, body: body ? JSON.stringify(body) : undefined });
+    let j = null; try { j = await res.json(); } catch (e) { /* */ } return { status: res.status, body: j };
+  }, [m, u, body || null, adminTok]);
+  const up = (collection, id, set) => ({ collection, id, op: 'upsert', baseRev: 0, set: { id, ...set } });
+  eq((await api('POST', '/api/sync', { changes: [up('clients.customers', 'cu1', { name: 'عميل شيكات' }), up('ledger.suppliers', 's1', { name: 'مورد شيكات', openingBalance: 0, extraFields: [], attachments: [] })] })).status, 200, 'بيانات تجريبية');
+  await api('POST', '/api/v1/gl/accounts/load-template');
+  const accs = (await api('GET', '/api/v1/gl/accounts')).body.rows; const bankAcc = accs.find((a) => a.code === '1213').id;
+  const bank = await api('POST', '/api/v1/gl/treasuries', { code: 'BANK-1', name: 'بنك الشيكات', kind: 'bank', accountId: bankAcc, bankName: 'بنك', accountNo: '1' }); eq(bank.status, 201, 'بنك');
+  const c1 = await api('POST', '/api/v1/client-collections', { customerId: 'cu1', collectionDate: '2027-02-10', amount: '500', method: 'شيك' }); eq(c1.status, 201, 'تحصيل بشيك');
+  const c2 = await api('POST', '/api/v1/client-collections', { customerId: 'cu1', collectionDate: '2027-02-11', amount: '40', method: 'شيك' }); eq(c2.status, 201, 'تحصيل بشيك 2');
+  eq((await api('POST', '/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-01', direction: 'pay', method: 'شيك', amount: '300', general: true, treasuryId: bank.body.id })).status, 201, 'دفعة مورد بشيك');
+
+  console.log('[الشيكات الواردة] من زرار صفحة الخزاين');
+  await page.goto(url + '/app/accounting/treasury'); await page.waitForSelector('#btnCheques', { timeout: 20000 });
+  await page.click('#btnCheques'); await page.waitForSelector('#chqPending-in .chq-pick', { timeout: 15000 });
+  eq(await page.locator('#chqPending-in .chq-pick').count(), 2, 'شيكين تحت التحصيل');
+  ok(/540/.test(await page.locator('#chqPending-in .chq-total').innerText()), 'إجمالي 540');
+  await page.locator('#chqPending-in .chq-pick').nth(0).check(); await page.waitForSelector('#chqSave', { timeout: 10000 });
+  await page.selectOption('#chqOutcome', 'bounced'); await page.fill('#chqDate', '2027-02-20'); await page.click('#chqSave');
+  await page.waitForSelector('#chqDone', { timeout: 15000 }); ok(/CHQ-/.test(await page.innerText('#chqDone')), 'رقم الإشعار ظهر');
+  await settle(500); eq(await page.locator('#chqPending-in .chq-pick').count(), 1, 'الشيك اللي ارتد خرج من البيان');
+
+  console.log('[الشيكات الصادرة] اتحصّل من البنك');
+  await page.waitForSelector('#chqPending-out .chq-pick', { timeout: 15000 });
+  await page.locator('#chqPending-out .chq-pick').nth(0).check(); await page.selectOption('#chqTreasury', bank.body.id); await page.fill('#chqDate', '2027-03-10'); await page.click('#chqSave');
+  await page.waitForSelector('#chqDone', { timeout: 15000 });
+  await page.waitForFunction(() => document.querySelectorAll('#chqPending-out .chq-pick').length === 0, null, { timeout: 15000 });
+  eq(await page.locator('#chqPending-out .chq-pick').count(), 0, 'مفيش صادر تحت الصرف');
+
+  console.log('[الإشعارات] وإلغاء إشعار');
+  await page.waitForSelector('#chqNotices tbody tr[data-notice]', { timeout: 15000 });
+  eq(await page.locator('#chqNotices tbody tr[data-notice]').count(), 2, 'إشعارين');
+  page.once('dialog', (d) => d.accept('غلط تاريخ'));
+  await page.locator('#chqNotices .chq-cancel').nth(0).click(); await page.waitForSelector('#chqDone', { timeout: 15000 }); await settle(500);
+  eq(await page.locator('#chqNotices .chq-cancel').count(), 1, 'واحد بس قابل للإلغاء بعد الإلغاء');
+  const real = errors.filter((e) => !/Failed to load resource/.test(e)); ok(real.length === 0, 'مفيش أخطاء في الكونسول: ' + real.join(' | '));
+  await browser.close(); summary();
+})().catch((e) => { console.error(e); process.exit(1); });

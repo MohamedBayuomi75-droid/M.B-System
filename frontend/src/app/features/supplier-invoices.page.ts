@@ -1,6 +1,6 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 
@@ -39,11 +39,19 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
  */
 @Component({
   selector: 'app-supplier-invoices',
-  imports: [FormsModule, PageToolsComponent, AttachmentsPanelComponent],
+  imports: [FormsModule, RouterLink, PageToolsComponent, AttachmentsPanelComponent],
   template: `
     <div class="page">
-    <h2 class="page-title">{{ isRet ? 'المرتجعات' : 'كل الفواتير' }}</h2>
-    <p class="page-sub">{{ isRet ? 'سجل المرتجعات عبر جميع الموردين — المرتجع بيخصم من حساب المورد' : 'سجل شامل لكل الفواتير عبر جميع الموردين — يتم التحقق تلقائياً من تكرار الفاتورة بمطابقة كل الأعمدة' }}</p>
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+      <div>
+      <h2 class="page-title" style="margin:0;">{{ isRet ? 'المرتجعات' : 'كل الفواتير' }}</h2>
+      <p class="page-sub" style="margin:4px 0 0;">{{ isRet ? 'سجل المرتجعات عبر جميع الموردين — المرتجع بيخصم من حساب المورد' : 'سجل شامل لكل الفواتير عبر جميع الموردين — يتم التحقق تلقائياً من تكرار الفاتورة بمطابقة كل الأعمدة' }}</p>
+      </div>
+      <div class="btn-row page-header-actions">
+        @if (!isRet && canAdd) { <button class="btn btn-gold" id="openAddInvoiceModalBtnGlobal" (click)="openEdit(null, false)">+ إضافة فاتورة</button> }
+        @if (isRet && canAddReturn) { <button class="btn btn-gold" id="openAddReturnModalBtn" (click)="openEdit(null, true)">+ إضافة مرتجع</button> }
+        <app-page-tools table="#invTable" title="فواتير الموردين" file="فواتير-الموردين.xlsx" /></div>
+    </div>
 
     <div class="filters-row" id="invFilters">
       <div class="field field-search"><label>بحث</label>
@@ -70,10 +78,6 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
     <datalist id="invCatList">@for (c of opts().categories; track c) { <option [value]="c"></option> }</datalist>
     <datalist id="invProjList">@for (c of opts().projects; track c) { <option [value]="c"></option> }</datalist>
 
-    <div class="btn-row" style="margin-bottom:14px;">
-      @if (!isRet && canAdd) { <button class="btn btn-gold" id="openAddInvoiceModalBtnGlobal" (click)="openEdit(null, false)">+ إضافة فاتورة</button> }
-      @if (isRet && canAddReturn) { <button class="btn btn-gold" id="openAddReturnModalBtn" (click)="openEdit(null, true)">+ إضافة مرتجع</button> }
-          </div>
     @if (error() && !modal()) { <div class="err" role="alert" id="invError">{{ error() }}</div> }
 
     <div class="stats-row" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));" id="invStats">
@@ -85,7 +89,6 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
       <div class="stat-card"><div class="num">{{ fmt(totals().net) }}</div><div class="lbl">إجمالي الصافي</div></div>
     </div>
 
-    <app-page-tools table="#invTable" title="فواتير الموردين" file="فواتير-الموردين.xlsx" />
     <div class="table-wrap"><table id="invTable">
       <thead><tr>
         <th>رقم الفاتورة</th><th>التاريخ</th><th>المورد</th><th>البيان</th>
@@ -288,6 +291,7 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
             <button class="btn btn-outline" id="m_close_view" (click)="close()">إغلاق</button>
                         @if (canAdd) { <button class="btn btn-outline" id="m_copy_inv" (click)="copyAsNew(v)">نسخ كفاتورة جديدة</button> }
             @if (v.withheld > 0 && !v.isReturn && !v.cancelled) { }
+            @if (!v.isReturn && !v.cancelled) { <a class="btn btn-outline" id="m_to_stock" [routerLink]="['/warehouses/inventory']" [queryParams]="{ invoice: v.id }" (click)="close()">استلام للمخزن</a> }
             @if (canEditRow(v)) { <button class="btn btn-primary" id="m_view_edit" (click)="openEdit(v, v.isReturn)">تعديل</button> }
           </div>
         </div>

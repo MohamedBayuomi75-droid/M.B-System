@@ -51,6 +51,7 @@ import { ClientContractsModule } from './client-contracts/client-contracts.modul
 import { ClientQuantitiesModule } from './client-quantities/client-quantities.module';
 import { ClientCertificatesModule } from './client-certificates/client-certificates.module';
 import { SubcontractorsModule } from './subcontractors/subcontractors.module';
+import { ChequesModule } from './cheques/cheques.module';
 import { ClientCollectionsModule } from './client-collections/client-collections.module';
 import { AccountsReportsModule } from './accounts-reports/accounts-reports.module';
 import { ClientArchiveModule } from './client-archive/client-archive.module';
@@ -120,7 +121,7 @@ import { HistoryModule } from './history/history.module';
     ExcelImportModule,
     HrReportsModule,
     ExpensesModule,
-    HistoryModule, PartiesModule, ReferenceModule, FinanceRulesModule, StockModule, ClientContractsModule, ClientQuantitiesModule, ClientCertificatesModule, SubcontractorsModule, ClientCollectionsModule, ClientGuaranteesModule, ClientAccountsModule, ClientCrmModule, ClientComparisonModule, ClientArchiveModule, AccountsReportsModule, InventoryModule, PartyStatusModule, WarehousesModule, SupplierInvoicesModule, SupplierPaymentsModule,
+    HistoryModule, PartiesModule, ReferenceModule, FinanceRulesModule, StockModule, ClientContractsModule, ClientQuantitiesModule, ClientCertificatesModule, SubcontractorsModule, ChequesModule, ClientCollectionsModule, ClientGuaranteesModule, ClientAccountsModule, ClientCrmModule, ClientComparisonModule, ClientArchiveModule, AccountsReportsModule, InventoryModule, PartyStatusModule, WarehousesModule, SupplierInvoicesModule, SupplierPaymentsModule,
   ],
 })
 export class AppModule {}

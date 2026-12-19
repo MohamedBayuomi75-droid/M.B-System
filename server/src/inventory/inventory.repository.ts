@@ -6,6 +6,7 @@ export type Tx = EntityManager;
 /** أي مُنفّذ استعلامات (اتصال المعاملة الجارية من محرك المزامنة أو EntityManager) */
 export interface Q { query(sql: string, params?: unknown[]): Promise<any> }
 export interface ItemRow { id: string; data: Record<string, unknown>; rev: number }
+export interface JournalMove { id: string; type: string; item_id: string; qty: string; location_id: string; to_location_id: string; unit_cost: string | null; date: string; supplier: string; invoice: string; project: string; conversion_id: string; notes: string }
 export interface CountRow { id: string; code: string; location_id: string; count_date: string; status: string; notes: string | null; cancel_reason: string | null; rev: number; created_by: string; created_at: Date; submitted_at: Date | null }
 export interface LineRow { id: string; count_id: string; item_id: string; system_qty: string; counted_qty: string | null; adjustment_id: string | null; adjustment_status: string | null }
 
@@ -22,6 +23,48 @@ export class InventoryRepository {
   }
   async item(id: string, q: Q = this.ds): Promise<ItemRow | null> {
     return (await q.query(`SELECT id, data, rev FROM legacy_records WHERE collection = 'warehouses.items' AND id = $1 AND deleted_at IS NULL`, [id]))[0] ?? null;
+  }
+  /** فاتورة مورد بمعرّفها (مش مرتجعة ولا ملغية بتتفلتر في الخدمة) */
+  async invoice(id: string, q: Q = this.ds): Promise<{ id: string; data: Record<string, unknown> } | null> {
+    return (await q.query(`SELECT id, data FROM legacy_records WHERE collection = 'ledger.invoices' AND id = $1 AND deleted_at IS NULL`, [id]))[0] ?? null;
+  }
+  async invoiceByNo(no: string, q: Q = this.ds): Promise<{ id: string; data: Record<string, unknown> }[]> {
+    return q.query(`SELECT id, data FROM legacy_records WHERE collection = 'ledger.invoices' AND data->>'invoiceNo' = $1 AND deleted_at IS NULL LIMIT 2`, [no]);
+  }
+  /** فواتير الموردين (غير المرتجعة والسارية) للاختيار في شاشة الاستلام، الأحدث أولاً */
+  async invoiceChoices(q: Q = this.ds): Promise<{ id: string; invoiceNo: string; date: string; supplier: string }[]> {
+    return q.query(`SELECT i.id, coalesce(i.data->>'invoiceNo', i.id) AS "invoiceNo", coalesce(i.data->>'date', '') AS date, coalesce(s.data->>'name', '') AS supplier
+      FROM legacy_records i LEFT JOIN legacy_records s ON s.collection = 'ledger.suppliers' AND s.id = i.data->>'supplierId' AND s.deleted_at IS NULL
+      WHERE i.collection = 'ledger.invoices' AND i.deleted_at IS NULL AND coalesce((i.data->>'isReturn')::boolean, false) = false AND coalesce((i.data->>'cancelled')::boolean, false) = false
+      ORDER BY coalesce(i.data->>'date', '') DESC, i.id LIMIT 500`);
+  }
+  async supplierName(id: string, q: Q = this.ds): Promise<string> {
+    return (await q.query(`SELECT coalesce(data->>'name', '') AS n FROM legacy_records WHERE collection = 'ledger.suppliers' AND id = $1`, [id]))[0]?.n ?? '';
+  }
+  /** الكمية المستلمة لكل بند من فاتورة (الاستلام من الفاتورة بس) */
+  async receivedByLine(invoiceId: string, q: Q = this.ds): Promise<Map<number, string>> {
+    const r: { line: number; qty: string }[] = await q.query(`SELECT (data->>'invoiceLine')::int AS line, sum((data->>'qty')::numeric)::text AS qty FROM legacy_records
+      WHERE collection = 'warehouses.movements' AND deleted_at IS NULL AND data->>'type' = 'in' AND data->>'supplierInvoiceId' = $1 AND data ? 'invoiceLine' GROUP BY 1`, [invoiceId]);
+    return new Map(r.map((x) => [x.line, x.qty]));
+  }
+  /** حركات التحويلات (الصنف الناتج وخاماته) — الأحدث أولاً */
+  async conversionMoves(q: Q = this.ds): Promise<{ id: string; data: Record<string, unknown> }[]> {
+    return q.query(`SELECT id, data FROM legacy_records WHERE collection = 'warehouses.movements' AND deleted_at IS NULL AND data ? 'conversionId' ORDER BY data->>'date' DESC, id DESC LIMIT 4000`);
+  }
+  async subcontractors(q: Q = this.ds): Promise<{ id: string; name: string }[]> {
+    return q.query(`SELECT id::text AS id, name FROM subcontractors WHERE active ORDER BY name LIMIT 2000`);
+  }
+  async subcontractorActive(id: string, q: Q = this.ds): Promise<boolean> {
+    return (await q.query(`SELECT 1 FROM subcontractors WHERE id::text = $1 AND active`, [id])).length > 0;
+  }
+  /** حركات المخازن بتفاصيلها للدفاتر (يومية المشتريات والتحويلات وحركة الصنف) */
+  async journalMoves(to: string, from: string | null, itemId: string | null, q: Q = this.ds): Promise<JournalMove[]> {
+    return q.query(`SELECT id, data->>'type' AS type, data->>'itemId' AS item_id, coalesce(data->>'qty','0') AS qty, coalesce(data->>'locationId','') AS location_id, coalesce(data->>'toLocationId','') AS to_location_id,
+        nullif(data->>'unitCost','') AS unit_cost, coalesce(nullif(data->>'date',''), '0000-01-01') AS date, coalesce(data->>'supplierName','') AS supplier, coalesce(data->>'supplierInvoiceId','') AS invoice,
+        coalesce(data->>'project','') AS project, coalesce(data->>'conversionId','') AS conversion_id, coalesce(data->>'notes','') AS notes
+      FROM legacy_records WHERE collection = 'warehouses.movements' AND deleted_at IS NULL AND data->>'itemId' IS NOT NULL
+        AND coalesce(nullif(data->>'date',''), '0000-01-01') <= $1 AND ($2::text IS NULL OR coalesce(nullif(data->>'date',''), '0000-01-01') >= $2) AND ($3::text IS NULL OR data->>'itemId' = $3)
+      ORDER BY 8, coalesce((substring(id from '(\\d+)\\s*$'))::bigint, 0), id LIMIT 20000`, [to, from, itemId]);
   }
   async locations(q: Q = this.ds): Promise<{ id: string; name: string }[]> {
     return q.query(`SELECT id, coalesce(data->>'name', id) AS name FROM legacy_records WHERE collection = 'warehouses.locations' AND deleted_at IS NULL ORDER BY 2 LIMIT 2000`);
@@ -63,16 +106,16 @@ export class InventoryRepository {
       FROM legacy_records WHERE collection = 'warehouses.movements' AND deleted_at IS NULL AND data->>'itemId' IS NOT NULL GROUP BY 1`, [locationId]);
   }
   /** حركات صنف واحد بنفس الترتيب الزمني — لبناء طبقات FIFO */
-  async itemMovements(itemId: string, q: Q = this.ds): Promise<{ id: string; type: string; item_id: string; qty: string; location_id: string; to_location_id: string; unit_cost: string | null }[]> {
+  async itemMovements(itemId: string, q: Q = this.ds): Promise<{ id: string; type: string; item_id: string; qty: string; location_id: string; to_location_id: string; unit_cost: string | null; date: string }[]> {
     return q.query(`SELECT id, data->>'type' AS type, data->>'itemId' AS item_id, coalesce(data->>'qty','0') AS qty, coalesce(data->>'locationId','') AS location_id,
-        coalesce(data->>'toLocationId','') AS to_location_id, nullif(data->>'unitCost','') AS unit_cost
+        coalesce(data->>'toLocationId','') AS to_location_id, nullif(data->>'unitCost','') AS unit_cost, coalesce(nullif(data->>'date',''), '0000-01-01') AS date
       FROM legacy_records WHERE collection = 'warehouses.movements' AND deleted_at IS NULL AND data->>'itemId' = $1
       ORDER BY coalesce(nullif(data->>'date',''), '0000-01-01'), coalesce((substring(id from '(\\d+)\\s*$'))::bigint, 0), id`, [itemId]);
   }
   /** كل حركات المخازن لحد تاريخ (شامل) بترتيب زمني ثابت (التاريخ ثم رقم الحركة) — لإعادة بناء التقييم في تاريخ سابق (باك لوج #5). قراءة فقط. */
-  async movementsUpTo(asOf: string, q: Q = this.ds): Promise<{ id: string; type: string; item_id: string; qty: string; location_id: string; to_location_id: string; unit_cost: string | null }[]> {
+  async movementsUpTo(asOf: string, q: Q = this.ds): Promise<{ id: string; type: string; item_id: string; qty: string; location_id: string; to_location_id: string; unit_cost: string | null; date: string }[]> {
     return q.query(`SELECT id, data->>'type' AS type, data->>'itemId' AS item_id, coalesce(data->>'qty','0') AS qty, coalesce(data->>'locationId','') AS location_id,
-        coalesce(data->>'toLocationId','') AS to_location_id, nullif(data->>'unitCost','') AS unit_cost
+        coalesce(data->>'toLocationId','') AS to_location_id, nullif(data->>'unitCost','') AS unit_cost, coalesce(nullif(data->>'date',''), '0000-01-01') AS date
       FROM legacy_records WHERE collection = 'warehouses.movements' AND deleted_at IS NULL AND data->>'itemId' IS NOT NULL
         AND (coalesce(nullif(data->>'date',''), '0000-01-01') <= $1)
       ORDER BY coalesce(nullif(data->>'date',''), '0000-01-01'), coalesce((substring(id from '(\\d+)\\s*$'))::bigint, 0), id`, [asOf]);

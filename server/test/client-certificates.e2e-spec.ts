@@ -50,6 +50,14 @@ describe('13م.6ج client certificates (F-03)', () => {
     expect(plain.body.taxUnapproved).toBe(false);
   });
 
+  it('labor office and insurance deductions reduce the net separately from other deductions', async () => {
+    const c = await mkContract();
+    const r = await mk(u.acct.token, { contractId: c, currentWorks: '40000', retentionPct: '0', deductions: '100', laborOfficeDeduction: '400', insuranceDeduction: '800' });
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({ deductions: '100.000000', laborOfficeDeduction: '400.000000', insuranceDeduction: '800.000000', cumulativeNet: '38700.000000', payable: '38700.000000' });
+    expect((await mk(u.acct.token, { contractId: c, currentWorks: '10', laborOfficeDeduction: '-1' })).status).toBe(400);
+  });
+
   it('numbers are gap-free under concurrency', async () => {
     const c = await mkContract();
     const rs = await Promise.all([1, 2, 3, 4].map(() => api(u.acct.token).post(C, { contractId: c, certDate: '2026-03-01', currentWorks: '1' })));

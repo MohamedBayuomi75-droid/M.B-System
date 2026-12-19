@@ -35,7 +35,8 @@ export class PostingRepository {
     return this.m(em).query(`SELECT c.id::text AS id, jsonb_build_object('id', c.id::text, 'code', c.code, 'customerId', c.customer_id, 'projectId', c.project_id, 'date', ${dateExpr},
         'gross', (c.cumulative_gross - c.prev_cumulative_gross)::text, 'payable', c.payable::text, 'vat', c.vat_amount::text,
         'retention', (c.retention_amount - coalesce(p.retention_amount, 0))::text, 'withholding', (c.withholding_amount - coalesce(p.withholding_amount, 0))::text,
-        'advance', (c.advance_deduct - coalesce(p.advance_deduct, 0))::text, 'deductions', (c.deductions - coalesce(p.deductions, 0))::text) AS data
+        'advance', (c.advance_deduct - coalesce(p.advance_deduct, 0))::text, 'deductions', (c.deductions - coalesce(p.deductions, 0))::text,
+        'laborOffice', (c.labor_office_deduction - coalesce(p.labor_office_deduction, 0))::text, 'insurance', (c.insurance_deduction - coalesce(p.insurance_deduction, 0))::text) AS data
       FROM client_certificates c LEFT JOIN client_certificates p ON p.id = c.prev_cert_id
       WHERE c.status = ANY($4) AND ${dateExpr} BETWEEN $1 AND $2
       AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = $3 AND j.source_id = c.id::text AND j.status <> 'cancelled')
@@ -58,12 +59,21 @@ export class PostingRepository {
   subcontractPayments(reversal: boolean, from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
     const type = reversal ? 'subcontractor-payment-reversal' : 'subcontractor-payment';
     const dateExpr = reversal ? `to_char(c.updated_at AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD')` : `to_char(c.pay_date, 'YYYY-MM-DD')`;
-    return this.m(em).query(`SELECT c.id::text AS id, jsonb_build_object('id', c.id::text, 'code', c.code, 'party', p.name, 'kind', c.kind, 'amount', c.amount::text, 'treasuryId', c.treasury_id, 'date', ${dateExpr}) AS data
+    return this.m(em).query(`SELECT c.id::text AS id, jsonb_build_object('id', c.id::text, 'code', c.code, 'party', p.name, 'kind', c.kind, 'amount', c.amount::text, 'treasuryId', c.treasury_id, 'method', c.method, 'date', ${dateExpr},
+        'origVersion', (SELECT min(b.template_version) FROM gl_journals j JOIN gl_posting_batches b ON b.id = j.batch_id WHERE j.source_type = 'subcontractor-payment' AND j.source_id = c.id::text AND j.status = 'posted')) AS data
       FROM subcontractor_payments c JOIN subcontractors p ON p.id = c.subcontractor_id
       WHERE c.status = $4 AND ${dateExpr} BETWEEN $1 AND $2
       AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = $3 AND j.source_id = c.id::text AND j.status <> 'cancelled')
       ${reversal ? "AND EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'subcontractor-payment' AND j.source_id = c.id::text AND j.status = 'posted')" : ''}
       ORDER BY ${dateExpr}, c.code`, [from, to, type, reversal ? 'ملغاة' : 'سارية']);
+  }
+  /** إشعارات الشيكات للترحيل: المسجّلة في الفترة (بتاريخ الإشعار) اللي مالهاش قيد شغّال */
+  chequeDocs(from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
+    return this.m(em).query(`SELECT c.id::text AS id, jsonb_build_object('id', c.id::text, 'code', c.notice_code, 'direction', c.direction, 'outcome', c.outcome, 'sourceType', c.source_type, 'sourceCode', c.source_code,
+        'partyType', c.party_type, 'partyId', c.party_id, 'partyName', c.party_name, 'amount', c.amount::text, 'treasuryId', c.treasury_id, 'date', to_char(c.settle_date, 'YYYY-MM-DD'),
+        'payKind', (SELECT p.kind FROM subcontractor_payments p WHERE c.source_type = 'subcontractor-payment' AND p.id::text = c.source_id)) AS data
+      FROM cheque_settlements c WHERE c.status = 'مسجّل' AND c.settle_date BETWEEN $1 AND $2
+      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'cheque-settlement' AND j.source_id = c.id::text AND j.status <> 'cancelled') ORDER BY c.settle_date, c.notice_code, c.id`, [from, to]);
   }
   accounts(em?: EntityManager): Promise<J[]> {
     return this.m(em).query(`SELECT a.id, a.code, a.name, a.system_key, a.active, a.requires_cost_center, (SELECT count(*)::int FROM gl_accounts c WHERE c.parent_id = a.id) AS child_count FROM gl_accounts a`);
@@ -81,6 +91,10 @@ export class PostingRepository {
     await em.query(`INSERT INTO gl_posting_templates (doc_type, version, approved_by, note) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, [docType, version, by, note]);
   }
 
+  /** القيود الحية (غير الملغية) لمصادر معيّنة — لعمود «القيد» في شاشات المستندات */
+  journalsOfSources(types: string[], ids: string[], em?: EntityManager): Promise<{ id: string; number: string | null; status: string; source_type: string; source_id: string }[]> {
+    return this.m(em).query(`SELECT id, number, status, source_type, source_id FROM gl_journals WHERE source_type = ANY($1) AND source_id = ANY($2) AND status <> 'cancelled'`, [types, ids]);
+  }
   batches(em?: EntityManager): Promise<J[]> { return this.m(em).query(`SELECT ${BCOLS} FROM gl_posting_batches ORDER BY created_at DESC`); }
   async batch(id: string, em?: EntityManager, lock = false): Promise<J | null> { return (await this.m(em).query(`SELECT ${BCOLS} FROM gl_posting_batches WHERE id = $1${lock ? ' FOR UPDATE' : ''}`, [id]))[0] ?? null; }
   async insertBatch(em: EntityManager, r: J): Promise<void> {

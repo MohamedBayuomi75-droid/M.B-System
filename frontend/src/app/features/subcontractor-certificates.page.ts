@@ -1,7 +1,8 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { journalLabel, JournalState, loadJournalStates } from '../core/journal-status';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { backStep } from '../core/back-step';
 import { errorMessage } from '../core/session.service';
@@ -19,7 +20,7 @@ const API = '/api/v1/subcontractors';
  */
 @Component({
   selector: 'app-subcontractor-certificates',
-  imports: [FormsModule, PageToolsComponent],
+  imports: [FormsModule, RouterLink, PageToolsComponent],
   template: `
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
@@ -68,16 +69,21 @@ const API = '/api/v1/subcontractors';
               </div>
             }
             <div class="table-wrap"><table class="data-table" id="ccList">
-              <thead><tr><th>الرقم</th><th>المقاول</th><th>المشروع</th><th>التاريخ</th><th>الأعمال</th><th>المستحق</th><th>الحالة</th><th></th></tr></thead>
+              <thead><tr><th>الرقم</th><th>المقاول</th><th>المشروع</th><th>التاريخ</th><th>الأعمال</th><th>المستحق</th><th>الحالة</th>@if (hasJournals()) { <th>القيد</th> }<th></th></tr></thead>
               <tbody>@for (c of certs(); track c.id) {
                 <tr><td>{{ c.code }}</td><td>{{ partyName(c.subcontractorId) }}</td><td>{{ projectName(c.projectId) }}</td><td>{{ c.certDate }}</td><td>{{ m(c.works) }}</td><td>{{ m(c.payable) }}</td><td>{{ c.status }}</td>
+                  @if (hasJournals()) { <td><a routerLink="/accounting/journals" class="jr-link" [attr.data-jr]="c.id" style="font-size:12px;">{{ jlabel(c.id) }}</a></td> }
                   <td><button type="button" class="btn btn-outline btn-sm cc-open" (click)="openCert(c.id)">فتح</button></td></tr>
-              } @empty { <tr><td colspan="8">مفيش مستخلصات لسه</td></tr> }</tbody></table></div>
+              } @empty { <tr><td colspan="9">مفيش مستخلصات لسه</td></tr> }</tbody></table></div>
           }
     </div>`,
 })
 export class SubcontractorCertificatesPage implements OnInit {
   private readonly http = inject(HttpClient);
+  readonly jstate = signal<Record<string, JournalState>>({});
+  hasJournals() { return Object.keys(this.jstate()).length > 0; }
+  jlabel(id: string) { return journalLabel(this.jstate()[id]); }
+  private async loadJournals() { this.jstate.set(await loadJournalStates(this.http, 'subcontractor-certificate', this.certs().map((c: { id: string }) => c.id))); }
   private readonly toast = new LegacyToast();
   private readonly route = inject(ActivatedRoute);
   readonly error = signal('');
@@ -111,7 +117,7 @@ export class SubcontractorCertificatesPage implements OnInit {
   async load() {
     try {
       const [o, p, c, x] = await Promise.all([this.get<P>('/options'), this.get<P[]>('/parties'), this.get<P[]>('/contracts'), this.get<P[]>('/certificates')]);
-      this.opts.set(o); this.parties.set(p); this.contracts.set(c); this.certs.set(x);
+      this.opts.set(o); this.parties.set(p); this.contracts.set(c); this.certs.set(x); void this.loadJournals();
     } catch (e) { this.error.set(errorMessage(e, 'تعذر التحميل')); }
   }
   private async run(fn: () => Promise<void>, fail: string) {
