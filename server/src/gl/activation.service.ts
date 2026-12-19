@@ -43,7 +43,9 @@ export class ActivationService {
   async gates(u: AuthUser): Promise<Gate[]> {
     // التاريخ: النهارده، أو تاريخ الافتتاحي لو لسه ماجاش (البروفة قبل أول السنة)
     const opening = await this.repo.postedOpening();
-    const today = opening && opening.as_of > cairoTodayIso() ? opening.as_of : cairoTodayIso();
+    const lastPosted = await this.repo.lastPostedDate();
+    const base = opening && opening.as_of > cairoTodayIso() ? opening.as_of : cairoTodayIso();
+    const today = lastPosted && lastPosted > base ? lastPosted : base;
     const [accounts, tpl, setup, tb, rc, pend, log] = await Promise.all([
       this.repo.accountCount(), this.posting.templates(u), this.repo.approvalSetup(GL_APPROVAL_TYPES.map((t) => t.code)),
       this.journals.trialBalance(u, { to: today }), this.posting.reconciliation(u, { asOf: today }), this.repo.pendingAll(), this.repo.log(),

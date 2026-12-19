@@ -38,6 +38,10 @@ export class ActivationRepository {
     return (await this.m(em).query(`SELECT to_char(s.as_of, 'YYYY-MM-DD') AS as_of, j.number FROM gl_opening_sets s LEFT JOIN gl_journals j ON j.id = s.journal_id
       WHERE s.status = 'posted' ORDER BY s.as_of LIMIT 1`))[0] ?? null;
   }
+  /** آخر تاريخ قيد مرحّل (الفحوصات بتتحسب لحد الأحدث من النهارده وده — الاستحقاق بيترحّل لآخر الشهر) */
+  async lastPostedDate(em?: EntityManager): Promise<string | null> {
+    return (await this.m(em).query(`SELECT to_char(max(date), 'YYYY-MM-DD') AS d FROM gl_journals WHERE status = 'posted'`))[0]?.d ?? null;
+  }
   async pendingAll(em?: EntityManager): Promise<{ journals: number; batches: number; openings: number }> {
     const [r] = await this.m(em).query(`SELECT
       (SELECT count(*)::int FROM gl_journals WHERE status IN ('submitted', 'approved') AND batch_id IS NULL) AS journals,
