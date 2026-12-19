@@ -25,6 +25,16 @@ describe('login page', () => {
     for (const id of ['loginForm', 'username', 'password', 'loginError', 'loginBtn']) expect(el.querySelector('#' + id)).not.toBeNull();
   });
 
+  it('shows the remembered company name big and M.B System small under it, with the contracting tagline', () => {
+    localStorage.setItem('mb.company', 'شركة النور');
+    const { el } = create();
+    expect(el.querySelector('h1')!.textContent).toContain('شركة النور');
+    expect(el.querySelector('.sys')!.textContent).toContain('M.B System');
+    expect(el.querySelector('aside')!.textContent).toContain('المقاولات');
+    expect(el.querySelector('aside')!.textContent).not.toContain('الحصر');
+    localStorage.removeItem('mb.company');
+  });
+
   it('the engineer covers its eyes on the password and peeks when it is shown', () => {
     const { page } = create();
     page.onPassword();

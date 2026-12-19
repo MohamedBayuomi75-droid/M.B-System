@@ -3,6 +3,7 @@ import { Component, DestroyRef, ElementRef, inject, signal, viewChild } from '@a
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { timeout } from 'rxjs';
+import { BrandService } from '../core/brand.service';
 import { errorCode, errorMessage, SessionService } from '../core/session.service';
 
 /** حالة المهندس: cover = كلمة المرور مخفية، peek = ظاهرة */
@@ -25,10 +26,12 @@ const hour = new Date().getHours();
     <div class="lg" [class.open]="mood() === 'happy'" (pointermove)="follow($event)">
       <aside>
         <div class="brand">
-          <span class="logo"><img src="/app/logo.png" alt="EGC" /></span>
-          <h1 dir="ltr">M.B System</h1>
-          <p>إدارة العملاء والمشاريع · الحصر · المقايسات · العقود · المستخلصات · الإيرادات</p>
-          <ul><li>بيانات محفوظة على سيرفر الشركة</li><li>صلاحيات مخصصة لكل مستخدم</li><li>عمل جماعي عبر الشبكة</li></ul>
+          <span class="logo"><img [src]="brand.logoUrl()" alt="" /></span>
+          @if (brand.company(); as company) {
+            <h1>{{ company }}</h1><p class="sys" dir="ltr">M.B System</p>
+          } @else { <h1 dir="ltr">M.B System</h1> }
+          <p>منصة متكاملة لإدارة المقاولات · المشاريع · المقايسات · المستخلصات · المخازن · المعدات · الموارد البشرية · الحسابات</p>
+          <ul><li>كل عملية متسجلة باسم صاحبها ووقتها</li><li>المستند المرحَّل لا يتغيّر، وتصحيحه بقيد عكسي</li><li>صلاحيات مخصصة لكل مستخدم</li></ul>
         </div>
         <svg viewBox="0 0 240 150" aria-hidden="true">
           <circle cx="34" cy="28" r="13" [attr.fill]="night ? '#e9e6d8' : '#f2c14e'" />
@@ -112,7 +115,8 @@ const hour = new Date().getHours();
   styles: `
     .lg { display: flex; min-height: 100vh; color: #1b4332; }
     aside { flex: 0 0 31%; min-width: 320px; box-sizing: border-box; padding: 40px 48px; display: flex; flex-direction: column; justify-content: center; gap: 28px; color: #f6efdf; background: linear-gradient(160deg, #1b4332, #145230 60%, #123d27); }
-    aside h1 { margin: 20px 0 8px; font-size: 36px; text-align: right; }
+    aside h1 { margin: 20px 0 8px; font-size: 34px; line-height: 1.35; text-align: right; }
+    aside .sys { margin: -4px 0 8px; font-size: 14px; text-align: right; opacity: .8; }
     aside p, aside li { font-size: 15px; line-height: 1.9; }
     aside ul { padding-inline-start: 18px; }
     aside svg { width: 100%; max-width: 420px; }
@@ -187,6 +191,7 @@ const hour = new Date().getHours();
       .lg { flex-direction: column; }
       aside { flex: none; min-width: 0; padding: 20px; text-align: center; }
       aside h1 { text-align: center; margin: 10px 0 0; font-size: 28px; }
+      aside .sys { text-align: center; }
       aside ul, aside svg { display: none; }
       main { align-items: flex-start; }
       .card { padding: 18px; }
@@ -199,6 +204,7 @@ export class LoginPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly http = inject(HttpClient);
+  readonly brand = inject(BrandService);
   readonly last = signal(readLast());
   username = this.last()?.username ?? ''; password = ''; otp = '';
   readonly needOtp = signal(false);

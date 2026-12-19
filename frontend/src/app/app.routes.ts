@@ -8,7 +8,7 @@ import { ShellComponent } from './features/shell.component';
 import { TwoFactorPage } from './features/two-factor.page';
 
 export const routes: Routes = [
-  { path: 'login', component: LoginPage, title: 'تسجيل الدخول — النظام الموحد' },
+  { path: 'login', component: LoginPage, title: 'تسجيل الدخول — M.B System' },
   { path: 'change-password', component: ChangePasswordPage, title: 'تغيير كلمة المرور' },
   { path: 'two-factor', component: TwoFactorPage, title: 'التحقق بخطوتين' },
   {

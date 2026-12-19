@@ -1,3 +1,4 @@
+import { makePng } from '../src/settings/brand-logo.spec';
 import { adminToken, bearer, createTestApp, newUser, sync, TestApp } from './app';
 
 /**
@@ -71,6 +72,40 @@ describe('13M.1 general settings', () => {
 
     expect((await t.http().put(`${D}/martians`).set(bearer(admin)).send({ docs: [] })).status).toBe(404);
     expect((await t.http().put(`${D}/worker`).set(bearer(admin)).send({ docs: [{ label: '' }] })).status).toBe(400);
+  });
+
+  it('brand: any signed-in user reads only the company name (for the app header); no token = 401', async () => {
+    const BR = '/api/v1/brand';
+    const fm = await newUser(t, admin, 'st_brand', 'financeManager');
+    const cur = await t.http().get(C).set(bearer(admin)).expect(200);
+    await t.http().put(C).set(bearer(admin)).send({ rev: cur.body.rev, companyName: ' شركة الاختبار ', companyEmail: 'secret@example.test' }).expect(200);
+    const r = await t.http().get(BR).set(bearer(fm.token)).expect(200);
+    expect(r.body).toEqual({ companyName: 'شركة الاختبار' });
+    expect((await t.http().get(BR)).status).toBe(401);
+  });
+
+  it('company logo: admin uploads, everyone (even signed out) can fetch it, icon is built from it, reset goes back to the default', async () => {
+    const L = '/api/v1/settings/logo', BL = '/api/v1/brand/logo', BI = '/api/v1/brand/icon.ico';
+    expect((await t.http().get(BL)).status).toBe(302);
+    expect((await t.http().get(BL)).headers.location).toBe('/app/logo.png');
+    expect((await t.http().get(BI)).headers.location).toBe('/app/mb-system.ico');
+    const png = makePng(256, 256);
+    const fm = await newUser(t, admin, 'st_logo', 'financeManager');
+    expect((await t.http().put(L).set(bearer(fm.token)).send({ png: png.toString('base64') })).status).toBe(403);
+    expect((await t.http().delete(L).set(bearer(fm.token))).status).toBe(403);
+    for (const bad of [{ png: 'nope!' }, { png: makePng(100, 100).toString('base64') }, {}]) expect((await t.http().put(L).set(bearer(admin)).send(bad)).status).toBe(400);
+    await t.http().put(L).set(bearer(admin)).send({ png: png.toString('base64') }).expect(200);
+    const got = await t.http().get(BL).buffer(true).parse((res, cb) => { const c: Buffer[] = []; res.on('data', (d: Buffer) => c.push(d)); res.on('end', () => cb(null, Buffer.concat(c))); }).expect(200);
+    expect(got.headers['content-type']).toContain('image/png');
+    expect((got.body as Buffer).equals(png)).toBe(true);
+    const ico = await t.http().get(BI).buffer(true).parse((res, cb) => { const c: Buffer[] = []; res.on('data', (d: Buffer) => c.push(d)); res.on('end', () => cb(null, Buffer.concat(c))); }).expect(200);
+    expect(ico.headers['content-type']).toContain('image/x-icon');
+    expect((ico.body as Buffer).subarray(22).equals(png)).toBe(true);
+    await t.http().put(L).set(bearer(admin)).send({ png: makePng(256, 256).toString('base64') }).expect(200); // استبدال
+    await t.http().delete(L).set(bearer(admin)).expect(200);
+    expect((await t.http().get(BL)).status).toBe(302);
+    const [{ c }] = await t.ds.query(`SELECT count(*)::int c FROM "changes" WHERE "collection" = '$doc' AND "record_id" = 'brandLogo'`);
+    expect(c).toBe(2); // رفع + رجوع (استبدال بنفس الصورة مش تغيير)
   });
 
   it('admins only (manageUsers); every change is in the audit trail', async () => {

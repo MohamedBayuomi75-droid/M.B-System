@@ -1163,6 +1163,16 @@
       "unit": "hr",
       "storage": "docs (كائن كامل)"
     },
+    "brandLogo": {
+      "kind": "doc",
+      "source": "static",
+      "refs": 1,
+      "files": [
+        "settings/settings.module.ts"
+      ],
+      "unit": "hr",
+      "storage": "docs (كائن كامل)"
+    },
     "requiredDocsEmpty": {
       "kind": "doc",
       "source": "static",

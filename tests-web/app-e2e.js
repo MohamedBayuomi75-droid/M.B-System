@@ -103,6 +103,11 @@ const withBody = async (r) => {
     await A.page.fill('#newPw', PW); await A.page.fill('#newPw2', PW); await A.page.click('#pwBtn');
     await A.page.waitForSelector('#whoami');
     ok((await A.page.textContent('#whoami')).includes('مدير النظام'), 'shell shows the user and role');
+    eq((await A.page.textContent('.shell-head .brand h1')).trim(), 'M.B System', 'header shows the system name when there is no company name');
+    const [dl] = await Promise.all([A.page.waitForEvent('download'), A.page.click('#installIconBtn')]);
+    eq(dl.suggestedFilename(), 'Install-MB-System-icon.cmd', 'desktop icon installer downloads from the header');
+    const ico = await fetch(srv.base + '/app/mb-system.ico');
+    ok(ico.status === 200 && (await ico.arrayBuffer()).byteLength > 1000, 'the company-logo icon file is served');
     eq(await A.page.evaluate(() => getComputedStyle(document.body).direction), 'rtl', 'page direction is RTL');
     const nav = await A.page.evaluate(() => ({ app: [...document.querySelectorAll('#nav [data-page]')].map((a) => a.getAttribute('data-page')), legacy: [...document.querySelectorAll('#nav [data-legacy]')].map((a) => a.getAttribute('href')) }));
     ok(nav.app.includes('ledger.suppliers') && nav.app.includes('clients.customers') && nav.app.includes('hrHome') && nav.app.includes('dashboard') && nav.app.includes('tasks.my') && !nav.legacy.includes('/legacy/#dashboard') && nav.app.includes('equipment') && nav.app.includes('projects') && !nav.legacy.includes('/legacy/#transfers') && !nav.legacy.includes('/legacy/#expenses') && !nav.legacy.includes('/legacy/#fuel') && !nav.legacy.includes('/legacy/#archive'), 'legacy sections (DEC-0093): sections with a moved page open it here (HR → its new boards page since 13M.4a, movements → /transfers since 13M.4b, expenses since 13M.4c), the others open their legacy board/page', nav);
@@ -110,6 +115,38 @@ const withBody = async (r) => {
   }
   r = await api('POST', '/api/auth/login', { username: 'admin', password: PW });
   adminTok = r.body.accessToken;
+  {
+    const cur = (await api('GET', '/api/v1/settings/company', null, adminTok)).body;
+    await api('PUT', '/api/v1/settings/company', { rev: cur.rev, companyName: 'شركة الاختبار' }, adminTok);
+    await A.page.reload(); await A.page.waitForSelector('#whoami');
+    eq((await A.page.textContent('.shell-head .brand h1')).trim(), 'شركة الاختبار', 'header shows the company name, big');
+    eq((await A.page.textContent('.shell-head .brand p')).trim(), 'M.B System', 'and the system name small under it');
+    ok(!!(await A.page.$('.print-brand')) && (await A.page.textContent('.print-brand')).includes('شركة الاختبار'), 'print header carries the company name');
+    {
+      const zlib = require('zlib');
+      const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+      const crc = (b) => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+      const chunk = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+      const ih = Buffer.alloc(13); ih.writeUInt32BE(40, 0); ih.writeUInt32BE(20, 4); ih[8] = 8; ih[9] = 6;
+      const raw = Buffer.alloc((40 * 4 + 1) * 20); for (let y = 0; y < 20; y++) for (let x = 0; x < 40; x++) { const o = y * 161 + 1 + x * 4; raw[o] = 200; raw[o + 1] = 30; raw[o + 2] = 30; raw[o + 3] = 255; }
+      const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ih), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+      await A.page.goto(srv.base + '/app/settings'); await A.page.waitForSelector('#logoCard');
+      await A.page.setInputFiles('#logoFile', { name: 'logo.png', mimeType: 'image/png', buffer: png });
+      await A.page.waitForFunction(() => (document.querySelector('#logoPreview')?.getAttribute('src') || '').includes('?v='));
+      const lr = await fetch(srv.base + '/api/v1/brand/logo', { redirect: 'manual' });
+      ok(lr.status === 200 && lr.headers.get('content-type').includes('image/png'), 'uploaded logo is served (public)');
+      ok((await A.page.getAttribute('link[rel=icon]', 'href')).includes('/api/v1/brand/logo'), 'browser tab icon uses the company logo');
+      const ic = await fetch(srv.base + '/api/v1/brand/icon.ico');
+      ok(ic.status === 200 && ic.headers.get('content-type').includes('image/x-icon'), 'desktop icon built from the uploaded logo');
+      const nat = await A.page.evaluate(() => { const i = document.querySelector('#logoPreview'); return i.complete && i.naturalWidth; });
+      eq(nat, 256, 'preview shows the 256x256 normalized logo');
+      await A.page.click('#btnResetLogo');
+      await A.page.waitForFunction(async () => (await fetch('/api/v1/brand/logo', { redirect: 'manual' })).type === 'opaqueredirect');
+      ok(true, 'reset goes back to the default logo');
+    }
+    const after = (await api('GET', '/api/v1/settings/company', null, adminTok)).body;
+    await api('PUT', '/api/v1/settings/company', { rev: after.rev, companyName: '' }, adminTok);
+  }
   await api('POST', '/api/sync', { changes: [
     { collection: 'projects', id: 'p1', op: 'upsert', baseRev: 0, set: { name: 'مشروع الشروق', code: 'PRJ-1', budget: 1250000.5, status: 'active' } },
     { collection: 'projects', id: 'p2', op: 'upsert', baseRev: 0, set: { name: 'مشروع النيل', code: 'PRJ-2', budget: '2000.0000005', status: 'active' } },

@@ -20,6 +20,7 @@ export const COLLECTIONS_MAP: Readonly<Record<string, CatalogKind>> = {
   "attendance": "collection",
   "auditLog": "system-table",
   "autoFields": "doc",
+  "brandLogo": "doc",
   "clients.activities": "collection",
   "clients.boqCatalog": "collection",
   "clients.boqs": "collection",

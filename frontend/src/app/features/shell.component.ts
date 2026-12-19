@@ -2,6 +2,8 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
+import { BrandService } from '../core/brand.service';
+import { downloadShortcutInstaller } from '../core/desktop-shortcut';
 import { LegacyNavSection } from '../core/legacy-nav';
 import { NavService } from '../core/nav.service';
 import { SessionService } from '../core/session.service';
@@ -25,12 +27,13 @@ const ROLE_LABEL: Record<string, string> = { admin: 'مدير', hr: 'موارد 
       <div class="lx"><div class="app shell-head">
         <div class="top">
           <div class="brand">
-            <img class="mark-logo" src="/app/logo.png" alt="" style="width:52px;height:52px" />
-            <div><h1>النظام الموحد</h1><p>نظام واحد — موارد بشرية · موردون · عملاء · مخازن · حسابات</p></div>
+            <img class="mark-logo" [src]="brand.logoUrl()" alt="" style="width:52px;height:52px" />
+            <div><h1>{{ brand.company() || 'M.B System' }}</h1><p>{{ brand.company() ? 'M.B System' : 'نظام إدارة شركات المقاولات' }}</p></div>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <span class="offline-badge" id="whoami">👤 {{ me()?.name }} — {{ roleLabel() }}</span>
             <button type="button" class="btn btn-outline btn-sm" id="logoutBtn" (click)="logout()">خروج</button>
+            <button type="button" class="btn btn-outline btn-sm" id="installIconBtn" (click)="installIcon()" title="ينزّل ملف صغير؛ شغّله مرة واحدة علشان يظهر اختصار M.B System بلوجو الشركة على سطح المكتب">⬇ أيقونة سطح المكتب</button>
             <a class="btn btn-outline btn-sm" routerLink="/approvals" id="navApprovals">بانتظار اعتمادي</a>
             <app-global-search />
             <app-notifications-bell />
@@ -62,16 +65,30 @@ const ROLE_LABEL: Record<string, string> = { admin: 'مدير', hr: 'موارد 
           </nav>
         </div>
       </div></div>
-      <div [class.lx]="skin()"><div class="app shell-body" [style.zoom]="zoom()"><router-outlet /></div></div>
+      <div [class.lx]="skin()"><div class="app shell-body" [style.zoom]="zoom()">
+        @if (brand.company()) {
+          <div class="print-brand" aria-hidden="true"><img [src]="brand.logoUrl()" alt="" /><div><b>{{ brand.company() }}</b><span dir="ltr">M.B System</span></div></div>
+        }
+        <router-outlet />
+      </div></div>
     </div>`,
   styles: [`
+    .print-brand { display: none; }
+    @media print {
+      .print-brand { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; padding-bottom: 6px; border-bottom: 2px solid #999; }
+      .print-brand img { width: 44px; height: 44px; object-fit: contain; }
+      .print-brand b { display: block; font-size: 17px; }
+      .print-brand span { display: block; font-size: 11px; color: #555; }
+    }
     .shell-head { padding-bottom: 0; }
     .shell-body { padding-top: 6px; }
     :host ::ng-deep .lx-root { min-height: 100vh; }
   `],
 })
 export class ShellComponent {
-  constructor() { this.ui.start(); }
+  readonly brand = inject(BrandService);
+  installIcon() { downloadShortcutInstaller(); }
+  constructor() { this.ui.start(); void this.brand.refresh(); }
   private readonly session = inject(SessionService);
   readonly ui = inject(UiEnhancer);
   private readonly router = inject(Router);

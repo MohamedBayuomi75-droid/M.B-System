@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { printDocHtml, reportDocHtml } from './print-doc';
+import { brandHeaderHtml, printDocHtml, reportDocHtml } from './print-doc';
 
 describe('printDocHtml', () => {
   it('escapes all values (no raw HTML from data)', () => {
@@ -18,5 +18,26 @@ describe('reportDocHtml', () => {
     expect(h).toContain('&lt;img src=x&gt;');
     expect(h).toContain('<th>الاسم</th>');
     expect(h).toContain('colspan="2"');
+  });
+});
+
+describe('brandHeaderHtml', () => {
+  it('shows logo, company name and the system name; escapes the name', () => {
+    const h = brandHeaderHtml('شركة <b>النور</b>', 'http://x/api/v1/brand/logo');
+    expect(h).toContain('src="http://x/api/v1/brand/logo"');
+    expect(h).toContain('&lt;b&gt;النور&lt;/b&gt;');
+    expect(h).not.toContain('<b>النور');
+    expect(h).toContain('M.B System');
+  });
+  it('is empty without a company name, so the old print layout is unchanged', () => {
+    expect(brandHeaderHtml('', 'x')).toBe('');
+  });
+  it('is placed at the top of both print templates when a company name is saved', () => {
+    localStorage.setItem('mb.company', 'شركة النور');
+    try {
+      const d = printDocHtml({ title: 'نموذج', fields: [['أ', 'ب']] });
+      const r = reportDocHtml({ title: 'كشف', sections: [] });
+      for (const h of [d, r]) { expect(h).toContain('شركة النور'); expect(h.indexOf('class="brand"')).toBeLessThan(h.indexOf('<h1>')); }
+    } finally { localStorage.removeItem('mb.company'); }
   });
 });

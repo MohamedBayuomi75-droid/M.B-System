@@ -3199,6 +3199,18 @@
     ],
     "type": "object"
    },
+   "LogoDto": {
+    "properties": {
+     "png": {
+      "description": "لوجو الشركة: PNG مربع 256×256 بترميز base64 (الحد الأقصى 200 كيلوبايت)",
+      "type": "string"
+     }
+    },
+    "required": [
+     "png"
+    ],
+    "type": "object"
+   },
    "MeDto": {
     "properties": {
      "docActions": {
@@ -9287,6 +9299,66 @@
     "summary": "تعديل بند (الكود ثابت، والتعطيل بدل الحذف)",
     "tags": [
      "v1 boq-catalog"
+    ]
+   }
+  },
+  "/api/v1/brand": {
+   "get": {
+    "operationId": "BrandController_brand",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "اسم الشركة لعرضه في ترويسة البرنامج (أي مستخدم مسجّل دخول)",
+    "tags": [
+     "v1 settings"
+    ]
+   }
+  },
+  "/api/v1/brand/icon.ico": {
+   "get": {
+    "operationId": "BrandController_icon",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "أيقونة سطح المكتب (ICO) من لوجو الشركة. من غير لوجو بيحوّل للأيقونة الأصلية",
+    "tags": [
+     "v1 settings"
+    ]
+   }
+  },
+  "/api/v1/brand/logo": {
+   "get": {
+    "operationId": "BrandController_logo",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "لوجو الشركة (PNG). من غير لوجو مرفوع بيحوّل للوجو الأصلي",
+    "tags": [
+     "v1 settings"
     ]
    }
   },
@@ -20442,6 +20514,54 @@
      }
     ],
     "summary": "حفظ خانات نوع كامل (rev للتعارض). الاسم والنوع ثابتين، والمسح ممنوع (تعطيل بس)",
+    "tags": [
+     "v1 settings"
+    ]
+   }
+  },
+  "/api/v1/settings/logo": {
+   "delete": {
+    "operationId": "SettingsController_resetLogo",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "رجوع للوجو الأصلي",
+    "tags": [
+     "v1 settings"
+    ]
+   },
+   "put": {
+    "operationId": "SettingsController_saveLogo",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LogoDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "رفع لوجو الشركة (PNG 256×256 base64). بيظهر في الترويسة وصفحة الدخول والطباعة والأيقونة",
     "tags": [
      "v1 settings"
     ]

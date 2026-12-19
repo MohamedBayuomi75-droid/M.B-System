@@ -2,6 +2,8 @@ import { HttpClient } from '@angular/common/http';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
+import { BrandService } from '../core/brand.service';
+import { checkLogoFile, logoToPngBase64 } from '../core/logo-image';
 import { errorMessage } from '../core/session.service';
 import { CfDef, CfInputComponent } from './custom-fields';
 import { LegacyToast } from './legacy-toast';
@@ -32,7 +34,7 @@ const ELSEWHERE: [string, string][] = [
   template: `
     <div class="page settings-page" id="settingsPage">
       <div style="margin-bottom:16px;">
-        <h2 class="page-title" style="margin:0;">إعدادات النظام الموحد</h2>
+        <h2 class="page-title" style="margin:0;">إعدادات M.B System</h2>
         <p class="page-sub" style="margin:4px 0 0;">بيانات الشركة · أوراق العمل المطلوبة</p>
       </div>
       <div class="settings-tabs" id="settingsTabs" role="tablist">
@@ -45,6 +47,20 @@ const ELSEWHERE: [string, string][] = [
 
       @if (tab() === 'company' && company(); as c) {
         <div class="settings-panel" data-panel="company">
+          <div class="settings-card" id="logoCard">
+            <div class="section-title" style="margin-top:0;">لوجو الشركة</div>
+            <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+              <img id="logoPreview" [src]="brand.logoUrl()" alt="لوجو الشركة" style="width:96px;height:96px;object-fit:contain;border:1px solid #ddd;border-radius:10px;background:#fff;" />
+              <div>
+                <div class="btn-row">
+                  <button type="button" class="btn btn-primary" id="btnPickLogo" [disabled]="busy()" (click)="logoFile.click()">🖼 تغيير اللوجو</button>
+                  <button type="button" class="btn btn-outline" id="btnResetLogo" [disabled]="busy()" (click)="resetLogo()">رجوع للوجو الأصلي</button>
+                </div>
+                <input #logoFile type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" hidden (change)="pickLogo($event)" />
+                <p class="page-sub" style="margin:8px 0 0;">PNG أو JPG أو WebP (حتى 5 ميجا). بيتصغّر لمربع 256 بكسل. بيظهر في الترويسة وصفحة الدخول وأيقونة المتصفح وأعلى التقارير المطبوعة. أيقونة سطح المكتب بتتحدّث بإعادة تشغيل «⬇ أيقونة سطح المكتب».</p>
+              </div>
+            </div>
+          </div>
           <form class="settings-card" id="companyForm" (ngSubmit)="saveCompany()">
             <div class="section-title" style="margin-top:0;">بيانات الشركة</div>
             <div class="form-grid form-grid-2">
@@ -151,6 +167,7 @@ const ELSEWHERE: [string, string][] = [
 })
 export class SettingsPage implements OnInit {
   private readonly http = inject(HttpClient);
+  protected readonly brand = inject(BrandService);
   private readonly toast = new LegacyToast();
   readonly kinds = KINDS; readonly elsewhere = ELSEWHERE;
   readonly tab = signal<'company' | 'reqdocs' | 'custom' | 'other'>('company');
@@ -196,7 +213,25 @@ export class SettingsPage implements OnInit {
     try {
       this.company.set(await firstValueFrom(this.http.put<Company>('/api/v1/settings/company', { ...c, workDaysPerMonth: days })));
       this.toast.show('تم حفظ الإعدادات');
+      void this.brand.refresh();
     } catch (e) { this.error.set(errorMessage(e, 'تعذر الحفظ')); } finally { this.busy.set(false); }
+  }
+
+  async pickLogo(ev: Event) {
+    const input = ev.target as HTMLInputElement; const f = input.files?.[0]; input.value = '';
+    if (!f) return;
+    const bad = checkLogoFile(f); if (bad) { this.error.set(bad); return; }
+    this.busy.set(true); this.error.set('');
+    try {
+      const png = await logoToPngBase64(f);
+      await firstValueFrom(this.http.put('/api/v1/settings/logo', { png }));
+      this.brand.logoChanged(); this.toast.show('تم تغيير اللوجو');
+    } catch (e) { this.error.set(errorMessage(e, 'تعذر رفع اللوجو')); } finally { this.busy.set(false); }
+  }
+  async resetLogo() {
+    this.busy.set(true); this.error.set('');
+    try { await firstValueFrom(this.http.delete('/api/v1/settings/logo')); this.brand.logoChanged(); this.toast.show('رجع اللوجو الأصلي'); }
+    catch (e) { this.error.set(errorMessage(e, 'تعذر الرجوع للوجو الأصلي')); } finally { this.busy.set(false); }
   }
 
   pickKind(k: string) { this.kind.set(k); this.editing.set(-1); }

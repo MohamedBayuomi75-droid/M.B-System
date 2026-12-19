@@ -1,6 +1,6 @@
 {
-  "name": "النظام الموحد",
-  "short_name": "النظام الموحد",
+  "name": "M.B System",
+  "short_name": "M.B System",
   "display": "standalone",
   "scope": "/app/",
   "start_url": "/app/",

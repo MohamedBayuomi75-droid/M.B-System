@@ -1,15 +1,17 @@
-import { Body, ConflictException, Controller, Get, HttpCode, Injectable, Module, NotFoundException, Param, Post, Put } from '@nestjs/common';
+import { Body, ConflictException, Controller, Delete, Get, HttpCode, Injectable, Module, NotFoundException, Param, Post, Put, Res } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { ApiBearerAuth, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsEmail, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
+import type { Response } from 'express';
 import { DataSource } from 'typeorm';
 import type { AuthUser } from '../auth/auth.types';
-import { CurrentUser, RequirePerms } from '../authz/decorators';
+import { CurrentUser, Public, RequirePerms } from '../authz/decorators';
 import { DataModule } from '../data/data.module';
 import { DataService } from '../data/data.service';
 import { EQUIPMENT_REQUIRED_DOCS } from '../equipment/equipment-rules';
 import { requiredDocs } from '../workers/worker-rules';
+import { parseLogoPng, pngToIco } from './brand-logo';
 
 /** حقول «بيانات الشركة» في مستند الإعدادات — نفس أسماء الواجهة القديمة (pages-backup.js، btnSaveSettings) */
 export const COMPANY_FIELDS = ['companyName', 'companyChairman', 'companyManager', 'companyEmail', 'companyPhone', 'companyTaxId', 'companyAddress'] as const;
@@ -46,6 +48,36 @@ export class SettingsService {
   private async doc(key: string): Promise<{ data: Record<string, unknown>; rev: number }> {
     const [r] = await this.ds.query(`SELECT data, rev FROM docs WHERE key = $1`, [key]);
     return { data: r?.data && typeof r.data === 'object' && !Array.isArray(r.data) ? r.data : {}, rev: r?.rev ?? 0 };
+  }
+
+  /** اسم الشركة بس (لترويسة البرنامج) — باقي بيانات الشركة لمدير النظام */
+  async brand() {
+    const { data } = await this.doc('settings');
+    return { companyName: data.companyName == null ? '' : String(data.companyName).trim() };
+  }
+
+  /** لوجو الشركة المخزّن (PNG 256×256) أو null لو مفيش — بيتخزن في مستند brandLogo (من غير جدول جديد) */
+  async logo(): Promise<Buffer | null> {
+    const { data } = await this.doc('brandLogo');
+    return typeof data.png === 'string' && data.png ? Buffer.from(data.png, 'base64') : null;
+  }
+
+  async saveLogo(u: AuthUser, b64: unknown) {
+    const png = parseLogoPng(b64);
+    const cur = await this.doc('brandLogo');
+    await this.writeLogo(u, { key: 'brandLogo', baseRev: cur.rev, op: 'patch', set: { png: png.toString('base64') } });
+    return { ok: true };
+  }
+
+  async resetLogo(u: AuthUser) {
+    const cur = await this.doc('brandLogo');
+    if (cur.data.png !== undefined) await this.writeLogo(u, { key: 'brandLogo', baseRev: cur.rev, op: 'patch', unset: ['png'] });
+    return { ok: true };
+  }
+
+  private async writeLogo(u: AuthUser, doc: { key: string; baseRev: number; op: 'patch'; set?: Record<string, unknown>; unset?: string[] }) {
+    const r = await this.data.sync(u, { docs: [doc] }, { trusted: true });
+    if (r.docConflicts.length) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'اللوجو اتعدّل من مستخدم تاني — حاول تاني' });
   }
 
   async company() {
@@ -117,6 +149,10 @@ export class SettingsService {
   }
 }
 
+export class LogoDto {
+  @ApiProperty({ description: 'لوجو الشركة: PNG مربع 256×256 بترميز base64 (الحد الأقصى 200 كيلوبايت)' }) @IsString() @MaxLength(300000) png!: string;
+}
+
 /** 13م.1 (DEC-0156): الإعدادات العامة — بيانات الشركة والأوراق المطلوبة. لمدير النظام بس (زي الواجهة القديمة، صفحة backup) */
 @ApiTags('v1 settings')
 @ApiBearerAuth()
@@ -128,6 +164,10 @@ export class SettingsController {
   company() { return this.svc.company(); }
   @Put('company') @ApiOperation({ summary: 'حفظ بيانات الشركة (rev للتعارض). أيام العمل بتأثر في حساب المستحقات' })
   saveCompany(@CurrentUser() u: AuthUser, @Body() dto: CompanySettingsDto) { return this.svc.saveCompany(u, dto); }
+  @Put('logo') @HttpCode(200) @ApiOperation({ summary: 'رفع لوجو الشركة (PNG 256×256 base64). بيظهر في الترويسة وصفحة الدخول والطباعة والأيقونة' })
+  saveLogo(@CurrentUser() u: AuthUser, @Body() dto: LogoDto) { return this.svc.saveLogo(u, dto.png); }
+  @Delete('logo') @ApiOperation({ summary: 'رجوع للوجو الأصلي' })
+  resetLogo(@CurrentUser() u: AuthUser) { return this.svc.resetLogo(u); }
   @Get('required-docs') @ApiOperation({ summary: 'الأوراق المطلوبة لكل نوع (موظف، عامل، مشرف، سائق، معدة، مستقيل)' })
   requiredDocs() { return this.svc.requiredDocs(); }
   @Put('required-docs/:kind') @ApiOperation({ summary: 'حفظ قايمة نوع كاملة. القايمة الفاضية = مفيش أوراق مطلوبة' })
@@ -136,6 +176,31 @@ export class SettingsController {
   resetRequiredDocs(@CurrentUser() u: AuthUser, @Param('kind') kind: string) { return this.svc.resetRequiredDocs(u, kind); }
 }
 
-@Module({ imports: [DataModule], controllers: [SettingsController], providers: [SettingsService] })
+/** اسم الشركة لأي مستخدم مسجّل دخول (بيظهر جنب اسم النظام). مفيش بيانات تانية هنا */
+@ApiTags('v1 settings')
+@ApiBearerAuth()
+@Controller('v1/brand')
+export class BrandController {
+  constructor(private readonly svc: SettingsService) {}
+  @Get() @ApiOperation({ summary: 'اسم الشركة لعرضه في ترويسة البرنامج (أي مستخدم مسجّل دخول)' })
+  brand() { return this.svc.brand(); }
+
+  /** الصورة بس (من غير بيانات الشركة)، من غير تسجيل دخول عشان تظهر في صفحة الدخول. من غير لوجو مرفوع بنرجّع للأصلي */
+  @Public() @Get('logo') @ApiOperation({ summary: 'لوجو الشركة (PNG). من غير لوجو مرفوع بيحوّل للوجو الأصلي' })
+  async logo(@Res() res: Response) {
+    const png = await this.svc.logo();
+    if (!png) { res.redirect(302, '/app/logo.png'); return; }
+    res.set({ 'Content-Type': 'image/png', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' }).send(png);
+  }
+
+  @Public() @Get('icon.ico') @ApiOperation({ summary: 'أيقونة سطح المكتب (ICO) من لوجو الشركة. من غير لوجو بيحوّل للأيقونة الأصلية' })
+  async icon(@Res() res: Response) {
+    const png = await this.svc.logo();
+    if (!png) { res.redirect(302, '/app/mb-system.ico'); return; }
+    res.set({ 'Content-Type': 'image/x-icon', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' }).send(pngToIco(png));
+  }
+}
+
+@Module({ imports: [DataModule], controllers: [SettingsController, BrandController], providers: [SettingsService] })
 export class SettingsModule {}
 
