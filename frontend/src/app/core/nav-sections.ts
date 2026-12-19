@@ -14,9 +14,23 @@ const keep = (id: string, label?: string, drop: readonly string[] = []): LegacyN
 export const WEB_ONLY_PAGES: readonly [string, string][] = [
   ['subcontractors.home', 'مقاولي الباطن'],
   ['subcontractors.certificates', 'مستخلصات مقاولي الباطن'],
+  // المحاسبة: كل تبويب بقى صفحة بمفتاحها
+  ['gl.posting', 'الترحيل من المستندات'],
+  ['gl.opening', 'الأرصدة الافتتاحية'],
+  ['gl.statements', 'القوائم المالية'],
+  ['gl.reconciliation', 'مطابقة الحسابات الفرعية'],
+  ['gl.activation', 'بوابة التفعيل'],
+  ['reports.statements', 'كشوف الحسابات'],
+  ['costs.all', 'التكاليف الشاملة'],
+  // صفحات رئيسية (hubs) في المحاسبة والحسابات
+  ['hub.revenue', 'الإيرادات'],
+  ['hub.payments', 'المدفوعات'],
+  ['hub.ledger', 'الدفتر العام'],
 ];
 /** صفحات اتجمعت في قسم «الفواتير» (طلب المستخدم 2026-12-14) */
 const INVOICE_PAGES = ['ledger.invoices', 'ledger.returns', 'ledger.quarterly'];
+/** قسم «المحاسبة والحسابات»: الدفتر العام ثم الحسابات الفرعية (المستحقات والدفعات والمصاريف والتكاليف والإيرادات). التقارير المالية في قسم التقارير */
+const ACCOUNTING_PAGES = ['expenses', 'costs', 'hub.revenue', 'hub.payments', 'gl.treasury', 'hub.ledger'];
 const made = (id: string, label: string, keys: readonly string[]): LegacyNavSection => ({ id, label, pages: keys.map(page) });
 
 export const NAV_SECTIONS: readonly LegacyNavSection[] = [
@@ -30,9 +44,8 @@ export const NAV_SECTIONS: readonly LegacyNavSection[] = [
   { id: 'suppliers', label: 'الموردين ومقاولي الباطن', pages: ['ledger.suppliers', 'subcontractors.home'].map(page) },
   keep('warehouses'),
   keep('safety'),
-  keep('accounts'),
-  keep('gl'),
-  keep('reports'),
+  { ...made('accounts', 'المحاسبة والحسابات', ACCOUNTING_PAGES), pages: ACCOUNTING_PAGES.map((k) => (k === 'expenses' ? ['expenses', 'المصاريف'] : k === 'costs' ? ['costs', 'التكاليف'] : page(k)) as [string, string]) },
+  { ...keep('reports'), pages: [...keep('reports').pages, ['gl.reports', 'ميزان المراجعة وكشف الحساب'], page('gl.statements'), page('reports.statements'), page('costs.all')] },
   keep('archive'),
-  keep('settings'),
+  { ...keep('settings'), pages: [...keep('settings').pages, page('gl.activation')] },
 ];

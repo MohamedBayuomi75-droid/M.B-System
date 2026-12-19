@@ -195,12 +195,13 @@ export const POSTING_TEMPLATES: Template[] = [
     },
   },
   {
-    docType: 'cost', version: 1, label: 'تكلفة / مصروف', source: 'costs',
+    docType: 'cost', version: 2, label: 'تكلفة / مصروف', source: 'costs',
     spec: ['مدين: مصروفات تشغيل المواقع (5153) بمركز تكلفة المشروع (أو الإدارة العامة) = المبلغ بكل السطور (TR-10)', 'دائن: خزاين المواقع (العُهد) (1212)'],
     keys: ['cost.site_misc', 'cash.sites'],
     build: (d, ctx) => {
       const lines = Array.isArray(d.lines) && d.lines.length ? d.lines : null;
-      const a = lines ? Money.sum(lines.map((l: J) => String(Math.round(Number(l && l.amount) || 0)))) : amt(Math.round(Number(d.amount) || 0));
+      // v2: المبلغ بالكسور (6 خانات HALF_UP) بدل التقريب لأقرب جنيه (كان v1: Math.round)
+      const a = lines ? Money.sum(lines.map((l: J) => amt(l && l.amount))) : amt(d.amount);
       if (!pos(a)) return { skip: 'المبلغ صفر' };
       const cc = (d.projectId ? ctx.ccByProjectId(s(d.projectId)) : null) ?? ctx.ccByProjectName(s(d.project)) ?? ctx.adminCc;
       const item = s(d.item) || (lines ? lines.map((l: J) => s(l.item)).filter(Boolean).join(' + ') : '') || 'مصروف';

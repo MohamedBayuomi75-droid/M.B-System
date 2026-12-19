@@ -70,7 +70,7 @@ export class ActivationService {
   }
 
   async status(u: AuthUser) {
-    this.assert(u, 'gl.periods', 'view');
+    this.assert(u, 'gl.activation', 'view');
     const [s, gates, log] = await Promise.all([this.repo.state(), this.gates(u), this.repo.log()]);
     return {
       mode: s.mode, shadow: s.mode !== 'active', modeLabel: s.mode === 'active' ? 'مفعّلة' : 'وضع ظل', changedBy: await this.repo.userName(s.changed_by), changedAt: s.changed_at, rev: s.row_version,
@@ -81,7 +81,7 @@ export class ActivationService {
 
   /** تسجيل البروفة / الموافقة المهنية (المدير المالي)، والتوقيع الكتابي (المدير المالي بنفسه بس) */
   async record(u: AuthUser, dto: ActivationRecordDto) {
-    this.assert(u, 'gl.periods', 'edit');
+    this.assert(u, 'gl.activation', 'edit');
     if (dto.kind === 'cfo-signoff' && u.role !== 'financeManager') throw forbidden('التوقيع الكتابي للمدير المالي بنفسه بس');
     const reference = (dto.reference || '').trim();
     if (!reference) throw bad('اكتب مرجع المستند (رقم المحضر / الخطاب / التقرير الموقّع)');

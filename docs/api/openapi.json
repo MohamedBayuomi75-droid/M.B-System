@@ -3286,7 +3286,13 @@
         "gl.periods",
         "gl.journals",
         "gl.treasury",
-        "gl.reports"
+        "gl.reports",
+        "gl.posting",
+        "gl.opening",
+        "gl.statements",
+        "gl.reconciliation",
+        "gl.activation",
+        "reports.statements"
        ],
        "type": "string"
       },
@@ -3547,7 +3553,13 @@
        "gl.periods",
        "gl.journals",
        "gl.treasury",
-       "gl.reports"
+       "gl.reports",
+       "gl.posting",
+       "gl.opening",
+       "gl.statements",
+       "gl.reconciliation",
+       "gl.activation",
+       "reports.statements"
       ],
       "example": "payroll",
       "type": "string"

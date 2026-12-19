@@ -33,7 +33,7 @@
  * 13م.4د (قلب التوجيه بموافقة المستخدم 2026-12-10 — قرار الخطة الموحّدة): «archive» (والاسم القديم documents) → /hr-archive، و«fuel» → /fuel-logs، و«departments» → /hr-home. الرجوع: الأربع سطور دول.
  */
 /** `manageUsers`: الرابط بيظهر لمدير النظام بس (نفس حماية الشاشة — manageUsersGuard) */
-export interface PageRoute { key: string; label: string; icon: string; target: 'angular'; path?: string; pilot?: boolean; manageUsers?: boolean; permission?: string }
+export interface PageRoute { key: string; label: string; icon: string; target: 'angular'; path?: string; pilot?: boolean; manageUsers?: boolean; permission?: string; /** صفحة رئيسية: بتظهر لو المستخدم يقدر يعرض أي صفحة من دول */ anyOf?: readonly string[] }
 
 export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'dashboard', label: 'مركز المتابعة', icon: 'dashboard', target: 'angular', path: '/dashboard' },
@@ -78,7 +78,15 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'gl.periods', label: 'السنة المالية والفترات', icon: 'event', target: 'angular', path: '/accounting/periods' },
   { key: 'gl.journals', label: 'القيود اليومية', icon: 'receipt_long', target: 'angular', path: '/accounting/journals' },
   { key: 'gl.treasury', label: 'الخزاين والبنوك', icon: 'account_balance', target: 'angular', path: '/accounting/treasury' },
-  { key: 'gl.reports', label: 'التقارير المالية', icon: 'assessment', target: 'angular', path: '/accounting/reports' },
+  { key: 'gl.reports', label: 'ميزان المراجعة وكشف الحساب', icon: 'assessment', target: 'angular', path: '/accounting/reports' },
+  { key: 'hub.revenue', label: 'الإيرادات', icon: 'trending_up', target: 'angular', path: '/hub/revenue', anyOf: ['clients.collections', 'clients.accounts'] },
+  { key: 'hub.payments', label: 'المدفوعات', icon: 'payments', target: 'angular', path: '/hub/payments', anyOf: ['ledger.payments', 'workerDues'] },
+  { key: 'hub.ledger', label: 'الدفتر العام', icon: 'menu_book', target: 'angular', path: '/hub/ledger', anyOf: ['gl.accounts', 'gl.costCenters', 'gl.periods', 'gl.opening', 'gl.journals', 'gl.posting', 'gl.reconciliation'] },
+  { key: 'gl.posting', label: 'الترحيل من المستندات', icon: 'sync_alt', target: 'angular', path: '/accounting/posting' },
+  { key: 'gl.opening', label: 'الأرصدة الافتتاحية', icon: 'flag', target: 'angular', path: '/accounting/opening' },
+  { key: 'gl.statements', label: 'القوائم المالية', icon: 'summarize', target: 'angular', path: '/accounting/statements' },
+  { key: 'gl.reconciliation', label: 'مطابقة الحسابات الفرعية', icon: 'balance', target: 'angular', path: '/accounting/reconciliation' },
+  { key: 'gl.activation', label: 'بوابة التفعيل', icon: 'vpn_key', target: 'angular', path: '/accounting/activation' },
   { key: 'clients.customers', label: 'العملاء', icon: 'groups', target: 'angular', path: '/customers' },
   { key: 'clients.boqs', label: 'المقايسات', icon: 'straighten', target: 'angular', path: '/client-boqs' },
   { key: 'clients.workSurveys', label: 'أعمال الحصر', icon: 'square_foot', target: 'angular', path: '/client-surveys' },
@@ -90,6 +98,8 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'warehouses.archive', label: 'أرشيف المخازن', icon: 'folder_open', target: 'angular', path: '/warehouse-archive' },
   { key: 'accounts.archive', label: 'أرشيف الحسابات', icon: 'folder_open', target: 'angular', path: '/accounts-archive' },
   { key: 'reports.all', label: 'التقارير الشاملة', icon: 'dashboard', target: 'angular', path: '/all-reports' },
+  { key: 'reports.statements', label: 'كشوف الحسابات', icon: 'description', target: 'angular', path: '/account-statements' },
+  { key: 'costs.all', label: 'التكاليف الشاملة', icon: 'request_quote', target: 'angular', path: '/all-costs', permission: 'costs' },
   { key: 'accounts.reports', label: 'تقارير الحسابات', icon: 'query_stats', target: 'angular', path: '/accounts-reports' },
   { key: 'clients.guarantees', label: 'خطابات الضمان', icon: 'verified_user', target: 'angular', path: '/client-guarantees' },
   { key: 'clients.collections', label: 'التحصيلات', icon: 'payments', target: 'angular', path: '/client-collections' },

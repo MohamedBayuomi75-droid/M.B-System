@@ -36,7 +36,7 @@ const LABELS: Record<string, string> = {
   'clients.workSurveys': 'أعمال الحصر', 'clients.boqs': 'المقايسات', 'clients.contracts': 'العقود', 'clients.invoices': 'المستخلصات', 'clients.guarantees': 'الضمانات', 'clients.comparison': 'المقارنة',
   'clients.crm': 'CRM', 'clients.collections': 'الإيرادات', 'clients.accounts': 'حسابات العملاء', 'clients.reports': 'تقارير العملاء والمشاريع',
   'clients.archive': 'أرشيف العملاء والمشاريع', 'warehouses.home': 'المخازن', 'warehouses.reports': 'تقارير المخازن', 'reports.all': 'التقارير الشاملة', 'warehouses.archive': 'أرشيف المخازن', 'accounts.archive': 'أرشيف الحسابات', 'accounts.reports': 'تقارير الحسابات', 'subcontractors.home': 'مقاولي الباطن', 'safety.items': 'السلامة والجودة',
-  'gl.accounts': 'المحاسبة — دليل الحسابات', 'gl.costCenters': 'المحاسبة — مراكز التكلفة', 'gl.periods': 'المحاسبة — السنة المالية والفترات', 'gl.journals': 'المحاسبة — القيود اليومية', 'gl.treasury': 'المحاسبة — الخزاين والبنوك', 'gl.reports': 'المحاسبة — التقارير المالية',
+  'gl.accounts': 'المحاسبة — دليل الحسابات', 'gl.costCenters': 'المحاسبة — مراكز التكلفة', 'gl.periods': 'المحاسبة — السنة المالية والفترات', 'gl.journals': 'المحاسبة — القيود اليومية', 'gl.treasury': 'المحاسبة — الخزاين والبنوك', 'gl.reports': 'المحاسبة — التقارير المالية', 'gl.posting': 'المحاسبة — الترحيل من المستندات', 'gl.opening': 'المحاسبة — الأرصدة الافتتاحية', 'gl.statements': 'المحاسبة — القوائم المالية', 'gl.reconciliation': 'المحاسبة — مطابقة الحسابات الفرعية', 'gl.activation': 'المحاسبة — بوابة التفعيل', 'reports.statements': 'التقارير — كشوف الحسابات',
 };
 const NAV_LABEL = new Map(LEGACY_NAV.flatMap((s) => s.pages.map(([k, l]) => [k, l] as const)));
 const NONE: PagePerm = { view: false, add: false, edit: false, delete: false };

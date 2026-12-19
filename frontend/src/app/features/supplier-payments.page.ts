@@ -1,7 +1,7 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { legacyFmt, fmtDate, plain } from '../core/legacy-format';
 
@@ -30,11 +30,20 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
  */
 @Component({
   selector: 'app-supplier-payments',
-  imports: [FormsModule, PageToolsComponent, AttachmentsPanelComponent],
+  imports: [FormsModule, RouterLink, PageToolsComponent, AttachmentsPanelComponent],
   template: `
     <div class="page">
-    <h2 class="page-title">كل الدفعات</h2>
-    <p class="page-sub">سجل شامل لكل الدفعات مع إمكانية ربط الدفعة بفاتورة أو تسجيلها كدفعة عامة</p>
+    <div class="page-header" id="payHeader" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+      <div><a class="page-back" id="payBack" routerLink="/hub/payments" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ المدفوعات</a>
+        <h2 class="page-title" style="margin:0;">كل الدفعات</h2><p class="page-sub" style="margin:4px 0 0;">سجل شامل لكل الدفعات مع إمكانية ربط الدفعة بفاتورة أو تسجيلها كدفعة عامة</p></div>
+      <div class="btn-row page-header-actions" id="payHeaderActions">
+      @if (canAdd) { <button class="btn btn-primary" id="openAddPaymentPageBtn" (click)="openEdit(null)">+ إضافة دفعة</button> }
+            @if (unclassifiedCount()) {
+        <button class="btn btn-sm" [class.btn-gold]="review()" [class.btn-outline]="!review()" id="payReviewBtn" (click)="review.set(!review()); page.set(1)" title="الدفعات من غير اتجاه — مابتدخلش الرصيد لحد مراجعتها (B-53)">
+          {{ review() ? 'إلغاء مراجعة غير المصنّفة' : 'دفعات غير مصنّفة (' + unclassifiedCount() + ')' }}</button>
+      }
+      </div>
+    </div>
     <div class="filters-row" id="payFilters">
       <div class="field field-search"><label>بحث</label>
         <input class="search-box" id="paymentsSearchBox" [(ngModel)]="f.q" (ngModelChange)="reload(true)" placeholder="رقم الدفعة، مورد، فاتورة، تحويل، مبلغ، ملاحظات... (كلمات متعددة = كلها مطلوبة)" autocomplete="off" /></div>
@@ -51,13 +60,6 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
       <div class="field" style="min-width:110px;"><label>إلى</label><input type="text" inputmode="decimal" dir="ltr" id="pf_payments_max" [(ngModel)]="f.max" (change)="reload()" placeholder="∞" /></div>
       <div class="field"><label>الترتيب</label><select id="pf_payments_sort" [(ngModel)]="f.sort" (ngModelChange)="reload()"><option value="new">الأحدث أولاً</option><option value="old">الأقدم أولاً</option><option value="amount_desc">الأعلى مبلغاً</option><option value="amount_asc">الأقل مبلغاً</option></select></div>
       <button class="btn btn-outline btn-sm" id="pf_payments_reset" style="align-self:flex-end;" (click)="f = { ...empty }; reload()">مسح الفلاتر</button>
-    </div>
-    <div class="btn-row" style="margin-bottom:16px;">
-      @if (canAdd) { <button class="btn btn-primary" id="openAddPaymentPageBtn" (click)="openEdit(null)">+ إضافة دفعة</button> }
-            @if (unclassifiedCount()) {
-        <button class="btn btn-sm" [class.btn-gold]="review()" [class.btn-outline]="!review()" id="payReviewBtn" style="margin-right:auto;" (click)="review.set(!review()); page.set(1)" title="الدفعات من غير اتجاه — مابتدخلش الرصيد لحد مراجعتها (B-53)">
-          {{ review() ? 'إلغاء مراجعة غير المصنّفة' : 'دفعات غير مصنّفة (' + unclassifiedCount() + ')' }}</button>
-      }
     </div>
     @if (error() && !modal()) { <div class="err" role="alert" id="payError">{{ error() }}</div> }
     <div class="stats-row" style="grid-template-columns:repeat(2,1fr);" id="payStats">

@@ -1,5 +1,6 @@
 import { computed, inject, Injectable } from '@angular/core';
 import { LegacyNavSection } from './legacy-nav';
+import { hubOfPage } from './hubs';
 import { NAV_SECTIONS } from './nav-sections';
 import { PAGE_ROUTES } from './page-routes';
 import { SessionService } from './session.service';
@@ -19,7 +20,13 @@ const PAGE_IDS: Record<string, string> = { '/projects': 'navProjects', '/workers
 export class NavService {
   private readonly session = inject(SessionService);
   /** `permission`: مدخل قايمة تاني لنفس الصفحة بنفس صلاحيتها (مستخلصات مقاولي الباطن) */
-  private visible(key: string) { return !!this.session.me() && this.session.can(PAGE_ROUTES.find((p) => p.key === key)?.permission ?? key, 'view'); }
+  private visible(key: string) {
+    const r = PAGE_ROUTES.find((p) => p.key === key);
+    if (r?.anyOf) return !!this.session.me() && r.anyOf.some((k) => this.session.can(k, 'view'));
+    return !!this.session.me() && this.session.can(r?.permission ?? key, 'view');
+  }
+  /** الصفحة الرئيسية اللي الصفحة دي جواها (لتمييز القسم الحالي) */
+  hubKeyOf(page: string | undefined): string | undefined { return page ? hubOfPage(page)?.key : undefined; }
   private finance() { const m = this.session.me(); return !!(m?.permissions?.manageUsers || m?.docActions?.approve); }
 
   private link(key: string, label: string): NavLink | null {

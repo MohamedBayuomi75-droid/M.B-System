@@ -16,7 +16,7 @@ const LOOK: Record<string, [string, string]> = {
   'subcontractors.home': ['👷', 'مقاول'], 'subcontractors.certificates': ['📐', ''], 'ledger.suppliers': ['🚚', 'مورد'], 'ledger.invoices': ['🧾', 'فاتورة'], 'ledger.quarterly': ['📄', ''], 'ledger.returns': ['↩️', 'مرتجع'], 'ledger.payments': ['💵', 'دفعة'],
   'warehouses.home': ['🏬', ''], 'warehouses.reports': ['📊', ''], equipment: ['🚜', 'معدة'], transfers: ['🔁', ''], workerDues: ['💰', ''], expenses: ['💸', 'مصروف'], costs: ['🧮', 'تكلفة'],
   'clients.collections': ['📥', 'تحصيل'], 'clients.accounts': ['📒', ''],
-  'gl.accounts': ['📚', ''], 'gl.costCenters': ['🎯', ''], 'gl.periods': ['🗓️', ''], 'gl.journals': ['✍️', ''], 'gl.treasury': ['🏦', ''], 'gl.reports': ['📈', ''],
+  'gl.accounts': ['📚', ''], 'gl.costCenters': ['🎯', ''], 'gl.periods': ['🗓️', ''], 'gl.journals': ['✍️', ''], 'gl.treasury': ['🏦', ''], 'gl.reports': ['📈', ''], 'gl.posting': ['🔄', ''], 'gl.opening': ['🏁', ''], 'gl.statements': ['📑', ''], 'gl.reconciliation': ['⚖️', ''], 'gl.activation': ['🔑', ''], 'reports.statements': ['📄', ''], 'costs.all': ['📊', ''], 'hub.revenue': ['📥', ''], 'hub.payments': ['💳', ''], 'hub.ledger': ['📚', ''],
   'reports.all': ['🗂️', ''], reports: ['👥', ''], 'clients.reports': ['🏗️', ''], 'ledger.reports': ['🚚', ''], 'accounts.reports': ['💰', ''],
   archive: ['👥', ''], 'ledger.archive': ['🚚', ''], 'clients.archive': ['🏗️', ''], 'warehouses.archive': ['🏬', ''], 'accounts.archive': ['🧮', ''],
   backup: ['⚙️', ''], users: ['🔑', ''], 'ledger.categories': ['💡', ''],

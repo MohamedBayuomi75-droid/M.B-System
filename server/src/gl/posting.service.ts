@@ -53,7 +53,7 @@ export class PostingService implements OnModuleInit {
   }
 
   async templates(u: AuthUser) {
-    this.assert(u, 'gl.journals', 'view');
+    this.assert(u, 'gl.posting', 'view');
     const [approvals, accounts] = await Promise.all([this.repo.approvals(), this.repo.accounts()]);
     const byKey = new Map(accounts.filter((a) => a.system_key).map((a) => [a.system_key, a]));
     return {
@@ -103,7 +103,7 @@ export class PostingService implements OnModuleInit {
 
   /** توليد دفعة: قيد مسودة لكل مستند في الفترة مالوش قيد شغّال — ومن غير ما يلمس المستندات نفسها */
   async generate(u: AuthUser, dto: GenerateBatchDto) {
-    this.assert(u, 'gl.journals', 'add');
+    this.assert(u, 'gl.posting', 'add');
     const t = templateOf(dto.docType);
     if (!t) throw bad('نوع المستند مالوش قالب');
     if (dto.dateFrom > dto.dateTo) throw bad('بداية الفترة بعد نهايتها');
@@ -170,7 +170,7 @@ export class PostingService implements OnModuleInit {
    *  - الفرق **المفسّر**: الرصيد الافتتاحي (مكانه 10.6)، والمستندات اللي لسه ماتترحّلتش (بنفس القوالب)، والشهر اللي لسه ماخلصش. والباقي «مش مفسّر» — لازم يبقى صفر قبل التفعيل.
    */
   async reconciliation(u: AuthUser, q: ReconciliationQuery) {
-    this.assert(u, 'gl.reports', 'view');
+    this.assert(u, 'gl.reconciliation', 'view');
     const asOf = q.asOf || cairoTodayIso();
     const { ctx, byKey } = await this.context();
     const acc = (k: string) => byKey.get(k)?.id;
@@ -298,13 +298,13 @@ export class PostingService implements OnModuleInit {
     };
   }
   async list(u: AuthUser) {
-    this.assert(u, 'gl.journals', 'view');
+    this.assert(u, 'gl.posting', 'view');
     const [rows, users] = await Promise.all([this.repo.batches(), this.repo.users()]);
     const names = new Map(users.map((x) => [x.id, x.name]));
     return { rows: await Promise.all(rows.map((b) => this.view(b, names))) };
   }
   async get(u: AuthUser, id: string) {
-    this.assert(u, 'gl.journals', 'view');
+    this.assert(u, 'gl.posting', 'view');
     const b = await this.repo.batch(id);
     if (!b) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'الدفعة غير موجودة' });
     const journals = await this.repo.batchJournals(id);
@@ -312,7 +312,7 @@ export class PostingService implements OnModuleInit {
   }
   /** إرسال الدفعة للاعتماد (كوحدة) — كل تواريخها في فترات مفتوحة */
   async submit(u: AuthUser, id: string, dto: BatchActionDto, req: Request) {
-    this.assert(u, 'gl.journals', 'edit');
+    this.assert(u, 'gl.posting', 'edit');
     const b = await this.repo.batch(id);
     if (!b) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'الدفعة غير موجودة' });
     if (b.row_version !== dto.rev) throw conflict();
@@ -334,7 +334,7 @@ export class PostingService implements OnModuleInit {
     return this.get(u, id);
   }
   async cancel(u: AuthUser, id: string, dto: BatchActionDto) {
-    this.assert(u, 'gl.journals', 'edit');
+    this.assert(u, 'gl.posting', 'edit');
     const reason = (dto.reason || '').trim();
     if (!reason) throw bad('اكتب سبب الإلغاء');
     await this.tx.run(async (em) => {
@@ -350,7 +350,7 @@ export class PostingService implements OnModuleInit {
   }
   /** ترحيل الدفعة كلها في معاملة واحدة — المدير المالي، ومن غير اللي ولّدها؛ لو قيد واحد فشل (فترة / ثابت في القاعدة) مفيش حاجة بتترحّل */
   async post(u: AuthUser, id: string, dto: BatchActionDto) {
-    this.assert(u, 'gl.journals', 'view');
+    this.assert(u, 'gl.posting', 'view');
     this.assert(u, 'gl.periods', 'edit');
     let posted = 0;
     try {

@@ -25,9 +25,11 @@ export const ACCOUNTS_REPORT_LINKS = [
   imports: [RouterLink, PageToolsComponent],
   template: `
     <div class="page" id="arPage">
-      <h2 class="page-title" style="margin:0 0 4px;">📈 تقارير الحسابات</h2>
-      <app-page-tools [spec]="toolsSpec()" />
-      <p class="page-sub" style="margin:0 0 14px;">ربحية المشاريع من جهة العملاء · روابط باقي التقارير</p>
+      <div class="page-header" id="arHeader" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+        <div><a class="page-back" id="arBack" routerLink="/section/reports" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ التقارير</a>
+          <h2 class="page-title" style="margin:0;">📈 تقارير الحسابات</h2><p class="page-sub" style="margin:4px 0 0;">ربحية المشاريع من جهة العملاء · روابط باقي التقارير</p></div>
+        <div class="btn-row page-header-actions" id="arHeaderActions"><app-page-tools [spec]="toolsSpec()" /></div>
+      </div>
       @if (error()) { <div class="alert alert-danger" id="arError">{{ error() }}</div> }
       @if (d(); as s) {
         <div class="stats-row" style="margin-bottom:14px;">

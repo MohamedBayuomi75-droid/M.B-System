@@ -73,4 +73,19 @@ describe('effectivePermissions', () => {
   it('global flags come from the user columns', () => {
     expect(effectivePermissions({ role: 'hr', canEditData: true, canDeleteData: false, canManageUsers: false }).deleteData).toBe(false);
   });
+  it('new GL page keys inherit from their parent page unless the user has an explicit override', () => {
+    const subj = { role: 'viewer', canEditData: false, canDeleteData: false, canManageUsers: false };
+    const ov = (page: string, canView: boolean) => ({ page, canView, canAdd: false, canEdit: false, canDelete: false });
+    // تخصيص قديم على الأم: الجديدة بتورث منه
+    const p1 = effectivePermissions(subj, [ov('gl.journals', true), ov('gl.reports', true), ov('gl.periods', true)]);
+    for (const k of ['gl.posting', 'gl.opening', 'gl.statements', 'gl.reconciliation']) expect(hasPagePermission(p1, k, 'view')).toBe(true);
+    // بوابة التفعيل مش بتتوارث من الفترات: لازم تخصيص صريح
+    expect(hasPagePermission(p1, 'gl.activation', 'view')).toBe(false);
+    // تخصيص صريح على الجديدة بيغلب الوراثة (تقييد)
+    const p2 = effectivePermissions(subj, [ov('gl.journals', true), ov('gl.posting', false)]);
+    expect(hasPagePermission(p2, 'gl.opening', 'view')).toBe(true);
+    expect(hasPagePermission(p2, 'gl.posting', 'view')).toBe(false);
+    // من غير أي صلاحية: ممنوع
+    expect(hasPagePermission(effectivePermissions({ ...subj, role: 'hr' }), 'gl.statements', 'view')).toBe(false);
+  });
 });

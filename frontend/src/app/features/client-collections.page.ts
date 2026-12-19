@@ -1,6 +1,7 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { fmtDate } from '../core/legacy-format';
 import { errorMessage } from '../core/session.service';
@@ -20,12 +21,13 @@ const API = '/api/v1/client-collections';
  */
 @Component({
   selector: 'app-client-collections',
-  imports: [FormsModule, DocAttachComponent, PageToolsComponent],
+  imports: [FormsModule, RouterLink, DocAttachComponent, PageToolsComponent],
   template: `
     <div class="page" id="coPage">
-      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-        <div><h2 class="page-title" style="margin:0;">💵 تحصيلات العملاء</h2><p class="page-sub" style="margin:4px 0 0;">تسجيل التحصيل وربطه بالمستخلص</p></div>
-        <app-page-tools [spec]="toolsSpec()" /> <button type="button" class="btn btn-primary" id="btnNewColl" [disabled]="!o()?.can?.add" (click)="openNew()">+ تحصيل</button>
+      <div class="page-header" id="coHeader" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+        <div><a class="page-back" id="coBack" routerLink="/hub/revenue" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الإيرادات</a>
+          <h2 class="page-title" style="margin:0;">💵 تحصيلات العملاء</h2><p class="page-sub" style="margin:4px 0 0;">تسجيل التحصيل وربطه بالمستخلص</p></div>
+        <div class="btn-row page-header-actions" id="coHeaderActions"><app-page-tools [spec]="toolsSpec()" /> <button type="button" class="btn btn-primary" id="btnNewColl" [disabled]="!o()?.can?.add" (click)="openNew()">+ تحصيل</button></div>
       </div>
       <div class="filters-bar">
         <select id="coCust" class="input" [(ngModel)]="customerId" (ngModelChange)="load()"><option value="">كل العملاء</option>@for (c of o()?.customers ?? []; track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select>

@@ -22,7 +22,13 @@ export const PAGES = [
   'safety.items',
   // المحاسبة العامة (المرحلة 10، DEC-0148) — شاشات جديدة بس
   'gl.accounts', 'gl.costCenters', 'gl.periods', 'gl.journals', 'gl.treasury', 'gl.reports',
+  // المحاسبة 1: كل تبويب بقى صفحة بمفتاحها؛ بيورث صلاحية الصفحة الأم لحد ما المدير يخصّصه (GL_PAGE_PARENT)
+  'gl.posting', 'gl.opening', 'gl.statements', 'gl.reconciliation', 'gl.activation',
+  // كشوف الحسابات الموحّدة (صفحة قراءة بس؛ كل endpoint بيفرض صلاحيته)
+  'reports.statements',
 ] as const;
+/** مفتاح الصفحة الجديدة ← الصفحة الأم اللي بيورث منها لو مفيش تخصيص للمستخدم (يعني محدش بيفقد وصول ولا بياخد زيادة) */
+export const GL_PAGE_PARENT: Record<string, string> = { 'gl.posting': 'gl.journals', 'gl.opening': 'gl.journals', 'gl.statements': 'gl.reports', 'gl.reconciliation': 'gl.reports', 'reports.statements': 'accounts.reports' };
 
 export type PageKey = (typeof PAGES)[number];
 export const PAGE_ACTIONS = ['view', 'add', 'edit', 'delete'] as const;
@@ -115,6 +121,9 @@ function glRole(manager: boolean): Permissions {
   for (const k of GL_SOURCES) if (k in p) p[k] = perm(true);
   for (const k of ['gl.accounts', 'gl.costCenters', 'gl.journals', 'gl.treasury']) p[k] = perm(true, true, true, manager);
   for (const k of ['gl.periods', 'gl.reports']) p[k] = manager ? perm(true, true, true, false) : perm(true);
+  for (const [k, parent] of Object.entries(GL_PAGE_PARENT)) p[k] = { ...p[parent] };
+  // بوابة التفعيل (في الإعدادات): المدير المالي بس (والأدمن) — مش بتتوارث من الفترات
+  p['gl.activation'] = manager ? perm(true, true, true, false) : perm(false);
   return { editData: true, deleteData: manager, manageUsers: false, pages: p };
 }
 
@@ -136,6 +145,7 @@ function build(): Record<RoleKey, Permissions> {
     payrollPages[k] = perm(true, w, w, false);
   }
   const viewer: Permissions = { editData: false, deleteData: false, manageUsers: false, pages: allPages(true, false, false, false) };
+  viewer.pages['gl.activation'] = perm(false); // بوابة التفعيل للمدير المالي والأدمن بس
   return {
     admin: { editData: true, deleteData: true, manageUsers: true, pages: allPages(true, true, true, true) },
     hr: { editData: true, deleteData: true, manageUsers: false, pages: hrPages },

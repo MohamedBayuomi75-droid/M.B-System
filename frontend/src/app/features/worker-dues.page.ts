@@ -2,6 +2,7 @@ import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { PageToolsComponent } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import { errorMessage, SessionService } from '../core/session.service';
@@ -45,13 +46,13 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
  */
 @Component({
   selector: 'app-worker-dues',
-  imports: [FormsModule, PageToolsComponent],
+  imports: [FormsModule, RouterLink, PageToolsComponent],
   template: `
     @if (!tab()) {
       <div class="page">
         <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-          <div><h2 class="page-title" style="margin:0;">المستحقات</h2><p class="page-sub" style="margin:4px 0 0;">اختر فئة — الأقسام مرتبطة بصفحات الناس والمعدات</p></div>
-          <div class="btn-row"><span class="page-export-bar" style="display:inline-flex;gap:6px;"></span></div>
+          <div><a class="page-back" id="duesBack" routerLink="/hub/payments" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ المدفوعات</a><h2 class="page-title" style="margin:0;">المستحقات</h2><p class="page-sub" style="margin:4px 0 0;">اختر فئة — الأقسام مرتبطة بصفحات الناس والمعدات</p></div>
+          <div class="btn-row page-header-actions"><span class="page-export-bar" style="display:inline-flex;gap:6px;"></span></div>
         </div>
         <div class="board-grid exp-kind-boards" id="duesKinds">
           @for (b of boards().kinds; track b.id) {
@@ -82,7 +83,7 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
             <h2 class="page-title" style="margin:10px 0 0;">{{ label() }} — {{ t().deptName }}</h2>
             <p class="page-sub" style="margin:4px 0 0;">حسب الفترة المحددة</p>
           </div>
-          <div class="btn-row">
+          <div class="btn-row page-header-actions">
             <span class="page-export-bar" style="display:inline-flex;gap:6px;"></span>
             <button type="button" class="btn btn-primary" id="btnAddWPay" [disabled]="!canAdd" (click)="openPay('pay', '')">💵 دفع مستحق</button>
             <button type="button" class="btn btn-outline" id="btnAddWExtras" [disabled]="!canAdd" (click)="openPay('extras', '')">بدلات ومكافآت</button>

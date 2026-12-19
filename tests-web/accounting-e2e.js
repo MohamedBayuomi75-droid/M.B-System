@@ -68,13 +68,13 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   ok(/عهدة موقع الشروق .* موقوف/.test(await rowText('1215')), 'الاسم الجديد والحالة «موقوف»');
 
   console.log('[مراكز التكلفة]');
-  await page.click('#glTabs [data-tab="costCenters"]'); await page.waitForSelector('#btnSyncProjects'); await settle(300);
+  await page.goto(url + '/app/accounting/cost-centers'); await page.waitForSelector('#btnSyncProjects'); await settle(300);
   ok(/2 من غير مركز/.test(await page.innerText('#btnSyncProjects')), 'المشاريع اللي مالهاش مركز');
   await Promise.all([waitRes((x) => /sync-projects$/.test(x.url())), page.click('#btnSyncProjects')]); await settle(500);
   eq(await page.evaluate(() => [...document.querySelectorAll('#glCcTable tbody tr[data-code]')].map((tr) => tr.getAttribute('data-code'))), ['ADM', 'EQP', 'PRJ-001', 'PRJ-002'], 'مركز لكل مشروع + الإدارة العامة والمعدات');
 
   console.log('[السنة المالية والفترات]');
-  await page.click('#glTabs [data-tab="periods"]'); await page.waitForSelector('#glNoYears'); await settle(300);
+  await page.goto(url + '/app/accounting/periods'); await page.waitForSelector('#glNoYears'); await settle(300);
   await Promise.all([waitRes((x) => /fiscal-years$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnAddYear')]); await page.waitForSelector('.glPeriods[data-year="2027"]'); await settle(300);
   eq(await page.evaluate(() => document.querySelectorAll('.glPeriods[data-year="2027"] tbody tr').length), 12, '12 فترة شهرية');
   const [c1] = await Promise.all([waitRes((x) => /\/close$/.test(x.url())), page.click('.btn-close-period[data-id="2027-02"]')]);
@@ -111,7 +111,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   const ul = (await api('GET', '/api/users')).body; const fmUser = (Array.isArray(ul) ? ul : (ul.users || ul.rows || [])).find((x) => x.username === 'fm_ui') || {};
   eq((await api('POST', '/api/v1/approvals/config/workflows', { documentType: 'gl-journal', levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: fmId || fmUser.id }] }] })).status, 201, 'مسار اعتماد القيود');
 
-  await page.click('#glTabs [data-tab="journals"]'); await page.waitForSelector('#btnAddJournal'); await settle(300);
+  await page.goto(url + '/app/accounting/journals'); await page.waitForSelector('#btnAddJournal'); await settle(300);
   await page.click('#btnAddJournal'); await page.waitForSelector('#appModal #glJLines');
   await page.fill('#glJDate', '2027-01-20'); await page.fill('#glJDesc', 'إيداع رأس المال');
   const accOpt = (code) => page.evaluate((c) => [...document.querySelector('.gl-line-acc').options].find((o) => o.text.startsWith(c + ' ')).value, code);
@@ -150,7 +150,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.click('#appModal .modal-close'); await settle(200);
 
   console.log('[10.2] ميزان المراجعة وكشف الحساب');
-  await page.click('#glTabs [data-tab="reports"]'); await page.waitForSelector('#glTbTable'); await settle(400);
+  await page.goto(url + '/app/accounting/reports'); await page.waitForSelector('#glTbTable'); await settle(400);
   eq(await page.innerText('#glTbBalanced'), 'متوازن', 'الميزان متوازن');
   ok(/16,?000.00|8,000.00/.test(await page.innerText('#glTbTotals')), 'الإجماليات');
   await page.click('.tb-acc[data-code="1211"]'); await page.waitForSelector('#glStTable'); await settle(300);

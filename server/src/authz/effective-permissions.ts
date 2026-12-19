@@ -1,4 +1,4 @@
-import { PAGES, PageAction, PagePerm, Permissions, roleTemplates, RoleKey, isRoleKey } from './roles';
+import { GL_PAGE_PARENT, PAGES, PageAction, PagePerm, Permissions, roleTemplates, RoleKey, isRoleKey } from './roles';
 
 export interface PermissionSubject {
   role: string;
@@ -26,6 +26,8 @@ export function effectivePermissions(user: PermissionSubject, overrides: PageOve
     const o = byPage.get(p);
     pages[p] = o ? { view: o.canView, add: o.canAdd, edit: o.canEdit, delete: o.canDelete } : { ...(tpl.pages[p] ?? { view: false, add: false, edit: false, delete: false }) };
   }
+  // الصفحات الجديدة اللي مالهاش تخصيص بتورث من الصفحة الأم (بعد ما اتحسبت)
+  for (const [k, parent] of Object.entries(GL_PAGE_PARENT)) if (!byPage.has(k) && pages[parent]) pages[k] = { ...pages[parent] };
   return { editData: user.canEditData, deleteData: user.canDeleteData, manageUsers: user.canManageUsers, pages };
 }
 

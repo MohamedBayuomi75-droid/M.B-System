@@ -65,12 +65,12 @@ export class OpeningService implements OnModuleInit {
   }
 
   async list(u: AuthUser) {
-    this.assert(u, 'gl.journals', 'view');
+    this.assert(u, 'gl.opening', 'view');
     const users = new Map((await this.src.users()).map((x) => [x.id, x.name]));
     return { defaultDate: DEFAULT_OPENING_DATE, rows: (await this.repo.sets()).map((s) => ({ id: s.id, asOf: s.as_of, status: s.status, statusLabel: labelOf(JOURNAL_STATUSES, s.status), createdBy: users.get(s.created_by) || '', postedBy: s.posted_by ? users.get(s.posted_by) || '' : '', rev: s.row_version })) };
   }
   async create(u: AuthUser, asOf?: string) {
-    this.assert(u, 'gl.journals', 'add');
+    this.assert(u, 'gl.opening', 'add');
     const date = asOf || DEFAULT_OPENING_DATE;
     const id = randomUUID();
     await this.tx.run(async (em) => {
@@ -101,7 +101,7 @@ export class OpeningService implements OnModuleInit {
   }
   /** نموذج Excel مقترح: سطر لكل طرف ليه رصيد في البرنامج + سطر لكل خزنة (المبلغ من الجرد / كشف البنك) */
   async template(u: AuthUser, id: string) {
-    this.assert(u, 'gl.journals', 'view');
+    this.assert(u, 'gl.opening', 'view');
     const s = await this.must(id);
     const [bal, accounts, treasuries] = await Promise.all([this.systemBalances(s.as_of), this.src.accounts(), this.src.treasuries()]);
     const byKey = new Map(accounts.filter((a) => a.system_key).map((a) => [a.system_key, a]));
@@ -116,7 +116,7 @@ export class OpeningService implements OnModuleInit {
 
   /** استبدال السطور (من الملف): الكود ← المعرّف، والطرف (معرّف أو كود أو اسم)، والتحقق */
   async setLines(u: AuthUser, id: string, dto: OpeningLinesDto) {
-    this.assert(u, 'gl.journals', 'edit');
+    this.assert(u, 'gl.opening', 'edit');
     const [accounts, centers] = await Promise.all([this.src.accounts(), this.src.costCenters()]);
     const accByCode = new Map(accounts.map((a) => [a.code, a])), ccByCode = new Map(centers.map((c) => [c.code, c]));
     const people = new Map<string, { id: string; data: J }[]>();
@@ -174,7 +174,7 @@ export class OpeningService implements OnModuleInit {
     return { prevDate: dayBefore(s.as_of), rows, differences: differences.length, differencesTotal: Money.sum(differences.map((r) => r.difference)).toFixed(2) };
   }
   async get(u: AuthUser, id: string) {
-    this.assert(u, 'gl.journals', 'view');
+    this.assert(u, 'gl.opening', 'view');
     const s = await this.must(id);
     const lines = await this.repo.lines(id);
     const d = Money.sum(lines.map((l) => l.debit)), c = Money.sum(lines.map((l) => l.credit));
@@ -188,7 +188,7 @@ export class OpeningService implements OnModuleInit {
     };
   }
   async submit(u: AuthUser, id: string, dto: OpeningActionDto, req: Request) {
-    this.assert(u, 'gl.journals', 'edit');
+    this.assert(u, 'gl.opening', 'edit');
     const s = await this.must(id);
     if (s.row_version !== dto.rev) throw conflict();
     if (s.status !== 'draft') throw bad('الإرسال للمسودة بس', 'NOT_DRAFT');
@@ -209,7 +209,7 @@ export class OpeningService implements OnModuleInit {
     return this.get(u, id);
   }
   async cancel(u: AuthUser, id: string, dto: OpeningActionDto) {
-    this.assert(u, 'gl.journals', 'edit');
+    this.assert(u, 'gl.opening', 'edit');
     const reason = (dto.reason || '').trim();
     if (!reason) throw bad('اكتب سبب الإلغاء');
     await this.tx.run(async (em) => {
@@ -223,7 +223,7 @@ export class OpeningService implements OnModuleInit {
   }
   /** ترحيل القيد الافتتاحي: معتمد، والمدير المالي، وغير اللي جهّزها؛ القاعدة بتتحقق من التوازن والحسابات والفترة */
   async post(u: AuthUser, id: string, dto: OpeningActionDto) {
-    this.assert(u, 'gl.journals', 'view');
+    this.assert(u, 'gl.opening', 'view');
     this.assert(u, 'gl.periods', 'edit');
     try {
       await this.tx.run(async (em) => {

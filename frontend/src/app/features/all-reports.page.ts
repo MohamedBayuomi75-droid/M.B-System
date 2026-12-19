@@ -29,8 +29,8 @@ export const ALL_REPORTS: Sec[] = [
   { id: 'fin', label: 'الحسابات والمالية', icon: '💰', reps: [
     { label: 'تقارير الحسابات', desc: 'المصروفات والإيرادات والضرائب', path: '/accounts-reports', icon: '🧮', page: 'accounts.reports' },
     { label: 'القوائم والتقارير المالية', desc: 'ميزان المراجعة وقائمة الدخل والميزانية', path: '/accounting/reports', icon: '📑', page: 'gl.reports' },
-    { label: 'كشوف الحسابات والأعمار', desc: 'كشف الحساب وأعمار الديون', path: '/accounting/statements', icon: '📄', page: 'gl.reports' },
-    { label: 'مطابقة الحسابات', desc: 'مطابقة الأستاذ مع الدفاتر الفرعية', path: '/accounting/reconciliation', icon: '🔍', page: 'gl.reports' },
+    { label: 'كشوف الحسابات', desc: 'كشف حساب أي طرف: مورد، عميل، مقاول، مشرف، عامل، معدة، حساب أستاذ', path: '/account-statements', icon: '📄', page: 'reports.statements' },
+    { label: 'مطابقة الحسابات', desc: 'مطابقة الأستاذ مع الدفاتر الفرعية', path: '/accounting/reconciliation', icon: '🔍', page: 'gl.reconciliation' },
   ] },
   { id: 'sys', label: 'الرقابة', icon: '🛡️', reps: [
     { label: 'سجل التدقيق', desc: 'مين عمل إيه وإمتى (للمدير بس)', path: '/reports/audit', icon: '🕵️', admin: true },

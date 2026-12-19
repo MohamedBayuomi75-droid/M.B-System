@@ -254,7 +254,7 @@ export class JournalsService implements OnModuleInit {
   }
   /** كشف حساب: الرصيد الافتتاحي، والحركات بالرصيد الجاري (بطبيعة الحساب)، والختامي. الحساب الأب = مجموع فروعه */
   async statement(u: AuthUser, accountId: string, q: LedgerQuery) {
-    this.assert(u, 'gl.reports', 'view');
+    this.assert(u, 'gl.statements', 'view');
     const accounts = await this.repo.accounts();
     const a = accounts.find((x) => x.id === accountId);
     if (!a) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'الحساب غير موجود' });
