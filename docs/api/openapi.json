@@ -8657,7 +8657,8 @@
         "field-item",
         "person-doc",
         "equip-doc",
-        "stock-min"
+        "stock-min",
+        "cheque-due"
        ],
        "type": "string"
       }

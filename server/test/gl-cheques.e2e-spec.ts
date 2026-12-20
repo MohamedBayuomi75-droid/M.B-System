@@ -182,4 +182,11 @@ describe('cheque cycle: notices, posting, statement', () => {
     expect(g.status).toBe(201);
     expect(await stored('subcontractor-payment-reversal', ids.sub2)).toEqual(['2212|0.000000|70.000000|', '2214|70.000000|0.000000|']);
   });
+  it('alerts: a cheque past its due date is a danger alert linking to the cheques page; one far in the future is not', async () => {
+    expect((await post('/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-05', direction: 'pay', method: 'شيك', amount: '9', general: true, treasuryId: bank, transferRef: 'LATE-1', chequeBank: 'بنك مصر', chequeDue: '2020-01-01' })).status).toBe(201);
+    const a = await get('/api/v1/alerts');
+    const rows = (a.rows as { rule: string; level: string; subject: string; link: { path: string } }[]).filter((x) => x.rule === 'cheque-due');
+    expect(rows.map((x) => [x.level, x.subject.includes('LATE-1'), x.link.path])).toEqual([['danger', true, '/accounting/cheques']]);
+    expect((a.rules as { id: string; available: boolean }[]).find((r) => r.id === 'cheque-due')!.available).toBe(true);
+  });
 });

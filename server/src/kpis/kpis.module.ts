@@ -13,6 +13,7 @@ import { SupplierInvoicesModule } from '../supplier-invoices/supplier-invoices.m
 import { SupplierPaymentsModule } from '../supplier-payments/supplier-payments.module';
 import { WarehousesModule } from '../warehouses/warehouses.module';
 import { WorkersModule } from '../workers/workers.module';
+import { ChequesModule } from '../cheques/cheques.module';
 import { DataModule } from '../data/data.module';
 import { PeopleModule } from '../people/people.module';
 import { AlertsService } from './alerts.service';
@@ -24,7 +25,7 @@ import { KpisService } from './kpis.service';
 
 /** 11.1 (DEC-0150): المؤشرات بتتحسب من خدمات المصدر نفسها (نفس الحساب ونفس الصلاحية) */
 @Module({
-  imports: [NotificationsModule, ProjectsModule, CostsModule, SupplierPaymentsModule, SupplierInvoicesModule, WarehousesModule, WorkersModule, DailiesModule, DuesModule, EquipmentModule, LeavesModule, FieldItemsModule, GlModule, ApprovalsModule, DataModule, PeopleModule],
+  imports: [ChequesModule, NotificationsModule, ProjectsModule, CostsModule, SupplierPaymentsModule, SupplierInvoicesModule, WarehousesModule, WorkersModule, DailiesModule, DuesModule, EquipmentModule, LeavesModule, FieldItemsModule, GlModule, ApprovalsModule, DataModule, PeopleModule],
   controllers: [KpisController, ReportsController, AlertsController, FollowUpsController, DelegationsController], providers: [KpisService, KpisRepository, AlertsService, FollowUpsService, DelegationsService],
 })
 export class KpisModule {}

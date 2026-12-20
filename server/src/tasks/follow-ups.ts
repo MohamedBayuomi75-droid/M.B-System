@@ -25,7 +25,7 @@ const COLL_D = 'followDepts';
 const DEPTS: Record<string, string> = { eng: 'المشاريع', sales: 'العملاء والعقود', fin: 'الإدارة المالية', acc: 'الحسابات', store: 'المخازن', hr: 'الموارد البشرية', fleet: 'الحركة والمعدات', safety: 'السلامة' };
 /** القسم الافتراضي لكل نوع موعد (المدير يقدر يغيّره) */
 const RULE_DEPT: Record<string, string> = {
-  budget: 'fin', 'supplier-age': 'acc', approval: 'fin', 'project-steps': 'eng', 'project-end': 'eng', 'field-item': 'safety', 'person-doc': 'hr', 'equip-doc': 'fleet', 'stock-min': 'store',
+  budget: 'fin', 'supplier-age': 'acc', approval: 'fin', 'project-steps': 'eng', 'project-end': 'eng', 'field-item': 'safety', 'person-doc': 'hr', 'equip-doc': 'fleet', 'stock-min': 'store', 'cheque-due': 'acc',
 };
 const deptOfKey = (key: string) => RULE_DEPT[key.split(':')[0]] ?? 'eng';
 type Member = { userId: string; dept: string; head: boolean; rev: number };
@@ -35,7 +35,7 @@ const PRIO: Record<string, string> = { urgent: 'عاجل', high: 'مهم', norma
 /** بادئة مفتاح الموعد → الصفحة اللي «تعديل» عليها يخوّل التوزيع (approval للمدير بس) */
 const RULE_PAGE: Record<string, string> = {
   budget: 'projects', 'project-steps': 'projects', 'project-end': 'projects', 'supplier-age': 'ledger.invoices',
-  'field-item': 'safety.items', 'equip-doc': 'equipment', 'stock-min': 'warehouses.home',
+  'field-item': 'safety.items', 'equip-doc': 'equipment', 'stock-min': 'warehouses.home', 'cheque-due': 'gl.treasury',
   'person-doc:employees': 'employees', 'person-doc:workers': 'workers', 'person-doc:supervisors': 'supervisors', 'person-doc:drivers': 'drivers',
 };
 const prefixOf = (key: string) => { const p = key.split(':'); return p[0] === 'person-doc' ? `${p[0]}:${p[1]}` : p[0]; };

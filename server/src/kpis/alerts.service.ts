@@ -1,5 +1,7 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth.types';
+import { ChequesService } from '../cheques/cheques.service';
+import { hasPagePermission } from '../authz/effective-permissions';
 import { DataService } from '../data/data.service';
 import { EquipmentService } from '../equipment/equipment.service';
 import { FieldItemsService } from '../field-items/field-items.service';
@@ -24,6 +26,7 @@ export const ALERT_RULES = [
   { id: 'person-doc', label: 'مستندات أشخاص منتهية / قربت', icon: '🪪' },
   { id: 'equip-doc', label: 'رخص معدات منتهية / قربت', icon: '🚜' },
   { id: 'stock-min', label: 'أصناف تحت الحد الأدنى', icon: '📦' },
+  { id: 'cheque-due', label: 'شيكات استحقت / قربت', icon: '🧾' },
 ] as const;
 type RuleId = (typeof ALERT_RULES)[number]['id'];
 export interface Alert {
@@ -46,6 +49,7 @@ export class AlertsService {
     private readonly people: PeopleService,
     private readonly data: DataService,
     private readonly equipment: EquipmentService,
+    private readonly cheques: ChequesService,
   ) {}
 
   /** 11.8: الطلب جزء من تحميل اللوحة (x-load-id) — المشاركة مع المؤشرات جوه التحميل ده */
@@ -147,6 +151,22 @@ export class AlertsService {
           return [{ key: `equip-doc:${e.id}`, rule: 'equip-doc', level: st === 'expired' ? 'danger' : 'warn', title: st === 'expired' ? 'رخصة معدة منتهية' : 'رخصة معدة قربت تنتهي',
             subject: `${e.code ? e.code + ' — ' : ''}${e.name || e.id}`, detail: st === 'expired' ? `انتهت من ${-n} يوم (${d})` : `باقي ${n} يوم (${d})`, date: d, value: n, link: { path: '/equipment', query: { open: e.id } } }];
         });
+      });
+      case 'cheque-due': return soft(async () => {
+        if (!(u.permissions.manageUsers || hasPagePermission(u.permissions, 'gl.treasury', 'view'))) throw new ForbiddenException();
+        const soon = new Date(Date.parse(today + 'T00:00:00Z') + 7 * 86400000).toISOString().slice(0, 10);
+        const out: Alert[] = [];
+        for (const dir of ['in', 'out'] as const) {
+          for (const r of (await this.cheques.pending(dir)).rows) {
+            const due = String(r.due || '');
+            if (!due || due > soon) continue;
+            const late = due < today;
+            out.push({ key: `cheque-due:${r.sourceType}:${r.sourceId}`, rule: 'cheque-due', level: late ? 'danger' : 'warn', title: `${dir === 'in' ? 'شيك وارد' : 'شيك صادر'} ${late ? 'استحق ولسه' : 'يستحق خلال 7 أيام'}`,
+              subject: `${r.partyName || ''} — شيك ${r.ref || r.code || ''}${r.bank ? ' (' + r.bank + ')' : ''}`, detail: `المبلغ ${Number(r.amount).toFixed(2)} · الاستحقاق ${due}`, date: due, value: Number(r.amount),
+              link: { path: '/accounting/cheques', query: {} } });
+          }
+        }
+        return out;
       });
       case 'stock-min': return soft(async () => {
         const ov = await this.kpis.whOverview(u);

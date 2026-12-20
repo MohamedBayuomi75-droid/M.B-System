@@ -20,9 +20,10 @@ const DATE_TYPES: Record<string, { icon: string; label: string; todo: string; ow
   'person-doc': { icon: '🪪', label: 'مستندات أشخاص', todo: 'جدّد المستند', owner: 'شؤون العاملين' },
   'equip-doc': { icon: '🚜', label: 'رخص معدات', todo: 'جدّد الرخصة', owner: 'مسؤول الحركة' },
   'stock-min': { icon: '📦', label: 'طلب صنف', todo: 'اطلب كمية', owner: 'أمين المخزن' },
+  'cheque-due': { icon: '🧾', label: 'استحقاق شيك', todo: 'تابع الشيك مع البنك', owner: 'المحاسب' },
 };
 /** الزرار بيقول هيفتح إيه */
-const ACTIONS: Record<string, string> = {'budget': 'فتح المشروع', 'supplier-age': 'فتح الفاتورة', 'approval': 'فتح الطلب', 'project-steps': 'فتح المشروع', 'project-end': 'فتح المشروع', 'field-item': 'فتح البند', 'person-doc': 'تحديث المستند', 'equip-doc': 'تحديث الرخصة', 'stock-min': 'فتح الصنف'};
+const ACTIONS: Record<string, string> = {'cheque-due': 'فتح الشيكات', 'budget': 'فتح المشروع', 'supplier-age': 'فتح الفاتورة', 'approval': 'فتح الطلب', 'project-steps': 'فتح المشروع', 'project-end': 'فتح المشروع', 'field-item': 'فتح البند', 'person-doc': 'تحديث المستند', 'equip-doc': 'تحديث الرخصة', 'stock-min': 'فتح الصنف'};
 const days = (n: number) => (n === 1 ? 'يوم واحد' : n === 2 ? 'يومين' : `${num(n)} ${n <= 10 ? 'أيام' : 'يوم'}`);
 const BUCKETS = [
   { id: 'late', label: 'فات ميعاده' }, { id: 'd7', label: 'خلال 7 أيام' }, { id: 'd30', label: 'من 8 لـ30 يوم' },

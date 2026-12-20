@@ -66,7 +66,7 @@ const TABS: { id: string; label: string; ids: string[] }[] = [
 const ICONS: Record<string, string> = { 'K-01': '🏗️', 'K-02': '📊', 'K-03': '⏱️', 'K-04': '🚨', 'K-05': '🧮', 'K-06': '💸', 'K-07': '📐', 'K-08': '📈', 'K-09': '🚚', 'K-10': '🗓️', 'K-11': '🧾', 'K-12': '📦', 'K-13': '🗓️', 'K-14': '💰', 'K-15': '🚜', 'K-16': '🌴', 'K-17': '🛡️', 'K-18': '🏦', 'K-19': '✅', 'K-20': '✍️', 'K-21': '📄', 'K-22': '🛒' };
 
 /** قواعد مركز التنبيهات اللي تخص كل تبويب (مركز المتابعة فيه الكل) */
-const DATE_RULES: Record<string, string[]> = { proj: ['budget', 'project-steps', 'project-end'], sup: ['supplier-age'], stock: ['stock-min'], equip: ['equip-doc'], hr: ['person-doc'], safety: ['field-item'] };
+const DATE_RULES: Record<string, string[]> = { proj: ['budget', 'project-steps', 'project-end'], sup: ['supplier-age', 'cheque-due'], stock: ['stock-min'], equip: ['equip-doc'], hr: ['person-doc'], safety: ['field-item'] };
 
 /** قسم البرنامج اللي يخص كل تبويب: التبويب مابيظهرش لو القسم نفسه مش ظاهر للمستخدم (الفلوس محكومة بمؤشرات السيرفر) */
 const TAB_SECTION: Record<string, string> = { hr: 'hr', equip: 'equipment', cli: 'clients', proj: 'projects', sup: 'suppliers', stock: 'warehouses', safety: 'safety' };
