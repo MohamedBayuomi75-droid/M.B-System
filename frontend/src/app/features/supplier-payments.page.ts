@@ -227,7 +227,7 @@ export class SupplierPaymentsPage implements OnInit {
   readonly treasuries = signal<{ id: string; code: string; name: string; kindLabel: string }[]>([]);
   private async loadTreasuries() { try { this.treasuries.set((await firstValueFrom(this.http.get<{ rows: { id: string; code: string; name: string; kindLabel: string }[] }>('/api/v1/gl/treasuries/options'))).rows); } catch { this.treasuries.set([]); } }
   private readonly qroute = inject(ActivatedRoute);
-  ngOnInit() { const q = this.qroute.snapshot.queryParamMap; if (q.get('from')) this.f.from = q.get('from')!; if (q.get('to')) this.f.to = q.get('to')!; if (q.get('supplierId')) this.f.supplierId = q.get('supplierId')!; void this.load(); void this.loadSuppliers(); void this.loadTreasuries(); if (q.get('open')) void this.openView(q.get('open')!); if (q.get('add')) { this.openEdit(null); if (q.get('method') && this.e) this.e['method'] = q.get('method'); } } // 11.2 + فتح نافذة دفعة من صفحة الشيكات
+  ngOnInit() { const q = this.qroute.snapshot.queryParamMap; if (q.get('from')) this.f.from = q.get('from')!; if (q.get('to')) this.f.to = q.get('to')!; if (q.get('supplierId')) this.f.supplierId = q.get('supplierId')!; void this.load(); const sup = this.loadSuppliers(); void this.loadTreasuries(); if (q.get('open')) void this.openView(q.get('open')!); if (q.get('add')) void sup.then(() => { this.openEdit(null); if (q.get('method') && this.e) this.e['method'] = q.get('method'); }); } // 11.2 + فتح نافذة دفعة من صفحة الشيكات
   private async loadSuppliers() {
     try { this.suppliers.set((await firstValueFrom(this.http.get<{ suppliers: Sup[] }>('/api/v1/supplier-invoices/options'))).suppliers); } catch { /* القايمة بتفضل فاضية */ }
   }

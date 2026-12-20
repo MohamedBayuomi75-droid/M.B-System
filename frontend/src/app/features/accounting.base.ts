@@ -75,6 +75,7 @@ export const GL_MODALS = `
             <div class="form-grid form-grid-2">
               <label>التاريخ *<input class="input" type="date" id="glJDate" [(ngModel)]="e.date"></label>
               <label>البيان<input class="input" id="glJDesc" [(ngModel)]="e.description"></label>
+              @if (e.voucher) { <label>المبلغ *<input class="input" id="glVAmt" inputmode="decimal" [(ngModel)]="e.vAmt" (ngModelChange)="syncVoucher()"></label> }
             </div>
             <div class="table-wrap" style="margin-top:10px;"><table class="data-table" id="glJLines">
               <thead><tr><th>#</th><th style="min-width:220px;">الحساب</th><th style="min-width:150px;">مركز التكلفة</th><th>مدين</th><th>دائن</th><th>بيان السطر</th><th></th></tr></thead>
@@ -464,6 +465,8 @@ export abstract class AccountingBase implements OnInit {
     this.e = { id: '', date: this.jopts()?.today || '', description: (kind === 'in' ? 'سند قبض نقدية — ' : 'سند صرف نقدية — ') + t.name, lines: kind === 'in' ? [tr, other] : [other, tr], voucher: kind };
     this.modal.set('journal');
   }
+  /** بيحط نفس المبلغ في سطر الخزنة وسطر الحساب المقابل (نسخ نص مش حساب) */
+  syncVoucher() { const v = String(this.e.vAmt ?? '').trim(); const ls = this.e.lines as P[]; const [d, c] = [ls[0], ls[1]]; /* أول سطر مدين وتاني سطر دائن في الحالتين */ d.debit = v; d.credit = ''; c.credit = v; c.debit = ''; }
   async saveJournal() {
     const e = this.e;
     this.jd.set(null);
