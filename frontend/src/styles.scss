@@ -667,3 +667,30 @@ html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }
   .lx .data-table :is(thead th, tfoot th, tfoot td, tr.total th, tr.total td) { background: #2b2620 !important; background-image: none !important; color: #f6f1e4 !important; border-color: #3a342b !important; }
   .lx .data-table :is(tfoot, tr.total) :is(th, td) { font-weight: 800; border-top: 2px solid #b08a2e !important; }
 }
+
+/* مسار المشروع: خط يتملّى بالذهبي لحد المرحلة الحالية، نبض هادي للعقدة الحالية، كروت الخطوات، وتمييز المتأخر (شكل بس) */
+@media screen {
+  .lx .ppt-rail { background: #e9ddb8; overflow: hidden; }
+  .lx .ppt-rail::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: var(--pp, 0%); border-radius: 999px; background: linear-gradient(270deg, #8f6d12, #b08a2e); animation: pptFill 1.1s var(--mb-slide, cubic-bezier(.22, .61, .36, 1)) both; transition: width .9s var(--mb-slide, cubic-bezier(.22, .61, .36, 1)); }
+  @keyframes pptFill { from { width: 0; } }
+  @keyframes pptGlow { 0%, 100% { box-shadow: 0 0 0 4px rgba(176, 138, 46, .16), 0 6px 16px rgba(143, 109, 18, .16); } 50% { box-shadow: 0 0 0 9px rgba(176, 138, 46, .05), 0 6px 16px rgba(143, 109, 18, .22); } }
+  .lx .ppt-stage.active .ppt-node-stage { border-color: #b08a2e !important; color: #8f6d12; animation: pptGlow 2.4s ease-in-out infinite; }
+  .lx .ppt-step.active .ppt-node-step { border-color: #b08a2e !important; box-shadow: 0 0 0 4px rgba(176, 138, 46, .2); }
+  .lx .ppt-stage.active .ppt-label-stage { color: #8f6d12; }
+  .lx .ppt-stage.done .ppt-node-stage { border-color: #8f6d12 !important; background: #8f6d12 !important; color: #fff; }
+  .lx .ppt-step.done .ppt-node-step { border-color: #8f6d12 !important; background: #8f6d12 !important; }
+  .lx .ppt-wrap.interactive button.ppt-node:not(:disabled) { transition: transform .4s var(--mb-ease, ease), box-shadow .4s var(--mb-ease, ease), border-color .4s var(--mb-ease, ease); }
+  .lx .ppt-wrap.interactive button.ppt-node:not(:disabled):hover { transform: scale(1.14); box-shadow: 0 0 0 5px rgba(176, 138, 46, .18); }
+  /* كروت الخطوات: تظهر بنعومة لما تغيّر المرحلة، وتتبرز عند المرور */
+  .lx .ppt2-steps .ppt2-step { border-radius: 18px; background: #f7f0dc; border-color: #e9ddb8; animation: mbxIn .45s var(--mb-ease, ease) both; transition: border-color .4s var(--mb-ease, ease), box-shadow .4s var(--mb-ease, ease), background-color .4s var(--mb-ease, ease); }
+  .lx .ppt2-steps .ppt2-step:hover { border-color: #b08a2e; box-shadow: 0 8px 22px rgba(143, 109, 18, .14); }
+  .lx .ppt2-steps .ppt2-step.is-current { border-color: #b08a2e; box-shadow: 0 0 0 3px rgba(176, 138, 46, .18); background: #fbf4dd; }
+  .lx .ppt2-steps .ppt2-step.st-done { background: #f3ecd8; }
+  .lx .ppt2-stage-name { font-weight: 800; }
+  /* المتأخر: حلقة ونبرة حمراء دافئة + كلمة «متأخرة» تحت الاسم */
+  .lx .ppt-node-step[data-status="late"] { border-color: #b4452f !important; box-shadow: 0 0 0 4px rgba(180, 69, 47, .18); }
+  .lx .ppt-step:has(.ppt-node-step[data-status="late"]) .ppt-label-step { color: #b4452f; font-weight: 700; }
+  .lx .ppt-step:has(.ppt-node-step[data-status="late"]) .ppt-label-step::after { content: "متأخرة"; display: block; margin-top: 2px; font-size: 10px; background: #f6dcd3; color: #8f2f1c; border-radius: 999px; padding: 1px 8px; width: max-content; margin-inline: auto; }
+  .lx .ppt2-steps .ppt2-step.st-late { border-color: #b4452f; background: #faeee9; }
+}
+@media (prefers-reduced-motion: reduce) { .lx .ppt-rail::after, .lx .ppt2-steps .ppt2-step, .lx .ppt-stage.active .ppt-node-stage { animation: none; } }
