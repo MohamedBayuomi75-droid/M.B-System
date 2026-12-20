@@ -222,7 +222,7 @@ body { color-scheme: light; background: var(--mat-sys-surface); color: var(--mat
 /* هيكل تحميل اللوحة: مربعات رمادية بدل نص «جاري التحميل» */
 .lx .dz-skel { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
 .lx .dz-skel i { display: block; height: 96px; border-radius: 14px; background: #efe9de; animation: dzSkel 1.2s ease-in-out infinite alternate; }
-@keyframes dzSkel { from { opacity: .55; } to { opacity: 1; } }
+@keyframes dzSkel { from { opacity: .8; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .lx .dz-skel i { animation: none; } }
 
 /* ===== تطوير الشكل — المرحلة 1: الأساس (شكل فقط، من غير تغيير في العناصر أو الوظايف) =====
@@ -352,8 +352,9 @@ body { color-scheme: light; background: var(--mat-sys-surface); color: var(--mat
   .lx-root .lx .dz-presets button.on, .lx-root .lx .dz-presets button.on:hover { background: transparent !important; color: #f6f1e4 !important; box-shadow: none; }
 
   /* 6) ظهور الصفحة بتلاشي هادي بدل ما تيجي فجأة */
-  @keyframes mbPageIn { from { opacity: .35; } to { opacity: 1; } }
-  .lx-root .lx .page { animation: mbPageIn .5s var(--mb-ease) both; }
+  @keyframes mbRise { from { transform: translateY(20px); } }
+  .lx-root .lx .page > * { animation: mbRise .5s var(--mb-slide) both; }
+  .lx-root .lx .page > :nth-child(2) { animation-delay: .06s; } .lx-root .lx .page > :nth-child(3) { animation-delay: .12s; } .lx-root .lx .page > :nth-child(4) { animation-delay: .18s; } .lx-root .lx .page > :nth-child(5) { animation-delay: .24s; } .lx-root .lx .page > :nth-child(n+6) { animation-delay: .3s; }
   .lx .table-wrap tbody { transition: opacity .3s var(--mb-ease); }
 
   /* 7) الصف المحدد (نقطة مفعّلة) بيتلوّن، وشريط «تم تحديد N» */
@@ -417,13 +418,7 @@ html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }
 
 /* حركة الانتقال بين الصفحات: View Transitions (تلاشي ناعم للقديمة والجديدة). المتصفح اللي مابيدعمهاش بياخد تلاشي الدخول بس */
 @media screen {
-  ::view-transition-old(root) { animation: 220ms var(--mb-ease) both mbVtOut; }
-  ::view-transition-new(root) { animation: 520ms var(--mb-ease) both mbVtIn; }
-  @keyframes mbVtOut { to { opacity: 0; } }
-  @keyframes mbVtIn { from { opacity: 0; } }
 }
-@supports (view-transition-name: none) { .lx-root .lx .page { animation: none; } }
-@media (prefers-reduced-motion: reduce) { ::view-transition-old(root), ::view-transition-new(root) { animation: none !important; } }
 /* ارتفاع أدنى للجداول الرئيسية عشان الصفحة ما تقفزش مع الفلترة */
 @media screen { .lx .table-wrap { min-height: 220px; } }
 
@@ -454,7 +449,7 @@ html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }
   .lx table .mbx { min-height: 30px; min-width: 100px; padding: 3px 12px; font-size: 12px; }
 }
 .mbx-panel { position: fixed; z-index: 100000; direction: rtl; background: #fff; border: 1px solid #d8cdaf; border-radius: 22px; box-shadow: 0 14px 34px rgba(43, 38, 32, .16); padding: 6px; font-family: inherit; color: #2b2620; animation: mbxIn .4s cubic-bezier(.4, 0, .2, 1) both; outline: 0; }
-@keyframes mbxIn { from { opacity: 0; } }
+@keyframes mbxIn { from { transform: translateY(10px); } }
 .mbx-sb { margin: 2px 2px 6px; }
 .mbx-sb input { width: 100%; box-sizing: border-box; height: 34px; padding: 0 14px; border: 1px solid #d8cdaf; border-radius: 999px; background: #f6f1e4; color: #2b2620; font: inherit; }
 .mbx-sb input:focus { outline: 0; border-color: #b08a2e; }
@@ -671,7 +666,7 @@ html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }
 /* مسار المشروع: خط يتملّى بالذهبي لحد المرحلة الحالية، نبض هادي للعقدة الحالية، كروت الخطوات، وتمييز المتأخر (شكل بس) */
 @media screen {
   .lx .ppt-rail { background: #e9ddb8; overflow: hidden; }
-  .lx .ppt-rail::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: var(--pp, 0%); border-radius: 999px; background: linear-gradient(270deg, #8f6d12, #b08a2e); animation: pptFill 1.1s var(--mb-slide, cubic-bezier(.22, .61, .36, 1)) both; transition: width .9s var(--mb-slide, cubic-bezier(.22, .61, .36, 1)); }
+  .lx .ppt-rail::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: var(--pw, var(--pp, 0%)); border-radius: 999px; background: linear-gradient(270deg, #8f6d12, #b08a2e); animation: pptFill 1.1s var(--mb-slide, cubic-bezier(.22, .61, .36, 1)) both; transition: width .9s var(--mb-slide, cubic-bezier(.22, .61, .36, 1)); }
   @keyframes pptFill { from { width: 0; } }
   @keyframes pptGlow { 0%, 100% { box-shadow: 0 0 0 4px rgba(176, 138, 46, .16), 0 6px 16px rgba(143, 109, 18, .16); } 50% { box-shadow: 0 0 0 9px rgba(176, 138, 46, .05), 0 6px 16px rgba(143, 109, 18, .22); } }
   .lx .ppt-stage.active .ppt-node-stage { border-color: #b08a2e !important; color: #8f6d12; animation: pptGlow 2.4s ease-in-out infinite; }
@@ -697,9 +692,10 @@ html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }
 
 /* مسار المشروع: نبض واضح للخطوة/المرحلة الحالية + مسافات تمنع تداخل شارات التواريخ */
 @media screen {
-  @keyframes pptRipple { 0% { box-shadow: 0 0 0 0 rgba(176, 138, 46, .65), 0 0 0 0 rgba(176, 138, 46, .35); } 70% { box-shadow: 0 0 0 14px rgba(176, 138, 46, 0), 0 0 0 26px rgba(176, 138, 46, 0); } 100% { box-shadow: 0 0 0 0 rgba(176, 138, 46, 0), 0 0 0 0 rgba(176, 138, 46, 0); } }
-  .lx .ppt-stage.active .ppt-node-stage, .lx .ppt-step.active .ppt-node-step { animation: pptRipple 1.6s ease-out infinite !important; border-color: #b08a2e !important; }
-  .lx .ppt-step.active .ppt-node-step { background: #b08a2e !important; transform: scale(1.35); }
+  @keyframes pptBreath { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.22); } }
+  @keyframes pptHalo { 0%, 100% { box-shadow: 0 0 0 7px rgba(176, 138, 46, .12), 0 0 0 14px rgba(176, 138, 46, .05); } 50% { box-shadow: 0 0 0 11px rgba(176, 138, 46, .3), 0 0 0 20px rgba(176, 138, 46, .12); } }
+  .lx .ppt-stage.active .ppt-node-stage, .lx .ppt-step.active .ppt-node-step { animation: pptBreath 2.2s ease-in-out infinite, pptHalo 2.2s ease-in-out infinite !important; border-color: #b08a2e !important; }
+  .lx .ppt-step.active .ppt-node-step { background: #b08a2e !important; }
   .lx .ppt-step.active .ppt-dot { background: #fff !important; }
   .lx .ppt-step.active .ppt-label-step { color: #8f6d12 !important; font-weight: 800 !important; }
   .lx .ppt-step { min-width: 100px !important; }

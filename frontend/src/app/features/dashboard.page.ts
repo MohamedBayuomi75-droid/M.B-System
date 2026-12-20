@@ -243,7 +243,7 @@ const VIEWS: Record<string, (v: P) => View> = {
     .dz .dz-spark { width: 100%; height: 28px; margin-top: 6px; overflow: visible; }
     .dz .dz-spark polyline { fill: none; stroke: #d97757; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; animation: dzFade 1s ease-out both; }
     .dz .dz-change { font-size: 11px; color: #7a6f62; }
-    @keyframes dzFade { from { opacity: 0; } }
+    @keyframes dzFade { from { transform: translateY(6px); } }
     .dz .dz-work { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; margin-bottom: 14px; color: inherit; text-decoration: none; animation: dzIn .45s both; transition: border-color .18s ease; }
     .dz .dz-work:hover { border-color: #d97757; }
     .dz .dz-work strong { font-size: 18px; margin-inline-start: 4px; }
@@ -280,8 +280,9 @@ const VIEWS: Record<string, (v: P) => View> = {
       .dz .dz-filters label { flex: 1 1 100%; min-width: 0; }
       .dz .dz-filters .input { flex: 1; min-width: 0; max-width: 100%; width: 100%; }
     }
-    @keyframes dzIn { from { opacity: .45; } }
-    .dz a.stat-card, .dz .kpi-card, .dz .dash-section, .dz .dz-work { animation-duration: .7s !important; animation-delay: 0s !important; animation-timing-function: cubic-bezier(.4, 0, .2, 1) !important; }
+    @keyframes dzIn { from { transform: translateY(18px); } }
+    .dz a.stat-card, .dz .kpi-card, .dz .dash-section, .dz .dz-work { animation-duration: .55s !important; animation-timing-function: cubic-bezier(.22, .61, .36, 1) !important; }
+    .dz .dz-grid > :nth-child(2) { animation-delay: .07s !important; } .dz .dz-grid > :nth-child(3) { animation-delay: .14s !important; } .dz .dz-grid > :nth-child(4) { animation-delay: .21s !important; } .dz .dz-grid > :nth-child(n+5) { animation-delay: .28s !important; }
     @media (hover: none) { .dz .dz-more { position: static; opacity: 1; pointer-events: auto; border: 0; border-top: 1px dashed #ddd; border-radius: 0; box-shadow: none; padding: 6px 0 0; margin-top: 6px; background: transparent; }
       .dz .dz-grid > a.stat-card:nth-child(2) .dz-more { color: #f3ecd8; border-top-color: rgba(243, 236, 216, .25); } }
     @media (prefers-reduced-motion: no-preference) { .dz .dz-ink { transition: transform .55s cubic-bezier(.22, .61, .36, 1), width .55s cubic-bezier(.22, .61, .36, 1); } }

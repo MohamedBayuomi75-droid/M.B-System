@@ -79,9 +79,9 @@ const PAST = new Map<string, { t: number; v: P }>();
     .ch-track i { display: block; height: 100%; border-radius: 4px; background: #d97757; transform-origin: right; animation: chGrow .7s ease-out 0s both !important; }
     .ch-track i.over { background: #8e2626; } .ch-track i.warn { background: #c9952b; }
     details { margin-top: 8px; font-size: 12px; color: #7a6f62; }
-    @keyframes chIn { from { opacity: .45; } }
-    @keyframes chRise { from { opacity: .45; } }
-    @keyframes chGrow { from { opacity: .45; } }
+    @keyframes chIn { from { transform: translateY(12px); } }
+    @keyframes chRise { from { transform: translateY(16px); } }
+    @keyframes chGrow { from { transform: scaleX(0); } }
     @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
   `],
 })

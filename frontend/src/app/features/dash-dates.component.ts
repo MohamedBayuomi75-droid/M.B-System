@@ -154,7 +154,7 @@ import { AttachmentsPanelComponent } from './attachments-panel.component';
     .dz .dz-rows > p { margin: 0; padding: 14px; }
     .dz .dz-hint { margin: 0 0 10px; font-size: 12px; color: #7a6f62; }
     .dz .dz-btns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
-    @keyframes dzIn { from { opacity: .45; } }
+    @keyframes dzIn { from { transform: translateY(14px); } }
     @media (max-width: 900px) { .dz .dz-head { display: none; } .dz .dz-row { grid-template-columns: minmax(0, 1fr); } .dz .dz-lbl { display: block; color: #7a6f62; font-size: 12px; } .dz .dz-when { justify-items: start; } .dz .dz-btns { justify-content: flex-start; } }
     @media (prefers-reduced-motion: reduce) { .dz, .dz * { animation: none !important; transition: none !important; } }
   `],

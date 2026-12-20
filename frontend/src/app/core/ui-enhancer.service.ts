@@ -88,7 +88,7 @@ export class UiEnhancer {
       const sig = tb.rows.length + '|' + (tb.rows[0]?.textContent ?? '').slice(0, 40) + '|' + (tb.rows[tb.rows.length - 1]?.textContent ?? '').slice(0, 40);
       const prev = this.bodySig.get(tb);
       this.bodySig.set(tb, sig);
-      if (prev !== undefined && prev !== sig && tb.animate) tb.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.4, 0, .2, 1)' });
+      if (prev !== undefined && prev !== sig) Array.from(tb.rows).slice(0, 12).forEach((r, i) => r.animate([{ transform: 'translateY(16px)' }, { transform: 'none' }], { duration: 480, delay: i * 35, easing: 'cubic-bezier(.22, .61, .36, 1)', fill: 'backwards' }));
     });
   }
   private sliders() {
@@ -107,7 +107,20 @@ export class UiEnhancer {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private later() { clearTimeout(this.timer); this.timer = setTimeout(() => this.schedule(), 100); }
   private schedule() { if (this.raf) return; this.raf = requestAnimationFrame(() => { this.raf = 0; this.run(); }); }
-  private run() { this.cards(); this.tables(); this.filters(); this.countUps(); this.cardIcons(); this.selects(); }
+  private run() { this.cards(); this.tables(); this.filters(); this.countUps(); this.cardIcons(); this.selects(); this.railFill(); }
+
+  // ───── خط المسار الذهبي: يوصل لحد مركز العقدة الحالية بالظبط (بالبكسل) بدل نسبة تقريبية
+  private railFill() {
+    document.querySelectorAll<HTMLElement>('.lx .ppt-rail').forEach((rail) => {
+      const track = rail.parentElement; if (!track) return;
+      const node = track.querySelector<HTMLElement>('.ppt-step.active .ppt-node') ?? track.querySelector<HTMLElement>('.ppt-stage.active .ppt-node');
+      const rr = rail.getBoundingClientRect(); if (!rr.width) return;
+      let w = 0;
+      if (node) { const nr = node.getBoundingClientRect(); w = Math.max(0, Math.min(rr.width, rr.right - (nr.left + nr.width / 2))); }
+      else if (track.querySelector('.ppt-item.done') && !track.querySelector('.ppt-item:not(.done):not(.skipped)')) w = rr.width;
+      const v = Math.round(w) + 'px'; if (rail.style.getPropertyValue('--pw') !== v) rail.style.setProperty('--pw', v);
+    });
+  }
 
   // ───── قوائم الفلاتر المخصصة (شكل بس): الـ select الحقيقي فاضل في الصفحة (مخفي بصرياً) وهو اللي Angular بيقرأ منه ويكتب فيه،
   // والاختيار بيكتب select.value ويبعت input/change. بتشتغل على قوايم الفلاتر بس، مش على نماذج الإدخال
