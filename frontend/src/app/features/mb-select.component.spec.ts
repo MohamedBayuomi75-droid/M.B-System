@@ -26,3 +26,24 @@ describe('MbSelectComponent', () => {
     expect(el.querySelector('.mbs-pnl')).toBeNull();
   });
 });
+
+@Component({ imports: [FormsModule, MbSelectComponent], template: `<mb-select [multiple]="true" [options]="opts" [(ngModel)]="v" />` })
+class MultiHost {
+  v: string[] = ['a'];
+  opts: MbOption[] = [{ value: 'a', label: 'أ', avatar: 'أأ' }, { value: 'b', label: 'ب', dot: '#C9A227' }, { value: 'c', label: 'ج' }];
+}
+
+describe('MbSelectComponent multiple', () => {
+  it('adds and removes chips and keeps the panel open', async () => {
+    const f = TestBed.createComponent(MultiHost);
+    f.detectChanges(); await f.whenStable(); f.detectChanges();
+    const el: HTMLElement = f.nativeElement;
+    expect(el.querySelectorAll('.mbs-chip').length).toBe(1);
+    (el.querySelector('.mbs-tr') as HTMLButtonElement).click(); f.detectChanges();
+    el.querySelectorAll<HTMLElement>('.mbs-opt')[1].click(); f.detectChanges(); await f.whenStable();
+    expect(f.componentInstance.v).toEqual(['a', 'b']);
+    expect(el.querySelector('.mbs-pnl')).not.toBeNull();
+    (el.querySelector('.mbs-chip i') as HTMLElement).click(); f.detectChanges(); await f.whenStable();
+    expect(f.componentInstance.v).toEqual(['b']);
+  });
+});

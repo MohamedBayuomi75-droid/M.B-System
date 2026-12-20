@@ -86,7 +86,17 @@ export class UiEnhancer {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private later() { clearTimeout(this.timer); this.timer = setTimeout(() => this.schedule(), 100); }
   private schedule() { if (this.raf) return; this.raf = requestAnimationFrame(() => { this.raf = 0; this.run(); }); }
-  private run() { this.cards(); this.tables(); this.filters(); this.countUps(); }
+  private run() { this.cards(); this.tables(); this.filters(); this.countUps(); this.cardIcons(); }
+
+  // ───── أيقونة دائرية فوق عنوان كروت الأرقام (عرض بس: attribute على العنوان والرسم من CSS) ─────
+  private static readonly ICONS: [RegExp, string][] = [[/ضريب|دمغ|ق\.?م/, '🏷️'], [/مخصوم|خصم|استقطاع/, '➖'], [/دفع|مدفوع|تحصيل|مسدد/, '💰'], [/صافي|متبقي|رصيد/, '⚖️'], [/عميل|عملاء/, '🤝'], [/مورد/, '🚚'], [/مشروع|مشاريع/, '🏗️'], [/موظف|عامل|عمال|حضور|عمالة/, '👷'], [/معدة|معدات/, '🚜'], [/مخزن|صنف|مخزون/, '📦'], [/قيمة|إجمالي|اجمالي|تكلفة|مصروف|إيراد/, '🧾'], [/عدد/, '📄']];
+  private cardIcons() {
+    document.querySelectorAll<HTMLElement>('.lx .stats-row > .stat-card > .lbl').forEach((l) => {
+      if (l.dataset['ic']) return;
+      const t = l.textContent ?? '';
+      l.dataset['ic'] = UiEnhancer.ICONS.find(([re]) => re.test(t))?.[1] ?? '📊';
+    });
+  }
 
   // ───── عدّ الأرقام في كروت الأرقام (عرض بس): أول ظهور للكارت بس، والنص النهائي بيرجع بالظبط زي ما Angular كتبه ─────
   private countUps() {
