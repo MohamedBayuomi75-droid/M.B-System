@@ -25,6 +25,10 @@ export class ClientCollectionsRepository {
   async get(id: string, em?: Tx, lock = false): Promise<CollectionRow | null> {
     return (await this.m(em).query(`SELECT * FROM client_collections WHERE id::text = $1 ${lock ? 'FOR UPDATE' : ''}`, [id]))[0] ?? null;
   }
+  /** في شيك حي بنفس الرقم لنفس العميل؟ */
+  async chequeExists(em: Tx, customerId: string, no: string): Promise<boolean> {
+    return (await em.query(`SELECT 1 FROM client_collections WHERE customer_id = $1 AND method = 'شيك' AND status <> 'ملغي' AND btrim(coalesce(ref_no, '')) = $2 LIMIT 1`, [customerId, no])).length > 0;
+  }
   newId(em: Tx): Promise<string> { return em.query(`SELECT gen_random_uuid() AS id`).then((r) => r[0].id); }
   async cert(id: string, em?: Tx, lock = false): Promise<CertRef | null> {
     return (await this.m(em).query(`SELECT id, code, customer_id, project_id, status, payable, collected FROM client_certificates WHERE id::text = $1 ${lock ? 'FOR UPDATE' : ''}`, [id]))[0] ?? null;

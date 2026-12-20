@@ -81,8 +81,8 @@ export class ClientCollectionsService {
       if (dto.method === 'شيك') {
         const no = (dto.refNo ?? '').trim();
         if (!no) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'اكتب رقم الشيك' });
-        const dup = await em.query(`SELECT 1 FROM client_collections WHERE customer_id = $1 AND method = 'شيك' AND status <> 'ملغي' AND btrim(coalesce(ref_no, '')) = $2 LIMIT 1`, [dto.customerId, no]);
-        if (dup.length) throw new ConflictException({ statusCode: 409, code: 'DUPLICATE_CHEQUE', message: 'رقم الشيك ده متسجّل قبل كده لنفس العميل' });
+        const dup = await this.repo.chequeExists(em, dto.customerId, no);
+        if (dup) throw new ConflictException({ statusCode: 409, code: 'DUPLICATE_CHEQUE', message: 'رقم الشيك ده متسجّل قبل كده لنفس العميل' });
       }
       const id = await this.repo.newId(em);
       const y = year();

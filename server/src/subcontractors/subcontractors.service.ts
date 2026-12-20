@@ -340,8 +340,8 @@ export class SubcontractorsService implements OnModuleInit {
       if (dto.method === 'شيك') {
         const no = (dto.transferRef ?? '').trim();
         if (!no) throw new BadRequestException(err(400, 'VALIDATION', 'اكتب رقم الشيك'));
-        const dup = await em.query(`SELECT 1 FROM subcontractor_payments WHERE subcontractor_id = $1 AND method = 'شيك' AND status <> 'ملغي' AND btrim(coalesce(transfer_ref, '')) = $2 LIMIT 1`, [dto.subcontractorId, no]);
-        if (dup.length) throw new ConflictException(err(409, 'DUPLICATE_CHEQUE', 'رقم الشيك ده متسجّل قبل كده لنفس المقاول'));
+        const dup = await this.repo.chequeExists(em, dto.subcontractorId, no);
+        if (dup) throw new ConflictException(err(409, 'DUPLICATE_CHEQUE', 'رقم الشيك ده متسجّل قبل كده لنفس المقاول'));
       }
       const id = await this.repo.newId(em); const y = year();
       const n = await this.numbering.issue(em, `${SUB_PAY_DOC_TYPE}:${y}`, SUB_PAY_DOC_TYPE, id, u.id);

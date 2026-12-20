@@ -29,6 +29,10 @@ export class SubcontractorsRepository {
     return (await this.m(em).query(`SELECT *${date} FROM ${table} WHERE id::text = $1 ${lock ? 'FOR UPDATE' : ''}`, [id]))[0] ?? null;
   }
   newId(em: Tx): Promise<string> { return em.query(`SELECT gen_random_uuid() AS id`).then((r) => r[0].id); }
+  /** في شيك حي بنفس الرقم لنفس المقاول؟ */
+  async chequeExists(em: Tx, subcontractorId: string, no: string): Promise<boolean> {
+    return (await em.query(`SELECT 1 FROM subcontractor_payments WHERE subcontractor_id = $1 AND method = 'شيك' AND status <> 'ملغي' AND btrim(coalesce(transfer_ref, '')) = $2 LIMIT 1`, [subcontractorId, no])).length > 0;
+  }
   async insert(em: Tx, table: string, c: Record<string, unknown>): Promise<void> {
     const k = Object.keys(c);
     await em.query(`INSERT INTO ${table} (${k.join(', ')}) VALUES (${k.map((_, i) => `$${i + 1}`).join(', ')})`, k.map((x) => c[x]));
