@@ -300,3 +300,30 @@ body { color-scheme: light; background: var(--mat-sys-surface); color: var(--mat
   .lx-root .lx .nav-btn.active:hover, .lx-root .lx .tab-btn.active:hover { box-shadow: none !important; }
 }
 @media (prefers-reduced-motion: reduce) { .lx-root .lx .nav.nav-sections::before, .lx-root .lx .tabs::before { transition: none !important; } }
+
+/* ===== تطوير الشكل — توحيد القوائم المنسدلة وخانات الإدخال (شكل بس: نفس الـ select والـ input الحقيقيين) ===== */
+@media screen {
+  .lx-root .lx select:not([multiple]):not([size]) {
+    appearance: none; -webkit-appearance: none; min-height: 38px; padding-block: 6px; padding-inline: 18px 38px; border: 1px solid #c4b58d; border-radius: 999px; background-color: #fff; color: var(--mb-ink); font-weight: 600; cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238f6d12' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: left 16px center; background-size: 12px 8px;
+    transition: border-color var(--mb-t) var(--mb-ease), box-shadow var(--mb-t) var(--mb-ease), background-color var(--mb-t) var(--mb-ease);
+  }
+  .lx-root .lx select:not([multiple]):not([size]):hover:not(:disabled) { border-color: #b08a2e; background-color: #f3ecd8; }
+  .lx-root .lx select:not([multiple]):not([size]):focus { outline: 0; border-color: #b08a2e; box-shadow: 0 0 0 3px rgba(176, 138, 46, .18); background-color: #fff; }
+  .lx-root .lx select:not([multiple]):not([size]):disabled { background-color: #ebe1c8; cursor: not-allowed; color: #6b6555; }
+  .lx-root .lx select option { background: #fff; color: var(--mb-ink); font-weight: 500; }
+  .lx-root .lx select option:checked { background: #f5ebc8; font-weight: 700; }
+  /* داخل الجداول: أصغر عشان الصف ما يكبرش */
+  .lx-root .lx table select:not([multiple]):not([size]) { min-height: 30px; padding-inline: 12px 30px; background-position: left 11px center; font-size: 12px; }
+
+  /* خانات الإدخال النصية والتاريخ والرقم: بيضاوية بنفس الارتفاع (خارج الجداول) */
+  .lx-root .lx :is(input.input, .field input):is([type='text'], [type='search'], [type='number'], [type='date'], [type='month'], [type='time'], [type='email'], [type='tel'], [type='password'], :not([type])):not([readonly]) {
+    min-height: 38px; padding-inline: 18px; border: 1px solid #c4b58d; border-radius: 999px;
+    transition: border-color var(--mb-t) var(--mb-ease), box-shadow var(--mb-t) var(--mb-ease);
+  }
+  .lx-root .lx table :is(input.input, .field input) { min-height: 30px; padding-inline: 12px; }
+  .lx-root .lx :is(input.input, .field input):hover:not(:disabled) { border-color: #b08a2e; }
+  .lx-root .lx :is(input.input, .field input, select, textarea):focus { outline: 0; border-color: #b08a2e; box-shadow: 0 0 0 3px rgba(176, 138, 46, .18); }
+  .lx-root .lx textarea.input, .lx-root .lx .field textarea { border: 1px solid #c4b58d; border-radius: 18px; transition: border-color var(--mb-t) var(--mb-ease), box-shadow var(--mb-t) var(--mb-ease); }
+}
