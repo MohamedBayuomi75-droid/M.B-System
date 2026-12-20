@@ -1,0 +1,243 @@
+{
+  "_readme": "نسب أُدخلت بتفويض صريح من صاحب النظام (2026-12-20) من مصادر ثانوية، لسه محتاجة مطابقة المحاسب على النص الرسمي. ما فيش دمغة (مفيش نسبة موثوقة) ولا استقطاعات تعاقدية (بتتحدد بالعقد). التحميل: tools من scratch (يمر بنفس خدمة الضرائب: مسودة ← إرسال ← اعتماد من مستخدم تاني).",
+  "rows": [
+    {
+      "code": "VAT-STD",
+      "name": "الضريبة على القيمة المضافة — السعر العام",
+      "category": "VAT",
+      "version": {
+        "method": "PERCENT",
+        "base": "NET_OF_DISCOUNT",
+        "bearer": "COUNTERPARTY",
+        "collector": "COUNTERPARTY_CHARGES",
+        "notesAdvisor": "بتفويض صاحب النظام 2026-12-20 من مصادر ثانوية (docs/TAX_OFFICIAL_SOURCES_CHECKLIST.md) — لسه ما اتطابقتش على النص الرسمي، وأي خطأ يتعدّل بإصدار جديد",
+        "changeReason": "إدخال أولي بتفويض المالك",
+        "rate": "14",
+        "appliesTo": [
+          "supplier-invoice",
+          "client-certificate"
+        ],
+        "effectiveFrom": "2016-09-03",
+        "legalRef": "ق 67 لسنة 2016 (القيمة المضافة) — رقم المادة غير محقق"
+      }
+    },
+    {
+      "code": "SCH-CONSTR",
+      "name": "ضريبة الجدول على المقاولات (تاريخي)",
+      "category": "SCHEDULE",
+      "version": {
+        "method": "PERCENT",
+        "base": "NET_OF_DISCOUNT",
+        "bearer": "COUNTERPARTY",
+        "collector": "COUNTERPARTY_CHARGES",
+        "notesAdvisor": "بتفويض صاحب النظام 2026-12-20 من مصادر ثانوية (docs/TAX_OFFICIAL_SOURCES_CHECKLIST.md) — لسه ما اتطابقتش على النص الرسمي، وأي خطأ يتعدّل بإصدار جديد",
+        "changeReason": "إدخال أولي بتفويض المالك",
+        "rate": "5",
+        "appliesTo": [
+          "client-certificate",
+          "supplier-invoice"
+        ],
+        "effectiveFrom": "2016-09-03",
+        "effectiveTo": "2025-07-17",
+        "legalRef": "ق 67/2016 — الجدول المرفق (مقاولات)، ألغاه ق 157/2025 — رقم البند غير محقق"
+      }
+    },
+    {
+      "code": "VAT-CONSTR-NEW",
+      "name": "قيمة مضافة — مقاولات (عقود بعد 18/7/2025)",
+      "category": "VAT",
+      "version": {
+        "method": "PERCENT",
+        "base": "NET_OF_DISCOUNT",
+        "bearer": "COUNTERPARTY",
+        "collector": "COUNTERPARTY_CHARGES",
+        "notesAdvisor": "بتفويض صاحب النظام 2026-12-20 من مصادر ثانوية (docs/TAX_OFFICIAL_SOURCES_CHECKLIST.md) — لسه ما اتطابقتش على النص الرسمي، وأي خطأ يتعدّل بإصدار جديد",
+        "changeReason": "إدخال أولي بتفويض المالك",
+        "rate": "14",
+        "appliesTo": [
+          "client-certificate",
+          "supplier-invoice"
+        ],
+        "conditions": {
+          "contractDateFrom": "2025-07-18"
+        },
+        "effectiveFrom": "2025-07-18",
+        "legalRef": "ق 157 لسنة 2025 بتعديل ق 67/2016 — الجريدة الرسمية العدد 29 (تابع) 17/7/2025 — رقم المادة غير محقق"
+      }
+    },
+    {
+      "code": "VAT-CONSTR-TRANS",
+      "name": "قيمة مضافة — مقاولات (عقود قبل 18/7/2025، 14% على 36%)",
+      "category": "VAT",
+      "version": {
+        "method": "PERCENT",
+        "base": "CONTRACT_VALUE",
+        "bearer": "COUNTERPARTY",
+        "collector": "COUNTERPARTY_CHARGES",
+        "notesAdvisor": "بتفويض صاحب النظام 2026-12-20 من مصادر ثانوية (docs/TAX_OFFICIAL_SOURCES_CHECKLIST.md) — لسه ما اتطابقتش على النص الرسمي، وأي خطأ يتعدّل بإصدار جديد",
+        "changeReason": "إدخال أولي بتفويض المالك",
+        "rate": "14",
+        "baseRatio": "36",
+        "appliesTo": [
+          "client-certificate"
+        ],
+        "conditions": {
+          "contractDateTo": "2025-07-17"
+        },
+        "effectiveFrom": "2025-07-18",
+        "legalRef": "قرار وزير المالية 418 لسنة 2025 (الوقائع المصرية العدد 237 تابع ج، 23/10/2025) — شروط الانطباق غير محققة"
+      }
+    },
+    {
+      "code": "WHT-CONTR",
+      "name": "خصم تحت حساب الضريبة — مقاولات وتوريدات",
+      "category": "WHT",
+      "version": {
+        "method": "PERCENT",
+        "base": "NET_OF_DISCOUNT",
+        "bearer": "COUNTERPARTY",
+        "collector": "COMPANY_WITHHOLDS",
+        "notesAdvisor": "بتفويض صاحب النظام 2026-12-20 من مصادر ثانوية (docs/TAX_OFFICIAL_SOURCES_CHECKLIST.md) — لسه ما اتطابقتش على النص الرسمي، وأي خطأ يتعدّل بإصدار جديد",
+        "changeReason": "إدخال أولي بتفويض المالك",
+        "rate": "1",
+        "minBase": "300",
+        "appliesTo": [
+          "supplier-invoice",
+          "supplier-payment"
+        ],
+        "effectiveFrom": "2019-01-01",
+        "legalRef": "ق 91 لسنة 2005 م59 + قرار وزير المالية 405 لسنة 2018 (حسب مصدر ثانوي) — تاريخ السريان تقريبي"
+      }
+    },
+    {
+      "code": "WHT-SERV",
+      "name": "خصم تحت حساب الضريبة — خدمات",
+      "category": "WHT",
+      "version": {
+        "method": "PERCENT",
+        "base": "NET_OF_DISCOUNT",
+        "bearer": "COUNTERPARTY",
+        "collector": "COMPANY_WITHHOLDS",
+        "notesAdvisor": "بتفويض صاحب النظام 2026-12-20 من مصادر ثانوية (docs/TAX_OFFICIAL_SOURCES_CHECKLIST.md) — لسه ما اتطابقتش على النص الرسمي، وأي خطأ يتعدّل بإصدار جديد",
+        "changeReason": "إدخال أولي بتفويض المالك",
+        "rate": "3",
+        "minBase": "300",
+        "appliesTo": [
+          "supplier-invoice",
+          "supplier-payment"
+        ],
+        "effectiveFrom": "2019-01-01",
+        "legalRef": "ق 91 لسنة 2005 م59 + قرار وزير المالية 405 لسنة 2018 (حسب مصدر ثانوي) — تاريخ السريان تقريبي"
+      }
+    },
+    {
+      "code": "WHT-COMM",
+      "name": "خصم تحت حساب الضريبة — أتعاب مهنية وعمولات",
+      "category": "WHT",
+      "version": {
+        "method": "PERCENT",
+        "base": "NET_OF_DISCOUNT",
+        "bearer": "COUNTERPARTY",
+        "collector": "COMPANY_WITHHOLDS",
+        "notesAdvisor": "بتفويض صاحب النظام 2026-12-20 من مصادر ثانوية (docs/TAX_OFFICIAL_SOURCES_CHECKLIST.md) — لسه ما اتطابقتش على النص الرسمي، وأي خطأ يتعدّل بإصدار جديد",
+        "changeReason": "إدخال أولي بتفويض المالك",
+        "rate": "5",
+        "minBase": "100",
+        "appliesTo": [
+          "supplier-invoice",
+          "supplier-payment"
+        ],
+        "effectiveFrom": "2019-01-01",
+        "legalRef": "ق 91 لسنة 2005 م59 + قرار وزير المالية 405 لسنة 2018 (حسب مصدر ثانوي) — تاريخ السريان تقريبي"
+      }
+    },
+    {
+      "code": "PAYROLL-TAX",
+      "name": "ضريبة كسب العمل (شرائح سنوية)",
+      "category": "PAYROLL_TAX",
+      "version": {
+        "method": "BRACKETS",
+        "base": "TAXABLE_WAGE",
+        "bearer": "EMPLOYEE",
+        "collector": "COMPANY_WITHHOLDS",
+        "notesAdvisor": "بتفويض صاحب النظام 2026-12-20 من مصادر ثانوية (docs/TAX_OFFICIAL_SOURCES_CHECKLIST.md) — لسه ما اتطابقتش على النص الرسمي، وأي خطأ يتعدّل بإصدار جديد",
+        "changeReason": "إدخال أولي بتفويض المالك",
+        "brackets": [
+          {
+            "upTo": "40000",
+            "rate": "0"
+          },
+          {
+            "upTo": "55000",
+            "rate": "10"
+          },
+          {
+            "upTo": "70000",
+            "rate": "15"
+          },
+          {
+            "upTo": "200000",
+            "rate": "20"
+          },
+          {
+            "upTo": "400000",
+            "rate": "22.5"
+          },
+          {
+            "upTo": "1200000",
+            "rate": "25"
+          },
+          {
+            "upTo": null,
+            "rate": "27.5"
+          }
+        ],
+        "appliesTo": [
+          "payroll"
+        ],
+        "effectiveFrom": "2024-07-01",
+        "legalRef": "ق 91/2005 المعدل (مصادر ثانوية تنسب التعديل لـ ق 7/2024) — الوعاء سنوي بعد الإعفاء الشخصي 20,000 والتأمينات — تاريخ السريان تقريبي"
+      }
+    },
+    {
+      "code": "SI-EMPLOYEE",
+      "name": "تأمينات اجتماعية — حصة المؤمن عليه",
+      "category": "SOCIAL_INSURANCE",
+      "version": {
+        "method": "PERCENT",
+        "base": "TAXABLE_WAGE",
+        "bearer": "EMPLOYEE",
+        "collector": "COMPANY_WITHHOLDS",
+        "notesAdvisor": "بتفويض صاحب النظام 2026-12-20 من مصادر ثانوية (docs/TAX_OFFICIAL_SOURCES_CHECKLIST.md) — لسه ما اتطابقتش على النص الرسمي، وأي خطأ يتعدّل بإصدار جديد",
+        "changeReason": "إدخال أولي بتفويض المالك",
+        "rate": "11",
+        "appliesTo": [
+          "payroll"
+        ],
+        "effectiveFrom": "2020-01-01",
+        "legalRef": "ق 148 لسنة 2019 — الحدود 2,700–16,700 جنيه/شهر من 1/1/2026 (موقع الهيئة القومية للتأمين الاجتماعي). المحرك لسه مفيهوش حد أقصى للأساس",
+        "notesCfo": "لازم يتطبّق الأجر بين 2,700 و16,700 — المحرك لا يدعم حد أعلى بعد"
+      }
+    },
+    {
+      "code": "SI-EMPLOYER",
+      "name": "تأمينات اجتماعية — حصة صاحب العمل",
+      "category": "SOCIAL_INSURANCE",
+      "version": {
+        "method": "PERCENT",
+        "base": "TAXABLE_WAGE",
+        "bearer": "EMPLOYER",
+        "collector": "PAID_DIRECTLY",
+        "notesAdvisor": "بتفويض صاحب النظام 2026-12-20 من مصادر ثانوية (docs/TAX_OFFICIAL_SOURCES_CHECKLIST.md) — لسه ما اتطابقتش على النص الرسمي، وأي خطأ يتعدّل بإصدار جديد",
+        "changeReason": "إدخال أولي بتفويض المالك",
+        "rate": "18.75",
+        "appliesTo": [
+          "payroll"
+        ],
+        "effectiveFrom": "2020-01-01",
+        "legalRef": "ق 148 لسنة 2019 — الحدود 2,700–16,700 جنيه/شهر من 1/1/2026 (موقع الهيئة). المحرك لسه مفيهوش حد أقصى للأساس",
+        "notesCfo": "لازم يتطبّق الأجر بين 2,700 و16,700 — المحرك لا يدعم حد أعلى بعد"
+      }
+    }
+  ]
+}
