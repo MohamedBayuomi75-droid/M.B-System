@@ -703,16 +703,30 @@ html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }
 }
 @media (prefers-reduced-motion: reduce) { .lx .ppt-stage.active .ppt-node-stage, .lx .ppt-step.active .ppt-node-step { animation: none !important; box-shadow: 0 0 0 5px rgba(176, 138, 46, .3); } }
 
-/* لوحات الأقسام: تصميم Bento — أول لوحة كبيرة غامقة (حبر وذهب) وباقي اللوحات حواليها. شكل بس، الروابط والأرقام زي ما هي */
-@media screen and (min-width: 721px) {
-  #sectionBoards .hrh-grid { display: grid; grid-template-columns: 1.7fr 1fr 1fr; gap: 12px; grid-auto-rows: minmax(104px, auto); }
-  #sectionBoards .hrh-grid:has(> :nth-child(3)) > :first-child { grid-row: span 2; min-height: 224px; display: flex; flex-direction: column; justify-content: space-between; background: linear-gradient(135deg, #2b2620, #3a3126) !important; border-color: #2b2620; color: #f3ecd8; }
-  #sectionBoards .hrh-grid:has(> :nth-child(3)) > :first-child .hrh-lbl { font-size: 18px; color: #f3ecd8; }
-  #sectionBoards .hrh-grid:has(> :nth-child(3)) > :first-child .hrh-sub { color: #d8cdaf; }
-  #sectionBoards .hrh-grid:has(> :nth-child(3)) > :first-child .hrh-num { color: #e0b84e; font-size: 30px; }
-  #sectionBoards .hrh-grid:has(> :nth-child(3)) > :first-child .hrh-ico { background: #4a3f2d; border-color: #5d4f37; }
-  #sectionBoards .hrh-grid:has(> :nth-child(3)) > :first-child .hrh-go { align-self: flex-start; background: #b08a2e; color: #fff; border-radius: 999px; padding: 4px 16px; transition: background var(--mb-t) var(--mb-ease); }
-  #sectionBoards .hrh-grid:has(> :nth-child(3)) > :first-child:hover { box-shadow: 0 12px 28px rgba(43, 38, 32, .3); border-color: #b08a2e; }
-  #sectionBoards .hrh-grid:has(> :nth-child(3)) > :first-child:hover .hrh-go { background: #8f6d12; }
+/* لوحات الأقسام (كل صفحات اللوحات): Bento — اللوحة الكبيرة هي المثبّتة أو الأولى (UiEnhancer.boards)، والنجمة للتثبيت. شكل بس */
+@media screen {
+  .lx .hrh-card { position: relative; }
+  .lx .mb-pin { position: absolute; top: 10px; inset-inline-end: 10px; width: 28px; height: 28px; border-radius: 50%; border: 1px solid #d8cdaf; background: #fff; color: #b9ad8c; font-size: 14px; line-height: 1; cursor: pointer; padding: 0; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity var(--mb-t) var(--mb-ease), color var(--mb-t) var(--mb-ease), background var(--mb-t) var(--mb-ease), transform var(--mb-t) var(--mb-ease); }
+  .lx .hrh-card:hover .mb-pin, .lx .mb-pin:focus-visible, .lx .mb-pinned .mb-pin { opacity: 1; }
+  .lx .mb-pin:hover { color: #b08a2e; transform: scale(1.12); }
+  .lx .mb-pinned .mb-pin { color: #b08a2e; background: #f5ebc8; border-color: #b08a2e; }
+  @media (hover: none) { .lx .mb-pin { opacity: 1; } }
 }
-@media screen and (max-width: 720px) { #sectionBoards .hrh-grid { grid-template-columns: 1fr 1fr; } }
+@media screen and (min-width: 721px) {
+  .lx .hrh-grid.mb-bento { display: grid; grid-template-columns: 1.7fr 1fr 1fr; gap: 12px; grid-auto-rows: minmax(104px, auto); }
+  .lx .hrh-grid.mb-bento > .mb-big { grid-row: span 2; min-height: 224px; display: flex; flex-direction: column; justify-content: space-between; background: linear-gradient(135deg, #2b2620, #3a3126) !important; border-color: #2b2620; color: #f3ecd8; }
+  .lx .hrh-grid.mb-bento { grid-auto-flow: row dense; }
+  .lx .hrh-grid.mb-bento > .mb-wide { grid-column: span 2; }
+  .lx .hrh-grid.mb-bento > .mb-w3 { grid-column: 1 / -1; }
+  .lx .mb-big .hrh-lbl { font-size: 18px; color: #f3ecd8; }
+  .lx .mb-big .hrh-sub { color: #d8cdaf; }
+  .lx .mb-big .hrh-num { color: #e0b84e; font-size: 30px; }
+  .lx .mb-big .hrh-ico { background: #4a3f2d; border-color: #5d4f37; }
+  .lx .mb-big .hrh-go { align-self: flex-start; background: #b08a2e; color: #fff; border-radius: 999px; padding: 4px 16px; transition: background var(--mb-t) var(--mb-ease); }
+  .lx .mb-big:hover { box-shadow: 0 12px 28px rgba(43, 38, 32, .3); border-color: #b08a2e; }
+  .lx .mb-big:hover .hrh-go { background: #8f6d12; }
+  .lx .mb-big .mb-pin { background: #4a3f2d; border-color: #5d4f37; color: #d8cdaf; }
+  .lx .mb-big.mb-pinned .mb-pin { background: #b08a2e; color: #fff; border-color: #e0b84e; }
+}
+@media screen and (max-width: 720px) { .lx .hrh-grid.mb-bento { grid-template-columns: 1fr 1fr; } }
+@media print { .lx .mb-pin { display: none !important; } }

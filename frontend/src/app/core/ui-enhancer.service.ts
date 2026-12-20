@@ -107,7 +107,45 @@ export class UiEnhancer {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private later() { clearTimeout(this.timer); this.timer = setTimeout(() => this.schedule(), 100); }
   private schedule() { if (this.raf) return; this.raf = requestAnimationFrame(() => { this.raf = 0; this.run(); }); }
-  private run() { this.cards(); this.tables(); this.filters(); this.countUps(); this.cardIcons(); this.selects(); this.railFill(); }
+  private run() { this.cards(); this.tables(); this.filters(); this.countUps(); this.cardIcons(); this.selects(); this.railFill(); this.boards(); }
+
+  // ───── لوحات الأقسام: النجمة بتثبّت اللوحة المفضلة (بتبقى الكبيرة الغامقة)، والاختيار محفوظ على الجهاز لكل صفحة
+  private pins(): Record<string, string> { try { return JSON.parse(this.read('mbPinnedBoards') ?? '{}') as Record<string, string>; } catch { return {}; } }
+  private cardKey(c: HTMLElement, i: number): string { return c.getAttribute('data-board') || c.getAttribute('data-hrh-page') || c.id || c.getAttribute('href') || 'i' + i; }
+  private boards() {
+    const path = location.pathname;
+    document.querySelectorAll<HTMLElement>('.lx .hrh-grid:not(#payTargets)').forEach((grid) => {
+      const cards = Array.from(grid.querySelectorAll<HTMLElement>(':scope > .hrh-card'));
+      if (!cards.length) return;
+      const pin = this.pins()[path];
+      const keys = cards.map((c, i) => this.cardKey(c, i));
+      let big = pin ? keys.indexOf(pin) : -1; if (big < 0) big = 0;
+      const bento = cards.length >= 3;
+      cards.forEach((c, i) => {
+        if (!c.querySelector(':scope > .mb-pin')) {
+          const b = document.createElement('button'); b.type = 'button'; b.className = 'mb-pin'; b.textContent = '★';
+          b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); const k = this.cardKey(c, cards.indexOf(c)); const all = this.pins(); if (all[path] === k) delete all[path]; else all[path] = k; this.write('mbPinnedBoards', JSON.stringify(all)); this.schedule(); });
+          b.addEventListener('keydown', (e) => e.stopPropagation());
+          c.appendChild(b);
+        }
+        const isBig = bento && i === big, pinned = !!pin && keys[i] === pin;
+        c.classList.toggle('mb-big', isBig);
+        c.classList.toggle('mb-pinned', pinned);
+        const btn = c.querySelector<HTMLElement>(':scope > .mb-pin')!;
+        btn.setAttribute('aria-pressed', String(pinned)); btn.title = pinned ? 'إلغاء تثبيت اللوحة' : 'تثبيت كلوحة مفضلة'; btn.setAttribute('aria-label', btn.title);
+        c.style.order = isBig ? '-1' : '';
+        c.classList.remove('mb-wide', 'mb-w3');
+      });
+      // لو باقي اللوحات عددها فردي، آخر واحدة تتمدّد عشان مايفضلش مكان فاضي
+      const rest = cards.filter((_, i) => !(bento && i === big));
+      if (bento && rest.length) {
+        const last = rest[rest.length - 1], r = rest.length;
+        if (r <= 4) { if (r % 2 === 1) last.classList.add('mb-wide'); }
+        else { const rem = (r - 4) % 3; if (rem === 1) last.classList.add('mb-w3'); else if (rem === 2) last.classList.add('mb-wide'); }
+      }
+      grid.classList.toggle('mb-bento', bento);
+    });
+  }
 
   // ───── خط المسار الذهبي: يوصل لحد مركز العقدة الحالية بالظبط (بالبكسل) بدل نسبة تقريبية
   private railFill() {
