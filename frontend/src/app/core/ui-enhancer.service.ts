@@ -72,7 +72,34 @@ export class UiEnhancer {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private later() { clearTimeout(this.timer); this.timer = setTimeout(() => this.schedule(), 100); }
   private schedule() { if (this.raf) return; this.raf = requestAnimationFrame(() => { this.raf = 0; this.run(); }); }
-  private run() { this.cards(); this.tables(); this.filters(); }
+  private run() { this.cards(); this.tables(); this.filters(); this.countUps(); }
+
+  // ───── عدّ الأرقام في كروت الأرقام (عرض بس): أول ظهور للكارت بس، والنص النهائي بيرجع بالظبط زي ما Angular كتبه ─────
+  private countUps() {
+    if (this.compactMoney() || navigator.webdriver || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    document.querySelectorAll<HTMLElement>('.lx .stat-card .num').forEach((el) => {
+      if (el.dataset['cu']) return;
+      const node = el.firstChild;
+      if (el.childNodes.length !== 1 || node?.nodeType !== Node.TEXT_NODE) return;
+      const text = node.nodeValue ?? '';
+      const m = text.match(/^(\D*?)(\d[\d,]*)(\.\d+)?(\D*)$/);
+      if (!m) return;
+      const end = parseFloat((m[2] + (m[3] ?? '')).replace(/,/g, ''));
+      if (!end) return; // صفر: غالباً لسه بيحمّل، نستنى القيمة الحقيقية
+      el.dataset['cu'] = '1';
+      const dec = m[3] ? m[3].length - 1 : 0, group = m[2].includes(','), t0 = performance.now();
+      const fmt = (v: number) => m[1] + v.toLocaleString('en', { minimumFractionDigits: dec, maximumFractionDigits: dec, useGrouping: group }) + m[4];
+      let last = text;
+      const step = (now: number) => {
+        if (node.nodeValue !== last) return; // Angular كتب قيمة جديدة: نسيبها
+        const p = Math.min(1, (now - t0) / 800);
+        last = p === 1 ? text : fmt(end * (1 - Math.pow(1 - p, 3)));
+        node.nodeValue = last;
+        if (p < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+  }
 
   // ───── 1) كروت الأرقام المختصرة ─────
   private cards() {
