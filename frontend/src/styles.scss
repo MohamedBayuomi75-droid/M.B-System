@@ -661,3 +661,9 @@ html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }
 .lx .supplier-item.active { border-color: rgba(176, 138, 46, .25) !important; box-shadow: 0 2px 8px rgba(176, 138, 46, .08) !important; }
 }
 /* END mb-no-green */
+
+/* رأس الجدول وصف الإجمالي: حبر سادة موحّد بدل تدرّج مختلف في كل خانة */
+@media screen {
+  .lx .data-table :is(thead th, tfoot th, tfoot td, tr.total th, tr.total td) { background: #2b2620 !important; background-image: none !important; color: #f6f1e4 !important; border-color: #3a342b !important; }
+  .lx .data-table :is(tfoot, tr.total) :is(th, td) { font-weight: 800; border-top: 2px solid #b08a2e !important; }
+}
