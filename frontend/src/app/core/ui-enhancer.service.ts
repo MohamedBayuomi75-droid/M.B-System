@@ -53,13 +53,27 @@ export class UiEnhancer {
     this.so.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
     window.addEventListener('resize', () => this.slideLater());
     this.slideLater();
+    document.addEventListener('change', (e) => { if ((e.target as HTMLElement)?.matches?.('.lx table input[type="checkbox"]')) this.selBar(); });
+  }
+  // شريط «تم تحديد N» (عرض بس): بيعدّ النقط المفعّلة في صفوف الجداول، وزرار «إلغاء التحديد» بيطفيها بضغطة حقيقية عشان Angular يعرف
+  private bar?: HTMLElement;
+  private selBar() {
+    const on = Array.from(document.querySelectorAll<HTMLInputElement>('.lx table tbody input[type="checkbox"]:checked'));
+    if (!this.bar) {
+      const b = document.createElement('div'); b.className = 'mb-selbar'; b.setAttribute('role', 'status');
+      b.innerHTML = '<span class="mb-n"></span><button type="button">إلغاء التحديد</button>';
+      b.querySelector('button')!.addEventListener('click', () => { Array.from(document.querySelectorAll<HTMLInputElement>('.lx table input[type="checkbox"]:checked')).forEach((c) => c.click()); });
+      document.body.appendChild(b); this.bar = b;
+    }
+    this.bar.querySelector('.mb-n')!.textContent = 'تم تحديد ' + on.length;
+    this.bar.classList.toggle('on', on.length > 0);
   }
   private so?: MutationObserver;
   private sraf = 0;
   private slideLater() { if (this.sraf) return; this.sraf = requestAnimationFrame(() => { this.sraf = 0; this.sliders(); }); }
   private sliders() {
-    document.querySelectorAll<HTMLElement>('.lx .nav.nav-sections, .lx .tabs').forEach((box) => {
-      const a = box.querySelector<HTMLElement>('.nav-btn.active, .tab-btn.active');
+    document.querySelectorAll<HTMLElement>('.lx .nav.nav-sections, .lx .tabs, .lx .dz-presets').forEach((box) => {
+      const a = box.querySelector<HTMLElement>('.nav-btn.active, .tab-btn.active, button.on');
       if (!a || !a.offsetWidth) { box.style.setProperty('--iw', '0px'); return; }
       const v = { '--ix': a.offsetLeft + 'px', '--iy': a.offsetTop + 'px', '--iw': a.offsetWidth + 'px', '--ih': a.offsetHeight + 'px' };
       for (const [k, val] of Object.entries(v)) if (box.style.getPropertyValue(k) !== val) box.style.setProperty(k, val);

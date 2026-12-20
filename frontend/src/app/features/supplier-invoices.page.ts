@@ -53,26 +53,28 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
         <app-page-tools table="#invTable" title="فواتير الموردين" file="فواتير-الموردين.xlsx" /></div>
     </div>
 
-    <div class="filters-row" id="invFilters">
+    <div class="tabs inv-status-tabs" id="invStatusTabs" role="tablist" aria-label="حالة الفواتير">@for (s of statuses; track s[0]) { <button type="button" role="tab" class="tab-btn" [class.active]="f.status === s[0]" [attr.aria-selected]="f.status === s[0]" [attr.data-status]="s[0]" (click)="f.status = s[0]; reload()">{{ s[1] }}</button> }</div>
+    <div class="filters-row" id="invFilters" [class.adv-open]="adv || advActive()">
       <div class="field field-search"><label>بحث</label>
         <input class="search-box" id="invSearchBox" [(ngModel)]="f.q" (ngModelChange)="reload(true)" placeholder="رقم فاتورة، مورد، رقم ضريبي، بيان، كود، مبلغ، ملاحظات... (كلمات متعددة = كلها مطلوبة)" autocomplete="off" /></div>
       <div class="field" style="min-width:180px;"><label>المورد</label>
         <div class="ss-cell"><select id="invFilterSupplier" [(ngModel)]="f.supplierId" (ngModelChange)="reload()"><option value="">كل الموردين</option>@for (s of opts().suppliers; track s.id) { <option [value]="s.id">{{ s.name }}</option> }</select></div></div>
-      <div class="field" style="min-width:150px;"><label>التصنيف</label>
+      <div class="field adv" style="min-width:150px;"><label>التصنيف</label>
         <div class="ss-cell"><input type="text" id="invFilterCategory" list="invCatList" placeholder="كل التصنيفات — ابحث..." autocomplete="off" [(ngModel)]="f.category" (change)="reload()" /></div></div>
       <div class="field" style="min-width:150px;"><label>المشروع</label>
         <div class="ss-cell"><input type="text" id="invFilterProject" list="invProjList" placeholder="كل المشاريع — ابحث..." autocomplete="off" [(ngModel)]="f.project" (change)="reload()" /></div></div>
-      <div class="field"><label>السنة</label><select id="invFilterYear" [(ngModel)]="f.year" (ngModelChange)="reload()"><option value="">كل السنوات</option>@for (y of years(); track y) { <option [value]="y">{{ y }}</option> }</select></div>
-      <div class="field"><label>من تاريخ</label><input type="date" id="invFilterFrom" [(ngModel)]="f.from" (ngModelChange)="reload()"></div>
-      <div class="field"><label>إلى تاريخ</label><input type="date" id="invFilterTo" [(ngModel)]="f.to" (ngModelChange)="reload()"></div>
+      <div class="field adv"><label>السنة</label><select id="invFilterYear" [(ngModel)]="f.year" (ngModelChange)="reload()"><option value="">كل السنوات</option>@for (y of years(); track y) { <option [value]="y">{{ y }}</option> }</select></div>
+      <div class="field adv"><label>من تاريخ</label><input type="date" id="invFilterFrom" [(ngModel)]="f.from" (ngModelChange)="reload()"></div>
+      <div class="field adv"><label>إلى تاريخ</label><input type="date" id="invFilterTo" [(ngModel)]="f.to" (ngModelChange)="reload()"></div>
       @if (f.from || f.to) { <button class="btn btn-outline btn-sm" id="invClearDates" style="align-self:flex-end;" (click)="f.from = ''; f.to = ''; reload()">مسح فلتر التاريخ</button> }
       @if (!isRet) { <button class="btn btn-sm" [class.btn-primary]="f.overdueOnly" [class.btn-outline]="!f.overdueOnly" id="invFilterOverdue" style="align-self:flex-end;" (click)="f.overdueOnly = !f.overdueOnly; reload()">{{ f.overdueOnly ? 'إلغاء فلتر المتأخرة' : 'فواتير متأخرة فقط' }}</button> }
-      <div class="field"><label>الشهر</label><select id="pf_invoices_month" [(ngModel)]="f.month" (ngModelChange)="reload()"><option value="">كل الشهور</option>@for (m of months; track $index) { <option [value]="pad($index + 1)">{{ m }}</option> }</select></div>
-      <div class="field"><label>الحالة</label><select id="pf_invoices_status" [(ngModel)]="f.status" (ngModelChange)="reload()">@for (s of statuses; track s[0]) { <option [value]="s[0]">{{ s[1] }}</option> }</select></div>
-      <div class="field"><label>الخصم</label><select id="pf_invoices_withheld" [(ngModel)]="f.withheld" (ngModelChange)="reload()"><option value="">الكل</option><option value="yes">عليها خصم</option><option value="no">بدون خصم</option></select></div>
-      <div class="field" style="min-width:110px;"><label>صافي الفاتورة من</label><input type="text" inputmode="decimal" dir="ltr" id="pf_invoices_min" [(ngModel)]="f.min" (change)="reload()" placeholder="٠" /></div>
-      <div class="field" style="min-width:110px;"><label>إلى</label><input type="text" inputmode="decimal" dir="ltr" id="pf_invoices_max" [(ngModel)]="f.max" (change)="reload()" placeholder="∞" /></div>
-      <div class="field"><label>الترتيب</label><select id="pf_invoices_sort" [(ngModel)]="f.sort" (ngModelChange)="reload()">@for (s of sorts; track s[0]) { <option [value]="s[0]">{{ s[1] }}</option> }</select></div>
+      <div class="field adv"><label>الشهر</label><select id="pf_invoices_month" [(ngModel)]="f.month" (ngModelChange)="reload()"><option value="">كل الشهور</option>@for (m of months; track $index) { <option [value]="pad($index + 1)">{{ m }}</option> }</select></div>
+      <div class="field st-dup"><label>الحالة</label><select id="pf_invoices_status" [(ngModel)]="f.status" (ngModelChange)="reload()">@for (s of statuses; track s[0]) { <option [value]="s[0]">{{ s[1] }}</option> }</select></div>
+      <div class="field adv"><label>الخصم</label><select id="pf_invoices_withheld" [(ngModel)]="f.withheld" (ngModelChange)="reload()"><option value="">الكل</option><option value="yes">عليها خصم</option><option value="no">بدون خصم</option></select></div>
+      <div class="field adv" style="min-width:110px;"><label>صافي الفاتورة من</label><input type="text" inputmode="decimal" dir="ltr" id="pf_invoices_min" [(ngModel)]="f.min" (change)="reload()" placeholder="٠" /></div>
+      <div class="field adv" style="min-width:110px;"><label>إلى</label><input type="text" inputmode="decimal" dir="ltr" id="pf_invoices_max" [(ngModel)]="f.max" (change)="reload()" placeholder="∞" /></div>
+      <div class="field adv"><label>الترتيب</label><select id="pf_invoices_sort" [(ngModel)]="f.sort" (ngModelChange)="reload()">@for (s of sorts; track s[0]) { <option [value]="s[0]">{{ s[1] }}</option> }</select></div>
+      <button type="button" class="btn btn-outline btn-sm" id="invAdvToggle" style="align-self:flex-end;" [attr.aria-expanded]="adv || advActive()" (click)="adv = !adv">{{ adv || advActive() ? 'إخفاء الفلاتر الإضافية ▴' : 'فلاتر إضافية ▾' }}</button>
       <button class="btn btn-outline btn-sm" id="pf_invoices_reset" style="align-self:flex-end;" (click)="resetFilters()">مسح الفلاتر</button>
     </div>
     <datalist id="invCatList">@for (c of opts().categories; track c) { <option [value]="c"></option> }</datalist>
@@ -357,6 +359,9 @@ export class SupplierInvoicesPage implements OnInit {
     if (this.timer) clearTimeout(this.timer);
     if (debounce) this.timer = setTimeout(() => void this.load(), 250); else void this.load();
   }
+  /** فلاتر إضافية مخفية افتراضياً (موجودة في الصفحة وبتشتغل)، وبتتفتح لوحدها لو واحد منها مفعّل */
+  adv = false;
+  advActive() { const x = this.f as Record<string, unknown>; return ['category', 'year', 'from', 'to', 'month', 'withheld', 'min', 'max'].some((k) => !!x[k]) || (!!x['sort'] && x['sort'] !== (EMPTY_FILTERS as Record<string, unknown>)['sort']); }
   resetFilters() { this.f = { ...EMPTY_FILTERS }; this.reload(); }
   async load() {
     let p = new HttpParams().set('mode', this.mode);

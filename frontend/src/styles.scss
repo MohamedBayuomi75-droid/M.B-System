@@ -327,3 +327,57 @@ body { color-scheme: light; background: var(--mat-sys-surface); color: var(--mat
   .lx-root .lx :is(input.input, .field input, select, textarea):focus { outline: 0; border-color: #b08a2e; box-shadow: 0 0 0 3px rgba(176, 138, 46, .18); }
   .lx-root .lx textarea.input, .lx-root .lx .field textarea { border: 1px solid #c4b58d; border-radius: 18px; transition: border-color var(--mb-t) var(--mb-ease), box-shadow var(--mb-t) var(--mb-ease); }
 }
+
+/* فلاتر الفواتير: الإضافية مخفية لحد ما تفتحها (موجودة في الصفحة)، وقايمة الحالة بتتعرض كتبويبات فوق */
+.lx .filters-row:not(.adv-open) > .adv { display: none; }
+.lx .filters-row > .st-dup { display: none; }
+.lx .inv-status-tabs { margin-bottom: 12px; }
+
+/* ===== البنود 3 و5 و6 و7 و8 (شكل فقط) ===== */
+@media screen {
+  /* 3) لوحات الأقسام: أيقونة دائرية، حواف مدورة، بدون رفع، وجملة الدخول ذهبية */
+  .lx-root .lx .hrh-card { background: #fff !important; border: 1px solid #d8cdaf; border-radius: 22px; padding: 16px; transition: border-color var(--mb-t) var(--mb-ease), box-shadow var(--mb-t) var(--mb-ease); }
+  .lx-root .lx .hrh-card:hover { transform: none; border-color: #b08a2e; box-shadow: 0 6px 18px rgba(176, 138, 46, .16); }
+  .lx-root .lx .hrh-ico { width: 46px; height: 46px; border-radius: 50%; background: #f3ecd8; border: 1px solid #d8cdaf; }
+  .lx-root .lx .hrh-go { color: #8f6d12; }
+  .lx-root .lx .hrh-grid { background: #f3ecd8; border: 1px solid #d8cdaf; border-radius: 24px; padding: 14px; }
+  .lx-root .lx .hrh-num { color: var(--mb-ink); font-variant-numeric: tabular-nums; }
+
+  /* 5) أزرار فترات الداشبورد: نفس مؤشر الانزلاق (بيحسبه UiEnhancer) */
+  .lx-root .lx .dz-presets { position: relative; }
+  .lx-root .lx .dz-presets::before { content: ''; position: absolute; z-index: 0; left: var(--ix, 0); top: var(--iy, 0); width: var(--iw, 0); height: var(--ih, 0); border-radius: 999px; background: var(--mb-ink); pointer-events: none; }
+  .lx-root .lx .dz-presets[data-ix]::before { transition: left .55s var(--mb-slide), top .55s var(--mb-slide), width .55s var(--mb-slide), height .55s var(--mb-slide); }
+  .lx-root .lx .dz-presets button { position: relative; z-index: 1; transition: color .5s var(--mb-ease), box-shadow var(--mb-t) var(--mb-ease) !important; }
+  .lx-root .lx .dz-presets button:hover { background: transparent; box-shadow: inset 0 0 0 1.5px #b08a2e; }
+  .lx-root .lx .dz-presets button.on, .lx-root .lx .dz-presets button.on:hover { background: transparent !important; color: #f6f1e4 !important; box-shadow: none; }
+
+  /* 6) ظهور الصفحة بتلاشي هادي بدل ما تيجي فجأة */
+  @keyframes mbPageIn { from { opacity: .35; } to { opacity: 1; } }
+  .lx-root .lx .page { animation: mbPageIn .5s var(--mb-ease) both; }
+  .lx .table-wrap tbody { transition: opacity .3s var(--mb-ease); }
+
+  /* 7) الصف المحدد (نقطة مفعّلة) بيتلوّن، وشريط «تم تحديد N» */
+  .lx table tbody tr:has(input[type='checkbox']:checked) td { background: #f5ebc8 !important; }
+  .mb-selbar { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 9000; display: flex; align-items: center; gap: 12px; background: #2b2620; color: #f6f1e4; border-radius: 999px; padding: 8px 10px 8px 24px; font: 700 13px/1 inherit; box-shadow: 0 10px 28px rgba(43, 38, 32, .3); opacity: 0; pointer-events: none; transition: opacity .45s var(--mb-ease); }
+  .mb-selbar.on { opacity: 1; pointer-events: auto; }
+  .mb-selbar button { border: 0; border-radius: 999px; background: #fff; color: #2b2620; font: inherit; font-weight: 700; padding: 9px 18px; cursor: pointer; transition: background .4s var(--mb-ease); }
+  .mb-selbar button:hover { background: #f5ebc8; }
+}
+@media print { .mb-selbar { display: none !important; } }
+@media (prefers-reduced-motion: reduce) { .lx-root .lx .page, .lx .table-wrap tbody { animation: none !important; transition: none !important; } .mb-selbar { transition: none; } }
+
+/* 8) الأخضر للدائن فقط: الأخضر الغامق القديم اتحوّل لحبر وذهب (--credit فاضل أخضر) */
+html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }
+.lx .asp-table .credit { color: var(--credit); }
+
+/* 9) الشاشات الصغيرة: أزرار وخانات أصغر شوية عشان الصف ما يتكسرش (الطباعة مش متأثرة لأن كل التطوير للشاشة بس) */
+@media screen and (max-width: 640px) {
+  .lx .btn { padding-inline: 16px; min-height: 38px; }
+  .lx-root .lx .page-header-actions .btn-primary { padding-inline: 22px; min-height: 42px; }
+  .lx-root .lx .nav.nav-sections { border-radius: 22px; padding: 6px; }
+  .lx-root .lx .nav-btn { padding: 7px 12px; font-size: 12.5px; }
+  .lx-root .lx .tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; border-radius: 22px; }
+  .lx-root .lx .tab-btn { padding: 7px 14px; white-space: nowrap; }
+  .lx-root .lx .hrh-grid { padding: 10px; border-radius: 18px; }
+  .mb-selbar { bottom: 12px; padding-left: 16px; }
+}
