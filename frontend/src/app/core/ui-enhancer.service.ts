@@ -48,6 +48,24 @@ export class UiEnhancer {
     this.mo = new MutationObserver(() => this.later());
     this.mo.observe(document.body, { childList: true, subtree: true, characterData: true });
     this.schedule();
+    // المؤشر المنزلق (شكل بس): بيتحسب مكانه من الزرار النشط ويتكتب كمتغيرات CSS على الحاوية
+    this.so = new MutationObserver(() => this.slideLater());
+    this.so.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    window.addEventListener('resize', () => this.slideLater());
+    this.slideLater();
+  }
+  private so?: MutationObserver;
+  private sraf = 0;
+  private slideLater() { if (this.sraf) return; this.sraf = requestAnimationFrame(() => { this.sraf = 0; this.sliders(); }); }
+  private sliders() {
+    document.querySelectorAll<HTMLElement>('.lx .nav.nav-sections, .lx .tabs').forEach((box) => {
+      const a = box.querySelector<HTMLElement>('.nav-btn.active, .tab-btn.active');
+      if (!a || !a.offsetWidth) { box.style.setProperty('--iw', '0px'); return; }
+      const v = { '--ix': a.offsetLeft + 'px', '--iy': a.offsetTop + 'px', '--iw': a.offsetWidth + 'px', '--ih': a.offsetHeight + 'px' };
+      for (const [k, val] of Object.entries(v)) if (box.style.getPropertyValue(k) !== val) box.style.setProperty(k, val);
+      // أول مرة بدون حركة، وبعدها الانزلاق شغّال
+      if (!box.dataset['ix']) requestAnimationFrame(() => requestAnimationFrame(() => { box.dataset['ix'] = '1'; }));
+    });
   }
   setCompact(on: boolean) { this.compactMoney.set(on); this.write('uiCompactMoney', on ? '1' : null); this.schedule(); }
 

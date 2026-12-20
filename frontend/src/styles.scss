@@ -224,3 +224,79 @@ body { color-scheme: light; background: var(--mat-sys-surface); color: var(--mat
 .lx .dz-skel i { display: block; height: 96px; border-radius: 14px; background: #efe9de; animation: dzSkel 1.2s ease-in-out infinite alternate; }
 @keyframes dzSkel { from { opacity: .55; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .lx .dz-skel i { animation: none; } }
+
+/* ===== تطوير الشكل — المرحلة 1: الأساس (شكل فقط، من غير تغيير في العناصر أو الوظايف) =====
+   - حركة هادية: تلاشي وتحويم بنعومة (0.4s) من غير قفز ولا تحريك للكروت
+   - أزرار بيضاوية أطول وأعرض
+   - كروت الأرقام: حبر وذهب (خلفية دافئة بدل الأخضر)؛ الأحمر للمدين يفضل زي ما هو */
+:root { --mb-ease: cubic-bezier(.4, 0, .2, 1); --mb-slide: cubic-bezier(.22, .61, .36, 1); --mb-t: .4s; --mb-card-bg: #f7f0dc; --mb-card-bd: #e9ddb8; --mb-ink: #2b2620; }
+@media screen {
+  /* الأزرار */
+  .lx .btn { min-height: 40px; padding-inline: 26px; transition: background-color var(--mb-t) var(--mb-ease), border-color var(--mb-t) var(--mb-ease), color var(--mb-t) var(--mb-ease), box-shadow var(--mb-t) var(--mb-ease); }
+  .lx .btn-sm, .lx table .btn, .lx .data-table .btn-sm { min-height: 34px; padding-inline: 20px; }
+  .lx-root .lx .page-header-actions .btn { min-height: 42px; }
+  .lx-root .lx .page-header-actions .btn-primary { min-height: 46px; padding-inline: 32px; font-size: 14px !important; font-weight: 800; }
+  .lx-root.density-compact .lx .btn { min-height: 34px; padding-inline: 18px; }
+  .lx-root.density-compact .lx .btn-sm { min-height: 30px; padding-inline: 14px; }
+
+  /* الحركة: تحويم ناعم بدل 0.15s، وبدون رفع الكروت */
+  .lx-root .lx .nav-btn, .lx-root .lx .stat-card, .lx-root .lx .board-card, .lx-root .lx .fc-tile, .lx-root .lx .fc-kpi, .lx-root .lx .hrh-card, .lx-root .lx .icon-btn, .lx-root .lx .tab-btn {
+    transition-duration: var(--mb-t) !important; transition-timing-function: var(--mb-ease) !important;
+  }
+  .lx-root .lx .stat-card:hover, .lx-root .lx .board-card:hover, .lx-root .lx .hrh-card:hover, .lx-root .lx .fc-kpi:hover,
+  .lx-root .lx .dashboard-stats .stat-card:hover, .lx-root .lx button.stat-card.dash-link:hover, .lx-root .lx .icon-btn:hover { transform: none !important; }
+
+  /* كروت الأرقام: حبر وذهب */
+  .lx-root .lx .stat-card, .lx-root .lx .fc-kpi, .lx-root .lx .dashboard-stats .stat-card, .lx-root .lx button.stat-card.dash-link {
+    background: var(--mb-card-bg) !important; border: 1px solid var(--mb-card-bd) !important; border-radius: 22px !important; padding: 13px 16px; box-shadow: none !important;
+  }
+  .lx-root .lx .stat-card:hover, .lx-root .lx .fc-kpi:hover { box-shadow: 0 8px 20px rgba(176, 138, 46, .2) !important; border-color: #d9c78f !important; }
+  .lx-root .lx .stat-card::before, .lx-root .lx .dashboard-stats .stat-card::before, .lx-root .lx button.stat-card.dash-link::before { display: none !important; }
+  .lx-root .lx .stat-card .num, .lx-root .lx .dashboard-stats .stat-card .num, .lx-root .lx .stats-row .stat-card .num { color: var(--mb-ink) !important; font-variant-numeric: tabular-nums; }
+  .lx-root .lx .stat-card.debt .num, .lx-root .lx .dashboard-stats .stat-card.debt .num, .lx-root .lx button.stat-card.dash-link.debt .num { color: #9b2c2c !important; }
+  .lx-root .lx .stat-card .lbl { color: #6b6555 !important; font-weight: 600; }
+  .lx-root .lx .fc-kpi-ico { border-radius: 50%; background: #e9ddb8; }
+  .lx-root .lx .fc-kpi.is-warn { background: #f6dede !important; border-color: #e3a8a3 !important; }
+}
+
+/* ===== تطوير الشكل — المرحلة 2: الأقسام والتبويبات البيضاوية، نقط التحديد، والكارت الداكن (شكل فقط) ===== */
+@media screen {
+  /* شريط الأقسام: حاوية بيضاوية، غير المختار بدون إطار وبنص واضح، والمختار كبسولة حبر، والتحويم إطار ذهبي بيضاوي رفيع */
+  .lx-root .lx .nav.nav-sections { background: #fff; border: 1px solid #d8cdaf; border-radius: 30px; padding: 8px 10px; gap: 4px; }
+  .lx-root .lx .nav-btn { border-radius: 999px !important; padding: 8px 18px; color: var(--mb-ink) !important; background: transparent !important; transition: background-color var(--mb-t) var(--mb-ease), color var(--mb-t) var(--mb-ease), box-shadow var(--mb-t) var(--mb-ease); }
+  .lx-root .lx .nav-btn:hover { box-shadow: inset 0 0 0 1.5px #b08a2e; background: rgba(235, 225, 200, .55) !important; }
+  .lx-root .lx .nav-btn.active { background: var(--mb-ink) !important; color: #f6f1e4 !important; box-shadow: 0 2px 10px rgba(43, 38, 32, .2); }
+  .lx-root .lx .nav-btn.active:hover { box-shadow: 0 2px 10px rgba(43, 38, 32, .2); }
+
+  /* التبويبات: حاوية بيضاوية بيج والمختار كبسولة حبر */
+  .lx-root .lx .tabs { display: inline-flex; flex-wrap: wrap; gap: 2px; background: #f3ecd8; border: 1px solid #d8cdaf !important; border-radius: 999px; padding: 4px; }
+  .lx-root .lx .tab-btn { border-radius: 999px !important; border: 0 !important; padding: 8px 20px; color: var(--mb-ink); transition: background-color var(--mb-t) var(--mb-ease), color var(--mb-t) var(--mb-ease), box-shadow var(--mb-t) var(--mb-ease); }
+  .lx-root .lx .tab-btn:hover { box-shadow: inset 0 0 0 1.5px #b08a2e; }
+  .lx-root .lx .tab-btn.active { background: var(--mb-ink) !important; color: #f6f1e4 !important; box-shadow: none; }
+
+  /* نقط التحديد بدل المربعات في الجداول (الـ checkbox الحقيقي موجود بوظيفته، الشكل بس اللي اتغيّر) */
+  .lx table input[type='checkbox'] { appearance: none; -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #a89560; background: transparent; cursor: pointer; vertical-align: middle; margin: 0; transition: background-color .3s var(--mb-ease), border-color .3s var(--mb-ease), box-shadow .3s var(--mb-ease); }
+  .lx table input[type='checkbox']:hover { border-color: #b08a2e; box-shadow: 0 0 0 4px rgba(176, 138, 46, .18); }
+  .lx table input[type='checkbox']:checked { background: #b08a2e; border-color: #b08a2e; box-shadow: 0 0 0 4px rgba(176, 138, 46, .2); }
+  .lx table input[type='checkbox']:indeterminate { background: linear-gradient(90deg, #b08a2e 50%, transparent 50%); border-color: #b08a2e; }
+  .lx table input[type='checkbox']:focus-visible { outline: 2px solid #b08a2e; outline-offset: 2px; }
+  .lx table thead input[type='checkbox'] { border-color: #e4c95c; }
+  .lx table thead input[type='checkbox']:checked { background: #e4c95c; border-color: #e4c95c; }
+
+  /* الكارت الداكن: التاني في صف الكروت (حبر متدرج، رقم ذهبي، من غير إضاءة) */
+  .lx-root .lx .stats-row > .stat-card:nth-child(2) { background: linear-gradient(135deg, #2b2620, #4a3f33) !important; border-color: #2b2620 !important; }
+  .lx-root .lx .stats-row > .stat-card:nth-child(2):hover { box-shadow: none !important; }
+  .lx-root .lx .stats-row > .stat-card:nth-child(2) .num { color: #e4c95c !important; }
+  .lx-root .lx .stats-row > .stat-card:nth-child(2) .lbl { color: rgba(255, 255, 255, .75) !important; }
+}
+
+/* المؤشر المنزلق: الكبسولة الداكنة بترسم على الحاوية (::before) وبتتحرك بمتغيرات --ix/--iy/--iw/--ih اللي بيحسبها UiEnhancer */
+@media screen {
+  .lx-root .lx .nav.nav-sections, .lx-root .lx .tabs { position: relative; }
+  .lx-root .lx .nav.nav-sections::before, .lx-root .lx .tabs::before { content: ''; position: absolute; z-index: 0; left: var(--ix, 0); top: var(--iy, 0); width: var(--iw, 0); height: var(--ih, 0); border-radius: 999px; background: var(--mb-ink); box-shadow: 0 2px 10px rgba(43, 38, 32, .2); pointer-events: none; }
+  .lx-root .lx .nav.nav-sections[data-ix]::before, .lx-root .lx .tabs[data-ix]::before { transition: left .55s var(--mb-slide), top .55s var(--mb-slide), width .55s var(--mb-slide), height .55s var(--mb-slide); }
+  .lx-root .lx .nav-btn, .lx-root .lx .tab-btn { position: relative; z-index: 1; }
+  .lx-root .lx .nav-btn.active, .lx-root .lx .tab-btn.active { background: transparent !important; box-shadow: none !important; }
+  .lx-root .lx .nav-btn.active:hover, .lx-root .lx .tab-btn.active:hover { box-shadow: none !important; }
+}
+@media (prefers-reduced-motion: reduce) { .lx-root .lx .nav.nav-sections::before, .lx-root .lx .tabs::before { transition: none !important; } }
