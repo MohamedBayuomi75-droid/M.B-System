@@ -70,7 +70,7 @@ export const GL_MODALS = `
     @if (modal() === 'journal' && jopts(); as o) {
       <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
         <div class="modal" role="dialog" aria-modal="true" style="max-width:980px;">
-          <div class="modal-header"><h3>{{ e.id ? 'تعديل قيد (مسودة)' : 'قيد جديد' }}</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
+          <div class="modal-header"><h3>{{ e.id ? 'تعديل قيد (مسودة)' : (e.voucher === 'in' ? 'سند قبض' : e.voucher === 'out' ? 'سند صرف' : 'قيد جديد') }}</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
           <div class="modal-body">
             <div class="form-grid form-grid-2">
               <label>التاريخ *<input class="input" type="date" id="glJDate" [(ngModel)]="e.date"></label>
@@ -453,6 +453,15 @@ export abstract class AccountingBase implements OnInit {
     if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options')));
     this.e = x ? { id: x.id, rev: x.rev, date: x.date, description: x.description, lines: x.lines.map((l: P) => ({ accountId: l.accountId, costCenterId: l.costCenterId || '', debit: Number(l.debit) ? l.debit : '', credit: Number(l.credit) ? l.credit : '', description: l.description })) }
       : { id: '', date: this.jopts()?.today || '', description: '', lines: [this.blankLine(), this.blankLine()] };
+    this.modal.set('journal');
+  }
+  /** سند قبض/صرف: قيد يومية مسودة، سطر الخزنة جاهز والحساب المقابل بيختاره المستخدم؛ بيعدّي على نفس مسار الإرسال والاعتماد والترحيل */
+  async openVoucher(kind: 'in' | 'out', t: P) {
+    this.error.set('');
+    if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options')));
+    const tr = { ...this.blankLine(), accountId: t.accountId, description: (kind === 'in' ? 'سند قبض — ' : 'سند صرف — ') + t.name };
+    const other = this.blankLine();
+    this.e = { id: '', date: this.jopts()?.today || '', description: (kind === 'in' ? 'سند قبض نقدية — ' : 'سند صرف نقدية — ') + t.name, lines: kind === 'in' ? [tr, other] : [other, tr], voucher: kind };
     this.modal.set('journal');
   }
   async saveJournal() {

@@ -40,7 +40,7 @@ const OUTCOME: Record<string, string> = { cleared: 'اتحصّل / اتصرف', 
               <tbody>
                 @for (r of d.rows; track r.sourceType + r.sourceId) {
                   <tr>@if (can('add')) { <td><input type="checkbox" class="chq-pick" [checked]="picked().has(key(r))" (change)="toggle(r, dir)"></td> }
-                    <td style="font-family:monospace;">{{ r.code }}</td><td style="font-family:monospace;">{{ r.ref || '—' }}</td><td>{{ r.bank || '—' }}</td><td [style.color]="overdue(r) ? 'var(--danger,#b3261e)' : null">{{ r.due || '—' }}@if (overdue(r)) { <span class="badge badge-err">متأخر</span> }</td><td>{{ r.sourceTypeLabel }}</td><td>{{ r.partyName }}</td><td>{{ r.date }}</td><td style="text-align:left;">{{ m(r.amount) }}</td></tr>
+                    <td style="font-family:monospace;">{{ r.code }}</td><td style="font-family:monospace;">{{ r.ref || '—' }}</td><td>{{ r.bank || '—' }}</td><td [style.color]="overdue(r) ? 'var(--danger,#b3261e)' : null">{{ r.due || '—' }}@if (overdue(r)) { <span class="badge badge-err">متأخر</span> } @else if (soon(r)) { <span class="badge badge-warn">خلال 7 أيام</span> }</td><td>{{ r.sourceTypeLabel }}</td><td>{{ r.partyName }}</td><td>{{ r.date }}</td><td style="text-align:left;">{{ m(r.amount) }}</td></tr>
                 } @empty { <tr><td [attr.colspan]="can('add') ? 9 : 8" style="text-align:center;color:var(--ink-soft);padding:24px;">مفيش شيكات {{ dir === 'in' ? 'تحت التحصيل' : 'تحت الصرف' }}</td></tr> }
               </tbody>
               <tfoot><tr><td [attr.colspan]="can('add') ? 8 : 7" style="font-weight:700;">الإجمالي ({{ d.totals.count }} شيك)</td><td class="chq-total" style="text-align:left;font-weight:700;">{{ m(d.totals.amount) }}</td></tr></tfoot>
@@ -88,6 +88,7 @@ export class GlChequesPage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly session = inject(SessionService);
   readonly dirs: ('in' | 'out')[] = ['in', 'out'];
+  soon(r: { due?: string }): boolean { const d = new Date(); const t = d.toISOString().slice(0, 10); d.setDate(d.getDate() + 7); return !!r.due && r.due >= t && r.due <= d.toISOString().slice(0, 10); }
   overdue(r: { due?: string }): boolean { return !!r.due && r.due < new Date().toISOString().slice(0, 10); }
   readonly pend = signal<Record<string, P>>({});
   readonly pickDir = signal<'in' | 'out' | ''>('');
