@@ -115,7 +115,7 @@ import { AttachmentsPanelComponent } from './attachments-panel.component';
     .dz .dz-buckets b { font-size: 24px; }
     .dz [data-bucket='late'] b, .dz [data-bucket='d7'] b { color: #8e2626; }
     .dz [data-bucket='d30'] b, .dz [data-bucket='now'] b { color: #734500; }
-    .dz [data-bucket='d90'] b { color: #006300; }
+    .dz [data-bucket='d90'] b { color: #8f6d12; }
     .dz .dz-types { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
     .dz .dz-types button { border-radius: 999px; padding: 4px 12px; font-size: 13px; }
     .dz .dz-buckets button:hover, .dz .dz-types button:hover { transform: translateY(-2px); border-color: #d97757; }
@@ -141,10 +141,10 @@ import { AttachmentsPanelComponent } from './attachments-panel.component';
     .dz .dz-assign .input { margin: 0; }
     .dz .dz-assign .wide { flex: 1 1 100%; }
     .dz .dz-log { list-style: none; margin: 0; padding: 0; font-size: 12px; color: #7a6f62; }
-    .dz .dz-row:has(.dz-badge.ok) { border-inline-start-color: #006300; opacity: .75; }
-    .dz .dz-badge.ok { color: #006300; }
+    .dz .dz-row:has(.dz-badge.ok) { border-inline-start-color: #8f6d12; opacity: .75; }
+    .dz .dz-badge.ok { color: #8f6d12; }
     .dz .dz-row .dz-bad { color: #8e2626; }
-    .dz .dz-who { color: #006300; }
+    .dz .dz-who { color: #8f6d12; }
     .dz .dz-depts { border: 1px solid #e6dfd3; border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; background: #fbf8f3; }
     .dz .dz-depts summary { cursor: pointer; font-weight: 600; }
     .dz .dz-member { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 6px 0; }
