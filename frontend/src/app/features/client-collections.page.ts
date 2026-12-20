@@ -1,7 +1,7 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Component, effect, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { fmtDate } from '../core/legacy-format';
 import { journalLabel, JournalState, loadJournalStates } from '../core/journal-status';
@@ -94,9 +94,12 @@ export class ClientCollectionsPage implements OnInit {
   certCode = (id: string | null) => (id ? ((this.o()?.certificates ?? []).find((c: R) => c.id === id)?.code ?? '✓') : '—');
   certsOf = (cid: string) => (this.o()?.certificates ?? []).filter((c: R) => c.customerId === cid);
 
+  private readonly qroute = inject(ActivatedRoute);
   async ngOnInit() {
     try { this.o.set(await firstValueFrom(this.http.get<R>(`${API}/options`))); } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل التحصيلات')); return; }
     await this.load();
+    const q = this.qroute.snapshot.queryParamMap; // من صفحة الشيكات: فتح نافذة تحصيل بطريقة شيك
+    if (q.get('add') && this.o()?.can?.add) { this.openNew(); if (q.get('method')) this.f.update((x: R) => ({ ...x, method: q.get('method') })); }
   }
   async load() {
     this.error.set('');

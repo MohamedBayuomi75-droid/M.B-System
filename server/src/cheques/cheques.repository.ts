@@ -4,7 +4,7 @@ import { DataSource, EntityManager } from 'typeorm';
 
 export type Tx = EntityManager;
 export interface ChequeSource {
-  sourceType: string; sourceId: string; code: string; date: string; amount: string; partyType: string; partyId: string; partyName: string; payKind: string; treasuryId: string;
+  sourceType: string; sourceId: string; code: string; date: string; amount: string; partyType: string; partyId: string; partyName: string; payKind: string; treasuryId: string; ref?: string;
 }
 export interface SettlementRow {
   id: string; notice_id: string; notice_code: string; direction: string; outcome: string; source_type: string; source_id: string; source_code: string | null; party_type: string | null; party_id: string | null;
@@ -21,7 +21,7 @@ export class ChequesRepository {
 
   /** شيكات واردة من تحصيلات العملاء (طريقة «شيك») وملهاش إشعار شغّال */
   incoming(em?: Tx): Promise<ChequeSource[]> {
-    return this.m(em).query(`SELECT 'client-collection' AS "sourceType", c.id::text AS "sourceId", c.code, to_char(c.collection_date, 'YYYY-MM-DD') AS date, c.amount::text AS amount,
+    return this.m(em).query(`SELECT 'client-collection' AS "sourceType", c.id::text AS "sourceId", c.code, to_char(c.collection_date, 'YYYY-MM-DD') AS date, c.amount::text AS amount, coalesce(c.ref_no, '') AS ref,
         'customer' AS "partyType", c.customer_id AS "partyId", coalesce(nullif((SELECT l.data->>'name' FROM legacy_records l WHERE l.collection = 'clients.customers' AND l.id = c.customer_id AND l.deleted_at IS NULL LIMIT 1), ''), nullif(cu.name, ''), c.customer_id) AS "partyName", '' AS "payKind", '' AS "treasuryId"
       FROM client_collections c LEFT JOIN customers cu ON cu.id = c.customer_id
       WHERE c.method = 'شيك' AND c.status = 'مسجّل' AND ${live("'client-collection'", 'c.id::text')} ORDER BY c.collection_date, c.code`);
@@ -30,12 +30,12 @@ export class ChequesRepository {
   outgoing(em?: Tx): Promise<ChequeSource[]> {
     return this.m(em).query(`
       SELECT 'supplier-payment' AS "sourceType", r.id AS "sourceId", coalesce(nullif(r.data->>'internalNo', ''), '#' || coalesce(r.data->>'paymentNo', '')) AS code, r.data->>'date' AS date,
-        amt AS amount, 'supplier' AS "partyType", coalesce(r.data->>'supplierId', '') AS "partyId",
+        amt AS amount, coalesce(r.data->>'transferRef', '') AS ref, 'supplier' AS "partyType", coalesce(r.data->>'supplierId', '') AS "partyId",
         coalesce((SELECT s.data->>'name' FROM legacy_records s WHERE s.collection = 'ledger.suppliers' AND s.id = r.data->>'supplierId' LIMIT 1), '') AS "partyName", '' AS "payKind", coalesce(r.data->>'treasuryId', '') AS "treasuryId"
       FROM (SELECT *, (data->>'amount')::numeric::text AS amt FROM legacy_records WHERE collection = 'ledger.payments' AND deleted_at IS NULL) r
       WHERE r.data->>'method' = 'شيك' AND r.data->>'direction' = 'pay' AND coalesce(r.data->>'cancelled', 'false') <> 'true' AND ${live("'supplier-payment'", 'r.id')}
       UNION ALL
-      SELECT 'subcontractor-payment', p.id::text, p.code, to_char(p.pay_date, 'YYYY-MM-DD'), p.amount::text, 'subcontractor', p.subcontractor_id::text, s.name, p.kind, coalesce(p.treasury_id, '')
+      SELECT 'subcontractor-payment', p.id::text, p.code, to_char(p.pay_date, 'YYYY-MM-DD'), p.amount::text, coalesce(p.transfer_ref, ''), 'subcontractor', p.subcontractor_id::text, s.name, p.kind, coalesce(p.treasury_id, '')
       FROM subcontractor_payments p JOIN subcontractors s ON s.id = p.subcontractor_id
       WHERE p.method = 'شيك' AND p.status = 'سارية' AND ${live("'subcontractor-payment'", 'p.id::text')}
       ORDER BY date, code`);

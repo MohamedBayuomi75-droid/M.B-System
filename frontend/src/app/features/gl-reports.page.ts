@@ -1,12 +1,13 @@
 import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { PageToolsComponent } from './client-tools';
 import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_MODALS } from './accounting.base';
 
 /** المحاسبة العامة — ميزان المراجعة وكشف الحساب (صفحة مستقلة؛ كانت تبويب جوه accounting.page.ts) */
 @Component({
   selector: 'app-gl-reports',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, PageToolsComponent],
   template: GL_HEAD_START + `` + GL_HEAD_END + `
       @switch (tab()) {
         @case ('reports') {
@@ -17,6 +18,7 @@ import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_MODALS } from './account
           </div>
           @if (tb(); as b) {
             <div class="section-title">ميزان المراجعة <span class="badge {{ b.balanced ? 'badge-ok' : 'badge-err' }}" id="glTbBalanced">{{ b.balanced ? 'متوازن' : 'مش متوازن' }}</span> <span class="badge badge-muted">وضع ظل — مش رسمي</span></div>
+            <div style="margin-bottom:8px;"><app-page-tools table="#glTbTable" title="ميزان المراجعة (وضع ظل)" file="ميزان-المراجعة.xlsx" /></div>
             <div class="table-wrap"><table class="data-table" id="glTbTable">
               <thead><tr><th rowspan="2">الكود</th><th rowspan="2">الحساب</th><th colspan="2">الافتتاحي</th><th colspan="2">الحركة</th><th colspan="2">الختامي</th></tr><tr><th>مدين</th><th>دائن</th><th>مدين</th><th>دائن</th><th>مدين</th><th>دائن</th></tr></thead>
               <tbody>

@@ -1,12 +1,13 @@
 import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { PageToolsComponent } from './client-tools';
 import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_MODALS } from './accounting.base';
 
 /** المحاسبة العامة — القوائم المالية (صفحة مستقلة؛ كانت تبويب جوه accounting.page.ts) */
 @Component({
   selector: 'app-gl-statements',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, PageToolsComponent],
   template: GL_HEAD_START + `` + GL_HEAD_END + `
       @switch (tab()) {
         @case ('statements') {
@@ -17,6 +18,7 @@ import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_MODALS } from './account
           </div>
           @if (fs(); as f) {
             <div class="section-title">قايمة الدخل <span style="font-weight:600;font-size:12px;color:var(--ink-soft);">({{ f.from }} ← {{ f.to }})</span> <span class="badge badge-muted">وضع ظل — مش رسمي</span></div>
+            <div style="margin-bottom:8px;"><app-page-tools table="#glIsTable" title="قايمة الدخل (وضع ظل)" file="قايمة-الدخل.xlsx" /></div>
             <div class="table-wrap"><table class="data-table" id="glIsTable">
               <thead><tr><th>البند</th><th>المبلغ</th></tr></thead>
               <tbody>
@@ -44,6 +46,7 @@ import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_MODALS } from './account
             }
             @if (f.balanceSheet; as b) {
               <div class="section-title" style="margin-top:14px;">الميزانية في {{ b.asOf }} <span class="badge {{ b.balanced ? 'badge-ok' : 'badge-err' }}" id="glBsBalanced">{{ b.balanced ? 'متوازنة' : 'مش متوازنة' }}</span></div>
+              <div style="margin-bottom:8px;"><app-page-tools table="#glBsTable" title="الميزانية (وضع ظل)" file="الميزانية.xlsx" /></div>
               <div class="table-wrap"><table class="data-table" id="glBsTable">
                 <thead><tr><th>البند</th><th>المبلغ</th></tr></thead>
                 <tbody>

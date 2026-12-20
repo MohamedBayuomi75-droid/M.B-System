@@ -26,8 +26,9 @@ const OUTCOME: Record<string, string> = { cleared: 'اتحصّل / اتصرف', 
         <div><a class="page-back" routerLink="/accounting/treasury" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الخزاين والبنوك</a>
           <h2 class="page-title" style="margin:0;">الشيكات</h2>
           <p class="page-sub" style="margin:4px 0 0;">واردة تحت التحصيل · صادرة تحت الصرف · إشعارات البنك (اتحصّل/اتصرف أو ارتد)</p></div>
-        <app-page-tools />
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">@if (can('add')) { <a class="btn btn-primary btn-sm" id="chqAddIn" routerLink="/client-collections" [queryParams]="{ add: 1, method: 'شيك' }">+ شيك وارد (تحصيل عميل)</a> <a class="btn btn-outline btn-sm" id="chqAddOut" routerLink="/supplier-payments" [queryParams]="{ add: 1, method: 'شيك' }">+ شيك صادر (دفعة مورد)</a> }<app-page-tools /></div>
       </div>
+      <p class="page-sub" id="chqHint" style="margin:-6px 0 12px;font-size:12.5px;">الشيك بيتسجّل مع التحصيل أو الدفعة (طريقة «شيك») وبيظهر هنا تحت التحصيل/الصرف لحد ما يجي إشعار البنك. اكتب رقم الشيك في خانة المرجع.</p>
       @if (error()) { <div class="err" role="alert" id="chqError">{{ error() }}</div> }
       @if (done()) { <div class="ok" role="status" id="chqDone" style="background:#e8f5e9;border:1px solid #a5d6a7;padding:8px 12px;border-radius:8px;margin-bottom:10px;">{{ done() }}</div> }
       @for (dir of dirs; track dir) {
@@ -35,14 +36,14 @@ const OUTCOME: Record<string, string> = { cleared: 'اتحصّل / اتصرف', 
           <div class="card" style="padding:14px;margin-bottom:14px;" [attr.id]="'chqPanel-' + dir">
             <h3 style="margin:0 0 8px;">{{ dir === 'in' ? 'شيكات واردة تحت التحصيل' : 'شيكات صادرة تحت الصرف' }}</h3>
             <div class="table-wrap"><table class="data-table chq-pending" [attr.id]="'chqPending-' + dir">
-              <thead><tr>@if (can('add')) { <th></th> }<th>المستند</th><th>النوع</th><th>الطرف</th><th>التاريخ</th><th>المبلغ</th></tr></thead>
+              <thead><tr>@if (can('add')) { <th></th> }<th>المستند</th><th>رقم الشيك / المرجع</th><th>النوع</th><th>الطرف</th><th>التاريخ</th><th>المبلغ</th></tr></thead>
               <tbody>
                 @for (r of d.rows; track r.sourceType + r.sourceId) {
                   <tr>@if (can('add')) { <td><input type="checkbox" class="chq-pick" [checked]="picked().has(key(r))" (change)="toggle(r, dir)"></td> }
-                    <td style="font-family:monospace;">{{ r.code }}</td><td>{{ r.sourceTypeLabel }}</td><td>{{ r.partyName }}</td><td>{{ r.date }}</td><td style="text-align:left;">{{ m(r.amount) }}</td></tr>
-                } @empty { <tr><td [attr.colspan]="can('add') ? 6 : 5" style="text-align:center;color:var(--ink-soft);padding:24px;">مفيش شيكات {{ dir === 'in' ? 'تحت التحصيل' : 'تحت الصرف' }}</td></tr> }
+                    <td style="font-family:monospace;">{{ r.code }}</td><td style="font-family:monospace;">{{ r.ref || '—' }}</td><td>{{ r.sourceTypeLabel }}</td><td>{{ r.partyName }}</td><td>{{ r.date }}</td><td style="text-align:left;">{{ m(r.amount) }}</td></tr>
+                } @empty { <tr><td [attr.colspan]="can('add') ? 7 : 6" style="text-align:center;color:var(--ink-soft);padding:24px;">مفيش شيكات {{ dir === 'in' ? 'تحت التحصيل' : 'تحت الصرف' }}</td></tr> }
               </tbody>
-              <tfoot><tr><td [attr.colspan]="can('add') ? 5 : 4" style="font-weight:700;">الإجمالي ({{ d.totals.count }} شيك)</td><td class="chq-total" style="text-align:left;font-weight:700;">{{ m(d.totals.amount) }}</td></tr></tfoot>
+              <tfoot><tr><td [attr.colspan]="can('add') ? 6 : 5" style="font-weight:700;">الإجمالي ({{ d.totals.count }} شيك)</td><td class="chq-total" style="text-align:left;font-weight:700;">{{ m(d.totals.amount) }}</td></tr></tfoot>
             </table></div>
             @if (can('add') && picked().size && pickDir() === dir) {
               <div id="chqForm" style="border-top:1px solid var(--line,#ddd);margin-top:12px;padding-top:12px;">

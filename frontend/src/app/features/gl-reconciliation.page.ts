@@ -1,12 +1,13 @@
 import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { PageToolsComponent } from './client-tools';
 import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_MODALS } from './accounting.base';
 
 /** المحاسبة العامة — مطابقة الحسابات الفرعية (صفحة مستقلة؛ كانت تبويب جوه accounting.page.ts) */
 @Component({
   selector: 'app-gl-reconciliation',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, PageToolsComponent],
   template: GL_HEAD_START + `` + GL_HEAD_END + `
       @switch (tab()) {
         @case ('recon') {
@@ -23,6 +24,7 @@ import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_MODALS } from './account
             </div>
             <p class="muted" style="font-size:12px;margin:0 0 8px;">الفرق المفسّر: الرصيد الافتتاحي (مكانه 10.6)، والمستندات اللي لسه ماترحّلتش (بنفس القوالب)، والشهر اللي لسه ماخلصش. «مش مفسّر» = مستند اتعدّل بعد ترحيله، أو قيد يدوي على الطرف — لازم يبقى صفر قبل التفعيل.</p>
             <div class="section-title">الموردين</div>
+            <div style="margin-bottom:8px;"><app-page-tools table="#glRecSup" title="مطابقة حسابات الموردين" file="مطابقة-الموردين.xlsx" /></div>
             <div class="table-wrap"><table class="data-table" id="glRecSup">
               <thead><tr><th>المورد</th><th>الرصيد في الموردين (F-05)</th><th>الرصيد في الأستاذ</th><th>افتتاحي (10.6)</th><th>مش مترحّل</th><th>فرق مش مفسّر</th></tr></thead>
               <tbody>

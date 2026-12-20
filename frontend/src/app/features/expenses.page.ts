@@ -9,6 +9,7 @@ import { fmtDate } from '../core/legacy-format';
 import { buildRows, exportReport } from '../core/report-export';
 import { errorMessage } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
+import { CostSummaryComponent } from './cost-summary.component';
 import { money } from './supplier-extras.shared';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -22,7 +23,7 @@ const PAGE = 50;
  */
 @Component({
   selector: 'app-expenses',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, CostSummaryComponent],
   template: `
     <div class="page" id="expensesPage">
       @if (error()) { <div class="alert alert-danger" id="expError">{{ error() }}</div> }
@@ -31,6 +32,7 @@ const PAGE = 50;
           <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:18px;">
             <div><h2 class="page-title" style="margin:0;">المصاريف</h2><p class="page-sub" style="margin:4px 0 0;">اختر فئة للدخول وإدارة المصاريف والأقسام</p></div>
           </div>
+          <app-cost-summary idPrefix="exp" grandLabel="إجمالي المصاريف (كل الفئات)" [items]="d.boards" [grand]="sumTotal(d.boards)" (pick)="step.push(() => openTab($event))" />
           <div class="board-grid exp-kind-boards">
             <a class="board-card" id="expCompBoard" routerLink="/costs" [queryParams]="{ view: 'comprehensive' }"><div class="board-card-icon">📊</div><div class="board-card-title">التكاليف الشاملة</div><div class="board-card-meta"><span>كل المصادر + الموردين + المخازن</span></div></a>
             @for (b of d.boards; track b.id) {
@@ -247,6 +249,7 @@ export class ExpensesPage implements OnInit {
   rows() { return (this.d()?.rows ?? []).slice(this.pg * PAGE, (this.pg + 1) * PAGE); }
   pages() { return Math.ceil((this.d()?.rows?.length ?? 0) / PAGE); }
   kind(): string { return this.d()?.tab?.kind || ''; }
+  sumTotal(bs: R[]) { return (bs || []).reduce((t: number, b: R) => t + (Number(b.total) || 0), 0); }
   openTab(id: string) { this.tab = id; this.section = ''; this.showAll = false; this.pg = 0; void this.load(); }
   openSection(s: string) { this.section = s; this.showAll = true; this.pg = 0; void this.load(); }
   apply() { this.pg = 0; void this.load(); }

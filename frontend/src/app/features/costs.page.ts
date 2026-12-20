@@ -1,6 +1,7 @@
 import { backStep } from '../core/back-step';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { PageToolsComponent } from './client-tools';
+import { CostSummaryComponent } from './cost-summary.component';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -30,7 +31,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
  */
 @Component({
   selector: 'app-costs',
-  imports: [FormsModule, PageToolsComponent],
+  imports: [FormsModule, PageToolsComponent, CostSummaryComponent],
   template: `
     @if (tab() === '__all') {
       <div class="page comp-costs" data-owner="costs">
@@ -77,6 +78,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
           <div><h2 class="page-title" style="margin:0;">التكاليف</h2><p class="page-sub" style="margin:4px 0 0;">اختر فئة للدخول وإدارة التكاليف والأقسام</p></div>
           <div class="btn-row page-header-actions"><span class="page-export-bar" style="display:inline-flex;flex-wrap:nowrap;gap:6px;align-items:center;"></span></div>
         </div>
+        @if (landing(); as l) { <app-cost-summary idPrefix="cost" countLabel="مشاريع عليها تكلفة" [total]="l.projects" grandLabel="إجمالي تكلفة المشاريع (كل المصادر)" [items]="l.items" [grand]="l.grand" (pick)="step.push(() => openComp())" /> }
         <div class="board-grid exp-kind-boards" id="costKinds">
           @if (boards(); as b) {
             <button type="button" class="board-card cost-kind-board" data-cost-tab="__all" (click)="step.push(() => openComp())"><div class="board-card-icon">🏗️</div><div class="board-card-title">تكلفة المشاريع الشاملة</div>
@@ -279,8 +281,14 @@ export class CostsPage implements OnInit {
   tabOf = (k: string) => TAB_OF[k] || 'workers';
   total() { return this.lines.reduce((s, l) => s + toInt(l.amount), 0); }
 
+  /** ملخص الصفحة الرئيسية: توزيع التكلفة الشاملة على المصادر التسعة (نفس أرقام «تكلفة المشاريع الشاملة») */
+  readonly landing = computed(() => {
+    const c = this.comp(); if (!c) return null;
+    return { projects: c.rows.length, grand: c.totals.new.total, items: c.cols.map((k: P) => ({ id: k.key, label: k.label, count: c.rows.filter((r: P) => +r.new[k.key] > 0).length, total: c.totals.new[k.key] })) };
+  });
   private readonly route = inject(ActivatedRoute);
   ngOnInit() {
+    void this.loadComp();
     void this.loadBoards();
     const q = this.route.snapshot.queryParamMap; // 11.2: من لوحة الإدارة بنفس الفترة
     if (q.get('view') === 'comprehensive') { this.cc = { q: '', from: q.get('from') || '', to: q.get('to') || '' }; this.openComp(); }
