@@ -702,3 +702,17 @@ html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }
   .lx .ppt-stage { min-width: 124px !important; }
 }
 @media (prefers-reduced-motion: reduce) { .lx .ppt-stage.active .ppt-node-stage, .lx .ppt-step.active .ppt-node-step { animation: none !important; box-shadow: 0 0 0 5px rgba(176, 138, 46, .3); } }
+
+/* لوحات الأقسام: تصميم Bento — أول لوحة كبيرة غامقة (حبر وذهب) وباقي اللوحات حواليها. شكل بس، الروابط والأرقام زي ما هي */
+@media screen and (min-width: 721px) {
+  #sectionBoards .hrh-grid { display: grid; grid-template-columns: 1.7fr 1fr 1fr; gap: 12px; grid-auto-rows: minmax(104px, auto); }
+  #sectionBoards .hrh-grid:has(> :nth-child(3)) > :first-child { grid-row: span 2; min-height: 224px; display: flex; flex-direction: column; justify-content: space-between; background: linear-gradient(135deg, #2b2620, #3a3126) !important; border-color: #2b2620; color: #f3ecd8; }
+  #sectionBoards .hrh-grid:has(> :nth-child(3)) > :first-child .hrh-lbl { font-size: 18px; color: #f3ecd8; }
+  #sectionBoards .hrh-grid:has(> :nth-child(3)) > :first-child .hrh-sub { color: #d8cdaf; }
+  #sectionBoards .hrh-grid:has(> :nth-child(3)) > :first-child .hrh-num { color: #e0b84e; font-size: 30px; }
+  #sectionBoards .hrh-grid:has(> :nth-child(3)) > :first-child .hrh-ico { background: #4a3f2d; border-color: #5d4f37; }
+  #sectionBoards .hrh-grid:has(> :nth-child(3)) > :first-child .hrh-go { align-self: flex-start; background: #b08a2e; color: #fff; border-radius: 999px; padding: 4px 16px; transition: background var(--mb-t) var(--mb-ease); }
+  #sectionBoards .hrh-grid:has(> :nth-child(3)) > :first-child:hover { box-shadow: 0 12px 28px rgba(43, 38, 32, .3); border-color: #b08a2e; }
+  #sectionBoards .hrh-grid:has(> :nth-child(3)) > :first-child:hover .hrh-go { background: #8f6d12; }
+}
+@media screen and (max-width: 720px) { #sectionBoards .hrh-grid { grid-template-columns: 1fr 1fr; } }
