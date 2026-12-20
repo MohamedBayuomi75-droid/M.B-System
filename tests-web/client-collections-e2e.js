@@ -44,7 +44,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 
   console.log('[13م.6د] زيادة عن المتبقي مرفوضة');
   const rctx = await browser.newContext(); // من برّه الصفحة عشان خطأ 422 المتوقع مايتحسبش خطأ في الكونسول
-  const over = await rctx.request.post(url + '/api/v1/client-collections', { headers: { Authorization: 'Bearer ' + adminTok, 'Idempotency-Key': 'e2e-over-' + Date.now() }, data: { customerId: 'cu1', certificateId: cert.body.id, collectionDate: '2026-03-12', amount: '90000', method: 'شيك' } });
+  const over = await rctx.request.post(url + '/api/v1/client-collections', { headers: { Authorization: 'Bearer ' + adminTok, 'Idempotency-Key': 'e2e-over-' + Date.now() }, data: { customerId: 'cu1', certificateId: cert.body.id, collectionDate: '2026-03-12', amount: '90000', method: 'شيك', refNo: 'E-OVER' } });
   eq(over.status(), 422, 'زيادة عن المتبقي = 422'); eq((await over.json()).code, 'OVER_COLLECTION', 'OVER_COLLECTION'); await rctx.close();
   await page.click('#btnNewColl'); await page.waitForSelector('#coModal');
   await page.selectOption('#cofCust', 'cu1'); await page.selectOption('#cofCert', cert.body.id); await page.fill('#cofAmount', '59999.50'); await page.click('#btnSaveColl'); await settle(900);

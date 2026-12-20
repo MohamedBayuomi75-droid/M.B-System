@@ -311,7 +311,7 @@ export class SubcontractorsService implements OnModuleInit {
 
   // ---------- السداد
   private paymentDto(p: PaymentRow) {
-    return { id: p.id, code: p.code, subcontractorId: p.subcontractor_id, kind: p.kind, date: p.pay_date, amount: p.amount, method: p.method, treasuryId: p.treasury_id, projectId: p.project_id, transferRef: p.transfer_ref, notes: p.notes,
+    return { id: p.id, code: p.code, subcontractorId: p.subcontractor_id, kind: p.kind, date: p.pay_date, amount: p.amount, method: p.method, treasuryId: p.treasury_id, projectId: p.project_id, transferRef: p.transfer_ref, chequeBank: p.cheque_bank, chequeDue: p.cheque_due, notes: p.notes,
       status: p.status, cancelReason: p.cancel_reason, rev: p.rev };
   }
   /** الدفعات على مستوى المقاول: لازم المستخدم يشوف كل مشروعات مستخلصاته */
@@ -337,10 +337,16 @@ export class SubcontractorsService implements OnModuleInit {
       const b = balances(certs, await this.repo.payments(dto.subcontractorId, em), (await this.repo.materials(dto.subcontractorId, em)).map((m) => m.value));
       const left = dto.kind === 'pay' ? b.due : b.retentionDue;
       if (amount.cmp(left.toFixed()) > 0) throw new UnprocessableEntityException(err(422, 'OVER_BALANCE', `المبلغ أكبر من ${dto.kind === 'pay' ? 'المستحق الباقي' : 'المحتجز الباقي'} (${left.toFixed()})`));
+      if (dto.method === 'شيك') {
+        const no = (dto.transferRef ?? '').trim();
+        if (!no) throw new BadRequestException(err(400, 'VALIDATION', 'اكتب رقم الشيك'));
+        const dup = await em.query(`SELECT 1 FROM subcontractor_payments WHERE subcontractor_id = $1 AND method = 'شيك' AND status <> 'ملغي' AND btrim(coalesce(transfer_ref, '')) = $2 LIMIT 1`, [dto.subcontractorId, no]);
+        if (dup.length) throw new ConflictException(err(409, 'DUPLICATE_CHEQUE', 'رقم الشيك ده متسجّل قبل كده لنفس المقاول'));
+      }
       const id = await this.repo.newId(em); const y = year();
       const n = await this.numbering.issue(em, `${SUB_PAY_DOC_TYPE}:${y}`, SUB_PAY_DOC_TYPE, id, u.id);
       await this.repo.insert(em, 'subcontractor_payments', { id, code: `SCP-${y}-${pad(n)}`, subcontractor_id: dto.subcontractorId, kind: dto.kind, pay_date: dto.date, amount: amount.toFixed(),
-        method: dto.method ?? null, treasury_id: treasuryId, project_id: projectId, transfer_ref: dto.transferRef ?? null, notes: dto.notes ?? null, created_by: u.id });
+        method: dto.method ?? null, treasury_id: treasuryId, project_id: projectId, transfer_ref: dto.transferRef ?? null, cheque_bank: dto.method === 'شيك' ? (dto.chequeBank || null) : null, cheque_due: dto.method === 'شيك' ? (dto.chequeDue || null) : null, notes: dto.notes ?? null, created_by: u.id });
       return id;
     });
     await this.log(u, 'subcontractor-payment.create', 'subcontractor_payments', id, { subcontractorId: dto.subcontractorId, kind: dto.kind, amount: amount.toFixed() }, req);

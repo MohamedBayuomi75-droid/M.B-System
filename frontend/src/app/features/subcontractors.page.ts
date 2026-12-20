@@ -172,7 +172,11 @@ const micro = (v: unknown): bigint => { const [i, d = ''] = String(v || '0').spl
                     <div class="info-field"><label>التاريخ *</label><input id="pyDate" type="date" [(ngModel)]="py.date"></div>
                     <div class="info-field"><label>طريقة الدفع</label><select id="pyMethod" [(ngModel)]="py.method">@for (mm of methods; track mm) { <option [value]="mm">{{ mm }}</option> }</select></div>
                     @if (treasuries().length) { <div class="info-field"><label>الخزنة / البنك *</label><select id="pyTreasury" [(ngModel)]="py.treasuryId"><option value="">— اختر —</option>@for (x of treasuries(); track x.id) { <option [value]="x.id">{{ x.name }}</option> }</select></div> }
-                    <div class="info-field"><label>رقم التحويل / الشيك</label><input id="pyRef" [(ngModel)]="py.transferRef"></div>
+                    <div class="info-field"><label>{{ py.method === 'شيك' ? 'رقم الشيك *' : 'رقم التحويل' }}</label><input id="pyRef" [(ngModel)]="py.transferRef"></div>
+                    @if (py.method === 'شيك') {
+                      <div class="info-field"><label>البنك المسحوب عليه</label><input id="pyBank" [(ngModel)]="py.chequeBank"></div>
+                      <div class="info-field"><label>تاريخ الاستحقاق</label><input id="pyDue" type="date" [(ngModel)]="py.chequeDue"></div>
+                    }
                     <div class="info-field" style="grid-column:1/-1;"><label>ملاحظات</label><input id="pyNotes" [(ngModel)]="py.notes"></div>
                   </div>
                   <button type="button" class="btn btn-gold btn-sm" id="pySave" style="margin-top:8px;" [disabled]="saving() || !py.amount || !py.date || (treasuries().length && !py.treasuryId)" (click)="pay(p)">تسجيل الدفعة</button>
@@ -310,7 +314,7 @@ export class SubcontractorsPage implements OnInit {
     this.statement.set(null);
     try { this.statement.set(await this.get<P>(`/parties/${this.activeId()}/statement`)); } catch (e) { this.error.set(errorMessage(e, 'تعذر التحميل')); }
   }
-  private blankPayment(): P { return { kind: 'pay', amount: '', date: new Date().toISOString().slice(0, 10), method: 'نقدي', projectId: '', treasuryId: '', transferRef: '', notes: '' }; }
+  private blankPayment(): P { return { kind: 'pay', amount: '', date: new Date().toISOString().slice(0, 10), method: 'نقدي', projectId: '', treasuryId: '', transferRef: '', chequeBank: '', chequeDue: '', notes: '' }; }
   pay(p: P) {
     return this.run(async () => {
       const r = await this.post<P>('/payments', { ...this.clean(this.py), amount: String(this.py.amount).trim(), subcontractorId: p.id });

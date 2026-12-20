@@ -67,7 +67,13 @@ const API = '/api/v1/client-collections';
             <label>المبلغ *<input class="input" id="cofAmount" inputmode="decimal" [(ngModel)]="fm.amount" /></label>
             <label>طريقة الدفع<select class="input" id="cofMethod" [(ngModel)]="fm.method">@for (m of methods; track m) { <option [value]="m">{{ m }}</option> }</select></label>
             <label>المشروع<select class="input" id="cofProj" [(ngModel)]="fm.projectId" [disabled]="!!fm.certificateId"><option value="">— بدون —</option>@for (p of o()?.projects ?? []; track p.id) { <option [value]="p.id">{{ p.name }}</option> }</select></label>
-            <label>رقم المرجع / الشيك<input class="input" id="cofRef" [(ngModel)]="fm.refNo" /></label>
+            @if (fm.method === 'شيك') {
+              <label>رقم الشيك *<input class="input" id="cofRef" [(ngModel)]="fm.refNo" /></label>
+              <label>البنك المسحوب عليه<input class="input" id="cofBank" [(ngModel)]="fm.chequeBank" /></label>
+              <label>تاريخ الاستحقاق<input class="input" id="cofDue" type="date" [(ngModel)]="fm.chequeDue" /></label>
+            } @else {
+              <label>رقم المرجع / التحويل<input class="input" id="cofRef" [(ngModel)]="fm.refNo" /></label>
+            }
             <label style="grid-column:1/-1;">ملاحظات<textarea class="input" id="cofNotes" rows="2" [(ngModel)]="fm.notes"></textarea></label>
           </div>
           <p style="font-size:.85em;color:var(--ink-soft);">التحصيل مستند ثابت — مفيش تعديل بعد الحفظ، والتصحيح بإلغاء بسبب.</p></div>
@@ -109,7 +115,7 @@ export class ClientCollectionsPage implements OnInit {
     try { this.data.set(await firstValueFrom(this.http.get<R>(API, { params: p }))); }
     catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل التحصيلات')); }
   }
-  openNew() { this.f.set({ customerId: '', certificateId: '', collectionDate: new Date().toISOString().slice(0, 10), amount: '', method: 'تحويل بنكي', projectId: '', refNo: '', notes: '' }); }
+  openNew() { this.f.set({ customerId: '', certificateId: '', collectionDate: new Date().toISOString().slice(0, 10), amount: '', method: 'تحويل بنكي', projectId: '', refNo: '', chequeBank: '', chequeDue: '', notes: '' }); }
   onCert(fm: R) {
     const c = (this.o()?.certificates ?? []).find((x: R) => x.id === fm.certificateId);
     if (c) { if (!String(fm.amount).trim()) fm.amount = String(Number(c.remaining)); fm.projectId = c.projectId ?? ''; }
@@ -120,7 +126,8 @@ export class ClientCollectionsPage implements OnInit {
     if (!String(f.amount).trim()) { this.toast.show('أدخل المبلغ'); return; }
     const body: R = { customerId: f.customerId, collectionDate: f.collectionDate, amount: String(f.amount).trim(), method: f.method };
     if (f.certificateId) body.certificateId = f.certificateId; else if (f.projectId) body.projectId = f.projectId;
-    for (const k of ['refNo', 'notes']) if (String(f[k] ?? '').trim()) body[k] = String(f[k]).trim();
+    if (f.method === 'شيك' && !String(f.refNo ?? '').trim()) { this.toast.show('اكتب رقم الشيك'); return; }
+    for (const k of f.method === 'شيك' ? ['refNo', 'chequeBank', 'chequeDue', 'notes'] : ['refNo', 'notes']) if (String(f[k] ?? '').trim()) body[k] = String(f[k]).trim();
     this.busy.set(true);
     try { await firstValueFrom(this.http.post(API, body, key())); this.f.set(null); this.toast.show('تم حفظ التحصيل'); this.o.set(await firstValueFrom(this.http.get<R>(`${API}/options`))); await this.load(); }
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر الحفظ')); }

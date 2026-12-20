@@ -19,9 +19,9 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await api('POST', '/api/v1/gl/accounts/load-template');
   const accs = (await api('GET', '/api/v1/gl/accounts')).body.rows; const bankAcc = accs.find((a) => a.code === '1213').id;
   const bank = await api('POST', '/api/v1/gl/treasuries', { code: 'BANK-1', name: 'بنك الشيكات', kind: 'bank', accountId: bankAcc, bankName: 'بنك', accountNo: '1' }); eq(bank.status, 201, 'بنك');
-  const c1 = await api('POST', '/api/v1/client-collections', { customerId: 'cu1', collectionDate: '2027-02-10', amount: '500', method: 'شيك' }); eq(c1.status, 201, 'تحصيل بشيك');
-  const c2 = await api('POST', '/api/v1/client-collections', { customerId: 'cu1', collectionDate: '2027-02-11', amount: '40', method: 'شيك' }); eq(c2.status, 201, 'تحصيل بشيك 2');
-  eq((await api('POST', '/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-01', direction: 'pay', method: 'شيك', amount: '300', general: true, treasuryId: bank.body.id })).status, 201, 'دفعة مورد بشيك');
+  const c1 = await api('POST', '/api/v1/client-collections', { customerId: 'cu1', collectionDate: '2027-02-10', amount: '500', method: 'شيك', refNo: 'E-500' }); eq(c1.status, 201, 'تحصيل بشيك');
+  const c2 = await api('POST', '/api/v1/client-collections', { customerId: 'cu1', collectionDate: '2027-02-11', amount: '40', method: 'شيك', refNo: 'E-40' }); eq(c2.status, 201, 'تحصيل بشيك 2');
+  eq((await api('POST', '/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-01', direction: 'pay', method: 'شيك', amount: '300', general: true, treasuryId: bank.body.id, transferRef: 'E-OUT-300' })).status, 201, 'دفعة مورد بشيك');
 
   console.log('[الشيكات الواردة] من زرار صفحة الخزاين');
   await page.goto(url + '/app/accounting/treasury'); await page.waitForSelector('#btnCheques', { timeout: 20000 });

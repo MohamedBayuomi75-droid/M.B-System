@@ -31,7 +31,7 @@ describe('cheque cycle: notices, posting, statement', () => {
        FROM gl_journal_lines l JOIN gl_accounts a ON a.id = l.account_id JOIN gl_journals j ON j.id = l.journal_id
       WHERE j.source_type = $1 AND j.source_id = $2 AND j.status <> 'cancelled' ORDER BY a.code, l.debit DESC`, [type, sourceId]))
     .map((r: { code: string; d: string; c: string; party: string }) => `${r.code}|${r.d}|${r.c}|${r.party}`);
-  const col = (o: Record<string, unknown>) => t.http().post('/api/v1/client-collections').set(bearer(admin)).set('Idempotency-Key', `chq-col-${++k}`).send({ customerId: 'cu1', collectionDate: '2027-02-10', amount: '500', method: 'شيك', ...o });
+  const col = (o: Record<string, unknown>) => t.http().post('/api/v1/client-collections').set(bearer(admin)).set('Idempotency-Key', `chq-col-${++k}`).send({ customerId: 'cu1', collectionDate: '2027-02-10', amount: '500', method: 'شيك', refNo: `C-${k}`, ...o });
   const notice = (tok: string, body: Record<string, unknown>) => post(`${C}/notices`, body, tok);
   const ids: Record<string, string> = {};
   let bank = '';
@@ -77,9 +77,16 @@ describe('cheque cycle: notices, posting, statement', () => {
     expect((await col({ amount: '100', method: 'نقدي' })).status).toBe(201); // مش شيك
     expect((await post('/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-01', direction: 'pay', method: 'شيك', amount: '300', general: true, treasuryId: bank, transferRef: 'CHQ-9001', chequeBank: 'بنك مصر', chequeDue: '2027-04-15' })).status).toBe(201);
     expect((await post('/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-02', direction: 'pay', method: 'نقدي', amount: '77', general: true, treasuryId: bank })).status).toBe(201);
+    // الشيك لازم له رقم، ومايتكررش لنفس الطرف
+    expect((await col({ refNo: '' })).status).toBe(400);
+    const dupId = (await col({ refNo: 'DUP-1', chequeBank: 'بنك مصر', chequeDue: '2027-06-01' })).body.id; expect(dupId).toBeTruthy();
+    const d1 = await col({ refNo: 'DUP-1' }); expect([1, d1.status]).toEqual([1, 409]);
+    expect((await t.http().post(`/api/v1/client-collections/${dupId}/cancel`).set(bearer(admin)).set('Idempotency-Key', 'chq-dup-cancel').send({ reason: 'اختبار تكرار الشيك' })).status).toBe(200);
+    const d2 = await post('/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-01', direction: 'pay', method: 'شيك', amount: '5', general: true, treasuryId: bank, transferRef: 'CHQ-9001' }); expect([2, d2.status]).toEqual([2, 409]);
     ids.sup = (await t.ds.query(`SELECT id FROM legacy_records WHERE collection = 'ledger.payments' AND data->>'method' = 'شيك'`))[0].id;
-    ids.sub1 = (await post(`${S}/payments`, { subcontractorId: ids.party, kind: 'pay', date: '2027-03-03', amount: '60', method: 'شيك', treasuryId: bank })).body.id;
-    ids.sub2 = (await post(`${S}/payments`, { subcontractorId: ids.party, kind: 'pay', date: '2027-03-04', amount: '70', method: 'شيك', treasuryId: bank })).body.id;
+    ids.sub1 = (await post(`${S}/payments`, { subcontractorId: ids.party, kind: 'pay', date: '2027-03-03', amount: '60', method: 'شيك', treasuryId: bank, transferRef: 'SC-1', chequeBank: 'بنك القاهرة', chequeDue: '2027-05-01' })).body.id;
+    ids.sub2 = (await post(`${S}/payments`, { subcontractorId: ids.party, kind: 'pay', date: '2027-03-04', amount: '70', method: 'شيك', treasuryId: bank, transferRef: 'SC-2' })).body.id;
+    expect((await post(`${S}/payments`, { subcontractorId: ids.party, kind: 'pay', date: '2027-03-03', amount: '1', method: 'شيك', treasuryId: bank, transferRef: 'SC-1' })).status).toBe(409);
     const pin = await get(`${C}/pending?direction=in`, acc.token);
     expect(pin.rows.map((r: { amount: string; partyName: string }) => [r.amount, r.partyName])).toEqual([['500.000000', 'عميل شيكات'], ['40.000000', 'عميل شيكات'], ['25.000000', 'عميل شيكات']]);
     expect(pin.totals).toEqual({ count: 3, amount: '565.000000' });

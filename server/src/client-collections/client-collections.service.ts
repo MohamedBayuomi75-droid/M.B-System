@@ -30,7 +30,7 @@ export class ClientCollectionsService {
   private inScope(u: AuthUser, projectId: string | null) { return u.role === 'admin' || !u.projectScope || (!!projectId && u.projectScope.includes(projectId)); }
   private dto(c: CollectionRow) {
     return { id: c.id, code: c.code, customerId: c.customer_id, projectId: c.project_id, certificateId: c.certificate_id, collectionDate: dateOnly(c.collection_date), amount: c.amount, method: c.method,
-      refNo: c.ref_no, notes: c.notes, status: c.status, cancelReason: c.cancel_reason, rev: c.rev, createdBy: c.created_by, createdAt: c.created_at };
+      refNo: c.ref_no, chequeBank: c.cheque_bank, chequeDue: c.cheque_due, notes: c.notes, status: c.status, cancelReason: c.cancel_reason, rev: c.rev, createdBy: c.created_by, createdAt: c.created_at };
   }
   private async must(u: AuthUser, id: string, em?: Tx, lock = false): Promise<CollectionRow> {
     const c = await this.repo.get(id, em, lock);
@@ -78,12 +78,18 @@ export class ClientCollectionsService {
         const nc = Money.of(c.collected).plus(amount).round().toFixed();
         await this.repo.setCertCollected(em, c.id, nc, certStatus(c.payable, nc));
       }
+      if (dto.method === 'شيك') {
+        const no = (dto.refNo ?? '').trim();
+        if (!no) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'اكتب رقم الشيك' });
+        const dup = await em.query(`SELECT 1 FROM client_collections WHERE customer_id = $1 AND method = 'شيك' AND status <> 'ملغي' AND btrim(coalesce(ref_no, '')) = $2 LIMIT 1`, [dto.customerId, no]);
+        if (dup.length) throw new ConflictException({ statusCode: 409, code: 'DUPLICATE_CHEQUE', message: 'رقم الشيك ده متسجّل قبل كده لنفس العميل' });
+      }
       const id = await this.repo.newId(em);
       const y = year();
       const n = await this.numbering.issue(em, `client-collection:${y}`, DOC_TYPE, id, u.id);
       const code = codeOf(y, n);
       await this.repo.insert(em, id, { code, customer_id: dto.customerId, project_id: projectId, certificate_id: dto.certificateId ?? null, collection_date: dto.collectionDate, amount: amount.toFixed(),
-        method: dto.method, ref_no: dto.refNo ?? null, notes: dto.notes ?? null, created_by: u.id });
+        method: dto.method, ref_no: dto.refNo ?? null, cheque_bank: dto.method === 'شيك' ? (dto.chequeBank || null) : null, cheque_due: dto.method === 'شيك' ? (dto.chequeDue || null) : null, notes: dto.notes ?? null, created_by: u.id });
       await this.repo.addEvent(em, 'client-collection.posted', id, { code, customerId: dto.customerId, projectId, certificateId: dto.certificateId ?? null, amount: amount.toFixed(), method: dto.method, date: dto.collectionDate }, u.id);
       return id;
     });

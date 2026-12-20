@@ -1408,6 +1408,14 @@
       "description": "مستخلص معتمد (اختياري) — التحصيل بيتخصم من متبقيه",
       "type": "string"
      },
+     "chequeBank": {
+      "description": "شيك: البنك المسحوب عليه",
+      "type": "string"
+     },
+     "chequeDue": {
+      "description": "شيك: تاريخ الاستحقاق",
+      "type": "string"
+     },
      "collectionDate": {
       "type": "string"
      },
@@ -2126,6 +2134,14 @@
     "properties": {
      "amount": {
       "example": "1000.000000",
+      "type": "string"
+     },
+     "chequeBank": {
+      "description": "شيك: البنك المسحوب عليه",
+      "type": "string"
+     },
+     "chequeDue": {
+      "description": "شيك: تاريخ الاستحقاق",
       "type": "string"
      },
      "date": {

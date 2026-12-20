@@ -107,6 +107,12 @@ export class SupplierPaymentsService {
     if (new Set(allocs.map((a) => a.invoiceId)).size !== allocs.length) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'الفاتورة متكررة في التوزيع' });
     const allocated = Money.sum(allocs.map((a) => a.amount));
     if (allocated.cmp(total) > 0) throw new BadRequestException({ statusCode: 400, code: 'OVER_ALLOCATED', message: 'مجموع التوزيع أكبر من المبلغ الإجمالي' });
+    if ((dto.method ?? 'نقدي') === 'شيك') {
+      const no = s(dto.transferRef).trim();
+      if (!no) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'اكتب رقم الشيك' });
+      const dup = (await this.all(COLL)).some((x) => s(x.data.supplierId) === dto.supplierId && s(x.data.method) === 'شيك' && s(x.data.transferRef).trim() === no);
+      if (dup) throw new ConflictException({ statusCode: 409, code: 'DUPLICATE_CHEQUE', message: 'رقم الشيك ده متسجّل قبل كده لنفس المورد' });
+    }
     const treasuryId = await this.gl.resolveTreasury(dto.treasuryId); // 10.3 (د-8)
     const batchId = `pbatch_${Date.now().toString(36)}${randomBytes(3).toString('hex')}`;
     const notes = s(dto.notes).trim();

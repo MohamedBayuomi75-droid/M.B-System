@@ -21,7 +21,7 @@ export class ChequesRepository {
 
   /** شيكات واردة من تحصيلات العملاء (طريقة «شيك») وملهاش إشعار شغّال */
   incoming(em?: Tx): Promise<ChequeSource[]> {
-    return this.m(em).query(`SELECT 'client-collection' AS "sourceType", c.id::text AS "sourceId", c.code, to_char(c.collection_date, 'YYYY-MM-DD') AS date, c.amount::text AS amount, coalesce(c.ref_no, '') AS ref, '' AS bank, '' AS due,
+    return this.m(em).query(`SELECT 'client-collection' AS "sourceType", c.id::text AS "sourceId", c.code, to_char(c.collection_date, 'YYYY-MM-DD') AS date, c.amount::text AS amount, coalesce(c.ref_no, '') AS ref, coalesce(c.cheque_bank, '') AS bank, coalesce(c.cheque_due::text, '') AS due,
         'customer' AS "partyType", c.customer_id AS "partyId", coalesce(nullif((SELECT l.data->>'name' FROM legacy_records l WHERE l.collection = 'clients.customers' AND l.id = c.customer_id AND l.deleted_at IS NULL LIMIT 1), ''), nullif(cu.name, ''), c.customer_id) AS "partyName", '' AS "payKind", '' AS "treasuryId"
       FROM client_collections c LEFT JOIN customers cu ON cu.id = c.customer_id
       WHERE c.method = 'شيك' AND c.status = 'مسجّل' AND ${live("'client-collection'", 'c.id::text')} ORDER BY c.collection_date, c.code`);
@@ -35,7 +35,7 @@ export class ChequesRepository {
       FROM (SELECT *, (data->>'amount')::numeric::text AS amt FROM legacy_records WHERE collection = 'ledger.payments' AND deleted_at IS NULL) r
       WHERE r.data->>'method' = 'شيك' AND r.data->>'direction' = 'pay' AND coalesce(r.data->>'cancelled', 'false') <> 'true' AND ${live("'supplier-payment'", 'r.id')}
       UNION ALL
-      SELECT 'subcontractor-payment', p.id::text, p.code, to_char(p.pay_date, 'YYYY-MM-DD'), p.amount::text, coalesce(p.transfer_ref, ''), '', '', 'subcontractor', p.subcontractor_id::text, s.name, p.kind, coalesce(p.treasury_id, '')
+      SELECT 'subcontractor-payment', p.id::text, p.code, to_char(p.pay_date, 'YYYY-MM-DD'), p.amount::text, coalesce(p.transfer_ref, ''), coalesce(p.cheque_bank, ''), coalesce(p.cheque_due::text, ''), 'subcontractor', p.subcontractor_id::text, s.name, p.kind, coalesce(p.treasury_id, '')
       FROM subcontractor_payments p JOIN subcontractors s ON s.id = p.subcontractor_id
       WHERE p.method = 'شيك' AND p.status = 'سارية' AND ${live("'subcontractor-payment'", 'p.id::text')}
       ORDER BY date, code`);

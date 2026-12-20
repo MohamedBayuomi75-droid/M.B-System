@@ -12,6 +12,8 @@ export class CreateCollectionDto {
   @ApiProperty({ example: '25000.50' }) @IsMoneyString() amount: string;
   @ApiProperty({ enum: METHODS }) @IsIn([...METHODS]) method: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 200) refNo?: string;
+  @ApiPropertyOptional({ description: 'شيك: البنك المسحوب عليه' }) @IsOptional() @IsString() @Length(0, 120) chequeBank?: string;
+  @ApiPropertyOptional({ description: 'شيك: تاريخ الاستحقاق' }) @IsOptional() @Matches(DATE) chequeDue?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 4000) notes?: string;
 }
 export class CancelCollectionDto {

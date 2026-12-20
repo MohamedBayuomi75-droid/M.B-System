@@ -14,7 +14,7 @@ export interface CertRow {
 }
 export interface PaymentRow {
   id: string; code: string; subcontractor_id: string; kind: 'pay' | 'retention'; pay_date: string; amount: string; method: string | null; treasury_id: string | null;
-  transfer_ref: string | null; notes: string | null; status: string; cancel_reason: string | null; rev: number; created_by: string; project_id: string | null;
+  transfer_ref: string | null; cheque_bank: string | null; cheque_due: string | null; notes: string | null; status: string; cancel_reason: string | null; rev: number; created_by: string; project_id: string | null;
 }
 export interface LineRow { item_id: string; item_no: number; description: string; unit: string; contract_qty: string; previous: string; qty: string; price: string; value: string }
 

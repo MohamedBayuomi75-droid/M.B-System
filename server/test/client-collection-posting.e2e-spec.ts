@@ -44,7 +44,7 @@ describe('backlog #9 client collection posting', () => {
     }
     ids.cash = (await col({ amount: '1000.123456', method: 'نقدي' })).body.id;
     ids.bank = (await col({ amount: '250.5', method: 'تحويل بنكي', collectionDate: '2027-02-11' })).body.id;
-    ids.chq = (await col({ amount: '75', method: 'شيك', collectionDate: '2027-02-12' })).body.id;
+    ids.chq = (await col({ amount: '75', method: 'شيك', refNo: 'P-75', collectionDate: '2027-02-12' })).body.id;
     ids.adv = (await col({ amount: '10', method: 'دفعة مقدمة', collectionDate: '2027-02-13' })).body.id;
     ids.void = (await col({ amount: '5', method: 'نقدي', collectionDate: '2027-02-14' })).body.id;
   });
