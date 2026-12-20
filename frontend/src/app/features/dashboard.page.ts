@@ -160,14 +160,14 @@ const VIEWS: Record<string, (v: P) => View> = {
         }
       @for (s of shown(); track s.id) {
         <section class="dash-section" [attr.data-section]="s.id" style="margin-bottom:16px;">
-          <h3 style="margin:6px 0 8px;font-size:15px;">{{ s.label }}@for (l of reportLinks(s); track l.id) { <a [id]="l.id" [routerLink]="l.path" [queryParams]="reportQp(l.project)" style="font-size:12px;font-weight:normal;margin-inline-start:8px;">📄 {{ l.label }}</a> }</h3>
+          <h3 style="margin:6px 0 8px;font-size:15px;">{{ s.label }}@for (l of s.links; track l.id) { <a [id]="l.id" [routerLink]="l.path" [queryParams]="l.qp" style="font-size:12px;font-weight:normal;margin-inline-start:8px;">📄 {{ l.label }}</a> }</h3>
           <div class="dz-grid">
             @for (k of s.kpis; track k.kpiId; let i = $index) {
               @if (k.status === 'deferred') {
                 <!-- مؤشر موديوله لسه مش في اللوحة: مايتعرضش -->
               } @else {
                 @let v = view(k);
-                <a class="stat-card kpi-card" [attr.data-kpi]="k.kpiId" data-status="ok" [routerLink]="v.path" [queryParams]="v.qp(k)" [title]="'افتح الشاشة: ' + k.name + ' — ' + v.main" [style.animation-delay.ms]="i * 60"
+                <a class="stat-card kpi-card" [attr.data-kpi]="k.kpiId" data-status="ok" [routerLink]="v.path" [queryParams]="v.params" [title]="'افتح الشاشة: ' + k.name + ' — ' + v.main" [style.animation-delay.ms]="i * 60"
                    style="display:block;text-decoration:none;color:inherit;cursor:pointer;" [class.debt]="v.tone === 'err'">
                   <div class="dz-head"><span>{{ icon(k) }} {{ k.name }}</span>
                     @if (k.shadow) { <span class="badge badge-warn kpi-shadow" title="المحاسبة لسه في وضع الظل — الأرقام مش رسمية">وضع ظل</span> }</div>
@@ -251,7 +251,15 @@ const VIEWS: Record<string, (v: P) => View> = {
     .dz .dash-money { margin-bottom: 14px; }
     .dz .dash-money h3 small { font-size: 12px; font-weight: 400; color: #7a6f62; }
     .dz a.stat-card { color: inherit; text-decoration: none; }
-    .dz a.stat-card:hover { translate: 0 -3px; box-shadow: 0 10px 22px rgba(43, 38, 32, .12); }
+    .dz a.stat-card:hover { box-shadow: 0 8px 20px rgba(176, 138, 46, .2); }
+    /* كروت اللوحة: حبر وذهب. التاني في كل صف بيبقى الكارت الداكن البارز (شكل بس) */
+    .dz .dz-grid > a.stat-card:nth-child(2) { background: linear-gradient(135deg, #2b2620, #4a3f33) !important; border-color: #2b2620 !important; color: #fff; }
+    .dz .dz-grid > a.stat-card:nth-child(2) .dz-head, .dz .dz-grid > a.stat-card:nth-child(2) .lbl, .dz .dz-grid > a.stat-card:nth-child(2) .dz-change { color: rgba(255, 255, 255, .75) !important; }
+    .dz .dz-grid > a.stat-card:nth-child(2) .num { color: #e4c95c !important; }
+    .dz .dz-grid > a.stat-card:nth-child(2):hover { box-shadow: none !important; }
+    .dz .dz-grid > a.stat-card:nth-child(2) .dz-spark polyline { stroke: #e4c95c; }
+    .dz .dz-grid > a.stat-card:nth-child(2) .dz-more { color: #2b2620; }
+    .dz .dz-grid > a.stat-card { border-radius: 22px !important; }
     :host { display: block; margin-top: 0; }
     .dz .dz-bar { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: center; justify-content: space-between; margin-bottom: 14px; padding: 18px 22px; border-radius: 18px; background: linear-gradient(120deg, #2b2620, #4a3b30); color: #fff; box-shadow: 0 8px 24px rgba(43, 38, 32, .18); }
     .dz .dz-hello h2 { margin: 0; font-size: 24px; color: #fff; }
@@ -348,7 +356,8 @@ export class DashboardPage implements OnInit {
     const t = TABS.find((x) => x.id === this.tab());
     if (!t) return [];
     const kpis = this.kpisOf(t.ids);
-    return kpis.length ? [{ id: t.id, label: t.label, ids: t.ids, kpis }] : [];
+    // الروابط وباراميتراتها بتتحسب مرة هنا (مش مع كل فحص للقالب) عشان الـ routerLink ما يتعاد حسابه كل مرة
+    return kpis.length ? [{ id: t.id, label: t.label, ids: t.ids, kpis, links: this.reportLinks({ id: t.id, kpis }).map((l) => ({ ...l, qp: this.reportQp(l.project) })) }] : [];
   });
   readonly ends = signal<P>(null);
   readonly clientAccounts = signal<P>(null);
@@ -411,7 +420,13 @@ export class DashboardPage implements OnInit {
     ink.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`;
   });
   icon(k: Kpi) { return ICONS[k.kpiId] ?? '📌'; }
-  view(k: Kpi): View { return VIEWS[k.kpiId](k.values || {}); }
+  /** ملخص الكارت بيتحسب مرة لكل قراءة من السيرفر (كان بيتحسب من جديد مع كل فحص للقالب وبيرجّع كائنات جديدة) */
+  private readonly viewCache = new WeakMap<Kpi, View & { params: P }>();
+  view(k: Kpi): View & { params: P } {
+    let c = this.viewCache.get(k);
+    if (!c) { const v = VIEWS[k.kpiId](k.values || {}); c = { ...v, params: v.qp(k) }; this.viewCache.set(k, c); }
+    return c;
+  }
   todayText() { return new Date().toLocaleDateString('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); }
   asOfText(iso: string) { const d = new Date(iso); return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'numeric' }); }
 
