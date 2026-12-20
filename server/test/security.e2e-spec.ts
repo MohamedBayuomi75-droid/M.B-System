@@ -85,7 +85,7 @@ describe('security (phase 2)', () => {
   });
 
   it('every API route requires authentication except an explicit allowlist', async () => {
-    const PUBLIC = new Set(['GET /api/health', 'POST /api/auth/login', 'POST /api/auth/refresh', 'POST /api/auth/logout']);
+    const PUBLIC = new Set(['GET /api/health', 'POST /api/auth/login', 'POST /api/auth/refresh', 'POST /api/auth/logout', 'GET /api/v1/brand/logo', 'GET /api/v1/brand/icon.ico']); // اللوجو بيظهر في شاشة الدخول فمفتوح عمدًا
     const doc = (await t.http().get('/api/docs-json').expect(200)).body as { paths: Record<string, Record<string, unknown>> };
     const routes: string[] = [];
     for (const [p, ops] of Object.entries(doc.paths)) for (const m of Object.keys(ops)) routes.push(`${m.toUpperCase()} ${p}`);
