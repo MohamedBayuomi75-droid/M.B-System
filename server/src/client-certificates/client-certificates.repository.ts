@@ -10,7 +10,7 @@ export interface CertRow {
   cumulative_net: string; period_due: string; vat_amount: string; payable: string; collected: string; status: string; approval_request_id: string | null;
   approved_at: Date | null; cancel_reason: string | null; notes: string | null; rev: number; created_by: string; created_at: Date; updated_at: Date;
 }
-export interface ContractRef { id: string; code: string; customer_id: string; project_id: string | null; title: string; status: string; retention_pct: string }
+export interface ContractRef { id: string; code: string; customer_id: string; project_id: string | null; title: string; status: string; retention_pct: string; start_date: string | null }
 
 /** طبقة الوصول لمستخلصات العملاء — SQL بس */
 @Injectable()
@@ -30,9 +30,9 @@ export class ClientCertificatesRepository {
   }
   newId(em: Tx): Promise<string> { return em.query(`SELECT gen_random_uuid() AS id`).then((r) => r[0].id); }
   async contract(id: string, em?: Tx, lock = false): Promise<ContractRef | null> {
-    return (await this.m(em).query(`SELECT id, code, customer_id, project_id, title, status, retention_pct FROM client_contracts WHERE id::text = $1 ${lock ? 'FOR UPDATE' : ''}`, [id]))[0] ?? null;
+    return (await this.m(em).query(`SELECT id, code, customer_id, project_id, title, status, retention_pct, start_date::text AS start_date FROM client_contracts WHERE id::text = $1 ${lock ? 'FOR UPDATE' : ''}`, [id]))[0] ?? null;
   }
-  contracts(): Promise<ContractRef[]> { return this.ds.query(`SELECT id, code, customer_id, project_id, title, status, retention_pct FROM client_contracts WHERE status IN ('ساري','موقوف') ORDER BY created_at DESC LIMIT 1000`); }
+  contracts(): Promise<ContractRef[]> { return this.ds.query(`SELECT id, code, customer_id, project_id, title, status, retention_pct, start_date::text AS start_date FROM client_contracts WHERE status IN ('ساري','موقوف') ORDER BY created_at DESC LIMIT 1000`); }
   /** آخر مستخلص معتمد للعقد (أساس «السابق») */
   async lastApproved(contractId: string, em?: Tx): Promise<CertRow | null> {
     return (await this.m(em).query(`SELECT * FROM client_certificates WHERE contract_id::text = $1 AND status IN ('معتمد','محصّل جزئياً','محصّل') ORDER BY cert_no DESC LIMIT 1`, [contractId]))[0] ?? null;

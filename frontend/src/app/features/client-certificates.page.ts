@@ -72,7 +72,7 @@ const API = '/api/v1/client-certificates';
               <label>استرداد المقدم (تراكمي)<input class="input" id="crfAdvance" inputmode="decimal" [(ngModel)]="fm.advanceDeduct" /></label>
               <label>نسبة الاحتجاز %<input class="input" id="crfRet" inputmode="decimal" [(ngModel)]="fm.retentionPct" placeholder="من العقد" /></label>
               <label>الخصم تحت الحساب % (غير معتمد)<input class="input" id="crfWht" inputmode="decimal" [(ngModel)]="fm.withholdingPct" /></label>
-              <label>ضريبة القيمة المضافة % (غير معتمدة)<input class="input" id="crfVat" inputmode="decimal" [(ngModel)]="fm.vatPct" /></label>
+              <label>ضريبة القيمة المضافة % (بتتملا من النسبة المعتمدة، والتعديل اليدوي غير معتمد)<input class="input" id="crfVat" inputmode="decimal" [(ngModel)]="fm.vatPct" /></label>
               <label style="grid-column:1/-1;">ملاحظات<textarea class="input" id="crfNotes" rows="2" [(ngModel)]="fm.notes"></textarea></label>
             </div>
             <p style="font-size:.85em;color:var(--ink-soft);">النسب الضريبية بتتدخل يدويًا وتتعلّم «غير معتمدة» لحد ما المستشار الضريبي يعتمدها. الحساب بيتم عند الحفظ.</p>
@@ -164,14 +164,14 @@ export class ClientCertificatesPage implements OnInit {
   }
   async onContract(fm: R) {
     if (!fm.contractId) { this.prev.set(null); return; }
-    await this.loadPrev(fm.contractId);
+    await this.loadPrev(fm.contractId, fm.certDate);
     const p = this.prev(); if (!p) return;
     if (!String(fm.retentionPct).trim()) fm.retentionPct = String(Number(p.retentionPct));
     if (!fm.id && !String(fm.withholdingPct).trim() && Number(p.prevWithholdingPct)) fm.withholdingPct = String(Number(p.prevWithholdingPct)); // النسب تراكمية: نبدأ بنسب المستخلص السابق
-    if (!fm.id && !String(fm.vatPct).trim() && Number(p.prevVatPct)) fm.vatPct = String(Number(p.prevVatPct));
+    if (!fm.id && !String(fm.vatPct).trim()) { if (p.engineVatPct != null) fm.vatPct = String(Number(p.engineVatPct)); else if (Number(p.prevVatPct)) fm.vatPct = String(Number(p.prevVatPct)); }
   }
-  private async loadPrev(contractId: string) {
-    try { this.prev.set(await firstValueFrom(this.http.get<R>(`${API}/preview/${contractId}`))); } catch { this.prev.set(null); }
+  private async loadPrev(contractId: string, date?: string) {
+    try { this.prev.set(await firstValueFrom(this.http.get<R>(`${API}/preview/${contractId}${date ? `?date=${date}` : ""}`))); } catch { this.prev.set(null); }
   }
   async save() {
     const f = this.f(); if (!f) return;

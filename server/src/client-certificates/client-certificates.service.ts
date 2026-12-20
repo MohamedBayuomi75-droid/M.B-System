@@ -12,6 +12,7 @@ import { codeOf, computeCertificate, year } from './client-certificates-rules';
 import { CancelCertificateDto, CreateCertificateDto, UpdateCertificateDto } from './client-certificates.dto';
 import { CertRow, ClientCertificatesRepository, ContractRef, Tx } from './client-certificates.repository';
 import { PartyActiveService } from '../party-status/party-active.service';
+import { TaxesService } from '../finance-rules/taxes.service';
 
 export const PAGE = 'clients.invoices';
 export const CERT_DOC_TYPE = 'client-certificate';
@@ -25,7 +26,11 @@ const err = (s: number, code: string, message: string) => ({ statusCode: s, code
 @Injectable()
 export class ClientCertificatesService implements OnModuleInit {
   constructor(private readonly repo: ClientCertificatesRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService,
-    private readonly approvals: ApprovalsService, private readonly audit: AuditService, private readonly partyActive: PartyActiveService) {}
+    private readonly approvals: ApprovalsService, private readonly audit: AuditService, private readonly partyActive: PartyActiveService, private readonly taxes: TaxesService) {}
+  /** نسبة ق.م المعتمدة من المحرك لتاريخ المستخلص وتاريخ العقد (null = مفيش نسبة معتمدة مطابقة، فالنسبة يدوي) */
+  private async engineVat(contract: { start_date: string | null }, certDate: string) {
+    return this.taxes.effectivePct('client-certificate', certDate, ['VAT-CONSTR-NEW', 'VAT-CONSTR-TRANS', 'SCH-CONSTR'], { contractDate: contract.start_date ?? undefined });
+  }
 
   onModuleInit() {
     this.approvals.onFinalStatus(CERT_DOC_TYPE, async (e) => {
@@ -70,7 +75,7 @@ export class ClientCertificatesService implements OnModuleInit {
   }
 
   /** الحساب + التحقق (periodDue مايبقاش سالب) */
-  private calc(prev: CertRow | null, i: { currentWorks: string; extras: string; excluded: string; deductions: string; laborOfficeDeduction: string; insuranceDeduction: string; advanceDeduct: string; retentionPct: string; withholdingPct: string; vatPct: string }) {
+  private calc(prev: CertRow | null, i: { engineVatPct?: string | null; currentWorks: string; extras: string; excluded: string; deductions: string; laborOfficeDeduction: string; insuranceDeduction: string; advanceDeduct: string; retentionPct: string; withholdingPct: string; vatPct: string }) {
     const out = computeCertificate({ prevGross: prev?.cumulative_gross ?? '0', prevNet: prev?.cumulative_net ?? '0', ...i });
     if (Money.of(out.periodDue).isNegative()) throw new UnprocessableEntityException(err(422, 'NEGATIVE_PERIOD', 'مستحق الفترة سالب — راجع الاستقطاعات/المقدم التراكمية'));
     if (Money.of(out.cumulativeGross).isNegative()) throw new UnprocessableEntityException(err(422, 'NEGATIVE_GROSS', 'إجمالي التراكمي سالب'));
@@ -88,11 +93,12 @@ export class ClientCertificatesService implements OnModuleInit {
     const contracts = (await this.repo.contracts()).filter((c) => this.inScope(u, c.project_id)).map((c) => ({ id: c.id, code: c.code, title: c.title, customerId: c.customer_id, projectId: c.project_id, retentionPct: c.retention_pct }));
     return { contracts, customers: await this.repo.names('clients.customers'), can: { add: u.permissions.manageUsers || hasPagePermission(u.permissions, PAGE, 'add'), edit: u.permissions.manageUsers || hasPagePermission(u.permissions, PAGE, 'edit') } };
   }
-  async preview(u: AuthUser, contractId: string) {
+  async preview(u: AuthUser, contractId: string, date?: string) {
     this.assert(u, 'view');
     const c = await this.mustContract(u, contractId);
     const prev = await this.repo.lastApproved(contractId);
-    return { contractId, retentionPct: c.retention_pct, prevCertId: prev?.id ?? null, prevCode: prev?.code ?? null, prevCumulativeGross: prev?.cumulative_gross ?? '0', prevCumulativeNet: prev?.cumulative_net ?? '0', prevWithholdingPct: prev?.withholding_pct ?? '0', prevVatPct: prev?.vat_pct ?? '0' };
+    const eng = await this.engineVat(c, date || new Date().toISOString().slice(0, 10));
+    return { engineVatPct: eng?.pct ?? null, engineVatCode: eng?.code ?? null, contractId, retentionPct: c.retention_pct, prevCertId: prev?.id ?? null, prevCode: prev?.code ?? null, prevCumulativeGross: prev?.cumulative_gross ?? '0', prevCumulativeNet: prev?.cumulative_net ?? '0', prevWithholdingPct: prev?.withholding_pct ?? '0', prevVatPct: prev?.vat_pct ?? '0' };
   }
   async get(u: AuthUser, id: string) { this.assert(u, 'view'); return this.dto(await this.mustCert(u, id)); }
 
@@ -105,8 +111,9 @@ export class ClientCertificatesService implements OnModuleInit {
     const id = await this.tx.run(async (em) => {
       await this.mustContract(u, dto.contractId, em, true); // قفل العقد لتسلسل رقم المستخلص
       const prev = await this.repo.lastApproved(dto.contractId, em);
-      const inp = { currentWorks: this.nz(dto.currentWorks), extras: this.nz(dto.extras), excluded: this.nz(dto.excluded), deductions: this.nz(dto.deductions), laborOfficeDeduction: this.nz(dto.laborOfficeDeduction), insuranceDeduction: this.nz(dto.insuranceDeduction), advanceDeduct: this.nz(dto.advanceDeduct),
-        retentionPct: dto.retentionPct ?? contract.retention_pct, withholdingPct: dto.withholdingPct ?? '0', vatPct: dto.vatPct ?? '0' };
+      const eng = await this.engineVat(contract, dto.certDate);
+      const inp = { engineVatPct: eng?.pct ?? null, currentWorks: this.nz(dto.currentWorks), extras: this.nz(dto.extras), excluded: this.nz(dto.excluded), deductions: this.nz(dto.deductions), laborOfficeDeduction: this.nz(dto.laborOfficeDeduction), insuranceDeduction: this.nz(dto.insuranceDeduction), advanceDeduct: this.nz(dto.advanceDeduct),
+        retentionPct: dto.retentionPct ?? contract.retention_pct, withholdingPct: dto.withholdingPct ?? '0', vatPct: dto.vatPct ?? eng?.pct ?? '0' };
       const out = this.calc(prev, inp);
       const id = await this.repo.newId(em);
       const y = year();
@@ -133,7 +140,8 @@ export class ClientCertificatesService implements OnModuleInit {
       if (dto.rev !== c.rev) throw new ConflictException(err(409, 'CONFLICT', 'المستخلص اتعدّل من حد تاني — حدّث الصفحة'));
       if (c.status !== 'مسودة') throw new ConflictException(err(409, 'IMMUTABLE', 'المستخلص مابيتعدّلش بعد الإرسال'));
       const prev = await this.repo.lastApproved(c.contract_id, em); // نحدّث «السابق» لو اتغير
-      const inp = { currentWorks: this.nz(dto.currentWorks, c.current_works), extras: this.nz(dto.extras, c.extras), excluded: this.nz(dto.excluded, c.excluded), deductions: this.nz(dto.deductions, c.deductions), laborOfficeDeduction: this.nz(dto.laborOfficeDeduction, c.labor_office_deduction), insuranceDeduction: this.nz(dto.insuranceDeduction, c.insurance_deduction),
+      const eng = await this.engineVat(await this.mustContract(u, c.contract_id, em), dto.certDate ?? dateOnly(c.cert_date) ?? '');
+      const inp = { engineVatPct: eng?.pct ?? null, currentWorks: this.nz(dto.currentWorks, c.current_works), extras: this.nz(dto.extras, c.extras), excluded: this.nz(dto.excluded, c.excluded), deductions: this.nz(dto.deductions, c.deductions), laborOfficeDeduction: this.nz(dto.laborOfficeDeduction, c.labor_office_deduction), insuranceDeduction: this.nz(dto.insuranceDeduction, c.insurance_deduction),
         advanceDeduct: this.nz(dto.advanceDeduct, c.advance_deduct), retentionPct: dto.retentionPct ?? c.retention_pct, withholdingPct: dto.withholdingPct ?? c.withholding_pct, vatPct: dto.vatPct ?? c.vat_pct };
       const out = this.calc(prev, inp);
       await this.repo.update(em, id, { cert_date: dto.certDate ?? dateOnly(c.cert_date), notes: dto.notes ?? c.notes, prev_cert_id: prev?.id ?? null, prev_cumulative_gross: prev?.cumulative_gross ?? '0', prev_cumulative_net: prev?.cumulative_net ?? '0',

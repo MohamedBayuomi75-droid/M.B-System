@@ -10319,6 +10319,14 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "in": "query",
+      "name": "date",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -23245,6 +23253,51 @@
      }
     ],
     "summary": "اختيارات النافذة والفلاتر (الموردين، والتصنيفات، والمشاريع، والأكواد، والطبيعة، ونوع الخصم، وخانات العرض)",
+    "tags": [
+     "v1 supplier-invoices"
+    ]
+   }
+  },
+  "/api/v1/supplier-invoices/tax-suggestion": {
+   "get": {
+    "operationId": "SupplierInvoicesController_taxSuggestion",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "date",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "baseValue",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "discountRate",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "اقتراح ق.م من النسبة المعتمدة (من غير نسبة معتمدة = null والإدخال يدوي)",
     "tags": [
      "v1 supplier-invoices"
     ]

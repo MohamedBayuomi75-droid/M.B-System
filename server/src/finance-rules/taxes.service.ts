@@ -159,6 +159,23 @@ export class TaxesService {
     }
   }
 
+  /**
+   * النسبة الفعلية المعتمدة (% من الأساس) لكود واحد بالظبط من القايمة، من حساب المحرك نفسه على أساس 1,000,000.
+   * ولا كود أو أكتر من كود بيطابق = null (يعني النسبة تفضل يدوي وغير معتمدة) — مفيش تخمين.
+   */
+  async effectivePct(documentType: string, date: string, codes: string[], context?: { contractDate?: string }): Promise<{ code: string; version: number; pct: string } | null> {
+    const approved = (await this.repo.approvedAt(codes, date)).map(toVersion);
+    const million = '1000000';
+    const hits: { code: string; version: number; pct: string }[] = [];
+    for (const code of codes) {
+      try {
+        const [l] = computeTaxes({ documentType, date, codes: [code], bases: { NET_OF_DISCOUNT: million, GROSS: million, CONTRACT_VALUE: million, NET_PLUS_VAT: million }, context } as never, approved);
+        if (l && !l.exemptReason) hits.push({ code, version: l.version, pct: Money.of(l.amount).div(million).times('100').toFixed() });
+      } catch (e) { if (!(e instanceof TaxCalcError)) throw e; }
+    }
+    return hits.length === 1 ? hits[0] : null;
+  }
+
   /** للموديولات جوه معاملة المستند: حساب + لقطة بالإصدار المستخدم (مابتتعادش لو النسبة اتغيّرت — B-21 §6) */
   async computeAndSnapshot(em: Parameters<TaxesRepository['insertTaxLines']>[4], documentType: string, documentId: string, dto: Omit<ComputeTaxesDto, 'documentType'>, userId: string | null) {
     const lines = await this.compute({ ...dto, documentType }, em);

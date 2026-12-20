@@ -11,7 +11,7 @@ import { Money } from '../common/money';
  *   المطلوب تحصيله   = مستحق الفترة + ق.م
  * مفيش JS Number في أي خطوة.
  */
-export interface CertIn { prevGross: string; prevNet: string; currentWorks: string; extras: string; excluded: string; deductions: string; laborOfficeDeduction?: string; insuranceDeduction?: string; advanceDeduct: string; retentionPct: string; withholdingPct: string; vatPct: string }
+export interface CertIn { engineVatPct?: string | null; prevGross: string; prevNet: string; currentWorks: string; extras: string; excluded: string; deductions: string; laborOfficeDeduction?: string; insuranceDeduction?: string; advanceDeduct: string; retentionPct: string; withholdingPct: string; vatPct: string }
 export interface CertOut { cumulativeGross: string; retentionAmount: string; withholdingAmount: string; cumulativeNet: string; periodDue: string; vatAmount: string; payable: string; taxUnapproved: boolean }
 
 const r = (m: Money) => m.round();
@@ -26,7 +26,8 @@ export function computeCertificate(i: CertIn): CertOut {
   return {
     cumulativeGross: cumGross.toFixed(), retentionAmount: retention.toFixed(), withholdingAmount: withholding.toFixed(), cumulativeNet: cumNet.toFixed(),
     periodDue: periodDue.toFixed(), vatAmount: vat.toFixed(), payable: r(periodDue.plus(vat)).toFixed(),
-    taxUnapproved: !Money.of(i.withholdingPct).isZero() || !Money.of(i.vatPct).isZero(),
+    // ق.م المطابقة لنسبة المحرك المعتمدة مش «غير معتمدة»؛ الخصم تحت الحساب لسه يدوي
+    taxUnapproved: !Money.of(i.withholdingPct).isZero() || (!Money.of(i.vatPct).isZero() && !(i.engineVatPct != null && Money.of(i.vatPct).cmp(i.engineVatPct) === 0)),
   };
 }
 export const codeOf = (y: number, n: number) => `CC-${y}-${String(n).padStart(5, '0')}`;

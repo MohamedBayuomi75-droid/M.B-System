@@ -13,6 +13,7 @@ import {
   linkedOriginalState, paidByInvoice, returnedByInvoice, selfSaveState, Supplier, todayIso, validateInvoiceFields,
 } from './invoice-rules';
 import { PartyStatusService } from '../party-status/party-status.service';
+import { TaxesService } from '../finance-rules/taxes.service';
 import { ListInvoicesQuery, SaveInvoiceDto, UpdateInvoiceDto } from './supplier-invoices.dto';
 import { Rec, SupplierInvoicesRepository } from './supplier-invoices.repository';
 
@@ -47,7 +48,21 @@ interface PendingEvent { type: string; key: string; aggregateId: string; payload
  */
 @Injectable()
 export class SupplierInvoicesService {
-  constructor(private readonly repo: SupplierInvoicesRepository, private readonly data: DataService, private readonly numbering: NumberingService, private readonly partyStatus: PartyStatusService) {}
+  constructor(private readonly repo: SupplierInvoicesRepository, private readonly data: DataService, private readonly numbering: NumberingService, private readonly partyStatus: PartyStatusService, private readonly taxes: TaxesService) {}
+
+  /** اقتراح ق.م من النسبة المعتمدة (VAT-STD) على قيمة الفاتورة بعد الخصم التجاري — null لو مفيش نسبة معتمدة سارية في التاريخ ده */
+  async taxSuggestion(u: AuthUser, date: string, baseValue: string, discountRate?: string) {
+    this.assertView(u);
+    const okDate = /^\d{4}-\d{2}-\d{2}$/.test(date || '');
+    const okNum = (v?: string) => !!v && /^\d{1,14}(\.\d{1,6})?$/.test(v);
+    if (!okDate || !okNum(baseValue) || (discountRate && !okNum(discountRate))) throw new BadRequestException({ statusCode: 400, code: 'BAD_INPUT', message: 'التاريخ والقيمة لازم يكونوا صح' });
+    const base = Money.of(baseValue); const disc = Money.of(discountRate || '0');
+    const net = base.minus(base.times(disc).div('100')).round();
+    try {
+      const [l] = await this.taxes.compute({ documentType: 'supplier-invoice', date, codes: ['VAT-STD'], bases: { NET_OF_DISCOUNT: net.toFixed() } } as never);
+      return { vat: l && !l.exemptReason ? { code: l.code, version: l.version, rate: l.rate, amount: l.amount } : null };
+    } catch (e) { if (e instanceof UnprocessableEntityException) return { vat: null }; throw e; }
+  }
 
   private assertView(u: AuthUser) {
     if (!['ledger.invoices', 'ledger.returns'].some((p) => hasPagePermission(u.permissions, p, 'view'))) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'ليس لديك صلاحية على الفواتير' });

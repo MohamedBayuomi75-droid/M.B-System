@@ -7,5 +7,6 @@ import { SupplierInvoicesService } from './supplier-invoices.service';
 /** 7.2.4: فواتير ومرتجعات الموردين — Controller ← Service ← Repository، والكتابة عبر DataService.sync (معاملة واحدة) */
 import { PartyStatusModule } from '../party-status/party-status.module';
 
-@Module({ imports: [DataModule, PartyStatusModule], controllers: [SupplierInvoicesController], providers: [SupplierInvoicesService, SupplierInvoicesRepository], exports: [SupplierInvoicesService] })
+import { FinanceRulesModule } from '../finance-rules/finance-rules.module';
+@Module({ imports: [DataModule, PartyStatusModule, FinanceRulesModule], controllers: [SupplierInvoicesController], providers: [SupplierInvoicesService, SupplierInvoicesRepository], exports: [SupplierInvoicesService] })
 export class SupplierInvoicesModule {}

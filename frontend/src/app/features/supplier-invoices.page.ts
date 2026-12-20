@@ -193,7 +193,7 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
 
           <div class="form-grid cols5" style="margin-top:10px;">
             <div class="field"><label>القيمة الإجمالية للتعامل *</label><input type="text" inputmode="decimal" dir="ltr" autocomplete="off" style="text-align:right;" id="inv_baseValue" [(ngModel)]="e.baseValue" (ngModelChange)="suggestWithheld(false)" placeholder="٠.٠٠" /></div>
-            <div class="field"><label>ضريبة القيمة المضافة</label><input type="text" inputmode="decimal" dir="ltr" autocomplete="off" style="text-align:right;" id="inv_vat" [(ngModel)]="e.vat" placeholder="٠.٠٠" /></div>
+            <div class="field"><label>ضريبة القيمة المضافة</label><input type="text" inputmode="decimal" dir="ltr" autocomplete="off" style="text-align:right;" id="inv_vat" [(ngModel)]="e.vat" placeholder="٠.٠٠" /><button type="button" class="btn btn-outline btn-sm" id="inv_vatSuggest" style="margin-top:4px;" (click)="suggestVat()">اقتراح من النسبة المعتمدة</button></div>
             <div class="field"><label>الدمغات</label><input type="text" inputmode="decimal" dir="ltr" autocomplete="off" style="text-align:right;" id="inv_stampDuty" [(ngModel)]="e.stampDuty" placeholder="٠.٠٠" /></div>
             <div class="field"><label>نسبة الخصم %</label><input type="number" step="any" id="inv_discountRate" [(ngModel)]="e.discountRate" (ngModelChange)="whManual = false; suggestWithheld(true)" placeholder="اختياري" /></div>
             <div class="field"><label>المبلغ المخصوم</label><input type="text" inputmode="decimal" dir="ltr" autocomplete="off" style="text-align:right;" id="inv_withheld" [(ngModel)]="e.withheld" (ngModelChange)="whManual = true" placeholder="٠.٠٠" /></div>
@@ -403,6 +403,16 @@ export class SupplierInvoicesPage implements OnInit {
     return full ? 'مرتجع كامل: الفاتورة الأصلية هتتلغي (أثرها المالي صفر).' : 'مرتجع جزئي: الفاتورة الأصلية هتفضل، ولو عليها خصم هيتميّز «إشعار بعد مرتجع».';
   }
   /** suggestWithheld: النسبة × القيمة ÷ 100 بتتحط في المخصوم، إلا لو المستخدم عدّله يدويًا بعد النسبة */
+  /** ق.م من النسبة المعتمدة في الضرائب (VAT-STD) — مفيش نسبة معتمدة = إدخال يدوي */
+  async suggestVat() {
+    const date = String(this.e['date'] || ''); const base = String(plain(this.e['baseValue']) || '');
+    if (!date || !base) { this.toast.show('اكتب التاريخ والقيمة الأول'); return; }
+    try {
+      const r = await firstValueFrom(this.http.get<{ vat: { amount: string; rate: string } | null }>('/api/v1/supplier-invoices/tax-suggestion', { params: { date, baseValue: base } }));
+      if (!r.vat) { this.toast.show('مفيش نسبة ق.م معتمدة سارية في التاريخ ده — اكتبها يدوي'); return; }
+      this.e['vat'] = String(Number(r.vat.amount)); this.toast.show('اتحسبت ق.م بنسبة ' + Number(r.vat.rate) + '%');
+    } catch { this.toast.show('تعذّر جلب النسبة — اكتبها يدوي'); }
+  }
   suggestWithheld(force: boolean) {
     if (!force && this.whManual) return;
     const dr = Number(plain(this.e['discountRate'])) || 0;

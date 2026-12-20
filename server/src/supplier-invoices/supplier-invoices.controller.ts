@@ -16,6 +16,8 @@ export class SupplierInvoicesController {
   list(@CurrentUser() u: AuthUser, @Query() q: ListInvoicesQuery) { return this.svc.list(u, q); }
   @Get('options') @ApiOperation({ summary: 'اختيارات النافذة والفلاتر (الموردين، والتصنيفات، والمشاريع، والأكواد، والطبيعة، ونوع الخصم، وخانات العرض)' })
   options(@CurrentUser() u: AuthUser) { return this.svc.options(u); }
+  @Get('tax-suggestion') @ApiOperation({ summary: 'اقتراح ق.م من النسبة المعتمدة (من غير نسبة معتمدة = null والإدخال يدوي)' })
+  taxSuggestion(@CurrentUser() u: AuthUser, @Query('date') date: string, @Query('baseValue') baseValue: string, @Query('discountRate') discountRate?: string) { return this.svc.taxSuggestion(u, date, baseValue, discountRate); }
   @Get('linkable') @ApiOperation({ summary: 'الفواتير اللي ينفع المرتجع يتربط بيها (نفس المورد، مش مرتجع، مش ملغية)' })
   linkable(@CurrentUser() u: AuthUser, @Query('supplierId') supplierId: string, @Query('keep') keep?: string) { return this.svc.linkable(u, supplierId, keep); }
   @Get(':id') get(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.get(u, id); }
