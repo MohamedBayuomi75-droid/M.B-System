@@ -61,11 +61,11 @@ const PAST = new Map<string, { t: number; v: P }>();
   styles: [`
     .ch-grid { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
     .ch-grid:empty { display: none; }
-    .ch { flex: 1 1 min(360px, 100%); background: #fff; border: 1px solid #e6dfd3; border-radius: 12px; padding: 14px 16px; animation: chIn .45s both; min-width: 0; }
+    .ch { flex: 1 1 min(360px, 100%); background: #fff; border: 1px solid #e6dfd3; border-radius: 12px; padding: 14px 16px; animation: chIn .7s cubic-bezier(.4, 0, .2, 1) both; min-width: 0; }
     .ch h3 { margin: 0 0 10px; font-size: 15px; }
     .ch-cols { display: flex; gap: 10px; align-items: flex-end; height: 170px; }
     .ch-col { color: inherit; text-decoration: none; flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; min-width: 0; }
-    .ch-col i { display: block; width: 100%; max-width: 34px; background: #d97757; border-radius: 4px 4px 0 0; transform-origin: bottom; animation: chRise .6s ease-out both; transition: filter .15s ease; }
+    .ch-col i { display: block; width: 100%; max-width: 34px; background: #d97757; border-radius: 4px 4px 0 0; transform-origin: bottom; animation: chRise .7s ease-out 0s both !important; transition: filter .15s ease; }
     .ch-col i.dim { background: #ecc3b2; }
     .ch-col:hover i { filter: brightness(.9); }
     .ch-val { font-size: 11px; color: #2b2620; opacity: 0; white-space: nowrap; transition: opacity .15s ease; }
@@ -76,12 +76,12 @@ const PAST = new Map<string, { t: number; v: P }>();
     .ch-row:hover { background: #fbf8f3; }
     .ch-row b { font-size: 12px; white-space: nowrap; }
     .ch-track { height: 8px; border-radius: 4px; background: #f1ebe2; overflow: hidden; }
-    .ch-track i { display: block; height: 100%; border-radius: 4px; background: #d97757; transform-origin: right; animation: chGrow .6s ease-out both; }
+    .ch-track i { display: block; height: 100%; border-radius: 4px; background: #d97757; transform-origin: right; animation: chGrow .7s ease-out 0s both !important; }
     .ch-track i.over { background: #8e2626; } .ch-track i.warn { background: #c9952b; }
     details { margin-top: 8px; font-size: 12px; color: #7a6f62; }
-    @keyframes chIn { from { opacity: 0; transform: translateY(10px); } }
-    @keyframes chRise { from { transform: scaleY(0); } }
-    @keyframes chGrow { from { transform: scaleX(0); } }
+    @keyframes chIn { from { opacity: .45; } }
+    @keyframes chRise { from { opacity: .45; } }
+    @keyframes chGrow { from { opacity: .45; } }
     @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
   `],
 })

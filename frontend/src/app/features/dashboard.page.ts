@@ -229,19 +229,19 @@ const VIEWS: Record<string, (v: P) => View> = {
     .dz { background: #f6f1e9; color: #2b2620; border-radius: 16px; padding: 14px; }
     .dz .dz-tabs { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; background: #f6f1e9; }
     .dz .dz-tabs button { font: inherit; cursor: pointer; border: 1px solid #e6dfd3; background: #fff; color: #2b2620; border-radius: 999px; padding: 6px 14px; }
-    .dz .dz-tabs button { position: relative; z-index: 1; background: transparent; transition: color .2s ease; flex: 1 1 auto; white-space: nowrap; text-align: center; }
+    .dz .dz-tabs button { position: relative; z-index: 1; background: transparent; transition: color .45s ease; flex: 1 1 auto; white-space: nowrap; text-align: center; }
     .dz .dz-tabs button[aria-selected='true'] { border-color: transparent; color: #fff; }
     .dz .dz-ink { position: absolute; top: 0; left: 0; border-radius: 999px; background: #2b2620; }
     .dz .dash-section, .dz #dashFinance .stat-card { animation: dzIn .45s both; }
-    .dz a.stat-card, .dz .kpi-card { position: relative; animation: dzIn .45s both; transition: translate .18s ease, box-shadow .18s ease, border-color .18s ease; }
-    .dz .kpi-card:hover, .dz .kpi-card:focus-visible { translate: 0 -3px; box-shadow: 0 10px 22px rgba(43, 38, 32, .12); z-index: 6; }
+    .dz a.stat-card, .dz .kpi-card { position: relative; animation: dzIn .45s both; transition: box-shadow .4s cubic-bezier(.4, 0, .2, 1), border-color .4s cubic-bezier(.4, 0, .2, 1); }
+    .dz .kpi-card:hover, .dz .kpi-card:focus-visible { box-shadow: 0 8px 20px rgba(176, 138, 46, .2); z-index: 6; }
     .dz .kpi-main { font-size: 28px; min-height: 1.3em; }
     .dz .dz-more { position: absolute; top: calc(100% - 6px); inset-inline: -1px; background: #fff; border: 1px solid #d97757; border-top: 0; border-radius: 0 0 12px 12px; padding: 8px 16px 10px; font-size: 12px; opacity: 0; pointer-events: none; transition: opacity .18s ease; box-shadow: 0 12px 22px rgba(43, 38, 32, .12); }
     .dz .kpi-card:hover .dz-more, .dz .kpi-card:focus-visible .dz-more { opacity: 1; }
     .dz .dz-meta { font-size: 11px; color: #999; margin-top: 4px; }
     .dz tbody tr { transition: background .15s ease; }
     .dz .dz-spark { width: 100%; height: 28px; margin-top: 6px; overflow: visible; }
-    .dz .dz-spark polyline { fill: none; stroke: #d97757; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; animation: dzFade .8s ease-out both; }
+    .dz .dz-spark polyline { fill: none; stroke: #d97757; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; animation: dzFade 1s ease-out both; }
     .dz .dz-change { font-size: 11px; color: #7a6f62; }
     @keyframes dzFade { from { opacity: 0; } }
     .dz .dz-work { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; margin-bottom: 14px; color: inherit; text-decoration: none; animation: dzIn .45s both; transition: border-color .18s ease; }
@@ -272,9 +272,10 @@ const VIEWS: Record<string, (v: P) => View> = {
       .dz .dz-filters label { flex: 1 1 100%; min-width: 0; }
       .dz .dz-filters .input { flex: 1; min-width: 0; max-width: 100%; width: 100%; }
     }
-    @keyframes dzIn { from { opacity: 0; transform: translateY(10px); } }
+    @keyframes dzIn { from { opacity: .45; } }
+    .dz a.stat-card, .dz .kpi-card, .dz .dash-section, .dz .dz-work { animation-duration: .7s !important; animation-delay: 0s !important; animation-timing-function: cubic-bezier(.4, 0, .2, 1) !important; }
     @media (hover: none) { .dz .dz-more { position: static; opacity: 1; pointer-events: auto; border: 0; border-top: 1px dashed #ddd; border-radius: 0; box-shadow: none; padding: 6px 0 0; margin-top: 6px; } }
-    @media (prefers-reduced-motion: no-preference) { .dz .dz-ink { transition: transform .25s ease-out, width .25s ease-out; } }
+    @media (prefers-reduced-motion: no-preference) { .dz .dz-ink { transition: transform .55s cubic-bezier(.22, .61, .36, 1), width .55s cubic-bezier(.22, .61, .36, 1); } }
     @media (prefers-reduced-motion: reduce) { .dz * { animation: none !important; transition: none !important; } }
     .dz .dash-section h3 { margin: 6px 0 8px; font-size: 15px; }
     .dz .dz-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }

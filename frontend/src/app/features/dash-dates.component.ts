@@ -124,7 +124,7 @@ import { AttachmentsPanelComponent } from './attachments-panel.component';
     .dz .dz-head, .dz .dz-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, 1fr) 130px 210px; gap: 12px; align-items: center; padding: 10px 14px; border-inline-start: 4px solid transparent; }
     .dz .dz-head { background: #2b2620; color: #fff; font-size: 13px; font-weight: 600; }
     .dz .dz-head span:nth-child(4) { text-align: center; }
-    .dz .dz-row { border-bottom: 1px solid #f0ebe2; animation: dzIn .4s both; transition: background .15s ease; }
+    .dz .dz-row { border-bottom: 1px solid #f0ebe2; animation: dzIn .6s both; animation-delay: 0s !important; transition: background .4s ease; }
     .dz .dz-row:nth-of-type(odd) { background: #fbf8f3; }
     .dz .dz-row:hover { background: #fbeade; }
     .dz .dz-row > div { min-width: 0; overflow-wrap: anywhere; }
@@ -154,7 +154,7 @@ import { AttachmentsPanelComponent } from './attachments-panel.component';
     .dz .dz-rows > p { margin: 0; padding: 14px; }
     .dz .dz-hint { margin: 0 0 10px; font-size: 12px; color: #7a6f62; }
     .dz .dz-btns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
-    @keyframes dzIn { from { opacity: 0; transform: translateY(10px); } }
+    @keyframes dzIn { from { opacity: .45; } }
     @media (max-width: 900px) { .dz .dz-head { display: none; } .dz .dz-row { grid-template-columns: minmax(0, 1fr); } .dz .dz-lbl { display: block; color: #7a6f62; font-size: 12px; } .dz .dz-when { justify-items: start; } .dz .dz-btns { justify-content: flex-start; } }
     @media (prefers-reduced-motion: reduce) { .dz, .dz * { animation: none !important; transition: none !important; } }
   `],
