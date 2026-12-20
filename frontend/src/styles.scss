@@ -443,7 +443,7 @@ html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }
 
 /* قوائم الفلاتر المخصصة (UiEnhancer.selects): الـ select الحقيقي مخفي بصرياً، والوجه كبسولة زي mb-select */
 @media screen {
-  .lx select.mbx-native { position: absolute !important; opacity: 0 !important; pointer-events: none !important; width: 1px !important; height: 1px !important; min-height: 0 !important; padding: 0 !important; margin: 0 !important; border: 0 !important; }
+  html .lx-root .lx select.mbx-native.mbx-native.mbx-native { position: absolute !important; left: auto !important; right: auto !important; max-width: 1px !important; min-width: 0 !important; opacity: 0 !important; pointer-events: none !important; width: 1px !important; height: 1px !important; min-height: 0 !important; padding: 0 !important; margin: 0 !important; border: 0 !important; }
   .lx .mbx { display: inline-flex; align-items: center; gap: 8px; min-width: 140px; max-width: 100%; min-height: 38px; padding: 6px 16px; border: 1px solid #c4b58d; border-radius: 999px; background: #fff; color: var(--mb-ink); font: inherit; font-weight: 600; cursor: pointer; text-align: start; transition: border-color var(--mb-t) var(--mb-ease), box-shadow var(--mb-t) var(--mb-ease), background-color var(--mb-t) var(--mb-ease); }
   .lx .mbx:hover:not(:disabled) { border-color: #b08a2e; background: #f3ecd8; }
   .lx .mbx:focus-visible { outline: 0; border-color: #b08a2e; box-shadow: 0 0 0 3px rgba(176, 138, 46, .18); }
@@ -465,7 +465,7 @@ html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }
 .mbx-ck { margin-inline-start: auto; color: #8f6d12; font-style: normal; }
 .mbx-none { padding: 12px; text-align: center; color: #6b6555; font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { .mbx-panel { animation: none; } .lx .mbx { transition: none; } }
-@media print { .lx .mbx, .mbx-panel { display: none !important; } .lx select.mbx-native { position: static !important; opacity: 1 !important; pointer-events: auto !important; width: auto !important; height: auto !important; } }
+@media print { .lx .mbx, .mbx-panel { display: none !important; } html .lx-root .lx select.mbx-native.mbx-native.mbx-native { max-width: none !important; position: static !important; opacity: 1 !important; pointer-events: auto !important; width: auto !important; height: auto !important; } }
 
 /* BEGIN mb-no-green (مولَّد بـ tools/ui/gen-no-green.js — ماتعدّلوش بإيدك) */
 @media screen {
@@ -694,3 +694,15 @@ html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }
   .lx .ppt2-steps .ppt2-step.st-late { border-color: #b4452f; background: #faeee9; }
 }
 @media (prefers-reduced-motion: reduce) { .lx .ppt-rail::after, .lx .ppt2-steps .ppt2-step, .lx .ppt-stage.active .ppt-node-stage { animation: none; } }
+
+/* مسار المشروع: نبض واضح للخطوة/المرحلة الحالية + مسافات تمنع تداخل شارات التواريخ */
+@media screen {
+  @keyframes pptRipple { 0% { box-shadow: 0 0 0 0 rgba(176, 138, 46, .65), 0 0 0 0 rgba(176, 138, 46, .35); } 70% { box-shadow: 0 0 0 14px rgba(176, 138, 46, 0), 0 0 0 26px rgba(176, 138, 46, 0); } 100% { box-shadow: 0 0 0 0 rgba(176, 138, 46, 0), 0 0 0 0 rgba(176, 138, 46, 0); } }
+  .lx .ppt-stage.active .ppt-node-stage, .lx .ppt-step.active .ppt-node-step { animation: pptRipple 1.6s ease-out infinite !important; border-color: #b08a2e !important; }
+  .lx .ppt-step.active .ppt-node-step { background: #b08a2e !important; transform: scale(1.35); }
+  .lx .ppt-step.active .ppt-dot { background: #fff !important; }
+  .lx .ppt-step.active .ppt-label-step { color: #8f6d12 !important; font-weight: 800 !important; }
+  .lx .ppt-step { min-width: 100px !important; }
+  .lx .ppt-stage { min-width: 124px !important; }
+}
+@media (prefers-reduced-motion: reduce) { .lx .ppt-stage.active .ppt-node-stage, .lx .ppt-step.active .ppt-node-step { animation: none !important; box-shadow: 0 0 0 5px rgba(176, 138, 46, .3); } }
