@@ -56,9 +56,10 @@ const API = '/api/v1/subcontractors';
                 <h3 style="margin-top:0;">مستخلص جديد</h3>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
                   <select id="ccContract" class="input" [ngModel]="cc.contractId" (ngModelChange)="pickContract($event)"><option value="">— العقد الساري —</option>@for (c of liveContracts(); track c.id) { <option [value]="c.id">{{ c.code }} — {{ partyName(c.subcontractorId) }} — {{ projectName(c.projectId) }}</option> }</select>
-                  <input id="ccDate" class="input" type="date" [(ngModel)]="cc.certDate">
+                  <input id="ccDate" class="input" type="date" [(ngModel)]="cc.certDate" (ngModelChange)="loadSug()">
                   <input id="ccWht" class="input" inputmode="decimal" placeholder="خصم تحت الحساب %" [(ngModel)]="cc.withholdingPct" style="width:150px;">
                   <input id="ccVat" class="input" inputmode="decimal" placeholder="ق.م %" [(ngModel)]="cc.vatPct" style="width:100px;">
+                  @if (sug()) { <span id="ccTaxHint" class="muted" style="align-self:center;">المعتمد: ق.م {{ sugVat() }}% | خصم {{ sugWht() }}% <button type="button" class="btn btn-outline btn-sm" id="ccTaxApply" (click)="applySug()">تطبيق</button></span> }
                 </div>
                 @if (items().length) {
                   <table class="data-table" style="margin-top:8px;"><thead><tr><th>البند</th><th>الوحدة</th><th>العقد</th><th>المنفّذ</th><th>المتبقي</th><th>السعر</th><th>الحالي</th></tr></thead>
@@ -126,9 +127,20 @@ export class SubcontractorCertificatesPage implements OnInit {
   }
   /** الحقول الفاضية ماتتبعتش */
   private clean(o: P): P { return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v !== undefined && v !== null)); }
+  readonly sug = signal<P>(null);
+  sugVat() { const v = this.sug()?.vatPct; return v == null ? '—' : Number(v); }
+  sugWht() { const v = this.sug()?.whtPct; return v == null ? '—' : Number(v); }
+  /** النسب المعتمدة بتتملا بزرار، واللي بيتكتب يدوي يفضل غير معتمد */
+  applySug() { const g = this.sug(); if (!g) return; if (g.vatPct != null) this.cc.vatPct = String(Number(g.vatPct)); if (g.whtPct != null) this.cc.withholdingPct = String(Number(g.whtPct)); }
+  async loadSug() {
+    this.sug.set(null);
+    if (!this.cc.contractId || !this.cc.certDate) return;
+    try { const g = await this.get<P>(`/contracts/${this.cc.contractId}/tax-suggestion?date=${this.cc.certDate}`); this.sug.set(g.vatPct != null || g.whtPct != null ? g : null); } catch { this.sug.set(null); }
+  }
   async pickContract(id: string) {
     this.cc.contractId = id; this.now = {}; this.items.set([]);
-    if (!id) return;
+    if (!id) { this.sug.set(null); return; }
+    void this.loadSug();
     try { this.items.set((await this.get<P>(`/contracts/${id}`)).items); } catch (e) { this.error.set(errorMessage(e, 'تعذر التحميل')); }
   }
   saveCert() {

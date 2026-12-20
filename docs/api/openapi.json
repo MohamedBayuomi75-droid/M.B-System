@@ -22295,6 +22295,42 @@
     ]
    }
   },
+  "/api/v1/subcontractors/contracts/{id}/tax-suggestion": {
+   "get": {
+    "operationId": "SubcontractorsController_taxSuggestion",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "date",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 subcontractors"
+    ]
+   }
+  },
   "/api/v1/subcontractors/options": {
    "get": {
     "operationId": "SubcontractorsController_options",

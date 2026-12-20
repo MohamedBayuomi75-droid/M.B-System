@@ -45,6 +45,8 @@ export class SubcontractorsController {
   @Post('contracts/:id/status') @HttpCode(200) @UseGuards(SubEditGuard) @Idempotent()
   status(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: SubContractStatusDto, @Req() req: Request) { return this.svc.setStatus(u, id, dto, req); }
 
+  @Get('contracts/:id/tax-suggestion') @UseGuards(SubViewGuard)
+  taxSuggestion(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Query('date') date: string) { return this.svc.taxSuggestion(u, id, date); }
   @Get('certificates') @UseGuards(SubViewGuard)
   certificates(@CurrentUser() u: AuthUser, @Query('contractId') contractId?: string) { return this.svc.certificates(u, contractId); }
   @Get('certificates/:id') @UseGuards(SubViewGuard)

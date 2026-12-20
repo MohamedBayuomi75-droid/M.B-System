@@ -7,6 +7,7 @@ import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
 import { TransactionRunner } from '../common/transaction';
 import { GlService } from '../gl/gl.service';
+import { TaxesService } from '../finance-rules/taxes.service';
 import { NumberingService } from '../numbering/numbering.service';
 import { computeExtract, CONTRACT_MOVES, overContract } from './subcontractors-rules';
 import { CancelExtractDto, ContractItemDto, CreateExtractDto, CreatePartyDto, CreateSubContractDto, CreateSubPaymentDto, ExtractLineDto, SubContractStatusDto, UpdateExtractDto, UpdatePartyDto, UpdateSubContractDto } from './subcontractors.dto';
@@ -39,7 +40,23 @@ const fixed = (b: ReturnType<typeof balances>) => Object.fromEntries(Object.entr
 export class SubcontractorsService implements OnModuleInit {
   constructor(private readonly repo: SubcontractorsRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService,
     private readonly approvals: ApprovalsService, private readonly audit: AuditService,
-    private readonly gl: GlService) {}
+    private readonly gl: GlService, private readonly taxes: TaxesService) {}
+
+  private static readonly VAT_CODES = ['VAT-CONSTR-NEW', 'VAT-CONSTR-TRANS', 'SCH-CONSTR'];
+  /** النسب المعتمدة السارية على تاريخ المستخلص (ق.م حسب تاريخ العقد، والخصم تحت الحساب) — null لو مفيش */
+  private async engine(contract: ContractRow, date: string) {
+    const [vat, wht] = await Promise.all([
+      this.taxes.effectivePct('subcontractor-certificate', date, SubcontractorsService.VAT_CODES, { contractDate: contract.contract_date }),
+      this.taxes.effectivePct('subcontractor-certificate', date, ['WHT-CONTR']),
+    ]);
+    return { vat, wht };
+  }
+  async taxSuggestion(u: AuthUser, contractId: string, date: string) {
+    const contract = await this.mustContract(u, contractId);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) throw new BadRequestException(err(400, 'BAD_DATE', 'التاريخ مش صح'));
+    const e = await this.engine(contract, date);
+    return { vatPct: e.vat?.pct ?? null, vatCode: e.vat?.code ?? null, whtPct: e.wht?.pct ?? null, whtCode: e.wht?.code ?? null };
+  }
 
   onModuleInit() {
     this.approvals.onFinalStatus(SUB_CERT_DOC_TYPE, async (e) => {
@@ -200,7 +217,7 @@ export class SubcontractorsService implements OnModuleInit {
     return { ...this.certDto(c), lines };
   }
   /** الكميات على بنود العقد ← سطور محسوبة وإجماليات (بيرفض تعدي كمية العقد) */
-  private async build(em: Tx, contract: ContractRow, input: ExtractLineDto[], whtPct: string, vatPct: string) {
+  private async build(em: Tx, contract: ContractRow, input: ExtractLineDto[], whtPct: string, vatPct: string, engine?: { vat?: string | null; wht?: string | null }) {
     const items = await this.repo.items(contract.id, em);
     const lines: { item: ItemRow; qty: string }[] = [];
     for (const l of input) {
@@ -210,7 +227,7 @@ export class SubcontractorsService implements OnModuleInit {
       if (overContract(item.qty, item.executed, l.qty)) throw new UnprocessableEntityException(err(422, 'OVER_CONTRACT', `البند «${item.description}»: المتبقي ${Money.of(item.qty).minus(item.executed).toFixed(5)}`));
       lines.push({ item, qty: l.qty });
     }
-    const out = computeExtract(lines.map((l) => ({ qty: l.qty, price: l.item.price })), contract.retention_pct, whtPct, vatPct);
+    const out = computeExtract(lines.map((l) => ({ qty: l.qty, price: l.item.price })), contract.retention_pct, whtPct, vatPct, engine);
     if (Money.of(out.works).isZero()) throw new UnprocessableEntityException(err(422, 'EMPTY', 'المستخلص من غير أعمال'));
     return { out, rows: lines.map((l, i) => ({ item_id: l.item.id, qty: l.qty, price: l.item.price, value: out.lineValues[i] })) };
   }
@@ -225,8 +242,9 @@ export class SubcontractorsService implements OnModuleInit {
       const contract = await this.mustContract(u, dto.contractId, em, true);
       if (contract.status !== 'ساري') throw new ConflictException(err(409, 'CONTRACT_CLOSED', `العقد حالته «${contract.status}»`));
       if (await this.repo.countCerts(contract.id, OPEN, em)) throw new ConflictException(err(409, 'OPEN_CERTIFICATE', 'فيه مستخلص مفتوح للعقد ده — اعتمده أو ألغه الأول'));
-      const wht = pct(dto.withholdingPct), vat = pct(dto.vatPct);
-      const { out, rows } = await this.build(em, contract, dto.lines, wht, vat);
+      const eng = await this.engine(contract, dto.certDate);
+      const wht = pct(dto.withholdingPct), vat = pct(dto.vatPct, eng.vat?.pct ?? '0');
+      const { out, rows } = await this.build(em, contract, dto.lines, wht, vat, { vat: eng.vat?.pct, wht: eng.wht?.pct });
       const id = await this.repo.newId(em); const y = year();
       const n = await this.numbering.issue(em, `${SUB_CERT_DOC_TYPE}:${y}`, SUB_CERT_DOC_TYPE, id, u.id);
       await this.repo.insert(em, 'subcontractor_certificates', { id, code: `SCC-${y}-${pad(n)}`, contract_id: contract.id, subcontractor_id: contract.subcontractor_id, project_id: contract.project_id,
@@ -245,9 +263,10 @@ export class SubcontractorsService implements OnModuleInit {
       this.stale(dto.rev, c.rev);
       if (c.status !== 'مسودة') throw new ConflictException(err(409, 'IMMUTABLE', 'المستخلص مابيتعدّلش بعد الإرسال'));
       const contract = await this.mustContract(u, c.contract_id, em, true);
+      const eng = await this.engine(contract, dto.certDate ?? String(c.cert_date).slice(0, 10));
       const wht = pct(dto.withholdingPct, c.withholding_pct), vat = pct(dto.vatPct, c.vat_pct);
       const input = dto.lines ?? before.lines.map((l) => ({ itemId: l.itemId, qty: l.qty }));
-      const { out, rows } = await this.build(em, contract, input, wht, vat);
+      const { out, rows } = await this.build(em, contract, input, wht, vat, { vat: eng.vat?.pct, wht: eng.wht?.pct });
       await this.repo.clearLines(em, id); // سطور مسودة بس
       await this.writeLines(em, id, rows);
       await this.repo.update(em, 'subcontractor_certificates', id, { cert_date: dto.certDate ?? c.cert_date, withholding_pct: wht, vat_pct: vat, notes: dto.notes ?? c.notes, ...this.totals(out) });
