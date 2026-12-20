@@ -111,6 +111,7 @@ export class SupplierPaymentsService {
     const batchId = `pbatch_${Date.now().toString(36)}${randomBytes(3).toString('hex')}`;
     const notes = s(dto.notes).trim();
     const base = { supplierId: dto.supplierId, date: dto.date, method: dto.method ?? 'نقدي', direction: dto.direction, transferRef: s(dto.transferRef).trim(),
+      chequeBank: (dto.method ?? 'نقدي') === 'شيك' ? s(dto.chequeBank).trim() : '', chequeDue: (dto.method ?? 'نقدي') === 'شيك' ? s(dto.chequeDue) : '',
       extraFields: (dto.extraFields ?? []).map((x) => ({ label: x.label.trim() || 'خانة', value: x.value.trim() })).filter((x) => x.value), batchId, attachments: [] as unknown[] };
     // نفس سجلات الحفظ القديم (modals.js): سجل لكل فاتورة بترتيبها + الباقي، أو سجل واحد للدفعة العامة
     const parts: { invoiceId: string; amount: Money; notes: string }[] = allocs.length
@@ -140,7 +141,7 @@ export class SupplierPaymentsService {
         let n = Number(st.data.nextPaymentNo) || 1;
         const records: RecordChangeDto[] = parts.map((p, k) => ({ collection: COLL, id: ids[k], op: 'upsert', baseRev: 0,
           set: { id: ids[k], paymentNo: n++, supplierId: base.supplierId, date: base.date, invoiceId: p.invoiceId, method: base.method, amount: jsonNumber(p.amount), direction: base.direction,
-            transferRef: base.transferRef, extraFields: base.extraFields, notes: p.notes, batchId, attachments: base.attachments, internalNo: pv, ...(treasuryId ? { treasuryId } : {}) } } as RecordChangeDto));
+            transferRef: base.transferRef, chequeBank: base.chequeBank, chequeDue: base.chequeDue, extraFields: base.extraFields, notes: p.notes, batchId, attachments: base.attachments, internalNo: pv, ...(treasuryId ? { treasuryId } : {}) } } as RecordChangeDto));
         const docs: DocChangeDto[] = [{ key: 'settings', op: 'patch', baseRev: st.rev, set: { nextPaymentNo: n } } as DocChangeDto];
         return { records, docs };
       },
@@ -177,6 +178,7 @@ export class SupplierPaymentsService {
         }
         return [{ collection: COLL, id, op: 'upsert', baseRev: dto.rev, set: { supplierId: dto.supplierId, date: dto.date, method: dto.method ?? s(cur.data.method), direction: dto.direction,
           amount: jsonNumber(total), invoiceId, transferRef: s(dto.transferRef).trim(), notes: s(dto.notes).trim(),
+          chequeBank: (dto.method ?? s(cur.data.method)) === 'شيك' ? s(dto.chequeBank).trim() : '', chequeDue: (dto.method ?? s(cur.data.method)) === 'شيك' ? s(dto.chequeDue) : '',
           extraFields: (dto.extraFields ?? []).map((x) => ({ label: x.label.trim() || 'خانة', value: x.value.trim() })).filter((x) => x.value) } } as RecordChangeDto];
       },
       after: async (_qr, res) => {

@@ -75,7 +75,7 @@ describe('cheque cycle: notices, posting, statement', () => {
     ids.in2 = (await col({ amount: '40', collectionDate: '2027-02-13' })).body.id;
     ids.in3 = (await col({ amount: '25', collectionDate: '2027-02-14' })).body.id;
     expect((await col({ amount: '100', method: 'نقدي' })).status).toBe(201); // مش شيك
-    expect((await post('/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-01', direction: 'pay', method: 'شيك', amount: '300', general: true, treasuryId: bank, transferRef: 'CHQ-9001' })).status).toBe(201);
+    expect((await post('/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-01', direction: 'pay', method: 'شيك', amount: '300', general: true, treasuryId: bank, transferRef: 'CHQ-9001', chequeBank: 'بنك مصر', chequeDue: '2027-04-15' })).status).toBe(201);
     expect((await post('/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-02', direction: 'pay', method: 'نقدي', amount: '77', general: true, treasuryId: bank })).status).toBe(201);
     ids.sup = (await t.ds.query(`SELECT id FROM legacy_records WHERE collection = 'ledger.payments' AND data->>'method' = 'شيك'`))[0].id;
     ids.sub1 = (await post(`${S}/payments`, { subcontractorId: ids.party, kind: 'pay', date: '2027-03-03', amount: '60', method: 'شيك', treasuryId: bank })).body.id;
@@ -86,6 +86,8 @@ describe('cheque cycle: notices, posting, statement', () => {
     expect(pin.rows.every((r: { ref?: string }) => typeof r.ref === 'string')).toBe(true); // رقم الشيك/المرجع بيظهر (فاضي لو مااتكتبش)
     const pout = await get(`${C}/pending?direction=out`, acc.token);
     expect(pout.rows.find((r: { sourceType: string }) => r.sourceType === 'supplier-payment').ref).toBe('CHQ-9001');
+    const sp = pout.rows.find((r: { sourceType: string }) => r.sourceType === 'supplier-payment');
+    expect([sp.bank, sp.due]).toEqual(['بنك مصر', '2027-04-15']);
     expect(pout.rows.map((r: { sourceType: string; amount: string; partyName: string }) => [r.sourceType, r.amount, r.partyName])).toEqual([['supplier-payment', '300.000000', 'مورد شيكات'], ['subcontractor-payment', '60.000000', 'مقاول شيكات'], ['subcontractor-payment', '70.000000', 'مقاول شيكات']]);
     expect((await t.http().get(`${C}/pending?direction=in`).set(bearer(approver.token))).status).toBe(403);
     expect((await notice(approver.token, { bogus: 1 })).status).toBe(403);

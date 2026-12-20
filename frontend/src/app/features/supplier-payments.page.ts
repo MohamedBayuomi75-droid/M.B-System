@@ -13,7 +13,7 @@ import { AttachmentsPanelComponent } from './attachments-panel.component';
 
 interface Pay {
   id: string; rev: number; paymentNo?: number; internalNo?: string; supplierId: string; supplierName: string; date: string; amount: number; method?: string; direction?: string;
-  invoiceId?: string; invoiceNo: string; batchId?: string; transferRef?: string; notes?: string; extraFields?: { label: string; value: string }[] | Record<string, unknown>; attachments?: { name?: string }[];
+  invoiceId?: string; invoiceNo: string; batchId?: string; transferRef?: string; chequeBank?: string; chequeDue?: string; notes?: string; extraFields?: { label: string; value: string }[] | Record<string, unknown>; attachments?: { name?: string }[];
   unclassified: boolean; batch?: Pay[];
 }
 interface Sup { id: string; name: string; taxId: string; commercialReg: string }
@@ -137,7 +137,14 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
           @if (!e.id && treasuries().length) { <div class="field"><label for="m_pay_treasury">الخزنة / البنك *</label><select id="m_pay_treasury" [(ngModel)]="e.treasuryId"><option value="">— اختر —</option>@for (t of treasuries(); track t.id) { <option [value]="t.id">{{ t.code }} — {{ t.name }} ({{ t.kindLabel }})</option> }</select></div> }
           <div class="field"><label for="m_pay_amount">المبلغ الإجمالي *</label><input type="text" inputmode="decimal" dir="ltr" style="text-align:right;" id="m_pay_amount" placeholder="٠.٠٠" autocomplete="off" [(ngModel)]="e.amount" /></div>
           <p id="m_pay_allocHint" style="font-size:12px;margin:0 0 8px;" [style.color]="hint()[1]">{{ hint()[0] }}</p>
-          <div class="field"><label for="m_pay_transferRef">رقم التحويل البنكي</label><input type="text" id="m_pay_transferRef" placeholder="اختياري" autocomplete="off" [(ngModel)]="e.transferRef" /></div>
+          @if (e.method === 'شيك') {
+            <div class="field"><label for="m_pay_transferRef">رقم الشيك *</label><input type="text" id="m_pay_transferRef" placeholder="رقم الشيك" autocomplete="off" [(ngModel)]="e.transferRef" /></div>
+            <div class="field"><label for="m_pay_chequeBank">البنك المسحوب عليه</label><input type="text" id="m_pay_chequeBank" placeholder="اختياري" autocomplete="off" [(ngModel)]="e.chequeBank" /></div>
+            <div class="field"><label for="m_pay_chequeDue">تاريخ الاستحقاق</label><input type="date" id="m_pay_chequeDue" [(ngModel)]="e.chequeDue" /></div>
+            <p style="font-size:12px;margin:0 0 8px;color:var(--ink-soft);">الشيك بيتسجّل كدفعة للمورد وبيظهر في صفحة الشيكات «صادرة تحت الصرف» لحد ما البنك يصرفه.</p>
+          } @else {
+            <div class="field"><label for="m_pay_transferRef">رقم التحويل البنكي</label><input type="text" id="m_pay_transferRef" placeholder="اختياري" autocomplete="off" [(ngModel)]="e.transferRef" /></div>
+          }
           <div id="m_pay_extraFieldsWrap">
             @for (x of e.extraFields; track $index) {
               <div class="field" style="display:flex;gap:6px;align-items:flex-end;"><input [(ngModel)]="x.label" placeholder="اسم الخانة" style="flex:1;" [name]="'xl' + $index" /><input [(ngModel)]="x.value" placeholder="القيمة" style="flex:2;" [name]="'xv' + $index" /><button type="button" class="btn btn-outline btn-sm" (click)="e.extraFields.splice($index, 1)">✕</button></div>
@@ -239,8 +246,8 @@ export class SupplierPaymentsPage implements OnInit {
   openEdit(p: Pay | null) {
     if (!this.suppliers().length && !p) { this.toast.show('أضِف مورداً أولاً قبل تسجيل دفعة'); return; }
     this.e = p ? { id: p.id, rev: p.rev, paymentNo: p.paymentNo, supplierId: p.supplierId, date: p.date, direction: p.direction === 'collect' ? 'collect' : 'pay', method: p.method || 'نقدي', amount: String(p.amount ?? ''),
-      general: !p.invoiceId, invoiceId: p.invoiceId || '', transferRef: p.transferRef || '', notes: p.notes || '', extraFields: Array.isArray(p.extraFields) ? p.extraFields.map((x) => ({ ...x })) : [], attachments: p.attachments ?? [] }
-      : { supplierId: this.f.supplierId || '', date: new Date().toISOString().slice(0, 10), direction: 'pay', method: 'نقدي', amount: '', general: false, transferRef: '', notes: '', extraFields: [], attachments: [], treasuryId: this.treasuries().length === 1 ? this.treasuries()[0].id : '' };
+      general: !p.invoiceId, invoiceId: p.invoiceId || '', transferRef: p.transferRef || '', chequeBank: p.chequeBank || '', chequeDue: p.chequeDue || '', notes: p.notes || '', extraFields: Array.isArray(p.extraFields) ? p.extraFields.map((x) => ({ ...x })) : [], attachments: p.attachments ?? [] }
+      : { supplierId: this.f.supplierId || '', date: new Date().toISOString().slice(0, 10), direction: 'pay', method: 'نقدي', amount: '', general: false, transferRef: '', chequeBank: '', chequeDue: '', notes: '', extraFields: [], attachments: [], treasuryId: this.treasuries().length === 1 ? this.treasuries()[0].id : '' };
     this.error.set(''); this.open.set([]); this.modal.set('edit');
     void this.loadOpen();
   }
@@ -274,7 +281,8 @@ export class SupplierPaymentsPage implements OnInit {
     if (!/^\d{1,14}(\.\d{1,6})?$/.test(amount) || !(Number(amount) > 0)) { this.toast.show('أدخل مبلغاً صحيحاً'); return; }
     const checked = e['general'] ? [] : this.open().filter((i) => i.checked && Number(plain(i.amount)) > 0);
     const extraFields = (e['extraFields'] as { label: string; value: string }[]).map((x) => ({ label: x.label.trim() || 'خانة', value: x.value.trim() })).filter((x) => x.value);
-    const common = { supplierId: e['supplierId'], date: e['date'], direction: e['direction'], method: e['method'], amount, transferRef: String(e['transferRef'] ?? '').trim(), notes: String(e['notes'] ?? '').trim(), extraFields };
+    const common = { supplierId: e['supplierId'], date: e['date'], direction: e['direction'], method: e['method'], amount, transferRef: String(e['transferRef'] ?? '').trim(), ...(e['method'] === 'شيك' ? { chequeBank: String(e['chequeBank'] ?? '').trim(), chequeDue: String(e['chequeDue'] ?? '') } : {}), notes: String(e['notes'] ?? '').trim(), extraFields };
+    if (e['method'] === 'شيك' && !String(e['transferRef'] ?? '').trim()) { this.error.set('اكتب رقم الشيك'); return; }
     this.busy.set(true); this.error.set('');
     try {
       if (e['id']) {

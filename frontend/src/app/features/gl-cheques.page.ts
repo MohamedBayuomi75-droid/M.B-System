@@ -36,14 +36,14 @@ const OUTCOME: Record<string, string> = { cleared: 'اتحصّل / اتصرف', 
           <div class="card" style="padding:14px;margin-bottom:14px;" [attr.id]="'chqPanel-' + dir">
             <h3 style="margin:0 0 8px;">{{ dir === 'in' ? 'شيكات واردة تحت التحصيل' : 'شيكات صادرة تحت الصرف' }}</h3>
             <div class="table-wrap"><table class="data-table chq-pending" [attr.id]="'chqPending-' + dir">
-              <thead><tr>@if (can('add')) { <th></th> }<th>المستند</th><th>رقم الشيك / المرجع</th><th>النوع</th><th>الطرف</th><th>التاريخ</th><th>المبلغ</th></tr></thead>
+              <thead><tr>@if (can('add')) { <th></th> }<th>المستند</th><th>رقم الشيك / المرجع</th><th>البنك</th><th>الاستحقاق</th><th>النوع</th><th>الطرف</th><th>التاريخ</th><th>المبلغ</th></tr></thead>
               <tbody>
                 @for (r of d.rows; track r.sourceType + r.sourceId) {
                   <tr>@if (can('add')) { <td><input type="checkbox" class="chq-pick" [checked]="picked().has(key(r))" (change)="toggle(r, dir)"></td> }
-                    <td style="font-family:monospace;">{{ r.code }}</td><td style="font-family:monospace;">{{ r.ref || '—' }}</td><td>{{ r.sourceTypeLabel }}</td><td>{{ r.partyName }}</td><td>{{ r.date }}</td><td style="text-align:left;">{{ m(r.amount) }}</td></tr>
-                } @empty { <tr><td [attr.colspan]="can('add') ? 7 : 6" style="text-align:center;color:var(--ink-soft);padding:24px;">مفيش شيكات {{ dir === 'in' ? 'تحت التحصيل' : 'تحت الصرف' }}</td></tr> }
+                    <td style="font-family:monospace;">{{ r.code }}</td><td style="font-family:monospace;">{{ r.ref || '—' }}</td><td>{{ r.bank || '—' }}</td><td [style.color]="overdue(r) ? 'var(--danger,#b3261e)' : null">{{ r.due || '—' }}@if (overdue(r)) { <span class="badge badge-err">متأخر</span> }</td><td>{{ r.sourceTypeLabel }}</td><td>{{ r.partyName }}</td><td>{{ r.date }}</td><td style="text-align:left;">{{ m(r.amount) }}</td></tr>
+                } @empty { <tr><td [attr.colspan]="can('add') ? 9 : 8" style="text-align:center;color:var(--ink-soft);padding:24px;">مفيش شيكات {{ dir === 'in' ? 'تحت التحصيل' : 'تحت الصرف' }}</td></tr> }
               </tbody>
-              <tfoot><tr><td [attr.colspan]="can('add') ? 6 : 5" style="font-weight:700;">الإجمالي ({{ d.totals.count }} شيك)</td><td class="chq-total" style="text-align:left;font-weight:700;">{{ m(d.totals.amount) }}</td></tr></tfoot>
+              <tfoot><tr><td [attr.colspan]="can('add') ? 8 : 7" style="font-weight:700;">الإجمالي ({{ d.totals.count }} شيك)</td><td class="chq-total" style="text-align:left;font-weight:700;">{{ m(d.totals.amount) }}</td></tr></tfoot>
             </table></div>
             @if (can('add') && picked().size && pickDir() === dir) {
               <div id="chqForm" style="border-top:1px solid var(--line,#ddd);margin-top:12px;padding-top:12px;">
@@ -88,6 +88,7 @@ export class GlChequesPage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly session = inject(SessionService);
   readonly dirs: ('in' | 'out')[] = ['in', 'out'];
+  overdue(r: { due?: string }): boolean { return !!r.due && r.due < new Date().toISOString().slice(0, 10); }
   readonly pend = signal<Record<string, P>>({});
   readonly pickDir = signal<'in' | 'out' | ''>('');
   readonly error = signal('');

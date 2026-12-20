@@ -27,6 +27,8 @@ export class CreatePaymentDto {
   @ApiPropertyOptional({ description: 'دفعة عامة (مقدمة / تحت الحساب) من غير ربط بفاتورة' }) @IsOptional() @IsBoolean() general?: boolean;
   @ApiPropertyOptional({ type: [AllocationDto] }) @IsOptional() @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => AllocationDto) allocations?: AllocationDto[];
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) transferRef?: string;
+  @ApiPropertyOptional({ description: 'شيك: البنك المسحوب عليه' }) @IsOptional() @IsString() @MaxLength(120) chequeBank?: string;
+  @ApiPropertyOptional({ description: 'شيك: تاريخ الاستحقاق (فاضي لو مش محدد)' }) @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) chequeDue?: string;
   @ApiPropertyOptional({ type: [ExtraFieldDto] }) @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => ExtraFieldDto) extraFields?: ExtraFieldDto[];
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) notes?: string;
   @ApiPropertyOptional({ description: 'الخزنة / البنك (10.3، د-8) — إلزامي لو فيه خزاين متعرّفة' }) @IsOptional() @IsString() @MaxLength(80) treasuryId?: string;
@@ -41,6 +43,8 @@ export class UpdatePaymentDto {
   @ApiProperty() @IsMoneyString() amount: string;
   @ApiPropertyOptional({ description: 'فاضي = دفعة عامة' }) @IsOptional() @IsString() @MaxLength(80) invoiceId?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) transferRef?: string;
+  @ApiPropertyOptional({ description: 'شيك: البنك المسحوب عليه' }) @IsOptional() @IsString() @MaxLength(120) chequeBank?: string;
+  @ApiPropertyOptional({ description: 'شيك: تاريخ الاستحقاق (فاضي لو مش محدد)' }) @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) chequeDue?: string;
   @ApiPropertyOptional({ type: [ExtraFieldDto] }) @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => ExtraFieldDto) extraFields?: ExtraFieldDto[];
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) notes?: string;
 }

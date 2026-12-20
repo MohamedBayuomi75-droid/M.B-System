@@ -1963,6 +1963,14 @@
       "example": "1000.000000",
       "type": "string"
      },
+     "chequeBank": {
+      "description": "شيك: البنك المسحوب عليه",
+      "type": "string"
+     },
+     "chequeDue": {
+      "description": "شيك: تاريخ الاستحقاق (فاضي لو مش محدد)",
+      "type": "string"
+     },
      "date": {
       "example": "2026-11-22",
       "type": "string"
@@ -6823,6 +6831,14 @@
    "UpdatePaymentDto": {
     "properties": {
      "amount": {
+      "type": "string"
+     },
+     "chequeBank": {
+      "description": "شيك: البنك المسحوب عليه",
+      "type": "string"
+     },
+     "chequeDue": {
+      "description": "شيك: تاريخ الاستحقاق (فاضي لو مش محدد)",
       "type": "string"
      },
      "date": {
