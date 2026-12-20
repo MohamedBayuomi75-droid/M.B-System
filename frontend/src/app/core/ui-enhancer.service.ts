@@ -53,6 +53,15 @@ export class UiEnhancer {
     this.so.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
     window.addEventListener('resize', () => this.slideLater());
     this.slideLater();
+    // مزامنة وجوه القوائم بعد أي ضغطة (مثلاً «مسح الفلاتر» بيغيّر قيمة الـ select من غير حدث)
+    document.addEventListener('click', () => setTimeout(() => this.schedule(), 60), true);
+    // Ctrl+K / ⌘K: يفتح البحث الشامل (زي لوحة الأوامر في النموذج)
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        const gs = document.getElementById('gSearch') as HTMLInputElement | null;
+        if (gs) { e.preventDefault(); gs.focus(); gs.select(); }
+      }
+    });
     document.addEventListener('change', (e) => { if ((e.target as HTMLElement)?.matches?.('.lx table input[type="checkbox"]')) this.selBar(); });
   }
   // شريط «تم تحديد N» (عرض بس): بيعدّ النقط المفعّلة في صفوف الجداول، وزرار «إلغاء التحديد» بيطفيها بضغطة حقيقية عشان Angular يعرف
@@ -71,7 +80,19 @@ export class UiEnhancer {
   private so?: MutationObserver;
   private sraf = 0;
   private slideLater() { if (this.sraf) return; this.sraf = requestAnimationFrame(() => { this.sraf = 0; this.sliders(); }); }
+  // تلاشي هادي لجسم الجدول لما صفوفه تتغيّر (فلترة/ترتيب/صفحة): بيتقارن بتوقيع الصفوف، وأول ظهور من غير حركة
+  private readonly bodySig = new WeakMap<HTMLTableSectionElement, string>();
+  private fadeBodies() {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    document.querySelectorAll<HTMLTableSectionElement>('.lx .table-wrap tbody').forEach((tb) => {
+      const sig = tb.rows.length + '|' + (tb.rows[0]?.textContent ?? '').slice(0, 40) + '|' + (tb.rows[tb.rows.length - 1]?.textContent ?? '').slice(0, 40);
+      const prev = this.bodySig.get(tb);
+      this.bodySig.set(tb, sig);
+      if (prev !== undefined && prev !== sig && tb.animate) tb.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.4, 0, .2, 1)' });
+    });
+  }
   private sliders() {
+    this.fadeBodies();
     document.querySelectorAll<HTMLElement>('.lx .nav.nav-sections, .lx .tabs, .lx .dz-presets').forEach((box) => {
       const a = box.querySelector<HTMLElement>('.nav-btn.active, .tab-btn.active, button.on');
       if (!a || !a.offsetWidth) { box.style.setProperty('--iw', '0px'); return; }
@@ -86,7 +107,69 @@ export class UiEnhancer {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private later() { clearTimeout(this.timer); this.timer = setTimeout(() => this.schedule(), 100); }
   private schedule() { if (this.raf) return; this.raf = requestAnimationFrame(() => { this.raf = 0; this.run(); }); }
-  private run() { this.cards(); this.tables(); this.filters(); this.countUps(); this.cardIcons(); }
+  private run() { this.cards(); this.tables(); this.filters(); this.countUps(); this.cardIcons(); this.selects(); }
+
+  // ───── قوائم الفلاتر المخصصة (شكل بس): الـ select الحقيقي فاضل في الصفحة (مخفي بصرياً) وهو اللي Angular بيقرأ منه ويكتب فيه،
+  // والاختيار بيكتب select.value ويبعت input/change. بتشتغل على قوايم الفلاتر بس، مش على نماذج الإدخال
+  private static readonly FSEL = '.lx :is(.filters-row, .filters-bar, .filters, .dly-filters, .filters-bar-inline) select:not([multiple]):not([size])';
+  private panel?: HTMLElement;
+  private panelFor?: HTMLSelectElement;
+  private selects() {
+    document.querySelectorAll<HTMLElement>('.mbx').forEach((f) => { const sel = (f as unknown as { _sel?: HTMLSelectElement })._sel; if (!sel || !sel.isConnected) { if (this.panelFor === sel) this.closePanel(); f.remove(); } });
+    document.querySelectorAll<HTMLSelectElement>(UiEnhancer.FSEL).forEach((sel) => {
+      if (sel.closest('.st-dup, mb-select')) return;
+      let face = (sel as unknown as { _face?: HTMLButtonElement })._face;
+      if (!face || !face.isConnected) {
+        face = document.createElement('button'); face.type = 'button'; face.className = 'mbx'; face.setAttribute('role', 'combobox'); face.setAttribute('aria-haspopup', 'listbox');
+        face.innerHTML = '<span class="mbx-v"></span><i class="mbx-chv" aria-hidden="true"></i>';
+        (face as unknown as { _sel: HTMLSelectElement })._sel = sel; (sel as unknown as { _face: HTMLButtonElement })._face = face;
+        const f = face; face.addEventListener('click', (e) => { e.stopPropagation(); this.panelFor === sel ? this.closePanel() : this.openPanel(sel, f); });
+        face.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (this.panelFor !== sel) this.openPanel(sel, f); } });
+        sel.classList.add('mbx-native'); sel.tabIndex = -1; sel.setAttribute('aria-hidden', 'true');
+        sel.after(face);
+      }
+      const label = (sel.selectedOptions[0]?.textContent ?? '').trim();
+      const v = face.querySelector('.mbx-v')!;
+      if (v.textContent !== label) v.textContent = label;
+      face.classList.toggle('mbx-ph', !sel.value);
+      if (face.disabled !== sel.disabled) face.disabled = sel.disabled;
+      const al = sel.getAttribute('aria-label') ?? sel.closest('.field')?.querySelector('label')?.textContent?.trim() ?? '';
+      if (al && face.getAttribute('aria-label') !== al) face.setAttribute('aria-label', al);
+    });
+  }
+  private closePanel() { this.panel?.remove(); this.panel = undefined; this.panelFor = undefined; }
+  private openPanel(sel: HTMLSelectElement, face: HTMLButtonElement) {
+    this.closePanel();
+    const opts = Array.from(sel.options).filter((o) => !o.hidden);
+    const p = document.createElement('div'); p.className = 'mbx-panel'; p.setAttribute('role', 'listbox'); p.tabIndex = -1;
+    const search = opts.length > 5;
+    p.innerHTML = (search ? '<div class="mbx-sb"><input type="text" autocomplete="off" placeholder="بحث..." aria-label="بحث في الخيارات"></div>' : '') + '<div class="mbx-lst"></div>';
+    const lst = p.querySelector('.mbx-lst') as HTMLElement, inp = p.querySelector('input') as HTMLInputElement | null;
+    let hi = Math.max(0, opts.findIndex((o) => o.value === sel.value)), shown = opts;
+    const draw = () => {
+      lst.innerHTML = '';
+      shown.forEach((o, i) => { const d = document.createElement('div'); d.className = 'mbx-opt' + (i === hi ? ' hi' : '') + (o.value === sel.value ? ' so' : ''); d.setAttribute('role', 'option'); d.textContent = (o.textContent ?? '').trim() || '—'; if (o.value === sel.value) d.insertAdjacentHTML('beforeend', '<i class="mbx-ck">✓</i>'); d.addEventListener('mousemove', () => { if (hi !== i) { hi = i; lst.querySelectorAll('.mbx-opt').forEach((x, k) => x.classList.toggle('hi', k === i)); } }); d.addEventListener('click', () => pick(o)); lst.appendChild(d); });
+      if (!shown.length) lst.innerHTML = '<div class="mbx-none">مفيش نتائج</div>';
+    };
+    const pick = (o: HTMLOptionElement) => { sel.value = o.value; sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); this.closePanel(); face.focus(); this.schedule(); };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowDown') { hi = Math.min(shown.length - 1, hi + 1); draw(); e.preventDefault(); }
+      else if (e.key === 'ArrowUp') { hi = Math.max(0, hi - 1); draw(); e.preventDefault(); }
+      else if (e.key === 'Enter') { if (shown[hi]) pick(shown[hi]); e.preventDefault(); }
+      else if (e.key === 'Escape') { this.closePanel(); face.focus(); e.stopPropagation(); }
+    };
+    p.addEventListener('keydown', key);
+    inp?.addEventListener('input', () => { const q = inp.value.trim(); shown = q ? opts.filter((o) => (o.textContent ?? '').includes(q)) : opts; hi = 0; draw(); });
+    draw();
+    const r = face.getBoundingClientRect();
+    p.style.minWidth = Math.max(r.width, 190) + 'px'; p.style.top = r.bottom + 6 + 'px';
+    if (getComputedStyle(face).direction === 'rtl') p.style.right = Math.max(8, window.innerWidth - r.right) + 'px'; else p.style.left = Math.max(8, r.left) + 'px';
+    document.body.appendChild(p); this.panel = p; this.panelFor = sel;
+    const offClick = (e: Event) => { if (!p.contains(e.target as Node) && !face.contains(e.target as Node)) { this.closePanel(); document.removeEventListener('click', offClick, true); window.removeEventListener('resize', onResize); } };
+    const onResize = () => { this.closePanel(); window.removeEventListener('resize', onResize); document.removeEventListener('click', offClick, true); };
+    document.addEventListener('click', offClick, true); window.addEventListener('resize', onResize);
+    (inp ?? p).focus();
+  }
 
   // ───── أيقونة دائرية فوق عنوان كروت الأرقام (عرض بس: attribute على العنوان والرسم من CSS) ─────
   private static readonly ICONS: [RegExp, string][] = [[/ضريب|دمغ|ق\.?م/, '🏷️'], [/مخصوم|خصم|استقطاع/, '➖'], [/دفع|مدفوع|تحصيل|مسدد/, '💰'], [/صافي|متبقي|رصيد/, '⚖️'], [/عميل|عملاء/, '🤝'], [/مورد/, '🚚'], [/مشروع|مشاريع/, '🏗️'], [/موظف|عامل|عمال|حضور|عمالة/, '👷'], [/معدة|معدات/, '🚜'], [/مخزن|صنف|مخزون/, '📦'], [/قيمة|إجمالي|اجمالي|تكلفة|مصروف|إيراد/, '🧾'], [/عدد/, '📄']];
