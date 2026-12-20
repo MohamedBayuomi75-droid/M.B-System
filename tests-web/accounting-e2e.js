@@ -311,7 +311,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   eq([yc2.status(), yc2Code], [400, 'EXISTS'], 'قيد إقفال واحد شغّال للسنة');
 
   console.log('[10.8] بوابة التفعيل: الفحوصات، وتقرير البروفة، والسجل، ومفتاح التفعيل');
-  await page.goto(url + '/app/accounting/activation'); await page.waitForSelector('#glActGates'); await settle(400);
+  await page.goto(url + '/app/accounting/posting'); await page.waitForSelector('#glActGates'); await settle(400);
   let actApi = (await api('GET', '/api/v1/gl/activation')).body;
   eq([await page.innerText('#glActMode'), actApi.mode], ['وضع ظل', 'shadow'], 'الحالة «وضع ظل»');
   eq(await page.evaluate(() => [...document.querySelectorAll('#glActGates tbody tr')].map((tr) => [tr.getAttribute('data-code'), tr.getAttribute('data-ok')])), actApi.gates.map((g) => [g.code, String(g.ok)]), 'الفحوصات = السيرفر');

@@ -27,7 +27,7 @@ describe('web section order', () => {
     expect(keys('accounts')).toEqual(['expenses', 'costs', 'hub.revenue', 'hub.payments', 'gl.treasury', 'hub.ledger']);
     expect(keys('accounts')).not.toContain('gl.reports');
     expect(keys('accounts')).not.toContain('gl.activation');
-    expect(keys('settings')).toContain('gl.activation');
+    expect(keys('settings')).not.toContain('gl.activation'); // اندمجت مع «الترحيل من المستندات»
     expect(keys('reports')).toEqual(expect.arrayContaining(['gl.reports', 'gl.statements', 'reports.statements', 'costs.all']));
   });
   it('splits equipment from HR and projects from clients, safety before accounts', () => {

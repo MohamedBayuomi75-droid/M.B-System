@@ -12,7 +12,7 @@ export const HUBS: readonly HubDef[] = [
   { id: 'payments', key: 'hub.payments', label: 'المدفوعات', icon: '💳', sub: 'دفعات الموردين ومقاولي الباطن وصرف المستحقات',
     children: [{ key: 'ledger.payments', moved: true }, { key: 'workerDues', moved: true }, { key: 'subcontractors.home', ref: true }] },
   { id: 'ledger', key: 'hub.ledger', label: 'الدفتر العام', icon: '📚', sub: 'الدليل والفترات والقيود والترحيل والمطابقة',
-    children: ['gl.accounts', 'gl.costCenters', 'gl.periods', 'gl.opening', 'gl.journals', 'gl.posting', 'gl.reconciliation'].map((key) => ({ key, moved: true })) },
+    children: ['gl.accounts', 'gl.costCenters', 'gl.periods', 'gl.opening', 'gl.journals', 'gl.posting', 'gl.activation', 'gl.reconciliation'].map((key) => ({ key, moved: true })) },
 ];
 export const HUB_BY_KEY = new Map(HUBS.map((h) => [h.key, h]));
 /** الصفحات اللي اتنقلت جوه صفحة رئيسية (مش في القايمة الجانبية) */

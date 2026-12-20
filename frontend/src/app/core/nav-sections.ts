@@ -47,5 +47,5 @@ export const NAV_SECTIONS: readonly LegacyNavSection[] = [
   { ...made('accounts', 'المحاسبة والحسابات', ACCOUNTING_PAGES), pages: ACCOUNTING_PAGES.map((k) => (k === 'expenses' ? ['expenses', 'المصاريف'] : k === 'costs' ? ['costs', 'التكاليف'] : page(k)) as [string, string]) },
   { ...keep('reports'), pages: [...keep('reports').pages, ['gl.reports', 'ميزان المراجعة وكشف الحساب'], page('gl.statements'), page('reports.statements'), page('costs.all')] },
   keep('archive'),
-  { ...keep('settings'), pages: [...keep('settings').pages, page('gl.activation')] },
+  keep('settings'),
 ];

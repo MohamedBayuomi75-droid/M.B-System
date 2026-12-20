@@ -304,6 +304,7 @@ export abstract class AccountingBase implements OnInit {
       }
       else if (this.tab() === 'recon') this.rc.set(await firstValueFrom(this.http.get<P>(`/api/v1/gl/posting/reconciliation${this.qs(this.rcf)}`)));
       else if (this.tab() === 'posting') {
+        if (this.session.can('gl.activation', 'view')) { const a = await firstValueFrom(this.http.get<P>('/api/v1/gl/activation')); this.act.set(a); this.glMode.set(a.mode); }
         const [t, b] = await Promise.all([firstValueFrom(this.http.get<P>('/api/v1/gl/posting/templates')), firstValueFrom(this.http.get<P>('/api/v1/gl/posting/batches'))]);
         this.pt.set(t); this.pb.set(b);
         if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options')));

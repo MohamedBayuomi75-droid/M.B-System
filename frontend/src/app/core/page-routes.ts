@@ -86,7 +86,7 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'gl.opening', label: 'الأرصدة الافتتاحية', icon: 'flag', target: 'angular', path: '/accounting/opening' },
   { key: 'gl.statements', label: 'القوائم المالية', icon: 'summarize', target: 'angular', path: '/accounting/statements' },
   { key: 'gl.reconciliation', label: 'مطابقة الحسابات الفرعية', icon: 'balance', target: 'angular', path: '/accounting/reconciliation' },
-  { key: 'gl.activation', label: 'بوابة التفعيل', icon: 'vpn_key', target: 'angular', path: '/accounting/activation' },
+  { key: 'gl.activation', label: 'بوابة التفعيل', icon: 'vpn_key', target: 'angular', path: '/accounting/posting' },
   { key: 'clients.customers', label: 'العملاء', icon: 'groups', target: 'angular', path: '/customers' },
   { key: 'clients.boqs', label: 'المقايسات', icon: 'straighten', target: 'angular', path: '/client-boqs' },
   { key: 'clients.workSurveys', label: 'أعمال الحصر', icon: 'square_foot', target: 'angular', path: '/client-surveys' },
