@@ -79,6 +79,7 @@ export class CreateSubPaymentDto {
   @ApiProperty({ enum: ['pay', 'retention'], description: 'سداد المستحق أو رد المحتجز' }) @IsIn(['pay', 'retention']) kind: 'pay' | 'retention';
   @ApiProperty() @Matches(DATE) date: string;
   @ApiProperty({ example: '1000.000000' }) @IsMoneyString() amount: string;
+  @ApiPropertyOptional({ description: 'المشروع اللي الدفعة تخصه (اختياري) — لازم يكون مشروع للمقاول عليه عقد' }) @IsOptional() @IsString() @Length(0, 200) projectId?: string;
   @ApiPropertyOptional({ enum: PAY_METHODS }) @IsOptional() @IsIn(PAY_METHODS) method?: string;
   @ApiPropertyOptional({ description: 'الخزنة / البنك — إلزامي لو فيه خزاين متعرّفة' }) @IsOptional() @IsString() @Length(0, 80) treasuryId?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 200) transferRef?: string;

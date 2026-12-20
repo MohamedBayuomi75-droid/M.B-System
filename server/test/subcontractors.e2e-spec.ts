@@ -91,8 +91,10 @@ describe('subcontractors (phase 1)', () => {
     const first = (await pay({}).expect(201)).body;
     expect(first).toMatchObject({ kind: 'pay', amount: '1000.000000', status: 'سارية' });
     expect(first.code).toMatch(/^SCP-\d{4}-00001$/);
+    expect(first.projectId).toBeNull();
+    expect((await pay({ amount: '10', projectId: 'p-other' })).body.code).toBe('PROJECT_NOT_IN_CONTRACTS');
     expect((await pay({ kind: 'retention', amount: '400.01' })).body.code).toBe('OVER_BALANCE');
-    await pay({ kind: 'retention', amount: '150', date: '2027-03-05' }).expect(201);
+    expect((await pay({ kind: 'retention', amount: '150', date: '2027-03-05', projectId: 'p1' }).expect(201)).body.projectId).toBe('p1');
     const row = async () => (await api(admin).get(`${B}/parties`)).body.find((x: { id: string }) => x.id === p);
     expect(await row()).toMatchObject({ payable: '3600.000000', paid: '1000.000000', due: '2600.000000', retention: '400.000000', returned: '150.000000', retentionDue: '250.000000' });
 

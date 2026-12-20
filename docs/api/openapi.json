@@ -2143,6 +2143,10 @@
      "notes": {
       "type": "string"
      },
+     "projectId": {
+      "description": "المشروع اللي الدفعة تخصه (اختياري) — لازم يكون مشروع للمقاول عليه عقد",
+      "type": "string"
+     },
      "subcontractorId": {
       "type": "string"
      },

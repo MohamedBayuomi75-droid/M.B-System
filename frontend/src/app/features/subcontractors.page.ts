@@ -147,9 +147,9 @@ const micro = (v: unknown): bigint => { const [i, d = ''] = String(v || '0').spl
             }
             @case ('payments') {
               <div class="table-wrap"><table class="data-table" id="ptPayments">
-                <thead><tr><th>الرقم</th><th>النوع</th><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th><th>المرجع</th><th>الحالة</th>@if (hasJournals()) { <th>القيد</th> }<th></th></tr></thead>
+                <thead><tr><th>الرقم</th><th>النوع</th><th>المشروع</th><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th><th>المرجع</th><th>الحالة</th>@if (hasJournals()) { <th>القيد</th> }<th></th></tr></thead>
                 <tbody>@for (x of payments(); track x.id) {
-                  <tr><td>{{ x.code }}</td><td>{{ kind(x.kind) }}</td><td>{{ x.date }}</td><td>{{ m(x.amount) }}</td><td>{{ x.method }}</td><td>{{ x.transferRef }}</td>
+                  <tr><td>{{ x.code }}</td><td>{{ kind(x.kind) }}</td><td>{{ x.projectId ? projectName(x.projectId) : '—' }}</td><td>{{ x.date }}</td><td>{{ m(x.amount) }}</td><td>{{ x.method }}</td><td>{{ x.transferRef }}</td>
                     <td>{{ x.status }}@if (x.cancelReason) { <small> — {{ x.cancelReason }}</small> }</td>
                     @if (hasJournals()) { <td><a routerLink="/accounting/journals" class="jr-link" [attr.data-jr]="x.id" style="font-size:12px;">{{ jlabel(x.id) }}</a></td> }
                     <td>@if (can().edit && x.status === 'سارية') { <button type="button" class="btn btn-outline btn-sm py-cancel" (click)="cancelling.set(x.id); reason = ''">إلغاء</button> }</td></tr>
@@ -167,6 +167,7 @@ const micro = (v: unknown): bigint => { const [i, d = ''] = String(v || '0').spl
                   <p style="margin:0 0 8px;font-size:12.5px;color:var(--ink-soft);">المستحق الباقي {{ m(p.due) }} · المحتجز الباقي {{ m(p.retentionDue) }}@if (p.materials && m(p.materials) !== m('0')) { · خامات مصروفة {{ m(p.materials) }} }</p>
                   <div class="info-grid">
                     <div class="info-field"><label>النوع</label><select id="pyKind" [(ngModel)]="py.kind"><option value="pay">سداد من المستحق</option><option value="retention">رد محتجز</option></select></div>
+                    <div class="info-field"><label>المشروع (اختياري)</label><select id="pyProject" [(ngModel)]="py.projectId"><option value="">— من غير مشروع —</option>@for (c of myContracts(); track c.id) { <option [value]="c.projectId">{{ projectName(c.projectId) }}</option> }</select></div>
                     <div class="info-field"><label>المبلغ *</label><input id="pyAmount" inputmode="decimal" [(ngModel)]="py.amount"></div>
                     <div class="info-field"><label>التاريخ *</label><input id="pyDate" type="date" [(ngModel)]="py.date"></div>
                     <div class="info-field"><label>طريقة الدفع</label><select id="pyMethod" [(ngModel)]="py.method">@for (mm of methods; track mm) { <option [value]="mm">{{ mm }}</option> }</select></div>
@@ -309,7 +310,7 @@ export class SubcontractorsPage implements OnInit {
     this.statement.set(null);
     try { this.statement.set(await this.get<P>(`/parties/${this.activeId()}/statement`)); } catch (e) { this.error.set(errorMessage(e, 'تعذر التحميل')); }
   }
-  private blankPayment(): P { return { kind: 'pay', amount: '', date: new Date().toISOString().slice(0, 10), method: 'نقدي', treasuryId: '', transferRef: '', notes: '' }; }
+  private blankPayment(): P { return { kind: 'pay', amount: '', date: new Date().toISOString().slice(0, 10), method: 'نقدي', projectId: '', treasuryId: '', transferRef: '', notes: '' }; }
   pay(p: P) {
     return this.run(async () => {
       const r = await this.post<P>('/payments', { ...this.clean(this.py), amount: String(this.py.amount).trim(), subcontractorId: p.id });

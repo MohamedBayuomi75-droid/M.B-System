@@ -292,7 +292,7 @@ export class SubcontractorsService implements OnModuleInit {
 
   // ---------- السداد
   private paymentDto(p: PaymentRow) {
-    return { id: p.id, code: p.code, subcontractorId: p.subcontractor_id, kind: p.kind, date: p.pay_date, amount: p.amount, method: p.method, treasuryId: p.treasury_id, transferRef: p.transfer_ref, notes: p.notes,
+    return { id: p.id, code: p.code, subcontractorId: p.subcontractor_id, kind: p.kind, date: p.pay_date, amount: p.amount, method: p.method, treasuryId: p.treasury_id, projectId: p.project_id, transferRef: p.transfer_ref, notes: p.notes,
       status: p.status, cancelReason: p.cancel_reason, rev: p.rev };
   }
   /** الدفعات على مستوى المقاول: لازم المستخدم يشوف كل مشروعات مستخلصاته */
@@ -313,13 +313,15 @@ export class SubcontractorsService implements OnModuleInit {
     const id = await this.tx.run(async (em) => {
       await this.mustParty(dto.subcontractorId, em, true);
       const certs = await this.fullView(u, dto.subcontractorId, em);
+      const projectId = dto.projectId?.trim() || null;
+      if (projectId && !(await this.repo.contracts(dto.subcontractorId)).some((c) => c.project_id === projectId)) throw new UnprocessableEntityException(err(422, 'PROJECT_NOT_IN_CONTRACTS', 'المشروع ده مالوش عقد مع المقاول'));
       const b = balances(certs, await this.repo.payments(dto.subcontractorId, em), (await this.repo.materials(dto.subcontractorId, em)).map((m) => m.value));
       const left = dto.kind === 'pay' ? b.due : b.retentionDue;
       if (amount.cmp(left.toFixed()) > 0) throw new UnprocessableEntityException(err(422, 'OVER_BALANCE', `المبلغ أكبر من ${dto.kind === 'pay' ? 'المستحق الباقي' : 'المحتجز الباقي'} (${left.toFixed()})`));
       const id = await this.repo.newId(em); const y = year();
       const n = await this.numbering.issue(em, `${SUB_PAY_DOC_TYPE}:${y}`, SUB_PAY_DOC_TYPE, id, u.id);
       await this.repo.insert(em, 'subcontractor_payments', { id, code: `SCP-${y}-${pad(n)}`, subcontractor_id: dto.subcontractorId, kind: dto.kind, pay_date: dto.date, amount: amount.toFixed(),
-        method: dto.method ?? null, treasury_id: treasuryId, transfer_ref: dto.transferRef ?? null, notes: dto.notes ?? null, created_by: u.id });
+        method: dto.method ?? null, treasury_id: treasuryId, project_id: projectId, transfer_ref: dto.transferRef ?? null, notes: dto.notes ?? null, created_by: u.id });
       return id;
     });
     await this.log(u, 'subcontractor-payment.create', 'subcontractor_payments', id, { subcontractorId: dto.subcontractorId, kind: dto.kind, amount: amount.toFixed() }, req);
