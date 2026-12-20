@@ -282,7 +282,8 @@ const VIEWS: Record<string, (v: P) => View> = {
     }
     @keyframes dzIn { from { opacity: .45; } }
     .dz a.stat-card, .dz .kpi-card, .dz .dash-section, .dz .dz-work { animation-duration: .7s !important; animation-delay: 0s !important; animation-timing-function: cubic-bezier(.4, 0, .2, 1) !important; }
-    @media (hover: none) { .dz .dz-more { position: static; opacity: 1; pointer-events: auto; border: 0; border-top: 1px dashed #ddd; border-radius: 0; box-shadow: none; padding: 6px 0 0; margin-top: 6px; } }
+    @media (hover: none) { .dz .dz-more { position: static; opacity: 1; pointer-events: auto; border: 0; border-top: 1px dashed #ddd; border-radius: 0; box-shadow: none; padding: 6px 0 0; margin-top: 6px; background: transparent; }
+      .dz .dz-grid > a.stat-card:nth-child(2) .dz-more { color: #f3ecd8; border-top-color: rgba(243, 236, 216, .25); } }
     @media (prefers-reduced-motion: no-preference) { .dz .dz-ink { transition: transform .55s cubic-bezier(.22, .61, .36, 1), width .55s cubic-bezier(.22, .61, .36, 1); } }
     @media (prefers-reduced-motion: reduce) { .dz * { animation: none !important; transition: none !important; } }
     .dz .dash-section h3 { margin: 6px 0 8px; font-size: 15px; }

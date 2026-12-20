@@ -172,7 +172,7 @@ export class UiEnhancer {
   }
 
   // ───── أيقونة دائرية فوق عنوان كروت الأرقام (عرض بس: attribute على العنوان والرسم من CSS) ─────
-  private static readonly ICONS: [RegExp, string][] = [[/ضريب|دمغ|ق\.?م/, '🏷️'], [/مخصوم|خصم|استقطاع/, '➖'], [/دفع|مدفوع|تحصيل|مسدد/, '💰'], [/صافي|متبقي|رصيد/, '⚖️'], [/عميل|عملاء/, '🤝'], [/مورد/, '🚚'], [/مشروع|مشاريع/, '🏗️'], [/موظف|عامل|عمال|حضور|عمالة/, '👷'], [/معدة|معدات/, '🚜'], [/مخزن|صنف|مخزون/, '📦'], [/قيمة|إجمالي|اجمالي|تكلفة|مصروف|إيراد/, '🧾'], [/عدد/, '📄']];
+  private static readonly ICONS: [RegExp, string][] = [[/ضريب|دمغ|ق\.?م/, '🏷️'], [/مخصوم|خصم|استقطاع/, '📉'], [/دفع|مدفوع|تحصيل|مسدد/, '💰'], [/صافي|متبقي|رصيد/, '⚖️'], [/عميل|عملاء/, '🤝'], [/مورد/, '🚚'], [/مشروع|مشاريع/, '🏗️'], [/موظف|عامل|عمال|حضور|عمالة/, '👷'], [/معدة|معدات/, '🚜'], [/مخزن|صنف|مخزون/, '📦'], [/قيمة|إجمالي|اجمالي|تكلفة|مصروف|إيراد/, '🧾'], [/عدد/, '📄']];
   private cardIcons() {
     document.querySelectorAll<HTMLElement>('.lx .stats-row > .stat-card > .lbl').forEach((l) => {
       if (l.dataset['ic']) return;
@@ -189,13 +189,13 @@ export class UiEnhancer {
       const node = el.firstChild;
       if (el.childNodes.length !== 1 || node?.nodeType !== Node.TEXT_NODE) return;
       const text = node.nodeValue ?? '';
-      const m = text.match(/^(\D*?)(\d[\d,]*)(\.\d+)?(\D*)$/);
+      const ar = hasAr(text), m = toLatin(text).match(/^(\D*?)(\d[\d,]*)(\.\d+)?(\D*)$/);
       if (!m) return;
       const end = parseFloat((m[2] + (m[3] ?? '')).replace(/,/g, ''));
       if (!end) return; // صفر: غالباً لسه بيحمّل، نستنى القيمة الحقيقية
       el.dataset['cu'] = '1';
       const dec = m[3] ? m[3].length - 1 : 0, group = m[2].includes(','), t0 = performance.now();
-      const fmt = (v: number) => m[1] + v.toLocaleString('en', { minimumFractionDigits: dec, maximumFractionDigits: dec, useGrouping: group }) + m[4];
+      const fmt = (v: number) => { const o = m[1] + v.toLocaleString('en', { minimumFractionDigits: dec, maximumFractionDigits: dec, useGrouping: group }) + m[4]; return ar ? toAr(o) : o; };
       let last = text;
       const step = (now: number) => {
         if (node.nodeValue !== last) return; // Angular كتب قيمة جديدة: نسيبها
