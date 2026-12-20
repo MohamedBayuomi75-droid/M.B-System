@@ -15,7 +15,7 @@ describe('supplier invoice VAT suggestion from approved rates', () => {
   afterAll(async () => t?.close());
 
   it('null without an approved rate, then 14% on the net after discount once approved', async () => {
-    expect((await sug(admin, 'date=2026-03-01&baseValue=1000&discountRate=10').expect(200)).body).toEqual({ vat: null });
+    expect((await sug(admin, 'date=2026-03-01&baseValue=1000&discountRate=10').expect(200)).body).toEqual({ vat: null, withheld: null });
     await t.http().post(`${TX}/codes`).set(bearer(admin)).send({ code: 'VAT-STD', name: 'ق.م', category: 'VAT' }).expect(201);
     const d = (await t.http().post(`${TX}/codes/VAT-STD/versions`).set(bearer(admin)).send({ method: 'PERCENT', rate: '14', base: 'NET_OF_DISCOUNT', appliesTo: ['supplier-invoice'], bearer: 'COUNTERPARTY',
       collector: 'COUNTERPARTY_CHARGES', effectiveFrom: '2016-09-03', legalRef: 'مرجع اختباري', changeReason: 'اختبار' }).expect(201)).body;
@@ -24,7 +24,16 @@ describe('supplier invoice VAT suggestion from approved rates', () => {
     const r = (await sug(admin, 'date=2026-03-01&baseValue=1000&discountRate=10').expect(200)).body;
     expect(r.vat).toMatchObject({ code: 'VAT-STD', amount: '126.000000' });
     expect((await sug(admin, 'date=2026-03-01&baseValue=1000').expect(200)).body.vat.amount).toBe('140.000000');
-    expect((await sug(admin, 'date=2010-01-01&baseValue=1000').expect(200)).body).toEqual({ vat: null });
+    expect((await sug(admin, 'date=2010-01-01&baseValue=1000').expect(200)).body).toEqual({ vat: null, withheld: null });
+    // الخصم تحت الحساب حسب النوع: خدمات 3% بحد أدنى 300، وتوريدات من غير نسبة معتمدة = null
+    await t.http().post(`${TX}/codes`).set(bearer(admin)).send({ code: 'WHT-SERV', name: 'خصم خدمات', category: 'WHT' }).expect(201);
+    const w = (await t.http().post(`${TX}/codes/WHT-SERV/versions`).set(bearer(admin)).send({ method: 'PERCENT', rate: '3', base: 'NET_OF_DISCOUNT', minBase: '300', appliesTo: ['supplier-invoice'], bearer: 'COUNTERPARTY',
+      collector: 'COMPANY_WITHHOLDS', effectiveFrom: '2019-01-01', legalRef: 'مرجع اختباري', changeReason: 'اختبار' }).expect(201)).body;
+    await t.http().post(`${TX}/versions/${w.id}/submit`).set(bearer(admin)).expect(200);
+    await t.http().post(`${TX}/versions/${w.id}/approve`).set(bearer(approver.token)).send({ note: 'ok' }).expect(200);
+    expect((await sug(admin, 'date=2026-03-01&baseValue=1000&kind=service').expect(200)).body.withheld).toMatchObject({ code: 'WHT-SERV', amount: '30.000000' });
+    expect((await sug(admin, 'date=2026-03-01&baseValue=1000&kind=goods').expect(200)).body.withheld).toBeNull();
+    expect((await sug(admin, 'date=2026-03-01&baseValue=200&kind=service').expect(200)).body.withheld).toBeNull(); // أقل من الحد الأدنى 300
   });
 
   it('bad input is 400 and a user without invoice access is 403 first', async () => {

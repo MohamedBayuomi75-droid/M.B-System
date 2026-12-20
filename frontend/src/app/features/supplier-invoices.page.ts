@@ -196,7 +196,7 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
             <div class="field"><label>ضريبة القيمة المضافة</label><input type="text" inputmode="decimal" dir="ltr" autocomplete="off" style="text-align:right;" id="inv_vat" [(ngModel)]="e.vat" placeholder="٠.٠٠" /><button type="button" class="btn btn-outline btn-sm" id="inv_vatSuggest" style="margin-top:4px;" (click)="suggestVat()">اقتراح من النسبة المعتمدة</button></div>
             <div class="field"><label>الدمغات</label><input type="text" inputmode="decimal" dir="ltr" autocomplete="off" style="text-align:right;" id="inv_stampDuty" [(ngModel)]="e.stampDuty" placeholder="٠.٠٠" /></div>
             <div class="field"><label>نسبة الخصم %</label><input type="number" step="any" id="inv_discountRate" [(ngModel)]="e.discountRate" (ngModelChange)="whManual = false; suggestWithheld(true)" placeholder="اختياري" /></div>
-            <div class="field"><label>المبلغ المخصوم</label><input type="text" inputmode="decimal" dir="ltr" autocomplete="off" style="text-align:right;" id="inv_withheld" [(ngModel)]="e.withheld" (ngModelChange)="whManual = true" placeholder="٠.٠٠" /></div>
+            <div class="field"><label>المبلغ المخصوم</label><input type="text" inputmode="decimal" dir="ltr" autocomplete="off" style="text-align:right;" id="inv_withheld" [(ngModel)]="e.withheld" (ngModelChange)="whManual = true" placeholder="٠.٠٠" /><select id="inv_whKind" style="margin-top:4px;" [(ngModel)]="whKind"><option value="goods">توريدات</option><option value="service">خدمات</option><option value="fees">أتعاب وعمولات</option></select><button type="button" class="btn btn-outline btn-sm" id="inv_whSuggest" style="margin-top:4px;" (click)="suggestVat(true)">اقتراح الخصم من المعتمد</button></div>
           </div>
           <div class="form-grid cols5" style="margin-top:10px;">
             <div class="field"><label>إجمالي الفاتورة</label><input type="text" dir="ltr" id="inv_totalInvoice" [value]="calcTotal()" placeholder="يُحسب تلقائياً" readonly style="background:var(--paper-2);font-weight:800;text-align:right;" /></div>
@@ -404,11 +404,17 @@ export class SupplierInvoicesPage implements OnInit {
   }
   /** suggestWithheld: النسبة × القيمة ÷ 100 بتتحط في المخصوم، إلا لو المستخدم عدّله يدويًا بعد النسبة */
   /** ق.م من النسبة المعتمدة في الضرائب (VAT-STD) — مفيش نسبة معتمدة = إدخال يدوي */
-  async suggestVat() {
+  whKind = 'goods';
+  async suggestVat(withWht = false) {
     const date = String(this.e['date'] || ''); const base = String(plain(this.e['baseValue']) || '');
     if (!date || !base) { this.toast.show('اكتب التاريخ والقيمة الأول'); return; }
     try {
-      const r = await firstValueFrom(this.http.get<{ vat: { amount: string; rate: string } | null }>('/api/v1/supplier-invoices/tax-suggestion', { params: { date, baseValue: base } }));
+      type L = { amount: string; rate: string } | null;
+      const r = await firstValueFrom(this.http.get<{ vat: L; withheld?: L }>('/api/v1/supplier-invoices/tax-suggestion', { params: withWht ? { date, baseValue: base, kind: this.whKind } : { date, baseValue: base } }));
+      if (withWht) {
+        if (!r.withheld) { this.toast.show('مفيش نسبة خصم معتمدة للنوع ده (أو القيمة تحت الحد الأدنى) — اكتبها يدوي'); return; }
+        this.e['withheld'] = String(Number(r.withheld.amount)); this.whManual = true; this.toast.show('اتحسب الخصم بنسبة ' + Number(r.withheld.rate) + '%'); return;
+      }
       if (!r.vat) { this.toast.show('مفيش نسبة ق.م معتمدة سارية في التاريخ ده — اكتبها يدوي'); return; }
       this.e['vat'] = String(Number(r.vat.amount)); this.toast.show('اتحسبت ق.م بنسبة ' + Number(r.vat.rate) + '%');
     } catch { this.toast.show('تعذّر جلب النسبة — اكتبها يدوي'); }

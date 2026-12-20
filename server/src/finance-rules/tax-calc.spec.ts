@@ -7,6 +7,13 @@ const err = (f: () => unknown) => { try { f(); } catch (e) { return (e as TaxCal
 const inp = (o: Record<string, unknown> = {}) => ({ documentType: 'test-invoice', date: '2026-06-01', codes: ['T'], bases: { NET_OF_DISCOUNT: '1000.0000005' }, ...o }) as never;
 
 describe('tax calculator (B-21)', () => {
+  it('maxBase caps and floorBase lifts the base before the rate (insurance wage between two limits)', () => {
+    const cap = (b: string) => computeTaxes(inp({ bases: { NET_OF_DISCOUNT: b } }), [v({ rate: '11', conditions: { maxBase: '16700', floorBase: '2700' } })])[0];
+    expect(cap('30000')).toMatchObject({ baseAmount: '16700.000000', amount: '1837.000000' });
+    expect(cap('2000')).toMatchObject({ baseAmount: '2700.000000', amount: '297.000000' });
+    expect(cap('10000').amount).toBe('1100.000000');
+    expect(cap('0').amount).toBe('0.000000');
+  });
   it('percent with HALF_UP 6dp (DEC-0112) on the configured base', () => {
     expect(computeTaxes(inp(), [v({ rate: '12.5' })])[0]).toMatchObject({ baseAmount: '1000.000001', taxableAmount: '1000.000001', amount: '125.000000' });
     expect(computeTaxes(inp({ bases: { NET_OF_DISCOUNT: '0.000004' } }), [v({ rate: '10' })])[0].amount).toBe('0.000000'); // 0.0000004 → 0.000000

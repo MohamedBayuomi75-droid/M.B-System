@@ -29,7 +29,7 @@ export class CreateTaxVersionDto {
   @ApiProperty({ example: ['supplier-invoice'] }) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(30) @IsString({ each: true }) appliesTo: string[];
   @ApiProperty({ enum: ['COMPANY', 'COUNTERPARTY', 'EMPLOYEE', 'EMPLOYER'] }) @IsIn(['COMPANY', 'COUNTERPARTY', 'EMPLOYEE', 'EMPLOYER']) bearer: string;
   @ApiProperty({ enum: ['COMPANY_WITHHOLDS', 'COUNTERPARTY_CHARGES', 'COMPANY_CHARGES', 'PAID_DIRECTLY'] }) @IsIn(['COMPANY_WITHHOLDS', 'COUNTERPARTY_CHARGES', 'COMPANY_CHARGES', 'PAID_DIRECTLY']) collector: string;
-  @ApiPropertyOptional({ description: '{ contractDateFrom, contractDateTo, activities[], counterpartyTypes[] }' }) @IsOptional() @IsObject() conditions?: Record<string, unknown>;
+  @ApiPropertyOptional({ description: '{ contractDateFrom, contractDateTo, activities[], counterpartyTypes[], maxBase, floorBase }' }) @IsOptional() @IsObject() conditions?: Record<string, unknown>;
   @ApiPropertyOptional({ description: '[{ reason, activities[], counterpartyTypes[], flags[] }]' }) @IsOptional() @IsArray() @ArrayMaxSize(30) exemptions?: Record<string, unknown>[];
   @ApiPropertyOptional({ description: 'تطبيق مع ضريبة من نفس النوع على نفس الأساس — بسند قانوني بس' }) @IsOptional() @IsBoolean() allowStacking?: boolean;
   @ApiProperty({ example: '2026-01-01' }) @Matches(DATE) effectiveFrom: string;

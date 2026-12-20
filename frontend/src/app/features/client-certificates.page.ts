@@ -71,7 +71,7 @@ const API = '/api/v1/client-certificates';
               <label>استقطاعات أخرى (تراكمي)<input class="input" id="crfDeduct" inputmode="decimal" [(ngModel)]="fm.deductions" /></label>
               <label>استرداد المقدم (تراكمي)<input class="input" id="crfAdvance" inputmode="decimal" [(ngModel)]="fm.advanceDeduct" /></label>
               <label>نسبة الاحتجاز %<input class="input" id="crfRet" inputmode="decimal" [(ngModel)]="fm.retentionPct" placeholder="من العقد" /></label>
-              <label>الخصم تحت الحساب % (غير معتمد)<input class="input" id="crfWht" inputmode="decimal" [(ngModel)]="fm.withholdingPct" /></label>
+              <label>الخصم تحت الحساب % (المعتمد يتطبّق بزرار، والتعديل اليدوي غير معتمد)<input class="input" id="crfWht" inputmode="decimal" [(ngModel)]="fm.withholdingPct" />@if (prev()?.engineWhtPct != null) { <button type="button" class="btn btn-outline btn-sm" id="crfWhtApply" style="margin-top:4px;" (click)="applyWht(fm)">تطبيق النسبة المعتمدة {{ whtLabel() }}%</button> }</label>
               <label>ضريبة القيمة المضافة % (بتتملا من النسبة المعتمدة، والتعديل اليدوي غير معتمد)<input class="input" id="crfVat" inputmode="decimal" [(ngModel)]="fm.vatPct" /></label>
               <label style="grid-column:1/-1;">ملاحظات<textarea class="input" id="crfNotes" rows="2" [(ngModel)]="fm.notes"></textarea></label>
             </div>
@@ -170,6 +170,8 @@ export class ClientCertificatesPage implements OnInit {
     if (!fm.id && !String(fm.withholdingPct).trim() && Number(p.prevWithholdingPct)) fm.withholdingPct = String(Number(p.prevWithholdingPct)); // النسب تراكمية: نبدأ بنسب المستخلص السابق
     if (!fm.id && !String(fm.vatPct).trim()) { if (p.engineVatPct != null) fm.vatPct = String(Number(p.engineVatPct)); else if (Number(p.prevVatPct)) fm.vatPct = String(Number(p.prevVatPct)); }
   }
+  applyWht(fm: R) { const p = this.prev(); if (p?.engineWhtPct != null) fm.withholdingPct = String(Number(p.engineWhtPct)); }
+  whtLabel() { const p = this.prev(); return p?.engineWhtPct != null ? Number(p.engineWhtPct) : ''; }
   private async loadPrev(contractId: string, date?: string) {
     try { this.prev.set(await firstValueFrom(this.http.get<R>(`${API}/preview/${contractId}${date ? `?date=${date}` : ""}`))); } catch { this.prev.set(null); }
   }

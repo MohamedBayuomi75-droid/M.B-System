@@ -51,17 +51,22 @@ export class SupplierInvoicesService {
   constructor(private readonly repo: SupplierInvoicesRepository, private readonly data: DataService, private readonly numbering: NumberingService, private readonly partyStatus: PartyStatusService, private readonly taxes: TaxesService) {}
 
   /** اقتراح ق.م من النسبة المعتمدة (VAT-STD) على قيمة الفاتورة بعد الخصم التجاري — null لو مفيش نسبة معتمدة سارية في التاريخ ده */
-  async taxSuggestion(u: AuthUser, date: string, baseValue: string, discountRate?: string) {
+  async taxSuggestion(u: AuthUser, date: string, baseValue: string, discountRate?: string, kind?: string) {
     this.assertView(u);
     const okDate = /^\d{4}-\d{2}-\d{2}$/.test(date || '');
     const okNum = (v?: string) => !!v && /^\d{1,14}(\.\d{1,6})?$/.test(v);
     if (!okDate || !okNum(baseValue) || (discountRate && !okNum(discountRate))) throw new BadRequestException({ statusCode: 400, code: 'BAD_INPUT', message: 'التاريخ والقيمة لازم يكونوا صح' });
     const base = Money.of(baseValue); const disc = Money.of(discountRate || '0');
     const net = base.minus(base.times(disc).div('100')).round();
-    try {
-      const [l] = await this.taxes.compute({ documentType: 'supplier-invoice', date, codes: ['VAT-STD'], bases: { NET_OF_DISCOUNT: net.toFixed() } } as never);
-      return { vat: l && !l.exemptReason ? { code: l.code, version: l.version, rate: l.rate, amount: l.amount } : null };
-    } catch (e) { if (e instanceof UnprocessableEntityException) return { vat: null }; throw e; }
+    const one = async (code: string) => {
+      try {
+        const [l] = await this.taxes.compute({ documentType: 'supplier-invoice', date, codes: [code], bases: { NET_OF_DISCOUNT: net.toFixed() } } as never);
+        return l && !l.exemptReason ? { code: l.code, version: l.version, rate: l.rate, amount: l.amount } : null;
+      } catch (e) { if (e instanceof UnprocessableEntityException) return null; throw e; }
+    };
+    // الخصم تحت الحساب حسب نوع التعامل: توريدات 1%، خدمات 3%، أتعاب وعمولات 5% (النسب من المعتمد، مش من الكود)
+    const whtCode = { goods: 'WHT-CONTR', service: 'WHT-SERV', fees: 'WHT-COMM' }[kind ?? ''] ?? null;
+    return { vat: await one('VAT-STD'), withheld: whtCode ? await one(whtCode) : null };
   }
 
   private assertView(u: AuthUser) {

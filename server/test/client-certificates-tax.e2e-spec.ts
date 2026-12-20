@@ -50,6 +50,17 @@ describe('client certificates use approved tax rates', () => {
     expect(manual.body).toMatchObject({ vatPct: '10.000000', taxUnapproved: true });
   });
 
+  it('withholding is only a suggestion: engine pct is shown, applying it is not flagged, a different manual rate is, omitting it stays zero', async () => {
+    await t.http().post(`${TX}/codes`).set(bearer(admin)).send({ code: 'WHT-CONTR-RECV', name: 'خصم عميل', category: 'WHT' }).expect(201);
+    const d = (await t.http().post(`${TX}/codes/WHT-CONTR-RECV/versions`).set(bearer(admin)).send(version({ rate: '1', effectiveFrom: '2019-01-01', bearer: 'COMPANY' })).expect(201)).body;
+    await t.http().post(`${TX}/versions/${d.id}/submit`).set(bearer(admin)).expect(200);
+    await t.http().post(`${TX}/versions/${d.id}/approve`).set(bearer(approver.token)).send({ note: 'ok' }).expect(200);
+    const c = await contract('2026-01-10');
+    expect((await t.http().get(`${C}/preview/${c}?date=2026-03-01`).set(bearer(admin)).expect(200)).body).toMatchObject({ engineWhtCode: 'WHT-CONTR-RECV', engineWhtPct: '1.000000' });
+    expect((await cert(c).expect(201)).body).toMatchObject({ withholdingPct: '0.000000', withholdingAmount: '0.000000' });
+    expect((await cert(c, { withholdingPct: '1' }).expect(201)).body).toMatchObject({ withholdingAmount: '1000.000000', taxUnapproved: false });
+    expect((await cert(c, { withholdingPct: '2', vatPct: '14' }).expect(201)).body.taxUnapproved).toBe(true);
+  });
   it('old contract: 14% on 36% = 5.04% effective; explicit zero stays zero; unknown contract date stays manual', async () => {
     const old = await contract('2025-01-10');
     const r = await cert(old).expect(201);

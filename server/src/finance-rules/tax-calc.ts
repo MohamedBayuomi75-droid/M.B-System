@@ -6,7 +6,8 @@ import { Money } from '../common/money';
  */
 export type TaxBase = 'NET_OF_DISCOUNT' | 'GROSS' | 'NET_PLUS_VAT' | 'TAXABLE_WAGE' | 'CONTRACT_VALUE';
 export interface Bracket { upTo: string | null; rate: string }
-export interface Conditions { contractDateFrom?: string; contractDateTo?: string; activities?: string[]; counterpartyTypes?: string[] }
+/** maxBase/floorBase: سقف وحد أدنى للأساس (الأجر التأميني بين حدّين) — الأساس بيتقيّد بيهم قبل النسبة */
+export interface Conditions { maxBase?: string; floorBase?: string; contractDateFrom?: string; contractDateTo?: string; activities?: string[]; counterpartyTypes?: string[] }
 export interface Exemption { reason: string; activities?: string[]; counterpartyTypes?: string[]; flags?: string[] }
 export interface TaxVersion {
   id: string; code: string; category: string; version: number;
@@ -85,7 +86,10 @@ export function computeTaxes(i: ComputeInput, approved: TaxVersion[]): TaxLine[]
   return chosen.map((v) => {
     const raw = i.bases[v.base];
     if (raw == null) throw new TaxCalcError('MISSING_BASE', `الأساس ${v.base} مطلوب للكود ${v.code}`);
-    const base = Money.of(raw);
+    let base = Money.of(raw);
+    const lim = v.conditions ?? {};
+    if (lim.maxBase != null && base.cmp(lim.maxBase) > 0) base = Money.of(lim.maxBase);
+    if (lim.floorBase != null && !base.isZero() && base.cmp(lim.floorBase) < 0) base = Money.of(lim.floorBase);
     const taxable = base.times(v.baseRatio).div('100').round();
     const line = (amount: Money, reason: string | null): TaxLine => ({
       code: v.code, versionId: v.id, version: v.version, category: v.category, base: v.base, baseAmount: base.round().toFixed(),

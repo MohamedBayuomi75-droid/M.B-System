@@ -2426,7 +2426,7 @@
       "type": "string"
      },
      "conditions": {
-      "description": "{ contractDateFrom, contractDateTo, activities[], counterpartyTypes[] }",
+      "description": "{ contractDateFrom, contractDateTo, activities[], counterpartyTypes[], maxBase, floorBase }",
       "type": "object"
      },
      "effectiveFrom": {
@@ -23281,6 +23281,14 @@
      {
       "in": "query",
       "name": "discountRate",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "kind",
       "required": true,
       "schema": {
        "type": "string"
