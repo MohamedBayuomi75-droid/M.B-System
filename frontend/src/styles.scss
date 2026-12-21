@@ -353,7 +353,7 @@ body { color-scheme: light; background: var(--mat-sys-surface); color: var(--mat
 
   /* 6) ظهور الصفحة بتلاشي هادي بدل ما تيجي فجأة */
   @keyframes mbRise { from { transform: translateY(20px); } }
-  .lx-root .lx .page > * { animation: mbRise .5s var(--mb-slide) both; }
+  .lx-root .lx .page > * { animation: mbRise .5s var(--mb-slide) backwards; } /* backwards مش both: التعبئة اللي بعد الحركة بتعمل stacking context وبتغطّي القوايم المنسدلة */
   .lx-root .lx .page > :nth-child(2) { animation-delay: .06s; } .lx-root .lx .page > :nth-child(3) { animation-delay: .12s; } .lx-root .lx .page > :nth-child(4) { animation-delay: .18s; } .lx-root .lx .page > :nth-child(5) { animation-delay: .24s; } .lx-root .lx .page > :nth-child(n+6) { animation-delay: .3s; }
   .lx .table-wrap tbody { transition: opacity .3s var(--mb-ease); }
 

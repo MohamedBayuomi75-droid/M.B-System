@@ -11,7 +11,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 
   console.log('[D6] تعريف خانة من الإعدادات');
   await page.goto(url + '/app/settings'); await page.waitForSelector('.set-tab[data-panel="custom"]', { timeout: 20000 });
-  await page.click('.set-tab[data-panel="custom"]'); await page.waitForSelector('#cfTable'); await settle();
+  await page.click('.set-tab[data-panel="custom"]'); await page.waitForSelector('#cfTable'); await page.waitForSelector('.cf-ent'); await settle();
   await page.click('#cfAdd'); await page.waitForSelector('.cf-row'); await page.fill('.cf-row:last-child .cf-label', 'رقم السجل التجاري');
   await page.check('.cf-row:last-child .cf-req');
   await settle(300);
