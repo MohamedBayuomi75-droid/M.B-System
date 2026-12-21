@@ -49,7 +49,7 @@ function png() {
   await page.goto(url + '/app/supplier-statement?supplierId=su1'); await page.waitForSelector('#stTable', { timeout: 20000 }); await settle(400);
   ok((await page.$('#printStatementPageBtn')) !== null && (await page.$('.pt-xlsx')) !== null, 'طباعة وExcel في كشف المورد');
   const [sd] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.click('.pt-xlsx')]); ok(sd.suggestedFilename().length > 0, 'تنزيل كشف المورد');
-  await page.goto(url + '/app/supplier-invoices?supplierId=su1'); await page.waitForSelector('#invFilterSupplier'); await settle(500);
+  await page.goto(url + '/app/supplier-invoices?supplierId=su1'); await page.waitForSelector('#invFilterSupplier', { state: 'attached' }); await settle(500); // mb-select: القيمة في input مخفي
   eq(await page.inputValue('#invFilterSupplier'), 'su1', 'فلتر المورد اتطبق من الرابط');
 
   await browser.close();
