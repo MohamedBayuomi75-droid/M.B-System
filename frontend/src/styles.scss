@@ -411,6 +411,10 @@ html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }
   .lx-root .lx .shell-head .um-caret { font-size: 10px; margin-inline-start: 2px; }
   .lx-root .lx .shell-head .um-panel { position: absolute; z-index: 60; inset-inline-start: 0; top: calc(100% + 6px); min-width: 210px; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: #fffdf8; border: 1px solid #d8cdaf; border-radius: 16px; box-shadow: 0 10px 26px rgba(43, 38, 32, .16); animation: mbxIn .25s var(--mb-slide) both; }
   .lx-root .lx .shell-head .um-panel .btn { justify-content: flex-start; width: 100%; }
+  .lx-root .lx .shell-head .um-density { display: flex; gap: 2px; padding: 2px; background: #f3ecd8; border-radius: 999px; }
+  .lx-root .lx .shell-head .um-density .vc-btn { flex: 1; border: 0; border-radius: 999px !important; padding: 6px 4px; font-size: 12px; background: transparent; color: var(--mb-ink); cursor: pointer; }
+  .lx-root .lx .shell-head .um-density .vc-btn.active { background: var(--mb-ink); color: #f6f1e4; }
+  .lx-root .lx .shell-head .um-panel .um-money.active { background: var(--mb-ink) !important; color: #f6f1e4 !important; }
   .lx-root .lx .shell-head .nav.nav-sections { margin-bottom: 8px; }
 }
 

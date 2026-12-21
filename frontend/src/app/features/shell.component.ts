@@ -37,27 +37,16 @@ const ROLE_LABEL: Record<string, string> = { admin: 'مدير', hr: 'موارد 
               <button type="button" class="offline-badge um-pill" id="whoami" [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())">👤 {{ me()?.name }} — {{ roleLabel() }} <span class="um-caret">▾</span></button>
               @if (menuOpen()) {
                 <div class="um-panel" role="menu">
+                  <div class="um-density" title="كثافة العرض">
+                    <button type="button" class="vc-btn" [class.active]="density() === 0" (click)="setDensity(0)">مضغوط</button>
+                    <button type="button" class="vc-btn" [class.active]="density() === 1" (click)="setDensity(1)">عادي</button>
+                    <button type="button" class="vc-btn" [class.active]="density() === 2" (click)="setDensity(2)">واسع</button>
+                  </div>
+                  <button type="button" class="btn btn-outline btn-sm um-money" id="compactMoneyBtn" [class.active]="ui.compactMoney()" [attr.aria-pressed]="ui.compactMoney()" title="عرض المبالغ في كروت الأرقام: كاملة (6 خانات) أو مختصرة (خانتين)" (click)="ui.setCompact(!ui.compactMoney())">مبالغ مختصرة</button>
                   <button type="button" class="btn btn-outline btn-sm" id="installIconBtn" (click)="installIcon(); menuOpen.set(false)" title="ينزّل ملف صغير؛ شغّله مرة واحدة علشان يظهر اختصار M.B System بلوجو الشركة على سطح المكتب">⬇ أيقونة سطح المكتب</button>
                   <button type="button" class="btn btn-outline btn-sm" id="logoutBtn" (click)="logout()">خروج</button>
                 </div>
               }
-            </div>
-            <div class="view-controls" title="أدوات العرض">
-              <div class="vc-group" title="كثافة العرض">
-                <button type="button" class="vc-btn" [class.active]="density() === 0" (click)="setDensity(0)">مضغوط</button>
-                <button type="button" class="vc-btn" [class.active]="density() === 1" (click)="setDensity(1)">عادي</button>
-                <button type="button" class="vc-btn" [class.active]="density() === 2" (click)="setDensity(2)">واسع</button>
-              </div>
-              <span class="vc-sep" aria-hidden="true"></span>
-              <div class="vc-group" title="عرض المبالغ في كروت الأرقام: كاملة (6 خانات) أو مختصرة (خانتين)">
-                <button type="button" class="vc-btn" id="compactMoneyBtn" [class.active]="ui.compactMoney()" [attr.aria-pressed]="ui.compactMoney()" (click)="ui.setCompact(!ui.compactMoney())">مبالغ مختصرة</button>
-              </div>
-              <span class="vc-sep" aria-hidden="true"></span>
-              <div class="vc-group vc-zoom" title="التكبير">
-                <button type="button" class="vc-btn vc-zoom-btn" id="zoomOutBtn" (click)="setZoom(zoom() - 0.1)" title="تصغير">−</button>
-                <span class="vc-zoom-val" id="zoomLevelLabel">{{ zoomPct() }}%</span>
-                <button type="button" class="vc-btn vc-zoom-btn" id="zoomInBtn" (click)="setZoom(zoom() + 0.1)" title="تكبير">+</button>
-              </div>
             </div>
           </div>
         </div>

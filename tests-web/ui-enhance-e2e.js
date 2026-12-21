@@ -32,7 +32,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   eq(await names(), before, 'ضغطة تالتة = الترتيب الأصلي');
 
   console.log('[UI] زرار المبالغ المختصرة');
-  ok(!!(await page.$('#compactMoneyBtn')), 'الزرار موجود في الشريط');
+  await page.click('#whoami'); await page.waitForSelector('#compactMoneyBtn');
+  ok(!!(await page.$('#compactMoneyBtn')), 'الزرار موجود في قايمة الحساب');
   await page.click('#compactMoneyBtn'); await settle(300);
   eq(await page.evaluate(() => localStorage.getItem('uiCompactMoney')), '1', 'الاختيار اتحفظ');
   await page.click('#compactMoneyBtn'); await settle(200);
