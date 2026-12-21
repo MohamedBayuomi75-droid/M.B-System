@@ -103,7 +103,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 
   await page.goto(url + '/app/supervisors?dept='); await page.waitForSelector('.btn-stmt-sup', { timeout: 20000 });
   ok(!(await page.$('.row-check')) && (await page.$$('.btn-stmt-sup')).length > 0, 'زرار «كشف حساب» لكل مشرف من غير مربعات اختيار');
-  await page.click('.btn-stmt-sup'); await page.waitForSelector('#personFin'); ok(/\/person\/supervisor\/.+#personFin$/.test(page.url()), '«كشف حساب» بيفتح على الحساب المالي', page.url());
+  await page.click('.btn-stmt-sup'); await page.waitForURL(/\/app\/supervisor-statement\/[^/]+$/); ok(/\/app\/supervisor-statement\/[^/]+$/.test(page.url()), '«كشف حساب» بيفتح صفحة كشف حساب المشرف (للأدمن)', page.url());
 
   await page.goto(url + '/app/workers?dept='); await page.waitForSelector('.btn-view-wrk', { timeout: 20000 });
 
