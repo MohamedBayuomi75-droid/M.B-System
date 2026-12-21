@@ -3930,8 +3930,6 @@
        "reject",
        "reopen",
        "data",
-       "approve",
-       "returnDoc",
        "comment",
        "deleteComment",
        "restoreComment"
@@ -5436,42 +5434,6 @@
     "required": [
      "rev",
      "status"
-    ],
-    "type": "object"
-   },
-   "StepSettingDto": {
-    "properties": {
-     "days": {
-      "description": "المدة بالأيام (0 = من غير ميعاد تلقائي)",
-      "type": "number"
-     },
-     "key": {
-      "type": "string"
-     },
-     "responsible": {
-      "type": "string"
-     }
-    },
-    "required": [
-     "key"
-    ],
-    "type": "object"
-   },
-   "StepSettingsDto": {
-    "properties": {
-     "rev": {
-      "type": "number"
-     },
-     "steps": {
-      "items": {
-       "$ref": "#/components/schemas/StepSettingDto"
-      },
-      "type": "array"
-     }
-    },
-    "required": [
-     "rev",
-     "steps"
     ],
     "type": "object"
    },
@@ -20535,54 +20497,6 @@
      }
     ],
     "summary": "خطة ترحيل المشروعات — قراءة بس (dry-run)",
-    "tags": [
-     "v1 projects"
-    ]
-   }
-  },
-  "/api/v1/projects/step-settings": {
-   "get": {
-    "operationId": "ProjectsController_stepSettings",
-    "parameters": [],
-    "responses": {
-     "200": {
-      "description": ""
-     }
-    },
-    "security": [
-     {
-      "bearer": []
-     }
-    ],
-    "summary": "إعدادات خطوات المسار: المدة والمسؤول الافتراضي لكل خطوة",
-    "tags": [
-     "v1 projects"
-    ]
-   },
-   "put": {
-    "operationId": "ProjectsController_saveStepSettings",
-    "parameters": [],
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/StepSettingsDto"
-       }
-      }
-     },
-     "required": true
-    },
-    "responses": {
-     "200": {
-      "description": ""
-     }
-    },
-    "security": [
-     {
-      "bearer": []
-     }
-    ],
-    "summary": "حفظ مدة ومسؤول كل خطوة (برقم النسخة)",
     "tags": [
      "v1 projects"
     ]
