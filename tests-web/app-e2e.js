@@ -628,9 +628,9 @@ const withBody = async (r) => {
     // قلب التوجيه (موافقة 2026-11-22): لوحة «الدفعات» في قسم «الحسابات» بتفتح الشاشة الجديدة
     await A.page.click('#nav [data-section="accounts"]'); await A.page.waitForSelector('#sectionBoards a');
     await A.page.goto(srv.base + '/app/hub/payments'); await A.page.waitForSelector('a[href$="/supplier-payments"]');
-    ok((await A.page.$eval('a', (as) => as.map((x) => x.getAttribute('href') || ''))).some((h) => /\/supplier-payments$/.test(h)), 'payments hub links to /app/supplier-payments');
+    ok((await A.page.$$eval('a', (as) => as.map((x) => x.getAttribute('href') || ''))).some((h) => /\/supplier-payments$/.test(h)), 'payments hub links to /app/supplier-payments');
     await A.page.goto(srv.base + '/app/supplier-payments'); await A.page.waitForSelector('#payTable');
-    ok(!!(await A.page.$('.filters-row #paymentsSearchBox')) && (await A.page.$$('#payStats .stat-card')).length === 2 && (await A.page.$$('#payTable thead th')).length === 10, 'legacy layout: filters row, 2 cards, 10 columns');
+    ok(!!(await A.page.$('.filters-row #paymentsSearchBox')) && (await A.page.$$('#payStats .stat-card')).length === 2 && (await A.page.$$('#payTable thead th')).length === 11, 'legacy layout: filters row, 2 cards, 11 columns');
     // دفعة موزّعة من النافذة: 700 على PUI-1 من 1000 ← سجلين بنفس الـ batch (الفاتورة + الباقي 300)
     await A.page.click('#openAddPaymentPageBtn'); await A.page.waitForSelector('#m_pay_save');
     await A.page.selectOption('#m_pay_supplier', 'pay-ui-sup');
