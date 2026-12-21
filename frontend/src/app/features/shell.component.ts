@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -31,12 +31,17 @@ const ROLE_LABEL: Record<string, string> = { admin: 'مدير', hr: 'موارد 
             <div><h1>{{ brand.company() || 'M.B System' }}</h1><p>{{ brand.company() ? 'M.B System' : 'نظام إدارة شركات المقاولات' }}</p></div>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span class="offline-badge" id="whoami">👤 {{ me()?.name }} — {{ roleLabel() }}</span>
-            <button type="button" class="btn btn-outline btn-sm" id="logoutBtn" (click)="logout()">خروج</button>
-            <button type="button" class="btn btn-outline btn-sm" id="installIconBtn" (click)="installIcon()" title="ينزّل ملف صغير؛ شغّله مرة واحدة علشان يظهر اختصار M.B System بلوجو الشركة على سطح المكتب">⬇ أيقونة سطح المكتب</button>
-            <a class="btn btn-outline btn-sm" routerLink="/approvals" id="navApprovals">بانتظار اعتمادي</a>
             <app-global-search />
             <app-notifications-bell />
+            <div class="user-menu" (click)="$event.stopPropagation()">
+              <button type="button" class="offline-badge um-pill" id="whoami" [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())">👤 {{ me()?.name }} — {{ roleLabel() }} <span class="um-caret">▾</span></button>
+              @if (menuOpen()) {
+                <div class="um-panel" role="menu">
+                  <button type="button" class="btn btn-outline btn-sm" id="installIconBtn" (click)="installIcon(); menuOpen.set(false)" title="ينزّل ملف صغير؛ شغّله مرة واحدة علشان يظهر اختصار M.B System بلوجو الشركة على سطح المكتب">⬇ أيقونة سطح المكتب</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="logoutBtn" (click)="logout()">خروج</button>
+                </div>
+              }
+            </div>
             <div class="view-controls" title="أدوات العرض">
               <div class="vc-group" title="كثافة العرض">
                 <button type="button" class="vc-btn" [class.active]="density() === 0" (click)="setDensity(0)">مضغوط</button>
@@ -88,6 +93,8 @@ const ROLE_LABEL: Record<string, string> = { admin: 'مدير', hr: 'موارد 
 export class ShellComponent {
   readonly brand = inject(BrandService);
   installIcon() { downloadShortcutInstaller(); }
+  readonly menuOpen = signal(false);
+  @HostListener('document:click') closeMenu() { if (this.menuOpen()) this.menuOpen.set(false); }
   constructor() { this.ui.start(); void this.brand.refresh(); }
   private readonly session = inject(SessionService);
   readonly ui = inject(UiEnhancer);

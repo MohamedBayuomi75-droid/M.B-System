@@ -405,6 +405,12 @@ html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }
   .lx-root .lx .shell-head .view-controls .vc-btn:hover { background: transparent; box-shadow: inset 0 0 0 1.5px #b08a2e; color: var(--mb-ink); }
   .lx-root .lx .shell-head .view-controls .vc-btn.active, .lx-root .lx .shell-head .view-controls .vc-btn[aria-pressed='true'] { background: var(--mb-ink); color: #f6f1e4; box-shadow: none; }
   .lx-root .lx .shell-head .view-controls .vc-zoom-btn { width: 28px; padding: 5px 0; }
+  /* قائمة المستخدم: كبسولة «الاسم ▾» بتفتح لوحة فيها أيقونة سطح المكتب والخروج */
+  .lx-root .lx .shell-head .user-menu { position: relative; }
+  .lx-root .lx .shell-head .um-pill { cursor: pointer; font-family: inherit; }
+  .lx-root .lx .shell-head .um-caret { font-size: 10px; margin-inline-start: 2px; }
+  .lx-root .lx .shell-head .um-panel { position: absolute; z-index: 60; inset-inline-start: 0; top: calc(100% + 6px); min-width: 210px; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: #fffdf8; border: 1px solid #d8cdaf; border-radius: 16px; box-shadow: 0 10px 26px rgba(43, 38, 32, .16); animation: mbxIn .25s var(--mb-slide) both; }
+  .lx-root .lx .shell-head .um-panel .btn { justify-content: flex-start; width: 100%; }
   .lx-root .lx .shell-head .nav.nav-sections { margin-bottom: 8px; }
 }
 

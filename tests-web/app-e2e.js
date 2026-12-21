@@ -104,7 +104,7 @@ const withBody = async (r) => {
     await A.page.waitForSelector('#whoami');
     ok((await A.page.textContent('#whoami')).includes('مدير النظام'), 'shell shows the user and role');
     eq((await A.page.textContent('.shell-head .brand h1')).trim(), 'M.B System', 'header shows the system name when there is no company name');
-    const [dl] = await Promise.all([A.page.waitForEvent('download'), A.page.click('#installIconBtn')]);
+    const [dl] = await Promise.all([A.page.waitForEvent('download'), (async () => { await A.page.click('#whoami'); await A.page.click('#installIconBtn'); })()]);
     eq(dl.suggestedFilename(), 'Install-MB-System-icon.cmd', 'desktop icon installer downloads from the header');
     const ico = await fetch(srv.base + '/app/mb-system.ico');
     ok(ico.status === 200 && (await ico.arrayBuffer()).byteLength > 1000, 'the company-logo icon file is served');
@@ -293,7 +293,7 @@ const withBody = async (r) => {
     await S.page.click('#tfDone');
     await S.page.waitForSelector('#whoami');
     ok(true, 'shell after enrolment');
-    await S.page.click('#logoutBtn');
+    await S.page.click('#whoami'); await S.page.click('#logoutBtn');
     await S.page.waitForSelector('#loginForm');
     await S.page.fill('#username', 'app_sales'); await S.page.fill('#password', PW); await S.page.click('#loginBtn');
     await S.page.waitForSelector('#otp');
@@ -323,7 +323,7 @@ const withBody = async (r) => {
     await P.page.waitForSelector('#whoami');
     await P.page.waitForFunction(() => document.querySelector('#bellBadge')?.getAttribute('data-unread') === '1');
     ok(true, 'bell shows 1 unread notification');
-    await P.page.click('#navApprovals');
+    await P.page.goto(srv.base + '/app/approvals');
     await P.page.waitForSelector(`#inbox [data-id="${sub.body.id}"]`);
     ok((await P.page.textContent('#inbox')).includes('١٬٥٠٠٫٥٠'), 'inbox lists the request with formatted amount');
     await P.page.click(`#inbox [data-id="${sub.body.id}"] [data-act="reject"]`);
@@ -682,14 +682,14 @@ const withBody = async (r) => {
   console.log('[7] logout ends the shared session; PWA service worker registers; no CSP violations');
   {
     const SWC = await newContext('sw', { sw: true });
-    await login(SWC.page, 'admin', PW); await SWC.page.waitForSelector('#logoutBtn');
+    await login(SWC.page, 'admin', PW); await SWC.page.waitForSelector('#whoami');
     const reg = await SWC.page.waitForFunction(() => navigator.serviceWorker.getRegistration('/app/').then((r) => !!r), null, { timeout: 45000 }).then(() => true).catch(() => false);
     ok(reg, 'service worker registered for /app/');
     eq(await SWC.page.evaluate(() => window.__csp), [], 'no CSP violations with the service worker');
     await SWC.ctx.close();
     const csp = await A.page.evaluate(() => window.__csp);
     eq(csp, [], 'no CSP violations in /app/');
-    await A.page.click('#logoutBtn');
+    await A.page.click('#whoami'); await A.page.click('#logoutBtn');
     await A.page.waitForSelector('#loginForm');
     const rr = await A.page.evaluate(async () => (await fetch('/api/auth/refresh', { method: 'POST' })).status);
     eq(rr, 401, 'refresh cookie revoked (legacy session ends too)');
