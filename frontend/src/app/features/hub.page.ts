@@ -37,10 +37,11 @@ export class HubPage {
   readonly cards = computed(() => (this.hub()?.children ?? []).flatMap((c) => {
     const r = PAGE_ROUTES.find((p) => p.key === c.key);
     if (!r?.path || !this.session.can(r.permission ?? c.key, 'view')) return [];
-    return [{ key: c.key, label: r.label, path: r.path, icon: ICONS[c.key] ?? '📄', ref: !!c.ref }];
+    if (c.hidden) return [];
+    return [{ key: c.key, label: c.label ?? r.label, path: r.path, icon: ICONS[c.key] ?? '📄', ref: !!c.ref }];
   }));
 }
 const ICONS: Record<string, string> = {
   'clients.collections': '📥', 'clients.accounts': '📒', 'clients.invoices': '🧾', 'clients.guarantees': '🛡️', 'ledger.payments': '🚚', workerDues: '💰', 'subcontractors.home': '👷',
-  'gl.accounts': '📚', 'gl.costCenters': '🎯', 'gl.periods': '🗓️', 'gl.opening': '🏁', 'gl.journals': '✍️', 'gl.posting': '🔄', 'gl.reconciliation': '⚖️',
+  'gl.treasury': '🏦', 'gl.cheques': '🧾', 'gl.transfers': '🔁', 'gl.pay': '💸', 'gl.bankrec': '⚖️', 'gl.accounts': '📚', 'gl.costCenters': '🎯', 'gl.periods': '🗓️', 'gl.opening': '🏁', 'gl.journals': '✍️', 'gl.posting': '🔄', 'gl.reconciliation': '⚖️',
 };

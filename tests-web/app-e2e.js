@@ -478,7 +478,7 @@ const withBody = async (r) => {
     const L1 = await loc('مخزن واجهة 1'), L2 = await loc('مخزن واجهة 2');
     // بشكل الواجهة القديمة (DEC-0097): تبويبات wh-tab، والإضافة والتعديل في نوافذ
     ok(!!(await A.page.$('.page #whTabs .wh-tab[data-tab="stock"]')) && !!(await A.page.$('#whStats .stat-card')), 'legacy layout: tabs + KPI cards');
-    await A.page.click('#whTabs [data-tab="items"]');
+    await A.page.goto(srv.base + '/app/warehouses?tab=items');
     await A.page.click('#btnWhAddItem'); await A.page.waitForSelector('#appModal');
     await A.page.fill('#whModalForm [data-field="name"]', 'صنف واجهة'); await A.page.fill('#whModalForm [data-field="category"]', 'خامات');
     await A.page.click('#whModalSave');
@@ -489,23 +489,23 @@ const withBody = async (r) => {
     await api('POST', '/api/sync', { changes: [{ collection: 'warehouses.movements', id: 'ui-rcv', op: 'upsert', baseRev: 0, set: { id: 'ui-rcv', type: 'in', itemId: it.id, qty: 5, locationId: L1 } }] }, adminTok);
     const tr = await api('POST', '/api/v1/warehouses/transfers', { itemId: it.id, fromLocationId: L1, toLocationId: L2, qty: '6' }, adminTok);
     eq([tr.status, tr.body.code], [409, 'NEGATIVE_STOCK'], 'transfer above availability refused by the server (B-50)');
-    // التحويل من الشاشة (نافذة «تحويل بين مخازن»): الأكبر من المتاح بيتمنع قبل الإرسال، والصحيح بياخد كود MV-NNNN
-    await A.page.reload(); await A.page.waitForSelector(`#whItems tr[data-id="${it.id}"]`);
-    await A.page.click('#btnWhTransfer'); await A.page.waitForSelector('#appModal');
-    await A.page.selectOption('#whModalForm [data-field="itemId"]', it.id);
-    await A.page.selectOption('#whModalForm [data-field="fromLocationId"]', L1); await A.page.selectOption('#whModalForm [data-field="toLocationId"]', L2);
-    await A.page.fill('#whModalForm [data-field="qty"]', '6'); await A.page.click('#whModalSave');
-    await A.page.waitForFunction(() => (document.getElementById('appToast')?.textContent || '').includes('الرصيد غير كافٍ'));
-    ok(!!(await A.page.$('#appModal')), 'over-availability transfer blocked in the modal (legacy toast)');
-    await A.page.fill('#whModalForm [data-field="qty"]', '2');
-    const [pt] = await Promise.all([A.page.waitForResponse((r) => r.url().endsWith('/api/v1/warehouses/transfers') && r.request().method() === 'POST').then(withBody), A.page.click('#whModalSave')]);
-    eq(pt.status(), 201, 'valid transfer from the screen');
-    ok(/^MV-\d{4}$/.test((await pt.json()).id), 'transfer code in the legacy format (MV-NNNN)');
-    await A.page.waitForSelector('#whMoves tr[data-id]');
+    // النقل من الشاشة (قايمة زرار «نقل أصناف»): الأكبر من المتاح بيترفض، والصحيح بيتنفّذ
+    await A.page.goto(srv.base + '/app/warehouses'); await A.page.waitForSelector(`#whItems tr[data-id="${it.id}"]`);
+    await A.page.click('#btnWhMore'); await A.page.click('#btnWhTransferMany'); await A.page.waitForSelector('#whPanel #trSave');
+    await A.page.waitForSelector(`#trFrom option[value="${L1}"]`, { state: 'attached' });
+    await A.page.selectOption('#trFrom', L1); await A.page.selectOption('#trTo', L2);
+    await A.page.selectOption('#trLines .tr-item', it.id); await A.page.fill('#trLines .tr-qty', '6'); await A.page.click('#trSave');
+    await A.page.waitForSelector('#whPanel #invError');
+    ok(true, 'over-availability transfer refused inside the panel');
+    await A.page.fill('#trLines .tr-qty', '2');
+    const [pt] = await Promise.all([A.page.waitForResponse((r) => r.url().endsWith('/api/v1/inventory/transfers') && r.request().method() === 'POST').then(withBody), A.page.click('#trSave')]);
+    eq(pt.status(), 201, 'valid transfer from the panel');
+    await A.page.click('#whPanelClose');
+    await A.page.click('#whTabs [data-tab="moves"]'); await A.page.waitForSelector('#whMoves tr[data-id]');
     await A.page.click('#whTabs [data-tab="stock"]');
     eq(await A.page.getAttribute(`#whItems tr[data-id="${it.id}"] td[data-total]`, 'data-total'), '5', 'total unchanged by a transfer');
     // تعديل المخزن من نافذته: الاسم يتغيّر والكود ثابت
-    await A.page.click('#whTabs [data-tab="locations"]');
+    await A.page.click('#btnWhMore'); await A.page.click('#btnWhLocs');
     await A.page.click(`#whLocations .btn-edit-loc[data-id="${L2}"]`); await A.page.waitForSelector('#appModal');
     ok(await A.page.$eval('#whModalForm [data-field="code"]', (i) => i.readOnly), 'warehouse code read-only on edit (legacy)');
     await A.page.fill('#whModalForm [data-field="name"]', 'مخزن واجهة معدّل'); await A.page.click('#whModalSave');
@@ -627,8 +627,9 @@ const withBody = async (r) => {
     await A.page.waitForSelector('#payTable');
     // قلب التوجيه (موافقة 2026-11-22): لوحة «الدفعات» في قسم «الحسابات» بتفتح الشاشة الجديدة
     await A.page.click('#nav [data-section="accounts"]'); await A.page.waitForSelector('#sectionBoards a');
-    await A.page.goto(srv.base + '/app/hub/payments'); await A.page.waitForSelector('a[href$="/supplier-payments"]');
-    ok((await A.page.$$eval('a', (as) => as.map((x) => x.getAttribute('href') || ''))).some((h) => /\/supplier-payments$/.test(h)), 'payments hub links to /app/supplier-payments');
+    // الدفع اتنقل لـ «الخزاين والبنوك»: «دفع جديد» ← مورد ← شاشة الدفعات
+    await A.page.goto(srv.base + '/app/hub/banks'); await A.page.waitForSelector('a[href$="/accounting/pay"]');
+    ok(!!(await A.page.$('a[href$="/accounting/pay"]')), 'banks hub links to the pay page');
     await A.page.goto(srv.base + '/app/supplier-payments'); await A.page.waitForSelector('#payTable');
     ok(!!(await A.page.$('.filters-row #paymentsSearchBox')) && (await A.page.$$('#payStats .stat-card')).length === 2 && (await A.page.$$('#payTable thead th')).length === 11, 'legacy layout: filters row, 2 cards, 11 columns');
     // دفعة موزّعة من النافذة: 700 على PUI-1 من 1000 ← سجلين بنفس الـ batch (الفاتورة + الباقي 300)

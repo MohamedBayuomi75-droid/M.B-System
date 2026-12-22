@@ -16,15 +16,15 @@ const LOOK: Record<string, [string, string]> = {
   'subcontractors.home': ['👷', 'مقاول'], 'subcontractors.certificates': ['📐', ''], 'ledger.suppliers': ['🚚', 'مورد'], 'ledger.invoices': ['🧾', 'فاتورة'], 'ledger.quarterly': ['📄', ''], 'ledger.returns': ['↩️', 'مرتجع'], 'ledger.payments': ['💵', 'دفعة'],
   'warehouses.home': ['🏬', ''], 'warehouses.reports': ['📊', ''], equipment: ['🚜', 'معدة'], transfers: ['🔁', ''], workerDues: ['💰', ''], expenses: ['💸', 'مصروف'], costs: ['🧮', 'تكلفة'],
   'clients.collections': ['📥', 'تحصيل'], 'clients.accounts': ['📒', ''],
-  'gl.accounts': ['📚', ''], 'gl.costCenters': ['🎯', ''], 'gl.periods': ['🗓️', ''], 'gl.journals': ['✍️', ''], 'gl.treasury': ['🏦', ''], 'gl.reports': ['📈', ''], 'gl.posting': ['🔄', ''], 'gl.opening': ['🏁', ''], 'gl.statements': ['📑', ''], 'gl.reconciliation': ['⚖️', ''], 'gl.activation': ['🔑', ''], 'reports.statements': ['📄', ''], 'costs.all': ['📊', ''], 'hub.revenue': ['📥', ''], 'hub.payments': ['💳', ''], 'hub.ledger': ['📚', ''],
+  'gl.accounts': ['📚', ''], 'gl.costCenters': ['🎯', ''], 'gl.periods': ['🗓️', ''], 'gl.journals': ['✍️', ''], 'gl.treasury': ['🏦', ''], 'hub.banks': ['🏦', ''], 'gl.reports': ['📈', ''], 'gl.posting': ['🔄', ''], 'gl.opening': ['🏁', ''], 'gl.statements': ['📑', ''], 'gl.reconciliation': ['⚖️', ''], 'gl.activation': ['🔑', ''], 'reports.statements': ['📄', ''], 'costs.all': ['📊', ''], 'hub.revenue': ['📥', ''], 'hub.payments': ['💳', ''], 'hub.ledger': ['📚', ''],
   'reports.all': ['🗂️', ''], reports: ['👥', ''], 'clients.reports': ['🏗️', ''], 'ledger.reports': ['🚚', ''], 'accounts.reports': ['💰', ''],
   archive: ['👥', ''], 'ledger.archive': ['🚚', ''], 'clients.archive': ['🏗️', ''], 'warehouses.archive': ['🏬', ''], 'accounts.archive': ['🧮', ''],
   backup: ['⚙️', ''], users: ['🔑', ''], 'ledger.categories': ['💡', ''],
 };
 
 interface Card { key: string; label: string; path: string; id: string | null; icon: string; unit: string; count?: number; query?: Record<string, string> }
-interface Loc { id: string; name: string }
-interface Move { locationId?: string; toLocationId?: string }
+interface Loc { id: string; name: string; inactive?: boolean }
+interface Move { date?: string;  locationId?: string; toLocationId?: string }
 type Num = Record<string, number>;
 
 /** لوحات القسم (زي برنامج الديسكتوب): كارت لكل صفحة في القسم المستخدم يقدر يشوفها، وعليه عدد سجلاتها لو ليها عدد */
@@ -34,7 +34,7 @@ type Num = Record<string, number>;
   template: `
     <div class="page hr-home" id="sectionBoards">
       @if (section(); as s) {
-        <div class="fc-head"><div><h2 class="page-title" style="margin:0;">{{ s.label }}</h2>@if (s.id !== 'tasks') { <p class="page-sub" style="margin:4px 0 0;">اضغط أي لوحة للدخول</p> }</div></div>
+        <div class="fc-head"><div><h2 class="page-title" style="margin:0;">{{ s.label }}</h2>@if (s.id !== 'tasks') { <p class="page-sub" style="margin:4px 0 0;">اضغط أي لوحة للدخول</p> }</div>@if (s.id === 'warehouses' && canAddWarehouse) { <a class="btn btn-primary btn-sm" id="btnBoardAddLoc" routerLink="/warehouses" [queryParams]="{ tab: 'locations', new: '1' }">+ مخزن جديد</a> }</div>
         @if (s.id !== 'tasks') { <div class="hrh-grid">
           @for (c of cards(); track c.key + c.path) {
             <a class="hrh-card" style="text-decoration:none;color:inherit;" [routerLink]="c.path" [queryParams]="c.query ?? null" [attr.id]="c.id" [attr.data-board]="c.key">
@@ -57,6 +57,9 @@ export class SectionBoardsPage implements OnInit {
   private readonly extra = signal<Num>({});
   private readonly locations = signal<Loc[]>([]);
   private readonly moves = signal<Move[]>([]);
+  /** عدد الأصناف اللي ليها رصيد أو حركة في كل مخزن */
+  private readonly stockCount = signal(new Map<string, number>());
+  readonly canAddWarehouse = this.session.can('warehouses.home', 'add');
   readonly section = computed(() => this.nav.sections().find((s) => s.id === this.id()));
   readonly cards = computed(() => {
     const s = this.section(); if (!s) return [];
@@ -72,9 +75,12 @@ export class SectionBoardsPage implements OnInit {
       const home = cards.findIndex((c) => c.key === 'warehouses.home');
       if (home >= 0) {
         const base = cards[home], moves = this.moves(), loaded = this.locations().length > 0;
+        const lastAt = (id: string) => moves.filter((m) => m.locationId === id || m.toLocationId === id).reduce((d, m) => (String(m.date ?? '') > d ? String(m.date) : d), '');
         cards.splice(home, 1,
-          { ...base, label: 'الكل', icon: '📋', unit: 'حركة', count: loaded ? moves.length : undefined, query: { tab: 'moves' } },
-          ...this.locations().map((l) => ({ ...base, key: `loc-${l.id}`, id: null, label: l.name, icon: '🏬', unit: 'حركة', count: moves.filter((m) => m.locationId === l.id || m.toLocationId === l.id).length, query: { tab: 'moves', loc: l.id } })));
+          { ...base, label: 'يوميات المخازن', icon: '📒', unit: 'حركة', count: loaded ? moves.length : undefined, query: { tab: 'moves' } },
+          ...this.locations().filter((l) => !l.inactive).map((l) => ({ ...base, key: `loc-${l.id}`, id: null, label: l.name, icon: '🏬', unit: lastAt(l.id) ? `صنف · آخر حركة ${lastAt(l.id)}` : 'صنف', count: this.stockCount().get(l.id) ?? 0, query: { loc: l.id } })),
+          { ...base, key: 'warehouses.supply', id: null, label: 'التوريدات', icon: '🚚', unit: 'توريد للعملاء', count: undefined, path: '/warehouses/supply', query: undefined },
+          { ...base, key: 'warehouses.items', id: null, label: 'الأصناف', icon: '📦', unit: 'إضافة وتعديل', count: undefined, query: { tab: 'items' } });
       }
     }
     // سلة المهملات: مجلدات أشخاص أرشيف الموارد البشرية (استرجاع)
@@ -107,8 +113,12 @@ export class SectionBoardsPage implements OnInit {
       if (can('clients.archive')) void this.soft<{ total: number }>('/api/v1/client-archive').then((r) => r && this.add({ 'clients.archive': r.total }));
       for (const hub of ['warehouses', 'accounts']) if (can(`${hub}.archive`)) void this.soft<{ boards: { folders: number }[] }>(`/api/v1/archive-hub/${hub}`).then((r) => r && this.add({ [`${hub}.archive`]: r.boards.reduce((n, b) => n + b.folders, 0) }));
     } else if (section === 'warehouses' && can('warehouses.home')) {
-      const [o, m] = await Promise.all([this.soft<{ locations: Loc[] }>('/api/v1/warehouses'), this.soft<Move[]>('/api/v1/warehouses/movements')]);
-      if (o && m) { this.moves.set(m); this.locations.set(o.locations); }
+      const [o, m] = await Promise.all([this.soft<{ locations: Loc[]; items: { balances: { locationId: string }[] }[] }>('/api/v1/warehouses'), this.soft<Move[]>('/api/v1/warehouses/movements')]);
+      if (o && m) {
+        const n = new Map<string, number>();
+        for (const i of o.items) for (const b of i.balances) n.set(b.locationId, (n.get(b.locationId) ?? 0) + 1);
+        this.stockCount.set(n); this.moves.set(m); this.locations.set(o.locations);
+      }
     } else if (section === 'tasks') {
       const d = await this.soft<{ daily: unknown[]; assigned: unknown[] }>('/api/v1/my-tasks');
       if (d) this.add({ tasks: d.daily.length + d.assigned.length });

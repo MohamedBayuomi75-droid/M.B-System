@@ -2,7 +2,7 @@ import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { PageToolsComponent } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import { errorMessage, SessionService } from '../core/session.service';
@@ -309,7 +309,8 @@ export class WorkerDuesPage implements OnInit {
   /** الخزاين الشغّالة (10.3، د-8): الصرف الفعلي بيختار الخزنة — إلزامي من أول ما تتعرّف خزنة */
   readonly treasuries = signal<{ id: string; code: string; name: string; kindLabel: string }[]>([]);
   private async loadTreasuries() { try { this.treasuries.set((await firstValueFrom(this.http.get<{ rows: { id: string; code: string; name: string; kindLabel: string }[] }>('/api/v1/gl/treasuries/options'))).rows); } catch { this.treasuries.set([]); } }
-  ngOnInit() { void this.load(); void this.loadTreasuries(); }
+  private readonly qroute = inject(ActivatedRoute);
+  ngOnInit() { void this.load(); void this.loadTreasuries(); const k = this.qroute.snapshot.queryParamMap.get('kind'); if (k && TYPE_OF_TAB[k]) { this.tab.set(k); this.dept.set(null); void this.reload(); } }
   async load() { try { this.boards.set(await firstValueFrom(this.http.get<P>('/api/v1/dues/boards'))); } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); } }
   enterDept(id: string) { this.dept.set(id); void this.reload(); }
   search() { clearTimeout(this.qTimer); this.qTimer = setTimeout(() => void this.reload(), 350); }

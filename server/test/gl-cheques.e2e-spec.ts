@@ -189,4 +189,13 @@ describe('cheque cycle: notices, posting, statement', () => {
     expect(rows.map((x) => [x.level, x.subject.includes('LATE-1'), x.link.path])).toEqual([['danger', true, '/accounting/cheques']]);
     expect((a.rules as { id: string; available: boolean }[]).find((r) => r.id === 'cheque-due')!.available).toBe(true);
   });
+  it('transfers panel: bank-transfer receipts and payments only (read-only), 403 without the page', async () => {
+    // التحويلات البنكية: لوحة للقراءة بس (واردة وصادرة) — الشيك والنقدي مايظهروش، والصلاحية 403
+    expect((await post('/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-05', direction: 'pay', method: 'تحويل بنكي', amount: '123', general: true, treasuryId: bank, transferRef: 'TRF-1' })).status).toBe(201);
+    expect((await col({ amount: '210', method: 'تحويل بنكي', refNo: 'TRF-IN-1', collectionDate: '2027-02-15' })).status).toBe(201);
+    const trf = await get(`${C}/transfers`, acc.token);
+    expect(trf.rows.map((r: { direction: string; amount: string; ref: string }) => [r.direction, r.amount, r.ref]).sort()).toEqual([['in', '210.000000', 'TRF-IN-1'], ['out', '123.000000', 'TRF-1']]);
+    expect(trf.totals).toEqual({ in: '210.000000', out: '123.000000', count: 2 });
+    expect((await t.http().get(`${C}/transfers`).set(bearer(approver.token))).status).toBe(403);
+  });
 });

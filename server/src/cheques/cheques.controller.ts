@@ -16,6 +16,7 @@ export class ChequesController {
   constructor(private readonly svc: ChequesService) {}
   @Get('pending') @UseGuards(ChequeViewGuard) @ApiOperation({ summary: 'بيان الشيكات تحت التحصيل (direction=in) أو تحت الصرف (direction=out)' })
   pending(@Query('direction') direction?: string) { return this.svc.pending(direction ?? ''); }
+  @Get('transfers') @UseGuards(ChequeViewGuard) @ApiOperation({ summary: 'التحويلات البنكية الواردة والصادرة (تحصيلات ودفعات بطريقة تحويل بنكي)' }) transfers() { return this.svc.transfers(); }
   @Get('notices') @UseGuards(ChequeViewGuard) @ApiOperation({ summary: 'دفتر إشعارات الشيكات' }) list() { return this.svc.list(); }
   @Post('notices') @HttpCode(201) @UseGuards(ChequeAddGuard) @Idempotent() @ApiOperation({ summary: 'إشعار شيكات: اتحصّل/اتصرف من البنك أو ارتد — CHQ-سنة-nnnnn' })
   create(@CurrentUser() u: AuthUser, @Body() dto: CreateChequeNoticeDto, @Req() req: Request) { return this.svc.create(u, dto, req); }

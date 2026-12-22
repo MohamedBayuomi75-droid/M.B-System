@@ -23,7 +23,7 @@ const OUTCOME: Record<string, string> = { cleared: 'اتحصّل / اتصرف', 
   template: `
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-        <div><a class="page-back" routerLink="/accounting/treasury" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الخزاين والبنوك</a>
+        <div><a class="page-back" routerLink="/hub/banks" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الخزاين والبنوك</a>
           <h2 class="page-title" style="margin:0;">الشيكات</h2>
           <p class="page-sub" style="margin:4px 0 0;">واردة تحت التحصيل · صادرة تحت الصرف · إشعارات البنك (اتحصّل/اتصرف أو ارتد)</p></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">@if (can('add')) { <a class="btn btn-primary btn-sm" id="chqAddIn" routerLink="/client-collections" [queryParams]="{ add: 1, method: 'شيك' }">+ شيك وارد (تحصيل عميل)</a> <a class="btn btn-outline btn-sm" id="chqAddOut" routerLink="/supplier-payments" [queryParams]="{ add: 1, method: 'شيك' }">+ شيك صادر (دفعة مورد)</a> }<app-page-tools /></div>
@@ -69,6 +69,22 @@ const OUTCOME: Record<string, string> = { cleared: 'اتحصّل / اتصرف', 
           </div>
         }
       }
+      <div class="card" style="padding:14px;margin-bottom:14px;" id="chqPanel-bounced">
+        <h3 style="margin:0 0 4px;">شيكات مرتدة — متابعة ({{ bounced().length }}) · {{ m(bouncedTotal()) }}</h3>
+        <p class="page-sub" style="margin:0 0 8px;">الشيك الوارد المرتد بيرجّع الدين على العميل، والصادر المرتد بيرجّع التزامك للطرف. حصّل أو ادفع بطريقة تانية، وسجّل ده من الأزرار.</p>
+        <div class="table-wrap"><table class="data-table" id="chqBounced">
+          <thead><tr><th>الإشعار</th><th>الاتجاه</th><th>المستند</th><th>الطرف</th><th>تاريخ الارتداد</th><th>من (يوم)</th><th>المبلغ</th><th></th></tr></thead>
+          <tbody>
+            @for (r of bounced(); track r.id) {
+              <tr><td style="font-family:monospace;">{{ r.noticeCode }}</td><td>{{ r.direction === 'in' ? 'وارد' : 'صادر' }}</td><td>{{ r.sourceCode }}</td><td>{{ r.partyName }}</td><td>{{ r.date }}</td><td [style.color]="age(r) > 30 ? 'var(--danger,#b3261e)' : null">{{ age(r) }}</td><td style="text-align:left;">{{ m(r.amount) }}</td>
+                <td>@if (can('add')) {
+                  @if (r.direction === 'in') { <a class="btn btn-outline btn-sm chq-recollect" routerLink="/client-collections" [queryParams]="{ add: 1, method: 'تحويل بنكي' }">تحصيل بديل</a> }
+                  @else { <a class="btn btn-outline btn-sm chq-repay" routerLink="/accounting/pay" [queryParams]="{ method: 'تحويل بنكي' }">دفع بديل</a> }
+                }</td></tr>
+            } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:18px;">مفيش شيكات مرتدة 👌</td></tr> }
+          </tbody>
+        </table></div>
+      </div>
       <div class="card" style="padding:14px;" id="chqPanel-notices">
         <h3 style="margin:0 0 8px;">دفتر الإشعارات</h3>
         <div class="table-wrap"><table class="data-table" id="chqNotices">
@@ -96,6 +112,9 @@ export class GlChequesPage implements OnInit {
   readonly done = signal('');
   readonly saving = signal(false);
   readonly notices = signal<P[]>([]);
+  readonly bounced = computed(() => this.notices().filter((r) => r.outcome === 'bounced' && r.status === 'مسجّل'));
+  readonly bouncedTotal = computed(() => this.bounced().reduce((t, r) => t + Number(r.amount), 0));
+  age(r: { date: string }): number { return Math.max(0, Math.floor((Date.now() - Date.parse(r.date)) / 86400000)); }
   readonly treasuries = signal<P[]>([]);
   readonly picked = signal<Map<string, P>>(new Map());
   readonly pickedTotal = computed(() => [...this.picked().values()].reduce((s, r) => s + Number(r.amount), 0));

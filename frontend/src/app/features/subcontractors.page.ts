@@ -2,7 +2,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { journalLabel, JournalState, loadJournalStates } from '../core/journal-status';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { backStep } from '../core/back-step';
 import { printReport } from '../core/print-doc';
@@ -297,9 +297,14 @@ export class SubcontractorsPage implements OnInit {
   toolsSpec = (): ToolsSpec => ({ title: 'مقاولي الباطن', file: 'مقاولي-الباطن.xlsx', head: ['الكود', 'الاسم', 'التخصص', 'الهاتف', 'الأعمال', 'المحتجز الباقي', 'المستحق الباقي'], numCols: [4, 5, 6],
     rows: this.view().map((x) => [x.code, x.name, x.specialty, x.phone, x.works, x.retentionDue ?? x.retention, this.left(x)]) });
 
+  private readonly qroute = inject(ActivatedRoute);
   async ngOnInit() {
     await this.load();
     try { this.treasuries.set((await firstValueFrom(this.http.get<{ rows: P[] }>('/api/v1/gl/treasuries/options'))).rows); } catch { this.treasuries.set([]); }
+    // فتح مباشر من «دفع جديد»: المقاول + تبويب الدفعات + طريقة الدفع
+    const q = this.qroute.snapshot.queryParamMap; const id = q.get('open');
+    const p = id ? this.parties().find((x) => x.id === id) : null;
+    if (p) { this.open(p); if (q.get('tab') === 'payments') this.setTab('payments'); const m = q.get('method'); if (m) this.py.method = m; }
   }
   setTab(t: Tab) {
     this.tab.set(t); this.error.set(''); this.done.set(''); this.contract.set(null); this.cancelling.set('');

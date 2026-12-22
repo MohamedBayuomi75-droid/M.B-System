@@ -38,6 +38,12 @@ export class ChequesService {
     const rows = (direction === 'in' ? await this.repo.incoming() : await this.repo.outgoing()).map((c) => this.row(c));
     return { direction, rows, totals: { count: rows.length, amount: Money.sum(rows.map((r) => r.amount)).round().toFixed() } };
   }
+  /** التحويلات البنكية الواردة والصادرة (للقراءة بس — التسجيل من شاشات التحصيل والدفع) */
+  async transfers() {
+    const rows = (await this.repo.transfers()).map((t) => ({ ...t, amount: Money.of(t.amount).toFixed(), sourceTypeLabel: TYPE_LABEL[t.sourceType] ?? t.sourceType }));
+    const sum = (d: string) => Money.sum(rows.filter((r) => r.direction === d).map((r) => r.amount)).round().toFixed();
+    return { rows, totals: { in: sum('in'), out: sum('out'), count: rows.length } };
+  }
   async list() { return { rows: (await this.repo.list()).map((r) => this.dto(r)) }; }
 
   async create(u: AuthUser, dto: CreateChequeNoticeDto, req: Request) {

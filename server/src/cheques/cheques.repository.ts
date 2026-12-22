@@ -13,6 +13,7 @@ export interface SettlementRow {
 const LIVE = `NOT EXISTS (SELECT 1 FROM cheque_settlements s WHERE s.source_type = $T AND s.source_id = $ID AND s.status = 'مسجّل')`;
 const live = (t: string, id: string) => LIVE.replace('$T', t).replace('$ID', id);
 
+export interface TransferRow { direction: 'in' | 'out'; sourceType: string; sourceId: string; code: string; date: string; amount: string; ref: string; partyType: string; partyName: string }
 /** الشيكات تحت التحصيل/الصرف + دفتر الإشعارات — SQL بس */
 @Injectable()
 export class ChequesRepository {
@@ -39,6 +40,24 @@ export class ChequesRepository {
       FROM subcontractor_payments p JOIN subcontractors s ON s.id = p.subcontractor_id
       WHERE p.method = 'شيك' AND p.status = 'سارية' AND ${live("'subcontractor-payment'", 'p.id::text')}
       ORDER BY date, code`);
+  }
+  /** التحويلات البنكية: تحصيلات العملاء ودفعات الموردين ومقاولي الباطن بطريقة «تحويل بنكي» (من غير الملغي) */
+  transfers(em?: Tx): Promise<TransferRow[]> {
+    return this.m(em).query(`
+      SELECT 'in' AS direction, 'client-collection' AS "sourceType", c.id::text AS "sourceId", c.code, to_char(c.collection_date, 'YYYY-MM-DD') AS date, c.amount::text AS amount, coalesce(c.ref_no, '') AS ref,
+        'customer' AS "partyType", coalesce(nullif((SELECT l.data->>'name' FROM legacy_records l WHERE l.collection = 'clients.customers' AND l.id = c.customer_id AND l.deleted_at IS NULL LIMIT 1), ''), cu.name, '') AS "partyName"
+      FROM client_collections c LEFT JOIN customers cu ON cu.id = c.customer_id
+      WHERE c.method = 'تحويل بنكي' AND c.status = 'مسجّل'
+      UNION ALL
+      SELECT CASE WHEN r.data->>'direction' = 'collect' THEN 'in' ELSE 'out' END, 'supplier-payment', r.id, coalesce(nullif(r.data->>'internalNo', ''), '#' || coalesce(r.data->>'paymentNo', '')), r.data->>'date',
+        (r.data->>'amount')::numeric::text, coalesce(r.data->>'transferRef', ''), 'supplier',
+        coalesce((SELECT s.data->>'name' FROM legacy_records s WHERE s.collection = 'ledger.suppliers' AND s.id = r.data->>'supplierId' LIMIT 1), '')
+      FROM legacy_records r WHERE r.collection = 'ledger.payments' AND r.deleted_at IS NULL AND r.data->>'method' = 'تحويل بنكي' AND coalesce(r.data->>'cancelled', 'false') <> 'true'
+      UNION ALL
+      SELECT 'out', 'subcontractor-payment', p.id::text, p.code, to_char(p.pay_date, 'YYYY-MM-DD'), p.amount::text, coalesce(p.transfer_ref, ''), 'subcontractor', s.name
+      FROM subcontractor_payments p JOIN subcontractors s ON s.id = p.subcontractor_id
+      WHERE p.method = 'تحويل بنكي' AND p.status = 'سارية'
+      ORDER BY date DESC, code DESC`);
   }
   /** مصدر واحد (للتحقق وقت الإشعار) — بيرجع فقط لو شيك سارٍ */
   async source(type: string, id: string, em?: Tx): Promise<ChequeSource | null> {
