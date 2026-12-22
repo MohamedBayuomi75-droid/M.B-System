@@ -278,7 +278,7 @@ export abstract class AccountingBase implements OnInit {
   fmtTime = fmtTime;
   readonly accRows = computed<P[]>(() => this.acc()?.rows || []);
   /** رابط الرجوع: الصفحة الرئيسية اللي الصفحة جواها (الدفتر العام) أو قسم التقارير */
-  back() { return this.tab() === 'reports' || this.tab() === 'statements' ? { path: '/section/reports', label: 'التقارير' } : this.tab() === 'activation' ? { path: '/section/settings', label: 'الإعدادات' } : this.tab() === 'treasury' ? { path: '/section/accounts', label: 'المحاسبة والحسابات' } : { path: '/hub/ledger', label: 'الدفتر العام' }; }
+  back() { return this.tab() === 'reports' || this.tab() === 'statements' ? { path: '/section/reports', label: 'التقارير' } : this.tab() === 'activation' ? { path: '/section/settings', label: 'الإعدادات' } : this.tab() === 'treasury' ? { path: '/hub/banks', label: 'الخزاين والبنوك' } : this.tab() === 'journals' ? { path: '/section/accounts', label: 'المحاسبة والحسابات' } : { path: '/hub/ledger', label: 'الدفتر العام' }; }
   pageTitle() { return GL_TITLES[this.tab()]; }
   can(action: 'add' | 'edit' | 'delete') { return this.session.can(PAGE[this.tab()], action); }
 
@@ -332,9 +332,11 @@ export abstract class AccountingBase implements OnInit {
   }
 
   // ---------- الدليل
+  /** التكاليف (مجموعة 5) نوعها «مصروف» محاسبياً، وبتتعرض كنوع لوحدها */
+  private kindOf(r: P): string { return r.type === 'expense' && String(r.code).startsWith('5') ? 'cost' : r.type; }
   filtered(rows: P[]) {
     const q = this.q.trim();
-    return rows.filter((r) => (!this.typeF || r.type === this.typeF) && (!this.postableOnly || r.postable) && (!q || r.code.startsWith(q) || r.name.includes(q)));
+    return rows.filter((r) => (!this.typeF || this.kindOf(r) === this.typeF) && (!this.postableOnly || r.postable) && (!q || r.code.startsWith(q) || r.name.includes(q)));
   }
   loadTemplate() { return this.run(() => firstValueFrom(this.http.post('/api/v1/gl/accounts/load-template', {}, this.headers())), 'اتحمّل الدليل المقترح'); }
   openAccount(r: P | null, parent: P | null) {

@@ -25,9 +25,9 @@ export class GeneralExpensesRepository {
   }
   lines(id: string, em?: EntityManager): Promise<J[]> { return this.m(em).query(`SELECT * FROM general_expense_lines WHERE expense_id = $1 ORDER BY line_no`, [id]); }
   async insert(em: EntityManager, r: J): Promise<void> {
-    await em.query(`INSERT INTO general_expenses (id, expense_date, description, account_id, project_id, cost_center_id, party_name, doc_type, external_ref, pay_method, credit_account_id, due_date, notes, total, created_by, prepaid_months, prepaid_from)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
-    [r.id, r.expense_date, r.description, r.account_id, r.project_id, r.cost_center_id, r.party_name, r.doc_type, r.external_ref, r.pay_method, r.credit_account_id, r.due_date, r.notes, r.total, r.created_by, r.prepaid_months ?? null, r.prepaid_from ?? null]);
+    await em.query(`INSERT INTO general_expenses (id, expense_date, description, account_id, project_id, cost_center_id, party_name, doc_type, external_ref, pay_method, credit_account_id, due_date, notes, total, created_by, prepaid_months, prepaid_from, pay_account_id)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
+    [r.id, r.expense_date, r.description, r.account_id, r.project_id, r.cost_center_id, r.party_name, r.doc_type, r.external_ref, r.pay_method, r.credit_account_id, r.due_date, r.notes, r.total, r.created_by, r.prepaid_months ?? null, r.prepaid_from ?? null, r.pay_account_id ?? null]);
   }
   async update(em: EntityManager, id: string, set: J): Promise<void> {
     const keys = Object.keys(set);
@@ -83,18 +83,23 @@ export class GeneralExpensesRepository {
     if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
     return (await this.ds.query(`${VIEW_SQL} WHERE g.id = $1`, [id]))[0] ?? null;
   }
+  /** الخزاين والبنوك الشغّالة (للاختيار في السداد) */
+  async treasuries(em?: EntityManager): Promise<J[]> {
+    return this.m(em).query(`SELECT t.name, t.kind, a.id, a.code FROM treasuries t JOIN gl_accounts a ON a.id = t.account_id WHERE t.active AND a.active ORDER BY a.code`);
+  }
   /** حركة الخزنة الفرعية/العُهدة (1212) المرحَّلة بالترتيب الزمني */
-  async custodyLines(em?: EntityManager): Promise<J[]> {
+  async custodyLines(accountId?: string | null, em?: EntityManager): Promise<J[]> {
     return this.m(em).query(`SELECT j.date::text AS date, l.debit::text AS debit, l.credit::text AS credit FROM gl_journal_lines l JOIN gl_journals j ON j.id = l.journal_id JOIN gl_accounts a ON a.id = l.account_id
-      WHERE a.system_key = 'cash.sites' AND j.status = 'posted' ORDER BY j.date, j.number, l.line_no`);
+      WHERE (a.id = $1 OR ($1::text IS NULL AND a.system_key = 'cash.sites')) AND j.status = 'posted' ORDER BY j.date, j.number, l.line_no`, [accountId ?? null]);
   }
   /** مصروفات العُهدة اللي اتبعتت أو اتعتمدت ولسه ماترحّلتش (ملتزم بيها من الرصيد) */
-  async custodyPending(excludeId?: string, em?: EntityManager): Promise<string> {
-    const r = await this.m(em).query(`SELECT coalesce(sum(g.total), 0)::text AS s FROM general_expenses g WHERE g.pay_method = 'sites' AND g.status IN ('بانتظار الاعتماد', 'معتمد') AND ($1::uuid IS NULL OR g.id <> $1::uuid)
-      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'expense-item' AND j.source_id = g.id::text AND j.status <> 'cancelled')`, [excludeId ?? null]);
+  async custodyPending(excludeId?: string, accountId?: string | null, em?: EntityManager): Promise<string> {
+    const r = await this.m(em).query(`SELECT coalesce(sum(g.total), 0)::text AS s FROM general_expenses g LEFT JOIN gl_accounts sa ON sa.system_key = 'cash.sites' WHERE g.pay_method = 'sites' AND g.status IN ('بانتظار الاعتماد', 'معتمد') AND ($1::uuid IS NULL OR g.id <> $1::uuid)
+      AND coalesce(g.pay_account_id, sa.id) = coalesce($2::text, sa.id)
+      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'expense-item' AND j.source_id = g.id::text AND j.status <> 'cancelled')`, [excludeId ?? null, accountId ?? null]);
     return r[0].s;
   }
-  async prepaidAccountId(em?: EntityManager): Promise<string | null> { return (await this.m(em).query(`SELECT id FROM gl_accounts WHERE code = '1246' AND active`))[0]?.id ?? null; }
+  async prepaidAccountId(em?: EntityManager): Promise<string | null> { return (await this.m(em).query(`SELECT id FROM gl_accounts WHERE system_key = 'asset.prepaid' AND active`))[0]?.id ?? null; }
   // ---------- دفعات السداد
   payments(expenseId: string, em?: EntityManager): Promise<J[]> {
     return this.m(em).query(`SELECT p.*, p.pay_date::text AS pay_date_s, (SELECT row_to_json(j) FROM (SELECT number, status FROM gl_journals j WHERE j.source_type = 'expense-payment' AND j.source_id = p.id::text AND j.status <> 'cancelled' LIMIT 1) j) AS journal
@@ -108,8 +113,8 @@ export class GeneralExpensesRepository {
     return (await this.m(em).query(`SELECT coalesce(sum(amount), 0)::text AS s FROM general_expense_payments WHERE expense_id = $1 AND status = 'مسجّلة'`, [expenseId]))[0].s;
   }
   async insertPayment(em: EntityManager, r: J): Promise<void> {
-    await em.query(`INSERT INTO general_expense_payments (id, code, expense_id, pay_date, amount, pay_method, reference, notes, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [r.id, r.code, r.expense_id, r.pay_date, r.amount, r.pay_method, r.reference, r.notes, r.created_by]);
+    await em.query(`INSERT INTO general_expense_payments (id, code, expense_id, pay_date, amount, pay_method, reference, notes, created_by, pay_account_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [r.id, r.code, r.expense_id, r.pay_date, r.amount, r.pay_method, r.reference, r.notes, r.created_by, r.pay_account_id ?? null]);
   }
   async cancelPayment(em: EntityManager, id: string, by: string, reason: string): Promise<void> {
     await em.query(`UPDATE general_expense_payments SET status = 'ملغية', cancel_reason = $2, cancelled_by = $3, cancelled_at = now(), row_version = row_version + 1, updated_at = now() WHERE id = $1`, [id, reason, by]);
@@ -134,8 +139,8 @@ export class GeneralExpensesRepository {
       FROM gl_accounts a LEFT JOIN gl_expense_items i ON i.account_id = a.id WHERE a.id = $1`, [accountId]))[0] ?? null;
   }
   items(em?: EntityManager): Promise<J[]> {
-    return this.m(em).query(`SELECT a.id, a.code, a.name, i.cost_type, i.requires_project, i.requires_attachment, i.splittable, i.max_amount::text AS max_amount
-      FROM gl_expense_items i JOIN gl_accounts a ON a.id = i.account_id WHERE i.manual_entry AND a.active AND a.type = 'expense' AND NOT EXISTS (SELECT 1 FROM gl_accounts c WHERE c.parent_id = a.id) ORDER BY a.code`);
+    return this.m(em).query(`SELECT g.name AS group_name, a.id, a.code, a.name, i.cost_type, i.requires_project, i.requires_attachment, i.splittable, i.max_amount::text AS max_amount
+      FROM gl_expense_items i JOIN gl_accounts a ON a.id = i.account_id LEFT JOIN gl_accounts g ON g.id = a.parent_id WHERE i.manual_entry AND a.active AND a.type = 'expense' AND NOT EXISTS (SELECT 1 FROM gl_accounts c WHERE c.parent_id = a.id) ORDER BY a.code`);
   }
   creditAccounts(em?: EntityManager): Promise<J[]> {
     return this.m(em).query(`SELECT a.id, a.code, a.name FROM gl_accounts a WHERE a.type = 'liability' AND a.active AND NOT EXISTS (SELECT 1 FROM gl_accounts c WHERE c.parent_id = a.id) ORDER BY a.code`);

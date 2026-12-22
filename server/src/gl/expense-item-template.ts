@@ -34,7 +34,8 @@ export const EXPENSE_ITEM_TEMPLATE: Template = {
       const creditAccountId = s(d.creditAccountId);
       if (!creditAccountId) return { skip: 'المصروف الآجل محتاج حساب الالتزام' };
       credit = { accountId: creditAccountId };
-    } else if (CREDIT_KEY[method]) credit = { key: CREDIT_KEY[method] };
+    } else if (CREDIT_KEY[method] && s(d.payAccountId)) credit = { accountId: s(d.payAccountId) };
+    else if (CREDIT_KEY[method]) credit = { key: CREDIT_KEY[method] };
     else return { skip: 'طريقة دفع غير معروفة' };
     return { date: s(d.date), description: `مصروف: ${description}`, lines: [
       ...(debits ? debits.map((x) => ({ accountId: debitAccountId, cc: x.cc, debit: x.amount, description })) : [{ accountId: debitAccountId, cc, debit: amount, description }]),
@@ -85,7 +86,7 @@ export const EXPENSE_PAYMENT_TEMPLATE: Template = {
     const description = `سداد ${s(d.description) || 'مصروف'}`;
     return { date: s(d.date), description, lines: [
       { accountId: liabilityId, debit: amount, description },
-      { key, credit: amount, description: 'سداد' },
+      { ...(s(d.payAccountId) ? { accountId: s(d.payAccountId) } : { key }), credit: amount, description: 'سداد' },
     ] };
   },
 };

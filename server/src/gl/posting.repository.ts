@@ -78,15 +78,15 @@ export class PostingRepository {
   }
   /** مصروفات عامة معتمدة (مستند المصروف بالبند) اللي مالهاش قيد شغّال */
   generalExpenseDocs(from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
-    return this.m(em).query(`SELECT g.id::text AS id, jsonb_build_object('id', g.id::text, 'code', g.code, 'date', to_char(g.expense_date, 'YYYY-MM-DD'), 'description', g.description, 'debitAccountId', CASE WHEN g.prepaid_months IS NOT NULL THEN (SELECT pa.id FROM gl_accounts pa WHERE pa.code = '1246') ELSE g.account_id END,
-        'amount', g.total::text, 'payMethod', g.pay_method, 'creditAccountId', g.credit_account_id, 'costCenterId', g.cost_center_id, 'projectId', g.project_id,
+    return this.m(em).query(`SELECT g.id::text AS id, jsonb_build_object('id', g.id::text, 'code', g.code, 'date', to_char(g.expense_date, 'YYYY-MM-DD'), 'description', g.description, 'debitAccountId', CASE WHEN g.prepaid_months IS NOT NULL THEN (SELECT pa.id FROM gl_accounts pa WHERE pa.system_key = 'asset.prepaid') ELSE g.account_id END,
+        'amount', g.total::text, 'payMethod', g.pay_method, 'payAccountId', g.pay_account_id, 'creditAccountId', g.credit_account_id, 'costCenterId', g.cost_center_id, 'projectId', g.project_id,
         'allocations', (SELECT coalesce(jsonb_agg(jsonb_build_object('costCenterId', a.cost_center_id, 'amount', a.amount::text) ORDER BY a.line_no), '[]'::jsonb) FROM general_expense_allocations a WHERE a.expense_id = g.id)) AS data
       FROM general_expenses g WHERE g.status = 'معتمد' AND g.expense_date BETWEEN $1 AND $2
       AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'expense-item' AND j.source_id = g.id::text AND j.status <> 'cancelled') ORDER BY g.expense_date, g.code, g.id`, [from, to]);
   }
   /** دفعات سداد المصروف الآجل المسجّلة، على مصروف معتمد قيده الأصلي مرحَّل، ومالها قيد شغّال */
   expensePaymentDocs(from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
-    return this.m(em).query(`SELECT p.id::text AS id, jsonb_build_object('id', p.id::text, 'date', to_char(p.pay_date, 'YYYY-MM-DD'), 'description', g.description, 'liabilityAccountId', g.credit_account_id, 'amount', p.amount::text, 'payMethod', p.pay_method) AS data
+    return this.m(em).query(`SELECT p.id::text AS id, jsonb_build_object('id', p.id::text, 'date', to_char(p.pay_date, 'YYYY-MM-DD'), 'description', g.description, 'liabilityAccountId', g.credit_account_id, 'amount', p.amount::text, 'payMethod', p.pay_method, 'payAccountId', p.pay_account_id) AS data
       FROM general_expense_payments p JOIN general_expenses g ON g.id = p.expense_id
       WHERE p.status = 'مسجّلة' AND g.status = 'معتمد' AND g.pay_method = 'credit' AND p.pay_date BETWEEN $1 AND $2
       AND EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'expense-item' AND j.source_id = g.id::text AND j.status = 'posted')
@@ -94,7 +94,7 @@ export class PostingRepository {
   }
   /** أقساط إطفاء المصروف المدفوع مقدماً: المصروف الأصلي مرحَّل (قيده posted) والقسط تاريخه جوه الفترة ومالوش قيد شغّال */
   async prepaidAmortDocs(from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
-    const rows: J[] = await this.m(em).query(`SELECT g.id::text AS id, g.code, g.description, g.account_id, g.cost_center_id, g.total::text AS total, g.prepaid_months, g.prepaid_from::text AS prepaid_from, (SELECT pa.id FROM gl_accounts pa WHERE pa.code = '1246') AS prepaid_account
+    const rows: J[] = await this.m(em).query(`SELECT g.id::text AS id, g.code, g.description, g.account_id, g.cost_center_id, g.total::text AS total, g.prepaid_months, g.prepaid_from::text AS prepaid_from, (SELECT pa.id FROM gl_accounts pa WHERE pa.system_key = 'asset.prepaid') AS prepaid_account
       FROM general_expenses g WHERE g.prepaid_months IS NOT NULL AND g.status = 'معتمد'
       AND EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'expense-item' AND j.source_id = g.id::text AND j.status = 'posted') ORDER BY g.expense_date, g.id`);
     const out: { id: string; data: J }[] = [];

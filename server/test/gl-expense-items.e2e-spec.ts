@@ -16,7 +16,7 @@ describe('gl expense items (account properties)', () => {
   const post = (path: string, body: Record<string, unknown> = {}, tok = admin) => t.http().post(path).set(bearer(tok)).set('Idempotency-Key', `ei-key-${++k}`).send(body);
   const patch = (path: string, body: Record<string, unknown>, tok = admin) => t.http().patch(path).set(bearer(tok)).send(body);
   const get = (path: string, tok = admin) => t.http().get(path).set(bearer(tok));
-  const eligible = COA_TEMPLATE.filter((r) => r.code.length === 4 && /^(5|61|62|64)/.test(r.code));
+  const eligible = COA_TEMPLATE.filter((r) => r.code.length === 4 && /^(5|61|62|64|65)/.test(r.code));
 
   beforeAll(async () => {
     t = await createTestApp();

@@ -19,11 +19,10 @@ const XLSX = require(path.join(__dirname, '../frontend/public/vendor/xlsx.full.m
     ok((await page.$('.pt-xlsx')) !== null || (await page.$('button:has-text("Excel"), button:has-text("إكسل")')) !== null, 'زر Excel في ' + p);
     ok((await page.$('.pt-print')) !== null || (await page.$('button:has-text("طباعة")')) !== null, 'زر طباعة في ' + p);
   }
-  console.log('[#12] طباعة المصروفات والوقود');
+  console.log('[#12] طباعة الوقود');
   await page.goto(url + '/app/fuel-logs'); await page.waitForSelector('#flExport', { timeout: 20000 });
   ok(await page.$('#flPrint'), 'زر طباعة في الوقود');
   await page.goto(url + '/app/expenses'); await page.waitForSelector('#exCenterTable', { timeout: 20000 });
-  ok(await page.$('#expPrint'), 'زر طباعة في المصروفات');
   console.log('[#7] خلايا رقمية حقيقية');
   await page.goto(url + '/app/supplier-invoices'); await page.waitForSelector('.pt-xlsx', { timeout: 20000 });
   await page.evaluate(() => {

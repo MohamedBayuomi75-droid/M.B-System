@@ -26,6 +26,7 @@ export class GxBaseDto {
   @ApiPropertyOptional({ enum: DOC_TYPE_CODES }) @IsOptional() @IsIn(DOC_TYPE_CODES) docType?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) externalRef?: string;
   @ApiProperty({ enum: PAY_METHOD_CODES }) @IsIn(PAY_METHOD_CODES) payMethod: string;
+  @ApiPropertyOptional({ description: 'حساب خزنة/بنك بعينه (من options.treasuries) — فاضي = الافتراضي حسب طريقة الدفع' }) @IsOptional() @IsString() @MaxLength(80) payAccountId?: string;
   @ApiPropertyOptional({ description: 'حساب الالتزام — إلزامي للدفع الآجل' }) @IsOptional() @IsString() @MaxLength(80) creditAccountId?: string;
   @ApiPropertyOptional() @IsOptional() @Matches(DATE) dueDate?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) notes?: string;
@@ -45,6 +46,7 @@ export class GxPayDto {
   @ApiProperty({ example: '2027-03-01' }) @Matches(DATE) payDate: string;
   @ApiProperty({ description: 'نص عشري موجب — مايعديش المتبقي' }) @IsMoneyString() amount: string;
   @ApiProperty({ enum: ['cash', 'sites', 'bank'] }) @IsIn(['cash', 'sites', 'bank']) payMethod: string;
+  @ApiPropertyOptional({ description: 'حساب خزنة/بنك بعينه (من options.treasuries) — فاضي = الافتراضي حسب طريقة الدفع' }) @IsOptional() @IsString() @MaxLength(80) payAccountId?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) reference?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1000) notes?: string;
 }

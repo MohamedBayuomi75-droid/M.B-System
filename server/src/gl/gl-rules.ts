@@ -60,4 +60,11 @@ export function reopenError(periods: { period_no: number; status: string }[], no
 export const TREASURY_KINDS = [{ code: 'cash', label: 'خزنة' }, { code: 'bank', label: 'حساب بنك' }] as const;
 
 /** حسابات الخزن والبنوك المسموحة: مجموعة النقدية (121) من غير حساب الشيكات تحت التحصيل (بيتقيّد بالدورة المستندية للشيكات) */
+/** الحسابات المقابلة (مجمع الإهلاك، مخصص الديون، توزيعات الأرباح) طبيعتها عكس نوعها */
+const CONTRA_PREFIXES = ['112', '1229', '3133'];
+export const normalSideOf = (type: string, code: string): 'debit' | 'credit' => {
+  const side = sideOf(type);
+  return CONTRA_PREFIXES.some((p) => code.startsWith(p)) ? (side === 'debit' ? 'credit' : 'debit') : side;
+};
+
 export const isTreasuryAccount = (a: J) => a.code.startsWith('121') && a.code.length > 3 && a.system_key !== 'cheques.receivable';

@@ -7,7 +7,7 @@ import { ActivationRepository } from './activation.repository';
 import { COA_TEMPLATE, TYPE_OF_ROOT } from './coa-template';
 import { CreateAccountDto, CreateCostCenterDto, CreateTreasuryDto, CreateYearDto, PeriodActionDto, UpdateAccountDto, UpdateCostCenterDto, UpdateTreasuryDto } from './gl.dto';
 import { Money } from '../common/money';
-import { ACCOUNT_TYPES, accountCodeError, closeError, isTreasuryAccount, COST_CENTER_KINDS, defaultRequiresCostCenter, J, labelOf, MONTHS, monthlyPeriods, PERIOD_STATUSES, reopenError, sideOf, SIDES, TREASURY_KINDS } from './gl-rules';
+import { ACCOUNT_TYPES, accountCodeError, closeError, isTreasuryAccount, COST_CENTER_KINDS, defaultRequiresCostCenter, J, labelOf, MONTHS, monthlyPeriods, PERIOD_STATUSES, reopenError, normalSideOf, SIDES, TREASURY_KINDS } from './gl-rules';
 import { GlRepository } from './gl.repository';
 import { JournalsService } from './journals.service';
 import { PostingService } from './posting.service';
@@ -30,8 +30,8 @@ export class GlService {
   // ======================= دليل الحسابات
   private accountView(a: J) {
     return {
-      id: a.id, code: a.code, name: a.name, parentId: a.parent_id, level: a.level, type: a.type, typeLabel: labelOf(ACCOUNT_TYPES, a.type),
-      normalSide: sideOf(a.type), normalSideLabel: labelOf(SIDES, sideOf(a.type)), childCount: a.child_count, postable: a.child_count === 0,
+      id: a.id, code: a.code, name: a.name, parentId: a.parent_id, level: a.level, type: a.type, typeLabel: a.type === 'expense' && String(a.code).startsWith('5') ? 'تكاليف' : labelOf(ACCOUNT_TYPES, a.type),
+      normalSide: normalSideOf(a.type, a.code), normalSideLabel: labelOf(SIDES, normalSideOf(a.type, a.code)), childCount: a.child_count, postable: a.child_count === 0,
       requiresCostCenter: a.requires_cost_center, systemKey: a.system_key, active: a.active, description: a.description, rev: a.row_version,
     };
   }

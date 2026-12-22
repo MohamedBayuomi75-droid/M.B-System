@@ -37,9 +37,10 @@ export class GeneralExpensesService {
 
   // ======================= خيارات الفورم
   async options(u: AuthUser) {
-    const [items, credit, centers, threshold] = await Promise.all([this.repo.items(), this.repo.creditAccounts(), this.repo.costCenters(), this.repo.attachThreshold()]);
+    const [items, credit, centers, threshold, treasuries] = await Promise.all([this.repo.items(), this.repo.creditAccounts(), this.repo.costCenters(), this.repo.attachThreshold(), this.repo.treasuries()]);
     return {
-      items: items.map((i) => ({ accountId: i.id, code: i.code, name: i.name, costType: i.cost_type, requiresProject: i.requires_project, requiresAttachment: i.requires_attachment, splittable: i.splittable, maxAmount: i.max_amount == null ? null : money(i.max_amount) })),
+      items: items.map((i) => ({ accountId: i.id, code: i.code, name: i.name, group: i.group_name ?? '', costType: i.cost_type, requiresProject: i.requires_project, requiresAttachment: i.requires_attachment, splittable: i.splittable, maxAmount: i.max_amount == null ? null : money(i.max_amount) })),
+      treasuries: treasuries.map((x) => ({ accountId: x.id, accountCode: x.code, name: x.name, kind: x.kind })),
       creditAccounts: credit.map((a) => ({ id: a.id, code: a.code, name: a.name })), costCenters: centers.map((c) => ({ id: c.id, code: c.code, name: c.name, kind: c.kind, projectId: c.project_id })),
       payMethods: PAY_METHODS, docTypes: DOC_TYPES, attachThreshold: money(threshold), approvalLimit: money(await this.repo.approvalLimit()), canSetLimit: isFinanceApprover(u),
     };
@@ -69,7 +70,7 @@ export class GeneralExpensesService {
       id: r.id, code: r.code, status: r.status, expenseDate: r.expense_date_s, description: r.description,
       accountId: r.account_id, accountCode: r.account_code, accountName: r.account_name, projectId: r.project_id, projectName: r.project_name ?? null,
       costCenterId: r.cost_center_id, costCenterName: r.cost_center_name ?? null, partyName: r.party_name, docType: r.doc_type, externalRef: r.external_ref,
-      prepaidMonths: r.prepaid_months ?? null, prepaidFrom: r.prepaid_from_s ?? null, payMethod: r.pay_method, payMethodLabel: PAY_METHODS.find((m) => m.code === r.pay_method)?.label ?? r.pay_method, creditAccountId: r.credit_account_id,
+      prepaidMonths: r.prepaid_months ?? null, prepaidFrom: r.prepaid_from_s ?? null, payMethod: r.pay_method, payAccountId: r.pay_account_id ?? null, payMethodLabel: PAY_METHODS.find((m) => m.code === r.pay_method)?.label ?? r.pay_method, creditAccountId: r.credit_account_id,
       dueDate: r.due_date_s ?? null, notes: r.notes, total: money(r.total),
       createdBy: n.get(r.created_by) ?? '', submittedBy: r.submitted_by ? n.get(r.submitted_by) ?? '' : '', approvedBy: r.approved_by ? n.get(r.approved_by) ?? '' : '',
       rejectReason: r.reject_reason, cancelReason: r.cancel_reason, journal: journal ? { number: journal.number, status: journal.status } : null, rev: r.row_version,
@@ -113,7 +114,7 @@ export class GeneralExpensesService {
     const lines = await this.repo.lines(id);
     const v = await this.view(u, row);
     const schedule = row.prepaid_months ? amortSchedule(money(row.total), row.prepaid_from_s, row.prepaid_months) : null;
-    const custody = row.pay_method === 'sites' && !v.journal ? await this.custodyFor(id, money(row.total)) : null;
+    const custody = row.pay_method === 'sites' && !v.journal ? await this.custodyFor(id, money(row.total), row.pay_account_id) : null;
     const al = await this.repo.allocations(id);
     const allocated = al.reduce((a, x) => a.plus(String(x.amount)), Money.zero());
     const allocations = al.length ? { rows: al.map((a) => ({ projectId: a.project_id, projectName: a.project_name ?? null, costCenterName: a.cost_center_name, amount: money(a.amount) })), allocated: allocated.toFixed(), unallocated: Money.of(String(row.total)).minus(allocated.toFixed()).toFixed() } : null;
@@ -135,8 +136,8 @@ export class GeneralExpensesService {
   }
 
   /** رصيد العُهدة (1212) المرحَّل، والملتزم بيه من مصروفات لسه ماترحّلتش، والمتاح، وغير المسوّى بالـ FIFO وعمر أقدم مبلغ — الرصيد تحذير مش منع */
-  async custody() {
-    const lines = await this.repo.custodyLines();
+  async custody(accountId?: string | null) {
+    const lines = await this.repo.custodyLines(accountId);
     const chunks: { date: string; amt: Money }[] = [];
     let bal = Money.zero();
     for (const l of lines) {
@@ -149,14 +150,14 @@ export class GeneralExpensesService {
         if (f.amt.cmp(rest.toFixed()) > 0) { f.amt = f.amt.minus(rest); rest = Money.zero(); } else { rest = rest.minus(f.amt); chunks.shift(); }
       }
     }
-    const pending = await this.repo.custodyPending();
+    const pending = await this.repo.custodyPending(undefined, accountId);
     const oldest = chunks[0]?.date ?? null;
     const ageDays = oldest ? Math.max(0, Math.floor((Date.now() - Date.parse(oldest + 'T00:00:00Z')) / 86400000)) : 0;
     return { balance: bal.toFixed(), pending: Money.of(pending).toFixed(), available: bal.minus(pending).toFixed(), unsettled: Money.sum(chunks.map((x) => x.amt)).toFixed(), oldestDate: oldest, ageDays };
   }
-  private async custodyFor(id: string, total: string) {
-    const c = await this.custody();
-    const pending = Money.of(await this.repo.custodyPending(id));
+  private async custodyFor(id: string, total: string, accountId?: string | null) {
+    const c = await this.custody(accountId);
+    const pending = Money.of(await this.repo.custodyPending(id, accountId));
     const available = Money.of(c.balance).minus(pending);
     return { balance: c.balance, pending: pending.toFixed(), available: available.toFixed(), enough: available.cmp(total) >= 0 };
   }
@@ -185,6 +186,7 @@ export class GeneralExpensesService {
       if (!dto.creditAccountId) throw bad('الدفع الآجل محتاج حساب الالتزام');
       if (!(await this.repo.creditAccount(dto.creditAccountId, em))) throw bad('حساب الالتزام لازم يكون حساب خصوم تحليلي شغّال');
     } else if (dto.creditAccountId) throw bad('حساب الالتزام للدفع الآجل بس');
+    await this.checkPayAccount(dto.payMethod, dto.payAccountId, em);
     const totals: Money[] = [];
     const lines = dto.lines.map((l) => {
       const t = lineTotal(l);
@@ -222,9 +224,16 @@ export class GeneralExpensesService {
     }
     return { item, costCenterId, lines, total, allocs };
   }
+  /** الخزنة المختارة لازم تكون خزنة/بنك شغّال من نفس نوع طريقة الدفع */
+  private async checkPayAccount(method: string, accountId: string | undefined, em: EntityManager) {
+    if (!accountId) return;
+    const kind = method === 'bank' ? 'bank' : method === 'cash' || method === 'sites' ? 'cash' : null;
+    if (!(await this.repo.treasuries(em)).some((x) => x.id === accountId && x.kind === kind)) throw bad('اختار خزنة أو بنك شغّال يناسب طريقة الدفع', 'BAD_PAY_ACCOUNT');
+  }
+
   private row(dto: GxBaseDto, n: { costCenterId: string | null; total: Money }) {
     return { expense_date: dto.expenseDate, description: dto.description.trim(), account_id: dto.accountId, project_id: dto.projectId || null, cost_center_id: n.costCenterId,
-      party_name: (dto.partyName || '').trim(), doc_type: dto.docType || 'none', external_ref: (dto.externalRef || '').trim(), pay_method: dto.payMethod,
+      party_name: (dto.partyName || '').trim(), doc_type: dto.docType || 'none', external_ref: (dto.externalRef || '').trim(), pay_method: dto.payMethod, pay_account_id: dto.payAccountId || null,
       credit_account_id: dto.payMethod === 'credit' ? dto.creditAccountId : null, due_date: dto.dueDate || null, prepaid_months: dto.prepaidMonths || null, prepaid_from: dto.prepaidMonths ? dto.prepaidFrom || dto.expenseDate : null, notes: (dto.notes || '').trim(), total: n.total.toFixed() };
   }
 
@@ -268,7 +277,7 @@ export class GeneralExpensesService {
       const lines = await this.repo.lines(id, em);
       const al = await this.repo.allocations(id, em);
       const base: GxBaseDto = { allocations: al.map((a) => ({ projectId: a.project_id, amount: money(a.amount) })), expenseDate: r.expense_date_s, description: r.description, accountId: r.account_id, projectId: r.project_id ?? undefined, costCenterId: r.cost_center_id ?? undefined,
-        partyName: r.party_name, docType: r.doc_type, externalRef: r.external_ref, payMethod: r.pay_method, creditAccountId: r.credit_account_id ?? undefined, notes: r.notes,
+        partyName: r.party_name, docType: r.doc_type, externalRef: r.external_ref, payMethod: r.pay_method, payAccountId: r.pay_account_id ?? undefined, creditAccountId: r.credit_account_id ?? undefined, notes: r.notes,
         lines: lines.map((l) => ({ description: l.description, quantity: money(l.quantity), unit: l.unit, unitPrice: money(l.unit_price), discount: money(l.discount) })) };
       const n = await this.normalize(em, u, base, true);
       const th = await this.repo.attachThreshold(em);
@@ -352,9 +361,10 @@ export class GeneralExpensesService {
       if (amount.cmp('0') <= 0) throw bad('مبلغ السداد لازم يبقى أكبر من صفر');
       const remaining = Money.of(r.total).minus(await this.repo.paidTotal(id, em));
       if (amount.cmp(remaining.toFixed()) > 0) throw bad(`المبلغ أكبر من المتبقي (${remaining.toFixed()})`, 'OVERPAY');
+      await this.checkPayAccount(dto.payMethod, dto.payAccountId, em);
       const pid = randomUUID();
       const code = `GXP-${dto.payDate.slice(0, 4)}-${String(await this.numbering.issue(em, GX_PAY_DOC_TYPE, GX_PAY_DOC_TYPE, pid, u.id)).padStart(5, '0')}`;
-      await this.repo.insertPayment(em, { id: pid, code, expense_id: id, pay_date: dto.payDate, amount: amount.toFixed(), pay_method: dto.payMethod, reference: (dto.reference || '').trim(), notes: (dto.notes || '').trim(), created_by: u.id });
+      await this.repo.insertPayment(em, { id: pid, code, expense_id: id, pay_date: dto.payDate, amount: amount.toFixed(), pay_method: dto.payMethod, pay_account_id: dto.payAccountId || null, reference: (dto.reference || '').trim(), notes: (dto.notes || '').trim(), created_by: u.id });
       await this.repo.addEvent(em, 'general-expense.paid', id, { id, payment: code, amount: amount.toFixed() }, u.id);
     });
     return this.get(u, id);
@@ -386,7 +396,7 @@ export class GeneralExpensesService {
     const ctx = { adminCc: admin, ccByProjectId: () => null, ccByProjectName: () => null } as unknown as PostCtx;
     const al = await this.repo.allocations(id);
     const built = EXPENSE_ITEM_TEMPLATE.build({ allocations: al.map((a) => ({ costCenterId: a.cost_center_id, amount: a.amount })), id, date: r.expense_date_s, description: r.description, debitAccountId: r.prepaid_months ? await this.repo.prepaidAccountId() : r.account_id, amount: money(r.total), payMethod: r.pay_method,
-      creditAccountId: r.credit_account_id, costCenterId: r.cost_center_id, projectId: r.project_id }, ctx);
+      creditAccountId: r.credit_account_id, payAccountId: r.pay_account_id, costCenterId: r.cost_center_id, projectId: r.project_id }, ctx);
     if ('skip' in built) return { ok: false, reason: built.skip, lines: [], balanced: false };
     const ids = built.lines.map((l) => l.accountId).filter(Boolean) as string[];
     const accs = new Map((await this.repo.accountsByIds(ids)).map((a) => [a.id, a]));

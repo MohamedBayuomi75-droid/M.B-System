@@ -10,7 +10,7 @@ import { ActivationRepository } from './activation.repository';
 import { NumberingService } from '../numbering/numbering.service';
 import { cairoTodayIso } from '../parties/parties.service';
 import { JournalActionDto, JournalsQuery, LedgerQuery, ReverseJournalDto, SaveJournalDto, UpdateJournalDto } from './gl.dto';
-import { ACCOUNT_TYPES, J, labelOf, sideOf } from './gl-rules';
+import { ACCOUNT_TYPES, J, labelOf, normalSideOf } from './gl-rules';
 import { JournalsRepository } from './journals.repository';
 
 export const JOURNAL_DOC_TYPE = 'gl-journal';
@@ -261,7 +261,7 @@ export class JournalsService implements OnModuleInit {
     const ids = new Set([a.id]); let grew = true;
     while (grew) { grew = false; for (const x of accounts) if (x.parent_id && ids.has(x.parent_id) && !ids.has(x.id)) { ids.add(x.id); grew = true; } }
     const all = (await this.repo.postedLines({ to: q.to, costCenterId: q.costCenterId })).filter((l) => ids.has(l.account_id));
-    const side = sideOf(a.type), sign = (d: string, c: string) => (side === 'debit' ? Money.of(d).minus(c) : Money.of(c).minus(d));
+    const side = normalSideOf(a.type, a.code), sign = (d: string, c: string) => (side === 'debit' ? Money.of(d).minus(c) : Money.of(c).minus(d));
     let bal = Money.zero();
     for (const l of all) if (q.from && l.date < q.from) bal = bal.plus(sign(l.debit, l.credit));
     const opening = bal;
@@ -315,7 +315,7 @@ export class JournalsService implements OnModuleInit {
     const revenue = section('revenue'), expenses = section('expense');
     const net = Money.of(revenue.total).minus(expenses.total);
     // تبويب «قائمة دخل المشروع» زي H@rdsoft: إجمالي الربح = الإيراد − التكاليف المباشرة (المواد والعمالة والمعدات ومقاولي الباطن: 511 إلى 514)، وصافي الربح بعد الاستقطاعات والمصروفات غير المباشرة
-    const DIRECT = ['511', '512', '513', '514'];
+    const DIRECT = ['511', '512', '513', '514', '517'];
     const byCode = new Map(accounts.map((x) => [x.code, x]));
     const split = (direct: boolean) => {
       const groups = new Map<string, { code: string; name: string; total: Money }>();

@@ -50,7 +50,7 @@ describe('cost ledger report (branch 51 from the general ledger)', () => {
   it('cards per family come from posted lines only and the branch reconciles three ways', async () => {
     const r = (await get(`${C}/summary?from=2029-02-01&to=2029-02-28`)).body;
     const card = (c: string) => r.cards.find((x: { code: string }) => x.code === c);
-    expect(r.cards.map((c: { code: string }) => c.code)).toEqual(['511', '512', '513', '514', '515', '516', '521']);
+    expect(r.cards.map((c: { code: string }) => c.code)).toEqual(['511', '512', '513', '514', '515', '516', '517', '521']);
     expect([card('511').net, card('512').net, card('513').net, card('514').net, card('515').net]).toEqual(['0.000000', '2500.500000', '300.000000', '0.000000', '900.000000']);
     expect(card('515').accounts).toEqual([{ code: '5151', name: expect.any(String), net: '900.000000', lines: 2, journals: 2 }]);
     expect(r.total).toBe('3700.500000');

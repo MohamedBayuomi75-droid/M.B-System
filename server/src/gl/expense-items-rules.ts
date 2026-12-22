@@ -15,7 +15,7 @@ export const COST_TYPES = [
 export const COST_TYPE_CODES: string[] = COST_TYPES.map((c) => c.code);
 
 /** الفروع اللي ينفع حساباتها التحليلية تبقى بنود مصروف (الإهلاك والمخصصات 63 بيتولّدوا من النظام والقيود) */
-const BRANCHES: Record<string, string> = { '511': 'material', '512': 'labor', '513': 'equipment', '514': 'subcontract', '515': 'site', '516': 'site', '52': 'site', '61': 'admin', '62': 'admin', '64': 'finance' };
+const BRANCHES: Record<string, string> = { '511': 'material', '512': 'labor', '513': 'equipment', '514': 'subcontract', '515': 'site', '516': 'site', '517': 'material', '52': 'site', '61': 'admin', '62': 'admin', '64': 'finance', '65': 'finance' };
 
 /** حسابات بتتغذّى تلقائياً من مصدر تاني (مستحقات، مخزن، وقود، فواتير…) — الإدخال اليدوي عليها يعمل عدّ مزدوج */
 export const AUTO_FED_KEYS: readonly string[] = [
