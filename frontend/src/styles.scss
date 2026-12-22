@@ -365,7 +365,7 @@ body { color-scheme: light; background: var(--mat-sys-surface); color: var(--mat
   .mb-selbar button:hover { background: #f5ebc8; }
 }
 @media print { .mb-selbar { display: none !important; } }
-@media (prefers-reduced-motion: reduce) { .lx-root .lx .page, .lx .table-wrap tbody { animation: none !important; transition: none !important; } .mb-selbar { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .lx-root .lx .page > *, .lx-root .lx .page, .lx .table-wrap tbody { animation: none !important; transition: none !important; } .mb-selbar { transition: none; } }
 
 /* 8) الأخضر للدائن فقط: الأخضر الغامق القديم اتحوّل لحبر وذهب (--credit فاضل أخضر) */
 html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }

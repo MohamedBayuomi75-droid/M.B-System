@@ -42,9 +42,9 @@ const PAGES = [['home', '/app/'], ['projects', '/app/projects'], ['suppliers', '
   await api('POST', '/api/v1/warehouses/transfers', { itemId: items[0].id, fromLocationId: 'LOC-01', toLocationId: 'LOC-02', qty: '7', date: '2026-11-03' }, t);
   const browser = await chromium.launch({ args: ['--no-sandbox'] });
   try {
-    const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, locale: 'ar-EG' });
+    const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, locale: 'ar-EG', reducedMotion: 'reduce' }); // من غير حركات: اللقطتين لازم يتطابقوا
     // شاشة الدخول بتتغيّر حسب الساعة (التحية والشمس)، فبتتصوّر في سياق منفصل بساعة ثابتة وبعد ما حالة السيرفر تظهر
-    const loginCtx = await browser.newContext({ viewport: { width: 1366, height: 768 }, locale: 'ar-EG' });
+    const loginCtx = await browser.newContext({ viewport: { width: 1366, height: 768 }, locale: 'ar-EG', reducedMotion: 'reduce' }); // من غير حركات: اللقطتين لازم يتطابقوا
     const loginPage = await loginCtx.newPage();
     await loginPage.clock.setFixedTime(new Date('2026-01-01T14:00:00'));
     await loginPage.goto(srv.base + '/app/login');
