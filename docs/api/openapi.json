@@ -1856,6 +1856,10 @@
       "description": "فاضي = بيتولّد بنفس صيغة الواجهة الحالية (بادئة الإعدادات أو ITM- + 4 أرقام)",
       "type": "string"
      },
+     "internalCode": {
+      "description": "الكود الداخلي الموحّد الخاص بالشركة (غير كود البرنامج) — مايتكررش",
+      "type": "string"
+     },
      "minQty": {
       "description": "حد إعادة الطلب (5 خانات)",
       "type": "string"
@@ -3214,6 +3218,10 @@
      "partyName": {
       "type": "string"
      },
+     "payAccountId": {
+      "description": "حساب خزنة/بنك بعينه (من options.treasuries) — فاضي = الافتراضي حسب طريقة الدفع",
+      "type": "string"
+     },
      "payMethod": {
       "enum": [
        "cash",
@@ -3328,6 +3336,10 @@
       "type": "string"
      },
      "notes": {
+      "type": "string"
+     },
+     "payAccountId": {
+      "description": "حساب خزنة/بنك بعينه (من options.treasuries) — فاضي = الافتراضي حسب طريقة الدفع",
       "type": "string"
      },
      "payDate": {
@@ -3515,6 +3527,10 @@
       "type": "array"
      },
      "locationId": {
+      "type": "string"
+     },
+     "notes": {
+      "description": "مشكلة أو ملاحظة على الاستلام",
       "type": "string"
      }
     },
@@ -4270,6 +4286,8 @@
        "reject",
        "reopen",
        "data",
+       "approve",
+       "returnDoc",
        "comment",
        "deleteComment",
        "restoreComment"
@@ -5334,6 +5352,14 @@
      "supplierItemCode": {
       "type": "string"
      },
+     "toStock": {
+      "description": "بضاعة تدخل المخزن: أصنافها بتتسجل في كتالوج المخزن وبتظهر في انتظار الاستلام (من غير أي رصيد)",
+      "type": "boolean"
+     },
+     "unit": {
+      "description": "وحدة القياس (سطر لكل صنف)",
+      "type": "string"
+     },
      "unitPrice": {
       "type": "string"
      },
@@ -5774,6 +5800,42 @@
     "required": [
      "rev",
      "status"
+    ],
+    "type": "object"
+   },
+   "StepSettingDto": {
+    "properties": {
+     "days": {
+      "description": "المدة بالأيام (0 = من غير ميعاد تلقائي)",
+      "type": "number"
+     },
+     "key": {
+      "type": "string"
+     },
+     "responsible": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "key"
+    ],
+    "type": "object"
+   },
+   "StepSettingsDto": {
+    "properties": {
+     "rev": {
+      "type": "number"
+     },
+     "steps": {
+      "items": {
+       "$ref": "#/components/schemas/StepSettingDto"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "rev",
+     "steps"
     ],
     "type": "object"
    },
@@ -6983,6 +7045,10 @@
      "partyName": {
       "type": "string"
      },
+     "payAccountId": {
+      "description": "حساب خزنة/بنك بعينه (من options.treasuries) — فاضي = الافتراضي حسب طريقة الدفع",
+      "type": "string"
+     },
      "payMethod": {
       "enum": [
        "cash",
@@ -7090,6 +7156,14 @@
      "supplierItemCode": {
       "type": "string"
      },
+     "toStock": {
+      "description": "بضاعة تدخل المخزن: أصنافها بتتسجل في كتالوج المخزن وبتظهر في انتظار الاستلام (من غير أي رصيد)",
+      "type": "boolean"
+     },
+     "unit": {
+      "description": "وحدة القياس (سطر لكل صنف)",
+      "type": "string"
+     },
      "unitPrice": {
       "type": "string"
      },
@@ -7125,6 +7199,10 @@
      },
      "code": {
       "description": "فاضي = بيتولّد بنفس صيغة الواجهة الحالية (بادئة الإعدادات أو ITM- + 4 أرقام)",
+      "type": "string"
+     },
+     "internalCode": {
+      "description": "الكود الداخلي الموحّد الخاص بالشركة (غير كود البرنامج) — مايتكررش",
       "type": "string"
      },
      "minQty": {
@@ -10338,6 +10416,26 @@
      }
     ],
     "summary": "بيان الشيكات تحت التحصيل (direction=in) أو تحت الصرف (direction=out)",
+    "tags": [
+     "v1 cheques"
+    ]
+   }
+  },
+  "/api/v1/cheques/transfers": {
+   "get": {
+    "operationId": "ChequesController_transfers",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "التحويلات البنكية الواردة والصادرة (تحصيلات ودفعات بطريقة تحويل بنكي)",
     "tags": [
      "v1 cheques"
     ]
@@ -17736,7 +17834,7 @@
       }
      },
      {
-      "description": "فرع التكلفة 511..516 و521",
+      "description": "فرع التكلفة 511..517 و521",
       "in": "query",
       "name": "family",
       "required": false,
@@ -18642,6 +18740,35 @@
     ]
    }
   },
+  "/api/v1/gl/position/summary": {
+   "get": {
+    "operationId": "PositionController_summary",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "asOf",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "المركز المالي: معاك وليك وأصولك وعليك ورأس المال من القيود المرحّلة",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
   "/api/v1/gl/posting/batches": {
    "get": {
     "operationId": "PostingController_list",
@@ -19113,6 +19240,108 @@
      }
     ],
     "summary": "ميزان المراجعة (القيود المرحّلة بس): الافتتاحي والحركة والختامي لكل حساب",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/revenue/summary": {
+   "get": {
+    "operationId": "RevenueController_summary",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "projectId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "الإيرادات: المستحق والمحصّل لكل مصدر، وحركاتها",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/spend/summary": {
+   "get": {
+    "operationId": "SpendController_summary",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "projectId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "side",
+      "required": true,
+      "schema": {
+       "enum": [
+        "cost",
+        "expense"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "المصروفات أو التكاليف: المستحق والمدفوع لكل فرع، وحركاتها",
     "tags": [
      "v1 gl"
     ]
@@ -19743,6 +19972,26 @@
     ]
    }
   },
+  "/api/v1/inventory/awaiting": {
+   "get": {
+    "operationId": "InventoryController_awaiting",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "فواتير بضاعة المخزن اللي لسه في انتظار الاستلام",
+    "tags": [
+     "v1 inventory"
+    ]
+   }
+  },
   "/api/v1/inventory/conversions": {
    "get": {
     "operationId": "InventoryController_conversions",
@@ -20087,6 +20336,26 @@
      }
     ],
     "summary": "صرف بتكلفة المتوسط وقت الحركة (مثبّتة) — الرصيد السالب ممنوع (B-50)",
+    "tags": [
+     "v1 inventory"
+    ]
+   }
+  },
+  "/api/v1/inventory/item-sources": {
+   "get": {
+    "operationId": "InventoryController_itemSources",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "بيانات الأصناف من فواتير الموردين: الوصف وكود المورد وآخر مورد وسعر",
     "tags": [
      "v1 inventory"
     ]
@@ -22115,6 +22384,54 @@
      }
     ],
     "summary": "خطة ترحيل المشروعات — قراءة بس (dry-run)",
+    "tags": [
+     "v1 projects"
+    ]
+   }
+  },
+  "/api/v1/projects/step-settings": {
+   "get": {
+    "operationId": "ProjectsController_stepSettings",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إعدادات خطوات المسار: المدة والمسؤول الافتراضي لكل خطوة",
+    "tags": [
+     "v1 projects"
+    ]
+   },
+   "put": {
+    "operationId": "ProjectsController_saveStepSettings",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StepSettingsDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حفظ مدة ومسؤول كل خطوة (برقم النسخة)",
     "tags": [
      "v1 projects"
     ]
@@ -26144,6 +26461,33 @@
    }
   },
   "/api/v1/warehouses/locations/{id}": {
+   "delete": {
+    "operationId": "WarehousesController_deleteLocation",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حذف مخزن مالوش أي حركة (حذف ناعم)",
+    "tags": [
+     "v1 warehouses"
+    ]
+   },
    "patch": {
     "operationId": "WarehousesController_updateLocation",
     "parameters": [
@@ -26177,6 +26521,35 @@
      }
     ],
     "summary": "تعديل اسم المخزن وملاحظاته (الكود ثابت، rev إلزامي)",
+    "tags": [
+     "v1 warehouses"
+    ]
+   }
+  },
+  "/api/v1/warehouses/locations/{id}/check": {
+   "get": {
+    "operationId": "WarehousesController_checkLocation",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "فحص المخزن قبل الحذف: الأرصدة والمفتوح والمسموح",
     "tags": [
      "v1 warehouses"
     ]

@@ -119,7 +119,7 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
             <h2 class="page-title" style="margin:0;">المعدات والمركبات</h2>
           </div>
           <div class="btn-row">
-            <span class="page-export-bar" style="display:inline-flex;gap:6px;"></span>
+            <span class="page-export-bar" style="display:inline-flex;gap:6px;"><app-page-tools table="#eqTable" title="المعدات" file="المعدات.xlsx" /></span>
             <a class="btn btn-outline btn-sm" id="btnEqFuel" routerLink="/fuel-logs" [queryParams]="{ add: 1 }">⛽ صرف وقود</a>
             @if (dept() === ext) { <button type="button" class="btn btn-green-strong" id="btnAddExtCar" [disabled]="!canAdd" (click)="openEdit(null)">+ إضافة سيارة خارجية</button> }
             @else { <button type="button" class="btn btn-primary" id="btnAddEquip" [disabled]="!canAdd" (click)="openEdit(null)">+ إضافة معدة</button> }
@@ -147,7 +147,6 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
           @if (f.xLic || f.xIns || f.xDocs) { <button type="button" class="btn btn-outline btn-sm" id="eqXClear" (click)="f = { ...empty, q: f.q, status: f.status, ownership: f.ownership, project: f.project }; reload()">مسح الفلاتر</button> }
         </div>
         @if (error() && !modal()) { <div class="err" role="alert" id="eqError">{{ error() }}</div> }
-        <app-page-tools table="#eqTable" title="المعدات" file="المعدات.xlsx" />
         <div class="table-wrap"><table class="data-table" id="eqTable">
           <thead><tr>@for (h of tbl().head; track $index) { <th [style.display]="h.hide ? 'none' : null" [style.width]="h.input ? '36px' : null">@if (h.input) { <input type="checkbox" id="checkAll_equipment" title="تحديد الكل" disabled> } @else { {{ h.text }} }</th> }</tr></thead>
           <tbody>

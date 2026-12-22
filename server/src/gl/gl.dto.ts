@@ -164,8 +164,21 @@ export class CostLedgerQuery {
   @ApiPropertyOptional() @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) to?: string;
 }
 export class CostLedgerLinesQuery extends CostLedgerQuery {
-  @ApiPropertyOptional({ description: 'فرع التكلفة 511..516 و521' }) @IsOptional() @IsIn(['511', '512', '513', '514', '515', '516', '521']) family?: string;
+  @ApiPropertyOptional({ description: 'فرع التكلفة 511..517 و521' }) @IsOptional() @IsIn(['511', '512', '513', '514', '515', '516', '517', '521']) family?: string;
   @ApiPropertyOptional({ description: 'no-center = بدون مركز، unallocated = مركز مش مشروع' }) @IsOptional() @IsIn(['no-center', 'unallocated']) exception?: string;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) offset?: number;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
+}
+
+// ---------------- صفحة الإيرادات
+export class RevenueQuery {
+  @ApiPropertyOptional() @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) from?: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) to?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) projectId?: string;
+}
+export class SpendQuery extends RevenueQuery {
+  @ApiProperty({ enum: ['cost', 'expense'] }) @IsIn(['cost', 'expense']) side!: 'cost' | 'expense';
+}
+export class PositionQuery {
+  @ApiPropertyOptional() @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) asOf?: string;
 }

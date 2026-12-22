@@ -58,8 +58,9 @@ const T = {
     @if (changeFor(); as cid) { <mb-person-change [kind]="kind" [personId]="cid" (closed)="changeFor.set(''); load()" /> }
     @if (dept() === null) {
       <div class="page">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;"><div><h2 class="page-title" style="margin:0;">{{ t.title }}</h2></div></div>
-        @if (deptRights().add || deptRights().edit) { <div style="margin-bottom:12px;"><button type="button" class="btn btn-outline btn-sm" id="btnDepts" (click)="newDept = ''; deptError.set(''); deptModal.set(true)">⚙️ إدارة الأقسام</button></div> }
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;"><div><h2 class="page-title" style="margin:0;">{{ t.title }}</h2></div>
+          @if (deptRights().add || deptRights().edit) { <div class="btn-row page-header-actions"><button type="button" class="btn btn-outline btn-sm" id="btnDepts" (click)="newDept = ''; deptError.set(''); deptModal.set(true)">⚙️ إدارة الأقسام</button></div> }
+        </div>
         @if (deptModal()) {
           <div class="modal-overlay" id="deptModal" (click)="$event.target === $event.currentTarget && deptModal.set(false)">
             <div class="modal" style="max-width:520px;">
@@ -104,7 +105,7 @@ const T = {
             <h2 class="page-title" style="margin:0;">{{ t.title }}</h2>
           </div>
           <div class="btn-row page-header-actions">
-            <span class="page-export-bar" style="display:inline-flex;gap:6px;"></span>
+            <span class="page-export-bar" style="display:inline-flex;gap:6px;"><app-page-tools table="#pplTable" title="الأشخاص" file="الأشخاص.xlsx" /></span>
             @if (section()) {
                           } @else if (canAdd) {
               @if (kind === 'supervisor') { <button type="button" class="btn btn-primary" id="btnAddSup" (click)="openEdit(null)">+ إضافة مشرف</button> }
@@ -151,7 +152,6 @@ const T = {
         </div>
         }
         @if (error() && !modal()) { <div class="err" role="alert" id="pplError">{{ error() }}</div> }
-        <app-page-tools table="#pplTable" title="الأشخاص" file="الأشخاص.xlsx" />
         <div class="table-wrap"><table class="data-table" id="pplTable" [attr.data-layout-ent]="mode() === 'external' ? 'driversExt' : null">
           <!-- الأعمدة بتخطيط الأعمدة المحفوظ زي القديمة (DEC-0122، د-5): legacy-table-layout.ts -->
           <thead><tr>@for (h of tbl().head; track $index) { <th [style.display]="h.hide ? 'none' : null" [attr.data-col-key]="h.key || null" [attr.data-auto-col]="h.auto ? '1' : null">{{ h.text }}</th> }</tr></thead>

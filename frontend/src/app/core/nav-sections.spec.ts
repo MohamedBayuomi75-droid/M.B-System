@@ -10,7 +10,8 @@ describe('web section order', () => {
     expect([...all(NAV_SECTIONS), ...HUB_MOVED_KEYS].sort()).toEqual([...all(LEGACY_NAV), ...WEB_ONLY_PAGES.map(([k]) => k)].sort());
   });
   it('puts suppliers, invoices and warehouses in one section, and subcontractors in their own', () => {
-    expect(keys('warehouses')).toEqual(['ledger.suppliers', 'ledger.invoices', 'warehouses.home', 'ledger.returns', 'ledger.quarterly', 'warehouses.reports']);
+    expect(keys('warehouses')).toEqual(['ledger.suppliers', 'ledger.invoices', 'warehouses.home', 'ledger.returns', 'ledger.quarterly']);
+    expect(keys('reports')).toContain('warehouses.reports'); // التقارير في قسم التقارير بس
     expect(keys('subcontractors')).toEqual(['subcontractors.home', 'subcontractors.certificates']);
     expect(NAV_SECTIONS.some((s) => s.id === 'invoices' || s.id === 'suppliers')).toBe(false);
     // الدفعات والتقارير والأرشيف والاقتراحات في أماكنها الأصلية
@@ -24,7 +25,7 @@ describe('web section order', () => {
   it('merges accounting and accounts in one section, with financial reports under reports', () => {
     expect(NAV_SECTIONS.some((s) => s.id === 'gl')).toBe(false);
     expect(NAV_SECTIONS.find((s) => s.id === 'accounts')!.label).toBe('المحاسبة والحسابات');
-    expect(keys('accounts')).toEqual(['expenses', 'costs', 'hub.revenue', 'hub.payments', 'gl.treasury', 'hub.ledger']);
+    expect(keys('accounts')).toEqual(['expenses', 'costs', 'hub.revenue', 'hub.payments', 'hub.banks', 'gl.position', 'gl.journals', 'hub.ledger']);
     expect(keys('accounts')).not.toContain('gl.reports');
     expect(keys('accounts')).not.toContain('gl.activation');
     expect(keys('settings')).not.toContain('gl.activation'); // اندمجت مع «الترحيل من المستندات»
