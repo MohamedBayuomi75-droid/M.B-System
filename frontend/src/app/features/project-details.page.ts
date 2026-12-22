@@ -100,29 +100,43 @@ function sectionsOf(d: Details, ledger: Row[]): ReportSection[] {
     <div class="page">
       @if (error()) { <div class="err" role="alert" id="pdError">{{ error() }}</div> }
       @if (data(); as d) {
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+        <div class="pv-hero" id="pdHero">
           <div>
-            <h2 class="page-title" style="margin:0;">تفاصيل المشروع: {{ d.project.code ? d.project.code + ' — ' : '' }}{{ d.project.name }}</h2>
-            <p class="page-sub" id="pdSub" style="margin:4px 0 0;">{{ subtitle() }}</p>
+            <h2>{{ d.project.code ? d.project.code + ' — ' : '' }}{{ d.project.name }}</h2>
+            <div class="pv-sub" id="pdSub">
+              @if (d.project.customerName) { <span>👤 العميل: {{ d.project.customerName }}</span> }
+              @if (d.project.location) { <span>📍 {{ d.project.location }}</span> }
+              @if (d.project.contractNo) { <span>📄 عقد: {{ d.project.contractNo }}</span> }
+              @if (d.project.start) { <span>📅 بداية: {{ day(d.project.start) }}</span> }
+              @if (d.project.end) { <span>🏁 نهاية: {{ day(d.project.end) }}</span> }
+            </div>
+            <div class="pv-badges" style="margin-top:8px;">
+              @if (head()?.stage) { <span class="pv-badge">📌 {{ head()!.stage }}</span> }
+              @if (budgetLabel()) { <span class="pv-badge">{{ budgetLabel() }}</span> }
+            </div>
           </div>
-          <div class="btn-row">
+          @if (head()?.budgetUse != null) {
+            <div class="pv-budget" id="pdBudget" [class.over]="head()!.budgetState === 'over'">
+              <div style="font-size:12.5px;">التكلفة مقابل الميزانية</div>
+              <div class="pv-bar"><i [style.width.%]="min(head()!.budgetUse!, 100)"></i></div>
+              <div style="font-size:13px;font-weight:800;">{{ budgetLine() }}</div>
+            </div>
+          }
+          <div class="btn-row" style="display:flex;gap:8px;flex-wrap:wrap;">
             @if (d.can.costs) {
-              <button type="button" class="btn btn-outline" id="btnProjXlsx" (click)="excel()">📊 Excel</button>
-              <button type="button" class="btn btn-outline" id="btnProjCsv" (click)="csv()">CSV</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btnProjXlsx" (click)="excel()">إكسيل</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btnProjCsv" (click)="csv()">CSV</button>
             }
             <button type="button" class="btn btn-outline" id="btnPrintProj" (click)="print()">🖨️ طباعة</button>
             @if (canEdit) { <a class="btn btn-outline" id="btnEditProj" routerLink="/projects" [queryParams]="{ open: d.project.id }">✏️ تعديل المشروع</a> }
           </div>
         </div>
+        <div class="pv-section-title">🛣️ مسار المشروع</div>
+        <app-project-path-track [projectId]="d.project.id" [canEdit]="canEdit" (changed)="onPath($event)" />
+        <div class="pv-section-title">📊 أرقام المشروع</div>
         <div class="stats-row" id="pdHead" style="margin-bottom:12px;">
           @for (c of headCards(); track c[1]) { <div class="stat-card"><div class="num">{{ c[0] }}</div><div class="lbl">{{ c[1] }}</div></div> }
         </div>
-        @if (head()?.budgetUse != null) {
-          <div id="pdBudget" style="margin-bottom:12px;">
-            <div style="height:8px;border-radius:4px;background:#e5e7eb;overflow:hidden;"><div [style.width.%]="min(head()!.budgetUse!, 100)" [style.background]="head()!.budgetState === 'over' ? '#b91c1c' : head()!.budgetState === 'warn' ? '#C9A227' : '#1B4332'" style="height:100%;"></div></div>
-          </div>
-        }
-        <app-project-path-track [projectId]="d.project.id" [canEdit]="canEdit" (changed)="onPath($event)" />
         <div class="filters-bar">
           <label style="font-size:13px;">الفترة <select id="pdPreset" class="input" [(ngModel)]="preset" (change)="onPreset()"><option value="all">كل الفترات</option><option value="month">هذا الشهر</option><option value="prevMonth">الشهر السابق</option><option value="year">هذه السنة</option><option value="custom">فترة مخصصة</option></select></label>
           <label style="font-size:13px;">من <input type="date" id="pdFrom" class="input" [(ngModel)]="from" [disabled]="preset !== 'custom'" (change)="load()"></label>
@@ -137,8 +151,8 @@ function sectionsOf(d: Details, ledger: Row[]): ReportSection[] {
         <div class="stats-row" id="pdCards" style="margin-bottom:12px;">
           @for (c of cards(); track c[1]) { <div class="stat-card"><div class="num">{{ c[0] }}</div><div class="lbl">{{ c[1] }}</div></div> }
         </div>
-        <details id="pdTimeline" style="margin-bottom:8px;">
-          <summary class="section-title" style="cursor:pointer;">🕘 الجدول الزمني للمشروع ({{ history().length }})</summary>
+        <details id="pdTimeline" class="ppt2-detail project-timeline card" style="margin-bottom:12px;padding:6px 14px;">
+          <summary>🕘 الجدول الزمني للمشروع ({{ history().length }})</summary>
           <ul style="margin:4px 0;padding-inline-start:18px;max-height:240px;overflow:auto;font-size:12.5px;">
             @for (h of history(); track h.id) { <li>{{ h.at.slice(0, 10) }} — {{ h.action }} — {{ h.label }}@if (h.note) { ({{ h.note }}) } <small>{{ h.user }}</small></li> } @empty { <li>لا توجد أحداث بعد</li> }
           </ul>
@@ -210,6 +224,9 @@ export class ProjectDetailsPage implements OnInit {
       ['صافي التحصيل (المحصّل − التكلفة)', or(d.netCollected), verdict(d.netCollected)], ['الربحية التقديرية (القيمة − التكلفة)', or(h.estProfit), verdict(h.estProfit)],
     ] };
   });
+  day = (d: string) => fmtDate(d);
+  budgetLabel() { return ({ ok: '🟢 تحت الميزانية', warn: '🟡 قريب من الميزانية', over: '🔴 تجاوز الميزانية' } as Record<string, string>)[this.head()?.budgetState || ''] || ''; }
+  budgetLine() { const h = this.head()!; return `${h.costTotal === null ? '—' : money(h.costTotal)} / ${h.budget === null ? '—' : money(h.budget)} (${n(h.budgetUse!)}%)`; }
   readonly subtitle = computed(() => {
     const d = this.data(); if (!d) return '';
     const p = d.project;

@@ -11,10 +11,12 @@ import { canRead, canWrite, hiddenFields, inProjectScope, stripHidden } from '..
 import { cairoTodayIso } from '../parties/parties.service';
 import {
   byNameAr, CLIENT_LISTS, filterProjects, lateSteps, firstStageLabel, HR_RENAME, Hr, J, LINK_SOURCES, linkAll, nextCode, normalizeProjectStatus, normName, onStatusChanged,
-  MEMBER_STORES, projectCards, projectNotesIssues, projectStages, renameClientRefs, renameCustomerRefs, resourcesOnProject, stageBadge, stampMembership, toInt, unmatchedReport, WfCtx,
+  MEMBER_STORES, projectCards, projectNotesIssues, projectStages, renameClientRefs, renameCustomerRefs, resourcesOnProject, current, workflowOf, normalizeWorkflow, stageBadge, stampMembership, toInt, unmatchedReport, WfCtx,
 } from './project-rules';
-import { applyPathAction, pathView } from './project-path';
-import { ListProjectsQuery, PathActionDto, SaveProjectDto, UpdateProjectDto } from './projects.dto';
+import { applyPathAction, openSteps, pathView, responsibleOf } from './project-path';
+import { NotificationsService } from '../notifications/notifications.service';
+import { stepHint, StepSettings } from './step-defaults';
+import { ListProjectsQuery, PathActionDto, SaveProjectDto, StepSettingsDto, UpdateProjectDto } from './projects.dto';
 import { ProjectsRepository } from './projects.repository';
 
 const COLL = 'projects';
@@ -36,15 +38,15 @@ const CLIENT_COLLS = CLIENT_LISTS.map((k) => `clients.${k}`);
  */
 @Injectable()
 export class ProjectsService {
-  constructor(private readonly data: DataService, private readonly repo: ProjectsRepository, private readonly cf: CustomFieldsService) {}
+  constructor(private readonly data: DataService, private readonly repo: ProjectsRepository, private readonly cf: CustomFieldsService, private readonly notifications: NotificationsService) {}
 
   private all(c: string, qr?: QueryRunner): Promise<Rec[]> { return this.repo.rows(c, qr?.manager); }
   private many(cs: string[], qr?: QueryRunner): Promise<Record<string, Rec[]>> {
     return Promise.all(cs.map((c) => this.all(c, qr))).then((xs) => Object.fromEntries(cs.map((c, i) => [c, xs[i]])));
   }
   private settingsWorkflow(qr?: QueryRunner): Promise<unknown> { return this.repo.settingsWorkflow(qr?.manager); }
-  private ctx(u: AuthUser, settingsWorkflow: unknown): WfCtx {
-    return { settingsWorkflow, today: cairoTodayIso(), nowIso: new Date().toISOString(), userName: u.name || u.username || '', uid: () => `id_${Date.now().toString(36)}${randomBytes(4).toString('hex').slice(0, 7)}` };
+  private ctx(u: AuthUser, settingsWorkflow: unknown, stepSettings: StepSettings = {}): WfCtx {
+    return { settingsWorkflow, stepSettings, today: cairoTodayIso(), nowIso: new Date().toISOString(), userName: u.name || u.username || '', uid: () => `id_${Date.now().toString(36)}${randomBytes(4).toString('hex').slice(0, 7)}` };
   }
   private assert(u: AuthUser, action: 'view' | 'add' | 'edit') {
     const ok = action === 'view' ? canRead(u, COLL) : hasPagePermission(u.permissions, COLL, action);
@@ -253,16 +255,77 @@ export class ProjectsService {
   }
 
   /** مسار المشروع: الخطوات وحالتها والمناقصة (قراءة) */
+  async stepSettings(u: AuthUser) {
+    if (!hasPagePermission(u.permissions, COLL, 'view')) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'ليس لديك صلاحية على المشروعات' });
+    const [wfRaw, cur] = await Promise.all([this.settingsWorkflow(), this.repo.stepSettings()]);
+    const stages = normalizeWorkflow(wfRaw).map((st) => ({ key: st.key, label: st.label, steps: st.steps.map((sp) => ({ key: sp.key, label: sp.label, docName: stepHint(sp).docName, days: cur.steps[sp.key]?.days ?? 0, responsible: cur.steps[sp.key]?.responsible ?? '' })) }));
+    return { rev: cur.rev, stages, ...(await this.pickers(u)) };
+  }
+
+  /** بيستبدل الخطوات المبعوتة بس؛ خطوة من غير مدة ولا مسؤول بتتشال من الإعدادات */
+  async saveStepSettings(u: AuthUser, dto: StepSettingsDto) {
+    const cur = await this.repo.stepSettings();
+    const stale = () => new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'الإعدادات اتعدّلت من مستخدم تاني — حدّث الصفحة' });
+    if (dto.rev !== cur.rev) throw stale();
+    const next: StepSettings = { ...cur.steps };
+    for (const x of dto.steps) {
+      const v = { ...(x.days ? { days: x.days } : {}), ...(x.responsible?.trim() ? { responsible: x.responsible.trim() } : {}) };
+      if (Object.keys(v).length) next[x.key] = v; else delete next[x.key];
+    }
+    const res = await this.data.sync(u, { changes: [], docs: [{ key: 'clients.settings', baseRev: cur.rev, op: 'patch', set: { stepSettings: next } }] }, { trusted: true });
+    if (res.conflicts.length) throw stale();
+    return this.stepSettings(u);
+  }
+
+  /** اتبعتت للاعتماد → المديرين. اتعتمدت أو رجعت → اللي رفعها */
+  private async tellReview(u: AuthUser, id: string, p: J, k: string, was: string, c: WfCtx, wasSkip = false) {
+    const m = ((p.stepMeta ?? {})[k] ?? {}) as J;
+    const label = workflowOf(p, c).flatMap((st) => st.steps).find((sp) => sp.key === k)?.label ?? k;
+    let to: { id: string }[] = [], title = '';
+    if (m.status === 'review' && was !== 'review') { to = await this.repo.managers(); title = m.pendingSkip ? `تخطي مستني اعتمادك: ${label}` : `مستند مستني اعتمادك: ${label}`; }
+    else if (was === 'review' && m.status !== 'review') {
+      to = await this.repo.activeUsersNamed(s(m.submittedBy));
+      const skip = wasSkip || m.status === 'skipped', what = skip ? 'تخطي' : 'مستند';
+      title = m.status === 'done' || m.status === 'skipped' ? `اتعتمد ${what}: ${label}` : m.returnReason ? `رجّع المدير ${what}: ${label}` : '';
+    }
+    if (!title) return;
+    await this.notifications.notify(to.filter((x) => x.id !== u.id).map((x) => ({ userId: x.id, kind: 'task', title, body: `${s(p.name) || s(p.code)}${m.returnReason ? ` — ${m.returnReason}` : ''}`, entity: COLL, entityId: id })));
+  }
+
+  /** إشعار المسؤول لما الدور يوصله أو يتعيّن على خطوة (مش لنفسه) */
+  private async tellResponsible(u: AuthUser, id: string, p: J, keys: string[], before: Map<string, string>, c: WfCtx) {
+    const cur = current(p, c).stepKey, steps = workflowOf(p, c).flatMap((st) => st.steps);
+    for (const k of new Set([cur, ...keys])) {
+      const who = k ? responsibleOf(p, c, k, cur).trim() : '';
+      const done = ['done', 'skipped'].includes(s((p.stepMeta ?? {})[k]?.status));
+      if (!who || done || before.get(k) === `${who}|${k === cur}`) continue;
+      const due = s((p.stepMeta ?? {})[k]?.dueDate);
+      const to = (await this.repo.activeUsersNamed(who)).filter((x) => x.id !== u.id);
+      await this.notifications.notify(to.map((x) => ({ userId: x.id, kind: 'task', title: `خطوة مسار عليك: ${steps.find((sp) => sp.key === k)?.label ?? k}`, body: `${s(p.name) || s(p.code)}${due ? ` — الميعاد ${due}` : ''}`, entity: COLL, entityId: id })));
+    }
+  }
+
   async path(u: AuthUser, id: string) {
     this.assert(u, 'view');
     const [r, wfRaw] = await Promise.all([this.repo.findById(id), this.settingsWorkflow()]);
     if (!r || !inProjectScope(u, COLL, { ...r.data, id: r.id })) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المشروع غير موجود' });
     const p = JSON.parse(JSON.stringify({ ...r.data, id: r.id })) as J;
-    const files = await this.repo.stepFileCounts(id);
-    const view = pathView(p, this.ctx(u, wfRaw));
+    const [files, set, docs] = await Promise.all([this.repo.stepFileCounts(id), this.repo.stepSettings(), this.repo.stepDocuments(id)]);
+    const view = pathView(p, { ...this.ctx(u, wfRaw, set.steps), attached: Object.keys(files) });
+    const labels = new Map(view.stages.flatMap((st) => st.steps.map((x) => [x.key, x.label])));
+    const documents = docs.map((x) => ({ ...x, stepLabel: labels.get(x.stepKey) ?? x.stepKey }));
     const stages = view.stages.map((st) => ({ ...st, steps: st.steps.map((x) => ({ ...x, files: (files[x.key] ?? 0) + x.legacyFiles.length })) }));
     // قائمة المسؤولين (بالقسم) لمن يقدر يعدّل المشروع ويقرا الموظفين — من غير أي بيانات تانية عنهم
-    return { id, rev: r.rev, ...view, stages, ...(await this.pickers(u)) };
+    return { id, rev: r.rev, ...view, stages, documents, canSetSteps: !!u.permissions.manageUsers, canApprove: !!u.permissions.manageUsers, ...(await this.pickers(u)) };
+  }
+
+  /** خطوات المسار المعيّنة لحد — بصلاحية عرض المشاريع ونطاقها */
+  async pathTasks(u: AuthUser) {
+    if (!hasPagePermission(u.permissions, COLL, 'view')) return [];
+    const [rows, wfRaw, set] = await Promise.all([this.all(COLL), this.settingsWorkflow(), this.repo.stepSettings()]);
+    const c = this.ctx(u, wfRaw, set.steps);
+    return rows.map((r): J => ({ ...r.data, id: r.id })).filter((p) => inProjectScope(u, COLL, p))
+      .flatMap((p) => openSteps(p, c).map((x) => ({ ...x, projectId: String(p.id), code: String(p.code || ''), project: String(p.name || p.code || p.id) })));
   }
 
   private async pickers(u: AuthUser) {
@@ -279,6 +342,12 @@ export class ProjectsService {
   /** إجراء على المسار (project-workflow.js): معاملة واحدة، rev إلزامي، وصلاحية تعديل المشروعات. الرفض بيرجّع 400 ومفيش حاجة بتتحفظ */
   async pathAction(u: AuthUser, id: string, dto: PathActionDto) {
     this.assert(u, 'edit');
+    if ((dto.action === 'approve' || dto.action === 'returnDoc') && !u.permissions.manageUsers) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'اعتماد المستندات للمدير بس' });
+    const set = (await this.repo.stepSettings()).steps;
+    const before = new Map<string, string>();
+    let after: { p: J; c: WfCtx } | null = null;
+    let target = '', was = '', wasSkip = false;
+    const batch: { who: string; title: string }[] = [];
     await this.data.sync(u, { changes: [] }, {
       before: async (qr) => {
         const [all, wfRaw] = await Promise.all([this.all(COLL, qr), this.settingsWorkflow(qr)]);
@@ -287,17 +356,38 @@ export class ProjectsService {
         if (cur.rev !== dto.rev) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'المشروع اتعدّل من مستخدم تاني — حدّث الصفحة' });
         const p = JSON.parse(JSON.stringify({ ...cur.data, id })) as J;
         const attached = Object.keys(await this.repo.stepFileCounts(id, qr.manager));
-        const res = applyPathAction(p, dto, { ...this.ctx(u, wfRaw), attached });
+        const c = { ...this.ctx(u, wfRaw, set), attached, canApprove: !!u.permissions.manageUsers };
+        const at = current(p, c).stepKey;
+        if (dto.action === 'approve' && !dto.stepKey && dto.stageKey) {
+          const labels = new Map(workflowOf(p, c).flatMap((st) => st.steps.map((sp) => [sp.key, sp.label] as const)));
+          for (const sp of workflowOf(p, c).find((x) => x.key === dto.stageKey)?.steps ?? []) {
+            const m = (p.stepMeta ?? {})[sp.key] ?? {};
+            if (m.status === 'review') batch.push({ who: s(m.submittedBy), title: `اتعتمد ${m.pendingSkip ? 'تخطي' : 'مستند'}: ${labels.get(sp.key)}` });
+          }
+        }
+        target = dto.stepKey || at;
+        was = s((p.stepMeta ?? {})[target]?.status);
+        wasSkip = !!(p.stepMeta ?? {})[target]?.pendingSkip;
+        for (const k of [at, dto.stepKey ?? '']) if (k) before.set(k, `${responsibleOf(p, c, k, at).trim()}|${k === at}`);
+        const res = applyPathAction(p, dto, c);
         if (!res.ok) throw new BadRequestException({ statusCode: 400, code: res.code, message: res.msg, ...(res.extra ?? {}) });
         const ch = this.diff(COLL, cur, p);
         const changes = ch ? [ch] : [];
         this.authorize(u, changes, new Map([[`${COLL}\u0000${id}`, cur.data]]));
+        after = changes.length ? { p, c } : null;
         return changes;
       },
       after: async (_qr, res) => {
         if (res.conflicts.length) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'تعذّر الحفظ — حدّث الصفحة', reason: res.conflicts[0].reason });
       },
     });
+    const done = after as { p: J; c: WfCtx } | null;
+    if (done) {
+      await this.tellResponsible(u, id, done.p, dto.stepKey ? [dto.stepKey] : [], before, done.c);
+      if (batch.length) {
+        for (const b of batch) await this.notifications.notify((await this.repo.activeUsersNamed(b.who)).filter((x) => x.id !== u.id).map((x) => ({ userId: x.id, kind: 'task', title: b.title, body: s(done.p.name) || s(done.p.code), entity: COLL, entityId: id })));
+      } else await this.tellReview(u, id, done.p, target, was, done.c, wasSkip);
+    }
     return this.path(u, id);
   }
 

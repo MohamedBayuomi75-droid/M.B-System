@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsIn, IsInt, IsOptional, IsString, Matches, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsIn, IsInt, IsOptional, IsString, Matches, MaxLength, Min, ValidateNested, Max } from 'class-validator';
 
 /** طبقة الـ API: شكل المدخلات والمخرجات بس (مفيش منطق) — 7.4.4 (DEC-0117) */
 export class ListProjectsQuery {
@@ -42,11 +42,21 @@ export class UpdateProjectDto extends SaveProjectDto {
   @ApiProperty() @IsInt() @Min(1) rev: number;
 }
 
+export class StepSettingDto {
+  @ApiProperty() @IsString() @MaxLength(80) key: string;
+  @ApiPropertyOptional({ description: 'المدة بالأيام (0 = من غير ميعاد تلقائي)' }) @IsOptional() @IsInt() @Min(0) @Max(3650) days?: number;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) responsible?: string;
+}
+export class StepSettingsDto {
+  @ApiProperty() @IsInt() @Min(0) rev: number;
+  @ApiProperty({ type: [StepSettingDto] }) @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => StepSettingDto) steps: StepSettingDto[];
+}
+
 /** إجراء على مسار المشروع (project-workflow.js القديم): بدء/إتمام/تخطي/قبول/رفض/إعادة فتح… */
 export class PathActionDto {
   @ApiProperty() @IsInt() @Min(1) rev: number;
-  @ApiProperty({ enum: ['start', 'complete', 'advance', 'skip', 'skipStage', 'accept', 'reject', 'reopen', 'data', 'comment', 'deleteComment', 'restoreComment'] })
-  @IsIn(['start', 'complete', 'advance', 'skip', 'skipStage', 'accept', 'reject', 'reopen', 'data', 'comment', 'deleteComment', 'restoreComment']) action: 'start' | 'complete' | 'advance' | 'skip' | 'skipStage' | 'accept' | 'reject' | 'reopen' | 'data' | 'comment' | 'deleteComment' | 'restoreComment';
+  @ApiProperty({ enum: ['start', 'complete', 'advance', 'skip', 'skipStage', 'accept', 'reject', 'reopen', 'data', 'approve', 'returnDoc', 'comment', 'deleteComment', 'restoreComment'] })
+  @IsIn(['start', 'complete', 'advance', 'skip', 'skipStage', 'accept', 'reject', 'reopen', 'data', 'approve', 'returnDoc', 'comment', 'deleteComment', 'restoreComment']) action: 'start' | 'complete' | 'advance' | 'skip' | 'skipStage' | 'accept' | 'reject' | 'reopen' | 'data' | 'approve' | 'returnDoc' | 'comment' | 'deleteComment' | 'restoreComment';
   @ApiPropertyOptional() @IsOptional() @IsString() commentId?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) stepKey?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) stageKey?: string;

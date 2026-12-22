@@ -19,10 +19,6 @@ interface Proj {
 interface Stage { value: string; short: string }
 interface Cards { inSection: boolean; count: number; active?: number; done?: number; customers?: number; totalValue: number; shown?: number }
 interface Opts { stages: Stage[]; current: string; nextCode: string; customers: { id: string; code: string; name: string }[]; supervisors: { id: string; code: string; name: string }[] }
-interface PStep { key: string; label: string; optional: boolean; stance: boolean; status: string; endDate: string; skipReason: string }
-interface PathView { rev: number; status: string; tenderStance: string; rejectReason: string; stages: { key: string; label: string; exclusive: boolean; steps: PStep[] }[]; history: { id: string; at: string; action: string; label: string; note?: string; user: string }[] }
-const STEP_LABEL: Record<string, string> = { pending: 'لم تبدأ', in_progress: 'جارية', done: 'تمت', skipped: 'متخطاة', rejected: 'مرفوضة', late: 'متأخرة' };
-const STEP_BADGE: Record<string, string> = { pending: 'badge-muted', in_progress: 'badge-info', done: 'badge-ok', skipped: 'badge-muted', rejected: 'badge-danger', late: 'badge-danger' };
 const PAGE_SIZE = 20;
 const EMPTY = { q: '', stageSel: '', customerId: '', hasRes: '', budget: '' };
 const cairoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -33,7 +29,7 @@ const fmtMoney = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { m
  * المشاريع — بنفس شكل الواجهة القديمة (DEC-0093): renderer/modules/hr/pages-projects.js (renderProjectsPage) ونافذة المشروع (openProjectModal)،
  * بكلاسات legacy-skin.css. القايمة والفلاتر والكروت والموارد والملاحظات من السيرفر بنفس الدوال القديمة (tests-merge/phase72.js).
  * الحفظ والتحقق ونشر تغيير الاسم وتحريك مسار المشروع في السيرفر (DEC-0117 د-1، د-2).
- * المرفقات بالإصدارات (المرحلة 5) في نافذة التعديل. **عمود التكلفة وفلتر حالة الميزانية وكارت التكلفة بالحساب الجديد (DEC-0142، TR-10)**. من الشاشة الكاملة: كشف المشروع (F-12)، ومسار المشروع التفاعلي (د-1)، والحذف (د-3)، والتصدير.
+ * المرفقات بالإصدارات (المرحلة 5) في نافذة التعديل. **عمود التكلفة وفلتر حالة الميزانية وكارت التكلفة بالحساب الجديد (DEC-0142، TR-10)**. من الشاشة الكاملة: كشف المشروع (F-12)، ومسار المشروع التفاعلي في صفحة تفاصيل المشروع (د-1)، والحذف (د-3)، والتصدير.
  */
 @Component({
   selector: 'app-projects',
@@ -46,8 +42,7 @@ const fmtMoney = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { m
           <p class="page-sub" style="margin:4px 0 0;">إدارة المشاريع التجارية · المراحل · الموارد · التكلفة اللحظية</p>
         </div>
         <div class="btn-row page-header-actions">
-          <span class="page-export-bar" style="display:inline-flex;flex-wrap:nowrap;gap:6px;align-items:center;">
-                      </span>
+          <span class="page-export-bar" style="display:inline-flex;flex-wrap:nowrap;gap:6px;align-items:center;"><app-page-tools table="#projTable" layout="projects" title="المشاريع" file="المشاريع.xlsx" /></span>
           <a class="btn btn-outline" id="btnSites" routerLink="/sites">📍 المواقع</a>
           @if (canAdd) { <button class="btn btn-primary" id="btnAddProject" (click)="openEdit(null)">+ مشروع</button> }
         </div>
@@ -85,7 +80,7 @@ const fmtMoney = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { m
       </div>
       @if (error() && !modal()) { <div class="err" role="alert" id="projError">{{ error() }}</div> }
 
-      <app-page-tools table="#projTable" layout="projects" title="المشاريع" file="المشاريع.xlsx" />
+      @if (late()) { <div class="alert" id="projLate">عرض: {{ late() === 'steps' ? 'المشاريع اللي فيها خطوات متأخرة' : 'المشاريع اللي فات ميعادها' }} <button type="button" class="btn btn-outline btn-sm" (click)="showAll()">عرض الكل</button></div> }
       <div class="table-wrap"><table class="data-table" id="projTable">
         <thead><tr><th>الكود</th><th>المشروع</th><th>العميل</th><th>المرحلة</th><th>القيمة</th><th>التقدم</th><th>موارد</th><th>التكلفة</th><th>ملاحظات</th><th></th></tr></thead>
         <tbody>
@@ -106,7 +101,6 @@ const fmtMoney = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { m
               </td>
               <td style="white-space:nowrap;">
                                 <a class="icon-btn btn-view-proj" [attr.data-id]="p.id" [routerLink]="['/projects', p.id]" title="تفاصيل المشروع">👁️</a>
-                                <button type="button" class="icon-btn btn-path-proj" [attr.data-id]="p.id" title="مسار المشروع" (click)="openPath(p)">🧭</button>
                                 @if (canEdit) { <button type="button" class="icon-btn btn-edit-proj" [attr.data-id]="p.id" title="تعديل" (click)="openEdit(p)">✏️</button> }
                 @if (canDelete) { <app-party-deactivate kind="project" [id]="p.id" [name]="p.name" /> }
               </td>
@@ -153,7 +147,7 @@ const fmtMoney = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { m
             @if (e.id) {
               <div class="section-title" style="margin-top:12px;font-size:14px;border-top:1px solid var(--line, #ddd);padding-top:10px;">المرفقات والمستندات</div>
               <app-attachments collection="projects" [recordId]="e.id" [canEdit]="canEdit" [legacyDocs]="e.legacyAttachments" />
-              <p style="font-size:12px;color:var(--ink-soft);margin:8px 0 0;">مسار المشروع (الخطوات والمناقصة): من زرار 🧭 في القايمة.</p>
+              <p style="font-size:12px;color:var(--ink-soft);margin:8px 0 0;">مسار المشروع (الخطوات والمناقصة): من صفحة تفاصيل المشروع 👁️.</p>
             }
             @if (error()) { <div class="err" role="alert" id="prError">{{ error() }}</div> }
           </div>
@@ -161,51 +155,6 @@ const fmtMoney = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { m
             <button class="btn btn-outline" (click)="close()">إلغاء</button>
             <button class="btn btn-primary" id="btnSavePr" [disabled]="saving()" (click)="save()">حفظ</button>
           </div>
-        </div>
-      </div>
-    }
-
-    @if (modal() === 'path' && path(); as pt) {
-      <div class="modal-overlay" id="pathModal" (click)="onOverlay($event)">
-        <div class="modal modal-wide" role="dialog" aria-modal="true">
-          <div class="modal-header"><h3>مسار المشروع — {{ pathName }}</h3><button class="modal-close" (click)="close()">×</button></div>
-          <div class="modal-body">
-            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
-              <span class="badge badge-info" id="pathStatus">{{ pt.status }}</span>
-              @if (pt.tenderStance === 'accepted') { <span class="badge badge-ok" id="pathStance">العرض مقبول</span> }
-              @if (pt.tenderStance === 'rejected') { <span class="badge badge-danger" id="pathStance">العرض مرفوض: {{ pt.rejectReason }}</span> }
-            </div>
-            @if (handoverWarn()) { <div class="err" id="pathHandoverWarn" role="alert">⚠️ {{ handoverWarn() }}</div> }
-            @for (st of pt.stages; track st.key) {
-              <div class="section-title" style="font-size:14px;margin:10px 0 4px;">{{ st.label }}@if (canEdit && !st.exclusive) { <button type="button" class="btn btn-outline btn-sm btn-skip-stage" [attr.data-stage]="st.key" style="margin-inline-start:8px;" (click)="doSkipStage(st.key)">تخطي المرحلة</button> }</div>
-              <ul style="list-style:none;margin:0;padding:0;">
-                @for (sp of st.steps; track sp.key) {
-                  <li class="path-step" [attr.data-step]="sp.key" [attr.data-status]="sp.status" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0;border-bottom:1px dashed #ddd;">
-                    <span style="min-width:150px;font-weight:600;">{{ sp.label }}@if (sp.optional) { <small> (اختيارية)</small> }</span>
-                    <span class="badge {{ statusBadge(sp.status) }}">{{ statusLabel(sp.status) }}</span>
-                    @if (sp.endDate) { <small>{{ sp.endDate }}</small> }
-                    @if (sp.skipReason) { <small>سبب التخطي: {{ sp.skipReason }}</small> }
-                    @if (canEdit) {
-                      @if (sp.stance) {
-                        @if (sp.status !== 'done') { <button type="button" class="btn btn-primary btn-sm btn-p-accept" (click)="doAccept(sp.key)">قبول العرض</button> }
-                        @if (sp.status !== 'rejected' && sp.status !== 'done') { <button type="button" class="btn btn-danger btn-sm btn-p-reject" (click)="doReject(sp.key)">رفض</button> }
-                      } @else if (sp.status !== 'done' && sp.status !== 'skipped') {
-                        <button type="button" class="btn btn-primary btn-sm btn-p-done" (click)="doComplete(sp.key)">إتمام</button>
-                        <button type="button" class="btn btn-outline btn-sm btn-p-skip" (click)="doSkip(sp.key)">تخطي</button>
-                      }
-                      @if (sp.status === 'done' || sp.status === 'skipped' || sp.status === 'rejected') { <button type="button" class="btn btn-outline btn-sm btn-p-reopen" (click)="doReopen(sp.key)">إعادة فتح</button> }
-                    }
-                  </li>
-                }
-              </ul>
-            }
-            <div class="section-title" style="font-size:14px;margin:12px 0 4px;">سجل المسار</div>
-            <ul id="pathHistory" style="margin:0;padding-inline-start:18px;max-height:160px;overflow:auto;font-size:12px;">
-              @for (h of pt.history; track h.id) { <li>{{ h.at.slice(0, 10) }} — {{ h.action }} — {{ h.label }}@if (h.note) { ({{ h.note }}) } <small>{{ h.user }}</small></li> } @empty { <li>لا يوجد سجل بعد</li> }
-            </ul>
-            @if (error()) { <div class="err" role="alert" id="pathError">{{ error() }}</div> }
-          </div>
-          <div class="modal-footer"><button class="btn btn-outline" (click)="close()">إغلاق</button></div>
         </div>
       </div>
     }`,
@@ -223,11 +172,23 @@ export class ProjectsPage implements OnInit {
   /** قسم المرحلة (زي أقسام القايمة الجانبية القديمة): ?status=... */
   readonly section = inject(ActivatedRoute).snapshot.queryParamMap.get('status') ?? '';
   f = { ...EMPTY };
+  /** من كارت اللوحة: المتأخرة (فات ميعادها) أو اللي فيها خطوات متأخرة — نفس صفوف تقرير المشاريع */
+  readonly late = signal(inject(ActivatedRoute).snapshot.queryParamMap.get('late') ?? '');
+  readonly lateIds = signal<Set<string> | null>(null);
   readonly allRows = signal<Proj[]>([]);
   /** التكلفة وحالة الميزانية لكل مشروع (/api/v1/project-cost/by-project — DEC-0142) */
   readonly costs = signal<Record<string, { total: string; legacyTotal: number; budgetStatus: string }>>({});
   /** فلتر حالة الميزانية (تحت / قريب / تجاوز) بالتكلفة الجديدة — «بدون ميزانية» من السيرفر زي ما هو */
-  readonly rows = computed(() => { const b = this.budgetSel(); const all = this.allRows(); return b && b !== 'none' ? all.filter((p) => this.costOf(p.id).budgetStatus === b) : all; });
+  readonly rows = computed(() => { const b = this.budgetSel(), ids = this.lateIds(); const all = ids ? this.allRows().filter((p) => ids.has(p.id)) : this.allRows(); return b && b !== 'none' ? all.filter((p) => this.costOf(p.id).budgetStatus === b) : all; });
+
+  private async loadLate() {
+    if (!this.late()) return;
+    try {
+      const r = await firstValueFrom(this.http.get<{ rows: { id: string; late: boolean; lateSteps: number }[] }>('/api/v1/reports/projects'));
+      this.lateIds.set(new Set(r.rows.filter((x) => (this.late() === 'steps' ? x.lateSteps > 0 : x.late)).map((x) => x.id)));
+    } catch (e) { this.error.set(errorMessage(e, 'تعذر تحميل المتأخرة')); }
+  }
+  showAll() { this.late.set(''); this.lateIds.set(null); this.page.set(1); }
   readonly budgetSel = signal('');
   readonly sectionIds = signal<string[]>([]);
   /** كارت «التكلفة اللحظية» في القسم = كل مشاريع المرحلة (من غير الفلاتر) زي القديمة */
@@ -238,10 +199,7 @@ export class ProjectsPage implements OnInit {
   readonly loaded = signal(false);
   readonly error = signal('');
   readonly page = signal(1);
-  readonly modal = signal<'' | 'edit' | 'path'>('');
-  readonly path = signal<PathView | null>(null);
-  readonly handoverWarn = signal('');
-  pathName = ''; pathId = '';
+  readonly modal = signal<'' | 'edit'>('');
   readonly saving = signal(false);
   readonly opts = signal<Opts | null>(null);
   e = this.blank();
@@ -258,6 +216,9 @@ export class ProjectsPage implements OnInit {
   req(label: string) { return cfRequired(this.cf(), label); }
   ngOnInit() {
     void loadCustomFields(this.http, 'projects').then((d) => this.cf.set(d));
+    const stage = this.route.snapshot.queryParamMap.get('stage');
+    if (stage) this.f.stageSel = stage;
+    void this.loadLate();
     const open = this.route.snapshot.queryParamMap.get('open'); // 11.7: التنبيه بيفتح المشروع نفسه
     void this.load().then(() => {
       const p = open ? this.allRows().find((x) => x.id === open) : undefined;
@@ -313,37 +274,7 @@ export class ProjectsPage implements OnInit {
     } catch (err) { this.error.set(errorMessage(err, 'تعذر فتح المشروع')); }
   }
 
-  statusLabel = (s: string) => STEP_LABEL[s] || s;
-  statusBadge = (s: string) => STEP_BADGE[s] || 'badge-muted';
 
-  async openPath(p: Proj) {
-    this.error.set(''); this.handoverWarn.set(''); this.pathName = p.name; this.pathId = p.id;
-    try { this.path.set(await firstValueFrom(this.http.get<PathView>(`/api/v1/projects/${encodeURIComponent(p.id)}/path`))); this.modal.set('path'); }
-    catch (err) { this.error.set(errorMessage(err, 'تعذر فتح المسار')); }
-  }
-  private async act(body: Record<string, unknown>): Promise<boolean> {
-    this.error.set('');
-    try {
-      this.path.set(await firstValueFrom(this.http.post<PathView>(`/api/v1/projects/${encodeURIComponent(this.pathId)}/path`, { rev: this.path()!.rev, ...body })));
-      void this.load(); return true;
-    } catch (err) { this.error.set(errorMessage(err, 'تعذّر تنفيذ الإجراء')); return false; }
-  }
-  /** تحذير التسليم (تحذير مش منع — د-5): قبل تعليم التسليم الابتدائي/النهائي */
-  private async handoverOk(stepKey: string): Promise<boolean> {
-    this.handoverWarn.set('');
-    if (stepKey !== 'prelim_hand' && stepKey !== 'final_hand') return true;
-    try {
-      const r = await firstValueFrom(this.http.get<{ warning?: string | null }>('/api/v1/field-items/handover-check', { params: new HttpParams().set('projectId', this.pathId).set('step', stepKey) }));
-      if (r.warning) { this.handoverWarn.set(r.warning); return confirm(`${r.warning}\n\nتكمّل رغم التحذير؟`); }
-    } catch { /* مفيش صلاحية على البنود: التحذير مش متاح، ومانمنعش */ }
-    return true;
-  }
-  async doComplete(k: string) { if (await this.handoverOk(k)) await this.act({ action: 'complete', stepKey: k }); }
-  async doAccept(k: string) { await this.act({ action: 'accept', stepKey: k }); }
-  async doReject(k: string) { const reason = prompt('سبب الرفض (إلزامي)'); if (reason !== null) await this.act({ action: 'reject', stepKey: k, reason }); }
-  async doSkip(k: string) { const reason = prompt('سبب التخطي (إلزامي)'); if (reason !== null) await this.act({ action: 'skip', stepKey: k, reason }); }
-  async doSkipStage(stageKey: string) { const reason = prompt('سبب تخطي المرحلة (إلزامي)'); if (reason !== null) await this.act({ action: 'skipStage', stageKey, reason }); }
-  async doReopen(k: string) { await this.act({ action: 'reopen', stepKey: k }); }
 
   close() { this.modal.set(''); this.error.set(''); }
   onOverlay(ev: MouseEvent) { if (ev.target === ev.currentTarget) this.close(); }

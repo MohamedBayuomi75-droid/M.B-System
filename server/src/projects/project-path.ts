@@ -1,13 +1,15 @@
-import { canonicalStatus, current, J, stepStatus, Stage, TERMINAL, WfCtx, workflowOf } from './project-rules';
+import { canonicalStatus, current, normalizeProjectStatus, J, stepStatus, Stage, TERMINAL, WfCtx, workflowOf } from './project-rules';
+import { dueFrom, stepHint } from './step-defaults';
 
 /**
  * مسار المشروع التفاعلي (project-workflow.js القديم): الخطوات والمناقصة (قبول/رفض) — دوال صرفة بتعدّل المشروع في مكانه
  * زي القديم (pwStart/pwComplete/pwSkip/pwSkipStage/pwAccept/pwReject/pwReopen/pwSetStepData). مفيش كتابة هنا: الخدمة
  * هي اللي بتحفظ عن طريق DataService.sync بنفس قواعد الصلاحيات و rev.
  */
-export type PathAction = 'start' | 'complete' | 'advance' | 'skip' | 'skipStage' | 'accept' | 'reject' | 'reopen' | 'data' | 'comment' | 'deleteComment' | 'restoreComment';
+export type PathAction = 'start' | 'complete' | 'advance' | 'skip' | 'skipStage' | 'accept' | 'reject' | 'reopen' | 'data' | 'approve' | 'returnDoc' | 'comment' | 'deleteComment' | 'restoreComment';
 export interface PathInput { action: PathAction; stepKey?: string; stageKey?: string; reason?: string; note?: string; date?: string; data?: J; commentId?: string }
 export type PathResult = { ok: true } | { ok: false; code: string; msg: string; extra?: J };
+const s0 = (v: unknown) => String(v ?? '');
 const ok = (): PathResult => ({ ok: true });
 const bad = (code: string, msg: string, extra?: J): PathResult => ({ ok: false, code, msg, extra });
 type C = WfCtx;
@@ -35,7 +37,13 @@ function setPosition(p: J, c: C, stageKey: string, stepKey: string) {
   const m = metaFor(p, stepKey);
   if (!m.status || m.status === 'pending') m.status = 'in_progress';
   if (!m.startDate) m.startDate = c.today;
+  if (!m.dueDate) m.dueDate = autoDue(p, c, stepKey, m.startDate);
+  if (!m.responsible) m.responsible = c.stepSettings?.[stepKey]?.responsible || '';
   m.updatedAt = c.nowIso;
+}
+function autoDue(p: J, c: C, k: string, start: string): string {
+  const f = find(workflowOf(p, c), k);
+  return f ? dueFrom(start, stepHint(f.step, c.stepSettings).dueDays) : '';
 }
 const settled = (p: J, k: string, c: C) => { const x = stepStatus(p, k, c); return x === 'done' || x === 'skipped'; };
 
@@ -44,7 +52,8 @@ function syncStatus(p: J, c: C) {
   const cur = current(p, c);
   if (p.tenderStance === 'rejected') { if (p.status !== 'ملغي') { p.statusBeforeReject = cur.stage.label; p.status = 'ملغي'; } return; }
   if (p.status === 'ملغي' && p.statusBeforeReject) { p.status = p.statusBeforeReject; p.statusBeforeReject = ''; }
-  if (p.status === 'متوقف') return;
+  // الإيقاف والإلغاء اليدوي قرار من المستخدم: إجراءات المسار ما تغيّروش (الإلغاء بالرفض بس هو اللي بيترجع فوق)
+  if (normalizeProjectStatus(p, c) === 'متوقف' || p.status === 'ملغي') return;
   const last = cur.wf[cur.wf.length - 1], lastStep = last.steps[last.steps.length - 1];
   const finished = last.steps.every((sp) => { const x = stepStatus(p, sp.key, c); return x === 'done' || x === 'skipped' || (sp.optional && x === 'pending'); }) && stepStatus(p, lastStep.key, c) === 'done';
   p.status = finished ? 'مكتمل' : cur.stage.label;
@@ -55,7 +64,8 @@ function canComplete(p: J, k: string, c: C): PathResult {
   if (!f) return bad('UNKNOWN_STEP', 'خطوة غير موجودة');
   const missing: string[] = [];
   // المرفقات بتتحفظ في ملفات الخطوة (stepFiles) لو موجودة
-  if (f.step.needsAttach && !((p.stepFiles || {})[k] || []).length && !(c.attached || []).includes(k)) missing.push('مرفق');
+  // مفيش خطوة تتقفل «مكتملة» من غير مستند (التخطي بسبب مش إتمام)
+  if (!((p.stepFiles || {})[k] || []).length && !(c.attached || []).includes(k)) missing.push(`مستند: ${stepHint(f.step).docName}`);
   if (f.step.needsReason && !String(metaFor(p, k).notes || '').trim() && !liveComments(metaFor(p, k)).length) missing.push('ملاحظة');
   if (f.step.stance && p.tenderStance !== 'accepted') missing.push('قبول العرض (موقف المشروع)');
   return missing.length ? bad('MISSING_REQUIREMENTS', 'مطلوب قبل الإتمام: ' + missing.join('، '), { missing }) : ok();
@@ -82,19 +92,31 @@ function complete(p: J, c: C, k: string, opts: { date?: string; notes?: string; 
   const gate = canEnterStage(p, f.stage.key, c); if (!gate.ok) return gate;
   const can = canComplete(p, k, c); if (!can.ok) return can;
   const m = metaFor(p, k);
-  m.status = 'done'; m.skipReason = ''; if (!m.startDate) m.startDate = c.today;
+  if (!c.canApprove) {
+    if (m.status === 'review') return bad('ALREADY_SUBMITTED', 'الخطوة مستنية اعتماد المدير');
+    m.status = 'review'; m.pendingSkip = false; m.skipReason = ''; m.submittedBy = c.userName; m.returnReason = ''; m.updatedAt = c.nowIso;
+    if (opts.notes != null) m.notes = opts.notes;
+    log(p, c, 'رفع للاعتماد', k);
+    return ok();
+  }
+  m.status = 'done'; m.returnReason = ''; m.skipReason = ''; if (!m.startDate) m.startDate = c.today;
   m.endDate = opts.date || m.endDate || c.today; m.completedAt = c.nowIso; m.completedBy = c.userName; m.updatedAt = c.nowIso;
   if (opts.notes != null) m.notes = opts.notes;
   if (!p.completedSteps.includes(k)) p.completedSteps.push(k);
   log(p, c, 'إتمام خطوة', k, { note: m.notes || '' });
   const cur = current(p, c);
   if (cur.stepKey === k && opts.advance !== false) {
-    const fl = flat(wf), i = fl.findIndex((x) => x.step.key === k);
-    const nxt = fl.slice(i + 1).find((x) => !settled(p, x.step.key, c));
-    if (nxt && (nxt.stage.key === cur.stageKey || canEnterStage(p, nxt.stage.key, c).ok)) setPosition(p, c, nxt.stage.key, nxt.step.key);
+    moveOn(p, c, wf, k, cur.stageKey);
   }
   syncStatus(p, c);
   return ok();
+}
+function moveOn(p: J, c: C, wf: Stage[], k: string, stageKey: string) {
+  const fl = flat(wf), i = fl.findIndex((x) => x.step.key === k);
+  const nxt = fl.slice(i + 1).find((x) => !settled(p, x.step.key, c));
+  if (nxt && (nxt.stage.key === stageKey || canEnterStage(p, nxt.stage.key, c).ok)) return setPosition(p, c, nxt.stage.key, nxt.step.key);
+  const back = fl.find((x) => !x.step.optional && !settled(p, x.step.key, c));
+  if (back && canEnterStage(p, back.stage.key, c).ok) setPosition(p, c, back.stage.key, back.step.key);
 }
 function skip(p: J, c: C, k: string, reason: string): PathResult {
   reason = String(reason || '').trim();
@@ -104,14 +126,19 @@ function skip(p: J, c: C, k: string, reason: string): PathResult {
   if (!f) return bad('UNKNOWN_STEP', 'خطوة غير موجودة');
   if (f.step.stance) return bad('STANCE_STEP', 'موقف المشروع يتحدد بقبول أو رفض — مش بالتخطي');
   const m = metaFor(p, k);
+  if (!c.canApprove) {
+    if (m.status === 'review') return bad('ALREADY_SUBMITTED', 'الخطوة مستنية اعتماد المدير');
+    m.status = 'review'; m.pendingSkip = true; m.skipReason = reason; m.submittedBy = c.userName; m.returnReason = ''; m.updatedAt = c.nowIso;
+    log(p, c, 'رفع تخطي للاعتماد', k, { note: reason });
+    return ok();
+  }
+  m.pendingSkip = false;
   m.status = 'skipped'; m.skipReason = reason; m.skippedAt = c.today; m.updatedAt = c.nowIso;
   p.completedSteps = p.completedSteps.filter((x: string) => x !== k);
   log(p, c, 'تخطي خطوة', k, { note: reason });
   const cur = current(p, c);
   if (cur.stepKey === k) {
-    const fl = flat(wf), i = fl.findIndex((x) => x.step.key === k);
-    const nxt = fl.slice(i + 1).find((x) => !settled(p, x.step.key, c));
-    if (nxt && (nxt.stage.key === cur.stageKey || canEnterStage(p, nxt.stage.key, c).ok)) setPosition(p, c, nxt.stage.key, nxt.step.key);
+    moveOn(p, c, wf, k, cur.stageKey);
   }
   syncStatus(p, c);
   return ok();
@@ -132,7 +159,16 @@ export function applyPathAction(p: J, inp: PathInput, c: C): PathResult {
       syncStatus(p, c); return ok();
     }
     case 'complete': return complete(p, c, k, { date: inp.date, notes: inp.note });
-    case 'advance': return complete(p, c, current(p, c).stepKey, {});
+    case 'advance': {
+      let at = current(p, c).stepKey;
+      // المؤشر على خطوة خلصت: ننفّذ أول خطوة ناقصة بدل ما نعيد إتمام المنتهية (كان بينجح ومابيتحركش)
+      if (settled(p, at, c)) {
+        const next = flat(wf).find((x) => !settled(p, x.step.key, c) && canEnterStage(p, x.stage.key, c).ok);
+        if (!next) return bad('NOTHING_TO_ADVANCE', 'مفيش خطوة ناقصة على المسار');
+        setPosition(p, c, next.stage.key, next.step.key); at = next.step.key;
+      }
+      return complete(p, c, at, {});
+    }
     case 'skip': return skip(p, c, k, inp.reason || '');
     case 'skipStage': {
       const reason = String(inp.reason || '').trim();
@@ -154,8 +190,34 @@ export function applyPathAction(p: J, inp: PathInput, c: C): PathResult {
       if (inp.note != null) m.notes = inp.note;
       if (m.status === 'rejected') m.status = 'in_progress';
       const r = complete(p, c, k, { notes: m.notes });
-      if (r.ok) log(p, c, 'قبول العرض', k, { note: inp.note || '' });
+      // من غير المدير: الموقف ما يتغيّرش لحد ما يعتمد
+      if (r.ok && !c.canApprove) p.tenderStance = '';
+      else if (r.ok) log(p, c, 'قبول العرض', k, { note: inp.note || '' });
       return r;
+    }
+    case 'approve':
+    case 'returnDoc': {
+      // اعتماد كل الخطوات المستنية في مرحلة (كله أو مفيش)
+      if (inp.action === 'approve' && !k && inp.stageKey) {
+        const st = wf.find((x) => x.key === inp.stageKey);
+        if (!st) return bad('UNKNOWN_STAGE', 'مرحلة غير موجودة');
+        const waiting = st.steps.filter((x) => (p.stepMeta || {})[x.key]?.status === 'review');
+        if (!waiting.length) return bad('NOTHING_TO_APPROVE', 'مفيش خطوات مستنية اعتماد في المرحلة دي');
+        for (const sp of waiting) { const r = applyPathAction(p, { action: 'approve', stepKey: sp.key }, c); if (!r.ok) return r; }
+        return ok();
+      }
+      const f = find(wf, k);
+      if (!f) return bad('UNKNOWN_STEP', 'خطوة غير موجودة');
+      const m = metaFor(p, k);
+      if (m.status !== 'review') return bad('NOT_SUBMITTED', 'الخطوة دي مش مستنية اعتماد');
+      if (inp.action === 'approve' && m.pendingSkip) return skip(p, c, k, s0(m.skipReason));
+      if (inp.action === 'approve') return f.step.stance ? applyPathAction(p, { action: 'accept', stepKey: k }, c) : complete(p, c, k, {});
+      const reason = String(inp.reason || '').trim();
+      if (!reason) return bad('REASON_REQUIRED', 'سبب الإرجاع مطلوب');
+      m.status = 'in_progress'; m.returnReason = reason; m.updatedAt = c.nowIso;
+      if (m.pendingSkip) { m.pendingSkip = false; m.skipReason = ''; }
+      log(p, c, 'إرجاع المستند', k, { note: reason });
+      return ok();
     }
     case 'reject': {
       const reason = String(inp.reason || '').trim();
@@ -176,7 +238,7 @@ export function applyPathAction(p: J, inp: PathInput, c: C): PathResult {
       const cur = current(p, c), curIdx = fl.findIndex((x) => x.step.key === cur.stepKey);
       for (let j = i; j < fl.length; j++) {
         const kk = fl[j].step.key, m = p.stepMeta[kk];
-        if (m && (m.status === 'done' || m.status === 'skipped' || m.status === 'rejected')) { m.status = 'pending'; m.skipReason = ''; m.rejectReason = ''; m.completedAt = ''; if (j === i) m.endDate = ''; }
+        if (m && (m.status === 'done' || m.status === 'skipped' || m.status === 'rejected' || m.status === 'review')) { m.status = 'pending'; m.returnReason = ''; m.pendingSkip = false; m.skipReason = ''; m.rejectReason = ''; m.completedAt = ''; m.endDate = ''; }
         p.completedSteps = p.completedSteps.filter((x: string) => x !== kk);
         if (fl[j].step.stance) { p.tenderStance = ''; p.rejectReason = ''; }
       }
@@ -212,6 +274,10 @@ export function applyPathAction(p: J, inp: PathInput, c: C): PathResult {
       const before = JSON.stringify([m.startDate, m.endDate, m.dueDate, m.responsible, m.notes]);
       for (const f of ['startDate', 'endDate', 'dueDate', 'responsible', 'notes']) if (d[f] !== undefined) m[f] = String(d[f] || '').trim();
       if (m.startDate && m.endDate && m.endDate < m.startDate) return bad('BAD_DATES', 'تاريخ النهاية قبل تاريخ البداية');
+      // الميعاد المحسوب بيمشي مع تاريخ البداية؛ المكتوب بالإيد بيفضل زي ما هو
+      const [oldStart, , oldDue] = JSON.parse(before) as (string | null)[];
+      const wasAuto = !!oldDue && m.dueDate === oldDue && oldDue === autoDue(p, c, k, oldStart || '');
+      if (m.startDate && (!m.dueDate || (wasAuto && m.startDate !== oldStart))) m.dueDate = autoDue(p, c, k, m.startDate);
       m.updatedAt = c.nowIso;
       if (before !== JSON.stringify([m.startDate, m.endDate, m.dueDate, m.responsible, m.notes])) log(p, c, 'تعديل بيانات خطوة', k);
       return ok();
@@ -222,6 +288,32 @@ export function applyPathAction(p: J, inp: PathInput, c: C): PathResult {
 
 function liveComments(m: J): J[] { return ((m.comments || []) as J[]).filter((x) => !x.deletedAt); }
 
+/** «المطلوب دلوقتي»: ناقص الخطوة الحالية، والخطوات الإلزامية اللي من غيرها المرحلة الجاية مقفولة */
+function needsNow(p: J, c: C, cur: { wf: Stage[]; stageKey: string; stepKey: string }) {
+  const at = cur.wf.findIndex((x) => x.key === cur.stageKey);
+  const can = settled(p, cur.stepKey, c) ? null : canComplete(p, cur.stepKey, c);
+  const before = cur.wf.slice(0, at + 1).filter((st) => st.gate !== 'none')
+    .flatMap((st) => st.steps.filter((sp) => !sp.optional && sp.key !== cur.stepKey && !settled(p, sp.key, c)).map((sp) => ({ key: sp.key, label: sp.label, stageKey: st.key })));
+  // الخطوة الحالية نفسها مقفولة (مشروع اتنقل لمرحلة متقدمة من غير ما اللي قبلها يخلص): نقول فين الناقص بدل «جاهزة»
+  const blocked = canEnterStage(p, cur.stageKey, c).ok ? [] : cur.wf.slice(0, at).filter((st) => st.gate !== 'none')
+    .map((st) => ({ stageKey: st.key, label: st.label, count: st.steps.filter((sp) => !sp.optional && !settled(p, sp.key, c)).length })).filter((x) => x.count);
+  return { blocked, done: settled(p, cur.stepKey, c), missing: can && !can.ok ? ((can.extra?.missing as string[]) ?? []) : [], before, nextStage: cur.wf[at + 1]?.label ?? '' };
+}
+
+/** المسؤول: المكتوب على الخطوة، وللخطوة الحالية المسؤول الافتراضي لو مفيش مكتوب */
+export function responsibleOf(p: J, c: C, k: string, curKey = current(p, c).stepKey): string {
+  return String((p.stepMeta || {})[k]?.responsible || (k === curKey ? c.stepSettings?.[k]?.responsible : '') || '');
+}
+/** «مهامي»: خطوات المسار اللي ليها مسؤول ولسه ما خلصتش (المشروع المكتمل/المتوقف/الملغي برّه) */
+export function openSteps(p: J, c: C) {
+  if (TERMINAL.includes(normalizeProjectStatus(p, c))) return [];
+  const cur = current(p, c).stepKey;
+  return workflowOf(p, c).flatMap((st) => st.steps).map((sp) => {
+    const m = (p.stepMeta || {})[sp.key] || {};
+    return { key: sp.key, label: sp.label, responsible: responsibleOf(p, c, sp.key, cur).trim(), dueDate: String(m.dueDate || ''), status: m.status === 'review' ? 'review' : stepStatus(p, sp.key, c, cur) };
+  }).filter((x) => x.responsible && x.status !== 'done' && x.status !== 'skipped' && x.status !== 'rejected');
+}
+
 /** عرض المسار للواجهة: المراحل والخطوات وحالة كل خطوة */
 export function pathView(p: J, c: C) {
   const cur = current(p, c);
@@ -229,12 +321,12 @@ export function pathView(p: J, c: C) {
     key: st.key, label: st.label, exclusive: st.exclusive, gate: st.gate, enter: canEnterStage(p, st.key, c).ok,
     steps: st.steps.map((sp) => {
       const m = (p.stepMeta || {})[sp.key] || {};
-      return { key: sp.key, label: sp.label, optional: sp.optional, stance: sp.stance, needsAttach: sp.needsAttach, needsReason: sp.needsReason, status: stepStatus(p, sp.key, c),
-        startDate: m.startDate || '', endDate: m.endDate || '', dueDate: m.dueDate || '', responsible: m.responsible || '', notes: m.notes || '', skipReason: m.skipReason || '', rejectReason: m.rejectReason || '',
+      return { key: sp.key, label: sp.label, optional: sp.optional, stance: sp.stance, needsAttach: sp.needsAttach, needsReason: sp.needsReason, status: m.status === 'review' ? 'review' : stepStatus(p, sp.key, c), submittedBy: m.submittedBy || '', pendingSkip: !!m.pendingSkip, returnReason: m.returnReason || '', ...stepHint(sp, c.stepSettings),
+        startDate: m.startDate || '', endDate: m.endDate || '', dueDate: m.dueDate || '', responsible: responsibleOf(p, c, sp.key, cur.stepKey), notes: m.notes || '', skipReason: m.skipReason || '', rejectReason: m.rejectReason || '',
         comments: (m.comments || []) as J[],
         legacyFiles: ((p.stepFiles || {})[sp.key] || []).map((d: J) => ({ id: d.id, name: d.name, storedName: d.storedName, date: d.date })) };
     }),
   }));
-  const status = canonicalStatus(p.status, c);
-  return { stageKey: cur.stageKey, stepKey: cur.stepKey, tenderStance: p.tenderStance || '', rejectReason: p.rejectReason || '', status, terminal: TERMINAL.includes(status), stages, history: (p.pathHistory || []).slice(-100).reverse() };
+  const status = p.status ? normalizeProjectStatus(p, c) : canonicalStatus(p.status, c);
+  return { stageKey: cur.stageKey, stepKey: cur.stepKey, tenderStance: p.tenderStance || '', rejectReason: p.rejectReason || '', status, terminal: TERMINAL.includes(status), stages, needs: needsNow(p, c, cur), history: (p.pathHistory || []).slice(-100).reverse() };
 }

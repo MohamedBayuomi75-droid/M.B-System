@@ -63,7 +63,7 @@ const money = (v: unknown) => (Number(v) || 0).toLocaleString('ar-EG', { maximum
           <h3>📤 كلّفت بيها</h3>
           <ul class="th-list">
             @for (t of tasks().given; track t.id) {
-              <li [class.done]="t.done" [attr.data-given]="t.id"><em>{{ t.done ? '✓ خلصت' : '⏳ لسه' }}</em>
+              <li [class.done]="t.done" [attr.data-given]="t.id"><em>{{ t.done ? '✓ خلصت' : t.claim ? '⏳ مستنية تأكيدك' : '⏳ لسه' }}</em>
                 <span>{{ t.text }}@if (t.lateDays) { <b class="th-late">متأخرة {{ num(t.lateDays) }} يوم</b> }<small>{{ t.who }} · {{ t.date }}</small><app-task-claim [t]="t" (changed)="reload()" /></span></li>
             }
           </ul>

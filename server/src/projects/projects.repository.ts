@@ -46,6 +46,21 @@ export class ProjectsRepository {
     const [r] = await em.query(`SELECT data FROM docs WHERE key = 'clients.settings'`);
     return r?.data && typeof r.data === 'object' ? (r.data as Record<string, unknown>).projectWorkflow : null;
   }
+  /** إعدادات الخطوات (المدة والمسؤول الافتراضي) — داخل نفس مستند إعدادات العملاء */
+  async stepSettings(em: EntityManager = this.ds.manager): Promise<{ rev: number; steps: Record<string, { days?: number; responsible?: string }> }> {
+    const [r] = await em.query(`SELECT data, rev FROM docs WHERE key = 'clients.settings'`);
+    return { rev: Number(r?.rev ?? 0), steps: (r?.data as { stepSettings?: Record<string, { days?: number; responsible?: string }> } | undefined)?.stepSettings ?? {} };
+  }
+  /** كل مستندات خطوات المشروع (آخر إصدار) */
+  stepDocuments(projectId: string): Promise<{ id: string; stepKey: string; filename: string; kind: string; createdAt: Date }[]> {
+    return this.ds.query(
+      `SELECT id::text AS id, substring(owner_id FROM length($1) + 2) AS "stepKey", filename, kind, created_at AS "createdAt" FROM attachments
+       WHERE owner_collection = 'project-steps' AND left(owner_id, length($1) + 1) = $1 || ':' AND deleted_at IS NULL AND content IS NOT NULL AND superseded_at IS NULL ORDER BY created_at`, [projectId]);
+  }
+  activeUsersNamed(name: string): Promise<{ id: string }[]> {
+    return this.ds.query(`SELECT id FROM users WHERE active AND (btrim(name) = $1 OR username = $1)`, [name]);
+  }
+  managers(): Promise<{ id: string }[]> { return this.ds.query(`SELECT id FROM users WHERE active AND can_manage_users`); }
   events(id: string, em: EntityManager = this.ds.manager): Promise<{ type: string; key: string }[]> {
     return em.query(`SELECT event_type AS type, idempotency_key AS key FROM integration_events WHERE aggregate_type = 'project' AND aggregate_id = $1 ORDER BY seq`, [id]);
   }

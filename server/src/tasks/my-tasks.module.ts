@@ -97,10 +97,20 @@ export class MyTasksService {
     }));
   }
 
+  /** خطوات مسار المشروع اللي المسؤول عنها متحدد في تفاصيل الخطوة */
+  private async pathSteps(u: AuthUser): Promise<J[]> {
+    return (await this.projects.pathTasks(u)).map((x) => ({
+      kind: 'خطوة مسار', id: `${x.projectId}:${x.key}`, code: x.code, title: `${x.label} — ${x.project}`, status: '',
+      stage: x.status === 'review' ? 'مستنية اعتماد المدير' : x.status === 'late' ? `متأخرة — ميعادها ${x.dueDate}` : x.dueDate ? `الميعاد ${x.dueDate}` : x.status === 'in_progress' ? 'قيد التنفيذ' : 'لم تبدأ',
+      assignedTo: x.responsible, customerName: '', done: false, path: `/projects/${x.projectId}`,
+    }));
+  }
+
   async list(u: AuthUser, q: MyTasksQuery) {
     const date = q.date || this.today();
     const scope = q.scope || 'mine';
-    const [all, users, items] = await Promise.all([this.rows(), this.users(), this.assigned(u)]);
+    const [all, users, projects, steps] = await Promise.all([this.rows(), this.users(), this.assigned(u), this.pathSteps(u)]);
+    const items = [...projects, ...steps];
     const mineItem = (t: J) => this.myNames(u).has(t.assignedTo);
     const today = this.today();
     const late = (t: J) => (!t.done && String(t.date) < today ? Math.round((Date.parse(today) - Date.parse(t.date)) / 86400000) : 0);

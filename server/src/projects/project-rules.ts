@@ -55,7 +55,7 @@ export function nextCode(prefix: string, list: J[], field = 'code'): string {
 export { smartMatch } from '../common/smart-search';
 
 // ---------------- مسار المشروع (project-workflow.js)
-interface Step { key: string; label: string; optional: boolean; stance: boolean; needsDate: boolean; needsAttach: boolean; needsReason: boolean; dueDays: number }
+interface Step { key: string; label: string; optional: boolean; stance: boolean; needsDate: boolean; needsAttach: boolean; needsReason: boolean; dueDays: number; docName?: string }
 export interface Stage { id: unknown; key: string; label: string; short: string; exclusive: boolean; gate: 'none' | 'required'; steps: Step[] }
 const W = (id: number, key: string, label: string, short: string, steps: [string, string, J?][], extra: J = {}) => ({ id, key, label, short, ...extra, steps: steps.map(([k, l, o]) => ({ key: k, label: l, ...(o || {}) })) });
 export const DEFAULT_WORKFLOW = [
@@ -100,7 +100,8 @@ export function normalizeWorkflow(raw: unknown): Stage[] {
       if (!st || !st.key || !String(st.label || '').trim() || usedStep[st.key]) return false;
       usedStep[st.key] = true; return true;
     }).map((st: J) => ({ key: String(st.key), label: String(st.label).trim(), optional: !!st.optional, stance: !!st.stance,
-      needsDate: st.needsDate !== false, needsAttach: !!st.needsAttach, needsReason: !!st.needsReason, dueDays: st.dueDays > 0 ? Number(st.dueDays) : 0 }));
+      needsDate: st.needsDate !== false, needsAttach: !!st.needsAttach, needsReason: !!st.needsReason, dueDays: st.dueDays > 0 ? Number(st.dueDays) : 0,
+      ...(String(st.docName || '').trim() ? { docName: String(st.docName).trim() } : {}) }));
     if (!steps.length) return;
     out.push({ id: s.id != null ? s.id : i + 1, key: String(s.key), label: String(s.label || s.key).trim() || String(s.key), short: String(s.short || '').trim(),
       exclusive: !!s.exclusive, gate: s.gate === 'none' ? 'none' : 'required', steps });
@@ -111,7 +112,11 @@ export function normalizeWorkflow(raw: unknown): Stage[] {
 /** السياق اللي القواعد محتاجاه من برّه: مسار الإعدادات (clients.settings.projectWorkflow)، والنهارده، والوقت، واسم المستخدم، ومولّد المعرّفات */
 export interface WfCtx { settingsWorkflow: unknown; today: string; nowIso: string; userName: string; uid: () => string;
   /** خطوات المسار اللي ليها مرفقات مرفوعة (شرط الإتمام needsAttach) */
-  attached?: string[] }
+  attached?: string[];
+  /** المدير: إتمامه اعتماد مباشر، وغيره بيرفع للاعتماد */
+  canApprove?: boolean;
+  /** مدة ومسؤول كل خطوة (إعدادات الخطوات) */
+  stepSettings?: Record<string, { days?: number; responsible?: string }> }
 /** 11.8: مسار الإعدادات بيتطبّع مرة واحدة لكل قيمة إعدادات (كان بيتطبّع لكل مشروع) — النتيجة للقراية بس */
 const WF = new WeakMap<object, Stage[]>();
 const settingsWf = (c: Pick<WfCtx, 'settingsWorkflow'>) => {

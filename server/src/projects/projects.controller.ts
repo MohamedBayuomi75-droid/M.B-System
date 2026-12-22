@@ -1,9 +1,9 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser, RequirePerms } from '../authz/decorators';
 import { Idempotent } from '../common/idempotency';
-import { ListProjectsQuery, PathActionDto, SaveProjectDto, UpdateProjectDto } from './projects.dto';
+import { ListProjectsQuery, PathActionDto, SaveProjectDto, StepSettingsDto, UpdateProjectDto } from './projects.dto';
 import { ProjectsService } from './projects.service';
 
 /** المشروعات (7.4.4، DEC-0117). الحذف ومسار المشروع التفاعلي وكشف المشروع والتكلفة في الواجهة القديمة */
@@ -27,6 +27,10 @@ export class ProjectsController {
   @ApiOperation({ summary: 'الأسماء المكتوبة في سجلات ومالهاش مشروع (B-34، DEC-0117 د-5) — قراءة بس' })
   unmatched() { return this.svc.unmatched(); }
 
+  @Get('step-settings') @ApiOperation({ summary: 'إعدادات خطوات المسار: المدة والمسؤول الافتراضي لكل خطوة' })
+  stepSettings(@CurrentUser() u: AuthUser) { return this.svc.stepSettings(u); }
+  @Put('step-settings') @RequirePerms({ flag: 'manageUsers' }) @ApiOperation({ summary: 'حفظ مدة ومسؤول كل خطوة (برقم النسخة)' })
+  saveStepSettings(@CurrentUser() u: AuthUser, @Body() dto: StepSettingsDto) { return this.svc.saveStepSettings(u, dto); }
   @Get(':id/path') @ApiOperation({ summary: 'مسار المشروع: المراحل والخطوات وحالتها وموقف المناقصة والسجل' })
   path(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.path(u, id); }
 

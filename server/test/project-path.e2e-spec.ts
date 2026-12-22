@@ -13,6 +13,14 @@ describe('backlog #14: project path', () => {
   };
   const step = (b: { stages: { steps: { key: string; status: string }[] }[] }, k: string) => b.stages.flatMap((s) => s.steps).find((x) => x.key === k)!;
 
+  /** مستند لكل خطوة في المشروع (شرط الإتمام) */
+  const attachAll = async (id: string) => {
+    const v = (await t.http().get(`/api/v1/projects/${id}/path`).set(bearer(admin)).expect(200)).body;
+    for (const s of v.stages.flatMap((x: { steps: { key: string }[] }) => x.steps)) {
+      await t.http().post(`/api/attachments?collection=project-steps&recordId=${encodeURIComponent(`${id}:${s.key}`)}`).set(bearer(admin)).attach('file', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), 'doc.png').expect(201);
+    }
+  };
+
   beforeAll(async () => {
     t = await createTestApp();
     admin = await adminToken(t);
@@ -21,6 +29,7 @@ describe('backlog #14: project path', () => {
       { collection: 'projects', id: 'pp1', op: 'upsert', baseRev: 0, set: { id: 'pp1', code: 'PRJ-001', name: 'مشروع المسار', status: 'تجهيز المستندات', budget: 10 } },
       { collection: 'projects', id: 'pp2', op: 'upsert', baseRev: 0, set: { id: 'pp2', code: 'PRJ-002', name: 'مشروع مرفوض', status: 'المناقصة وترسية المشروع' } },
     ] })).status).toBe(200);
+    for (const id of ['pp1', 'pp2']) await attachAll(id);
   });
   afterAll(async () => t?.close());
 
