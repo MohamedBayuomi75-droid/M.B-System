@@ -1,0 +1,49 @@
+import { Injectable } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
+import type { J } from './gl-rules';
+
+const posted = (type: string, id: string) =>
+  `EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = '${type}' AND j.source_id = ${id}::text AND j.status = 'posted')`;
+
+/** طبقة الوصول لصفحة الإيرادات (قراءة بس): مستندات الإيراد وتحصيلاتها، وأي إيراد مرحَّل من غير مستند */
+@Injectable()
+export class RevenueRepository {
+  constructor(@InjectDataSource() private readonly ds: DataSource) {}
+
+  rows(from: string | null, to: string | null, projectId: string | null): Promise<J[]> {
+    return this.ds.query(
+      `WITH r AS (
+        SELECT c.cert_date AS d, '411' AS family, c.code, 'مستخلص رقم ' || c.cert_no AS title, c.project_id, c.customer_id,
+          c.payable AS due,
+          (SELECT coalesce(sum(x.amount), 0) FROM client_collections x WHERE x.certificate_id = c.id AND x.status = 'مسجّل') AS collected,
+          ${posted('client-certificate', 'c.id')} AS posted
+        FROM client_certificates c WHERE c.status IN ('معتمد', 'محصّل جزئياً', 'محصّل')
+        UNION ALL
+        SELECT e.extract_date, '413', e.code, 'مستخلص توريد', e.project_id, e.customer_id, e.revenue, NULL::numeric, ${posted('supply-extract', 'e.id')}
+        FROM supply_extracts e WHERE e.status = 'معتمد'
+        UNION ALL
+        SELECT x.collection_date, '', x.code, 'تحصيل من غير مستخلص', x.project_id, x.customer_id, 0, x.amount, ${posted('client-collection', 'x.id')}
+        FROM client_collections x WHERE x.certificate_id IS NULL AND x.status = 'مسجّل'
+        UNION ALL
+        SELECT j.date, CASE WHEN substring(a.code, 1, 3) IN ('411', '412', '413', '414') THEN substring(a.code, 1, 3) ELSE '421' END,
+          j.number, a.name, cc.project_id, NULL, l.credit - l.debit, NULL::numeric, true
+        FROM gl_journal_lines l JOIN gl_journals j ON j.id = l.journal_id JOIN gl_accounts a ON a.id = l.account_id
+        LEFT JOIN cost_centers cc ON cc.id = l.cost_center_id
+        WHERE j.status = 'posted' AND a.code ~ '^4[0-9]{3}'
+          AND coalesce(j.source_type, '') NOT IN ('client-certificate', 'supply-extract', 'year-closing')
+          AND NOT EXISTS (SELECT 1 FROM gl_journals o WHERE o.id = j.reversal_of AND o.source_type IN ('client-certificate', 'supply-extract', 'year-closing'))
+      )
+      SELECT to_char(r.d, 'YYYY-MM-DD') AS date, r.family, r.code, r.title, p.data->>'name' AS project, cu.data->>'name' AS customer,
+        r.due::numeric(20,6)::text AS due, r.collected::numeric(20,6)::text AS collected, r.posted
+      FROM r LEFT JOIN legacy_records p ON p.collection = 'projects' AND p.id = r.project_id AND p.deleted_at IS NULL
+      LEFT JOIN legacy_records cu ON cu.collection = 'clients.customers' AND cu.id = r.customer_id AND cu.deleted_at IS NULL
+      WHERE ($1::date IS NULL OR r.d >= $1::date) AND ($2::date IS NULL OR r.d <= $2::date) AND ($3::text IS NULL OR r.project_id = $3)
+      ORDER BY r.d DESC, r.code DESC`,
+      [from, to, projectId],
+    );
+  }
+  projects(): Promise<J[]> {
+    return this.ds.query(`SELECT id, coalesce(data->>'name', '') AS name FROM legacy_records WHERE collection = 'projects' AND deleted_at IS NULL ORDER BY 2`);
+  }
+}

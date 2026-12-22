@@ -26,7 +26,7 @@ const API = '/api/v1/client-collections';
   template: `
     <div class="page" id="coPage">
       <div class="page-header" id="coHeader" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-        <div><a class="page-back" id="coBack" routerLink="/hub/revenue" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الإيرادات</a>
+        <div><a class="page-back" id="coBack" routerLink="/revenue" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الإيرادات</a>
           <h2 class="page-title" style="margin:0;">💵 تحصيلات العملاء</h2><p class="page-sub" style="margin:4px 0 0;">تسجيل التحصيل وربطه بالمستخلص</p></div>
         <div class="btn-row page-header-actions" id="coHeaderActions"><app-page-tools [spec]="toolsSpec()" /> <button type="button" class="btn btn-primary" id="btnNewColl" [disabled]="!o()?.can?.add" (click)="openNew()">+ تحصيل</button></div>
       </div>

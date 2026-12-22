@@ -21,7 +21,7 @@ type R = any;
   template: `
     <div class="page" id="acPage">
       <div class="page-header" id="acHeader" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-        <div><a class="page-back" id="acBack" routerLink="/hub/revenue" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الإيرادات</a>
+        <div><a class="page-back" id="acBack" routerLink="/revenue" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الإيرادات</a>
           <h2 class="page-title" style="margin:0;">📒 حسابات العملاء</h2><p class="page-sub" style="margin:4px 0 0;">كشف حساب · مدين/دائن · رصيد · المحتجز لوحده</p></div>
         <div class="btn-row page-header-actions" id="acHeaderActions"><app-page-tools [spec]="toolsSpec()" /></div>
       </div>
