@@ -1,6 +1,6 @@
 import { markFreshTx, unmarkFreshTx } from '../common/coalesce';
 import { createHash } from 'node:crypto';
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, ConflictException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { isDeepStrictEqual } from 'node:util';
 import { DataSource, QueryRunner } from 'typeorm';
@@ -207,6 +207,11 @@ export class DataService {
           if (Buffer.byteLength(JSON.stringify(plan.data)) > MAX_RECORD_BYTES) throw new BadRequestException(`السجل ${c.collection}/${c.id} أكبر من الحد المسموح`);
         }
         plans.push(plan);
+      }
+      // المخزن الموقوف مابيستقبلش ولا يطلّع حركة جديدة — من أي مسار (استلام، صرف، نقل، تسوية، مزامنة)
+      const moved = plans.flatMap((p) => ((p.kind === 'insert' || p.kind === 'restore') && p.c.collection === 'warehouses.movements' ? [p.data.locationId, p.data.toLocationId] : [])).filter(Boolean).map(String);
+      if (moved.length && (await qr.query(`SELECT 1 FROM party_deactivations WHERE kind = 'location' AND reactivated_at IS NULL AND entity_id = ANY($1) LIMIT 1`, [moved])).length) {
+        throw new ConflictException({ statusCode: 409, code: 'PARTY_INACTIVE', message: 'المخزن موقوف — أعد تشغيله الأول' });
       }
       const docRows = await this.lockDocs(qr, docChanges);
       const docPlans: DocPlan[] = [];

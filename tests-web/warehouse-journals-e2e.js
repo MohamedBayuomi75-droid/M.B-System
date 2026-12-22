@@ -20,8 +20,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await api('POST', '/api/v1/inventory/receipts', { itemId: 'ja', locationId: 'l1', qty: '10', unitCost: '5', date: '2027-05-01' });
   await api('POST', '/api/v1/warehouses/transfers', { itemId: 'ja', fromLocationId: 'l1', toLocationId: 'l2', qty: '3', date: '2027-05-04' });
 
-  await page.goto(url + '/app/warehouses'); await page.waitForSelector('#btnWhJournals', { timeout: 20000 });
-  await page.click('#btnWhJournals'); await page.waitForSelector('#wjTable', { timeout: 20000 }); await settle(400);
+  await page.goto(url + '/app/reports/warehouses'); await page.waitForSelector('#wrJournals', { timeout: 20000 });
+  await page.click('#wrJournals'); await page.waitForSelector('#wjTable', { timeout: 20000 }); await settle(400);
   ok(digits(await page.innerText('#wjTable')).includes('50.000000'), 'يومية المشتريات فيها القيمة 50');
   await page.click('[data-kind=transfers]'); await page.waitForSelector('#wjTable tbody tr td', { timeout: 15000 }); await settle(300);
   ok((await page.innerText('#wjTable')).includes('مخزن 2'), 'يومية التحويلات فيها المخزن المستلم');

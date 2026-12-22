@@ -1,6 +1,6 @@
 import { backStep } from '../core/back-step';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, computed, inject, OnInit, signal, input, output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -10,7 +10,15 @@ import { LegacyToast } from './legacy-toast';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
-type Tab = 'receipt' | 'invoice' | 'convert' | 'transfer' | 'issue' | 'valuation' | 'counts';
+type Tab = 'receipt' | 'return' | 'invoice' | 'convert' | 'transfer' | 'issue' | 'valuation' | 'counts' | 'awaiting';
+/** قايمة كل زرار في شاشة المخازن: الاستلام والصرف ليهم أكتر من نوع */
+export type InvPanel = 'receive' | 'issue' | 'convert' | 'transfer' | 'count';
+type IssueKind = 'all' | 'project' | 'sub' | 'supply';
+const PANELS: Record<InvPanel, [string, string][]> = {
+  receive: [['awaiting', 'في انتظار الاستلام'], ['invoice', 'من فاتورة مورد'], ['receipt', 'يدوي']],
+  issue: [['project', 'لمشروع'], ['sub', 'لمقاول باطن'], ['supply', 'توريد لعميل'], ['return', 'مرتجع لمورد']],
+  convert: [], transfer: [], count: [],
+};
 const COUNT_STATUS: Record<string, string> = { draft: 'مسودة', submitted: 'اتبعت للاعتماد', cancelled: 'ملغي' };
 const ADJ_STATUS: Record<string, string> = { draft: 'مسودة', submitted: 'بانتظار الاعتماد', approved: 'معتمدة', posted: 'مرحّلة', rejected: 'مرفوضة', returned: 'مرتجعة', cancelled: 'ملغاة' };
 
@@ -22,23 +30,36 @@ const ADJ_STATUS: Record<string, string> = { draft: 'مسودة', submitted: 'ب
   selector: 'app-inventory',
   imports: [FormsModule, RouterLink, PageToolsComponent],
   template: `
-    <div class="page">
+    <div [class.page]="!panel()">
+      @if (!panel()) {
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
         <div><h2 class="page-title" style="margin:0;">استلام وصرف وتقييم وجرد</h2><p class="page-sub" style="margin:4px 0 0;">الصرف من الأقدم (الوارد أولاً يصرف أولاً) · رصيد سالب ممنوع · الجرد ← تسويات معتمدة · <a routerLink="/warehouses">رجوع للمخازن</a></p></div>
       </div>
       <div class="btn-row" style="margin-bottom:12px;gap:6px;flex-wrap:wrap;" id="invTabs">
         @for (t of tabs; track t[0]) { <button type="button" class="btn btn-sm" [class.btn-primary]="tab() === t[0]" [class.btn-outline]="tab() !== t[0]" [attr.data-tab]="t[0]" (click)="setTab(t[0])">{{ t[1] }}</button> }
       </div>
+      } @else if (chips().length) {
+        <div class="btn-row" style="margin-bottom:12px;gap:6px;flex-wrap:wrap;" id="invKinds">
+          @for (c of chips(); track c[0]) { <button type="button" class="btn btn-sm" [class.btn-primary]="chip() === c[0]" [class.btn-outline]="chip() !== c[0]" [attr.data-kind]="c[0]" (click)="pick(c[0])">{{ c[1] }}</button> }
+          @if (issueKind() === 'supply') { <a class="btn btn-outline btn-sm" id="invSupplyLink" routerLink="/warehouses/supply">🚚 أسعار ومستخلصات التوريد</a> }
+        </div>
+      }
       @if (error()) { <div class="err" role="alert" id="invError">{{ error() }}</div> }
       @if (done()) { <div class="ok" role="status" id="invDone" style="background:#e8f5e9;border:1px solid #a5d6a7;padding:8px 12px;border-radius:8px;margin-bottom:10px;">{{ done() }}</div> }
 
       @switch (tab()) {
+        @case ('awaiting') {
+          @if (!waiting().length) { <p class="muted" id="awEmpty">مفيش فواتير مستنية استلام. تقدر تستلم من فاتورة مورد أو يدوي.</p> } @else {
+            <div class="table-wrap"><table class="table" id="awTable"><thead><tr><th>الفاتورة</th><th>المورد</th><th>التاريخ</th><th>بنود باقية</th><th>الأصناف</th><th></th></tr></thead>
+              <tbody>@for (v of waiting(); track v.id) { <tr [attr.data-id]="v.id"><td>{{ v.invoiceNo }}</td><td>{{ v.supplier }}</td><td>{{ v.date }}</td><td>{{ v.lines }}</td><td>{{ v.items }}</td><td><button type="button" class="btn btn-primary btn-sm aw-open" (click)="openAwaiting(v.id)">استلم</button></td></tr> }</tbody></table></div>
+          }
+        }
         @case ('receipt') {
           <div class="card" style="padding:14px;max-width:640px;">
             <h3 style="margin-top:0;">استلام بتكلفة</h3>
             <div class="form-grid" style="display:grid;gap:10px;">
-              <label>الصنف <select id="rcItem" class="input" [(ngModel)]="rc.itemId"><option value="">— اختر —</option>@for (i of items(); track i.id) { <option [value]="i.id">{{ i.code }} {{ i.name }}</option> }</select></label>
               <label>المخزن <select id="rcLoc" class="input" [(ngModel)]="rc.locationId"><option value="">— اختر —</option>@for (l of locs(); track l.id) { <option [value]="l.id">{{ l.name }}</option> }</select></label>
+              <label>الصنف <select id="rcItem" class="input" [(ngModel)]="rc.itemId"><option value="">— اختر —</option>@for (i of items(); track i.id) { <option [value]="i.id">{{ i.code }} {{ i.name }}</option> }</select></label>
               <label>الكمية <input id="rcQty" class="input" inputmode="decimal" [(ngModel)]="rc.qty"></label>
               <label>تكلفة الوحدة <input id="rcCost" class="input" inputmode="decimal" [(ngModel)]="rc.unitCost"></label>
               <label>المورد <input id="rcSup" class="input" [(ngModel)]="rc.supplierName"></label>
@@ -46,7 +67,31 @@ const ADJ_STATUS: Record<string, string> = { draft: 'مسودة', submitted: 'ب
               <label>ملاحظات <input id="rcNotes" class="input" [(ngModel)]="rc.notes"></label>
             </div>
             @if (curCost(rc.itemId); as c) { <p style="font-size:12px;color:#666;">متوسط التكلفة الحالي: {{ c }}</p> }
+            @if (can().add) {
+              <button type="button" class="btn btn-outline btn-sm" id="rcNewItem" (click)="addingItem = !addingItem">+ صنف جديد</button>
+              @if (addingItem) {
+                <div class="form-grid" style="display:grid;gap:10px;margin-top:8px;" id="rcNewForm">
+                  <label>اسم الصنف <input id="niName" class="input" [(ngModel)]="ni.name"></label>
+                  <label>الوحدة <input id="niUnit" class="input" [(ngModel)]="ni.unit"></label>
+                  <button type="button" class="btn btn-outline btn-sm" id="niSave" [disabled]="saving()" (click)="saveNewItem()">إضافة الصنف واختياره</button>
+                </div>
+              }
+            }
             <button type="button" class="btn btn-primary" id="rcSave" [disabled]="saving() || !can().add" (click)="saveReceipt()">حفظ الاستلام</button>
+          </div>
+        }
+        @case ('return') {
+          <div class="card" style="padding:14px;max-width:900px;">
+            <h3 style="margin-top:0;">خروج مرتجع للمورد من المخزن</h3>
+            <p style="font-size:12px;color:#666;margin-top:0;">سجّل مستند المرتجع في «المرتجعات» مربوط بالفاتورة، وبعدها خرّج البضاعة من هنا. مينفعش أكتر من المستلم.</p>
+            <div class="form-grid" style="display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));">
+              <label>المرتجع <select id="rtSel" class="input" [(ngModel)]="rt.returnId"><option value="">— اختر —</option>@for (v of retChoices(); track v.id) { <option [value]="v.id">{{ v.invoiceNo }} — {{ v.supplier }} {{ v.date }}</option> }</select></label>
+              <label>الصنف <select id="rtItem" class="input" [(ngModel)]="rt.itemId"><option value="">— اختر —</option>@for (i of items(); track i.id) { <option [value]="i.id">{{ i.code }} {{ i.name }}</option> }</select></label>
+              <label>المخزن <select id="rtLoc" class="input" [(ngModel)]="rt.locationId"><option value="">— اختر —</option>@for (l of locs(); track l.id) { <option [value]="l.id">{{ l.name }}</option> }</select></label>
+              <label>الكمية <input id="rtQty" class="input" inputmode="decimal" [(ngModel)]="rt.qty"></label>
+              <label>ملاحظات <input id="rtNotes" class="input" [(ngModel)]="rt.notes"></label>
+            </div>
+            <button type="button" class="btn btn-primary" id="rtSave" [disabled]="saving() || !can().add" (click)="saveReturnOut()">خروج من المخزن</button>
           </div>
         }
         @case ('invoice') {
@@ -62,22 +107,12 @@ const ADJ_STATUS: Record<string, string> = { draft: 'مسودة', submitted: 'ب
               <div class="table-wrap" style="margin-top:10px;"><table class="table" id="ivTable"><thead><tr><th></th><th>البند</th><th>كود داخلي</th><th>كمية الفاتورة</th><th>مستلم</th><th>الباقي</th><th>سعر الوحدة</th><th>الصنف في المخزن</th><th>الكمية المستلمة الآن</th></tr></thead>
                 <tbody>@for (l of inf.lines; track l.index) {
                   <tr [attr.data-line]="l.index"><td><input type="checkbox" class="iv-on" [disabled]="!l.qty || !l.unitPrice || l.remaining === '0.00000'" [(ngModel)]="ivRows[l.index].on"></td><td>{{ l.desc }}</td><td>{{ l.internalCode }}</td><td>{{ l.qty }}</td><td>{{ l.received }}</td><td>{{ l.remaining }}</td><td>{{ l.unitPrice }}</td>
-                    <td><select class="input iv-item" [(ngModel)]="ivRows[l.index].itemId"><option value="">— اختر —</option>@for (i of items(); track i.id) { <option [value]="i.id">{{ i.code }} {{ i.name }}</option> }</select></td>
+                    <td><select class="input iv-item" [(ngModel)]="ivRows[l.index].itemId"><option value="">— اختر —</option>@for (i of items(); track i.id) { <option [value]="i.id">{{ i.code }} {{ i.name }}</option> }</select>@if (!ivRows[l.index].itemId && l.desc && can().add) { <button type="button" class="btn btn-outline btn-sm iv-new" [disabled]="saving()" (click)="itemFromLine(l)">+ صنف من البند</button> }</td>
                     <td><input class="input iv-qty" inputmode="decimal" [(ngModel)]="ivRows[l.index].qty" style="max-width:110px;"></td></tr> }</tbody></table></div>
-              <button type="button" class="btn btn-primary" id="ivSave" style="margin-top:10px;" [disabled]="saving() || !can().add || !ivLoc" (click)="saveFromInvoice()">استلام البنود المحددة</button>
+              <p class="muted" style="font-size:12px;margin:8px 0 4px;">لو فيه نقص أو تالف: قلّل «الكمية المستلمة الآن» للسليم واكتب المشكلة. الباقي يفضل في انتظار الاستلام.</p>
+              <label style="display:block;">ملاحظات أو مشاكل <input id="ivNotes" class="input" [(ngModel)]="ivNotes" style="width:100%;"></label>
+              <button type="button" class="btn btn-primary" id="ivSave" style="margin-top:10px;" [disabled]="saving() || !can().add || !ivLoc" (click)="saveFromInvoice()">✅ تم الاستلام</button>
             }
-          </div>
-          <div class="card" style="padding:14px;max-width:900px;margin-top:12px;">
-            <h3 style="margin-top:0;">خروج مرتجع للمورد من المخزن</h3>
-            <p style="font-size:12px;color:#666;margin-top:0;">سجّل مستند المرتجع في «المرتجعات» مربوط بالفاتورة، وبعدها خرّج البضاعة من هنا. مينفعش أكتر من المستلم.</p>
-            <div class="form-grid" style="display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));">
-              <label>المرتجع <select id="rtSel" class="input" [(ngModel)]="rt.returnId"><option value="">— اختر —</option>@for (v of retChoices(); track v.id) { <option [value]="v.id">{{ v.invoiceNo }} — {{ v.supplier }} {{ v.date }}</option> }</select></label>
-              <label>الصنف <select id="rtItem" class="input" [(ngModel)]="rt.itemId"><option value="">— اختر —</option>@for (i of items(); track i.id) { <option [value]="i.id">{{ i.code }} {{ i.name }}</option> }</select></label>
-              <label>المخزن <select id="rtLoc" class="input" [(ngModel)]="rt.locationId"><option value="">— اختر —</option>@for (l of locs(); track l.id) { <option [value]="l.id">{{ l.name }}</option> }</select></label>
-              <label>الكمية <input id="rtQty" class="input" inputmode="decimal" [(ngModel)]="rt.qty"></label>
-              <label>ملاحظات <input id="rtNotes" class="input" [(ngModel)]="rt.notes"></label>
-            </div>
-            <button type="button" class="btn btn-primary" id="rtSave" [disabled]="saving() || !can().add" (click)="saveReturnOut()">خروج من المخزن</button>
           </div>
         }
         @case ('transfer') {
@@ -134,13 +169,13 @@ const ADJ_STATUS: Record<string, string> = { draft: 'مسودة', submitted: 'ب
           <div class="card" style="padding:14px;max-width:640px;">
             <h3 style="margin-top:0;">صرف (من أقدم وارد)</h3>
             <div class="form-grid" style="display:grid;gap:10px;">
-              <label>الصنف <select id="isItem" class="input" [(ngModel)]="is.itemId"><option value="">— اختر —</option>@for (i of items(); track i.id) { <option [value]="i.id">{{ i.code }} {{ i.name }}</option> }</select></label>
               <label>المخزن <select id="isLoc" class="input" [(ngModel)]="is.locationId"><option value="">— اختر —</option>@for (l of locs(); track l.id) { <option [value]="l.id">{{ l.name }}</option> }</select></label>
+              <label>الصنف <select id="isItem" class="input" [(ngModel)]="is.itemId"><option value="">— اختر —</option>@for (i of items(); track i.id) { <option [value]="i.id">{{ i.code }} {{ i.name }}</option> }</select></label>
               <label>الكمية <input id="isQty" class="input" inputmode="decimal" [(ngModel)]="is.qty"></label>
-              <label>مقاول باطن (اختياري — بيتخصم من مستحقه) <select id="isSub" class="input" [(ngModel)]="is.subcontractorId"><option value="">— بدون —</option>@for (s of subs(); track s.id) { <option [value]="s.id">{{ s.name }}</option> }</select></label>
+              @if (show('sub')) { <label>مقاول باطن (اختياري — بيتخصم من مستحقه) <select id="isSub" class="input" [(ngModel)]="is.subcontractorId"><option value="">— بدون —</option>@for (s of subs(); track s.id) { <option [value]="s.id">{{ s.name }}</option> }</select></label> }
               <label>المشروع <select id="isProject" class="input" [(ngModel)]="is.projectId"><option value="">— بدون —</option>@for (p of projects(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }</select></label>
               <label>بند الأعمال <input id="isWork" class="input" maxlength="200" placeholder="مثال: خرسانة الأساسات" [(ngModel)]="is.workItem"></label>
-              <label>توريد لعميل (اختياري — بيتحسب في مستخلص توريد) <select id="isSupplyCust" class="input" [(ngModel)]="is.supplyCustomerId"><option value="">— مش توريد —</option>@for (c of customers(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></label>
+              @if (show('supply')) { <label>توريد لعميل (اختياري — بيتحسب في مستخلص توريد) <select id="isSupplyCust" class="input" [(ngModel)]="is.supplyCustomerId"><option value="">— مش توريد —</option>@for (c of customers(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></label> }
               @if (is.supplyCustomerId) {
                 <label>رقم السيارة <input id="isVehicle" class="input" maxlength="60" [(ngModel)]="is.vehicleNo"></label>
                 <label>مقاول النقل <input id="isHaulier" class="input" maxlength="200" [(ngModel)]="is.haulier"></label>
@@ -151,6 +186,7 @@ const ADJ_STATUS: Record<string, string> = { draft: 'مسودة', submitted: 'ب
               }
               <label>ملاحظات <input id="isNotes" class="input" [(ngModel)]="is.notes"></label>
             </div>
+            @if (available(); as a) { <p style="font-size:13px;font-weight:700;" id="isAvail">المتاح في المخزن: {{ a }}</p> }
             @if (curCost(is.itemId); as c) { <p style="font-size:12px;color:#666;">تكلفة الوحدة وقت الصرف: {{ c }}</p> }
             <button type="button" class="btn btn-primary" id="isSave" [disabled]="saving() || !can().add" (click)="saveIssue()">حفظ الصرف</button>
           </div>
@@ -215,8 +251,27 @@ const ADJ_STATUS: Record<string, string> = { draft: 'مسودة', submitted: 'ب
 export class InventoryPage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly toast = new LegacyToast();
-  readonly tabs: [Tab, string][] = [['receipt', 'استلام'], ['invoice', 'استلام من فاتورة'], ['convert', 'تحويل خامات'], ['transfer', 'تحويل بين المخازن'], ['issue', 'صرف'], ['valuation', 'التقييم'], ['counts', 'الجرد']];
+  readonly tabs: [Tab, string][] = [['receipt', 'استلام'], ['invoice', 'استلام من فاتورة'], ['return', 'مرتجع لمورد'], ['convert', 'تحويل خامات'], ['transfer', 'تحويل بين المخازن'], ['issue', 'صرف'], ['valuation', 'التقييم'], ['counts', 'الجرد']];
   readonly tab = signal<Tab>('receipt');
+  /** فاضي = الصفحة الكاملة؛ غير كده = قايمة زرار واحد جوه شاشة المخازن */
+  readonly panel = input<InvPanel | ''>('');
+  readonly warehouse = input('');
+  readonly saved = output<void>();
+  readonly fillAll = input(false);
+  readonly issueKind = signal<IssueKind>('all');
+  readonly chips = computed(() => { const p = this.panel(); return p ? PANELS[p] : []; });
+  readonly chip = computed(() => (this.tab() === 'issue' ? this.issueKind() : this.tab()));
+  show(k: IssueKind) { return this.issueKind() === 'all' || this.issueKind() === k; }
+  pick(kind: string) {
+    if (kind === 'awaiting' || kind === 'receipt' || kind === 'invoice' || kind === 'return') { this.issueKind.set('all'); this.setTab(kind); return; }
+    this.is = { ...this.is, subcontractorId: '', supplyCustomerId: '', vehicleNo: '', haulier: '', cubic: '', trips: '', clientPrice: '', haulFee: '' };
+    this.issueKind.set(kind as IssueKind); this.setTab('issue');
+  }
+  private openPanel(p: InvPanel) {
+    const w = this.warehouse();
+    this.rc.locationId = w; this.ivLoc = w; this.is.locationId = w; this.tr.fromLocationId = w; this.cv.locationId = w; this.scLoc = w; this.rt.locationId = w;
+    if (p === 'receive') this.setTab('awaiting'); else if (p === 'issue') this.pick('project'); else this.setTab(p === 'count' ? 'counts' : p);
+  }
   readonly error = signal('');
   readonly done = signal('');
   readonly saving = signal(false);
@@ -280,20 +335,31 @@ export class InventoryPage implements OnInit {
 
   private readonly route = inject(ActivatedRoute);
   async ngOnInit() {
+    // القايمة بتتفتح على نوعها من أول لحظة، عشان اختيار المستخدم مايتمسحش لما البيانات توصل
+    const panel = this.panel();
+    if (panel) this.openPanel(panel);
+    if (panel === 'receive') void this.loadAwaiting();
     await this.loadOpts();
+    void this.loadBalances();
     try { const c = await firstValueFrom(this.http.get<P>('/api/v1/inventory/invoices')); this.invChoices.set(c.rows ?? []); this.retChoices.set(c.returns ?? []); } catch { /* القايمة اختيارية */ }
+    if (panel) return;
     const inv = this.route.snapshot.queryParamMap.get('invoice');
     if (inv) { this.tab.set('invoice'); await this.pickInvoice(inv); }
     if (this.route.snapshot.queryParamMap.get('tab') === 'convert') this.setTab('convert');
     if (this.route.snapshot.queryParamMap.get('tab') === 'transfer') this.setTab('transfer');
-    if (this.route.snapshot.queryParamMap.get('tab') === 'issue') this.setTab('issue');
+    if (this.route.snapshot.queryParamMap.get('tab') === 'issue') { if (this.route.snapshot.queryParamMap.get('kind') === 'supply') this.issueKind.set('supply'); this.setTab('issue'); }
+    if (this.route.snapshot.queryParamMap.get('tab') === 'valuation') this.setTab('valuation');
   }
+  ivNotes = '';
+  readonly waiting = signal<{ id: string; invoiceNo: string; date: string; supplier: string; lines: number; items: string }[]>([]);
+  private async loadAwaiting() { try { this.waiting.set((await firstValueFrom(this.http.get<P>('/api/v1/inventory/awaiting'))).rows ?? []); } catch { /* القايمة بس */ } }
+  async openAwaiting(id: string) { this.setTab('invoice'); await this.pickInvoice(id); }
   async pickInvoice(id: string) {
     this.ivId = id; this.ivInfo.set(null); this.ivRows = {}; this.error.set('');
     if (!id) return;
     try {
       const inf = await firstValueFrom(this.http.get<P>(`/api/v1/inventory/invoice-lines/${encodeURIComponent(id)}`));
-      for (const l of inf.lines) this.ivRows[l.index] = { on: !!l.qty && !!l.unitPrice && l.remaining !== '0.00000' && !!l.suggestedItemId, itemId: l.suggestedItemId, qty: '' };
+      for (const l of inf.lines) this.ivRows[l.index] = { on: !!l.qty && !!l.unitPrice && l.remaining !== '0.00000' && !!l.suggestedItemId, itemId: l.suggestedItemId, qty: l.remaining ? l.remaining.replace(/\.?0+$/, '') : '' };
       this.ivInfo.set(inf);
     } catch (e) { this.error.set(errorMessage(e, 'تعذّر تحميل بنود الفاتورة')); }
   }
@@ -310,11 +376,45 @@ export class InventoryPage implements OnInit {
       const lines = Object.entries(this.ivRows).filter(([, r]) => r.on).map(([i, r]) => ({ index: Number(i), itemId: r.itemId, ...(r.qty.trim() ? { qty: r.qty.trim() } : {}) }));
       if (!lines.length) throw new Error('حدّد بند واحد على الأقل');
       if (lines.some((l) => !l.itemId)) throw new Error('اختار الصنف لكل بند محدد');
-      const r = await this.post<P>('/api/v1/inventory/receipts/from-invoice', { invoiceId: this.ivId, locationId: this.ivLoc, ...(this.ivDate ? { date: this.ivDate } : {}), lines });
+      const r = await this.post<P>('/api/v1/inventory/receipts/from-invoice', { invoiceId: this.ivId, locationId: this.ivLoc, ...(this.ivDate ? { date: this.ivDate } : {}), lines, ...(this.ivNotes.trim() ? { notes: this.ivNotes.trim() } : {}) });
+      this.ivNotes = '';
+      void this.loadAwaiting();
       this.done.set(`اتسجل استلام ${r.movements.length} بند من الفاتورة`);
       await this.pickInvoice(this.ivId);
       await this.loadOpts();
     }, 'تعذّر الاستلام من الفاتورة');
+  }
+  /** «انقل الأرصدة»: كل أرصدة المخزن المصدر بنود جاهزة */
+  private fillTransfer() {
+    const rows = this.balances().flatMap((i) => i.balances.filter((b) => b.locationId === this.tr.fromLocationId && Number(b.balance) > 0).map((b) => ({ itemId: i.id, qty: String(b.balance) })));
+    if (rows.length) { this.trLines = rows; this.cdr.markForCheck(); } // الصفحة zoneless: البنود حقل عادي
+  }
+  private readonly cdr = inject(ChangeDetectorRef);
+  addingItem = false;
+  ni = { name: '', unit: 'قطعة' };
+  private readonly balances = signal<{ id: string; balances: { locationId: string; balance: string | number }[] }[]>([]);
+  private async loadBalances() { try { this.balances.set((await firstValueFrom(this.http.get<P>('/api/v1/warehouses'))).items ?? []); if (this.fillAll()) this.fillTransfer(); } catch { /* للعرض بس */ } }
+  /** رصيد الصنف المختار في المخزن المختار، زي ما السيرفر بيرجّعه */
+  available(): string { const b = this.balances().find((x) => x.id === this.is.itemId)?.balances.find((x) => x.locationId === this.is.locationId); return b ? String(b.balance) : ''; }
+  private async createItem(name: string, unit: string, code?: string): Promise<string> {
+    const r = await firstValueFrom(this.http.post<P>('/api/v1/warehouses/items', this.clean({ name, unit, code: code ?? '' })));
+    await this.loadOpts();
+    return r.id;
+  }
+  saveNewItem() {
+    return this.run(async () => {
+      if (!this.ni.name.trim()) throw new Error('اسم الصنف مطلوب');
+      this.rc = { ...this.rc, itemId: await this.createItem(this.ni.name, this.ni.unit) };
+      this.ni = { name: '', unit: 'قطعة' }; this.addingItem = false;
+      this.done.set('اتضاف الصنف واتحدد');
+    }, 'تعذّر إضافة الصنف');
+  }
+  itemFromLine(l: P) {
+    return this.run(async () => {
+      this.ivRows[l.index].itemId = await this.createItem(l.desc, 'قطعة', l.internalCode);
+      this.ivRows[l.index].on = !!l.qty && !!l.unitPrice && l.remaining !== '0.00000';
+      this.done.set('اتضاف الصنف من بند الفاتورة');
+    }, 'تعذّر إضافة الصنف');
   }
   async loadOpts() { try { this.opts.set(await firstValueFrom(this.http.get<P>('/api/v1/inventory/options'))); } catch (e) { this.error.set(errorMessage(e, 'تعذر التحميل')); } }
   setTab(t: Tab) { this.tab.set(t); this.error.set(''); this.done.set(''); if (t === 'valuation') void this.loadValuation(); if (t === 'convert') void this.loadConvs(); if (t === 'counts') void this.loadCounts(); }
@@ -327,7 +427,7 @@ export class InventoryPage implements OnInit {
 
   private async run(fn: () => Promise<void>, fail: string) {
     this.error.set(''); this.done.set(''); this.saving.set(true);
-    try { await fn(); } catch (e) { const m = errorMessage(e, fail); this.error.set(m); this.toast.show(m); } finally { this.saving.set(false); }
+    try { await fn(); this.saved.emit(); void this.loadBalances(); } catch (e) { const m = errorMessage(e, fail); this.error.set(m); this.toast.show(m); } finally { this.saving.set(false); }
   }
   private clean(o: P) { const r: P = {}; for (const k of Object.keys(o)) { const v = typeof o[k] === 'string' ? o[k].trim() : o[k]; if (v !== '') r[k] = v; } return r; }
   saveReceipt() {

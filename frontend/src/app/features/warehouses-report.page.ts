@@ -21,7 +21,8 @@ const qty = (n: unknown) => (n === null || n === undefined ? '—' : (Number(n) 
   template: `
     <div class="page-header">
       <div><h2 class="page-title">📄 تقرير المخازن</h2>
-        <p class="page-sub">حركة الأصناف والأرصدة والأصناف تحت الحد الأدنى — الإجمالي = <a routerLink="/dashboard">مركز المتابعة</a></p></div>
+        <p class="page-sub">حركة الأصناف والأرصدة والأصناف تحت الحد الأدنى — الإجمالي = <a routerLink="/dashboard">مركز المتابعة</a></p>
+        <p class="page-sub no-print" id="wrMore"><a routerLink="/warehouses/journals" id="wrJournals">📒 المشتريات والتحويلات وحركة الصنف</a> · <a routerLink="/warehouses/inventory" [queryParams]="{ tab: 'valuation' }" id="wrValuation">💰 تقييم المخزون</a></p></div>
       <div class="page-header-actions no-print" style="display:flex;gap:6px;">
         <button type="button" class="btn btn-outline btn-sm" id="wrExport" (click)="exportXlsx()" [disabled]="!r()">⬇️ Excel</button>
         <button type="button" class="btn btn-outline btn-sm" id="wrPrint" (click)="print()" [disabled]="!r()">🖨️ طباعة</button>

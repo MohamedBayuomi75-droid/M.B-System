@@ -8,6 +8,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 export class CreateItemDto {
   @ApiProperty() @IsString() @Length(1, 200) name: string;
   @ApiPropertyOptional({ description: 'فاضي = بيتولّد بنفس صيغة الواجهة الحالية (بادئة الإعدادات أو ITM- + 4 أرقام)' }) @IsOptional() @IsString() @MaxLength(50) code?: string;
+  @ApiPropertyOptional({ description: 'الكود الداخلي الموحّد الخاص بالشركة (غير كود البرنامج) — مايتكررش' }) @IsOptional() @IsString() @MaxLength(50) internalCode?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(50) unit?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) category?: string;
   @ApiPropertyOptional({ description: 'حد إعادة الطلب (5 خانات)' }) @IsOptional() @Matches(QTY) minQty?: string;

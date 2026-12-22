@@ -38,6 +38,19 @@ export class InventoryRepository {
       WHERE i.collection = 'ledger.invoices' AND i.deleted_at IS NULL AND coalesce((i.data->>'isReturn')::boolean, false) = false AND coalesce((i.data->>'cancelled')::boolean, false) = false
       ORDER BY coalesce(i.data->>'date', '') DESC, i.id LIMIT 500`);
   }
+  /** فواتير الموردين السارية ببنودها (للأصناف وانتظار الاستلام)، الأحدث الأول */
+  async stockInvoices(onlyToStock: boolean, q: Q = this.ds): Promise<{ id: string; data: Record<string, unknown>; supplier: string }[]> {
+    return q.query(`SELECT i.id, i.data, coalesce(s.data->>'name', '') AS supplier
+      FROM legacy_records i LEFT JOIN legacy_records s ON s.collection = 'ledger.suppliers' AND s.id = i.data->>'supplierId' AND s.deleted_at IS NULL
+      WHERE i.collection = 'ledger.invoices' AND i.deleted_at IS NULL AND coalesce((i.data->>'isReturn')::boolean, false) = false AND coalesce((i.data->>'cancelled')::boolean, false) = false
+        AND (NOT $1::boolean OR coalesce((i.data->>'toStock')::boolean, false))
+      ORDER BY coalesce(i.data->>'date', '') DESC, i.id LIMIT 5000`, [onlyToStock]);
+  }
+  async receivedLines(q: Q = this.ds): Promise<Map<string, string>> {
+    const r: { invoice: string; line: number; qty: string }[] = await q.query(`SELECT data->>'supplierInvoiceId' AS invoice, (data->>'invoiceLine')::int AS line, sum((data->>'qty')::numeric)::text AS qty FROM legacy_records
+      WHERE collection = 'warehouses.movements' AND deleted_at IS NULL AND data->>'type' = 'in' AND data ? 'supplierInvoiceId' AND data ? 'invoiceLine' GROUP BY 1, 2`);
+    return new Map(r.map((x) => [`${x.invoice}:${x.line}`, x.qty]));
+  }
   /** مرتجعات الموردين المربوطة بفاتورة، لشاشة خروج المرتجع من المخزن */
   async returnChoices(q: Q = this.ds): Promise<{ id: string; invoiceNo: string; date: string; supplier: string }[]> {
     return q.query(`SELECT i.id, coalesce(i.data->>'invoiceNo', i.id) AS "invoiceNo", coalesce(i.data->>'date', '') AS date, coalesce(s.data->>'name', '') AS supplier
@@ -83,8 +96,9 @@ export class InventoryRepository {
         AND coalesce(nullif(data->>'date',''), '0000-01-01') <= $1 AND ($2::text IS NULL OR coalesce(nullif(data->>'date',''), '0000-01-01') >= $2) AND ($3::text IS NULL OR data->>'itemId' = $3)
       ORDER BY 8, coalesce((substring(id from '(\\d+)\\s*$'))::bigint, 0), id LIMIT 20000`, [to, from, itemId]);
   }
-  async locations(q: Q = this.ds): Promise<{ id: string; name: string }[]> {
-    return q.query(`SELECT id, coalesce(data->>'name', id) AS name FROM legacy_records WHERE collection = 'warehouses.locations' AND deleted_at IS NULL ORDER BY 2 LIMIT 2000`);
+  async locations(activeOnly = false, q: Q = this.ds): Promise<{ id: string; name: string }[]> {
+    return q.query(`SELECT id, coalesce(data->>'name', id) AS name FROM legacy_records WHERE collection = 'warehouses.locations' AND deleted_at IS NULL
+      AND (NOT $1::boolean OR id NOT IN (SELECT entity_id FROM party_deactivations WHERE kind = 'location' AND reactivated_at IS NULL)) ORDER BY 2 LIMIT 2000`, [activeOnly]);
   }
   async locationExists(id: string, q: Q = this.ds): Promise<boolean> {
     return (await q.query(`SELECT 1 FROM legacy_records WHERE collection = 'warehouses.locations' AND id = $1 AND deleted_at IS NULL`, [id])).length > 0;

@@ -20,6 +20,8 @@ export class InventoryController {
   @Post('receipts/from-invoice') @HttpCode(201) @UseGuards(InvAddGuard) @Idempotent() @ApiOperation({ summary: 'استلام بنود فاتورة مورد في مخزن — الكمية والتكلفة من الفاتورة، والمستلم ماعدّيش كمية البند' })
   receiveFromInvoice(@CurrentUser() u: AuthUser, @Body() dto: InvoiceReceiptDto, @Req() req: Request) { return this.svc.receiveFromInvoice(u, dto, req); }
   @Get('invoices') @ApiOperation({ summary: 'فواتير الموردين السارية للاختيار في شاشة الاستلام' }) invoiceChoices(@CurrentUser() u: AuthUser) { return this.svc.invoiceChoices(u); }
+  @Get('awaiting') @ApiOperation({ summary: 'فواتير بضاعة المخزن اللي لسه في انتظار الاستلام' }) awaiting(@CurrentUser() u: AuthUser) { return this.svc.awaiting(u); }
+  @Get('item-sources') @ApiOperation({ summary: 'بيانات الأصناف من فواتير الموردين: الوصف وكود المورد وآخر مورد وسعر' }) itemSources(@CurrentUser() u: AuthUser) { return this.svc.itemSources(u); }
   @Get('invoice-lines/:id') @ApiOperation({ summary: 'بنود فاتورة مورد: الكمية والسعر والمستلم والباقي والصنف المقترح بالكود الداخلي' }) invoiceLines(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.invoiceLinesOf(u, id); }
   @Post('supplier-returns') @HttpCode(201) @UseGuards(InvAddGuard) @Idempotent() @ApiOperation({ summary: 'خروج بضاعة مرتجع للمورد من المخزن: من المستلم على الفاتورة الأصلية وفي حدود قيمة المرتجع' })
   supplierReturn(@CurrentUser() u: AuthUser, @Body() dto: SupplierReturnOutDto, @Req() req: Request) { return this.svc.supplierReturn(u, dto, req); }

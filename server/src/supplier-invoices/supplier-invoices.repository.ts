@@ -9,7 +9,7 @@ export interface Rec { id: string; data: Record<string, any>; rev: number } // e
 @Injectable()
 export class SupplierInvoicesRepository {
   constructor(@InjectDataSource() private readonly ds: DataSource) {}
-  all(collection: 'ledger.invoices' | 'ledger.suppliers' | 'ledger.payments', qr?: QueryRunner): Promise<Rec[]> {
+  all(collection: 'ledger.invoices' | 'ledger.suppliers' | 'ledger.payments' | 'warehouses.items', qr?: QueryRunner): Promise<Rec[]> {
     return sharedRows(this.ds, collection, qr?.manager) as Promise<Rec[]>; // 12.5ج: نفس كاش الصفوف المشترك (متجمّد — للقراية بس)
   }
   async one(collection: string, id: string, qr?: QueryRunner): Promise<Rec | null> {

@@ -6,7 +6,7 @@ import { errorMessage } from '../core/session.service';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
-export type PartyKind = 'supplier' | 'customer' | 'worker' | 'supervisor' | 'driver' | 'employee' | 'project' | 'item';
+export type PartyKind = 'supplier' | 'customer' | 'worker' | 'supervisor' | 'driver' | 'employee' | 'project' | 'item' | 'location';
 
 /** الموقوفين لكل نوع (بيتحمّل مرة وبيتحدّث بعد أي إيقاف/إعادة تفعيل) */
 @Injectable({ providedIn: 'root' })

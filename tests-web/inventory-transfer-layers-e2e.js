@@ -25,8 +25,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await rc({ itemId: 'sb', qty: '5', unitCost: '3', date: '2026-12-03' });
 
   console.log('[تحويل أصناف] من زرار المخازن');
-  await page.goto(url + '/app/warehouses'); await page.waitForSelector('#btnWhTransferMany', { timeout: 20000 });
-  await page.click('#btnWhTransferMany'); await page.waitForSelector('#trSave', { timeout: 20000 }); await settle(400);
+  await page.goto(url + '/app/warehouses'); await page.waitForSelector('#btnWhMore', { timeout: 20000 });
+  await page.click('#btnWhMore'); await page.click('#btnWhTransferMany'); await page.waitForSelector('#trSave', { timeout: 20000 }); await settle(400);
   await page.selectOption('#trFrom', 'sl1'); await page.selectOption('#trTo', 'sl2');
   await page.selectOption('#trLines tbody tr:nth-child(1) .tr-item', 'sa'); await page.fill('#trLines tbody tr:nth-child(1) .tr-qty', '5');
   await page.click('#trAdd');
@@ -48,7 +48,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   const total = await page.innerText('#vlLayersTotal');
   ok(/10\.00000/.test(total) && /112\.000000/.test(total), 'إجمالي الطبقات: الكمية والقيمة', total);
   eq(await page.locator('#vlLayersTable tbody tr').count(), 3, '3 طبقات (طبقتين في مخزن س2 وواحدة في س1)');
-  await page.click('#vlLayersClose'); ok(!(await page.isVisible('#vlLayers')), 'إخفاء الطبقات');
+  await page.click('#vlLayersClose'); await page.waitForSelector('#vlLayers', { state: 'detached', timeout: 10000 }); ok(true, 'إخفاء الطبقات');
 
   console.log('[اليوميات] مجمّعة وإجماليات تحويل الخامات');
   await api('POST', '/api/v1/inventory/conversions', { locationId: 'sl1', outputItemId: 'sp', outputQty: '1', date: '2026-12-05', inputs: [{ itemId: 'sb', qty: '1' }] });

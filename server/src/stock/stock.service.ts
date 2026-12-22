@@ -1,3 +1,4 @@
+import { PartyActiveService } from '../party-status/party-active.service';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, OnModuleInit, UnprocessableEntityException } from '@nestjs/common';
 import type { Request } from 'express';
 import { ApprovalsService } from '../approvals/approvals.service';
@@ -21,7 +22,7 @@ const FINAL: Record<string, string> = { Approved: 'approved', Rejected: 'rejecte
  */
 @Injectable()
 export class StockService implements OnModuleInit {
-  constructor(private readonly repo: StockRepository, private readonly approvals: ApprovalsService, private readonly data: DataService, private readonly audit: AuditService) {}
+  constructor(private readonly repo: StockRepository, private readonly approvals: ApprovalsService, private readonly data: DataService, private readonly audit: AuditService, private readonly partyActive: PartyActiveService) {}
 
   onModuleInit() {
     this.approvals.onFinalStatus(ADJ_DOC_TYPE, async (e) => {
@@ -69,6 +70,7 @@ export class StockService implements OnModuleInit {
     if (!(await this.repo.exists('warehouses.items', dto.itemId))) throw new BadRequestException({ statusCode: 400, code: 'UNKNOWN_ITEM', message: 'الصنف غير موجود' });
     for (const l of [dto.locationId, dto.toLocationId].filter(Boolean) as string[])
       if (!(await this.repo.exists('warehouses.locations', l))) throw new BadRequestException({ statusCode: 400, code: 'UNKNOWN_LOCATION', message: 'المخزن غير موجود' });
+    for (const l of [dto.locationId, dto.toLocationId]) await this.partyActive.assertActive('location', l);
     const id = await this.repo.insert({ kind: dto.kind, direction: dir, item: dto.itemId, location: dto.locationId, to: dto.toLocationId ?? null, qty: dto.qty, reason: dto.reason.trim(), by: u.id });
     await this.audit.record({ action: 'stock.adjustment.create', userId: u.id, username: u.username, entity: 'stock_adjustments', entityId: id, details: { ...dto }, req });
     return this.dto((await this.repo.get(id))!);

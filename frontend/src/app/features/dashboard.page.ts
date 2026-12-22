@@ -69,7 +69,7 @@ const ICONS: Record<string, string> = { 'K-01': '🏗️', 'K-02': '📊', 'K-03
 const DATE_RULES: Record<string, string[]> = { proj: ['budget', 'project-steps', 'project-end'], sup: ['supplier-age', 'cheque-due'], stock: ['stock-min'], equip: ['equip-doc'], hr: ['person-doc'], safety: ['field-item'] };
 
 /** قسم البرنامج اللي يخص كل تبويب: التبويب مابيظهرش لو القسم نفسه مش ظاهر للمستخدم (الفلوس محكومة بمؤشرات السيرفر) */
-const TAB_SECTION: Record<string, string> = { hr: 'hr', equip: 'equipment', cli: 'clients', proj: 'projects', sup: 'suppliers', stock: 'warehouses', safety: 'safety' };
+const TAB_SECTION: Record<string, string> = { hr: 'hr', equip: 'equipment', cli: 'clients', proj: 'projects', sup: 'warehouses', stock: 'warehouses', safety: 'safety' };
 
 /** شكل كل كارت، والشاشة اللي بيفتحها بنفس الفلتر (د-2 في 11.2) */
 const VIEWS: Record<string, (v: P) => View> = {

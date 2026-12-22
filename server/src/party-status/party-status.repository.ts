@@ -15,6 +15,18 @@ export class PartyStatusRepository {
   async entity(collection: string, id: string): Promise<{ id: string; data: Record<string, unknown> } | null> {
     return (await this.ds.query(`SELECT id, data FROM legacy_records WHERE collection = $1 AND id = $2 AND deleted_at IS NULL`, [collection, id]))[0] ?? null;
   }
+  /** اللي لسه مفتوح على المخزن: أصناف برصيد، تسويات ما اترحّلتش، وجرد مسودة */
+  async locationOpen(id: string): Promise<{ items: number; adjustments: number; counts: number }> {
+    const [r] = await this.ds.query(`SELECT
+      (SELECT count(*)::int FROM (SELECT item_id FROM (
+         SELECT data->>'itemId' AS item_id, CASE WHEN data->>'type' = 'transfer' AND data->>'toLocationId' = $1 THEN (data->>'qty')::numeric
+           WHEN data->>'locationId' <> $1 THEN 0 WHEN data->>'type' IN ('in','adjust_in') THEN (data->>'qty')::numeric ELSE -(data->>'qty')::numeric END AS qty
+         FROM legacy_records WHERE collection = 'warehouses.movements' AND deleted_at IS NULL AND (data->>'locationId' = $1 OR data->>'toLocationId' = $1)) m
+         GROUP BY item_id HAVING sum(qty) <> 0) b) AS items,
+      (SELECT count(*)::int FROM stock_adjustments WHERE (location_id = $1 OR to_location_id = $1) AND status IN ('draft','submitted','approved','returned')) AS adjustments,
+      (SELECT count(*)::int FROM stock_counts WHERE location_id = $1 AND status = 'draft') AS counts`, [id]);
+    return r;
+  }
   async active(kind: string, id: string, q: Q = this.ds): Promise<StatusRow | null> {
     return (await q.query(`SELECT * FROM party_deactivations WHERE kind = $1 AND entity_id = $2 AND reactivated_at IS NULL`, [kind, id]))[0] ?? null;
   }

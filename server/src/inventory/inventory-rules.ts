@@ -133,3 +133,37 @@ export function costLayers(s: FifoStock, item: string, location: string | null):
   }
   return out.sort((a, b) => a.seq - b.seq);
 }
+
+/** مطابقة بند الفاتورة بصنف المخزن: الكود الداخلي هو الهوية، ومن غير كود بالاسم */
+const nameKey = (v: unknown) => String(v ?? '').toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
+export interface StockLine extends InvoiceLine { name: string; description: string; unit: string; supplierCode: string }
+export function stockLines(d: Record<string, unknown>): StockLine[] {
+  const L = (k: string) => (d[k] == null ? [] : String(d[k]).split('\n').map((x) => x.trim()));
+  const long = L('itemDescription'), unit = L('unit'), sup = L('supplierItemCode');
+  return invoiceLines(d).map((l) => ({ ...l, name: l.desc || (long[l.index] ?? ''), description: long[l.index] ?? '', unit: unit[l.index] ?? '', supplierCode: sup[l.index] ?? '' }));
+}
+export function itemMatcher(items: { id: string; data: Record<string, unknown> }[]) {
+  const byCode = new Map<string, string>(), byName = new Map<string, string>(), freeByName = new Map<string, string>();
+  const add = (id: string, data: Record<string, unknown>) => {
+    for (const c of [data.code, data.internalCode]) if (c) byCode.set(String(c), id);
+    if (data.name) { byName.set(nameKey(data.name), id); if (!data.internalCode) freeByName.set(nameKey(data.name), id); }
+  };
+  for (const i of items) add(i.id, i.data);
+  // بالكود الداخلي أولًا؛ من غير كود بالاسم؛ وبكود جديد على صنف بنفس الاسم لسه مالوش كود داخلي
+  return { add, find: (l: { internalCode: string; name?: string; desc: string }) => (l.internalCode ? byCode.get(l.internalCode) ?? freeByName.get(nameKey(l.name ?? l.desc)) : byName.get(nameKey(l.name ?? l.desc))) };
+}
+/** أصناف في الفاتورة ومش في الكتالوج: بتتسجل من غير أي رصيد ولا تكلفة */
+export function newStockItems(invoice: Record<string, unknown>, items: { id: string; data: Record<string, unknown> }[], prefix: string, newId: () => string) {
+  const m = itemMatcher(items);
+  let max = 0;
+  for (const i of items) { const n = String(i.data.code ?? '').match(/(\d+)\s*$/); if (n) max = Math.max(max, parseInt(n[1], 10) || 0); }
+  const out: { id: string; code: string; internalCode: string; name: string; unit: string; category: string; minQty: null; avgCost: number; lastCost: number; notes: string }[] = [];
+  for (const l of stockLines(invoice)) {
+    if (!l.name || m.find(l)) continue;
+    const id = newId();
+    const code = prefix + String(++max).padStart(4, '0');
+    out.push({ id, code, internalCode: l.internalCode, name: l.name.slice(0, 200), unit: l.unit.slice(0, 50) || 'قطعة', category: '', minQty: null, avgCost: 0, lastCost: 0, notes: l.description.slice(0, 2000) });
+    m.add(id, { code, internalCode: l.internalCode, name: l.name });
+  }
+  return out;
+}

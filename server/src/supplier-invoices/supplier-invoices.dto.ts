@@ -30,6 +30,8 @@ export class SaveInvoiceDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(20000) itemDescription?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(20000) quantity?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(20000) unitPrice?: string;
+  @ApiPropertyOptional({ description: 'وحدة القياس (سطر لكل صنف)' }) @IsOptional() @IsString() @MaxLength(20000) unit?: string;
+  @ApiPropertyOptional({ description: 'بضاعة تدخل المخزن: أصنافها بتتسجل في كتالوج المخزن وبتظهر في انتظار الاستلام (من غير أي رصيد)' }) @IsOptional() @IsBoolean() toStock?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(50) nature?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(50) discountType?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) invoiceLink?: string;

@@ -21,8 +21,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await api('POST', '/api/v1/inventory/receipts', { itemId: 'sa', locationId: 'wl1', qty: '10', unitCost: '7.5' });
 
   console.log('[صرف لمقاول] من زرار المخازن');
-  await page.goto(url + '/app/warehouses'); await page.waitForSelector('#btnWhSubIssue', { timeout: 20000 });
-  await page.click('#btnWhSubIssue'); await page.waitForSelector('#isSave', { timeout: 20000 }); await settle(400);
+  await page.goto(url + '/app/warehouses'); await page.waitForSelector('#btnWhOut', { timeout: 20000 });
+  await page.click('#btnWhOut'); await page.click('#invKinds [data-kind="sub"]'); await page.waitForSelector('#isSave', { timeout: 20000 }); await settle(400);
   await page.selectOption('#isItem', 'sa'); await page.selectOption('#isLoc', 'wl1'); await page.fill('#isQty', '4'); await page.selectOption('#isSub', sub.body.id);
   await page.click('#isSave'); await page.waitForSelector('#invError', { timeout: 15000 });
   ok(/مشروع/.test(await page.innerText('#invError')), 'الصرف للمقاول من غير مشروع مرفوض برسالة');

@@ -15,6 +15,24 @@ export class WarehousesRepository {
   async one(collection: string, id: string): Promise<Rec | null> {
     return (await this.ds.query(`SELECT id, data, rev FROM legacy_records WHERE collection = $1 AND id = $2 AND deleted_at IS NULL`, [collection, id]))[0] ?? null;
   }
+  async deletedIds(collection: string): Promise<string[]> {
+    return ((await this.ds.query(`SELECT id FROM legacy_records WHERE collection = $1 AND deleted_at IS NOT NULL`, [collection])) as { id: string }[]).map((r) => r.id);
+  }
+  async locationUsed(id: string): Promise<boolean> {
+    const [r] = await this.ds.query(`SELECT EXISTS (SELECT 1 FROM legacy_records WHERE collection = 'warehouses.movements' AND deleted_at IS NULL AND (data->>'locationId' = $1 OR data->>'toLocationId' = $1))
+      OR EXISTS (SELECT 1 FROM stock_adjustments WHERE location_id = $1 OR to_location_id = $1)
+      OR EXISTS (SELECT 1 FROM stock_counts WHERE location_id = $1) AS used`, [id]);
+    return r.used;
+  }
+  async inactiveLocations(): Promise<Set<string>> {
+    const r: { entity_id: string }[] = await this.ds.query(`SELECT entity_id FROM party_deactivations WHERE kind = 'location' AND reactivated_at IS NULL`);
+    return new Set(r.map((x) => x.entity_id));
+  }
+  async locationWork(id: string): Promise<{ adjustments: number; counts: number }> {
+    const [r] = await this.ds.query(`SELECT (SELECT count(*)::int FROM stock_adjustments WHERE (location_id = $1 OR to_location_id = $1) AND status IN ('draft','submitted','approved','returned')) AS adjustments,
+      (SELECT count(*)::int FROM stock_counts WHERE location_id = $1 AND status = 'draft') AS counts`, [id]);
+    return r;
+  }
   movements(itemId: string | null, limit: number): Promise<Rec[]> {
     return this.ds.query(`SELECT id, data, rev FROM legacy_records WHERE collection = 'warehouses.movements' AND deleted_at IS NULL AND ($1::text IS NULL OR data->>'itemId' = $1)
       ORDER BY created_at DESC, id DESC LIMIT $2`, [itemId, limit]);

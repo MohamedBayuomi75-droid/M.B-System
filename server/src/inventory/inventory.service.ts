@@ -11,7 +11,7 @@ import { StockService } from '../stock/stock.service';
 import { PartyStatusService } from '../party-status/party-status.service';
 import { CancelCountDto, ConversionDto, CreateCountDto, AddCountLineDto, InvoiceReceiptDto, IssueDto, ReceiptDto, SupplierReturnOutDto, SaveCountLinesDto, TransferDocDto } from './inventory.dto';
 import { CountRow, InventoryRepository, LineRow } from './inventory.repository';
-import { codeOf, costLayers, costOf, fifoStock, invoiceLines, issueCost, remainingAverage, stockValue, todayISO, valueOf, varianceOf, year } from './inventory-rules';
+import { codeOf, costLayers, costOf, fifoStock, invoiceLines, issueCost, itemMatcher, stockLines, remainingAverage, stockValue, todayISO, valueOf, varianceOf, year } from './inventory-rules';
 
 const err = (s: number, code: string, message: string) => ({ statusCode: s, code, message });
 const s = (v: unknown) => (v == null ? '' : String(v));
@@ -51,7 +51,7 @@ export class InventoryService {
 
   async options(u: AuthUser) {
     this.assert(u, 'view');
-    const [items, locations, projects, subcontractors, customers] = await Promise.all([this.repo.items(), this.repo.locations(), this.repo.projects(), this.repo.subcontractors(), this.repo.customers()]);
+    const [items, locations, projects, subcontractors, customers] = await Promise.all([this.repo.items(), this.repo.locations(true), this.repo.projects(), this.repo.subcontractors(), this.repo.customers()]);
     return {
       subcontractors, customers,
       items: items.map((i) => ({ id: i.id, code: s(i.data.code), name: s(i.data.name), unit: s(i.data.unit), avgCost: s(i.data.avgCost ?? ''), lastCost: s(i.data.lastCost ?? '') })),
@@ -367,9 +367,41 @@ export class InventoryService {
     const inv = await this.repo.invoice(invoiceId);
     if (!inv) throw new NotFoundException(err(404, 'NOT_FOUND', 'الفاتورة غير موجودة'));
     const [received, items] = await Promise.all([this.repo.receivedByLine(inv.id), this.repo.items()]);
-    const byCode = new Map(items.filter((i) => s(i.data.code)).map((i) => [s(i.data.code), i.id]));
+    const match = itemMatcher(items);
+    const names = new Map(stockLines(inv.data).map((l) => [l.index, l.name]));
     return { id: inv.id, invoiceNo: s(inv.data.invoiceNo) || inv.id, date: s(inv.data.date), supplierName: await this.repo.supplierName(s(inv.data.supplierId)), isReturn: !!inv.data.isReturn, cancelled: !!inv.data.cancelled,
-      lines: invoiceLines(inv.data).map((l) => { const got = received.get(l.index) ?? '0'; return { ...l, received: Money.of(got).toFixed(5), remaining: l.qty ? Money.of(l.qty).minus(got).toFixed(5) : null, suggestedItemId: byCode.get(l.internalCode) ?? '' }; }) };
+      lines: invoiceLines(inv.data).map((l) => { const got = received.get(l.index) ?? '0'; return { ...l, received: Money.of(got).toFixed(5), remaining: l.qty ? Money.of(l.qty).minus(got).toFixed(5) : null, suggestedItemId: match.find({ ...l, name: names.get(l.index) }) ?? '' }; }) };
+  }
+  /** فواتير «بضاعة تدخل المخزن» اللي لسه فيها باقي */
+  async awaiting(u: AuthUser) {
+    this.assert(u, 'view');
+    const [invoices, got] = await Promise.all([this.repo.stockInvoices(true), this.repo.receivedLines()]);
+    const rows = invoices.map((i) => {
+      const left = invoiceLines(i.data).filter((l) => l.qty && l.unitPrice && Money.of(l.qty).minus(got.get(`${i.id}:${l.index}`) ?? '0').cmp('0') > 0);
+      return { id: i.id, invoiceNo: s(i.data.invoiceNo) || i.id, date: s(i.data.date), supplier: i.supplier, lines: left.length, items: left.map((l) => l.desc).filter(Boolean).slice(0, 4).join('، ') };
+    }).filter((r) => r.lines > 0);
+    return { rows };
+  }
+  /** بيانات كل صنف من الفواتير: الوصف وأكواد الموردين وآخر مورد وسعر، والبنود اللي لسه مش في الكتالوج */
+  async itemSources(u: AuthUser) {
+    this.assert(u, 'view');
+    const [items, invoices] = await Promise.all([this.repo.items(), this.repo.stockInvoices(false)]);
+    const match = itemMatcher(items);
+    const rows = new Map<string, { itemId: string; description: string; supplierCodes: string[]; lastSupplier: string; lastPrice: string }>();
+    const unlisted = new Map<string, { name: string; internalCode: string; unit: string; supplier: string }>();
+    for (const i of invoices) {
+      for (const l of stockLines(i.data)) {
+        if (!l.name) continue;
+        const itemId = match.find(l);
+        if (!itemId) { const k = l.internalCode || l.name; if (!unlisted.has(k)) unlisted.set(k, { name: l.name, internalCode: l.internalCode, unit: l.unit, supplier: i.supplier }); continue; }
+        const r = rows.get(itemId) ?? { itemId, description: '', supplierCodes: [], lastSupplier: i.supplier, lastPrice: l.unitPrice ?? '' };
+        r.description ||= l.description;
+        const code = l.supplierCode ? `${l.supplierCode} — ${i.supplier}` : '';
+        if (code && !r.supplierCodes.includes(code) && r.supplierCodes.length < 6) r.supplierCodes.push(code);
+        rows.set(itemId, r);
+      }
+    }
+    return { rows: [...rows.values()], unlisted: [...unlisted.values()].slice(0, 200) };
   }
   /** استلام بنود من فاتورة مورد: الكمية والتكلفة من الفاتورة، والمجموع المستلم لكل بند ماينفعش يعدّي كمية الفاتورة */
   async receiveFromInvoice(u: AuthUser, dto: InvoiceReceiptDto, req: Request) {
@@ -387,7 +419,7 @@ export class InventoryService {
       seen.add(l.index);
       const qty = l.qty ?? line.remaining!;
       if (Money.of(qty).cmp('0') <= 0 || Money.of(qty).cmp(line.remaining!) > 0) throw new ConflictException(err(409, 'OVER_RECEIPT', `الكمية المطلوبة أكبر من الباقي في البند ${l.index + 1} (${line.remaining})`));
-      plan.push({ index: l.index, dto: { itemId: l.itemId, locationId: dto.locationId, qty: Money.of(qty).toFixed(5).replace(/\.?0+$/, ''), unitCost: line.unitPrice, date: dto.date, supplierName: info.supplierName || undefined, supplierInvoiceId: info.id, notes: `فاتورة ${info.invoiceNo}` } });
+      plan.push({ index: l.index, dto: { itemId: l.itemId, locationId: dto.locationId, qty: Money.of(qty).toFixed(5).replace(/\.?0+$/, ''), unitCost: line.unitPrice, date: dto.date, supplierName: info.supplierName || undefined, supplierInvoiceId: info.id, notes: `فاتورة ${info.invoiceNo}${dto.notes?.trim() ? ` — ${dto.notes.trim()}` : ''}` } });
     }
     const ids: string[] = [];
     for (const p of plan) ids.push((await this.post(u, 'receipt', p.dto, req, p.index)).id);
@@ -494,6 +526,7 @@ export class InventoryService {
   async createCount(u: AuthUser, dto: CreateCountDto, req: Request) {
     this.assert(u, 'add');
     if (!(await this.repo.locationExists(dto.locationId))) throw new BadRequestException(err(400, 'UNKNOWN_LOCATION', 'المخزن غير موجود'));
+    await this.partyStatus.assertActive('location', dto.locationId);
     const bal = (await this.repo.balancesByItem(dto.locationId)).filter((b) => !Money.of(b.qty).isZero() && b.item_id);
     const id = await this.tx.run(async (em) => {
       const id = await this.repo.newId(em);

@@ -25,6 +25,7 @@ export class InvoiceReceiptDto {
   @ApiProperty() @IsString() @Length(1, 200) invoiceId: string;
   @ApiProperty() @IsString() @Length(1, 200) locationId: string;
   @ApiPropertyOptional() @IsOptional() @Matches(DATE) date?: string;
+  @ApiPropertyOptional({ description: 'مشكلة أو ملاحظة على الاستلام' }) @IsOptional() @IsString() @Length(0, 500) notes?: string;
   @ApiProperty({ type: [InvoiceReceiptLineDto] }) @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => InvoiceReceiptLineDto) lines: InvoiceReceiptLineDto[];
 }
 export class SupplierReturnOutDto {

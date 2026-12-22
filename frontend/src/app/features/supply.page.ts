@@ -20,9 +20,10 @@ const money = (v: unknown) => Number(v || 0).toLocaleString('en-US', { minimumFr
   imports: [FormsModule, RouterLink],
   template: `
     <div class="page">
-      <a class="page-back" routerLink="/warehouses" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ المخازن</a>
-      <h2 class="page-title" style="margin:0;">توريد الخامات للعملاء</h2>
-      <p class="page-sub" style="margin:4px 0 12px;">أسعار التوريد · صرفات غير مفوترة · مستخلصات التوريد</p>
+      <a class="page-back" routerLink="/section/warehouses" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ المخازن والموردين</a>
+      <h2 class="page-title" style="margin:0;">التوريدات</h2>
+      <p class="page-sub" style="margin:4px 0 12px;">توريد الخامات للعملاء: أسعار التوريد · صرفات غير مفوترة · مستخلصات التوريد</p>
+      @if (can('add')) { <p style="margin:0 0 12px;"><a class="btn btn-primary btn-sm" id="supIssue" routerLink="/warehouses/inventory" [queryParams]="{ tab: 'issue', kind: 'supply' }">⬆️ صرف توريد لعميل</a></p> }
       @if (error()) { <div class="err" role="alert" id="supError">{{ error() }}</div> }
       @if (done()) { <div class="ok" role="status" id="supDone" style="background:#e8f5e9;border:1px solid #a5d6a7;padding:8px 12px;border-radius:8px;margin-bottom:10px;">{{ done() }}</div> }
 

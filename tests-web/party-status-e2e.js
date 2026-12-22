@@ -35,7 +35,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 
   console.log('[13م.8ب] صنف برصيد: ممنوع');
   eq((await api('POST', '/api/v1/inventory/receipts', { itemId: 'wi1', locationId: 'wl1', qty: '2', unitCost: '5' })).status, 201, 'استلام');
-  await page.goto(url + '/app/warehouses'); await page.waitForSelector('[data-tab=items]'); await page.click('[data-tab=items]'); await page.waitForSelector('.btn-deact', { timeout: 20000 });
+  await page.goto(url + '/app/warehouses?tab=items'); await page.waitForSelector('.btn-deact', { timeout: 20000 });
   await page.click('.btn-deact'); await page.waitForSelector('#pdBlockers'); ok(/رصيد مخزني/.test(await page.innerText('#pdBlockers')), 'سبب المنع ظاهر');
   eq(await page.isDisabled('#pdConfirm'), true, 'التأكيد متعطّل مع وجود معاملات مفتوحة');
   const real = errors.filter((e) => !/Failed to load resource/.test(e)); ok(real.length === 0, 'مفيش أخطاء كونسول: ' + real.join(' | '));

@@ -26,7 +26,7 @@ const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
     ['/app/worker-dues', '#btnAddWPay', ['[data-dues-tab="workers"]', '#duesDepts .board-card']], ['/app/equipment', '#btnAddEquip', ['#eqBoards .board-card']],
     ['/app/costs', '#btnAddCost', ['[data-cost-tab="workers"]', '[data-show-all="1"]']],
     ['/app/suppliers', '#supNew'], ['/app/supplier-invoices', '#openAddInvoiceModalBtnGlobal'], ['/app/supplier-payments', '#openAddPaymentPageBtn'],
-    ['/app/warehouses', '#btnWhAddItem', ['#whTabs [data-tab="items"]']], ['/app/field-items', '#btnAddItem'], ['/app/approvals'], ['/app/alerts'], ['/app/reports/projects'],
+    ['/app/warehouses?tab=items', '#btnWhAddItem'], ['/app/field-items', '#btnAddItem'], ['/app/approvals'], ['/app/alerts'], ['/app/reports/projects'],
   ];
   // العناصر الطالعة برا الشاشة ومش جوه حاوية بتسكرول لوحدها
   const offscreen = () => page.evaluate(() => {

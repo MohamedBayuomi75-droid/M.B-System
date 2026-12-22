@@ -1,3 +1,4 @@
+import { Money } from '../common/money';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { lockedCode } from '../common/code-lock';
 import { randomBytes } from 'node:crypto';
@@ -32,7 +33,7 @@ export function itemIssues(it: Record<string, unknown>, total: string): string[]
 export class WarehousesService {
   constructor(private readonly repo: WarehousesRepository, private readonly data: DataService) {}
 
-  private assert(u: AuthUser, action: 'view' | 'add' | 'edit') {
+  private assert(u: AuthUser, action: 'view' | 'add' | 'edit' | 'delete') {
     const ok = action === 'view'
       ? hasPagePermission(u.permissions, 'warehouses.home', 'view') || hasPagePermission(u.permissions, 'warehouses.reports', 'view')
       : hasPagePermission(u.permissions, 'warehouses.home', action);
@@ -58,16 +59,16 @@ export class WarehousesService {
 
   async overview(u: AuthUser) {
     this.assert(u, 'view');
-    const [items, locations, bal, movementsCount] = await Promise.all([this.repo.all('warehouses.items'), this.repo.all('warehouses.locations'), this.repo.balances(), this.repo.movementsCount()]);
+    const [items, locations, bal, movementsCount, inactive] = await Promise.all([this.repo.all('warehouses.items'), this.repo.all('warehouses.locations'), this.repo.balances(), this.repo.movementsCount(), this.repo.inactiveLocations()]);
     const byItem = new Map<string, { locationId: string; balance: string; reserved: string }[]>();
     for (const b of bal) byItem.set(b.item_id, [...(byItem.get(b.item_id) ?? []), { locationId: b.location_id, balance: b.balance, reserved: b.reserved }]);
     return {
       movementsCount,
-      locations: locations.map((l) => ({ id: l.id, name: s(l.data.name), notes: s(l.data.notes), rev: l.rev })),
+      locations: locations.map((l) => ({ id: l.id, name: s(l.data.name), notes: s(l.data.notes), rev: l.rev, inactive: inactive.has(l.id) })),
       items: items.map((i) => {
         const per = byItem.get(i.id) ?? [];
         const total = per.reduce((a, b) => a + Number(b.balance), 0).toString();
-        return { id: i.id, code: s(i.data.code), name: s(i.data.name), unit: s(i.data.unit), category: s(i.data.category), minQty: num(i.data.minQty), notes: s(i.data.notes),
+        return { id: i.id, code: s(i.data.code), internalCode: s(i.data.internalCode), name: s(i.data.name), unit: s(i.data.unit), category: s(i.data.category), minQty: num(i.data.minQty), notes: s(i.data.notes),
           avgCost: num(i.data.avgCost), lastCost: num(i.data.lastCost), rev: i.rev, balances: per, total, issues: itemIssues(i.data, total) };
       }).sort((a, b) => a.name.localeCompare(b.name, 'ar')),
     };
@@ -109,9 +110,10 @@ export class WarehousesService {
   async createItem(u: AuthUser, dto: CreateItemDto) {
     this.assert(u, 'add');
     if (!dto.name.trim()) throw new BadRequestException({ statusCode: 400, code: 'NAME_REQUIRED', message: 'اسم الصنف مطلوب' });
+    await this.assertInternalCodeFree(dto.internalCode);
     const id = WarehousesService.newId('itm');
     // نفس شكل السجل في الواجهة الحالية (pages-home.js:222). التكلفة 0 لحد أول استلام (الحساب نفسه في الواجهة الحالية لحد B-20)
-    await this.write(u, 'warehouses.items', id, 0, { id, code: dto.code?.trim() || await this.nextItemCode(), name: dto.name.trim(), unit: dto.unit?.trim() || 'قطعة',
+    await this.write(u, 'warehouses.items', id, 0, { id, code: dto.code?.trim() || await this.nextItemCode(), internalCode: dto.internalCode?.trim() ?? '', name: dto.name.trim(), unit: dto.unit?.trim() || 'قطعة',
       category: dto.category?.trim() ?? '', minQty: dto.minQty != null ? qtyNumber(dto.minQty) : null, avgCost: 0, lastCost: 0, notes: dto.notes?.trim() ?? '' });
     return (await this.overview(u)).items.find((i) => i.id === id);
   }
@@ -122,7 +124,8 @@ export class WarehousesService {
     if (!curItem) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'الصنف غير موجود' });
     if (dto.name !== undefined && !dto.name.trim()) throw new BadRequestException({ statusCode: 400, code: 'NAME_REQUIRED', message: 'اسم الصنف مطلوب' });
     const set: Record<string, unknown> = {};
-    for (const k of ['name', 'code', 'unit', 'category', 'notes'] as const) if (dto[k] !== undefined) set[k] = s(dto[k]).trim();
+    if (dto.internalCode !== undefined) await this.assertInternalCodeFree(dto.internalCode, id);
+    for (const k of ['name', 'code', 'internalCode', 'unit', 'category', 'notes'] as const) if (dto[k] !== undefined) set[k] = s(dto[k]).trim();
     // D2: كود الصنف ثابت بعد الإنشاء
     if ('code' in set && lockedCode((curItem as { data?: { code?: unknown } }).data?.code, set.code)) delete set.code;
     if (dto.minQty !== undefined) set.minQty = qtyNumber(dto.minQty);
@@ -130,12 +133,43 @@ export class WarehousesService {
     return (await this.overview(u)).items.find((i) => i.id === id);
   }
 
+  private async assertInternalCodeFree(code: string | undefined, self?: string) {
+    const c = code?.trim();
+    if (c && (await this.repo.all('warehouses.items')).some((i) => i.id !== self && s(i.data.internalCode) === c)) {
+      throw new ConflictException({ statusCode: 409, code: 'DUPLICATE_INTERNAL_CODE', message: 'الكود الداخلي ده متسجّل لصنف تاني' });
+    }
+  }
+
+  /** فحص قبل الحذف: اللي لسه جوه المخزن، وإيه المسموح (حذف / إيقاف / ممنوع) */
+  async checkLocation(u: AuthUser, id: string) {
+    this.assert(u, 'view');
+    if (!(await this.repo.one('warehouses.locations', id))) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المخزن غير موجود' });
+    const [bal, items, work, used, inactive] = await Promise.all([this.repo.balances(), this.repo.all('warehouses.items'), this.repo.locationWork(id), this.repo.locationUsed(id), this.repo.inactiveLocations()]);
+    const balances = bal.filter((b) => b.location_id === id && !Money.of(b.balance).isZero()).map((b) => {
+      const i = items.find((x) => x.id === b.item_id);
+      return { itemId: b.item_id, name: s(i?.data.name) || b.item_id, unit: s(i?.data.unit), qty: Money.of(b.balance).toFixed() };
+    });
+    const blocked = balances.length > 0 || work.adjustments > 0 || work.counts > 0;
+    return { balances, openAdjustments: work.adjustments, openCounts: work.counts, inactive: inactive.has(id), action: blocked ? 'blocked' : used ? 'deactivate' : 'delete' };
+  }
+
+  /** حذف مخزن اتضاف ومالوش أي حركة أو تسوية أو جرد: حذف ناعم (السجل بيفضل في القاعدة). اللي عليه تاريخ مايتحذفش */
+  async deleteLocation(u: AuthUser, id: string) {
+    this.assert(u, 'delete');
+    const cur = await this.repo.one('warehouses.locations', id);
+    if (!cur) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المخزن غير موجود' });
+    if (await this.repo.locationUsed(id)) throw new ConflictException({ statusCode: 409, code: 'LOCATION_IN_USE', message: 'المخزن عليه حركات أو تسويات أو جرد — مينفعش يتحذف، وقّفه بدل الحذف' });
+    await this.data.sync(u, { changes: [{ collection: 'warehouses.locations', id, op: 'delete', baseRev: cur.rev }] });
+    return { id };
+  }
+
   async createLocation(u: AuthUser, dto: CreateLocationDto) {
     this.assert(u, 'add');
     if (!dto.name.trim()) throw new BadRequestException({ statusCode: 400, code: 'NAME_REQUIRED', message: 'اسم المخزن مطلوب' });
     const given = dto.code?.trim() ?? '';
     for (let attempt = 0; ; attempt++) {
-      const existing = new Set((await this.repo.all('warehouses.locations')).map((l) => l.id));
+      // المحذوف بيفضل حاجز كوده، عشان مخزن جديد مايرجّعش سجل قديم
+      const existing = new Set([...(await this.repo.all('warehouses.locations')).map((l) => l.id), ...(await this.repo.deletedIds('warehouses.locations'))]);
       if (given && existing.has(given)) throw new ConflictException({ statusCode: 409, code: 'DUPLICATE_CODE', message: 'كود المخزن مستخدم' });
       // الكود الافتراضي زي الواجهة القديمة: LOC- + (عدد المخازن + 1) بخانتين (openWhLocationModal)، وأول رقم فاضي لو اتاخد
       let id = given;

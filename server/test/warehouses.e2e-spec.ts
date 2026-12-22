@@ -65,4 +65,41 @@ describe('6.2-B warehouses API', () => {
     const legacy = (await bootstrap(t, admin)).data.warehouses.locations.find((l: { id: string }) => l.id === 'MAIN-1');
     expect([legacy.name, legacy.notes]).toEqual(['المخزن الرئيسي', 'الدور الأرضي']);
   });
+  it('حذف مخزن فاضي بس، والكود الداخلي الموحّد مايتكررش', async () => {
+    const empty = (await t.http().post(`${W}/locations`).set(bearer(keeper)).send({ name: 'مخزن للحذف' })).body;
+    expect((await t.http().delete(`${W}/locations/${empty.id}`).set(bearer(viewer))).status).toBe(403);
+    expect((await t.http().delete(`${W}/locations/${empty.id}`).set(bearer(admin))).status).toBe(200);
+    expect((await t.http().get(W).set(bearer(viewer))).body.locations.map((l: { id: string }) => l.id)).not.toContain(empty.id);
+    expect((await t.http().delete(`${W}/locations/${empty.id}`).set(bearer(admin))).status).toBe(404);
+    // كود المحذوف مابيرجعش لمخزن جديد
+    const next = await t.http().post(`${W}/locations`).set(bearer(keeper)).send({ name: 'مخزن بعد الحذف' });
+    expect([next.status, next.body.id === empty.id]).toEqual([201, false]);
+    const used = (await t.http().get(`${W}/movements`).set(bearer(viewer))).body[0].locationId;
+    expect((await t.http().delete(`${W}/locations/${used}`).set(bearer(admin))).body.code).toBe('LOCATION_IN_USE');
+    const x = await t.http().post(`${W}/items`).set(bearer(keeper)).send({ name: 'صنف بكود داخلي', internalCode: 'M-100' });
+    expect([x.status, x.body.internalCode, /^ITM-\d{4}$/.test(x.body.code)]).toEqual([201, 'M-100', true]);
+    expect((await t.http().post(`${W}/items`).set(bearer(keeper)).send({ name: 'تاني', internalCode: 'M-100' })).body.code).toBe('DUPLICATE_INTERNAL_CODE');
+    const y = (await t.http().post(`${W}/items`).set(bearer(keeper)).send({ name: 'تالت' })).body;
+    expect((await t.http().patch(`${W}/items/${y.id}`).set(bearer(keeper)).send({ rev: y.rev, internalCode: 'M-100' })).status).toBe(409);
+  });
+
+  it('فحص المخزن: فيه رصيد = ممنوع، فاضي وله تاريخ = إيقاف، والموقوف مابيستقبلش، ويرجع بالتشغيل', async () => {
+    const mk = async (name: string) => (await t.http().post(`${W}/locations`).set(bearer(keeper)).send({ name })).body;
+    const a = await mk('مخزن يتوقف'), b = await mk('مخزن تاني'), fresh = await mk('مخزن جديد خالص');
+    const item = (await t.http().post(`${W}/items`).set(bearer(keeper)).send({ name: 'صنف الإيقاف' })).body;
+    await sync(t, keeper, { changes: [{ collection: 'warehouses.movements', id: 'stop-in', op: 'upsert', baseRev: 0, set: { id: 'stop-in', type: 'in', itemId: item.id, qty: 4, locationId: a.id, unitCost: 1 } }] });
+    const check = async (id: string) => (await t.http().get(`${W}/locations/${id}/check`).set(bearer(admin)).expect(200)).body;
+    expect((await check(fresh.id)).action).toBe('delete');
+    expect(await check(a.id)).toMatchObject({ action: 'blocked', balances: [{ itemId: item.id, qty: '4.000000' }] });
+    const stop = () => t.http().post(`/api/v1/party-status/location/${a.id}/deactivate`).set(bearer(admin)).set('Idempotency-Key', `stop-${Math.random().toString(36).slice(2, 12)}`).send({ reason: 'المخزن اتقفل' });
+    expect((await stop()).status).toBe(409);
+    expect((await t.http().post(`${W}/transfers`).set(bearer(keeper)).send({ itemId: item.id, fromLocationId: a.id, toLocationId: b.id, qty: '4' })).status).toBe(201);
+    expect((await check(a.id)).action).toBe('deactivate');
+    expect((await stop()).status).toBe(200);
+    expect((await t.http().get(W).set(bearer(viewer))).body.locations.find((l: { id: string }) => l.id === a.id).inactive).toBe(true);
+    const back = await t.http().post(`${W}/transfers`).set(bearer(keeper)).send({ itemId: item.id, fromLocationId: b.id, toLocationId: a.id, qty: '1' });
+    expect([back.status, back.body.code]).toEqual([409, 'PARTY_INACTIVE']);
+    await t.http().post(`/api/v1/party-status/location/${a.id}/reactivate`).set(bearer(admin)).set('Idempotency-Key', 'react-loc-000001').send({ reason: 'رجع يشتغل' }).expect(200);
+    expect((await t.http().post(`${W}/transfers`).set(bearer(keeper)).send({ itemId: item.id, fromLocationId: b.id, toLocationId: a.id, qty: '1' })).status).toBe(201);
+  });
 });

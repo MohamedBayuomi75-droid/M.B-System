@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../authz/decorators';
@@ -16,6 +16,8 @@ export class WarehousesController {
   @Post('items') createItem(@CurrentUser() u: AuthUser, @Body() dto: CreateItemDto) { return this.svc.createItem(u, dto); }
   @Patch('items/:id') updateItem(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: UpdateItemDto) { return this.svc.updateItem(u, id, dto); }
   @Patch('locations/:id') @ApiOperation({ summary: 'تعديل اسم المخزن وملاحظاته (الكود ثابت، rev إلزامي)' }) updateLocation(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: UpdateLocationDto) { return this.svc.updateLocation(u, id, dto); }
+  @Get('locations/:id/check') @ApiOperation({ summary: 'فحص المخزن قبل الحذف: الأرصدة والمفتوح والمسموح' }) checkLocation(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.checkLocation(u, id); }
+  @Delete('locations/:id') @ApiOperation({ summary: 'حذف مخزن مالوش أي حركة (حذف ناعم)' }) deleteLocation(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.deleteLocation(u, id); }
   @Post('locations') createLocation(@CurrentUser() u: AuthUser, @Body() dto: CreateLocationDto) { return this.svc.createLocation(u, dto); }
   @Post('transfers') @ApiOperation({ summary: 'تحويل بين مخزنين (B-50 على المصدر)' }) transfer(@CurrentUser() u: AuthUser, @Body() dto: TransferDto) { return this.svc.transfer(u, dto); }
 }

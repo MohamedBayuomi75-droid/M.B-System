@@ -21,8 +21,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await api('POST', '/api/v1/inventory/receipts', { itemId: 'cb', locationId: 'wl1', qty: '4', unitCost: '12.5' });
 
   console.log('[تحويل خامات] من زرار المخازن');
-  await page.goto(url + '/app/warehouses'); await page.waitForSelector('#btnWhConvert', { timeout: 20000 });
-  await page.click('#btnWhConvert'); await page.waitForSelector('#cvSave', { timeout: 20000 }); await settle(400);
+  await page.goto(url + '/app/warehouses'); await page.waitForSelector('#btnWhMore', { timeout: 20000 });
+  await page.click('#btnWhMore'); await page.click('#btnWhConvert'); await page.waitForSelector('#cvSave', { timeout: 20000 }); await settle(400);
   await page.selectOption('#cvLoc', 'wl1'); await page.selectOption('#cvOut', 'cp'); await page.fill('#cvOutQty', '3');
   await page.selectOption('#cvInputs tbody tr:nth-child(1) .cv-item', 'ca'); await page.fill('#cvInputs tbody tr:nth-child(1) .cv-qty', '4');
   await page.click('#cvAdd');

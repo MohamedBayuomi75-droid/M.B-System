@@ -1,5 +1,5 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MbSelectComponent, MbOption } from './mb-select.component';
 import { FormsModule } from '@angular/forms';
@@ -16,7 +16,7 @@ interface Opt { code: string; label: string }
 interface Options { moneyDecimals: number | 'auto'; suppliers: { id: string; name: string; taxId: string; commercialReg: string }[]; categories: string[]; projects: string[]; internalCodes: string[]; supplierItemCodes: string[]; itemNames: string[]; itemDescriptions: string[]; natures: Opt[]; discountTypes: Opt[] }
 interface Inv {
   id: string; rev: number; supplierId: string; supplierName: string; supplierTaxId: string; invoiceNo: string; internalNo?: string; date: string; dueDate?: string; dueDateEffective: string | null;
-  category?: string; project?: string; description?: string; internalCode?: string; supplierItemCode?: string; itemDescription?: string; quantity?: string; unitPrice?: string;
+  category?: string; project?: string; description?: string; internalCode?: string; supplierItemCode?: string; itemDescription?: string; quantity?: string; unitPrice?: string; unit?: string; toStock?: boolean;
   baseValue: number; vat: number; stampDuty: number; discountRate?: string; withheld: number; withheldStatus?: string; totalInvoice: number; netInvoice: number; nature?: string; discountType?: string;
   isReturn: boolean; linkedInvoiceId?: string; cancelled?: boolean; postReturnWht?: boolean; invoiceLink?: string; notes?: string; attachments?: { id?: string; name?: string }[];
   remaining: number; paid: number; overdue: boolean; status: string; missing: string[];
@@ -24,7 +24,7 @@ interface Inv {
 }
 interface Totals { count: number; gross: number; vat: number; stamp: number; withheld: number; net: number }
 interface Linkable { id: string; invoiceNo: string; date: string; netInvoice: number; postReturnWht: boolean }
-interface ItemRow { desc: string; supplierCode: string; internalCode: string; itemDescription: string; quantity: string; unitPrice: string }
+interface ItemRow { desc: string; supplierCode: string; internalCode: string; itemDescription: string; unit: string; quantity: string; unitPrice: string }
 
 const PAGE_SIZE = 20;
 const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
@@ -169,17 +169,18 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
           </div>
           <div class="form-grid cols5" style="margin-top:10px;">
             <div class="field" style="grid-column:1/-1;">
-              <label>الأصناف (الصنف / كود المورد / الكود الداخلي / وصف الصنف / الكمية / سعر الوحدة)</label>
-              <div style="display:grid;grid-template-columns:1.2fr 0.9fr 0.9fr 1fr 0.7fr 0.7fr auto;gap:6px;margin-bottom:4px;font-size:11px;color:var(--ink-soft);font-weight:700;">
-                <span>الصنف</span><span>كود المورد</span><span>الكود الداخلي</span><span>وصف الصنف</span><span>الكمية</span><span>سعر الوحدة</span><span></span>
+              <label>الأصناف (الصنف / كود المورد / الكود الداخلي / وصف الصنف / الوحدة / الكمية / سعر الوحدة)</label>
+              <div style="display:grid;grid-template-columns:1.2fr 0.9fr 0.9fr 1fr 0.6fr 0.7fr 0.7fr auto;gap:6px;margin-bottom:4px;font-size:11px;color:var(--ink-soft);font-weight:700;">
+                <span>الصنف</span><span>كود المورد</span><span>الكود الداخلي</span><span>وصف الصنف</span><span>الوحدة</span><span>الكمية</span><span>سعر الوحدة</span><span></span>
               </div>
               <div id="inv_itemsWrap">
                 @for (it of items; track $index) {
-                  <div class="item-row" data-item-row style="display:grid;grid-template-columns:1.2fr 0.9fr 0.9fr 1fr 0.7fr 0.7fr auto;gap:6px;margin-bottom:8px;align-items:start;">
+                  <div class="item-row" data-item-row style="display:grid;grid-template-columns:1.2fr 0.9fr 0.9fr 1fr 0.6fr 0.7fr 0.7fr auto;gap:6px;margin-bottom:8px;align-items:start;">
                     <input class="inv-item-desc" [name]="'d' + $index" list="itemNameListModal" [(ngModel)]="it.desc" placeholder="الصنف" />
                     <input class="inv-item-supplierCode" [name]="'s' + $index" list="supplierItemCodeListModal" [(ngModel)]="it.supplierCode" placeholder="كود المورد" />
                     <input class="inv-item-internalCode" [name]="'i' + $index" list="internalCodeListModal" [(ngModel)]="it.internalCode" placeholder="الكود الداخلي" />
                     <input class="inv-item-itemDescription" [name]="'x' + $index" list="itemDescListModal" [(ngModel)]="it.itemDescription" placeholder="وصف الصنف" />
+                    <input class="inv-item-unit" [name]="'n' + $index" list="unitListModal" [(ngModel)]="it.unit" placeholder="الوحدة" />
                     <input class="inv-item-quantity" [name]="'q' + $index" [(ngModel)]="it.quantity" placeholder="الكمية" />
                     <input class="inv-item-unitPrice" [name]="'u' + $index" inputmode="decimal" dir="ltr" [(ngModel)]="it.unitPrice" placeholder="سعر الوحدة" />
                     <button type="button" class="btn btn-outline btn-sm inv-item-del" title="حذف الصنف" (click)="delItem($index)">✕</button>
@@ -187,6 +188,10 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
                 }
               </div>
               <button type="button" class="btn btn-outline btn-sm" id="inv_addItemBtn" style="margin-top:4px;" (click)="items.push(emptyItem())">+ إضافة صنف</button>
+              <datalist id="unitListModal">@for (c of units; track c) { <option [value]="c"></option> }</datalist>
+              @if (!e['isReturn']) {
+                <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:700;"><input type="checkbox" id="inv_toStock" name="toStock" [(ngModel)]="e['toStock']"> بضاعة تدخل المخزن — أصنافها تتسجل وتستنى «الاستلام» (من غير رصيد لحد ما تستلمها)</label>
+              }
             </div>
           </div>
           <datalist id="internalCodeListModal">@for (c of opts().internalCodes; track c) { <option [value]="c"></option> }</datalist>
@@ -304,6 +309,7 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
 })
 export class SupplierInvoicesPage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly cdr = inject(ChangeDetectorRef);
   private readonly session = inject(SessionService);
   private readonly route = inject(ActivatedRoute);
   private readonly toast = new LegacyToast();
@@ -379,12 +385,13 @@ export class SupplierInvoicesPage implements OnInit {
   }
 
   // ---------------- النافذة (زي openAddEditInvoiceModal)
-  emptyItem(): ItemRow { return { desc: '', supplierCode: '', internalCode: '', itemDescription: '', quantity: '', unitPrice: '' }; }
+  readonly units = ['قطعة', 'متر', 'متر²', 'متر³', 'طن', 'كجم', 'شكارة', 'لتر', 'كرتونة', 'لفة'];
+  emptyItem(): ItemRow { return { desc: '', supplierCode: '', internalCode: '', itemDescription: '', unit: '', quantity: '', unitPrice: '' }; }
   private splitItems(r?: Partial<Inv>): ItemRow[] {
     const L = (v?: string) => String(v ?? '').split('\n');
-    const d = L(r?.description), s = L(r?.supplierItemCode), i = L(r?.internalCode), x = L(r?.itemDescription), q = L(r?.quantity), u = L(r?.unitPrice);
+    const d = L(r?.description), s = L(r?.supplierItemCode), i = L(r?.internalCode), x = L(r?.itemDescription), q = L(r?.quantity), u = L(r?.unitPrice), m = L(r?.unit);
     const n = Math.max(d.length, s.length, i.length, x.length, q.length, u.length);
-    const rows = Array.from({ length: n }, (_, k) => ({ desc: d[k] ?? '', supplierCode: s[k] ?? '', internalCode: i[k] ?? '', itemDescription: x[k] ?? '', quantity: q[k] ?? '', unitPrice: u[k] ?? '' }));
+    const rows = Array.from({ length: n }, (_, k) => ({ desc: d[k] ?? '', supplierCode: s[k] ?? '', internalCode: i[k] ?? '', itemDescription: x[k] ?? '', unit: m[k] ?? '', quantity: q[k] ?? '', unitPrice: u[k] ?? '' }));
     return rows.length ? rows : [this.emptyItem()];
   }
   delItem(i: number) { if (this.items.length <= 1) { this.toast.show('لازم يفضل صنف واحد على الأقل'); return; } this.items.splice(i, 1); }
@@ -393,6 +400,8 @@ export class SupplierInvoicesPage implements OnInit {
     const num = (v: unknown) => (v === undefined || v === null || v === '' || Number(v) === 0 ? '' : String(v));
     this.e = r ? { ...r, baseValue: num(r.baseValue), vat: num(r.vat), stampDuty: num(r.stampDuty), withheld: num(r.withheld), discountRate: r.discountRate ?? '', withheldStatus: r.withheldStatus || 'unpaid', linkedInvoiceId: r.linkedInvoiceId ?? '', attachments: r.attachments ?? [] }
       : { supplierId: this.f.supplierId || '', invoiceNo: '', date: '', dueDate: '', isReturn: asReturn, linkedInvoiceId: '', baseValue: '', vat: '', stampDuty: '', discountRate: '', withheld: '', withheldStatus: 'unpaid', nature: '', discountType: '', category: '', project: '', invoiceLink: '', notes: '', attachments: [] };
+    // الفاتورة الجديدة بضاعة للمخزن من الأصل؛ القديمة زي ما اتحفظت (مابنضيفهاش لقايمة الانتظار من غير اختيارك)
+    this.e['toStock'] = r ? !!r.toStock : true;
     this.items = this.splitItems(r ?? undefined);
     this.whManual = !!r; this.error.set(''); this.modal.set('edit');
     void this.loadLinkable();
@@ -424,10 +433,10 @@ export class SupplierInvoicesPage implements OnInit {
       const r = await firstValueFrom(this.http.get<{ vat: L; withheld?: L }>('/api/v1/supplier-invoices/tax-suggestion', { params: withWht ? { date, baseValue: base, kind: this.whKind } : { date, baseValue: base } }));
       if (withWht) {
         if (!r.withheld) { this.toast.show('مفيش نسبة خصم معتمدة للنوع ده (أو القيمة تحت الحد الأدنى) — اكتبها يدوي'); return; }
-        this.e['withheld'] = String(Number(r.withheld.amount)); this.whManual = true; this.toast.show('اتحسب الخصم بنسبة ' + Number(r.withheld.rate) + '%'); return;
+        this.e['withheld'] = String(Number(r.withheld.amount)); this.whManual = true; this.cdr.markForCheck(); this.toast.show('اتحسب الخصم بنسبة ' + Number(r.withheld.rate) + '%'); return;
       }
       if (!r.vat) { this.toast.show('مفيش نسبة ق.م معتمدة سارية في التاريخ ده — اكتبها يدوي'); return; }
-      this.e['vat'] = String(Number(r.vat.amount)); this.toast.show('اتحسبت ق.م بنسبة ' + Number(r.vat.rate) + '%');
+      this.e['vat'] = String(Number(r.vat.amount)); this.cdr.markForCheck(); this.toast.show('اتحسبت ق.م بنسبة ' + Number(r.vat.rate) + '%');
     } catch { this.toast.show('تعذّر جلب النسبة — اكتبها يدوي'); }
   }
   suggestWithheld(force: boolean) {
@@ -447,7 +456,7 @@ export class SupplierInvoicesPage implements OnInit {
 
   async save() {
     const e = this.e;
-    const rows = this.items.map((r) => ({ desc: r.desc.trim(), supplierCode: r.supplierCode.trim(), internalCode: r.internalCode.trim(), itemDescription: r.itemDescription.trim(), quantity: r.quantity.trim(), unitPrice: plain(r.unitPrice) }))
+    const rows = this.items.map((r) => ({ desc: r.desc.trim(), supplierCode: r.supplierCode.trim(), internalCode: r.internalCode.trim(), itemDescription: r.itemDescription.trim(), unit: r.unit.trim(), quantity: r.quantity.trim(), unitPrice: plain(r.unitPrice) }))
       .filter((r) => r.desc || r.supplierCode || r.internalCode || r.itemDescription || r.quantity || r.unitPrice);
     const join = (k: keyof ItemRow) => rows.map((r) => r[k]).join('\n');
     const money = (v: unknown) => { const s = plain(v); return s === '' ? '0' : s; };
@@ -456,7 +465,7 @@ export class SupplierInvoicesPage implements OnInit {
       linkedInvoiceId: e['isReturn'] ? e['linkedInvoiceId'] ?? '' : '', baseValue: money(e['baseValue']), vat: money(e['vat']), stampDuty: money(e['stampDuty']), withheld: money(e['withheld']),
       discountRate: String(e['discountRate'] ?? '').trim(), withheldStatus: e['withheldStatus'] || 'unpaid', nature: e['nature'] ?? '', discountType: e['discountType'] ?? '',
       category: String(e['category'] ?? '').trim(), project: String(e['project'] ?? '').trim(), invoiceLink: String(e['invoiceLink'] ?? '').trim(), notes: String(e['notes'] ?? '').trim(),
-      description: join('desc'), supplierItemCode: join('supplierCode'), internalCode: join('internalCode'), itemDescription: join('itemDescription'), quantity: join('quantity'), unitPrice: join('unitPrice'),
+      description: join('desc'), supplierItemCode: join('supplierCode'), internalCode: join('internalCode'), itemDescription: join('itemDescription'), unit: join('unit'), toStock: !e['isReturn'] && !!e['toStock'], quantity: join('quantity'), unitPrice: join('unitPrice'),
     };
     // نفس رسايل validateInvoiceFields للخانات الإلزامية قبل الإرسال (والسيرفر بيتحقق من الكل)
     if (!body['supplierId']) { this.error.set('المورد مطلوب'); return; }

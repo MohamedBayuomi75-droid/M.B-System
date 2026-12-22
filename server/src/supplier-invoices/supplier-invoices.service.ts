@@ -5,7 +5,7 @@ import type { QueryRunner } from 'typeorm';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
-import { invoiceLines } from '../inventory/inventory-rules';
+import { invoiceLines, newStockItems } from '../inventory/inventory-rules';
 import type { RecordChangeDto } from '../data/data.dto';
 import { DataService } from '../data/data.service';
 import { NumberingService } from '../numbering/numbering.service';
@@ -171,6 +171,7 @@ export class SupplierInvoicesService {
       discountRate: s(dto.discountRate).trim(), withheld: jsonNumber(wh), withheldStatus: dto.withheldStatus ?? 'unpaid',
       totalInvoice: jsonNumber(total), netInvoice: jsonNumber(net), nature: s(dto.nature).trim(), discountType: s(dto.discountType).trim(),
       isReturn: !!dto.isReturn, linkedInvoiceId: dto.isReturn ? s(dto.linkedInvoiceId) : '',
+      ...(dto.unit === undefined ? {} : { unit: s(dto.unit) }), ...(dto.toStock === undefined ? {} : { toStock: !!dto.toStock && !dto.isReturn }),
     };
     const errs = validateInvoiceFields(fields);
     if (errs.length) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: errs[0], errors: errs });
@@ -245,6 +246,14 @@ export class SupplierInvoicesService {
     const after: Inv[] = [...all.filter((x) => x.id !== id).map((x) => ({ ...x.data, id: x.id })), saved];
     if (existing) await this.assertKeepsReceipts(qr, id, existing.data, saved);
     const system: RecordChangeDto[] = [];
+    // أصناف الفاتورة الجديدة بتتسجل في كتالوج المخزن (من غير رصيد — الرصيد بالاستلام بس)
+    if (saved.toStock && !saved.isReturn) {
+      const settings = (await this.repo.docs(['warehouses.settings'])).get('warehouses.settings') as { itemPrefix?: unknown } | undefined;
+      const items = await this.repo.all('warehouses.items', qr);
+      for (const item of newStockItems(saved, items, s(settings?.itemPrefix) || 'ITM-', () => `itm_${randomBytes(8).toString('hex')}`)) {
+        system.push({ collection: 'warehouses.items', id: item.id, op: 'upsert', baseRev: 0, set: item } as unknown as RecordChangeDto);
+      }
+    }
     const before = new Map<string, Inv>(all.map((x) => [x.id, x.data]));
     const touch = (orig: Rec | undefined) => {
       if (!orig || orig.data.isReturn) return;

@@ -55,6 +55,11 @@ export class PartyStatusService {
     } else if (kind === 'item') {
       const q = await this.repo.itemQty(id);
       if (!Money.of(q).isZero()) out.push(`للصنف رصيد مخزني (${Money.of(q).toFixed(5)}) — صفّره بصرف أو تسوية معتمدة الأول`);
+    } else if (kind === 'location') {
+      const use = await this.repo.locationOpen(id);
+      if (use.items > 0) out.push(`المخزن لسه فيه رصيد لعدد ${use.items} صنف — انقله أو اصرفه الأول`);
+      if (use.adjustments > 0) out.push(`فيه ${use.adjustments} تسوية لسه مفتوحة على المخزن — رحّلها أو الغيها`);
+      if (use.counts > 0) out.push(`فيه ${use.counts} جرد مسودة على المخزن — ابعته أو الغيه`);
     } else {
       let rem = '0';
       try { rem = String((await this.dues.personAccount(u, kind, id)).remaining ?? '0'); }

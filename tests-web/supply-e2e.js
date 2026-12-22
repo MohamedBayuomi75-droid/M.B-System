@@ -18,8 +18,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   eq((await api('POST', '/api/v1/inventory/receipts', { itemId: 'sx1', locationId: 'SL1', qty: '100', unitCost: '10', date: '2026-12-01' })).status, 201, 'استلام');
 
   console.log('[السعر] من صفحة التوريد');
-  await page.goto(url + '/app/warehouses'); await page.waitForSelector('#btnWhSupply', { timeout: 20000 });
-  await page.click('#btnWhSupply'); await page.waitForSelector('#spSave', { timeout: 15000 });
+  await page.goto(url + '/app/warehouses'); await page.waitForSelector('#btnWhOut', { timeout: 20000 });
+  await page.click('#btnWhOut'); await page.click('#invKinds [data-kind="supply"]'); await page.click('#invSupplyLink'); await page.waitForSelector('#spSave', { timeout: 15000 });
   await page.selectOption('#spCust', 'cu1'); await page.selectOption('#spItem', 'sx1'); await page.fill('#spPrice', '15.5'); await page.fill('#spFrom', '2026-01-01'); await page.click('#spSave');
   await page.waitForSelector('#supDone', { timeout: 15000 }); await page.waitForSelector('#supPrices tbody tr .sp-expire', { timeout: 15000 });
   ok(/15\.50/.test(await page.innerText('#supPrices')), 'السعر ظهر');
