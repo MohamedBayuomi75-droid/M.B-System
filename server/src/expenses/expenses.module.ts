@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Injectable, Module, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, CanActivate, ConflictException, Controller, ExecutionContext, Delete, ForbiddenException, Get, Injectable, Module, NotFoundException, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { ApiBearerAuth, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
@@ -9,6 +9,9 @@ import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { CurrentUser } from '../authz/decorators';
 import { arBase } from '../common/collate';
+import { IsMoneyString } from '../common/money.validators';
+import { Money } from '../common/money';
+import { smartMatch } from '../common/smart-search';
 import { sharedRows } from '../common/coalesce';
 import type { DocChangeDto, RecordChangeDto } from '../data/data.dto';
 import { DataModule } from '../data/data.module';
@@ -46,6 +49,43 @@ export class ExpensesQuery {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) qType?: string;
   @ApiPropertyOptional() @IsOptional() @Matches(DAY, { message: 'التاريخ لازم YYYY-MM-DD' }) from?: string;
   @ApiPropertyOptional() @IsOptional() @Matches(DAY, { message: 'التاريخ لازم YYYY-MM-DD' }) to?: string;
+}
+/** صلاحية العرض قبل فحص الاستعلام: من غير صلاحية = 403 مش 400 */
+@Injectable()
+export class ExpensesViewGuard implements CanActivate {
+  canActivate(c: ExecutionContext) {
+    const u: AuthUser | undefined = c.switchToHttp().getRequest().user;
+    if (!u || !hasPagePermission(u.permissions, 'expenses', 'view')) throw deny();
+    return true;
+  }
+}
+/** حدّ المرفق: صلاحية التعديل قبل فحص الجسم (403 مش 400) */
+@Injectable()
+export class ExpensesEditGuard implements CanActivate {
+  canActivate(c: ExecutionContext) {
+    const u: AuthUser | undefined = c.switchToHttp().getRequest().user;
+    if (!u || !hasPagePermission(u.permissions, 'expenses', 'edit')) throw deny();
+    return true;
+  }
+}
+export class ExpensesCenterQuery {
+  @ApiPropertyOptional({ enum: [...EXP_KINDS, 'general'], description: 'general = مصروف عام من غير شخص أو معدة' }) @IsOptional() @IsIn([...EXP_KINDS, 'general']) kind?: EKind | 'general';
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) section?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) project?: string;
+  @ApiPropertyOptional({ description: 'بحث في الاسم والبند والبيان' }) @IsOptional() @IsString() @MaxLength(200) q?: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(DAY, { message: 'التاريخ لازم YYYY-MM-DD' }) from?: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(DAY, { message: 'التاريخ لازم YYYY-MM-DD' }) to?: string;
+  @ApiPropertyOptional({ enum: ['yes', 'no'], description: 'مرحّل في الدفتر أو لا' }) @IsOptional() @IsIn(['yes', 'no']) posted?: 'yes' | 'no';
+  @ApiPropertyOptional({ enum: ['yes', 'no'], description: 'ناقص مرفق إجباري (فوق الحد) أو لا' }) @IsOptional() @IsIn(['yes', 'no']) missing?: 'yes' | 'no';
+  @ApiPropertyOptional({ enum: ['yes', 'no'], description: 'ليه مرفق أو لا' }) @IsOptional() @IsIn(['yes', 'no']) attached?: 'yes' | 'no';
+  @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,5}$/) offset?: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string;
+}
+export class CancelExpenseDto {
+  @ApiProperty({ description: 'سبب الإلغاء (إجباري)' }) @IsString() @MinLength(3) @MaxLength(500) reason: string;
+}
+export class ExpenseSettingsDto {
+  @ApiProperty({ description: 'المصروف من المبلغ ده فما فوق لازم له مرفق (إيصال/فاتورة). 0 = مفيش حد' }) @IsMoneyString() attachThreshold: string;
 }
 export class ExpenseOptionsQuery {
   @ApiProperty({ enum: EXP_KINDS }) @IsIn(EXP_KINDS) kind: EKind;
@@ -124,6 +164,66 @@ export class ExpensesService {
     const rows = filterExpenses(list, tab.kind, { section: q.section, qName: q.qName, qType: q.qType, from: q.from, to: q.to }, name);
     return { ...base, tab: { ...tab, personLabel: PERSON_LABEL[tab.kind] }, sections, sectionBoards, all: { count: mine.length, total: sumAmount(mine) }, total: sumAmount(rows), count: rows.length, rows: rows.map((e) => this.row(e, name)) };
   }
+  /**
+   * مركز المصروفات: كل الفئات في جدول واحد بفلاتر، ومعاه الإجماليات (حسب الفئة وحسب الشهر) وحالة كل مصروف:
+   * مرحّل في الدفتر (رقم القيد) وعدد المرفقات. للقراءة بس — الكتابة من نفس endpoints الإضافة والتعديل.
+   */
+  async center(u: AuthUser, q: ExpensesCenterQuery) {
+    this.assert(u, 'view');
+    const [{ list }, ppl] = await Promise.all([this.all(u), this.people()]);
+    const name = this.nameFn(ppl);
+    const ids = list.map((e) => String(e.id));
+    const [posted, files] = await Promise.all([this.postedMap(ids), this.attachmentCounts(ids)]);
+    const threshold = await this.threshold();
+    const missingOf = (e: J) => threshold.cmp('0') > 0 && Money.of(String(e.amount ?? 0)).cmp(threshold) >= 0 && !(files.get(String(e.id)) ?? 0);
+    const qq = String(q.q || '').trim();
+    const base = list.filter((e) => (!q.section || (e.section || '') === q.section) && (!q.project || (e.project || '') === q.project)
+      && (!q.from || String(e.date || '') >= q.from) && (!q.to || String(e.date || '') <= q.to)
+      && (!qq || smartMatch(name(e), qq) || smartMatch(e.type, qq) || smartMatch(e.notes, qq))
+      && (!q.missing || missingOf(e) === (q.missing === 'yes')) && (!q.posted || posted.has(String(e.id)) === (q.posted === 'yes')) && (!q.attached || (files.get(String(e.id)) ?? 0) > 0 === (q.attached === 'yes')));
+    const isGen = (e: J) => !(EXP_KINDS as readonly string[]).includes(e.personKind);
+    const rows = base.filter((e) => !q.kind || (q.kind === 'general' ? isGen(e) : e.personKind === q.kind)).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.id).localeCompare(String(a.id)));
+    const byKind: { kind: string; label: string; icon: string; count: number; total: number }[] = EXP_TABS.map((t) => { const xs = base.filter((e) => e.personKind === t.kind); return { kind: t.kind, label: t.label, icon: t.icon, count: xs.length, total: sumAmount(xs) }; });
+    { const xs = base.filter(isGen); byKind.push({ kind: 'general', label: 'مصروفات عامة', icon: '🧾', count: xs.length, total: sumAmount(xs) }); }
+    const months = new Map<string, number>();
+    for (const e of rows) { const m = String(e.date || '').slice(0, 7); if (m) months.set(m, (months.get(m) ?? 0) + (Number(e.amount) || 0)); }
+    const byMonth = [...months.entries()].sort((a, b) => b[0].localeCompare(a[0])).slice(0, 6).reverse().map(([month, total]) => ({ month, total }));
+    const off = Number(q.offset || 0), lim = Math.min(Number(q.limit || 50) || 50, 200);
+    const page = rows.slice(off, off + lim).map((e) => ({ ...this.row(e, name), kindLabel: KIND_LABEL[e.personKind as EKind] || 'مصروف عام', journal: posted.get(String(e.id)) ?? '', attachments: files.get(String(e.id)) ?? 0, missingAttachment: missingOf(e) }));
+    return { can: this.can(u), today: cairoTodayIso(), total: sumAmount(rows), count: rows.length, unposted: rows.filter((e) => !posted.has(String(e.id))).length, threshold: threshold.toString(), missing: rows.filter(missingOf).length, noFiles: rows.filter((e) => !(files.get(String(e.id)) ?? 0)).length, byKind, byMonth, offset: off, limit: lim, rows: page };
+  }
+  private async threshold(): Promise<Money> {
+    const d = await this.doc('expenseSettings');
+    const v = String(d.data.attachThreshold ?? '0');
+    try { return Money.of(v); } catch { return Money.of('0'); }
+  }
+  /** حدّ المرفق الإجباري (إعداد على مستوى النظام) */
+  async setSettings(u: AuthUser, dto: ExpenseSettingsDto) {
+    this.assert(u, 'edit');
+    const cur = await this.doc('expenseSettings');
+    await this.data.sync(u, { changes: [] }, {
+      before: async () => ({ records: [{ collection: 'auditLog', id: uid(), op: 'upsert', baseRev: 0, set: { action: 'تغيير حدّ مرفق المصروفات', details: `${cur.data.attachThreshold ?? '0'} → ${dto.attachThreshold}`, at: new Date().toISOString() } } as RecordChangeDto], docs: [{ key: 'expenseSettings', baseRev: cur.rev, op: 'set', value: { ...cur.data, attachThreshold: Money.of(dto.attachThreshold).toString() } } as DocChangeDto] }),
+      after: async (_qr, r) => { if (r.conflicts.length) throw conflict(); },
+    });
+    return { attachThreshold: Money.of(dto.attachThreshold).toString() };
+  }
+  /** إلغاء مصروف غير مرحَّل بسبب إجباري (سلة، مش حذف نهائي). المرحَّل بيتصحّح بقيد عكسي مش بإلغاء */
+  async cancel(u: AuthUser, id: string, dto: CancelExpenseDto) {
+    this.assert(u, 'delete');
+    if ((await this.postedMap([id])).has(id)) throw new ConflictException({ statusCode: 409, code: 'POSTED', message: 'المصروف مرحَّل في الدفتر — صحّحه بقيد عكسي مش بالإلغاء' });
+    return this.remove(u, id, dto.reason.trim());
+  }
+  /** رقم القيد المرحّل لكل مصروف (سلفة أو مصروف عام) */
+  private async postedMap(ids: string[]): Promise<Map<string, string>> {
+    if (!ids.length) return new Map();
+    const r = await this.ds.query(`SELECT j.source_id AS id, min(j.number) AS number FROM gl_journals j WHERE j.source_type IN ('expense-advance', 'expense-general') AND j.status = 'posted' AND j.source_id = ANY($1) GROUP BY j.source_id`, [ids]);
+    return new Map(r.map((x: { id: string; number: string }) => [x.id, x.number]));
+  }
+  private async attachmentCounts(ids: string[]): Promise<Map<string, number>> {
+    if (!ids.length) return new Map();
+    const r = await this.ds.query(`SELECT owner_id AS id, count(*)::int AS n FROM attachments WHERE owner_collection = 'expenses' AND owner_id = ANY($1) AND deleted_at IS NULL AND superseded_at IS NULL GROUP BY owner_id`, [ids]);
+    return new Map(r.map((x: { id: string; n: number }) => [x.id, x.n]));
+  }
   /** «تفاصيل المصروف» (openExpenseDetailModal) */
   async get(u: AuthUser, id: string) {
     this.assert(u, 'view');
@@ -193,14 +293,16 @@ export class ExpensesService {
     return saved;
   }
   /** btn-del-exp: من expenses وsupervisorExpenses وlicenseExpenses */
-  async remove(u: AuthUser, id: string) {
+  async remove(u: AuthUser, id: string, reason?: string) {
     this.assert(u, 'delete');
     await this.data.sync(u, { changes: [] }, {
       before: async (qr) => {
         const { list, rows } = await this.all(null, qr.manager);
         const e = list.find((x) => x.id === id);
         if (!e || !inProjectScope(u, 'expenses', e)) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المصروف غير موجود' });
-        return (['expenses', 'supervisorExpenses', 'licenseExpenses'] as const).flatMap((c) => { const r = rows[c].get(id); return r ? [{ collection: c, id, op: 'delete', baseRev: r.rev } as RecordChangeDto] : []; });
+        const dels = (['expenses', 'supervisorExpenses', 'licenseExpenses'] as const).flatMap((c) => { const r = rows[c].get(id); return r ? [{ collection: c, id, op: 'delete', baseRev: r.rev } as RecordChangeDto] : []; });
+        if (reason) dels.push({ collection: 'auditLog', id: uid(), op: 'upsert', baseRev: 0, set: { action: 'إلغاء مصروف', details: `${e.type || ''} ${e.amount ?? ''} — السبب: ${reason}`, at: new Date().toISOString() } } as RecordChangeDto);
+        return dels;
       },
       after: async (_qr, r) => { if (r.conflicts.length) throw conflict(); },
     });
@@ -267,6 +369,12 @@ export class ExpensesController {
   constructor(private readonly svc: ExpensesService) {}
   @Get() @ApiOperation({ summary: 'المصاريف: لوحات الفئات، ولوحات أقسام الفئة، والجدول بالفلاتر والإجمالي (renderExpensesPage)' })
   list(@CurrentUser() u: AuthUser, @Query() q: ExpensesQuery) { return this.svc.list(u, q); }
+  @Post('settings') @UseGuards(ExpensesEditGuard) @ApiOperation({ summary: 'حدّ المرفق الإجباري للمصروفات' })
+  settings(@CurrentUser() u: AuthUser, @Body() dto: ExpenseSettingsDto) { return this.svc.setSettings(u, dto); }
+  @Post(':id/cancel') @ApiOperation({ summary: 'إلغاء مصروف غير مرحَّل بسبب إجباري (سلة)' })
+  cancel(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: CancelExpenseDto) { return this.svc.cancel(u, id, dto); }
+  @Get('center') @UseGuards(ExpensesViewGuard) @ApiOperation({ summary: 'مركز المصروفات: كل الفئات في جدول واحد بالفلاتر والإجماليات وحالة الترحيل والمرفقات' })
+  center(@CurrentUser() u: AuthUser, @Query() q: ExpensesCenterQuery) { return this.svc.center(u, q); }
   @Get('options') @ApiOperation({ summary: 'خيارات نافذة المصروف: الأشخاص/المعدات، والأقسام، والبنود المقترحة، والمشاريع' })
   options(@CurrentUser() u: AuthUser, @Query() q: ExpenseOptionsQuery) { return this.svc.options(u, q.kind); }
   @Post('sections') @ApiOperation({ summary: 'إضافة / تعديل / حذف قسم مصاريف (والمصاريف اللي عليه)' })

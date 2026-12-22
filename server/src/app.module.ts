@@ -29,6 +29,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { OpsModule } from './ops/ops.module';
 import { SettingsModule } from './settings/settings.module';
 import { ExpensesModule } from './expenses/expenses.module';
+import { GeneralExpensesModule } from './general-expenses/general-expenses.module';
 import { FuelModule } from './fuel/fuel.module';
 import { HrArchiveModule } from './hr-archive/hr-archive.module';
 import { SitesCatalogModule } from './sites-catalog/sites-catalog.module';
@@ -121,7 +122,7 @@ import { HistoryModule } from './history/history.module';
     SitesCatalogModule,
     ExcelImportModule,
     HrReportsModule,
-    ExpensesModule,
+    ExpensesModule, GeneralExpensesModule,
     HistoryModule, PartiesModule, ReferenceModule, FinanceRulesModule, StockModule, ClientContractsModule, ClientQuantitiesModule, ClientCertificatesModule, SubcontractorsModule, ChequesModule, SupplyModule, ClientCollectionsModule, ClientGuaranteesModule, ClientAccountsModule, ClientCrmModule, ClientComparisonModule, ClientArchiveModule, AccountsReportsModule, InventoryModule, PartyStatusModule, WarehousesModule, SupplierInvoicesModule, SupplierPaymentsModule,
   ],
 })

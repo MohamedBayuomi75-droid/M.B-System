@@ -1,5 +1,6 @@
 import { Money } from '../common/money';
 import { expenseAmount } from '../dues/dues-rules';
+import { EXPENSE_ITEM_TEMPLATE, EXPENSE_PAYMENT_TEMPLATE, EXPENSE_PREPAID_TEMPLATE } from './expense-item-template';
 import type { J } from './gl-rules';
 
 /**
@@ -426,6 +427,9 @@ export const POSTING_TEMPLATES: Template[] = [
         : [{ key: 'inventory.materials', debit: a, description: label }, { key: 'cost.inventory_variance', cc: ctx.adminCc, credit: a, description: label }] };
     },
   },
+  EXPENSE_ITEM_TEMPLATE,
+  EXPENSE_PREPAID_TEMPLATE,
+  EXPENSE_PAYMENT_TEMPLATE,
 ];
 /** سطور الاستحقاق من مستند الاستحقاق (accruals.ts) */
 function accrualLines(d: J, ctx: PostCtx): Built | { skip: string } {
@@ -469,7 +473,7 @@ function accrualLines(d: J, ctx: PostCtx): Built | { skip: string } {
 export const templateOf = (docType: string) => POSTING_TEMPLATES.find((t) => t.docType === docType) || null;
 /** المجموعة المصدر لكل نوع */
 /** مصادر علائقية (مش legacy_records): جدولا client_collections و client_certificates */
-export const RELATIONAL_TYPES: readonly string[] = ['cheque-settlement', 'supply-extract', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal'];
+export const RELATIONAL_TYPES: readonly string[] = ['expense-item', 'expense-prepaid', 'expense-payment', 'cheque-settlement', 'supply-extract', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal'];
 export const SOURCE_COLLECTION: Record<string, string> = { 'supplier-invoice': 'ledger.invoices', 'supplier-return': 'ledger.invoices', 'supplier-payment': 'ledger.payments', 'worker-payment': 'workerPayments', cost: 'costs', 'expense-advance': 'expenses', 'expense-general': 'expenses', 'stock-receipt': 'warehouses.movements', 'stock-issue': 'warehouses.movements', 'stock-adjustment': 'warehouses.movements' };
 /** قوالب الاستحقاق: مستنداتها افتراضية (شخص × شهر) من محرك المستحقات */
 export const ACCRUAL_TYPES: Record<string, readonly string[]> = { 'labor-accrual': ['worker', 'driver', 'supervisor', 'employee'], 'equipment-accrual': ['equipment'] };

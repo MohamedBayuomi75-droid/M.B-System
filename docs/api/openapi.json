@@ -445,6 +445,18 @@
     ],
     "type": "object"
    },
+   "CancelExpenseDto": {
+    "properties": {
+     "reason": {
+      "description": "سبب الإلغاء (إجباري)",
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason"
+    ],
+    "type": "object"
+   },
    "CancelExtractDto": {
     "properties": {
      "reason": {
@@ -3017,6 +3029,18 @@
     ],
     "type": "object"
    },
+   "ExpenseSettingsDto": {
+    "properties": {
+     "attachThreshold": {
+      "description": "المصروف من المبلغ ده فما فوق لازم له مرفق (إيصال/فاتورة). 0 = مفيش حد",
+      "type": "string"
+     }
+    },
+    "required": [
+     "attachThreshold"
+    ],
+    "type": "object"
+   },
    "ExtraFieldDto": {
     "properties": {
      "label": {
@@ -3079,7 +3103,10 @@
        "subcontractor-payment",
        "subcontractor-payment-reversal",
        "cheque-settlement",
-       "supply-extract"
+       "supply-extract",
+       "expense-item",
+       "expense-prepaid",
+       "expense-payment"
       ],
       "type": "string"
      }
@@ -3088,6 +3115,319 @@
      "docType",
      "dateFrom",
      "dateTo"
+    ],
+    "type": "object"
+   },
+   "GxActionDto": {
+    "properties": {
+     "reason": {
+      "description": "إلزامي في الرفض والإلغاء (3 حروف على الأقل)",
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
+   "GxAllocDto": {
+    "properties": {
+     "amount": {
+      "description": "نص عشري موجب",
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "projectId",
+     "amount"
+    ],
+    "type": "object"
+   },
+   "GxApprovalLimitDto": {
+    "properties": {
+     "limit": {
+      "description": "مصروف بالمبلغ ده أو أكتر يعتمده المدير المالي (أو الأدمن) بس. 0 = مفيش حد",
+      "type": "string"
+     }
+    },
+    "required": [
+     "limit"
+    ],
+    "type": "object"
+   },
+   "GxBaseDto": {
+    "properties": {
+     "accountId": {
+      "description": "حساب البند (من /options)",
+      "type": "string"
+     },
+     "allocations": {
+      "description": "توزيع على مشروعات (للبنود القابلة للتقسيم): مجموعها = الإجمالي قبل الإرسال، ومعاه مفيش projectId ولا مركز تكلفة",
+      "items": {
+       "$ref": "#/components/schemas/GxAllocDto"
+      },
+      "type": "array"
+     },
+     "costCenterId": {
+      "type": "string"
+     },
+     "creditAccountId": {
+      "description": "حساب الالتزام — إلزامي للدفع الآجل",
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "docType": {
+      "enum": [
+       "invoice",
+       "receipt",
+       "none"
+      ],
+      "type": "string"
+     },
+     "dueDate": {
+      "type": "string"
+     },
+     "expenseDate": {
+      "example": "2027-02-01",
+      "type": "string"
+     },
+     "externalRef": {
+      "type": "string"
+     },
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/GxLineDto"
+      },
+      "type": "array"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "partyName": {
+      "type": "string"
+     },
+     "payMethod": {
+      "enum": [
+       "cash",
+       "sites",
+       "bank",
+       "credit"
+      ],
+      "type": "string"
+     },
+     "prepaidFrom": {
+      "description": "أول شهر إطفاء (افتراضي تاريخ المصروف)",
+      "type": "string"
+     },
+     "prepaidMonths": {
+      "description": "مدفوع مقدماً: عدد شهور الإطفاء (2 لـ 60)",
+      "type": "number"
+     },
+     "projectId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "expenseDate",
+     "description",
+     "accountId",
+     "payMethod",
+     "lines"
+    ],
+    "type": "object"
+   },
+   "GxBatchDto": {
+    "properties": {
+     "items": {
+      "description": "لحد 50 مسودة مرة واحدة — كلها أو ولا واحدة",
+      "items": {
+       "$ref": "#/components/schemas/GxBaseDto"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "type": "object"
+   },
+   "GxBudgetDto": {
+    "properties": {
+     "accountId": {
+      "type": "string"
+     },
+     "amount": {
+      "description": "ميزانية البند السنوية. 0 = مفيش ميزانية",
+      "type": "string"
+     },
+     "year": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "accountId",
+     "year",
+     "amount"
+    ],
+    "type": "object"
+   },
+   "GxLineDto": {
+    "properties": {
+     "description": {
+      "type": "string"
+     },
+     "discount": {
+      "type": "string"
+     },
+     "quantity": {
+      "description": "نص عشري موجب",
+      "type": "string"
+     },
+     "unit": {
+      "type": "string"
+     },
+     "unitPrice": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "description",
+     "quantity",
+     "unitPrice"
+    ],
+    "type": "object"
+   },
+   "GxPayCancelDto": {
+    "properties": {
+     "reason": {
+      "description": "3 حروف على الأقل",
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev",
+     "reason"
+    ],
+    "type": "object"
+   },
+   "GxPayDto": {
+    "properties": {
+     "amount": {
+      "description": "نص عشري موجب — مايعديش المتبقي",
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "payDate": {
+      "example": "2027-03-01",
+      "type": "string"
+     },
+     "payMethod": {
+      "enum": [
+       "cash",
+       "sites",
+       "bank"
+      ],
+      "type": "string"
+     },
+     "reference": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "payDate",
+     "amount",
+     "payMethod"
+    ],
+    "type": "object"
+   },
+   "GxRecurringActiveDto": {
+    "properties": {
+     "active": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "active"
+    ],
+    "type": "object"
+   },
+   "GxRecurringDto": {
+    "properties": {
+     "accountId": {
+      "type": "string"
+     },
+     "amount": {
+      "description": "المبلغ الشهري (نص عشري موجب)",
+      "type": "string"
+     },
+     "costCenterId": {
+      "type": "string"
+     },
+     "creditAccountId": {
+      "type": "string"
+     },
+     "dayOfMonth": {
+      "description": "يوم الشهر 1–28",
+      "type": "number"
+     },
+     "description": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "partyName": {
+      "type": "string"
+     },
+     "payMethod": {
+      "enum": [
+       "cash",
+       "sites",
+       "bank",
+       "credit"
+      ],
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "accountId",
+     "description",
+     "amount",
+     "dayOfMonth",
+     "payMethod"
+    ],
+    "type": "object"
+   },
+   "GxRecurringGenerateDto": {
+    "properties": {
+     "month": {
+      "example": "2027-03",
+      "type": "string"
+     },
+     "recurringId": {
+      "description": "متكرر واحد بس (الافتراضي كل الشغّالة)",
+      "type": "string"
+     }
+    },
+    "required": [
+     "month"
     ],
     "type": "object"
    },
@@ -6378,6 +6718,47 @@
     ],
     "type": "object"
    },
+   "UpdateExpenseItemDto": {
+    "properties": {
+     "costType": {
+      "enum": [
+       "material",
+       "labor",
+       "equipment",
+       "subcontract",
+       "site",
+       "admin",
+       "finance"
+      ],
+      "type": "string"
+     },
+     "manualEntry": {
+      "description": "false = الحساب بيتغذّى تلقائياً ومقفول للإدخال اليدوي",
+      "type": "boolean"
+     },
+     "maxAmount": {
+      "description": "الحد الأقصى للمصروف الواحد (نص عشري موجب)، أو null لإلغائه",
+      "nullable": true,
+      "type": "object"
+     },
+     "requiresAttachment": {
+      "type": "boolean"
+     },
+     "requiresProject": {
+      "type": "boolean"
+     },
+     "rev": {
+      "type": "number"
+     },
+     "splittable": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
    "UpdateExtractDto": {
     "properties": {
      "certDate": {
@@ -6514,6 +6895,93 @@
      }
     },
     "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
+   "UpdateGxDto": {
+    "properties": {
+     "accountId": {
+      "description": "حساب البند (من /options)",
+      "type": "string"
+     },
+     "allocations": {
+      "description": "توزيع على مشروعات (للبنود القابلة للتقسيم): مجموعها = الإجمالي قبل الإرسال، ومعاه مفيش projectId ولا مركز تكلفة",
+      "items": {
+       "$ref": "#/components/schemas/GxAllocDto"
+      },
+      "type": "array"
+     },
+     "costCenterId": {
+      "type": "string"
+     },
+     "creditAccountId": {
+      "description": "حساب الالتزام — إلزامي للدفع الآجل",
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "docType": {
+      "enum": [
+       "invoice",
+       "receipt",
+       "none"
+      ],
+      "type": "string"
+     },
+     "dueDate": {
+      "type": "string"
+     },
+     "expenseDate": {
+      "example": "2027-02-01",
+      "type": "string"
+     },
+     "externalRef": {
+      "type": "string"
+     },
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/GxLineDto"
+      },
+      "type": "array"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "partyName": {
+      "type": "string"
+     },
+     "payMethod": {
+      "enum": [
+       "cash",
+       "sites",
+       "bank",
+       "credit"
+      ],
+      "type": "string"
+     },
+     "prepaidFrom": {
+      "description": "أول شهر إطفاء (افتراضي تاريخ المصروف)",
+      "type": "string"
+     },
+     "prepaidMonths": {
+      "description": "مدفوع مقدماً: عدد شهور الإطفاء (2 لـ 60)",
+      "type": "number"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "expenseDate",
+     "description",
+     "accountId",
+     "payMethod",
+     "lines",
      "rev"
     ],
     "type": "object"
@@ -14526,6 +14994,140 @@
     ]
    }
   },
+  "/api/v1/expenses/center": {
+   "get": {
+    "operationId": "ExpensesController_center",
+    "parameters": [
+     {
+      "description": "general = مصروف عام من غير شخص أو معدة",
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "enum": [
+        "employee",
+        "supervisor",
+        "worker",
+        "driver",
+        "equipment",
+        "general"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "section",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "بحث في الاسم والبند والبيان",
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "مرحّل في الدفتر أو لا",
+      "in": "query",
+      "name": "posted",
+      "required": false,
+      "schema": {
+       "enum": [
+        "yes",
+        "no"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "description": "ناقص مرفق إجباري (فوق الحد) أو لا",
+      "in": "query",
+      "name": "missing",
+      "required": false,
+      "schema": {
+       "enum": [
+        "yes",
+        "no"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "description": "ليه مرفق أو لا",
+      "in": "query",
+      "name": "attached",
+      "required": false,
+      "schema": {
+       "enum": [
+        "yes",
+        "no"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مركز المصروفات: كل الفئات في جدول واحد بالفلاتر والإجماليات وحالة الترحيل والمرفقات",
+    "tags": [
+     "v1 expenses"
+    ]
+   }
+  },
   "/api/v1/expenses/items": {
    "post": {
     "operationId": "ExpensesController_item",
@@ -14622,6 +15224,36 @@
     ]
    }
   },
+  "/api/v1/expenses/settings": {
+   "post": {
+    "operationId": "ExpensesController_settings",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ExpenseSettingsDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حدّ المرفق الإجباري للمصروفات",
+    "tags": [
+     "v1 expenses"
+    ]
+   }
+  },
   "/api/v1/expenses/{id}": {
    "delete": {
     "operationId": "ExpensesController_remove",
@@ -14710,6 +15342,45 @@
      }
     ],
     "summary": "تعديل مصروف",
+    "tags": [
+     "v1 expenses"
+    ]
+   }
+  },
+  "/api/v1/expenses/{id}/cancel": {
+   "post": {
+    "operationId": "ExpensesController_cancel",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CancelExpenseDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إلغاء مصروف غير مرحَّل بسبب إجباري (سلة)",
     "tags": [
      "v1 expenses"
     ]
@@ -15943,6 +16614,705 @@
     ]
    }
   },
+  "/api/v1/general-expenses": {
+   "get": {
+    "operationId": "GeneralExpensesController_list",
+    "parameters": [
+     {
+      "description": "1 = اللي يحتاج انتباه بس",
+      "in": "query",
+      "name": "attention",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "دفتر المصروفات العامة بالفلاتر والإجماليات",
+    "tags": [
+     "v1 general-expenses"
+    ]
+   },
+   "post": {
+    "operationId": "GeneralExpensesController_create",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GxBaseDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مسودة مصروف عام جديدة",
+    "tags": [
+     "v1 general-expenses"
+    ]
+   }
+  },
+  "/api/v1/general-expenses/approval-limit": {
+   "put": {
+    "operationId": "GeneralExpensesController_setLimit",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GxApprovalLimitDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حد المبلغ اللي فوقه الاعتماد للمدير المالي (0 = مفيش حد) — أدمن أو مدير مالي",
+    "tags": [
+     "v1 general-expenses"
+    ]
+   }
+  },
+  "/api/v1/general-expenses/batch": {
+   "post": {
+    "operationId": "GeneralExpensesExtrasController_batch",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GxBatchDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إدخال لحد 50 مسودة مرة واحدة — كلها أو ولا واحدة",
+    "tags": [
+     "v1 general-expenses"
+    ]
+   }
+  },
+  "/api/v1/general-expenses/budgets": {
+   "get": {
+    "operationId": "GeneralExpensesExtrasController_budgets",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "year",
+      "required": false,
+      "schema": {
+       "type": "number"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "ميزانيات البنود السنوية والملتزم بيه والمتبقي",
+    "tags": [
+     "v1 general-expenses"
+    ]
+   },
+   "put": {
+    "operationId": "GeneralExpensesExtrasController_setBudget",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GxBudgetDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تحديد ميزانية بند لسنة (0 = مفيش) — أدمن أو مدير مالي",
+    "tags": [
+     "v1 general-expenses"
+    ]
+   }
+  },
+  "/api/v1/general-expenses/custody": {
+   "get": {
+    "operationId": "GeneralExpensesController_custody",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "رصيد العُهدة (1212) والملتزم بيه والمتاح وغير المسوّى وعمره",
+    "tags": [
+     "v1 general-expenses"
+    ]
+   }
+  },
+  "/api/v1/general-expenses/options": {
+   "get": {
+    "operationId": "GeneralExpensesController_options",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "خيارات الفورم: البنود المسموحة، حسابات الالتزام، مراكز التكلفة، طرق الدفع",
+    "tags": [
+     "v1 general-expenses"
+    ]
+   }
+  },
+  "/api/v1/general-expenses/recurring": {
+   "get": {
+    "operationId": "GeneralExpensesExtrasController_recurring",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "المصروفات المتكررة (قوالب شهرية)",
+    "tags": [
+     "v1 general-expenses"
+    ]
+   },
+   "post": {
+    "operationId": "GeneralExpensesExtrasController_createRecurring",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GxRecurringDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "قالب مصروف متكرر جديد (بيتحقق زي المصروف العادي)",
+    "tags": [
+     "v1 general-expenses"
+    ]
+   }
+  },
+  "/api/v1/general-expenses/recurring/generate": {
+   "post": {
+    "operationId": "GeneralExpensesExtrasController_generate",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GxRecurringGenerateDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "توليد مسودات الشهر للمتكرر الشغّال (مرة لكل شهر، من غير إرسال ولا اعتماد)",
+    "tags": [
+     "v1 general-expenses"
+    ]
+   }
+  },
+  "/api/v1/general-expenses/recurring/{id}": {
+   "patch": {
+    "operationId": "GeneralExpensesExtrasController_toggle",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GxRecurringActiveDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تشغيل/إيقاف مصروف متكرر",
+    "tags": [
+     "v1 general-expenses"
+    ]
+   }
+  },
+  "/api/v1/general-expenses/tree": {
+   "get": {
+    "operationId": "GeneralExpensesController_tree",
+    "parameters": [
+     {
+      "description": "1 = اللي يحتاج انتباه بس",
+      "in": "query",
+      "name": "attention",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "شجرة المصروفات بالحسابات: مجاميع كل حالة لكل أب، وفلتر «يحتاج انتباه»",
+    "tags": [
+     "v1 general-expenses"
+    ]
+   }
+  },
+  "/api/v1/general-expenses/{id}": {
+   "get": {
+    "operationId": "GeneralExpensesController_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مصروف عام بالبنود والمرفقات والقيد",
+    "tags": [
+     "v1 general-expenses"
+    ]
+   },
+   "patch": {
+    "operationId": "GeneralExpensesController_update",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateGxDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تعديل مسودة أو مصروف مرفوض (rev إلزامي)",
+    "tags": [
+     "v1 general-expenses"
+    ]
+   }
+  },
+  "/api/v1/general-expenses/{id}/approve": {
+   "post": {
+    "operationId": "GeneralExpensesController_approve",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GxActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "اعتماد (صلاحية «اعتماد» + فصل المهام)",
+    "tags": [
+     "v1 general-expenses"
+    ]
+   }
+  },
+  "/api/v1/general-expenses/{id}/cancel": {
+   "post": {
+    "operationId": "GeneralExpensesController_cancel",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GxActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إلغاء بسبب (الرقم بيفضل محجوز، والمرحَّل مايتلغيش)",
+    "tags": [
+     "v1 general-expenses"
+    ]
+   }
+  },
+  "/api/v1/general-expenses/{id}/payments": {
+   "post": {
+    "operationId": "GeneralExpensesController_pay",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GxPayDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "سداد دفعة (كاملة أو جزئية) على مصروف آجل معتمد — صلاحية «دفع»",
+    "tags": [
+     "v1 general-expenses"
+    ]
+   }
+  },
+  "/api/v1/general-expenses/{id}/payments/{pid}/cancel": {
+   "post": {
+    "operationId": "GeneralExpensesController_cancelPay",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "pid",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GxPayCancelDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إلغاء دفعة بسبب (الرقم محجوز، والمرحَّلة مابتتلغيش)",
+    "tags": [
+     "v1 general-expenses"
+    ]
+   }
+  },
+  "/api/v1/general-expenses/{id}/preview": {
+   "get": {
+    "operationId": "GeneralExpensesController_preview",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "معاينة القيد اللي هيتولّد للمصروف",
+    "tags": [
+     "v1 general-expenses"
+    ]
+   }
+  },
+  "/api/v1/general-expenses/{id}/reject": {
+   "post": {
+    "operationId": "GeneralExpensesController_reject",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GxActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "رفض بسبب (صلاحية «رفض» + فصل المهام)",
+    "tags": [
+     "v1 general-expenses"
+    ]
+   }
+  },
+  "/api/v1/general-expenses/{id}/submit": {
+   "post": {
+    "operationId": "GeneralExpensesController_submit",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GxActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إرسال للاعتماد: بيتحقق من الشروط ويصرف الرقم",
+    "tags": [
+     "v1 general-expenses"
+    ]
+   }
+  },
   "/api/v1/gl/accounts": {
    "get": {
     "operationId": "GlController_accounts",
@@ -16309,6 +17679,193 @@
      }
     ],
     "summary": "تعديل مركز تكلفة (الاسم والإيقاف)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/cost-ledger/lines": {
+   "get": {
+    "operationId": "CostLedgerController_lines",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "فرع التكلفة 511..516 و521",
+      "in": "query",
+      "name": "family",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "no-center = بدون مركز، unallocated = مركز مش مشروع",
+      "in": "query",
+      "name": "exception",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "type": "number"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "type": "number"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "دفتر المصادر: سطور التكلفة المرحّلة برقم القيد ومستنده ومركز التكلفة",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/cost-ledger/summary": {
+   "get": {
+    "operationId": "CostLedgerController_summary",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "كروت 511–515 من الأستاذ، وتسوية الفرع 51، والاستثناءات، والملتزم بيه ولسه ماترحّلش",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/expense-items": {
+   "get": {
+    "operationId": "ExpenseItemsController_list",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "بنود المصروفات (الحسابات التحليلية تحت 51 و52 و54) بخصائصها وأنواع التكلفة",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/expense-items/sync": {
+   "post": {
+    "operationId": "ExpenseItemsController_sync",
+    "parameters": [],
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "عمل خصائص افتراضية لكل بند ناقصها (مرة تانية = صفر جديد)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/expense-items/{accountId}": {
+   "patch": {
+    "operationId": "ExpenseItemsController_update",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "accountId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateExpenseItemDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تعديل خصائص بند (rev إلزامي): نوع التكلفة، الإدخال اليدوي، مشروع/مرفق إلزامي، التقسيم، الحد الأقصى",
     "tags": [
      "v1 gl"
     ]

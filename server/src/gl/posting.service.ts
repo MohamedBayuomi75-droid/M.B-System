@@ -143,6 +143,9 @@ export class PostingService implements OnModuleInit {
 
   private relationalDocs(docType: string, from: string, to: string, em?: Parameters<PostingRepository['rows']>[1]) {
     const reversal = docType.endsWith('-reversal');
+    if (docType === 'expense-payment') return this.repo.expensePaymentDocs(from, to, em);
+    if (docType === 'expense-prepaid') return this.repo.prepaidAmortDocs(from, to, em);
+    if (docType === 'expense-item') return this.repo.generalExpenseDocs(from, to, em);
     if (docType === 'cheque-settlement') return this.repo.chequeDocs(from, to, em);
     if (docType === 'supply-extract') return this.repo.supplyExtractDocs(from, to, em);
     if (docType.startsWith('subcontractor-payment')) return this.repo.subcontractPayments(reversal, from, to, em);

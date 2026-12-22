@@ -1,3 +1,4 @@
+import { amortSchedule } from './expense-items-rules';
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
@@ -74,6 +75,39 @@ export class PostingRepository {
         'payKind', (SELECT p.kind FROM subcontractor_payments p WHERE c.source_type = 'subcontractor-payment' AND p.id::text = c.source_id)) AS data
       FROM cheque_settlements c WHERE c.status = 'مسجّل' AND c.settle_date BETWEEN $1 AND $2
       AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'cheque-settlement' AND j.source_id = c.id::text AND j.status <> 'cancelled') ORDER BY c.settle_date, c.notice_code, c.id`, [from, to]);
+  }
+  /** مصروفات عامة معتمدة (مستند المصروف بالبند) اللي مالهاش قيد شغّال */
+  generalExpenseDocs(from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
+    return this.m(em).query(`SELECT g.id::text AS id, jsonb_build_object('id', g.id::text, 'code', g.code, 'date', to_char(g.expense_date, 'YYYY-MM-DD'), 'description', g.description, 'debitAccountId', CASE WHEN g.prepaid_months IS NOT NULL THEN (SELECT pa.id FROM gl_accounts pa WHERE pa.code = '1246') ELSE g.account_id END,
+        'amount', g.total::text, 'payMethod', g.pay_method, 'creditAccountId', g.credit_account_id, 'costCenterId', g.cost_center_id, 'projectId', g.project_id,
+        'allocations', (SELECT coalesce(jsonb_agg(jsonb_build_object('costCenterId', a.cost_center_id, 'amount', a.amount::text) ORDER BY a.line_no), '[]'::jsonb) FROM general_expense_allocations a WHERE a.expense_id = g.id)) AS data
+      FROM general_expenses g WHERE g.status = 'معتمد' AND g.expense_date BETWEEN $1 AND $2
+      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'expense-item' AND j.source_id = g.id::text AND j.status <> 'cancelled') ORDER BY g.expense_date, g.code, g.id`, [from, to]);
+  }
+  /** دفعات سداد المصروف الآجل المسجّلة، على مصروف معتمد قيده الأصلي مرحَّل، ومالها قيد شغّال */
+  expensePaymentDocs(from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
+    return this.m(em).query(`SELECT p.id::text AS id, jsonb_build_object('id', p.id::text, 'date', to_char(p.pay_date, 'YYYY-MM-DD'), 'description', g.description, 'liabilityAccountId', g.credit_account_id, 'amount', p.amount::text, 'payMethod', p.pay_method) AS data
+      FROM general_expense_payments p JOIN general_expenses g ON g.id = p.expense_id
+      WHERE p.status = 'مسجّلة' AND g.status = 'معتمد' AND g.pay_method = 'credit' AND p.pay_date BETWEEN $1 AND $2
+      AND EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'expense-item' AND j.source_id = g.id::text AND j.status = 'posted')
+      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'expense-payment' AND j.source_id = p.id::text AND j.status <> 'cancelled') ORDER BY p.pay_date, p.code`, [from, to]);
+  }
+  /** أقساط إطفاء المصروف المدفوع مقدماً: المصروف الأصلي مرحَّل (قيده posted) والقسط تاريخه جوه الفترة ومالوش قيد شغّال */
+  async prepaidAmortDocs(from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
+    const rows: J[] = await this.m(em).query(`SELECT g.id::text AS id, g.code, g.description, g.account_id, g.cost_center_id, g.total::text AS total, g.prepaid_months, g.prepaid_from::text AS prepaid_from, (SELECT pa.id FROM gl_accounts pa WHERE pa.code = '1246') AS prepaid_account
+      FROM general_expenses g WHERE g.prepaid_months IS NOT NULL AND g.status = 'معتمد'
+      AND EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'expense-item' AND j.source_id = g.id::text AND j.status = 'posted') ORDER BY g.expense_date, g.id`);
+    const out: { id: string; data: J }[] = [];
+    for (const r of rows) {
+      for (const k of amortSchedule(r.total, r.prepaid_from, r.prepaid_months)) {
+        if (k.date < from || k.date > to) continue;
+        const id = `${r.id}:${k.n}`;
+        const used = await this.m(em).query(`SELECT 1 FROM gl_journals j WHERE j.source_type = 'expense-prepaid' AND j.source_id = $1 AND j.status <> 'cancelled'`, [id]);
+        if (used.length) continue;
+        out.push({ id, data: { id, date: k.date, description: r.description, debitAccountId: r.account_id, prepaidAccountId: r.prepaid_account, costCenterId: r.cost_center_id, amount: k.amount, n: k.n, of: r.prepaid_months } });
+      }
+    }
+    return out;
   }
   /** مستخلصات التوريد المعتمدة اللي مالهاش قيد شغّال */
   supplyExtractDocs(from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {

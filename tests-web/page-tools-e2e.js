@@ -22,7 +22,7 @@ const XLSX = require(path.join(__dirname, '../frontend/public/vendor/xlsx.full.m
   console.log('[#12] طباعة المصروفات والوقود');
   await page.goto(url + '/app/fuel-logs'); await page.waitForSelector('#flExport', { timeout: 20000 });
   ok(await page.$('#flPrint'), 'زر طباعة في الوقود');
-  await page.goto(url + '/app/expenses?tab=supervisors&all=1'); await page.waitForSelector('#expTable', { timeout: 20000 });
+  await page.goto(url + '/app/expenses'); await page.waitForSelector('#exCenterTable', { timeout: 20000 });
   ok(await page.$('#expPrint'), 'زر طباعة في المصروفات');
   console.log('[#7] خلايا رقمية حقيقية');
   await page.goto(url + '/app/supplier-invoices'); await page.waitForSelector('.pt-xlsx', { timeout: 20000 });

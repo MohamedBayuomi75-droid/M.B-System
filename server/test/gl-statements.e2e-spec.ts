@@ -40,14 +40,14 @@ describe('10.7 financial statements, period close and year-end closing', () => {
     await post('/api/v1/approvals/config/workflows', { documentType: 'gl-journal', levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: fm.id }] }] });
     await journal('2027-01-05', [L('1213', '50000', '0'), L('3111', '0', '50000')]);
     await journal('2027-01-20', [L('1213', '10000', '0'), L('4111', '0', '10000', 'PRJ-001')]);
-    await journal('2027-01-25', [L('5121', '3000', '0', 'PRJ-001'), L('5221', '1000', '0', 'ADM'), L('1211', '0', '4000')]);
+    await journal('2027-01-25', [L('5121', '3000', '0', 'PRJ-001'), L('6121', '1000', '0', 'ADM'), L('1211', '0', '4000')]);
   });
   afterAll(async () => t?.close());
 
   it('income statement, balance sheet (balanced with the unclosed profit) and profit by cost center', async () => {
     const s = await get(`${G}/reports/statements?from=2027-01-01&to=2027-12-31`, acc.token);
     expect([s.income.revenue.total, s.income.expenses.total, s.income.netProfit, s.shadow]).toEqual(['10000.00', '4000.00', '6000.00', true]);
-    expect(s.income.expenses.groups.map((g: { code: string; total: string }) => [g.code, g.total])).toEqual([['51', '3000.00'], ['52', '1000.00']]);
+    expect(s.income.expenses.groups.map((g: { code: string; total: string }) => [g.code, g.total])).toEqual([['51', '3000.00'], ['61', '1000.00']]);
     const bs = s.balanceSheet;
     expect([bs.assets.total, bs.liabilities.total, bs.equity.total, bs.unclosedProfit, bs.totalLiabilitiesAndEquity, bs.balanced]).toEqual(['56000.00', '0.00', '50000.00', '6000.00', '56000.00', true]);
     expect(s.byCostCenter.map((r: { code: string; profit: string }) => [r.code, r.profit])).toEqual([['ADM', '-1000.00'], ['PRJ-001', '7000.00']]);
@@ -75,7 +75,7 @@ describe('10.7 financial statements, period close and year-end closing', () => {
     const c = await post(`${G}/fiscal-years/2027/closing-entry`, {}, acc.token);
     expect([c.status, c.body.status, c.body.date, c.body.sourceType]).toEqual([201, 'draft', '2027-12-31', 'year-closing']);
     expect(c.body.lines.map((l: { accountCode: string; costCenterCode: string | null; debit: string; credit: string }) => [l.accountCode, l.costCenterCode, l.debit, l.credit]).sort())
-      .toEqual([['3131', null, '0.00', '6000.00'], ['4111', 'PRJ-001', '10000.00', '0.00'], ['5121', 'PRJ-001', '0.00', '3000.00'], ['5221', 'ADM', '0.00', '1000.00']]);
+      .toEqual([['3131', null, '0.00', '6000.00'], ['4111', 'PRJ-001', '10000.00', '0.00'], ['5121', 'PRJ-001', '0.00', '3000.00'], ['6121', 'ADM', '0.00', '1000.00']]);
     expect((await post(`${G}/fiscal-years/2027/closing-entry`, {}, acc.token)).body.code).toBe('EXISTS');
     expect((await approveAndPost(c.body.id)).status).toBe('posted');
     const s = await get(`${G}/reports/statements?from=2027-01-01&to=2027-12-31`, acc.token);

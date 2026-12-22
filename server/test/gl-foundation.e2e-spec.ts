@@ -56,7 +56,7 @@ describe('10.1 gl foundation', () => {
     expect((await add({ code: '61', name: 'ن', type: 'expense' })).body.message).toBe('الحساب الرئيسي (المستوى الأول) كوده رقم واحد');
     const a = await add({ code: '1215', name: 'خزينة موقع الشروق', parentId: p121.id, type: 'expense' });
     expect([a.status, a.body.level, a.body.type, a.body.normalSide, a.body.postable, a.body.requiresCostCenter]).toEqual([201, 4, 'asset', 'debit', true, false]);
-    const e = await add({ code: '5228', name: 'ضيافة', parentId: (await byCode('522')).id });
+    const e = await add({ code: '6128', name: 'ضيافة', parentId: (await byCode('612')).id });
     expect(e.body.requiresCostCenter).toBe(true);
     // تعديل الاسم والكود (مالوش فروع)، والتعارض
     const u = await patch(`${G}/accounts/${a.body.id}`, { rev: a.body.rev, name: 'عهدة موقع الشروق', code: '1216' }, accountant);

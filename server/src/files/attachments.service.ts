@@ -19,6 +19,7 @@ export const CLIENT_DOC_OWNERS: Record<string, { table: string; page: string }> 
   'client-contracts': { table: 'client_contracts', page: 'clients.contracts' }, 'client-certificates': { table: 'client_certificates', page: 'clients.invoices' },
   'client-collections': { table: 'client_collections', page: 'clients.collections' }, 'client-guarantees': { table: 'client_guarantees', page: 'clients.guarantees' },
   'client-boqs': { table: 'client_boqs', page: 'clients.boqs' }, 'client-surveys': { table: 'client_surveys', page: 'clients.workSurveys' },
+  'general-expenses': { table: 'general_expenses', page: 'expenses' },
 };
 const COLS = 'id, owner_collection, owner_id, filename, kind, mime, size_bytes, sha256, created_at, version, version_of, superseded_at';
 

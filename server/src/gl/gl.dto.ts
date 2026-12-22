@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
+import { IsMoneyString } from '../common/money.validators';
+import { COST_TYPE_CODES } from './expense-items-rules';
 import { ACCOUNT_TYPES, COST_CENTER_KINDS } from './gl-rules';
 
 export class CreateAccountDto {
@@ -96,7 +98,7 @@ export class UpdateTreasuryDto {
 
 // ---------------- 10.4 الترحيل من المستندات
 export class GenerateBatchDto {
-  @ApiProperty({ enum: ['supplier-invoice', 'supplier-return', 'supplier-payment', 'worker-payment', 'cost', 'expense-advance', 'expense-general', 'labor-accrual', 'equipment-accrual', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'stock-receipt', 'stock-issue', 'stock-adjustment', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal', 'cheque-settlement', 'supply-extract'] }) @IsIn(['supplier-invoice', 'supplier-return', 'supplier-payment', 'worker-payment', 'cost', 'expense-advance', 'expense-general', 'labor-accrual', 'equipment-accrual', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'stock-receipt', 'stock-issue', 'stock-adjustment', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal', 'cheque-settlement', 'supply-extract']) docType: string;
+  @ApiProperty({ enum: ['supplier-invoice', 'supplier-return', 'supplier-payment', 'worker-payment', 'cost', 'expense-advance', 'expense-general', 'labor-accrual', 'equipment-accrual', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'stock-receipt', 'stock-issue', 'stock-adjustment', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal', 'cheque-settlement', 'supply-extract', 'expense-item', 'expense-prepaid', 'expense-payment'] }) @IsIn(['supplier-invoice', 'supplier-return', 'supplier-payment', 'worker-payment', 'cost', 'expense-advance', 'expense-general', 'labor-accrual', 'equipment-accrual', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'stock-receipt', 'stock-issue', 'stock-adjustment', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal', 'cheque-settlement', 'supply-extract', 'expense-item', 'expense-prepaid', 'expense-payment']) docType: string;
   @ApiProperty() @Matches(DATE) dateFrom: string;
   @ApiProperty() @Matches(DATE) dateTo: string;
 }
@@ -145,4 +147,25 @@ export class ActivationRecordDto {
 export class ActivationSwitchDto {
   @ApiProperty() @IsInt() @Min(1) rev: number;
   @ApiProperty({ description: 'سبب / مرجع التفعيل أو الرجوع لوضع الظل' }) @IsString() @MaxLength(2000) reason: string;
+}
+export class UpdateExpenseItemDto {
+  @ApiProperty() @IsInt() @Min(1) rev: number;
+  @ApiPropertyOptional({ enum: COST_TYPE_CODES }) @IsOptional() @IsIn(COST_TYPE_CODES) costType?: string;
+  @ApiPropertyOptional({ description: 'false = الحساب بيتغذّى تلقائياً ومقفول للإدخال اليدوي' }) @IsOptional() @IsBoolean() manualEntry?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() requiresProject?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() requiresAttachment?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() splittable?: boolean;
+  @ApiPropertyOptional({ nullable: true, description: 'الحد الأقصى للمصروف الواحد (نص عشري موجب)، أو null لإلغائه' }) @IsOptional() @ValidateIf((_o, v) => v !== null) @IsMoneyString() maxAmount?: string | null;
+}
+
+// ---------------- مرحلة و: تقرير التكاليف من الأستاذ
+export class CostLedgerQuery {
+  @ApiPropertyOptional() @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) from?: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) to?: string;
+}
+export class CostLedgerLinesQuery extends CostLedgerQuery {
+  @ApiPropertyOptional({ description: 'فرع التكلفة 511..516 و521' }) @IsOptional() @IsIn(['511', '512', '513', '514', '515', '516', '521']) family?: string;
+  @ApiPropertyOptional({ description: 'no-center = بدون مركز، unallocated = مركز مش مشروع' }) @IsOptional() @IsIn(['no-center', 'unallocated']) exception?: string;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) offset?: number;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
 }

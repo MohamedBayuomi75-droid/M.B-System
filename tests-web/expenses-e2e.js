@@ -1,4 +1,4 @@
-// المصاريف (13م.4ج، DEC-0156 م-2): لوحات الفئات والأقسام والجدول، ونافذة المصروف بالبنود (والمعدة)، والنسخة القديمة (supervisorExpenses)،
+// المصاريف (13م.4ج، DEC-0156 م-2): الجدول الموحّد بالفلاتر، ونافذة المصروف بالبنود (والمعدة)، والنسخة القديمة (supervisorExpenses)،
 // وإدارة البنود والأقسام، والتفاصيل، والحذف، و«عرض فقط». الواجهة القديمة شايفة نفس السجلات.
 // التشغيل: node tests-web/expenses-e2e.js (build للسيرفر والواجهة + PostgreSQL). بيانات تجريبية بس.
 'use strict';
@@ -11,7 +11,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   const settle = (ms = 400) => page.waitForTimeout(ms);
   let adminTok = await page.evaluate(() => WebSession.token());
   page.on('request', (r) => { const h = r.headers().authorization; if (h && !r.headers()['x-e2e'] && /\/api\//.test(r.url()) && h.startsWith('Bearer ')) adminTok = h.slice(7); });
-  page.on('dialog', (d) => d.accept());
+  page.on('dialog', (d) => d.accept('سبب تجريبي'));
   const api = (m, u, body, tok) => page.evaluate(async ([m, u, body, tok]) => {
     const res = await fetch(u, { method: m, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok, 'x-e2e': '1' }, body: body ? JSON.stringify(body) : undefined });
     let j = null; try { j = await res.json(); } catch (e) { /* */ } return { status: res.status, body: j };
@@ -31,22 +31,19 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   eq((await api('POST', '/api/v1/expenses/sections', { tab: 'workers', op: 'add', name: 'أكل' })).status, 201, 'قسم «أكل»');
   eq((await api('POST', '/api/v1/expenses/sections', { tab: 'supervisors', op: 'add', name: 'انتقالات' })).status, 201, 'قسم «انتقالات»');
 
-  console.log('[13م.4ج] لوحات الفئات والأقسام والجدول');
-  await page.goto(url + '/app/expenses'); await page.waitForSelector('.exp-kind-board', { timeout: 20000 }); await settle(300);
-  eq((await texts('.exp-kind-board .board-card-title')).length, 5, 'خمس فئات');
-  ok(await page.$('#expCompBoard'), 'لوحة التكاليف الشاملة');
-  await Promise.all([listResp(), page.click('.exp-kind-board[data-exp-tab="workers"]')]); await settle(300);
-  eq(await texts('.exp-sec-board .board-card-title'), ['الكل', 'أكل'], 'لوحات الأقسام');
-  await Promise.all([listResp(), page.click('.exp-sec-board[data-exp-sec="أكل"]')]); await settle(300);
-  eq(await page.innerText('#expCount'), '1', 'جدول القسم');
-  eq(await texts('#expTable tbody tr td:nth-child(3)'), ['وجبات'], 'بند المصروف');
+
+  console.log('[مركز المصروفات] جدول موحّد بالفلاتر');
+  await page.goto(url + '/app/expenses'); await page.waitForSelector('#exCenterTable', { timeout: 20000 }); await settle(500);
+  eq(await page.innerText('#exCount2'), '1', 'سجل واحد');
+  eq(await texts('#exCenterTable tbody tr td:nth-child(4)'), ['وجبات'], 'البند');
+  ok((await page.innerText('#exCenterTable tbody tr td:nth-child(7)')).includes('غير مرحَّل'), 'غير مرحَّل');
   await page.click('.btn-view-exp[data-id="x1"]'); await page.waitForSelector('#expDetail');
   eq(await texts('#expDetLines tbody td:first-child'), ['وجبات'], 'تفاصيل المصروف بالبنود');
+  ok(await page.$('#expDetail app-attachments'), 'لوحة المرفقات في التفاصيل');
   await page.click('#expDetail .modal-close');
 
-  console.log('[13م.4ج] مصروف مشرف بالبنود (والنسخة القديمة)');
-  await Promise.all([listResp(), page.goBack()]); await Promise.all([listResp(), page.goBack()]); await settle(200);
-  await Promise.all([listResp(), page.click('.exp-kind-board[data-exp-tab="supervisors"]')]); await settle(300);
+  console.log('[مركز المصروفات] مصروف مشرف بالبنود (والنسخة القديمة)');
+  await page.selectOption('#exNewKind', 'supervisor');
   await page.click('#btnAddExp'); await page.waitForSelector('#expModal');
   eq(await page.inputValue('#exSection'), 'انتقالات', 'نوع المصاريف = أول قسم');
   await page.selectOption('#exPerson', 's1');
@@ -54,15 +51,16 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.click('#btnExAddLine');
   await page.fill('#exLines .ex-line:nth-child(2) .ex-item', 'بند تجريبي'); await page.fill('#exLines .ex-line:nth-child(2) .ex-amt', '50');
   eq(await page.innerText('#exTotal'), '150', 'الإجمالي');
-  await Promise.all([page.waitForResponse((x) => x.url().endsWith('/api/v1/expenses') && x.request().method() === 'POST'), page.click('#btnSaveEx')]); await settle(500);
+  await Promise.all([page.waitForResponse((x) => x.url().endsWith('/api/v1/expenses') && x.request().method() === 'POST'), page.click('#btnSaveEx')]); await settle(800);
   ok(!(await page.$('#expModal')), 'اتحفظ');
-  const sup = (await api('GET', '/api/v1/expenses?tab=supervisors')).body;
-  eq([sup.all.count, sup.all.total], [1, 150], 'المشرفون: سجل بـ 150');
+  const sup = (await api('GET', '/api/v1/expenses/center?kind=supervisor')).body;
+  eq([sup.count, sup.total], [1, 150], 'المشرفون: سجل بـ 150');
   const sid = sup.rows[0].id;
   eq(sup.rows[0].type, '2 بنود', 'النوع = «2 بنود»');
 
-  console.log('[13م.4ج] إدارة البنود');
-  await Promise.all([listResp(), page.click('.exp-sec-board[data-show-all="1"]')]); await settle(300);
+  console.log('[مركز المصروفات] فلتر الفئة وإدارة البنود');
+  await page.click('[data-ck="supervisor"]'); await settle(700);
+  eq(await page.innerText('#exCount2'), '1', 'فلتر المشرفين');
   await page.click(`.btn-edit-exp[data-id="${sid}"]`); await page.waitForSelector('#expModal');
   eq(await page.inputValue('#exLines .ex-line:nth-child(2) .ex-item'), 'بند تجريبي', 'التعديل بالبنود');
   await page.click('#btnExManageItems'); await page.waitForSelector('#expItemsModal');
@@ -72,34 +70,29 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   ok(!(await page.$('#pItemList .pitem-row[data-item="بند للحذف"]')), 'حذف بند من القايمة');
   await page.click('#expItemsModal .modal-close'); await page.click('#expModal .modal-close');
 
-  console.log('[13م.4ج] مصروف معدة');
-  await Promise.all([listResp(), page.goBack()]); await Promise.all([listResp(), page.goBack()]); await settle(200);
-  await Promise.all([listResp(), page.click('.exp-kind-board[data-exp-tab="equipment"]')]); await settle(300);
-  ok(await page.$('#btnExpFuel'), '⛽ صرف وقود');
+  console.log('[مركز المصروفات] مصروف معدة');
+  await page.selectOption('#exNewKind', 'equipment');
   await page.click('#btnAddExp'); await page.waitForSelector('#vexpDept');
   await page.selectOption('#exPerson', 'q1');
   await page.fill('#exLines .ex-line:nth-child(1) .ex-item', 'الضريبة السنوية'); await page.fill('#exLines .ex-line:nth-child(1) .ex-amt', '400');
-  await Promise.all([page.waitForResponse((x) => x.url().endsWith('/api/v1/expenses') && x.request().method() === 'POST'), page.click('#btnSaveEx')]); await settle(500);
-  ok((await page.innerText('#expTitle')).includes('كل'), 'بعد الحفظ: جدول المعدات');
-  eq(await texts('#expTable tbody tr td:nth-child(2)'), ['لودر كبير'], 'اسم المعدة');
+  await Promise.all([page.waitForResponse((x) => x.url().endsWith('/api/v1/expenses') && x.request().method() === 'POST'), page.click('#btnSaveEx')]); await settle(800);
+  await page.click('[data-ck="equipment"]'); await settle(700);
+  eq(await texts('#exCenterTable tbody tr td:nth-child(3)'), ['لودر كبير'], 'اسم المعدة');
 
-  console.log('[13م.4ج] الأقسام');
-  await Promise.all([listResp(), page.goBack()]); await settle(200);
+  console.log('[مركز المصروفات] الأقسام');
+  await page.click('#btnExpAdmin'); await page.waitForSelector('#expAdminModal');
+  await page.selectOption('#admKind', 'equipment'); await settle(500);
   await page.click('#btnExpAddSec'); await page.fill('#expSecName', 'تشغيل');
-  await Promise.all([listResp(), page.click('#btnDoExpSec')]); await settle(300);
-  eq(await texts('.exp-sec-board .board-card-title'), ['الكل', 'تشغيل'], 'قسم جديد');
-  ok((await page.innerText('.exp-sec-board[data-exp-sec="تشغيل"]')).includes('🔧'), 'أيقونة القسم');
+  await page.click('#btnDoExpSec'); await settle(600);
+  eq((await api('GET', '/api/v1/expenses/options?kind=equipment')).body.sections.includes('تشغيل'), true, 'قسم جديد');
+  await page.click('#expAdminModal .modal-close');
 
-  console.log('[13م.4ج] الواجهة القديمة شايفة نفس السجلات');
-  await page.goto(url + '/app/');
-  adminTok = await page.evaluate(() => WebSession.token());
+  console.log('[مركز المصروفات] الإلغاء بسبب (سلة)');
+  await page.click('[data-ck="supervisor"]'); await settle(700);
+  await Promise.all([page.waitForResponse((x) => /\/cancel$/.test(x.url())), page.click(`.btn-del-exp[data-id="${sid}"]`)]); await settle(800);
+  eq(await page.innerText('#exCount2'), '0', 'اتلغى');
 
-  console.log('[13م.4ج] الحذف');
-  await page.goto(url + '/app/expenses?tab=supervisors&all=1'); await page.waitForSelector('#expTable', { timeout: 20000 }); await settle(300);
-  await Promise.all([listResp(), page.click(`.btn-del-exp[data-id="${sid}"]`)]); await settle(300);
-  eq(await page.innerText('#expCount'), '0', 'اتحذف');
-
-  console.log('[13م.4ج] «عرض فقط»');
+  console.log('[مركز المصروفات] «عرض فقط»');
   eq((await api('POST', '/api/users', { username: 'ex_v', password: 'Data#User#2026', name: 'مشاهد', role: 'viewer' })).status, 201, 'مستخدم «عرض فقط»');
   const ctx2 = await browser.newContext({ viewport: { width: 1400, height: 900 }, locale: 'ar-EG' });
   const p2 = await ctx2.newPage();
@@ -107,7 +100,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await p2.goto(url + '/app/login'); await p2.waitForSelector('input[type="password"]');
   await p2.fill('#username', 'ex_v'); await p2.fill('#password', 'Data#User#2026'); await p2.click('#loginBtn');
   await p2.waitForTimeout(1500);
-  await p2.goto(url + '/app/expenses?tab=workers&all=1'); await p2.waitForSelector('#expTable', { timeout: 20000 }); await p2.waitForTimeout(300);
+  await p2.goto(url + '/app/expenses'); await p2.waitForSelector('#exCenterTable', { timeout: 20000 }); await p2.waitForTimeout(500);
   ok(await p2.$('#btnAddExp:disabled') && await p2.$('.btn-edit-exp:disabled') && await p2.$('.btn-del-exp:disabled'), 'مفيش إضافة ولا تعديل ولا حذف');
   ok(!p2err.some((x) => /40[0-9]/.test(x)), 'مفيش أخطاء طلبات في الكونسول', p2err);
   await ctx2.close();

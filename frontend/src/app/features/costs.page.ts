@@ -44,7 +44,38 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
           <label>من <input class="input" type="date" id="ccFrom" [(ngModel)]="cc.from" (ngModelChange)="loadComp()"></label>
           <label>إلى <input class="input" type="date" id="ccTo" [(ngModel)]="cc.to" (ngModelChange)="loadComp()"></label>
           <button type="button" class="btn btn-outline btn-sm" id="ccClear" (click)="cc = { q: '', from: '', to: '' }; loadComp()">مسح</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btnLedger" (click)="toggleLedger()">{{ ledgerOn() ? 'إخفاء تكاليف الأستاذ' : '📒 تكاليف الأستاذ (مجموعة 5)' }}</button>
         </div>
+        @if (ledgerOn()) {
+          <div id="ledgerPanel" style="border:1px solid var(--line,#ddd);border-radius:10px;padding:12px;margin-bottom:14px;">
+            @if (ledger(); as L) {
+              <div class="stats-row" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:10px;">
+                @for (c of L.cards; track c.code) { <div class="stat-card" [attr.data-fam]="c.code" style="cursor:pointer;" (click)="ledgerFam(c.code)"><div class="num">{{ ledgerMoney(c.net) }}</div><div class="lbl">{{ c.code }} — {{ c.name }}</div>@if (c.pendingCount) { <div style="font-size:11px;color:var(--ink-soft);">ملتزم لسه ماترحّلش: {{ ledgerMoney(c.pendingSum) }}</div> }</div> }
+                <div class="stat-card"><div class="num" id="ledgerTotal">{{ ledgerMoney(L.total) }}</div><div class="lbl">إجمالي التكاليف (مرحَّل)</div></div>
+              </div>
+              <div id="ledgerRecon" style="font-size:12.5px;margin-bottom:8px;" [style.color]="L.reconciliation.balanced ? 'inherit' : 'var(--debt)'">
+                التسوية: الأستاذ {{ ledgerMoney(L.reconciliation.ledger) }} — مجموع الفروع {{ ledgerMoney(L.reconciliation.byFamilies) }} — مجموع المراكز {{ ledgerMoney(L.reconciliation.byCenters) }} — مجموع المصادر {{ ledgerMoney(L.reconciliation.bySources) }}
+                <span class="badge" [class.badge-ok]="L.reconciliation.balanced">{{ L.reconciliation.balanced ? 'متطابقة' : 'فيه فرق' }}</span>
+              </div>
+              <div id="ledgerExc" style="font-size:12.5px;display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                <button type="button" class="btn btn-outline btn-sm" id="exNoCenter" (click)="ledgerExc('no-center')">بدون مركز تكلفة: {{ L.exceptions.noCenter.lines }} ({{ ledgerMoney(L.exceptions.noCenter.net) }})</button>
+                <button type="button" class="btn btn-outline btn-sm" id="exUnalloc" (click)="ledgerExc('unallocated')">غير موزَّع على مشروع: {{ L.exceptions.unallocated.lines }} ({{ ledgerMoney(L.exceptions.unallocated.net) }})</button>
+                <span class="badge" id="exCommit" [title]="L.commitments.note">ملتزم ولسه ماترحّلش (خارج الأرقام): {{ L.commitments.count }} ({{ ledgerMoney(L.commitments.sum) }})</span>
+                @if (lf.family || lf.exception) { <button type="button" class="btn btn-outline btn-sm" id="exClear" (click)="ledgerExc(''); ledgerFam('')">مسح الفلتر</button> }
+              </div>
+              @if (ledgerLines(); as LL) {
+                <div class="table-wrap"><table class="data-table" id="ledgerTable">
+                  <thead><tr><th>القيد</th><th>التاريخ</th><th>المصدر</th><th>الحساب</th><th>مركز التكلفة</th><th>الصافي</th><th>البيان</th></tr></thead>
+                  <tbody>
+                    @for (x of LL.rows; track $index) { <tr><td>{{ x.journalNumber }}</td><td>{{ x.date }}</td><td>{{ x.sourceLabel }}@if (x.docCode) { <div style="font-size:11px;color:var(--ink-soft);">{{ x.docCode }}</div> }</td><td>{{ x.accountCode }} — {{ x.accountName }}</td><td>{{ x.costCenter || '— (بدون)' }}</td><td>{{ ledgerMoney(x.net) }}</td><td>{{ x.description }}</td></tr> }
+                    @empty { <tr><td colspan="7" style="text-align:center;color:var(--ink-soft);">مفيش سطور تكلفة مرحَّلة في الفترة دي</td></tr> }
+                  </tbody>
+                </table></div>
+                @if (LL.total > LL.limit) { <div class="btn-row" style="margin-top:8px;justify-content:center;"><button type="button" class="btn btn-outline btn-sm" id="ledgerPrev" [disabled]="LL.offset === 0" (click)="ledgerPage(-1)">السابق</button><span>{{ LL.offset + 1 }} – {{ ledgerEnd(LL) }} من {{ LL.total }}</span><button type="button" class="btn btn-outline btn-sm" id="ledgerNext" [disabled]="LL.offset + LL.limit >= LL.total" (click)="ledgerPage(1)">التالي</button></div> }
+              }
+            } @else { <p id="ledgerMsg">{{ ledgerErr() || 'جاري التحميل…' }}</p> }
+          </div>
+        }
         @if (comp(); as c) {
           <div class="stats-row" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:14px;">
             <div class="stat-card"><div class="num">{{ fmtNew(c.totals.new.total) }}</div><div class="lbl">إجمالي التكلفة</div></div>
@@ -120,7 +151,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
             <h2 class="page-title" style="margin:10px 0 0;">{{ t()?.label }} — {{ section() || 'الكل' }}</h2>
           </div>
           <div class="btn-row page-header-actions" style="display:flex;flex-wrap:nowrap;gap:8px;align-items:center;">
-            <span class="page-export-bar" style="display:inline-flex;flex-wrap:nowrap;gap:6px;align-items:center;"></span>
+            <span class="page-export-bar" style="display:inline-flex;flex-wrap:nowrap;gap:6px;align-items:center;"><app-page-tools table="#cstTable" title="التكاليف" file="التكاليف.xlsx" /></span>
             <button class="btn btn-primary" id="btnAddCost" [disabled]="!canAdd" (click)="openEdit(null)">+ إضافة تكلفة</button>
           </div>
         </div>
@@ -138,7 +169,6 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
           <div class="stat-card"><div class="num">{{ t()?.cards?.count ?? 0 }}</div><div class="lbl">عدد التكاليف</div></div>
           <div class="stat-card" [class.debt]="t()?.cards?.total"><div class="num">{{ fmtMoney(t()?.cards?.total) }}</div><div class="lbl">الإجمالي</div></div>
         </div>
-        <app-page-tools table="#cstTable" title="التكاليف" file="التكاليف.xlsx" />
         <div class="table-wrap"><table class="data-table" id="cstTable">
           <thead><tr><th>التاريخ</th><th>الاسم</th><th>البند</th><th>القسم</th><th>المشروع</th><th>ملاحظات</th><th>المبلغ</th><th></th></tr></thead>
           <tbody>
@@ -274,6 +304,11 @@ export class CostsPage implements OnInit {
   readonly secList = computed<string[]>(() => (this.t()?.sections || []).filter((s: P) => !s.all).map((s: P) => s.name));
   f: P = { ...EMPTY }; fq: P = { ...EMPTY };
   cc = { q: '', from: '', to: '' };
+  readonly ledgerOn = signal(false);
+  readonly ledger = signal<P | null>(null);
+  readonly ledgerLines = signal<P | null>(null);
+  readonly ledgerErr = signal('');
+  lf = { family: '', exception: '', offset: 0 };
   e: P = {}; lines: Line[] = [];
   newItem = ''; secName = ''; secOld = '';
   private qTimer?: ReturnType<typeof setTimeout>;
@@ -281,15 +316,15 @@ export class CostsPage implements OnInit {
   tabOf = (k: string) => TAB_OF[k] || 'workers';
   total() { return this.lines.reduce((s, l) => s + toInt(l.amount), 0); }
 
+  private readonly route = inject(ActivatedRoute);
   /** ملخص الصفحة الرئيسية: توزيع التكلفة الشاملة على المصادر التسعة (نفس أرقام «تكلفة المشاريع الشاملة») */
   readonly landing = computed(() => {
     const c = this.comp(); if (!c) return null;
     return { projects: c.rows.length, grand: c.totals.new.total, items: c.cols.map((k: P) => ({ id: k.key, label: k.label, count: c.rows.filter((r: P) => +r.new[k.key] > 0).length, total: c.totals.new[k.key] })) };
   });
-  private readonly route = inject(ActivatedRoute);
   ngOnInit() {
-    void this.loadComp();
     void this.loadBoards();
+    void this.loadComp();
     const q = this.route.snapshot.queryParamMap; // 11.2: من لوحة الإدارة بنفس الفترة
     if (q.get('view') === 'comprehensive') { this.cc = { q: '', from: q.get('from') || '', to: q.get('to') || '' }; this.openComp(); }
   }
@@ -306,10 +341,26 @@ export class CostsPage implements OnInit {
     try { this.t.set(await firstValueFrom(this.http.get<P>('/api/v1/costs/table', { params }))); } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); }
   }
   openComp() { this.tab.set('__all'); void this.loadComp(); }
+  async toggleLedger() { this.ledgerOn.set(!this.ledgerOn()); if (this.ledgerOn()) await this.loadLedger(); }
+  ledgerMoney(v: unknown) { const [i, d = ''] = String(v ?? '0').split('.'); const neg = i.startsWith('-'); const g = i.replace('-', '').replace(/\B(?=(\d{3})+(?!\d))/g, ','); return `${neg ? '-' : ''}${g}.${d.slice(0, 2).padEnd(2, '0')} ج.م`; }
+  ledgerEnd(l: P) { return Math.min(l.offset + l.limit, l.total); }
+  ledgerFam(f: string) { this.lf = { ...this.lf, family: f, offset: 0 }; void this.loadLedger(); }
+  ledgerExc(e: string) { this.lf = { ...this.lf, exception: e, offset: 0 }; void this.loadLedger(); }
+  ledgerPage(d: number) { this.lf = { ...this.lf, offset: Math.max(0, this.lf.offset + d * 50) }; void this.loadLedger(); }
+  async loadLedger() {
+    let p = new HttpParams(); if (this.cc.from) p = p.set('from', this.cc.from); if (this.cc.to) p = p.set('to', this.cc.to);
+    let lp = p.set('limit', '50').set('offset', String(this.lf.offset)); if (this.lf.family) lp = lp.set('family', this.lf.family); if (this.lf.exception) lp = lp.set('exception', this.lf.exception);
+    this.ledgerErr.set('');
+    try {
+      this.ledger.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/cost-ledger/summary', { params: p })));
+      this.ledgerLines.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/cost-ledger/lines', { params: lp })));
+    } catch (err) { this.ledger.set(null); this.ledgerErr.set(errorMessage(err, 'تعذر تحميل تكاليف الأستاذ')); }
+  }
   async loadComp(debounce = false) {
     clearTimeout(this.qTimer);
     if (debounce) { this.qTimer = setTimeout(() => void this.loadComp(), 250); return; }
     let params = new HttpParams(); for (const [k, v] of Object.entries(this.cc)) if (v) params = params.set(k, v);
+    if (this.ledgerOn()) void this.loadLedger();
     try { this.comp.set(await firstValueFrom(this.http.get<P>('/api/v1/project-cost', { params }))); } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); }
   }
   private async loadOpts() { this.opts.set(await firstValueFrom(this.http.get<P>('/api/v1/costs/form-options'))); }

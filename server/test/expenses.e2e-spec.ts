@@ -121,4 +121,43 @@ describe('13M.4c expenses', () => {
     const none = await newUser(t, admin, 'ex_none', 'custom');
     expect((await t.http().get(E).set(bearer(none.token))).status).toBe(403);
   });
+  it('center: one table for all kinds, filters, totals by kind and month, attachments and posting markers, 403 first', async () => {
+    expect((await sync(t, admin, { changes: [
+      up('expenses', 'c1', { personKind: 'worker', personId: 'w1', date: '2026-05-10', type: 'سكن', amount: 300, section: 'مركز', project: 'مشروع ألف', notes: '' }),
+      up('expenses', 'c2', { personKind: 'supervisor', personId: 's1', date: '2026-06-02', type: 'انتقالات', amount: 200, section: 'مركز', project: 'مشروع ألف', notes: '' }),
+      up('expenses', 'c3', { personKind: 'equipment', personId: 'q1', date: '2026-06-20', type: 'صيانة', amount: 500, section: 'مركز', project: 'مشروع ألف', notes: '' }),
+    ] })).status).toBe(200);
+    const all = await get('/center?section=' + encodeURIComponent('مركز'));
+    expect([all.count, all.total, all.unposted, all.noFiles]).toEqual([3, 1000, 3, 3]);
+    expect(all.rows.map((r: { id: string }) => r.id)).toEqual(['c3', 'c2', 'c1']); // الأحدث أولًا
+    expect(all.byKind.filter((k: { count: number }) => k.count).map((k: { kind: string; total: number }) => [k.kind, k.total]).sort()).toEqual([['equipment', 500], ['supervisor', 200], ['worker', 300]]);
+    expect((await get('/center?kind=general')).rows.every((r: { personId: string }) => !r.personId)).toBe(true); // مصروفات عامة من غير شخص
+    expect(all.byKind.map((k: { kind: string }) => k.kind)).toContain('general');
+    expect(all.byMonth).toEqual([{ month: '2026-05', total: 300 }, { month: '2026-06', total: 700 }]);
+    const eq = await get('/center?section=' + encodeURIComponent('مركز') + '&kind=equipment');
+    expect([eq.count, eq.total, eq.byKind.reduce((n: number, k: { count: number }) => n + k.count, 0)]).toEqual([1, 500, 3]); // الفئة ما بتغيّرش عدّادات الفئات
+    expect((await get('/center?section=' + encodeURIComponent('مركز') + '&from=2026-06-01')).total).toBe(700);
+    expect((await get('/center?section=' + encodeURIComponent('مركز') + '&limit=1&offset=1')).rows.map((r: { id: string }) => r.id)).toEqual(['c2']);
+    // مرفق وقيد مرحّل
+    await t.ds.query(`INSERT INTO attachments (owner_collection, owner_id, filename, mime, size_bytes, content, sha256, kind) VALUES ('expenses', 'c1', 'f.pdf', 'application/pdf', 3, '\\x25504446', repeat('a', 64), 'pdf')`);
+    expect((await get('/center?section=' + encodeURIComponent('مركز') + '&attached=yes')).rows.map((r: { id: string; attachments: number }) => [r.id, r.attachments])).toEqual([['c1', 1]]);
+    expect((await get('/center?section=' + encodeURIComponent('مركز') + '&attached=no')).count).toBe(2);
+    expect((await get('/center?section=' + encodeURIComponent('مركز') + '&posted=yes')).count).toBe(0);
+    // حدّ المرفق الإجباري: فوق 250 من غير مرفق = ناقص
+    expect((await get('/center')).threshold).toBe('0');
+    await t.http().post(`${E}/settings`).set(bearer(admin)).send({ attachThreshold: '250' }).expect(201);
+    const mi = await get('/center?section=' + encodeURIComponent('مركز') + '&missing=yes');
+    expect(mi.rows.map((r: { id: string }) => r.id)).toEqual(['c3']); // c1 (300) ليه مرفق، c2 (200) تحت الحد
+    expect(mi.rows[0].missingAttachment).toBe(true);
+    expect((await get('/center')).missing).toBeGreaterThanOrEqual(1);
+    // إلغاء بسبب إجباري (سلة) + سجل مراجعة
+    expect((await t.http().post(`${E}/c2/cancel`).set(bearer(admin)).send({ reason: 'x' })).status).toBe(400);
+    await t.http().post(`${E}/c2/cancel`).set(bearer(admin)).send({ reason: 'تسجيل مكرر' }).expect(201);
+    expect((await get('/center?section=' + encodeURIComponent('مركز'))).rows.map((r: { id: string }) => r.id)).toEqual(['c3', 'c1']);
+    const [au] = await t.ds.query(`SELECT details FROM audit_log WHERE action = 'ui' AND details->>'action' = 'إلغاء مصروف' ORDER BY at DESC LIMIT 1`);
+    expect(au.details.details).toContain('تسجيل مكرر');
+    const none = await newUser(t, admin, 'ex_center_none', 'custom');
+    expect((await t.http().get(`${E}/center?kind=bogus`).set(bearer(none.token))).status).toBe(403); // 403 قبل 400
+    expect((await t.http().get(`${E}/center?kind=bogus`).set(bearer(admin))).status).toBe(400);
+  });
 });

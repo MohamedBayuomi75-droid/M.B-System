@@ -1,20 +1,19 @@
-import { backStep } from '../core/back-step';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { fmtDate } from '../core/legacy-format';
 
 import { buildRows, exportReport } from '../core/report-export';
 import { errorMessage } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
-import { CostSummaryComponent } from './cost-summary.component';
 import { money } from './supplier-extras.shared';
+import { AttachmentsPanelComponent } from './attachments-panel.component';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type R = any;
-const PAGE = 50;
+const TAB_OF: Record<string, string> = { employee: 'employees', supervisor: 'supervisors', worker: 'workers', driver: 'drivers', equipment: 'equipment' };
 
 /**
  * المصاريف (expenses) — 13م.4ج، DEC-0156 م-2، بنفس شكل pages-ops.js بمستوياته التلاتة: لوحات الفئات الخمسة (ومعاها «التكاليف الشاملة»)،
@@ -23,98 +22,317 @@ const PAGE = 50;
  */
 @Component({
   selector: 'app-expenses',
-  imports: [FormsModule, RouterLink, CostSummaryComponent],
+  imports: [FormsModule, RouterLink, AttachmentsPanelComponent],
   template: `
     <div class="page" id="expensesPage">
       @if (error()) { <div class="alert alert-danger" id="expError">{{ error() }}</div> }
       @if (d(); as d) {
-        @if (!tab) {
-          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:18px;">
-            <div><h2 class="page-title" style="margin:0;">المصاريف</h2><p class="page-sub" style="margin:4px 0 0;">اختر فئة للدخول وإدارة المصاريف والأقسام</p></div>
-          </div>
-          <app-cost-summary idPrefix="exp" grandLabel="إجمالي المصاريف (كل الفئات)" [items]="d.boards" [grand]="sumTotal(d.boards)" (pick)="step.push(() => openTab($event))" />
-          <div class="board-grid exp-kind-boards">
-            <a class="board-card" id="expCompBoard" routerLink="/costs" [queryParams]="{ view: 'comprehensive' }"><div class="board-card-icon">📊</div><div class="board-card-title">التكاليف الشاملة</div><div class="board-card-meta"><span>كل المصادر + الموردين + المخازن</span></div></a>
-            @for (b of d.boards; track b.id) {
-              <button type="button" class="board-card exp-kind-board" [attr.data-exp-tab]="b.id" (click)="step.push(() => openTab(b.id))">
-                <div class="board-card-icon">{{ b.icon }}</div><div class="board-card-title">{{ b.label }}</div>
-                <div class="board-card-meta"><span>{{ b.count }} سجل</span><span class="board-card-amt">{{ money(b.total) }}</span></div>
-              </button>
-            }
-          </div>
-        } @else if (!d.tab) { <p>جاري التحميل…</p> } @else if (!showAll) {
           <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-            <div>
-              <h2 class="page-title" style="margin:10px 0 0;">{{ d.tab?.label }}</h2>
-              <p class="page-sub" style="margin:4px 0 0;">أقسام المصاريف — اضغط لوحة للدخول أو أضف قسماً جديداً</p>
-            </div>
+            <div><h2 class="page-title" style="margin:0;">مركز المصروفات</h2><p class="page-sub" style="margin:4px 0 0;">كل المصروفات في جدول واحد — فلتر بالفئة والمشروع والفترة، وشوف المرحَّل في الدفتر والمرفقات</p></div>
             <div class="btn-row page-header-actions">
-              <button type="button" class="btn btn-outline btn-sm" id="btnExpAddSec" [disabled]="!d.can.add" (click)="secOpen('add')">إضافة قسم</button>
-              <button type="button" class="btn btn-outline btn-sm" id="btnExpRenSec" [disabled]="!d.can.edit" (click)="secOpen('rename')">تعديل قسم</button>
-              <button type="button" class="btn btn-outline btn-sm" id="btnExpDelSec" [disabled]="!d.can.delete" (click)="secOpen('delete')">حذف قسم</button>
-              @if (d.tab?.kind === 'equipment') { <a class="btn btn-outline" id="btnExpFuel" routerLink="/fuel-logs" [queryParams]="{ add: 1 }">⛽ صرف وقود</a> }
-              <button type="button" class="btn btn-primary" id="btnAddExp" [disabled]="!d.can.add" (click)="openForm(null)">+ مصروف</button>
-            </div>
-          </div>
-          <div class="board-grid exp-sec-boards">
-            <button type="button" class="board-card exp-sec-board" data-exp-sec="" data-show-all="1" (click)="step.push(() => openSection(''))"><div class="board-card-icon">📂</div><div class="board-card-title">الكل</div>
-              <div class="board-card-meta"><span>{{ d.all.count }} سجل</span><span class="board-card-amt">{{ money(d.all.total) }}</span></div></button>
-            @for (s of d.sectionBoards; track s.name) {
-              <button type="button" class="board-card exp-sec-board" [attr.data-exp-sec]="s.name" (click)="step.push(() => openSection(s.name))"><div class="board-card-icon">{{ s.icon }}</div><div class="board-card-title">{{ s.name }}</div>
-                <div class="board-card-meta"><span>{{ s.count }} سجل</span><span class="board-card-amt">{{ money(s.total) }}</span></div></button>
-            }
-          </div>
-        } @else {
-          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-            <div>
-              <h2 class="page-title" style="margin:10px 0 0;" id="expTitle">{{ section ? '📁 ' + section : '📂 كل ' + d.tab?.label }}</h2>
-              <p class="page-sub" style="margin:4px 0 0;">{{ d.tab?.label }} — الأقسام من إضافتك</p>
-            </div>
-            <div class="btn-row page-header-actions">
+              <button type="button" class="btn btn-outline btn-sm" id="btnExpLimit" [disabled]="!d.can.edit" (click)="setLimit()">⚙ حدّ المرفق الإجباري</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btnExpAdmin" [disabled]="!d.can.edit" (click)="openAdmin()">الأقسام والبنود</button>
               <button type="button" class="btn btn-outline btn-sm" id="expExport" (click)="exportXlsx()">تصدير Excel</button>
               <button type="button" class="btn btn-outline btn-sm no-print" id="expPrint" (click)="print()">🖨️ طباعة</button>
-              @if (d.tab?.kind === 'equipment') { <a class="btn btn-outline" id="btnExpFuel" routerLink="/fuel-logs" [queryParams]="{ add: 1 }">⛽ صرف وقود</a> }
-              <button type="button" class="btn btn-primary" id="btnAddExp" [disabled]="!d.can.add" (click)="openForm(null)">+ مصروف</button>
+              <a class="btn btn-outline btn-sm" id="expCompBoard" routerLink="/costs" [queryParams]="{ view: 'comprehensive' }">📊 التكاليف الشاملة</a>
+              <select class="input" id="exNewKind" style="width:auto;" [(ngModel)]="newKind">@for (k of kinds; track k.kind) { <option [value]="k.kind">{{ k.label }}</option> }</select>
+              <button type="button" class="btn btn-outline" id="btnAddGx" [disabled]="!d.can.add" (click)="gxOpen(null)">+ مصروف ببند من الدليل</button>
+              <button type="button" class="btn btn-primary" id="btnAddExp" [disabled]="!d.can.add" (click)="openForm(null, newKind)">+ مصروف</button>
             </div>
           </div>
-          <div class="filters-bar filters-bar-inline" style="margin-bottom:12px;">
-            <input type="search" id="expQName" class="input" [placeholder]="'بحث باسم ' + d.tab?.personLabel + '...'" [(ngModel)]="qName" (keydown.enter)="apply()" />
-            <input type="search" id="expQType" class="input" placeholder="بحث ببند المصروف..." [(ngModel)]="qType" (keydown.enter)="apply()" />
-            <label style="font-size:13px;">من <input type="date" id="expFrom" class="input" [(ngModel)]="from" /></label>
-            <label style="font-size:13px;">إلى <input type="date" id="expTo" class="input" [(ngModel)]="to" /></label>
-            <button type="button" class="btn btn-outline btn-sm" id="expApply" (click)="apply()">تطبيق</button>
-          </div>
-          <div class="stats-row">
-            <div class="stat-card debt"><div class="num" id="expTotal">{{ money(d.total) }}</div><div class="lbl">الإجمالي</div></div>
-            <div class="stat-card"><div class="num" id="expCount">{{ d.count }}</div><div class="lbl">عدد السجلات</div></div>
-          </div>
-          <div class="table-wrap"><table class="data-table" id="expTable">
-            <thead><tr><th>التاريخ</th><th>{{ d.tab?.personLabel }}</th><th>بند المصروف</th><th>المبلغ</th><th>القسم</th><th>المشروع</th><th>البيان</th><th></th></tr></thead>
-            <tbody>
-              @for (e of rows(); track e.id) {
-                <tr [attr.data-exp]="e.id">
-                  <td>{{ fmtDate(e.date) }}</td><td><strong>{{ e.name }}</strong></td><td>{{ e.type }}</td><td><strong>{{ money(e.amount) }}</strong></td>
-                  <td>{{ e.section || '—' }}</td><td>{{ e.project || '—' }}</td><td>{{ e.notes }}</td>
-                  <td><div class="row-actions">
-                    <button type="button" class="icon-btn btn-view-exp" [attr.data-id]="e.id" title="عرض" (click)="view(e.id)">👁️</button>
-                                        <button type="button" class="btn btn-outline btn-sm btn-xls-exp" [attr.data-id]="e.id" title="تصدير إكسيل" (click)="exportOne(e.id)">إكسيل</button>
-                    <button type="button" class="icon-btn btn-edit-exp" [attr.data-id]="e.id" title="تعديل" [disabled]="!d.can.edit" (click)="openForm(e.id)">✏️</button>
-                    <button type="button" class="icon-btn icon-del btn-del-exp" [attr.data-id]="e.id" title="حذف" [disabled]="!d.can.delete || busy()" (click)="del(e.id)">🗑️</button>
-                  </div></td>
-                </tr>
-              } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:28px;">لا مصاريف — اضغط «+ مصروف»</td></tr> }
-            </tbody>
-          </table></div>
-          @if (pages() > 1) {
-            <div class="btn-row" id="expPager" style="justify-content:center;margin-top:10px;">
-              <button type="button" class="btn btn-outline btn-sm" [disabled]="pg === 0" (click)="pg = pg - 1">السابق</button>
-              <span style="font-weight:700;">{{ pg + 1 }} / {{ pages() }}</span>
-              <button type="button" class="btn btn-outline btn-sm" [disabled]="pg >= pages() - 1" (click)="pg = pg + 1">التالي</button>
+          @if (cx(); as c) {
+            <div class="stats-row" id="exStats">
+              <div class="stat-card debt"><div class="num" id="exTotal2">{{ money(c.total) }}</div><div class="lbl">الإجمالي (بالفلاتر)</div></div>
+              <div class="stat-card"><div class="num" id="exCount2">{{ c.count }}</div><div class="lbl">عدد السجلات</div></div>
+              <div class="stat-card"><div class="num" id="exUnposted">{{ c.unposted }}</div><div class="lbl">لسه مش مرحَّلة في الدفتر</div></div>
+              <div class="stat-card"><div class="num" id="exNoFiles">{{ c.noFiles }}</div><div class="lbl">من غير مرفق</div></div>
+              @if (c.threshold !== '0') { <div class="stat-card debt"><div class="num" id="exMissing">{{ c.missing }}</div><div class="lbl">ناقص مرفق إجباري (من {{ money(c.threshold) }})</div></div> }
             </div>
+            <div class="filters-bar filters-bar-inline" id="exKindChips" style="margin-bottom:8px;">
+              <button type="button" class="btn btn-sm" [class.btn-primary]="!ckind" [class.btn-outline]="!!ckind" data-ck="" (click)="pickKind('')">الكل</button>
+              @for (k of c.byKind; track k.kind) {
+                <button type="button" class="btn btn-sm" [class.btn-primary]="ckind === k.kind" [class.btn-outline]="ckind !== k.kind" [attr.data-ck]="k.kind" (click)="pickKind(k.kind)">{{ k.icon }} {{ k.label }} · {{ k.count }} · {{ money(k.total) }}</button>
+              }
+            </div>
+            <div class="filters-bar filters-bar-inline" style="margin-bottom:12px;">
+              <input type="search" id="exQ" class="input" placeholder="بحث بالاسم أو البند أو البيان..." [(ngModel)]="cq" (keydown.enter)="applyCenter()" />
+              <input type="search" id="exSecF" class="input" placeholder="القسم" [(ngModel)]="csection" (keydown.enter)="applyCenter()" />
+              <input type="search" id="exProjF" class="input" placeholder="المشروع (اسم كامل)" [(ngModel)]="cproj" (keydown.enter)="applyCenter()" />
+              <label style="font-size:13px;">من <input type="date" id="exFromC" class="input" [(ngModel)]="cfrom" /></label>
+              <label style="font-size:13px;">إلى <input type="date" id="exToC" class="input" [(ngModel)]="cto" /></label>
+              <select class="input" id="exPosted" style="width:auto;" [(ngModel)]="cposted"><option value="">الترحيل: الكل</option><option value="yes">مرحَّل</option><option value="no">غير مرحَّل</option></select>
+              <select class="input" id="exAttached" style="width:auto;" [(ngModel)]="cattached"><option value="">المرفقات: الكل</option><option value="yes">ليه مرفق</option><option value="no">من غير مرفق</option></select>
+              <select class="input" id="exMissingF" style="width:auto;" [(ngModel)]="cmissing"><option value="">الإجباري: الكل</option><option value="yes">ناقص مرفق إجباري</option></select>
+              <button type="button" class="btn btn-outline btn-sm" id="exApplyC" (click)="applyCenter()">تطبيق</button>
+            </div>
+            @if (c.byMonth.length > 1) {
+              <div id="exMonths" style="display:flex;gap:8px;align-items:flex-end;margin-bottom:12px;height:70px;">
+                @for (m of c.byMonth; track m.month) {
+                  <div style="flex:1;text-align:center;font-size:11px;color:var(--ink-soft);"><div [style.height.px]="barH(m.total, c.byMonth)" style="background:var(--gold,#c9a24b);border-radius:4px 4px 0 0;min-height:3px;"></div>{{ m.month }}</div>
+                }
+              </div>
+            }
+            <div class="table-wrap"><table class="data-table" id="exCenterTable">
+              <thead><tr><th>التاريخ</th><th>الفئة</th><th>الاسم</th><th>البند</th><th>المبلغ</th><th>المشروع</th><th>الدفتر</th><th>مرفقات</th><th></th></tr></thead>
+              <tbody>
+                @for (e of c.rows; track e.id) {
+                  <tr [attr.data-exp]="e.id">
+                    <td>{{ fmtDate(e.date) }}</td><td>{{ e.kindLabel }}</td><td><strong>{{ e.name }}</strong></td><td>{{ e.type }}</td><td><strong>{{ money(e.amount) }}</strong></td><td>{{ e.project || '—' }}</td>
+                    <td>@if (e.journal) { <span class="badge badge-ok exp-posted">مرحَّل {{ e.journal }}</span> } @else { <span class="badge exp-unposted">غير مرحَّل</span> }</td>
+                    <td>@if (e.attachments) { 📎 {{ e.attachments }} } @else { <span style="color:var(--ink-soft);">—</span> } @if (e.missingAttachment) { <span class="badge exp-missing" title="المبلغ فوق الحد — لازم إيصال أو فاتورة">⚠ ناقص مرفق</span> }</td>
+                    <td><div class="row-actions">
+                      <button type="button" class="icon-btn btn-view-exp" [attr.data-id]="e.id" title="عرض والمرفقات" (click)="view(e.id)">👁️</button>
+                      <button type="button" class="icon-btn btn-edit-exp" [attr.data-id]="e.id" title="تعديل" [disabled]="!d.can.edit || !!e.journal" (click)="openForm(e.id)">✏️</button>
+                      <button type="button" class="icon-btn icon-del btn-del-exp" [attr.data-id]="e.id" title="حذف" [disabled]="!d.can.delete || !!e.journal" (click)="cancelExp(e)">🗑️</button>
+                    </div></td>
+                  </tr>
+                } @empty { <tr><td colspan="9" style="text-align:center;color:var(--ink-soft);">لا مصروفات بالفلاتر دي</td></tr> }
+              </tbody>
+            </table></div>
+            @if (c.count > c.limit) {
+              <div class="btn-row" style="margin-top:10px;justify-content:center;">
+                <button type="button" class="btn btn-outline btn-sm" id="exPrev" [disabled]="c.offset === 0" (click)="cpage(-1)">السابق</button>
+                <span style="align-self:center;font-size:13px;">{{ c.offset + 1 }} – {{ min(c.offset + c.limit, c.count) }} من {{ c.count }}</span>
+                <button type="button" class="btn btn-outline btn-sm" id="exNext" [disabled]="c.offset + c.limit >= c.count" (click)="cpage(1)">التالي</button>
+              </div>
+            }
+          } @else { <p>جاري التحميل…</p> }
+          @if (gx(); as g) {
+            <div class="section-title" id="gxTitle" style="margin-top:22px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              <span>مصروفات ببند من دليل الحسابات (بتمر على اعتماد)</span>
+              <span style="display:flex;gap:8px;align-items:center;">
+                @if (gxo(); as go) { <span id="gxLimitInfo" style="font-size:12px;color:var(--ink-soft);">حد المدير المالي: {{ go.approvalLimit === '0.000000' ? 'مفيش' : money(go.approvalLimit) }}</span>@if (go.canSetLimit) { <button type="button" class="btn btn-outline btn-sm" id="btnGxLimit" (click)="gxSetLimit()">⚙ حد الاعتماد</button> } }
+                <span class="badge" id="gxPending">بانتظار الاعتماد: {{ g.cards.pending }}</span><span class="badge" id="gxDrafts">مسودات: {{ g.cards.drafts }}</span><span class="badge badge-ok" id="gxApproved">معتمد: {{ g.cards.approved }} ({{ money(g.cards.approvedSum) }})</span>
+                <label style="font-size:12px;display:flex;gap:4px;align-items:center;"><input type="checkbox" id="gxAttn" [(ngModel)]="gxAttn" (ngModelChange)="gxLoad()" /> يحتاج انتباه</label>
+                <input class="input" type="date" id="gxFrom" style="width:auto;" [(ngModel)]="gxFrom" (ngModelChange)="gxLoad()" title="من" /><input class="input" type="date" id="gxTo" style="width:auto;" [(ngModel)]="gxTo" (ngModelChange)="gxLoad()" title="إلى" />
+                <button type="button" class="btn btn-outline btn-sm" id="btnGxBudgets" (click)="gxPanel('budgets')">الميزانيات</button><button type="button" class="btn btn-outline btn-sm" id="btnGxRecurring" (click)="gxPanel('recurring')">المتكررة</button><button type="button" class="btn btn-outline btn-sm" id="btnGxBatch" (click)="gxBatchOpen()">إدخال بالدفعة</button>
+                <button type="button" class="btn btn-outline btn-sm" id="btnGxTree" (click)="gxToggleTree()">{{ gxTreeOn() ? 'إخفاء الشجرة' : '🌳 شجرة المصروفات' }}</button>
+                <select class="input" id="gxStatusF" style="width:auto;" [(ngModel)]="gxStatus" (ngModelChange)="gxLoad()"><option value="">كل الحالات</option><option value="مسودة">مسودة</option><option value="بانتظار الاعتماد">بانتظار الاعتماد</option><option value="معتمد">معتمد</option><option value="مرفوض">مرفوض</option><option value="ملغي">ملغي</option></select>
+              </span>
+            </div>
+            @if (gxExtra() === 'budgets') {
+              <div id="gxBudgetsPanel" style="margin-bottom:14px;">
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;"><strong>ميزانيات البنود لسنة</strong><input class="input" id="gxbYear" type="number" style="width:90px;" [(ngModel)]="gxbYear" (ngModelChange)="gxBudgetsLoad()" />
+                  @if (gxo()?.canSetLimit) { <select class="input" id="gxbAcc" style="width:auto;" [(ngModel)]="gxbAcc"><option value="">— البند —</option>@for (i of gxo()?.items ?? []; track i.accountId) { <option [value]="i.accountId">{{ i.code }} — {{ i.name }}</option> }</select><input class="input" id="gxbAmt" type="number" min="0" step="any" placeholder="الميزانية" style="width:130px;" [(ngModel)]="gxbAmt" /><button type="button" class="btn btn-outline btn-sm" id="btnGxbSave" (click)="gxBudgetSave()">حفظ</button> }</div>
+                <div class="table-wrap"><table class="data-table" id="gxBudgetsTable"><thead><tr><th>البند</th><th>الميزانية</th><th>الملتزم</th><th>المتبقي</th></tr></thead><tbody>
+                  @for (b of gxBud()?.rows ?? []; track b.accountId) { <tr [attr.data-acc]="b.code"><td>{{ b.code }} — {{ b.name }}</td><td>{{ money(b.budget) }}</td><td>{{ money(b.used) }}</td><td [style.color]="b.over ? 'var(--debt)' : 'inherit'">{{ money(b.remaining) }}@if (b.over) { <span class="badge"> متعدّية</span> }</td></tr> } @empty { <tr><td colspan="4" style="text-align:center;color:var(--ink-soft);">مفيش ميزانيات للسنة دي</td></tr> }
+                </tbody></table></div>
+              </div>
+            }
+            @if (gxExtra() === 'recurring') {
+              <div id="gxRecurringPanel" style="margin-bottom:14px;">
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;"><strong>مصروفات متكررة</strong>
+                  <input class="input" id="gxrMonth" type="month" style="width:auto;" [(ngModel)]="gxrMonth" /><button type="button" class="btn btn-outline btn-sm" id="btnGxrGen" (click)="gxRecGenerate()">ولّد مسودات الشهر</button><button type="button" class="btn btn-primary btn-sm" id="btnGxrNew" (click)="gxrf.set({ name: '', accountId: '', description: '', amount: '', dayOfMonth: 1, payMethod: 'cash', projectId: '', creditAccountId: '' })">+ متكرر</button></div>
+                <div class="table-wrap"><table class="data-table" id="gxRecurringTable"><thead><tr><th>الاسم</th><th>البند</th><th>المبلغ</th><th>اليوم</th><th>آخر شهر</th><th>الحالة</th><th></th></tr></thead><tbody>
+                  @for (r of gxRec()?.rows ?? []; track r.id) { <tr [attr.data-rec]="r.id"><td>{{ r.name }}</td><td>{{ r.accountCode }} — {{ r.accountName }}</td><td>{{ money(r.amount) }}</td><td>{{ r.dayOfMonth }}</td><td>{{ r.lastMonth || '—' }}</td><td>{{ r.active ? 'شغّال' : 'موقوف' }}</td><td><button type="button" class="btn btn-outline btn-sm gxr-toggle" (click)="gxRecToggle(r)">{{ r.active ? 'إيقاف' : 'تشغيل' }}</button></td></tr> } @empty { <tr><td colspan="7" style="text-align:center;color:var(--ink-soft);">مفيش مصروفات متكررة</td></tr> }
+                </tbody></table></div>
+              </div>
+            }
+            @if (gxTreeOn() && gxTree(); as tr) {
+              <div id="gxTreePanel" style="margin-bottom:14px;">
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                  <span class="badge badge-ok" id="gxtCommitted">الملتزم: {{ money(tr.total.committed) }}</span><span class="badge" id="gxtPending">بانتظار الاعتماد: {{ money(tr.total.pending) }}</span><span class="badge" id="gxtApproved">معتمد: {{ money(tr.total.approved) }}</span><span class="badge" id="gxtDraft">مسودات: {{ money(tr.total.draft) }}</span><span class="badge" id="gxtAttn" style="color:var(--debt);">يحتاج انتباه: {{ tr.total.attention }}</span>
+                  <button type="button" class="btn btn-outline btn-sm" id="btnGxTreeXlsx" (click)="gxTreeExport()">⬇ Excel بالشجرة</button>
+                </div>
+                <div class="table-wrap"><table class="data-table" id="gxTreeTable">
+                  <thead><tr><th>الحساب</th><th>عدد</th><th>الملتزم</th><th>بانتظار الاعتماد</th><th>معتمد</th><th>مسودات</th><th>انتباه</th></tr></thead>
+                  <tbody>
+                    @for (n of gxTreeRows(); track n.id) {
+                      <tr [attr.data-acc]="n.code" [style.font-weight]="n.leaf ? 400 : 700">
+                        <td [style.padding-right.px]="8 + n.level * 18">@if (!n.leaf) { <button type="button" class="icon-btn gxt-toggle" [attr.data-code]="n.code" (click)="gxToggleNode(n.id)">{{ gxCollapsed().has(n.id) ? '▸' : '▾' }}</button> }{{ n.code }} — {{ n.name }}</td>
+                        <td>{{ n.count }}</td><td>{{ money(n.committed) }}</td><td>{{ money(n.pending) }}</td><td>{{ money(n.approved) }}</td><td>{{ money(n.draft) }}</td><td>{{ n.attention || '' }}</td>
+                      </tr>
+                    } @empty { <tr><td colspan="7" style="text-align:center;color:var(--ink-soft);">مفيش حركة في الفترة دي</td></tr> }
+                  </tbody>
+                </table></div>
+              </div>
+            }
+            <div class="table-wrap"><table class="data-table" id="gxTable">
+              <thead><tr><th>الرقم</th><th>التاريخ</th><th>البند</th><th>البيان</th><th>مركز التكلفة</th><th>الدفع</th><th>الإجمالي</th><th>الحالة</th><th>الدفتر</th><th></th></tr></thead>
+              <tbody>
+                @for (r of g.rows; track r.id) {
+                  <tr [attr.data-gx]="r.id">
+                    <td>{{ r.code || 'مسودة' }}</td><td>{{ fmtDate(r.expenseDate) }}</td><td>{{ r.accountCode }} — {{ r.accountName }}</td><td>{{ r.description }}</td><td>{{ r.costCenterName || '—' }}</td><td>{{ r.payMethodLabel }}</td>
+                    <td><strong>{{ money(r.total) }}</strong></td>
+                    <td><span class="badge gx-status" [class.badge-ok]="r.status === 'معتمد'">{{ r.status }}</span>@if (r.rejectReason) { <div style="font-size:11px;color:var(--debt);">{{ r.rejectReason }}</div> }</td>
+                    <td>@if (r.journal) { <span class="badge badge-ok">{{ r.journal.number }}</span> } @else { <span style="color:var(--ink-soft);">—</span> }</td>
+                    <td><div class="row-actions"><button type="button" class="icon-btn gx-view" [attr.data-id]="r.id" title="فتح" (click)="gxView(r.id)">👁️</button></div></td>
+                  </tr>
+                } @empty { <tr><td colspan="10" style="text-align:center;color:var(--ink-soft);">لا مصروفات ببند من الدليل لسه</td></tr> }
+              </tbody>
+            </table></div>
           }
-        }
       } @else if (!error()) { <p>جاري التحميل…</p> }
     </div>
+
+    @if (gxf(); as fm) {
+      <div class="modal-overlay" id="gxModal" (click)="gxf.set(null)">
+        <div class="modal" style="max-width:820px;" (click)="$event.stopPropagation()">
+          <div class="modal-header"><h3>{{ fm.id ? 'تعديل مصروف' : 'مصروف ببند من دليل الحسابات' }}</h3><button type="button" class="modal-close" (click)="gxf.set(null)">×</button></div>
+          <div class="modal-body">
+            <div class="form-grid form-grid-2">
+              <label>بند المصروف (من دليل الحسابات) *<select class="input" id="gxAccount" [(ngModel)]="fm.accountId"><option value="">— اختر البند —</option>@for (i of gxo()?.items ?? []; track i.accountId) { <option [value]="i.accountId">{{ i.code }} — {{ i.name }}</option> }</select></label>
+              <label>التاريخ *<input class="input" id="gxDate" type="date" [(ngModel)]="fm.expenseDate" /></label>
+              <label>مركز التكلفة / المشروع<select class="input" id="gxCc" [(ngModel)]="fm.costCenterId" [disabled]="fm.split"><option value="">— تلقائي (الإدارة العامة) —</option>@for (c of gxo()?.costCenters ?? []; track c.id) { <option [value]="c.id">{{ c.code }} — {{ c.name }}</option> }</select></label>
+              <label>طريقة الدفع *<select class="input" id="gxPay" [(ngModel)]="fm.payMethod">@for (m of gxo()?.payMethods ?? []; track m.code) { <option [value]="m.code">{{ m.label }}</option> }</select></label>
+              @if (fm.payMethod === 'credit') {
+                <label>حساب الالتزام (آجل) *<select class="input" id="gxCredit" [(ngModel)]="fm.creditAccountId"><option value="">— اختر —</option>@for (a of gxo()?.creditAccounts ?? []; track a.id) { <option [value]="a.id">{{ a.code }} — {{ a.name }}</option> }</select></label>
+                <label>تاريخ الاستحقاق<input class="input" id="gxDue" type="date" [(ngModel)]="fm.dueDate" /></label>
+              }
+              <label>مدفوع مقدماً (يتوزّع على شهور)<select class="input" id="gxPrepaid" [(ngModel)]="fm.prepaid"><option [ngValue]="false">لا — مصروف الشهر ده</option><option [ngValue]="true">أيوه — يتوزّع على شهور</option></select></label>
+              @if (fm.prepaid) {
+                <label>عدد الشهور (2–60) *<input class="input" id="gxMonths" type="number" min="2" max="60" step="1" [(ngModel)]="fm.prepaidMonths" /></label>
+                <label>أول شهر إطفاء<input class="input" id="gxFrom" type="date" [(ngModel)]="fm.prepaidFrom" /></label>
+              }
+              @if (gxSplittable(fm)) {
+                <label>توزيع على أكتر من مشروع<select class="input" id="gxSplit" [(ngModel)]="fm.split"><option [ngValue]="false">لا — مركز تكلفة واحد</option><option [ngValue]="true">أيوه — وزّع على مشروعات</option></select></label>
+              }
+              <label>الجهة / المستفيد<input class="input" id="gxParty" [(ngModel)]="fm.partyName" /></label>
+              <label>المستند<select class="input" id="gxDocType" [(ngModel)]="fm.docType">@for (t of gxo()?.docTypes ?? []; track t.code) { <option [value]="t.code">{{ t.label }}</option> }</select></label>
+              <label>رقم المستند الخارجي<input class="input" id="gxExt" [(ngModel)]="fm.externalRef" /></label>
+              <label style="grid-column:1/-1;">البيان *<input class="input" id="gxDesc" [(ngModel)]="fm.description" /></label>
+            </div>
+            <div class="section-title" style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;"><span>بنود المصروف</span><button type="button" class="btn btn-outline btn-sm" id="btnGxAddLine" (click)="fm.lines.push({ description: '', quantity: '1', unit: '', unitPrice: '', discount: '0' })">+ بند</button></div>
+            @for (l of fm.lines; track $index) {
+              <div class="gx-line" style="display:grid;grid-template-columns:2fr 80px 80px 110px 90px 36px;gap:6px;align-items:start;margin-bottom:8px;">
+                <input class="input gx-ld" placeholder="الوصف" [(ngModel)]="l.description" />
+                <input class="input gx-lq" type="number" min="0" step="any" placeholder="الكمية" [(ngModel)]="l.quantity" />
+                <input class="input gx-lu" placeholder="الوحدة" [(ngModel)]="l.unit" />
+                <input class="input gx-lp" type="number" min="0" step="any" placeholder="سعر الوحدة" [(ngModel)]="l.unitPrice" />
+                <input class="input gx-ls" type="number" min="0" step="any" placeholder="خصم" [(ngModel)]="l.discount" />
+                <button type="button" class="icon-btn icon-del" title="حذف البند" (click)="gxDelLine(fm, $index)">🗑️</button>
+              </div>
+            }
+            @if (fm.split) {
+              <div id="gxAllocBox" style="margin-top:12px;">
+                <div class="section-title" style="display:flex;justify-content:space-between;align-items:center;"><span>التوزيع على المشروعات (مجموعه = إجمالي المصروف قبل الإرسال)</span><button type="button" class="btn btn-outline btn-sm" id="btnGxAddAlloc" (click)="fm.allocs.push({ projectId: '', amount: '' })">+ مشروع</button></div>
+                @for (a of fm.allocs; track $index) {
+                  <div class="gx-alloc" style="display:grid;grid-template-columns:2fr 140px 36px;gap:6px;margin-bottom:6px;">
+                    <select class="input gx-ap" [(ngModel)]="a.projectId"><option value="">— اختر المشروع —</option>@for (p of gxProjects(); track p.projectId) { <option [value]="p.projectId">{{ p.name }}</option> }</select>
+                    <input class="input gx-aa" type="number" min="0" step="any" placeholder="المبلغ" [(ngModel)]="a.amount" />
+                    <button type="button" class="icon-btn icon-del" title="حذف" (click)="fm.allocs.splice($index, 1)">🗑️</button>
+                  </div>
+                }
+              </div>
+            }
+            <label style="display:block;margin-top:10px;">ملاحظات<textarea class="input" id="gxNotes" rows="2" [(ngModel)]="fm.notes"></textarea></label>
+            <p style="font-size:12px;color:var(--ink-soft);margin:8px 0 0;">الإجمالي والقيد بيتحسبوا على السيرفر بعد الحفظ كمسودة، وتقدر تعاين القيد وترفق الإيصال وتبعت للاعتماد من نافذة المصروف.</p>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline" (click)="gxf.set(null)">إلغاء</button>
+            <button type="button" class="btn btn-primary" id="btnGxSave" [disabled]="busy()" (click)="gxSave()">حفظ كمسودة</button>
+          </div>
+        </div>
+      </div>
+    }
+
+    @if (gxrf(); as rf) {
+      <div class="modal-overlay" id="gxrModal" (click)="gxrf.set(null)">
+        <div class="modal" style="max-width:560px;" (click)="$event.stopPropagation()">
+          <div class="modal-header"><h3>مصروف متكرر شهرياً</h3><button type="button" class="modal-close" (click)="gxrf.set(null)">×</button></div>
+          <div class="modal-body"><div class="form-grid form-grid-2">
+            <label>الاسم *<input class="input" id="gxrName" [(ngModel)]="rf.name" /></label>
+            <label>البند *<select class="input" id="gxrAcc" [(ngModel)]="rf.accountId"><option value="">— اختر —</option>@for (i of gxo()?.items ?? []; track i.accountId) { <option [value]="i.accountId">{{ i.code }} — {{ i.name }}</option> }</select></label>
+            <label>المبلغ الشهري *<input class="input" id="gxrAmt" type="number" min="0" step="any" [(ngModel)]="rf.amount" /></label>
+            <label>يوم الشهر (1–28) *<input class="input" id="gxrDay" type="number" min="1" max="28" [(ngModel)]="rf.dayOfMonth" /></label>
+            <label>طريقة الدفع<select class="input" id="gxrPay" [(ngModel)]="rf.payMethod">@for (m of gxo()?.payMethods ?? []; track m.code) { <option [value]="m.code">{{ m.label }}</option> }</select></label>
+            @if (rf.payMethod === 'credit') { <label>حساب الالتزام *<select class="input" id="gxrCredit" [(ngModel)]="rf.creditAccountId"><option value="">— اختر —</option>@for (a of gxo()?.creditAccounts ?? []; track a.id) { <option [value]="a.id">{{ a.code }} — {{ a.name }}</option> }</select></label> }
+            <label>المشروع (اختياري)<select class="input" id="gxrProj" [(ngModel)]="rf.projectId"><option value="">— الإدارة العامة —</option>@for (p of gxProjects(); track p.projectId) { <option [value]="p.projectId">{{ p.name }}</option> }</select></label>
+            <label style="grid-column:1/-1;">البيان *<input class="input" id="gxrDesc" [(ngModel)]="rf.description" /></label>
+          </div><p style="font-size:12px;color:var(--ink-soft);">بيتولّد مسودة لكل شهر بإجراء «ولّد مسودات الشهر»، ولازم تتبعت وتتعتمد زي أي مصروف.</p></div>
+          <div class="modal-footer"><button type="button" class="btn btn-primary" id="btnGxrSave" [disabled]="busy()" (click)="gxRecSave()">حفظ</button><button type="button" class="btn btn-outline" (click)="gxrf.set(null)">إلغاء</button></div>
+        </div>
+      </div>
+    }
+    @if (gxbf(); as bf) {
+      <div class="modal-overlay" id="gxbModal" (click)="gxbf.set(null)">
+        <div class="modal" style="max-width:900px;" (click)="$event.stopPropagation()">
+          <div class="modal-header"><h3>إدخال مصروفات بالدفعة (مسودات)</h3><button type="button" class="modal-close" (click)="gxbf.set(null)">×</button></div>
+          <div class="modal-body">
+            <div style="display:grid;grid-template-columns:130px 2fr 2fr 110px 120px 36px;gap:6px;font-size:12px;color:var(--ink-soft);margin-bottom:4px;"><span>التاريخ</span><span>البند</span><span>البيان</span><span>المبلغ</span><span>الدفع</span><span></span></div>
+            @for (r of bf.rows; track $index) {
+              <div class="gxb-row" style="display:grid;grid-template-columns:130px 2fr 2fr 110px 120px 36px;gap:6px;margin-bottom:6px;">
+                <input class="input" type="date" [(ngModel)]="r.expenseDate" />
+                <select class="input" [(ngModel)]="r.accountId"><option value="">— البند —</option>@for (i of gxo()?.items ?? []; track i.accountId) { <option [value]="i.accountId">{{ i.code }} — {{ i.name }}</option> }</select>
+                <input class="input" [(ngModel)]="r.description" />
+                <input class="input" type="number" min="0" step="any" [(ngModel)]="r.amount" />
+                <select class="input" [(ngModel)]="r.payMethod">@for (m of gxo()?.payMethods ?? []; track m.code) { @if (m.code !== 'credit') { <option [value]="m.code">{{ m.label }}</option> } }</select>
+                <button type="button" class="icon-btn icon-del" title="حذف" (click)="bf.rows.splice($index, 1)">🗑️</button>
+              </div>
+            }
+            <button type="button" class="btn btn-outline btn-sm" id="btnGxbAdd" (click)="bf.rows.push(gxbRow())">+ سطر</button>
+            <p style="font-size:12px;color:var(--ink-soft);margin:8px 0 0;">كل سطر مصروف مستقل بسطر واحد وبمركز تكلفة تلقائي (الإدارة العامة)، وكله بيتحفظ مرة واحدة أو ولا حاجة. الدفع الآجل والتقسيم والمشاريع من الفورم العادي.</p>
+          </div>
+          <div class="modal-footer"><button type="button" class="btn btn-primary" id="btnGxbSave" [disabled]="busy()" (click)="gxBatchSave()">حفظ المسودات</button><button type="button" class="btn btn-outline" (click)="gxbf.set(null)">إلغاء</button></div>
+        </div>
+      </div>
+    }
+    @if (gxd(); as x) {
+      <div class="modal-overlay" id="gxDetail" (click)="gxd.set(null)">
+        <div class="modal" style="max-width:760px;" (click)="$event.stopPropagation()">
+          <div class="modal-header"><h3>مصروف {{ x.code || '(مسودة)' }} — <span id="gxDetStatus">{{ x.status }}</span></h3><button type="button" class="modal-close" (click)="gxd.set(null)">×</button></div>
+          <div class="modal-body">
+            @if (x.budget; as bg) { <div class="alert" id="gxBudget" [class.alert-danger]="bg.over" style="margin-bottom:8px;">ميزانية البند {{ bg.year }}: {{ money(bg.budget) }} — الملتزم {{ money(bg.used) }} — بعد المصروف ده {{ money(bg.after) }} — {{ bg.over ? 'متعدّية بـ ' + money(bg.remaining.replace('-', '')) : 'المتبقي ' + money(bg.remaining) }}</div> }
+            @if (x.can.needsFinanceApproval) { <div class="alert" id="gxNeedsFm" style="margin-bottom:8px;">المبلغ فوق الحد — اعتماده للمدير المالي بس.</div> }
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:14px;">
+              <div><strong>البند:</strong> {{ x.accountCode }} — {{ x.accountName }}</div><div><strong>التاريخ:</strong> {{ fmtDate(x.expenseDate) }}</div>
+              <div><strong>مركز التكلفة:</strong> {{ x.costCenterName || '—' }}</div><div><strong>الدفع:</strong> {{ x.payMethodLabel }}</div>
+              <div><strong>الجهة:</strong> {{ x.partyName || '—' }}</div><div><strong>الإجمالي:</strong> <span style="font-weight:700;" id="gxDetTotal">{{ money(x.total) }}</span></div>
+              <div style="grid-column:1/-1;"><strong>البيان:</strong> {{ x.description }}</div>
+              @if (x.rejectReason) { <div style="grid-column:1/-1;color:var(--debt);"><strong>سبب الرفض:</strong> {{ x.rejectReason }}</div> }
+              <div><strong>أنشأه:</strong> {{ x.createdBy }}</div><div><strong>اعتمده:</strong> {{ x.approvedBy || '—' }}</div>
+            </div>
+            <table class="data-table" id="gxDetLines" style="margin-top:10px;"><thead><tr><th>الوصف</th><th>الكمية</th><th>سعر الوحدة</th><th>خصم</th><th>الإجمالي</th></tr></thead>
+              <tbody>@for (l of x.lines; track l.lineNo) { <tr><td>{{ l.description }}</td><td>{{ money(l.quantity) }} {{ l.unit }}</td><td>{{ money(l.unitPrice) }}</td><td>{{ money(l.discount) }}</td><td>{{ money(l.total) }}</td></tr> }</tbody></table>
+            @if (x.payments; as py) {
+              <div class="section-title" id="gxPayTitle" style="margin-top:12px;">السداد — مسدّد {{ money(py.paid) }} / المتبقي {{ money(py.remaining) }}@if (py.settled) { <span class="badge badge-ok"> مسدّد بالكامل</span> }</div>
+              @if (py.rows.length) {
+                <table class="data-table" id="gxPayTable"><thead><tr><th>الرقم</th><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th><th>الحالة</th><th></th></tr></thead>
+                  <tbody>@for (r of py.rows; track r.id) { <tr><td>{{ r.code }}</td><td>{{ fmtDate(r.payDate) }}</td><td>{{ money(r.amount) }}</td><td>{{ r.payMethodLabel }}</td><td>{{ r.status }}@if (r.journal) { · {{ r.journal.number }} }</td>
+                    <td>@if (r.status === 'مسجّلة' && !r.journal) { <button type="button" class="icon-btn gx-pay-cancel" title="إلغاء الدفعة" (click)="gxPayCancel(x, r)">🗑️</button> }</td></tr> }</tbody></table>
+              }
+              @if (py.canPay) {
+                <div class="form-grid form-grid-2" id="gxPayForm" style="margin-top:8px;">
+                  <label>المبلغ<input class="input" id="gxPayAmount" type="number" min="0" step="any" [(ngModel)]="gxpay.amount" [placeholder]="py.remaining" /></label>
+                  <label>التاريخ<input class="input" id="gxPayDate" type="date" [(ngModel)]="gxpay.payDate" /></label>
+                  <label>طريقة السداد<select class="input" id="gxPayMethod" [(ngModel)]="gxpay.payMethod"><option value="cash">خزنة رئيسية</option><option value="sites">عُهدة / خزنة موقع</option><option value="bank">بنك</option></select></label>
+                  <label>مرجع (إيصال/تحويل)<input class="input" id="gxPayRef" [(ngModel)]="gxpay.reference" /></label>
+                </div>
+                <div class="btn-row" style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm" (click)="gxpay.amount = py.remaining">المتبقي كله</button><button type="button" class="btn btn-primary btn-sm" id="btnGxPay" [disabled]="busy()" (click)="gxPay(x)">تسجيل دفعة</button></div>
+              }
+            }
+            @if (x.custody; as cu) {
+              <div id="gxCustody" class="alert" [class.alert-danger]="!cu.enough" style="margin-top:10px;">رصيد العُهدة المرحَّل {{ money(cu.balance) }} — ملتزم بيه {{ money(cu.pending) }} — المتاح {{ money(cu.available) }}@if (!cu.enough) { <strong> — مش كفاية لمصروف بالحجم ده (تحذير، مش منع)</strong> }</div>
+            }
+            @if (x.allocations; as al) {
+              <div class="section-title" style="margin-top:12px;">التوزيع على المشروعات@if (+al.unallocated) { <span class="badge" id="gxUnalloc" style="color:var(--debt);">غير موزَّع: {{ money(al.unallocated) }}</span> }</div>
+              <table class="data-table" id="gxAllocTable"><thead><tr><th>المشروع</th><th>مركز التكلفة</th><th>المبلغ</th></tr></thead><tbody>@for (r of al.rows; track r.projectId) { <tr><td>{{ r.projectName || r.projectId }}</td><td>{{ r.costCenterName }}</td><td>{{ money(r.amount) }}</td></tr> }</tbody></table>
+            }
+            @if (x.schedule; as sc) {
+              <div class="section-title" style="margin-top:12px;">جدول الإطفاء ({{ sc.length }} شهر على 1246)</div>
+              <table class="data-table" id="gxSchedule"><thead><tr><th>القسط</th><th>التاريخ</th><th>المبلغ</th></tr></thead><tbody>@for (k of sc; track k.n) { <tr><td>{{ k.n }}</td><td>{{ fmtDate(k.date) }}</td><td>{{ money(k.amount) }}</td></tr> }</tbody></table>
+            }
+            @if (gxp(); as pv) {
+              <div class="section-title" style="margin-top:12px;">معاينة القيد {{ pv.ok && pv.balanced ? '(متوازن)' : '' }}</div>
+              @if (pv.ok) {
+                <table class="data-table" id="gxPreview"><thead><tr><th>الحساب</th><th>مركز التكلفة</th><th>مدين</th><th>دائن</th></tr></thead>
+                  <tbody>@for (l of pv.lines; track $index) { <tr><td>{{ l.accountCode }} — {{ l.accountName }}</td><td>{{ l.costCenter || '—' }}</td><td>{{ money(l.debit) }}</td><td>{{ money(l.credit) }}</td></tr> }</tbody></table>
+              } @else { <p style="color:var(--debt);">مفيش قيد: {{ pv.reason }}</p> }
+            }
+            <div class="section-title" style="margin-top:12px;">المرفقات (إيصال / فاتورة)</div>
+            <app-attachments collection="general-expenses" [recordId]="x.id" [canEdit]="x.can.edit" />
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline" (click)="gxd.set(null)">إغلاق</button>
+            @if (x.can.edit) { <button type="button" class="btn btn-outline" id="btnGxEdit" (click)="gxOpen(x)">تعديل</button> }
+            @if (x.can.submit) { <button type="button" class="btn btn-primary" id="btnGxSubmit" [disabled]="busy()" (click)="gxAct(x, 'submit')">إرسال للاعتماد</button> }
+            @if (x.can.approve) { <button type="button" class="btn btn-primary" id="btnGxApprove" [disabled]="busy()" (click)="gxAct(x, 'approve')">اعتماد</button> }
+            @if (x.can.reject) { <button type="button" class="btn btn-outline" id="btnGxReject" [disabled]="busy()" (click)="gxAct(x, 'reject')">رفض</button> }
+            @if (x.can.cancel) { <button type="button" class="btn btn-outline" id="btnGxCancel" [disabled]="busy()" (click)="gxAct(x, 'cancel')">إلغاء</button> }
+          </div>
+        </div>
+      </div>
+    }
 
     @if (f(); as fm) {
       <div class="modal-overlay" id="expModal" (click)="f.set(null)">
@@ -192,6 +410,8 @@ const PAGE = 50;
               <div><strong>بند المصروف:</strong> {{ e.type }}</div><div><strong>القسم:</strong> {{ e.section || '—' }}</div>
               <div><strong>المشروع:</strong> {{ e.project || '—' }}</div><div style="grid-column:1/-1;"><strong>البيان:</strong> {{ e.notes || '—' }}</div>
             </div>
+            <div class="section-title">المرفقات (إيصال / فاتورة)</div>
+            <app-attachments collection="expenses" [recordId]="e.id" [canEdit]="!!d()?.can?.edit" />
             @if (e.lines.length) {
               <div class="section-title">تفصيل البنود</div>
               <table class="data-table" id="expDetLines"><thead><tr><th>البند</th><th>المبلغ</th></tr></thead><tbody>@for (l of e.lines; track $index) { <tr><td>{{ l.item }}</td><td>{{ money(l.amount) }}</td></tr> }</tbody></table>
@@ -205,6 +425,26 @@ const PAGE = 50;
       </div>
     }
 
+    @if (adm(); as a) {
+      <div class="modal-overlay" id="expAdminModal" (click)="adm.set(null)">
+        <div class="modal" style="max-width:520px;" (click)="$event.stopPropagation()">
+          <div class="modal-header"><h3>أقسام وبنود المصروفات</h3><button type="button" class="modal-close" (click)="adm.set(null)">×</button></div>
+          <div class="modal-body">
+            <label>الفئة<select class="input" id="admKind" [(ngModel)]="a.kind" (ngModelChange)="admKind($event)">@for (k of kinds; track k.kind) { <option [value]="k.kind">{{ k.label }}</option> }</select></label>
+            <div class="section-title" style="margin-top:12px;">الأقسام: {{ (opts()?.sections ?? []).join('، ') || 'لا أقسام' }}</div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-outline btn-sm" id="btnExpAddSec" [disabled]="!d()?.can?.add" (click)="secOpen('add')">إضافة قسم</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btnExpRenSec" (click)="secOpen('rename')">تعديل قسم</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btnExpDelSec" [disabled]="!d()?.can?.delete" (click)="secOpen('delete')">حذف قسم</button>
+            </div>
+            <div class="section-title" style="margin-top:12px;">البنود المقترحة</div>
+            <button type="button" class="btn btn-outline btn-sm" id="btnExManageItems" (click)="adm.set(null); mgr.set({ kind: a.kind, add: '', rows: itemRows() })">إدارة البنود</button>
+          </div>
+          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="adm.set(null)">إغلاق</button></div>
+        </div>
+      </div>
+    }
+
     @if (sec(); as s) {
       <div class="modal-overlay" id="expSecModal" (click)="sec.set(null)">
         <div class="modal" style="max-width:460px;" (click)="$event.stopPropagation()">
@@ -212,7 +452,7 @@ const PAGE = 50;
           <div class="modal-body">
             @if (s.op === 'add') { <label>اسم القسم *<input class="input" id="expSecName" [(ngModel)]="s.name" placeholder="مثال: أكل، سكن، تراخيص..." /></label> }
             @else {
-              <label>القسم<select class="input" id="expSecOld" [(ngModel)]="s.name">@for (x of d()?.sections ?? []; track x) { <option [value]="x">{{ x }}</option> }</select></label>
+              <label>القسم<select class="input" id="expSecOld" [(ngModel)]="s.name">@for (x of opts()?.sections ?? []; track x) { <option [value]="x">{{ x }}</option> }</select></label>
               @if (s.op === 'rename') { <label>الاسم الجديد<input class="input" id="expRenNew" [(ngModel)]="s.to" /></label> }
             }
           </div>
@@ -226,7 +466,6 @@ const PAGE = 50;
 })
 export class ExpensesPage implements OnInit {
   private readonly http = inject(HttpClient);
-  private readonly route = inject(ActivatedRoute);
   private readonly toast = new LegacyToast();
   readonly d = signal<R>(null);
   readonly opts = signal<R>(null);
@@ -234,43 +473,54 @@ export class ExpensesPage implements OnInit {
   readonly mgr = signal<R>(null);
   readonly det = signal<R>(null);
   readonly sec = signal<R>(null);
-  readonly step = backStep(() => ({ tab: this.tab, section: this.section, showAll: this.showAll }), (s) => { this.tab = s.tab; this.section = s.section; this.showAll = s.showAll; this.pg = 0; void this.load(); });
+  readonly adm = signal<R>(null);
+  readonly cx = signal<R>(null);
+  readonly gx = signal<R>(null);
+  readonly gxo = signal<R>(null);
+  readonly gxf = signal<R>(null);
+  readonly gxd = signal<R>(null);
+  readonly gxp = signal<R>(null);
+  gxStatus = ''; gxAttn = false; gxFrom = ''; gxTo = '';
+  readonly gxTreeOn = signal(false);
+  readonly gxExtra = signal<'' | 'budgets' | 'recurring'>('');
+  readonly gxBud = signal<R>(null); readonly gxRec = signal<R>(null); readonly gxrf = signal<R>(null); readonly gxbf = signal<R>(null);
+  gxbYear = new Date().getFullYear(); gxbAcc = ''; gxbAmt = ''; gxrMonth = new Date().toISOString().slice(0, 7);
+  readonly gxTree = signal<R>(null);
+  readonly gxCollapsed = signal<Set<string>>(new Set());
+  gxpay: R = { amount: '', payDate: new Date().toISOString().slice(0, 10), payMethod: 'bank', reference: '' };
+  newKind = 'worker'; ckind = ''; cq = ''; cproj = ''; cfrom = ''; cto = ''; cposted = ''; cmissing = ''; cattached = ''; csection = ''; coff = 0;
+  readonly kinds = [{ kind: 'worker', label: 'عامل' }, { kind: 'supervisor', label: 'مشرف' }, { kind: 'driver', label: 'سائق' }, { kind: 'employee', label: 'موظف' }, { kind: 'equipment', label: 'معدة / مركبة' }];
+  min = Math.min;
   readonly error = signal('');
   readonly busy = signal(false);
-  tab = ''; section = ''; showAll = false; pg = 0;
-  qName = ''; qType = ''; from = ''; to = '';
   money = money; fmtDate = fmtDate;
 
-  ngOnInit() {
-    const q = this.route.snapshot.queryParamMap;
-    this.tab = q.get('tab') || ''; this.section = q.get('section') || ''; this.showAll = !!q.get('section') || q.get('all') === '1';
-    void this.load();
+  ngOnInit() { void this.load(); }
+  pickKind(k: string) { this.ckind = k; this.coff = 0; void this.loadCenter(); }
+  applyCenter() { this.coff = 0; void this.loadCenter(); }
+  cpage(dir: number) { this.coff = Math.max(0, this.coff + dir * 50); void this.loadCenter(); }
+  barH(v: number, all: R[]) { const mx = Math.max(...all.map((x: R) => Number(x.total) || 0), 1); return Math.round(((Number(v) || 0) / mx) * 48); }
+  async loadCenter() {
+    let p = new HttpParams().set('offset', String(this.coff)).set('limit', '50');
+    for (const [k, v] of [['kind', this.ckind], ['q', this.cq], ['project', this.cproj], ['from', this.cfrom], ['to', this.cto], ['posted', this.cposted], ['attached', this.cattached], ['missing', this.cmissing], ['section', this.csection]] as const) if (v) p = p.set(k, v);
+    try { this.cx.set(await firstValueFrom(this.http.get<R>('/api/v1/expenses/center', { params: p }))); }
+    catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل المصاريف')); }
   }
-  rows() { return (this.d()?.rows ?? []).slice(this.pg * PAGE, (this.pg + 1) * PAGE); }
-  pages() { return Math.ceil((this.d()?.rows?.length ?? 0) / PAGE); }
-  kind(): string { return this.d()?.tab?.kind || ''; }
-  sumTotal(bs: R[]) { return (bs || []).reduce((t: number, b: R) => t + (Number(b.total) || 0), 0); }
-  openTab(id: string) { this.tab = id; this.section = ''; this.showAll = false; this.pg = 0; void this.load(); }
-  openSection(s: string) { this.section = s; this.showAll = true; this.pg = 0; void this.load(); }
-  apply() { this.pg = 0; void this.load(); }
   async load() {
     this.error.set('');
-    let p = new HttpParams();
-    if (this.tab) p = p.set('tab', this.tab);
-    if (this.section) p = p.set('section', this.section);
-    for (const [k, v] of [['qName', this.qName], ['qType', this.qType], ['from', this.from], ['to', this.to]] as const) if (v) p = p.set(k, v);
-    try { this.d.set(await firstValueFrom(this.http.get<R>('/api/v1/expenses', { params: p }))); }
+    void this.loadCenter(); void this.gxLoad();
+    try { this.d.set(await firstValueFrom(this.http.get<R>('/api/v1/expenses'))); }
     catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل المصاريف')); }
   }
   private async loadOpts(kind: string) { this.opts.set(await firstValueFrom(this.http.get<R>('/api/v1/expenses/options', { params: new HttpParams().set('kind', kind) }))); }
-  async openForm(id: string | null) {
+  async openForm(id: string | null, kindArg?: string) {
     try {
       const cur = id ? await firstValueFrom(this.http.get<R>(`/api/v1/expenses/${id}`)) : null;
-      const kind = cur?.personKind || this.kind();
+      const kind = cur?.personKind || kindArg || this.newKind;
       await this.loadOpts(kind);
       this.f.set(cur
         ? { id, kind, personId: cur.personId, date: cur.date, section: cur.section, project: cur.project, notes: cur.notes, departmentId: cur.departmentId, lines: cur.lines.length ? cur.lines.map((l: R) => ({ ...l })) : [{ item: cur.type, amount: cur.amount }] }
-        : { id: null, kind, personId: '', date: this.opts().today, section: this.section || this.opts().sections[0] || '', project: '', notes: '', departmentId: '', lines: [{ item: '', amount: '' }] });
+        : { id: null, kind, personId: '', date: this.opts().today, section: this.opts().sections[0] || '', project: '', notes: '', departmentId: '', lines: [{ item: '', amount: '' }] });
     } catch (err) { this.toast.show(errorMessage(err, 'تعذر التحميل')); }
   }
   delLine(fm: R, i: number) { fm.lines.splice(i, 1); if (!fm.lines.length) fm.lines.push({ item: '', amount: '' }); }
@@ -283,9 +533,171 @@ export class ExpensesPage implements OnInit {
     try {
       const r: R = await firstValueFrom(fm.id ? this.http.patch(`/api/v1/expenses/${fm.id}`, body) : this.http.post('/api/v1/expenses', body));
       this.f.set(null); this.toast.show('تم الحفظ — الإجمالي ' + money(r.amount));
-      if (fm.kind === 'equipment') this.step.push(() => { this.section = r.section || ''; this.showAll = true; });
       await this.load();
     } catch (err) { this.toast.show(errorMessage(err, 'تعذر الحفظ')); }
+    finally { this.busy.set(false); }
+  }
+  private gxHeaders() { return { headers: new HttpHeaders({ 'Idempotency-Key': `gx-${crypto.randomUUID()}` }) }; }
+  async gxPanel(k: 'budgets' | 'recurring') {
+    if (this.gxExtra() === k) { this.gxExtra.set(''); return; }
+    this.gxExtra.set(k);
+    if (k === 'budgets') await this.gxBudgetsLoad(); else await this.gxRecLoad();
+  }
+  async gxBudgetsLoad() { try { this.gxBud.set(await firstValueFrom(this.http.get<R>('/api/v1/general-expenses/budgets', { params: new HttpParams().set('year', String(this.gxbYear)) }))); } catch (err) { this.toast.show(errorMessage(err, 'تعذر تحميل الميزانيات')); } }
+  async gxBudgetSave() {
+    if (!this.gxbAcc) { this.toast.show('اختر البند'); return; }
+    try { this.gxBud.set(await firstValueFrom(this.http.put<R>('/api/v1/general-expenses/budgets', { accountId: this.gxbAcc, year: Number(this.gxbYear), amount: String(this.gxbAmt || '0') }))); this.toast.show('تم حفظ الميزانية'); }
+    catch (err) { this.toast.show(errorMessage(err, 'تعذر الحفظ')); }
+  }
+  async gxRecLoad() { try { this.gxRec.set(await firstValueFrom(this.http.get<R>('/api/v1/general-expenses/recurring'))); } catch (err) { this.toast.show(errorMessage(err, 'تعذر تحميل المتكررة')); } }
+  async gxRecSave() {
+    const f = this.gxrf(); if (!f) return;
+    this.busy.set(true);
+    try {
+      await firstValueFrom(this.http.post('/api/v1/general-expenses/recurring', { name: f.name, accountId: f.accountId, description: f.description, amount: String(f.amount ?? ''), dayOfMonth: Number(f.dayOfMonth), payMethod: f.payMethod,
+        projectId: f.projectId || undefined, creditAccountId: f.payMethod === 'credit' ? f.creditAccountId || undefined : undefined }, this.gxHeaders()));
+      this.gxrf.set(null); this.toast.show('تم حفظ المصروف المتكرر'); await this.gxRecLoad();
+    } catch (err) { this.toast.show(errorMessage(err, 'تعذر الحفظ')); }
+    finally { this.busy.set(false); }
+  }
+  async gxRecToggle(r: R) { try { await firstValueFrom(this.http.patch(`/api/v1/general-expenses/recurring/${r.id}`, { active: !r.active })); await this.gxRecLoad(); } catch (err) { this.toast.show(errorMessage(err, 'تعذر التغيير')); } }
+  async gxRecGenerate() {
+    try {
+      const r: R = await firstValueFrom(this.http.post('/api/v1/general-expenses/recurring/generate', { month: this.gxrMonth }, this.gxHeaders()));
+      this.toast.show(`اتولّد ${r.created.length} مسودة، وتخطّى ${r.skipped.length}${r.failed.length ? `، وفشل ${r.failed.length}` : ''}`);
+      await this.gxRecLoad(); await this.gxLoad();
+    } catch (err) { this.toast.show(errorMessage(err, 'تعذر التوليد')); }
+  }
+  gxbRow(): R { return { expenseDate: new Date().toISOString().slice(0, 10), accountId: '', description: '', amount: '', payMethod: 'cash' }; }
+  async gxBatchOpen() { if (!this.gxo()) await this.gxLoad(); this.gxbf.set({ rows: [this.gxbRow(), this.gxbRow(), this.gxbRow()] }); }
+  async gxBatchSave() {
+    const bf = this.gxbf(); if (!bf) return;
+    const rows = bf.rows.filter((r: R) => r.accountId || r.description || r.amount);
+    if (!rows.length) { this.toast.show('اكتب سطر واحد على الأقل'); return; }
+    const items = rows.map((r: R) => ({ expenseDate: r.expenseDate, description: r.description, accountId: r.accountId, payMethod: r.payMethod, docType: 'none', lines: [{ description: r.description, quantity: '1', unitPrice: String(r.amount ?? '') }] }));
+    this.busy.set(true);
+    try { const r: R = await firstValueFrom(this.http.post('/api/v1/general-expenses/batch', { items }, this.gxHeaders())); this.gxbf.set(null); this.toast.show(`اتحفظ ${r.created} مسودة`); await this.gxLoad(); }
+    catch (err) { this.toast.show(errorMessage(err, 'تعذر الحفظ — ولا سطر اتحفظ')); }
+    finally { this.busy.set(false); }
+  }
+  async gxToggleTree() { this.gxTreeOn.set(!this.gxTreeOn()); if (this.gxTreeOn()) await this.gxTreeLoad(); }
+  async gxTreeLoad() {
+    let p = new HttpParams();
+    if (this.gxAttn) p = p.set('attention', '1');
+    if (this.gxFrom) p = p.set('from', this.gxFrom);
+    if (this.gxTo) p = p.set('to', this.gxTo);
+    try { this.gxTree.set(await firstValueFrom(this.http.get<R>('/api/v1/general-expenses/tree', { params: p }))); }
+    catch (err) { this.gxTree.set(null); this.toast.show(errorMessage(err, 'تعذر تحميل الشجرة')); }
+  }
+  gxToggleNode(id: string) { const c = new Set(this.gxCollapsed()); if (c.has(id)) c.delete(id); else c.add(id); this.gxCollapsed.set(c); }
+  /** صفوف الشجرة المرئية (الأب المطوي بيخبّي أولاده) */
+  gxTreeRows(): R[] {
+    const out: R[] = []; const col = this.gxCollapsed();
+    const walk = (ns: R[]) => { for (const n of ns) { out.push(n); if (!col.has(n.id)) walk(n.children); } };
+    walk(this.gxTree()?.roots ?? []);
+    return out;
+  }
+  async gxTreeExport() {
+    const t = this.gxTree(); if (!t) return;
+    const all: R[] = []; const walk = (ns: R[]) => { for (const n of ns) { all.push(n); walk(n.children); } }; walk(t.roots);
+    const head = ['الحساب', 'عدد', 'الملتزم', 'بانتظار الاعتماد', 'معتمد', 'مسودات', 'انتباه'];
+    const rows = all.map((n) => [`${'    '.repeat(n.level)}${n.code} — ${n.name}`, n.count, n.committed, n.pending, n.approved, n.draft, n.attention]);
+    const b = buildRows(head, rows, [1, 2, 3, 4, 5, 6]);
+    await exportReport({ title: `شجرة المصروفات${this.gxFrom || this.gxTo ? ` من ${this.gxFrom || '…'} إلى ${this.gxTo || '…'}` : ''}${this.gxAttn ? ' — يحتاج انتباه' : ''}`, sheet: 'شجرة المصروفات', file: 'شجرة-المصروفات.xlsx', head, rows: b.rows, decimals: b.decimals, total: ['الإجمالي', t.total.count, t.total.committed, t.total.pending, t.total.approved, t.total.draft, t.total.attention], wide: [0] });
+  }
+  async gxLoad() {
+    let p = new HttpParams().set('limit', '50');
+    if (this.gxStatus) p = p.set('status', this.gxStatus);
+    if (this.gxAttn) p = p.set('attention', '1');
+    if (this.gxFrom) p = p.set('from', this.gxFrom);
+    if (this.gxTo) p = p.set('to', this.gxTo);
+    if (this.gxTreeOn()) void this.gxTreeLoad();
+    try {
+      if (!this.gxo()) this.gxo.set(await firstValueFrom(this.http.get<R>('/api/v1/general-expenses/options')).catch(() => null));
+      this.gx.set(await firstValueFrom(this.http.get<R>('/api/v1/general-expenses', { params: p })));
+    }
+    catch { this.gx.set(null); }
+  }
+  async gxOpen(cur: R | null) {
+    try {
+      if (!this.gxo()) this.gxo.set(await firstValueFrom(this.http.get<R>('/api/v1/general-expenses/options')));
+      const o = this.gxo();
+      this.gxd.set(null);
+      this.gxf.set(cur
+        ? { id: cur.id, rev: cur.rev, accountId: cur.accountId, expenseDate: cur.expenseDate, costCenterId: cur.costCenterId || '', payMethod: cur.payMethod, creditAccountId: cur.creditAccountId || '', dueDate: cur.dueDate || '', prepaid: !!cur.prepaidMonths, split: !!cur.allocations, allocs: (cur.allocations?.rows ?? []).map((a: R) => ({ projectId: a.projectId, amount: a.amount })), prepaidMonths: cur.prepaidMonths || 12, prepaidFrom: cur.prepaidFrom || '', partyName: cur.partyName, docType: cur.docType, externalRef: cur.externalRef, description: cur.description, notes: cur.notes, lines: cur.lines.map((l: R) => ({ description: l.description, quantity: l.quantity, unit: l.unit, unitPrice: l.unitPrice, discount: l.discount })) }
+        : { id: null, rev: 0, accountId: '', expenseDate: new Date().toISOString().slice(0, 10), costCenterId: '', payMethod: o.payMethods[0]?.code || 'cash', creditAccountId: '', dueDate: '', prepaid: false, split: false, allocs: [{ projectId: '', amount: '' }], prepaidMonths: 12, prepaidFrom: '', partyName: '', docType: 'none', externalRef: '', description: '', notes: '', lines: [{ description: '', quantity: '1', unit: '', unitPrice: '', discount: '0' }] });
+    } catch (err) { this.toast.show(errorMessage(err, 'تعذر التحميل')); }
+  }
+  /** البند المختار قابل للتقسيم على مشروعات (من خصائص البند) والمدفوع مقدماً مايتوزعش */
+  gxSplittable(fm: R) { return !fm.prepaid && !!this.gxo()?.items?.find((i: R) => i.accountId === fm.accountId)?.splittable; }
+  gxProjects(): R[] { const seen = new Set<string>(); return (this.gxo()?.costCenters ?? []).filter((c: R) => c.kind === 'project' && c.projectId && !seen.has(c.projectId) && seen.add(c.projectId)).map((c: R) => ({ projectId: c.projectId, name: c.name })); }
+  gxDelLine(fm: R, i: number) { fm.lines.splice(i, 1); if (!fm.lines.length) fm.lines.push({ description: '', quantity: '1', unit: '', unitPrice: '', discount: '0' }); }
+  async gxSave() {
+    const fm = this.gxf(); if (!fm) return;
+    if (!fm.accountId) { this.toast.show('اختر بند المصروف'); return; }
+    if (!String(fm.description || '').trim()) { this.toast.show('اكتب البيان'); return; }
+    const body: R = { expenseDate: fm.expenseDate, description: fm.description, accountId: fm.accountId, costCenterId: fm.split ? undefined : fm.costCenterId || undefined, payMethod: fm.payMethod,
+      creditAccountId: fm.payMethod === 'credit' ? fm.creditAccountId || undefined : undefined, dueDate: fm.payMethod === 'credit' ? fm.dueDate || undefined : undefined,
+      partyName: fm.partyName, docType: fm.docType, externalRef: fm.externalRef, notes: fm.notes,
+      allocations: fm.split ? fm.allocs.filter((a: R) => a.projectId || a.amount).map((a: R) => ({ projectId: a.projectId, amount: String(a.amount ?? '') })) : undefined,
+      prepaidMonths: fm.prepaid ? Number(fm.prepaidMonths) : undefined, prepaidFrom: fm.prepaid ? fm.prepaidFrom || undefined : undefined,
+      lines: fm.lines.map((l: R) => ({ description: String(l.description || ''), quantity: String(l.quantity ?? ''), unit: String(l.unit || ''), unitPrice: String(l.unitPrice ?? ''), discount: String(l.discount || '0') })) };
+    this.busy.set(true);
+    try {
+      const r: R = await firstValueFrom(fm.id ? this.http.patch(`/api/v1/general-expenses/${fm.id}`, { ...body, rev: fm.rev }) : this.http.post('/api/v1/general-expenses', body, this.gxHeaders()));
+      this.gxf.set(null); this.toast.show('تم الحفظ كمسودة — الإجمالي ' + money(r.total));
+      await this.gxShow(r.id); await this.gxLoad();
+    } catch (err) { this.toast.show(errorMessage(err, 'تعذر الحفظ')); }
+    finally { this.busy.set(false); }
+  }
+  gxView(id: string) { void this.gxShow(id); }
+  private async gxShow(id: string) {
+    try {
+      this.gxd.set(await firstValueFrom(this.http.get<R>(`/api/v1/general-expenses/${id}`)));
+      this.gxp.set(await firstValueFrom(this.http.get<R>(`/api/v1/general-expenses/${id}/preview`)).catch(() => null));
+    } catch (err) { this.toast.show(errorMessage(err, 'المصروف غير موجود')); }
+  }
+  async gxSetLimit() {
+    const cur = this.gxo()?.approvalLimit ?? '0';
+    const v = prompt('أي مصروف بالمبلغ ده أو أكتر يعتمده المدير المالي (أو الأدمن) بس. اكتب 0 لإلغاء الحد:', cur === '0.000000' ? '0' : cur);
+    if (v === null) return;
+    try {
+      const r: R = await firstValueFrom(this.http.put('/api/v1/general-expenses/approval-limit', { limit: v.trim() || '0' }));
+      this.gxo.set({ ...this.gxo(), approvalLimit: r.approvalLimit }); this.toast.show('تم حفظ الحد'); await this.gxLoad();
+    } catch (err) { this.toast.show(errorMessage(err, 'تعذر الحفظ')); }
+  }
+  async gxPay(x: R) {
+    if (!String(this.gxpay.amount || '').trim()) { this.toast.show('اكتب مبلغ السداد'); return; }
+    this.busy.set(true);
+    try {
+      await firstValueFrom(this.http.post(`/api/v1/general-expenses/${x.id}/payments`, { payDate: this.gxpay.payDate, amount: String(this.gxpay.amount), payMethod: this.gxpay.payMethod, reference: this.gxpay.reference || undefined }, this.gxHeaders()));
+      this.gxpay = { ...this.gxpay, amount: '', reference: '' };
+      this.toast.show('تم تسجيل الدفعة'); await this.gxShow(x.id); await this.gxLoad();
+    } catch (err) { this.toast.show(errorMessage(err, 'تعذر تسجيل الدفعة')); }
+    finally { this.busy.set(false); }
+  }
+  async gxPayCancel(x: R, r: R) {
+    const reason = (prompt('سبب إلغاء الدفعة (إجباري) — الرقم بيفضل محجوز:') || '').trim();
+    if (reason.length < 3) { if (reason) this.toast.show('اكتب سبب أوضح'); return; }
+    this.busy.set(true);
+    try {
+      await firstValueFrom(this.http.post(`/api/v1/general-expenses/${x.id}/payments/${r.id}/cancel`, { rev: r.rev, reason }, this.gxHeaders()));
+      this.toast.show('تم إلغاء الدفعة'); await this.gxShow(x.id); await this.gxLoad();
+    } catch (err) { this.toast.show(errorMessage(err, 'تعذر الإلغاء')); }
+    finally { this.busy.set(false); }
+  }
+  async gxAct(x: R, act: 'submit' | 'approve' | 'reject' | 'cancel') {
+    let reason: string | undefined;
+    if (act === 'reject' || act === 'cancel') {
+      reason = (prompt(act === 'reject' ? 'سبب الرفض (إجباري):' : 'سبب الإلغاء (إجباري) — الرقم بيفضل محجوز:') || '').trim();
+      if (reason.length < 3) { if (reason) this.toast.show('اكتب سبب أوضح'); return; }
+    }
+    this.busy.set(true);
+    try {
+      await firstValueFrom(this.http.post(`/api/v1/general-expenses/${x.id}/${act}`, { rev: x.rev, reason }, this.gxHeaders()));
+      this.toast.show({ submit: 'اتبعت للاعتماد', approve: 'تم الاعتماد', reject: 'تم الرفض', cancel: 'تم الإلغاء' }[act]);
+      await this.gxShow(x.id); await this.gxLoad();
+    } catch (err) { this.toast.show(errorMessage(err, 'تعذر تنفيذ العملية')); }
     finally { this.busy.set(false); }
   }
   itemRows() { return (this.opts()?.items ?? []).map((x: string) => ({ orig: x, val: x })); }
@@ -303,6 +715,21 @@ export class ExpensesPage implements OnInit {
     try { this.det.set(await firstValueFrom(this.http.get<R>(`/api/v1/expenses/${id}`))); }
     catch (err) { this.toast.show(errorMessage(err, 'المصروف غير موجود')); }
   }
+  async cancelExp(e: R) {
+    const reason = (prompt('سبب إلغاء المصروف (إجباري) — هيروح السلة ومتسجل في المراجعة:') || '').trim();
+    if (reason.length < 3) { if (reason) this.toast.show('اكتب سبب أوضح'); return; }
+    this.busy.set(true);
+    try { await firstValueFrom(this.http.post(`/api/v1/expenses/${e.id}/cancel`, { reason })); this.toast.show('تم الإلغاء'); await this.load(); }
+    catch (err) { this.toast.show(errorMessage(err, 'تعذر الإلغاء')); }
+    finally { this.busy.set(false); }
+  }
+  async setLimit() {
+    const cur = this.cx()?.threshold ?? '0';
+    const v = prompt('أي مصروف من المبلغ ده فما فوق لازم له مرفق (إيصال أو فاتورة). اكتب 0 لإلغاء الحد:', cur);
+    if (v === null) return;
+    try { await firstValueFrom(this.http.post('/api/v1/expenses/settings', { attachThreshold: v.trim() || '0' })); this.toast.show('تم حفظ الحد'); await this.loadCenter(); }
+    catch (err) { this.toast.show(errorMessage(err, 'تعذر الحفظ')); }
+  }
   async del(id: string) {
     if (!confirm('حذف المصروف؟')) return;
     this.busy.set(true);
@@ -310,25 +737,32 @@ export class ExpensesPage implements OnInit {
     catch (err) { this.toast.show(errorMessage(err, 'تعذر الحذف')); }
     finally { this.busy.set(false); }
   }
+  async openAdmin() { await this.loadOpts(this.newKind); this.adm.set({ kind: this.newKind }); }
+  async admKind(k: string) { await this.loadOpts(k); }
   secOpen(op: 'add' | 'rename' | 'delete') {
-    const list = this.d()?.sections ?? [];
+    const list = this.opts()?.sections ?? [];
     if (op !== 'add' && !list.length) { this.toast.show(op === 'rename' ? 'لا أقسام — أضف قسماً أولاً' : 'لا أقسام'); return; }
-    this.sec.set({ op, name: op === 'add' ? '' : list[0], to: '' });
+    this.sec.set({ op, name: op === 'add' ? '' : list[0], to: '', tab: TAB_OF[this.adm()?.kind || 'worker'] });
   }
   async secSave() {
     const s = this.sec(); if (!s) return;
     if (!String(s.name || '').trim() || (s.op === 'rename' && !String(s.to || '').trim())) { this.toast.show('أدخل الاسم'); return; }
     if (s.op === 'delete' && !confirm('حذف القسم؟')) return;
     this.busy.set(true);
-    try { await firstValueFrom(this.http.post('/api/v1/expenses/sections', { tab: this.tab, op: s.op, name: s.name, to: s.to || undefined })); this.sec.set(null); this.toast.show('تم'); await this.load(); }
+    try { await firstValueFrom(this.http.post('/api/v1/expenses/sections', { tab: s.tab, op: s.op, name: s.name, to: s.to || undefined })); this.sec.set(null); this.toast.show('تم'); await this.load(); }
     catch (err) { this.toast.show(errorMessage(err, 'تعذر الحفظ')); }
     finally { this.busy.set(false); }
   }
   async exportXlsx() {
-    const rows = (this.d()?.rows ?? []).map((e: R) => [e.date, e.name, e.type, e.amount, e.section, e.project, e.notes]);
-    const head = ['التاريخ', 'الشخص', 'النوع', 'المبلغ', 'القسم', 'المشروع', 'البيان'];
-    try { const b = buildRows(head, rows, [3]); await exportReport({ title: 'مصاريف', sheet: 'مصاريف', file: 'مصاريف.xlsx', head, rows: b.rows, decimals: b.decimals, wide: [1, 2, 6] }); }
-    catch (err) { this.error.set(errorMessage(err, 'تعذّر التصدير')); }
+    let p = new HttpParams().set('limit', '200');
+    for (const [k, v] of [['kind', this.ckind], ['q', this.cq], ['project', this.cproj], ['from', this.cfrom], ['to', this.cto], ['posted', this.cposted], ['attached', this.cattached], ['missing', this.cmissing], ['section', this.csection]] as const) if (v) p = p.set(k, v);
+    try {
+      const r: R = await firstValueFrom(this.http.get<R>('/api/v1/expenses/center', { params: p }));
+      const head = ['التاريخ', 'الفئة', 'الاسم', 'البند', 'المبلغ', 'المشروع', 'القسم', 'الدفتر', 'البيان'];
+      const rows = r.rows.map((e: R) => [e.date, e.kindLabel, e.name, e.type, e.amount, e.project, e.section, e.journal || 'غير مرحَّل', e.notes]);
+      const b = buildRows(head, rows, [4]);
+      await exportReport({ title: 'مصاريف', sheet: 'مصاريف', file: 'مصاريف.xlsx', head, rows: b.rows, decimals: b.decimals, wide: [2, 3, 8] });
+    } catch (err) { this.error.set(errorMessage(err, 'تعذّر التصدير')); }
   }
   print() { window.print(); }
   /** exportExpenseExcel: مصروف واحد ببنوده */

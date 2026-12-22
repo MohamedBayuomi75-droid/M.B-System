@@ -38,6 +38,7 @@ const RECORD_OWNERS = (ds: DataSource) => ds.query(`
       WHEN a.owner_collection IS NULL OR a.owner_id IS NULL THEN 'none'
       WHEN a.owner_collection = 'safety.items' THEN (CASE WHEN EXISTS (SELECT 1 FROM field_items f WHERE f.id::text = a.owner_id) THEN (CASE WHEN EXISTS (SELECT 1 FROM field_items f WHERE f.id::text = a.owner_id AND f.deleted_at IS NULL) THEN 'ok' ELSE 'deleted' END) ELSE 'missing' END)
       WHEN a.owner_collection = 'project-steps' THEN (CASE WHEN EXISTS (SELECT 1 FROM legacy_records p WHERE p.collection = 'projects' AND p.id = regexp_replace(a.owner_id, ':[^:]*$', '')) THEN (CASE WHEN EXISTS (SELECT 1 FROM legacy_records p WHERE p.collection = 'projects' AND p.id = regexp_replace(a.owner_id, ':[^:]*$', '') AND p.deleted_at IS NULL) THEN 'ok' ELSE 'deleted' END) ELSE 'missing' END)
+      WHEN a.owner_collection = 'general-expenses' THEN (CASE WHEN EXISTS (SELECT 1 FROM general_expenses g WHERE g.id::text = a.owner_id) THEN 'ok' ELSE 'missing' END)
       WHEN a.owner_collection = 'stock.adjustments' THEN (CASE WHEN EXISTS (SELECT 1 FROM stock_adjustments s WHERE s.id::text = a.owner_id) THEN 'ok' ELSE 'missing' END)
       ELSE (CASE WHEN EXISTS (SELECT 1 FROM legacy_records r WHERE r.collection = a.owner_collection AND r.id = a.owner_id AND r.deleted_at IS NULL) THEN 'ok'
         WHEN EXISTS (SELECT 1 FROM legacy_records r WHERE r.collection = a.owner_collection AND r.id = a.owner_id) THEN 'deleted' ELSE 'missing' END)
@@ -77,7 +78,7 @@ export async function verifyAttachments(ds: DataSource, opts: VerifyOptions = {}
   let deletedOwner = 0;
   for (const r of (await RECORD_OWNERS(ds)) as { id: string; c: string | null; owner: string }[]) {
     if (r.owner === 'none') { flag('noOwner', r.id); continue; }
-    const known = r.c === 'safety.items' || r.c === 'stock.adjustments' || r.c === 'project-steps' || COLLECTIONS_MAP[r.c as string] === 'collection';
+    const known = r.c === 'safety.items' || r.c === 'stock.adjustments' || r.c === 'general-expenses' || r.c === 'project-steps' || COLLECTIONS_MAP[r.c as string] === 'collection';
     if (!known) flag('unknownOwnerType', r.id);
     else if (r.owner === 'missing') flag('ownerMissing', r.id);
     else if (r.owner === 'deleted') deletedOwner++; // السجل محذوف حذف ناعم (ينفع يترجع) — المرفق محفوظ معاه، مش يتيم
