@@ -31,3 +31,4 @@
 - الـ baseline البصري بيتجدّد بسطر في `docs/discovery/app-baseline-ci/REQUEST` ثم البوت؛ لما تتغيّر الواجهة هيفشل «Visual comparison» لحد ما البصمة تتجدد.
 - الاختبارات: `integrity-concurrency` flaky تحت الحمل (بينجح لوحده). شغّل السيرفر محلياً بـ `COOKIE_SECURE=true` (ملحوظة `server/.env` المحلي في `CLAUDE.md`).
 - قاعدة اختبار الجلسة السحابية كانت Postgres مؤقت على 55432 (`unified:devpass`)، **ماتستخدمهاش على جهازك كأنها قاعدة الشغل**. استخدم قاعدة اختبار منفصلة.
+- لقطات البصمة (`capture-app.js`) بتتاخد بـ `reducedMotion`؛ أي حركة ظهور جديدة لازم تحترم `prefers-reduced-motion`، وإلا فحص ثبات اللقطتين بيفشل (2026-12-22).
