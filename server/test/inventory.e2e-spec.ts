@@ -54,11 +54,54 @@ describe('inventory costing & stocktake', () => {
     expect((await api(keeper.token).post(`${I}/receipts/from-invoice`, { invoiceId: 'vi1', locationId: 'IL9', lines: [{ index: 0, itemId: 'fi1' }] })).status).toBe(409);
     expect((await api(keeper.token).post(`${I}/receipts/from-invoice`, { invoiceId: 'vi1', locationId: 'IL9', lines: [{ index: 1, itemId: 'fi2', qty: '4' }] })).status).toBe(409);
     expect((await api(keeper.token).post(`${I}/receipts/from-invoice`, { invoiceId: 'vi1', locationId: 'IL9', lines: [{ index: 1, itemId: 'fi2', qty: '3' }] })).status).toBe(201);
-    // الاستلام اليدوي: رقم الفاتورة بيتحوّل لمعرّفها، وغير المعروف مرفوض
-    const byNo = await api(keeper.token).post(`${I}/receipts`, { itemId: 'ic2', locationId: 'IL9', qty: '1', unitCost: '1', supplierInvoiceId: 'VI-1' });
+    // فاتورة ليها بنود: الاستلام اليدوي المربوط بيها مرفوض (كان بيعدّي كمية الفاتورة)
+    const manual = await api(keeper.token).post(`${I}/receipts`, { itemId: 'ic2', locationId: 'IL9', qty: '1', unitCost: '1', supplierInvoiceId: 'VI-1' });
+    expect([manual.status, manual.body.code]).toEqual([409, 'RECEIVE_BY_LINE']);
+    // فاتورة من غير بنود: رقمها بيتحوّل لمعرّفها، وقيمة المستلم ماتعدّيش قيمتها
+    await sync(t, admin, { changes: [{ collection: 'ledger.invoices', id: 'vi3', op: 'upsert', baseRev: 0, set: { id: 'vi3', supplierId: 'vs1', invoiceNo: 'VI-3', date: '2027-03-04', isReturn: false, totalInvoice: 100 } }] });
+    const byNo = await api(keeper.token).post(`${I}/receipts`, { itemId: 'ic2', locationId: 'IL9', qty: '6', unitCost: '10', supplierInvoiceId: 'VI-3' });
     expect(byNo.status).toBe(201);
-    expect((await t.ds.query(`SELECT data->>'supplierInvoiceId' AS s FROM legacy_records WHERE collection='warehouses.movements' AND id=$1`, [byNo.body.id]))[0].s).toBe('vi1');
+    expect((await t.ds.query(`SELECT data->>'supplierInvoiceId' AS s FROM legacy_records WHERE collection='warehouses.movements' AND id=$1`, [byNo.body.id]))[0].s).toBe('vi3');
+    const over = await api(keeper.token).post(`${I}/receipts`, { itemId: 'ic2', locationId: 'IL9', qty: '5', unitCost: '10', supplierInvoiceId: 'vi3' });
+    expect([over.status, over.body.code]).toEqual([409, 'OVER_RECEIPT']);
+    expect((await api(keeper.token).post(`${I}/receipts`, { itemId: 'ic2', locationId: 'IL9', qty: '4', unitCost: '10', supplierInvoiceId: 'vi3' })).status).toBe(201);
+    expect((await api(keeper.token).post(`${I}/receipts`, { itemId: 'ic2', locationId: 'IL9', qty: '1', unitCost: '1', supplierInvoiceId: 'vi2' })).body.code).toBe('INVOICE_NOT_RECEIVABLE');
     expect((await api(keeper.token).post(`${I}/receipts`, { itemId: 'ic2', locationId: 'IL9', qty: '1', unitCost: '1', supplierInvoiceId: 'no-such' })).status).toBe(400);
+  });
+
+  it('a received supplier invoice cannot change supplier, received price or go below what was received', async () => {
+    await sync(t, admin, { changes: [{ collection: 'ledger.suppliers', id: 'vs2', op: 'upsert', baseRev: 0, set: { id: 'vs2', name: 'مورد تاني' } }] });
+    const P = '/api/v1/supplier-invoices';
+    const patch = async (id: string, body: object) => {
+      const rev = (await api(admin).get(`${P}/${id}`)).body.rev;
+      return t.http().patch(`${P}/${id}`).set(bearer(admin)).send({ rev, isReturn: false, supplierId: 'vs1', ...body });
+    };
+    const vi1 = { invoiceNo: 'VI-1', date: '2027-03-01', baseValue: '705.617280', description: 'حديد\nأسمنت', internalCode: 'FE-1\nCM-1', quantity: '10\n5', unitPrice: '20.5\n100.123456' };
+    for (const change of [{ supplierId: 'vs2' }, { unitPrice: '21\n100.123456' }, { quantity: '10\n4' }, { internalCode: 'CM-1\nFE-1' }]) {
+      const r = await patch('vi1', { ...vi1, ...change });
+      expect([change, r.status, r.body.code]).toEqual([change, 409, 'INVOICE_RECEIVED']);
+    }
+    expect((await patch('vi1', { ...vi1, quantity: '12\n5', notes: 'زيادة الكمية مسموحة' })).status).toBe(200);
+    const low = await patch('vi3', { invoiceNo: 'VI-3', date: '2027-03-04', baseValue: '50' });
+    expect([low.status, low.body.code]).toEqual([409, 'INVOICE_RECEIVED']);
+  });
+
+  it('supplier return takes received goods out of the warehouse, never more than received, and not as project consumption', async () => {
+    const line = { supplierId: 'vs1', date: '2027-03-10', isReturn: true, linkedInvoiceId: 'vi1', invoiceNo: 'VR-1', baseValue: '61.5', project: 'م مرتجع', description: 'حديد', quantity: '3', unitPrice: '20.5' };
+    const ret = await api(admin).post('/api/v1/supplier-invoices', line);
+    expect(ret.status).toBe(201);
+    const R = `${I}/supplier-returns`;
+    const send = (b: object) => api(keeper.token).post(R, { returnId: ret.body.id, itemId: 'fi1', locationId: 'IL9', qty: '3', ...b });
+    expect((await api(viewer.token).post(R, {})).status).toBe(403);
+    expect((await send({ returnId: 'vi1' })).body.code).toBe('NOT_A_LINKED_RETURN');
+    expect((await send({ itemId: 'ic1' })).body.code).toBe('OVER_RETURN');
+    expect((await send({ qty: '11' })).body.code).toBe('OVER_RETURN');
+    expect((await send({ qty: '4' })).body.code).toBe('OVER_RETURN'); // أكتر من قيمة مستند المرتجع
+    const ok = await send({});
+    expect(ok.status).toBe(201);
+    const mv = (await t.ds.query(`SELECT data FROM legacy_records WHERE collection='warehouses.movements' AND id=$1`, [ok.body.id]))[0].data;
+    expect([mv.type, mv.supplierReturnId, mv.supplierInvoiceId, String(mv.invoicePrice), mv.project ?? null]).toEqual(['out', ret.body.id, 'vi1', '20.5', null]);
+    expect((await send({ qty: '1' })).body.code).toBe('OVER_RETURN');
   });
 
   it('raw-material conversion: inputs leave at FIFO cost and the product enters at their total cost, all or nothing', async () => {

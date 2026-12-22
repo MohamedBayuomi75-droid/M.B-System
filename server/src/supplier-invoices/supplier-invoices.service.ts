@@ -5,6 +5,7 @@ import type { QueryRunner } from 'typeorm';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
+import { invoiceLines } from '../inventory/inventory-rules';
 import type { RecordChangeDto } from '../data/data.dto';
 import { DataService } from '../data/data.service';
 import { NumberingService } from '../numbering/numbering.service';
@@ -242,6 +243,7 @@ export class SupplierInvoicesService {
     // الحالة بعد الحفظ (في الذاكرة) — نفس ترتيب saveInvoiceData
     const saved: Inv = { ...(existing?.data ?? {}), ...fields, id };
     const after: Inv[] = [...all.filter((x) => x.id !== id).map((x) => ({ ...x.data, id: x.id })), saved];
+    if (existing) await this.assertKeepsReceipts(qr, id, existing.data, saved);
     const system: RecordChangeDto[] = [];
     const before = new Map<string, Inv>(all.map((x) => [x.id, x.data]));
     const touch = (orig: Rec | undefined) => {
@@ -265,6 +267,25 @@ export class SupplierInvoicesService {
       events.unshift({ type, key: `${type}:${id}`, aggregateId: id, payload: this.payload(saved, saved.isReturn && saved.linkedInvoiceId ? { originalInvoiceId: saved.linkedInvoiceId, originalEventKey: this.postedKey(byId.get(saved.linkedInvoiceId)) } : {}) });
     }
     return system;
+  }
+
+  /** فاتورة دخلت المخزن: المورد ثابت، وبند المستلم (صنفه وسعره) ثابت، ومفيش كمية أو قيمة أقل من المستلم */
+  private async assertKeepsReceipts(qr: QueryRunner, id: string, was: Inv, now: Inv) {
+    const got = await this.repo.receipts(id, qr);
+    if (!got.length) return;
+    const no = (message: string): never => { throw new ConflictException({ statusCode: 409, code: 'INVOICE_RECEIVED', message }); };
+    if (s(was.supplierId) !== s(now.supplierId)) no('الفاتورة دخلت المخزن — المورد ماينفعش يتغيّر');
+    const before = invoiceLines(was), after = invoiceLines(now);
+    const lines = new Map<number, Money>();
+    for (const r of got) if (r.line !== null) lines.set(r.line, (lines.get(r.line) ?? Money.of('0')).plus(r.qty));
+    for (const [index, qty] of lines) {
+      const a = before.find((l) => l.index === index), b = after.find((l) => l.index === index);
+      if (!b?.qty || Money.of(b.qty).cmp(qty) < 0) no('كمية البند أقل من اللي اتستلم منه في المخزن');
+      if (s(a?.internalCode) !== s(b?.internalCode) || s(a?.unitPrice) !== s(b?.unitPrice)) no('البند ده دخل المخزن — صنفه وسعره ماينفعوش يتغيّروا');
+    }
+    const value = got.reduce((v, r) => v.plus(Money.of(r.qty).times(r.cost)), Money.of('0')).round();
+    const total = s(now.totalInvoice ?? now.baseValue);
+    if (!lines.size && total && value.cmp(total) > 0) no('قيمة الفاتورة أقل من قيمة اللي اتستلم في المخزن');
   }
 
   private postedKey(r: Rec | undefined) { return r && r.data.internalNo ? `supplier-invoice.posted:${r.id}` : null; }

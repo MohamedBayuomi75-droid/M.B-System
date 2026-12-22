@@ -67,6 +67,18 @@ const ADJ_STATUS: Record<string, string> = { draft: 'مسودة', submitted: 'ب
               <button type="button" class="btn btn-primary" id="ivSave" style="margin-top:10px;" [disabled]="saving() || !can().add || !ivLoc" (click)="saveFromInvoice()">استلام البنود المحددة</button>
             }
           </div>
+          <div class="card" style="padding:14px;max-width:900px;margin-top:12px;">
+            <h3 style="margin-top:0;">خروج مرتجع للمورد من المخزن</h3>
+            <p style="font-size:12px;color:#666;margin-top:0;">سجّل مستند المرتجع في «المرتجعات» مربوط بالفاتورة، وبعدها خرّج البضاعة من هنا. مينفعش أكتر من المستلم.</p>
+            <div class="form-grid" style="display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));">
+              <label>المرتجع <select id="rtSel" class="input" [(ngModel)]="rt.returnId"><option value="">— اختر —</option>@for (v of retChoices(); track v.id) { <option [value]="v.id">{{ v.invoiceNo }} — {{ v.supplier }} {{ v.date }}</option> }</select></label>
+              <label>الصنف <select id="rtItem" class="input" [(ngModel)]="rt.itemId"><option value="">— اختر —</option>@for (i of items(); track i.id) { <option [value]="i.id">{{ i.code }} {{ i.name }}</option> }</select></label>
+              <label>المخزن <select id="rtLoc" class="input" [(ngModel)]="rt.locationId"><option value="">— اختر —</option>@for (l of locs(); track l.id) { <option [value]="l.id">{{ l.name }}</option> }</select></label>
+              <label>الكمية <input id="rtQty" class="input" inputmode="decimal" [(ngModel)]="rt.qty"></label>
+              <label>ملاحظات <input id="rtNotes" class="input" [(ngModel)]="rt.notes"></label>
+            </div>
+            <button type="button" class="btn btn-primary" id="rtSave" [disabled]="saving() || !can().add" (click)="saveReturnOut()">خروج من المخزن</button>
+          </div>
         }
         @case ('transfer') {
           <div class="card" style="padding:14px;max-width:900px;">
@@ -253,6 +265,8 @@ export class InventoryPage implements OnInit {
   }
   readonly invChoices = signal<P[]>([]);
   readonly ivInfo = signal<P>(null);
+  readonly retChoices = signal<P[]>([]);
+  rt: P = { returnId: '', itemId: '', locationId: '', qty: '', notes: '' };
   ivId = ''; ivLoc = ''; ivDate = ''; ivRows: Record<number, { on: boolean; itemId: string; qty: string }> = {};
   rc: P = { itemId: '', locationId: '', qty: '', unitCost: '', supplierName: '', supplierInvoiceId: '', notes: '' };
   is: P = { itemId: '', locationId: '', qty: '', subcontractorId: '', projectId: '', workItem: '', notes: '', supplyCustomerId: '', vehicleNo: '', haulier: '', cubic: '', trips: '', clientPrice: '', haulFee: '' };
@@ -267,7 +281,7 @@ export class InventoryPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   async ngOnInit() {
     await this.loadOpts();
-    try { this.invChoices.set((await firstValueFrom(this.http.get<P>('/api/v1/inventory/invoices'))).rows ?? []); } catch { /* القايمة اختيارية */ }
+    try { const c = await firstValueFrom(this.http.get<P>('/api/v1/inventory/invoices')); this.invChoices.set(c.rows ?? []); this.retChoices.set(c.returns ?? []); } catch { /* القايمة اختيارية */ }
     const inv = this.route.snapshot.queryParamMap.get('invoice');
     if (inv) { this.tab.set('invoice'); await this.pickInvoice(inv); }
     if (this.route.snapshot.queryParamMap.get('tab') === 'convert') this.setTab('convert');
@@ -282,6 +296,14 @@ export class InventoryPage implements OnInit {
       for (const l of inf.lines) this.ivRows[l.index] = { on: !!l.qty && !!l.unitPrice && l.remaining !== '0.00000' && !!l.suggestedItemId, itemId: l.suggestedItemId, qty: '' };
       this.ivInfo.set(inf);
     } catch (e) { this.error.set(errorMessage(e, 'تعذّر تحميل بنود الفاتورة')); }
+  }
+  saveReturnOut() {
+    return this.run(async () => {
+      const r = await this.post<P>('/api/v1/inventory/supplier-returns', this.clean(this.rt));
+      this.done.set(`خرج المرتجع من المخزن بالحركة ${r.id}`);
+      this.rt = { ...this.rt, qty: '', notes: '' };
+      await this.loadOpts();
+    }, 'تعذّر خروج المرتجع');
   }
   saveFromInvoice() {
     return this.run(async () => {

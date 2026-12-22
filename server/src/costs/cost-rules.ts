@@ -5,6 +5,7 @@ import { Money } from '../common/money';
 import { attType, DKind, Flag, legacyNet, newNet, ownerOf, People, round2, toInt } from '../dailies/dailies-rules';
 import { equipmentDailyCost } from '../dues/dues-rules';
 import { newCost } from '../equipment/equipment-rules';
+import { invoiceLines } from '../inventory/inventory-rules';
 
 /**
  * تكلفة المشروع والتكاليف (8.8، DEC-0142) — نقل حرفي من الواجهة القديمة + الحساب الجديد جنبه:
@@ -44,16 +45,29 @@ const onP = <T extends J>(xs: T[], name: string): T[] => (name ? bucket(xs, 'pro
 const NONE: J[] = [];
 
 // ---------------- القديم
+/** حركة المخزن تبع أنهي مستند مورد: الوارد للفاتورة، والخارج للمرتجع */
+const stockedKey = (mv: J): string[] => (mv && (mv.type === 'in' || mv.type === 'adjust_in') && mv.supplierInvoiceId ? [mv.supplierInvoiceId] : mv && mv.type === 'out' && mv.supplierReturnId ? [mv.supplierReturnId] : []);
+/** نصيب الفاتورة اللي لسه مادخلش المخزن (بالقيمة): المستلم تكلفته بتتحسب وقت صرفه، والباقي يفضل على المشروع */
+function notReceived(inv: J, receipts: J[], amount: number): number {
+  const lines = invoiceLines(inv).filter((l) => l.qty && l.unitPrice);
+  const total = lines.length ? lines.reduce<Money>((v, l) => v.plus(Money.of(l.qty!).times(l.unitPrice!)), Money.of('0')) : Money.of(String(inv.totalInvoice || 0));
+  const got = receipts.reduce<Money>((v, m) => v.plus(Money.of(String(m.qty || 0)).times(String(m.invoicePrice || m.unitCost || 0))), Money.of('0'));
+  if (total.cmp('0') <= 0 || got.cmp(total) >= 0) return 0;
+  return Number(Money.of(String(amount)).times(total.minus(got)).div(total).round().toFixed());
+}
 /** projectSupplyCostLines (helpers.js) */
 export function supplyLines(c: CostCtx, projectName: string, from?: string, to?: string, mode: 'legacy' | 'new' = 'legacy'): J[] {
   const name = s(projectName); const out: J[] = [];
   if (!name) return out;
-  const stocked = groupBy(c.movements, 'stocked', (mv: J) => (mv && (mv.type === 'in' || mv.type === 'adjust_in') && mv.supplierInvoiceId ? [mv.supplierInvoiceId] : []));
+  const stocked = groupBy(c.movements, 'stocked', stockedKey);
   for (const inv of onP(c.invoices, name)) {
-    if (!inv || inv.cancelled || s(inv.project) !== name || stocked.has(inv.id) || !inRange(inv.date, from, to)) continue;
+    // القديم: أي استلام بيشيل الفاتورة كلها. الجديد: بيشيل نصيب المستلم بس
+    const receipts = inv ? stocked.get(inv.id) : undefined;
+    if (!inv || inv.cancelled || s(inv.project) !== name || (receipts && mode === 'legacy') || !inRange(inv.date, from, to)) continue;
     // القديم: الإجمالي قبل الخصم (F-11) — الجديد: الصافي بعد الخصم (TR-10)، والفاتورة القديمة من غير صافي بإجماليها
     const base = mode === 'new' && inv.netInvoice != null && inv.netInvoice !== '' && Number.isFinite(Number(inv.netInvoice)) ? Number(inv.netInvoice) : Number(inv.totalInvoice || 0);
-    const amt = (inv.isReturn ? -1 : 1) * base;
+    const amt = (inv.isReturn ? -1 : 1) * (receipts ? notReceived(inv, receipts, base) : base);
+    if (receipts && !amt) continue;
     const sup = firstById(c.suppliers).get(inv.supplierId);
     out.push({ source: 'supplier', date: inv.date || '', ref: inv.invoiceNo || inv.id, party: sup ? sup.name : '', desc: inv.isReturn ? 'مرتجع مورد' : 'فاتورة مورد', amount: amt, recordId: inv.id });
   }
@@ -260,8 +274,8 @@ function projectDepsOf(c: CostCtx, name: string): unknown[] {
   for (const x of onP(c.eqDaily, name)) d.push(x, x && eqById.get(x.equipmentId));
   for (const xs of [c.fuelLogs, c.equipmentLogs, c.projectDaily, c.expenses, c.costs, c.subcontract ?? NONE]) { d.push('|'); for (const x of onP(xs, name)) d.push(x); }
   d.push('|inv');
-  const stocked = groupBy(c.movements, 'stocked', (mv: J) => (mv && (mv.type === 'in' || mv.type === 'adjust_in') && mv.supplierInvoiceId ? [mv.supplierInvoiceId] : []));
-  for (const inv of onP(c.invoices, name)) d.push(inv, !!inv && stocked.has(inv.id));
+  const stocked = groupBy(c.movements, 'stocked', stockedKey);
+  for (const inv of onP(c.invoices, name)) d.push(inv, ...((inv && stocked.get(inv.id)) || NONE));
   d.push('|mv');
   const itemById = firstById(c.items);
   for (const mv of onP(c.movements, name)) d.push(mv, mv && itemById.get(mv.itemId));

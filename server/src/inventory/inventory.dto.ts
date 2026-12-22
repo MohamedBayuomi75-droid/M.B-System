@@ -27,6 +27,14 @@ export class InvoiceReceiptDto {
   @ApiPropertyOptional() @IsOptional() @Matches(DATE) date?: string;
   @ApiProperty({ type: [InvoiceReceiptLineDto] }) @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => InvoiceReceiptLineDto) lines: InvoiceReceiptLineDto[];
 }
+export class SupplierReturnOutDto {
+  @ApiProperty({ description: 'مستند مرتجع المورد (مربوط بفاتورة أصلية)' }) @IsString() @Length(1, 200) returnId: string;
+  @ApiProperty() @IsString() @Length(1, 200) itemId: string;
+  @ApiProperty() @IsString() @Length(1, 200) locationId: string;
+  @ApiProperty({ example: '3' }) @Matches(QTY) qty: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(DATE) date?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 2000) notes?: string;
+}
 export class ConversionInputDto {
   @ApiProperty() @IsString() @Length(1, 200) itemId: string;
   @ApiProperty({ example: '4' }) @Matches(QTY) qty: string;

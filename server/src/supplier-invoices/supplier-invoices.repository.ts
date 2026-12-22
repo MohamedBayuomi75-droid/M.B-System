@@ -15,6 +15,11 @@ export class SupplierInvoicesRepository {
   async one(collection: string, id: string, qr?: QueryRunner): Promise<Rec | null> {
     return (await (qr ?? this.ds).query(`SELECT id, data, rev FROM legacy_records WHERE collection = $1 AND id = $2 AND deleted_at IS NULL`, [collection, id]))[0] ?? null;
   }
+  /** استلامات المخزن المربوطة بالفاتورة (البند والكمية والتكلفة) */
+  async receipts(invoiceId: string, qr: QueryRunner): Promise<{ line: number | null; qty: string; cost: string }[]> {
+    return qr.query(`SELECT (data->>'invoiceLine')::int AS line, data->>'qty' AS qty, coalesce(data->>'unitCost', '0') AS cost FROM legacy_records
+      WHERE collection = 'warehouses.movements' AND deleted_at IS NULL AND data->>'type' = 'in' AND data->>'supplierInvoiceId' = $1`, [invoiceId]);
+  }
   async docs(keys: string[], qr?: QueryRunner): Promise<Map<string, unknown>> {
     return new Map((await (qr ?? this.ds).query(`SELECT key, data FROM docs WHERE key = ANY($1::text[])`, [keys])).map((r: { key: string; data: unknown }) => [r.key, r.data]));
   }

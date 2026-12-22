@@ -4,7 +4,7 @@ import type { Request } from 'express';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../authz/decorators';
 import { Idempotent } from '../common/idempotency';
-import { AddCountLineDto, CancelCountDto, ConversionDto, CreateCountDto, InvoiceReceiptDto, IssueDto, ReceiptDto, SaveCountLinesDto, TransferDocDto } from './inventory.dto';
+import { AddCountLineDto, CancelCountDto, ConversionDto, CreateCountDto, InvoiceReceiptDto, SupplierReturnOutDto, IssueDto, ReceiptDto, SaveCountLinesDto, TransferDocDto } from './inventory.dto';
 import { InvAddGuard, InvEditGuard } from './inventory.guards';
 import { InventoryService } from './inventory.service';
 
@@ -21,6 +21,8 @@ export class InventoryController {
   receiveFromInvoice(@CurrentUser() u: AuthUser, @Body() dto: InvoiceReceiptDto, @Req() req: Request) { return this.svc.receiveFromInvoice(u, dto, req); }
   @Get('invoices') @ApiOperation({ summary: 'فواتير الموردين السارية للاختيار في شاشة الاستلام' }) invoiceChoices(@CurrentUser() u: AuthUser) { return this.svc.invoiceChoices(u); }
   @Get('invoice-lines/:id') @ApiOperation({ summary: 'بنود فاتورة مورد: الكمية والسعر والمستلم والباقي والصنف المقترح بالكود الداخلي' }) invoiceLines(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.invoiceLinesOf(u, id); }
+  @Post('supplier-returns') @HttpCode(201) @UseGuards(InvAddGuard) @Idempotent() @ApiOperation({ summary: 'خروج بضاعة مرتجع للمورد من المخزن: من المستلم على الفاتورة الأصلية وفي حدود قيمة المرتجع' })
+  supplierReturn(@CurrentUser() u: AuthUser, @Body() dto: SupplierReturnOutDto, @Req() req: Request) { return this.svc.supplierReturn(u, dto, req); }
   @Post('conversions') @HttpCode(201) @UseGuards(InvAddGuard) @Idempotent() @ApiOperation({ summary: 'تحويل خامات لصنف: الخامات بتتصرف بتكلفة الأقدم والناتج بيدخل بإجمالي تكلفتها (كله أو لا شيء)' })
   convert(@CurrentUser() u: AuthUser, @Body() dto: ConversionDto, @Req() req: Request) { return this.svc.convert(u, dto, req); }
   @Post('transfers') @HttpCode(201) @UseGuards(InvAddGuard) @Idempotent() @ApiOperation({ summary: 'تحويل بين مخزنين بأكتر من صنف في مستند واحد — كله أو لا شيء، الرصيد السالب ممنوع (B-50)، والطبقات بتنتقل بتكلفتها' })

@@ -9,7 +9,7 @@ import { DataService } from '../data/data.service';
 import { NumberingService } from '../numbering/numbering.service';
 import { StockService } from '../stock/stock.service';
 import { PartyStatusService } from '../party-status/party-status.service';
-import { CancelCountDto, ConversionDto, CreateCountDto, AddCountLineDto, InvoiceReceiptDto, IssueDto, ReceiptDto, SaveCountLinesDto, TransferDocDto } from './inventory.dto';
+import { CancelCountDto, ConversionDto, CreateCountDto, AddCountLineDto, InvoiceReceiptDto, IssueDto, ReceiptDto, SupplierReturnOutDto, SaveCountLinesDto, TransferDocDto } from './inventory.dto';
 import { CountRow, InventoryRepository, LineRow } from './inventory.repository';
 import { codeOf, costLayers, costOf, fifoStock, invoiceLines, issueCost, remainingAverage, stockValue, todayISO, valueOf, varianceOf, year } from './inventory-rules';
 
@@ -29,6 +29,8 @@ const inScope = (u: AuthUser, projectId: string) => u.role === 'admin' || !u.pro
  *  - كل الكتابة جوه قفل الكتابة العام لمحرك المزامنة (الحركة + تحديث تكلفة الصنف معاملة واحدة)، والرصيد السالب ممنوع بقيد قاعدة البيانات B-50.
  *  - الجرد مستند بترقيم SC-سنة-nnnnn بدون فجوات؛ فروقه بتتحوّل لتسويات B-51 (اعتماد بفصل مهام)، مفيش تعديل مباشر للرصيد.
  */
+/** اتصال المعاملة، بنوعه من المستودع (الخدمات ماتستوردش typeorm) */
+type Qr = NonNullable<Parameters<InventoryRepository['receivedByLine']>[1]>;
 @Injectable()
 export class InventoryService {
   constructor(private readonly repo: InventoryRepository, private readonly data: DataService, private readonly tx: TransactionRunner, private readonly numbering: NumberingService,
@@ -58,8 +60,49 @@ export class InventoryService {
     };
   }
 
+  /** خروج بضاعة مرتجع للمورد: من المستلم على الفاتورة الأصلية بس، وفي حدود قيمة مستند المرتجع */
+  async supplierReturn(u: AuthUser, dto: SupplierReturnOutDto, req: Request) {
+    this.assert(u, 'add');
+    const issue = { itemId: dto.itemId, locationId: dto.locationId, qty: dto.qty, date: dto.date, notes: dto.notes } as IssueDto;
+    return this.post(u, 'issue', issue, req, undefined, dto);
+  }
+  private async returnable(r: SupplierReturnOutDto, qr: Qr) {
+    const ret = await this.repo.invoice(r.returnId, qr);
+    const orig = ret?.data.isReturn && s(ret.data.linkedInvoiceId) ? await this.repo.invoice(s(ret.data.linkedInvoiceId), qr) : null;
+    if (!ret || !orig) throw new ConflictException(err(409, 'NOT_A_LINKED_RETURN', 'لازم مستند مرتجع مربوط بفاتورة أصلية'));
+    const all = await this.repo.invoiceMovements(orig.id, qr);
+    const zero = Money.of('0');
+    const ins = all.filter((m) => m.type === 'in' && m.itemId === r.itemId);
+    const inQty = ins.reduce<Money>((v, m) => v.plus(m.qty), zero);
+    const outQty = all.filter((m) => m.type === 'out' && m.returnId && m.itemId === r.itemId).reduce<Money>((v, m) => v.plus(m.qty), zero);
+    if (outQty.plus(r.qty).cmp(inQty) > 0) throw new ConflictException(err(409, 'OVER_RETURN', 'الكمية أكبر من المستلم على الفاتورة (بعد المرتجع السابق)'));
+    const price = ins.reduce<Money>((v, m) => v.plus(Money.of(m.qty).times(m.unitCost)), zero).div(inQty).round();
+    const used = all.filter((m) => m.type === 'out' && m.returnId === ret.id).reduce<Money>((v, m) => v.plus(Money.of(m.qty).times(m.invoicePrice ?? m.unitCost)), zero);
+    const total = s(ret.data.totalInvoice ?? ret.data.baseValue);
+    if (total && used.plus(price.times(r.qty)).round().cmp(total) > 0) throw new ConflictException(err(409, 'OVER_RETURN', 'قيمة الخارج أكبر من قيمة مستند المرتجع'));
+    return { supplierReturnId: ret.id, supplierInvoiceId: orig.id, invoicePrice: jsonNumber(price.toFixed()) };
+  }
+
+  /** استلام مربوط بفاتورة: جوه المعاملة وتحت قفل الكتابة، فمستلمين في نفس الوقت مايعدّوش الفاتورة */
+  private async assertReceivable(r: ReceiptDto, line: number | undefined, qr: Qr) {
+    const inv = await this.repo.invoice(r.supplierInvoiceId!, qr);
+    if (!inv || inv.data.isReturn || inv.data.cancelled) throw new ConflictException(err(409, 'INVOICE_NOT_RECEIVABLE', 'الفاتورة مرتجع أو ملغية — مينفعش استلام منها'));
+    const lines = invoiceLines(inv.data).filter((l) => l.qty);
+    if (lines.length) {
+      if (line === undefined) throw new ConflictException(err(409, 'RECEIVE_BY_LINE', 'الفاتورة ليها بنود — استلم من «استلام من فاتورة» عشان الكمية تتحسب على البند'));
+      const got = (await this.repo.receivedByLine(inv.id, qr)).get(line) ?? '0';
+      if (Money.of(got).plus(r.qty).cmp(lines.find((l) => l.index === line)?.qty ?? '0') > 0) throw new ConflictException(err(409, 'OVER_RECEIPT', 'الكمية أكبر من الباقي في بند الفاتورة'));
+      return;
+    }
+    const total = String(inv.data.totalInvoice ?? inv.data.baseValue ?? '');
+    if (!total) return; // فاتورة قديمة من غير قيمة: مفيش حد نقيس عليه
+    const got = await this.repo.receivedValue(inv.id, qr);
+    if (Money.of(got).plus(Money.of(r.qty).times(r.unitCost)).round().cmp(total) > 0) throw new ConflictException(err(409, 'OVER_RECEIPT', 'قيمة المستلم هتعدّي قيمة الفاتورة'));
+  }
+
   /** كتابة حركة + تحديث تكلفة الصنف في معاملة المزامنة نفسها (تحت قفل الكتابة العام) */
-  private async post(u: AuthUser, kind: 'receipt' | 'issue', dto: ReceiptDto | IssueDto, req: Request, invoiceLine?: number) {
+  private async post(u: AuthUser, kind: 'receipt' | 'issue', dto: ReceiptDto | IssueDto, req: Request, invoiceLine?: number, ret?: SupplierReturnOutDto) {
+    const back: Record<string, unknown> = {};
     const qty = Money.of(dto.qty);
     if (qty.cmp('0') <= 0) throw new BadRequestException(err(400, 'BAD_QTY', 'الكمية لازم تكون أكبر من صفر'));
     if (kind === 'receipt' && Money.of((dto as ReceiptDto).unitCost).isNegative()) throw new BadRequestException(err(400, 'BAD_COST', 'تكلفة الوحدة لا تكون سالبة'));
@@ -99,6 +142,7 @@ export class InventoryService {
     const out: { id: string; unitCost: string; avgCost: string; lastCost: string } = { id: '', unitCost: '', avgCost: '', lastCost: '' };
     await this.data.sync(u, { changes: [] }, {
       before: async (qr) => {
+        if (ret) Object.assign(back, await this.returnable(ret, qr));
         const item = await this.repo.item(dto.itemId, qr);
         if (!item) throw new BadRequestException(err(400, 'UNKNOWN_ITEM', 'الصنف غير موجود'));
         const cur = costOf(s(item.data.avgCost) || null, s(item.data.lastCost) || null);
@@ -106,6 +150,7 @@ export class InventoryService {
         const id = prefix + String(await this.repo.nextMovementNo(qr)).padStart(4, '0');
         const date = dto.date ?? todayISO();
         const changes: { collection: string; id: string; op: 'upsert'; baseRev: number; set: Record<string, unknown> }[] = [];
+        if (kind === 'receipt' && (dto as ReceiptDto).supplierInvoiceId) await this.assertReceivable(dto as ReceiptDto, invoiceLine, qr);
         if (kind === 'receipt') {
           const r = dto as ReceiptDto;
           out.unitCost = Money.of(r.unitCost).round().toFixed(); out.lastCost = out.unitCost;
@@ -123,7 +168,7 @@ export class InventoryService {
           out.avgCost = remainingAverage([...moves, taken], dto.itemId, cur).toFixed();
           changes.push({ collection: 'warehouses.items', id: item.id, op: 'upsert', baseRev: item.rev, set: { avgCost: jsonNumber(out.avgCost) } });
           changes.push({ collection: 'warehouses.movements', id, op: 'upsert', baseRev: 0, set: { id, type: 'out', itemId: dto.itemId, qty: jsonNumber(dto.qty), locationId: dto.locationId, date, unitCost: jsonNumber(out.unitCost),
-            ...(subId ? { projectId: project!.id, subcontractorId: subId } : project ? { project: project.name, projectId: project.id } : {}), ...((dto as IssueDto).workItem?.trim() ? { workItem: (dto as IssueDto).workItem!.trim() } : {}), ...supply, notes: (dto as IssueDto).notes?.trim() ?? '' } });
+            ...(subId ? { projectId: project!.id, subcontractorId: subId } : project ? { project: project.name, projectId: project.id } : {}), ...((dto as IssueDto).workItem?.trim() ? { workItem: (dto as IssueDto).workItem!.trim() } : {}), ...supply, ...back, notes: (dto as IssueDto).notes?.trim() ?? '' } });
         }
         out.id = id;
         return changes as never;
@@ -316,7 +361,7 @@ export class InventoryService {
   }
 
   /** فواتير الموردين المتاحة للاستلام + بنودها (الكمية والسعر والباقي) */
-  async invoiceChoices(u: AuthUser) { this.assert(u, 'view'); return { rows: await this.repo.invoiceChoices() }; }
+  async invoiceChoices(u: AuthUser) { this.assert(u, 'view'); return { rows: await this.repo.invoiceChoices(), returns: await this.repo.returnChoices() }; }
   async invoiceLinesOf(u: AuthUser, invoiceId: string) {
     this.assert(u, 'view');
     const inv = await this.repo.invoice(invoiceId);

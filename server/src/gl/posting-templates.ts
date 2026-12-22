@@ -387,11 +387,19 @@ export const POSTING_TEMPLATES: Template[] = [
     },
   },
   {
-    docType: 'stock-issue', version: 4, label: 'صرف مخزني', source: 'warehouses.movements (المنصرف)',
+    docType: 'stock-issue', version: 5, label: 'صرف مخزني', source: 'warehouses.movements (المنصرف)',
     spec: ['مدين: مواد بناء مستهلكة (5111) بمركز تكلفة المشروع (أو الإدارة العامة) = الكمية × تكلفة الصرف المثبّتة', 'دائن: مخزون مواد البناء (1231)', 'التحويل بين المخازن مالوش قيد، والتسويات قيد يدوي'],
-    keys: ['cost.materials', 'inventory.materials', 'ap.subcontractors'],
+    keys: ['cost.materials', 'inventory.materials', 'ap.subcontractors', 'cost.direct_purchases'],
     build: (d, ctx) => {
       if (d.type !== 'out') return { skip: 'مش صرف — قالبه لوحده' };
+      if (d.supplierReturnId) { // مرتجع للمورد: البضاعة بتطلع من المخزون لحساب المشتريات اللي المرتجع اتعكس عليه
+        const v = movementValue(d);
+        if (!pos(v)) return { skip: 'الصرف من غير تكلفة' };
+        const inv = ctx.invoice?.(s(d.supplierInvoiceId));
+        const cc = (inv ? ctx.ccByProjectName(s(inv.project)) : null) ?? ctx.adminCc;
+        const label = 'خروج مرتجع للمورد';
+        return { date: s(d.date), description: label, lines: [{ key: 'cost.direct_purchases', cc, debit: v, description: label }, { key: 'inventory.materials', credit: v, description: label }] };
+      }
       if (d.supplyCustomerId) return { skip: 'توريد لعميل — قيده مع مستخلص التوريد (قالبه لوحده)' };
       if (d.conversionId) return { skip: 'تحويل خامات لصنف — مخزون لمخزون من غير قيد (قالبه لوحده)' };
       if (d.subcontractorId) { // خامات لمقاول باطن: بتقلّل مستحقه بدل ما تتحمّل مصروف (قيمتها جوه أعمال مستخلصه)

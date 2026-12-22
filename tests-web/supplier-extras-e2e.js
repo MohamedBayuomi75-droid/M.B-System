@@ -31,7 +31,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   // القايمة بقت أقسام بلوحات (section boards): الرابط بيظهر في لوحة قسمه مش في صف تاني فوق الصفحة
   const navHas = async (p) => {
     const here = page.url();
-    for (const s of ['invoices', 'suppliers', 'reports', 'archive', 'settings', 'accounts', 'clients']) {
+    for (const s of ['warehouses', 'subcontractors', 'reports', 'archive', 'settings', 'accounts', 'clients']) {
       await page.goto(url + '/app/section/' + s); await page.waitForTimeout(500);
       const h = await page.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')));
       if (h.some((x) => x.endsWith('/app/' + p))) { await page.goto(here); return true; }

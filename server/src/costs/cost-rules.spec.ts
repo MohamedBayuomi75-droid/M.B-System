@@ -46,3 +46,19 @@ describe('project cost: person advances are not cost', () => {
     expect([row.new.labor, row.new.expenses, row.new.total]).toEqual(['1500', '47', '1547']);
   });
 });
+
+describe('project cost: partly received supplier invoice', () => {
+  const ctx = (movements: J[]): CostCtx => ({ projects: [{ id: 'p', name: 'مشروع', budget: 0 }], people: { worker: [], supervisor: [], driver: [] }, employees: [], equipment: [], att: [], flags: new Map(), eqDaily: [], fuelLogs: [], equipmentLogs: [], projectDaily: [],
+    expenses: [], costs: [], suppliers: [], items: [], clientInvoices: [], idlePercent: 50, movements,
+    invoices: [{ id: 'i', project: 'مشروع', date: '2026-02-01', quantity: '10', unitPrice: '100', totalInvoice: 1140, netInvoice: 1140 }] });
+  const suppliers = (m: J[]) => compRowsNew(ctx(m))[0]?.new.suppliers ?? '0';
+  const got = (qty: number) => ({ id: 'm' + qty, type: 'in', supplierInvoiceId: 'i', invoiceLine: 0, qty, unitCost: 100 });
+  it('a return counts against the project only for what never left the warehouse', () => {
+    const c = ctx([got(4), got(6), { id: 'o', type: 'out', supplierReturnId: 'r', supplierInvoiceId: 'i', qty: 3, unitCost: 90, invoicePrice: 100 }]);
+    c.invoices.push({ id: 'r', project: 'مشروع', date: '2026-02-02', isReturn: true, linkedInvoiceId: 'i', quantity: '5', unitPrice: '100', totalInvoice: 500, netInvoice: 500 });
+    expect(compRowsNew(c)[0].new.suppliers).toBe('-200');
+  });
+  it('keeps the part that has not reached the warehouse', () => {
+    expect([suppliers([]), suppliers([got(4)]), suppliers([got(4), got(6)])]).toEqual(['1140', '684', '0']);
+  });
+});

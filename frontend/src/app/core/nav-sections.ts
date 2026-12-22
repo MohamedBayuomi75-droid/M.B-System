@@ -27,8 +27,8 @@ export const WEB_ONLY_PAGES: readonly [string, string][] = [
   ['hub.payments', 'المدفوعات'],
   ['hub.ledger', 'الدفتر العام'],
 ];
-/** صفحات اتجمعت في قسم «الفواتير» (طلب المستخدم 2026-12-14) */
-const INVOICE_PAGES = ['ledger.invoices', 'ledger.returns', 'ledger.quarterly'];
+/** «المخازن والموردين» (طلب المستخدم 2026-12-22): بترتيب خط سير الشغل — المورد ثم الفاتورة ثم المخزن ثم المرتجع */
+const SUPPLY_PAGES = ['ledger.suppliers', 'ledger.invoices', 'warehouses.home', 'ledger.returns', 'ledger.quarterly', 'warehouses.reports'];
 /** قسم «المحاسبة والحسابات»: الدفتر العام ثم الحسابات الفرعية (المستحقات والدفعات والمصاريف والتكاليف والإيرادات). التقارير المالية في قسم التقارير */
 const ACCOUNTING_PAGES = ['expenses', 'costs', 'hub.revenue', 'hub.payments', 'gl.treasury', 'hub.ledger'];
 const made = (id: string, label: string, keys: readonly string[]): LegacyNavSection => ({ id, label, pages: keys.map(page) });
@@ -40,9 +40,8 @@ export const NAV_SECTIONS: readonly LegacyNavSection[] = [
   made('equipment', 'المعدات والحركة', ['equipment', 'transfers']),
   keep('clients', 'العملاء والعقود', ['projects']),
   made('projects', 'المشاريع', ['projects']),
-  made('invoices', 'الفواتير', [...INVOICE_PAGES, 'subcontractors.certificates']),
-  { id: 'suppliers', label: 'الموردين ومقاولي الباطن', pages: ['ledger.suppliers', 'subcontractors.home'].map(page) },
-  keep('warehouses'),
+  made('warehouses', 'المخازن والموردين', SUPPLY_PAGES),
+  made('subcontractors', 'مقاولي الباطن', ['subcontractors.home', 'subcontractors.certificates']),
   keep('safety'),
   { ...made('accounts', 'المحاسبة والحسابات', ACCOUNTING_PAGES), pages: ACCOUNTING_PAGES.map((k) => (k === 'expenses' ? ['expenses', 'المصاريف'] : k === 'costs' ? ['costs', 'التكاليف'] : page(k)) as [string, string]) },
   { ...keep('reports'), pages: [...keep('reports').pages, ['gl.reports', 'ميزان المراجعة وكشف الحساب'], page('gl.statements'), page('reports.statements'), page('costs.all')] },

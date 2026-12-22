@@ -38,6 +38,13 @@ export class InventoryRepository {
       WHERE i.collection = 'ledger.invoices' AND i.deleted_at IS NULL AND coalesce((i.data->>'isReturn')::boolean, false) = false AND coalesce((i.data->>'cancelled')::boolean, false) = false
       ORDER BY coalesce(i.data->>'date', '') DESC, i.id LIMIT 500`);
   }
+  /** مرتجعات الموردين المربوطة بفاتورة، لشاشة خروج المرتجع من المخزن */
+  async returnChoices(q: Q = this.ds): Promise<{ id: string; invoiceNo: string; date: string; supplier: string }[]> {
+    return q.query(`SELECT i.id, coalesce(i.data->>'invoiceNo', i.id) AS "invoiceNo", coalesce(i.data->>'date', '') AS date, coalesce(s.data->>'name', '') AS supplier
+      FROM legacy_records i LEFT JOIN legacy_records s ON s.collection = 'ledger.suppliers' AND s.id = i.data->>'supplierId' AND s.deleted_at IS NULL
+      WHERE i.collection = 'ledger.invoices' AND i.deleted_at IS NULL AND coalesce((i.data->>'isReturn')::boolean, false) AND coalesce(i.data->>'linkedInvoiceId', '') <> ''
+      ORDER BY coalesce(i.data->>'date', '') DESC, i.id LIMIT 500`);
+  }
   async supplierName(id: string, q: Q = this.ds): Promise<string> {
     return (await q.query(`SELECT coalesce(data->>'name', '') AS n FROM legacy_records WHERE collection = 'ledger.suppliers' AND id = $1`, [id]))[0]?.n ?? '';
   }
@@ -46,6 +53,16 @@ export class InventoryRepository {
     const r: { line: number; qty: string }[] = await q.query(`SELECT (data->>'invoiceLine')::int AS line, sum((data->>'qty')::numeric)::text AS qty FROM legacy_records
       WHERE collection = 'warehouses.movements' AND deleted_at IS NULL AND data->>'type' = 'in' AND data->>'supplierInvoiceId' = $1 AND data ? 'invoiceLine' GROUP BY 1`, [invoiceId]);
     return new Map(r.map((x) => [x.line, x.qty]));
+  }
+  /** حركات المخزن المربوطة بفاتورة (وارد منها وخارج مرتجع عليها) */
+  async invoiceMovements(invoiceId: string, q: Q = this.ds): Promise<{ type: string; itemId: string; qty: string; unitCost: string; returnId: string | null; invoicePrice: string | null }[]> {
+    return q.query(`SELECT data->>'type' AS type, data->>'itemId' AS "itemId", data->>'qty' AS qty, coalesce(data->>'unitCost', '0') AS "unitCost", data->>'supplierReturnId' AS "returnId", data->>'invoicePrice' AS "invoicePrice"
+      FROM legacy_records WHERE collection = 'warehouses.movements' AND deleted_at IS NULL AND data->>'supplierInvoiceId' = $1`, [invoiceId]);
+  }
+  /** قيمة اللي اتستلم على الفاتورة (كمية × تكلفة) */
+  async receivedValue(invoiceId: string, q: Q = this.ds): Promise<string> {
+    return (await q.query(`SELECT coalesce(sum((data->>'qty')::numeric * coalesce((data->>'unitCost')::numeric, 0)), 0)::numeric(20,6)::text AS v FROM legacy_records
+      WHERE collection = 'warehouses.movements' AND deleted_at IS NULL AND data->>'type' = 'in' AND data->>'supplierInvoiceId' = $1`, [invoiceId]))[0].v;
   }
   /** حركات التحويلات (الصنف الناتج وخاماته) — الأحدث أولاً */
   async conversionMoves(q: Q = this.ds): Promise<{ id: string; data: Record<string, unknown> }[]> {

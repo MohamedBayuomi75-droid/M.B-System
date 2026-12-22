@@ -5822,6 +5822,37 @@
     ],
     "type": "object"
    },
+   "SupplierReturnOutDto": {
+    "properties": {
+     "date": {
+      "type": "string"
+     },
+     "itemId": {
+      "type": "string"
+     },
+     "locationId": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "qty": {
+      "example": "3",
+      "type": "string"
+     },
+     "returnId": {
+      "description": "مستند مرتجع المورد (مربوط بفاتورة أصلية)",
+      "type": "string"
+     }
+    },
+    "required": [
+     "returnId",
+     "itemId",
+     "locationId",
+     "qty"
+    ],
+    "type": "object"
+   },
    "SurveyStatusDto": {
     "properties": {
      "reason": {
@@ -20242,6 +20273,36 @@
      }
     ],
     "summary": "استلام بنود فاتورة مورد في مخزن — الكمية والتكلفة من الفاتورة، والمستلم ماعدّيش كمية البند",
+    "tags": [
+     "v1 inventory"
+    ]
+   }
+  },
+  "/api/v1/inventory/supplier-returns": {
+   "post": {
+    "operationId": "InventoryController_supplierReturn",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SupplierReturnOutDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "خروج بضاعة مرتجع للمورد من المخزن: من المستلم على الفاتورة الأصلية وفي حدود قيمة المرتجع",
     "tags": [
      "v1 inventory"
     ]

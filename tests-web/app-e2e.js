@@ -569,7 +569,7 @@ const withBody = async (r) => {
     await A.page.goto(srv.base + '/app/supplier-invoices');
     await A.page.waitForSelector('#invTable');
     // قلب التوجيه (موافقة 2026-11-22): «الفواتير» و«المرتجعات» من لوحات القسم بيفتحوا الشاشة الجديدة
-    await A.page.click('#nav [data-section="invoices"]'); await A.page.waitForSelector('#sectionBoards a');
+    await A.page.click('#nav [data-section="warehouses"]'); await A.page.waitForSelector('#sectionBoards a');
     const navHrefs = await A.page.$$eval('a', (as) => as.map((a) => a.getAttribute('href') || ''));
     ok(navHrefs.some((h) => /\/supplier-invoices$/.test(h)) && navHrefs.some((h) => /\/supplier-returns$/.test(h)), 'section links open /app/supplier-invoices and /app/supplier-returns', navHrefs.filter((h) => /supplier|ledger/.test(h)));
     await A.page.goto(srv.base + '/app/supplier-invoices'); await A.page.waitForSelector('#invTable');
