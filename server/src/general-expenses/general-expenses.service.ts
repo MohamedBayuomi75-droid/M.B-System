@@ -9,10 +9,11 @@ import { amortSchedule } from '../gl/expense-items-rules';
 import type { J } from '../gl/gl-rules';
 import type { PostCtx } from '../gl/posting-templates';
 import { NumberingService } from '../numbering/numbering.service';
+import { PartyActiveService } from '../party-status/party-active.service';
 import { GxActionDto, GxApprovalLimitDto, GxBaseDto, GxListQuery, GxPayCancelDto, GxPayDto, GxTreeQuery, UpdateGxDto } from './general-expenses.dto';
 import { GeneralExpensesExtrasRepository } from './general-expenses-extras.repository';
 import { GeneralExpensesRepository } from './general-expenses.repository';
-import { buildExpenseTree, codeOf, DOC_TYPES, GX_STATUS, inScope, lineTotal, PAY_METHODS, sumLines } from './general-expenses-rules';
+import { buildExpenseTree, codeOf, DOC_TYPES, GX_STATUS, inScope, isBidBond, lineTotal, PAY_METHODS, sumLines } from './general-expenses-rules';
 
 export const GX_DOC_TYPE = 'general-expense';
 export const GX_PAY_DOC_TYPE = 'general-expense-payment';
@@ -33,12 +34,14 @@ const EDITABLE: string[] = [GX_STATUS.draft, GX_STATUS.rejected];
  */
 @Injectable()
 export class GeneralExpensesService {
-  constructor(private readonly repo: GeneralExpensesRepository, private readonly extras: GeneralExpensesExtrasRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService) {}
+  constructor(private readonly repo: GeneralExpensesRepository, private readonly extras: GeneralExpensesExtrasRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly partyActive: PartyActiveService) {}
 
   // ======================= خيارات الفورم
   async options(u: AuthUser) {
     const [items, credit, centers, threshold, treasuries] = await Promise.all([this.repo.items(), this.repo.creditAccounts(), this.repo.costCenters(), this.repo.attachThreshold(), this.repo.treasuries()]);
+    const equipment = await this.repo.equipment();
     return {
+      equipment,
       items: items.map((i) => ({ accountId: i.id, code: i.code, name: i.name, group: i.group_name ?? '', costType: i.cost_type, requiresProject: i.requires_project, requiresAttachment: i.requires_attachment, splittable: i.splittable, maxAmount: i.max_amount == null ? null : money(i.max_amount) })),
       treasuries: treasuries.map((x) => ({ accountId: x.id, accountCode: x.code, name: x.name, kind: x.kind })),
       creditAccounts: credit.map((a) => ({ id: a.id, code: a.code, name: a.name })), costCenters: centers.map((c) => ({ id: c.id, code: c.code, name: c.name, kind: c.kind, projectId: c.project_id })),
@@ -70,6 +73,7 @@ export class GeneralExpensesService {
       id: r.id, code: r.code, status: r.status, expenseDate: r.expense_date_s, description: r.description,
       accountId: r.account_id, accountCode: r.account_code, accountName: r.account_name, projectId: r.project_id, projectName: r.project_name ?? null,
       costCenterId: r.cost_center_id, costCenterName: r.cost_center_name ?? null, partyName: r.party_name, docType: r.doc_type, externalRef: r.external_ref,
+      equipmentId: r.equipment_id ?? null, equipmentName: r.equipment_name ?? null,
       prepaidMonths: r.prepaid_months ?? null, prepaidFrom: r.prepaid_from_s ?? null, payMethod: r.pay_method, payAccountId: r.pay_account_id ?? null, payMethodLabel: PAY_METHODS.find((m) => m.code === r.pay_method)?.label ?? r.pay_method, creditAccountId: r.credit_account_id,
       dueDate: r.due_date_s ?? null, notes: r.notes, total: money(r.total),
       createdBy: n.get(r.created_by) ?? '', submittedBy: r.submitted_by ? n.get(r.submitted_by) ?? '' : '', approvedBy: r.approved_by ? n.get(r.approved_by) ?? '' : '',
@@ -174,6 +178,9 @@ export class GeneralExpensesService {
       if (!inScope(u, dto.projectId)) throw forbid('المشروع خارج نطاق مشروعاتك', 'OUT_OF_PROJECT_SCOPE');
       if (!(await this.repo.projectExists(dto.projectId, em))) throw bad('المشروع غير موجود');
     }
+    if (isBidBond([dto.description, ...dto.lines.map((l) => l.description)])) throw bad('التأمين الابتدائي مبلغ مسترد بيتسجّل ضمن الأصول (مدينون وتأمينات) مش مصروف', 'BID_BOND_IS_ASSET');
+    for (const pid of [dto.projectId, ...(dto.allocations ?? []).map((a) => a.projectId)]) await this.partyActive.assertActive('project', pid);
+    if (dto.equipmentId && !(await this.repo.equipment(em)).some((e) => e.id === dto.equipmentId)) throw bad('المعدة غير موجودة');
     let costCenterId = dto.costCenterId || null;
     if (costCenterId) {
       const cc = await this.repo.costCenter(costCenterId, em);
@@ -232,7 +239,7 @@ export class GeneralExpensesService {
   }
 
   private row(dto: GxBaseDto, n: { costCenterId: string | null; total: Money }) {
-    return { expense_date: dto.expenseDate, description: dto.description.trim(), account_id: dto.accountId, project_id: dto.projectId || null, cost_center_id: n.costCenterId,
+    return { expense_date: dto.expenseDate, description: dto.description.trim(), account_id: dto.accountId, project_id: dto.projectId || null, cost_center_id: n.costCenterId, equipment_id: dto.equipmentId || null,
       party_name: (dto.partyName || '').trim(), doc_type: dto.docType || 'none', external_ref: (dto.externalRef || '').trim(), pay_method: dto.payMethod, pay_account_id: dto.payAccountId || null,
       credit_account_id: dto.payMethod === 'credit' ? dto.creditAccountId : null, due_date: dto.dueDate || null, prepaid_months: dto.prepaidMonths || null, prepaid_from: dto.prepaidMonths ? dto.prepaidFrom || dto.expenseDate : null, notes: (dto.notes || '').trim(), total: n.total.toFixed() };
   }
@@ -276,7 +283,7 @@ export class GeneralExpensesService {
       if (r.row_version !== dto.rev) throw conflict();
       const lines = await this.repo.lines(id, em);
       const al = await this.repo.allocations(id, em);
-      const base: GxBaseDto = { allocations: al.map((a) => ({ projectId: a.project_id, amount: money(a.amount) })), expenseDate: r.expense_date_s, description: r.description, accountId: r.account_id, projectId: r.project_id ?? undefined, costCenterId: r.cost_center_id ?? undefined,
+      const base: GxBaseDto = { allocations: al.map((a) => ({ projectId: a.project_id, amount: money(a.amount) })), expenseDate: r.expense_date_s, description: r.description, accountId: r.account_id, equipmentId: r.equipment_id ?? undefined, projectId: r.project_id ?? undefined, costCenterId: r.cost_center_id ?? undefined,
         partyName: r.party_name, docType: r.doc_type, externalRef: r.external_ref, payMethod: r.pay_method, payAccountId: r.pay_account_id ?? undefined, creditAccountId: r.credit_account_id ?? undefined, notes: r.notes,
         lines: lines.map((l) => ({ description: l.description, quantity: money(l.quantity), unit: l.unit, unitPrice: money(l.unit_price), discount: money(l.discount) })) };
       const n = await this.normalize(em, u, base, true);
@@ -299,6 +306,7 @@ export class GeneralExpensesService {
       if (r.status !== GX_STATUS.submitted) throw bad('المصروف مش بانتظار الاعتماد', 'NOT_SUBMITTED');
       if (r.row_version !== dto.rev) throw conflict();
       if (r.created_by === u.id || r.submitted_by === u.id) throw forbid('اللي أنشأ المصروف أو أرسله مايعتمدوش (فصل المهام)', 'SEPARATION_OF_DUTIES');
+      await this.partyActive.assertActive('project', r.project_id);
       await this.repo.update(em, id, { status: GX_STATUS.approved, approved_by: u.id, approved_at: new Date().toISOString() });
       await this.repo.addEvent(em, 'general-expense.approved', id, { id, code: r.code, by: u.id }, u.id);
     });

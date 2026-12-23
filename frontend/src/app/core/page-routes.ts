@@ -61,7 +61,7 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'assistant', label: 'مركز المتابعة (اسم قديم)', icon: 'dashboard', target: 'angular', path: '/assistant' },
   { key: 'transfers', label: 'حركة ونقل الموارد', icon: 'swap_horiz', target: 'angular', path: '/transfers' },
   { key: 'performance', label: 'تقييم الأداء', icon: 'star', target: 'angular', path: '/performance' },
-  { key: 'expenses', label: 'المصاريف', icon: 'receipt_long', target: 'angular', path: '/expenses-summary' },
+  { key: 'expenses', label: 'المصاريف', icon: 'receipt_long', target: 'angular', path: '/expenses' },
   { key: 'leaves', label: 'الإجازات', icon: 'event_busy', target: 'angular', path: '/leaves' },
   { key: 'workerAttendance', label: 'اليوميات', icon: 'calendar_month', target: 'angular', path: '/worker-attendance' },
   { key: 'attendance', label: 'حضور الموظفين', icon: 'how_to_reg', target: 'angular', path: '/attendance' },

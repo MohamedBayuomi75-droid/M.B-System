@@ -1,5 +1,5 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, Input, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -21,7 +21,8 @@ interface Summary {
   selector: 'app-spend',
   imports: [FormsModule, RouterLink],
   template: `
-    <div class="page">
+    <div [class.page]="!embedded">
+      @if (!embedded) {
       <div class="sp-head">
         <div><h2 class="page-title" style="margin:0;">{{ cost ? 'تكاليف المشروعات' : 'المصروفات' }}</h2>
           <p class="page-sub" style="margin:4px 0 0;">{{ cost ? 'اللي بيتصرف على تنفيذ المشروعات' : 'الإداري والتسويق والتمويل وباقي مصروفات الشركة' }}</p></div>
@@ -32,8 +33,9 @@ interface Summary {
       </div>
       <nav class="sp-actions sp-links">
         <a id="spDetails" [routerLink]="cost ? '/costs' : '/expenses'">السجلات التفصيلية</a>
-        <a [routerLink]="cost ? '/expenses-summary' : '/costs-summary'">{{ cost ? 'المصروفات' : 'تكاليف المشروعات' }}</a>
+        <a [routerLink]="cost ? '/expenses' : '/costs-summary'">{{ cost ? 'المصروفات' : 'تكاليف المشروعات' }}</a>
       </nav>
+      } @else if (data()) { <div class="sp-actions"><button type="button" class="btn btn-outline btn-sm" id="spExport" (click)="exportXlsx()">تصدير ملخص الفروع</button></div> }
       @if (error()) { <div class="alert alert-error" role="alert">{{ error() }}</div> }
       @if (data(); as d) {
         <div class="filters-bar sp-actions">
@@ -88,8 +90,11 @@ export class SpendPage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   protected readonly session = inject(SessionService);
-  protected readonly side: 'cost' | 'expense' = inject(ActivatedRoute).snapshot.data['side'];
-  protected readonly cost = this.side === 'cost';
+  /** جوه صفحة المصروفات: ملخص مجموعة 6 من غير رأس صفحة */
+  @Input() embedded = false;
+  private readonly routeSide: 'cost' | 'expense' | undefined = inject(ActivatedRoute).snapshot.data['side'];
+  protected get side(): 'cost' | 'expense' { return this.embedded ? 'expense' : this.routeSide ?? 'expense'; }
+  protected get cost(): boolean { return this.side === 'cost'; }
 
   readonly data = signal<Summary | null>(null);
   readonly error = signal('');

@@ -52,3 +52,9 @@ export function buildExpenseTree(accounts: TreeAcc[], aggs: TreeAgg[]): { roots:
   const total: TreeNode = { id: 'total', code: '', name: 'الإجمالي', level: 0, leaf: false, count: roots.reduce((m, n) => m + n.count, 0), draft: add((n) => n.draft), pending: add((n) => n.pending), approved: add((n) => n.approved), rejected: add((n) => n.rejected), committed: add((n) => n.committed), attention: roots.reduce((m, n) => m + n.attention, 0), children: [] };
   return { roots, total };
 }
+
+/** التأمين الابتدائي مبلغ مسترد (أصل) مش مصروف. عمولة ورسوم خطاب الضمان مصروف عادي */
+export function isBidBond(texts: string[]): boolean {
+  const s = texts.join(' ');
+  return /تأمين\s+(ال)?(ابتدائ[يى]|مناقص[ةه]|عطاء|مزايد[ةه])/.test(s) && !/مصاريف|مصروف|عمول[ةه]|رسوم|أتعاب/.test(s);
+}

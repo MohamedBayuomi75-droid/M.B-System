@@ -5,6 +5,7 @@ import type { J } from '../gl/gl-rules';
 
 const VIEW_SQL = `SELECT g.*, g.expense_date::text AS expense_date_s, g.due_date::text AS due_date_s, g.prepaid_from::text AS prepaid_from_s, a.code AS account_code, a.name AS account_name, c.name AS cost_center_name,
         (SELECT p.data->>'name' FROM legacy_records p WHERE p.collection = 'projects' AND p.id = g.project_id AND p.deleted_at IS NULL) AS project_name,
+        (SELECT e.data->>'name' FROM legacy_records e WHERE e.collection = 'equipment' AND e.id = g.equipment_id AND e.deleted_at IS NULL) AS equipment_name,
         (SELECT row_to_json(j) FROM (SELECT number, status FROM gl_journals j WHERE j.source_type = 'expense-item' AND j.source_id = g.id::text AND j.status <> 'cancelled' LIMIT 1) j) AS journal
       FROM general_expenses g JOIN gl_accounts a ON a.id = g.account_id LEFT JOIN cost_centers c ON c.id = g.cost_center_id`;
 
@@ -25,9 +26,9 @@ export class GeneralExpensesRepository {
   }
   lines(id: string, em?: EntityManager): Promise<J[]> { return this.m(em).query(`SELECT * FROM general_expense_lines WHERE expense_id = $1 ORDER BY line_no`, [id]); }
   async insert(em: EntityManager, r: J): Promise<void> {
-    await em.query(`INSERT INTO general_expenses (id, expense_date, description, account_id, project_id, cost_center_id, party_name, doc_type, external_ref, pay_method, credit_account_id, due_date, notes, total, created_by, prepaid_months, prepaid_from, pay_account_id)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
-    [r.id, r.expense_date, r.description, r.account_id, r.project_id, r.cost_center_id, r.party_name, r.doc_type, r.external_ref, r.pay_method, r.credit_account_id, r.due_date, r.notes, r.total, r.created_by, r.prepaid_months ?? null, r.prepaid_from ?? null, r.pay_account_id ?? null]);
+    await em.query(`INSERT INTO general_expenses (id, expense_date, description, account_id, project_id, cost_center_id, party_name, doc_type, external_ref, pay_method, credit_account_id, due_date, notes, total, created_by, prepaid_months, prepaid_from, pay_account_id, equipment_id)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
+    [r.id, r.expense_date, r.description, r.account_id, r.project_id, r.cost_center_id, r.party_name, r.doc_type, r.external_ref, r.pay_method, r.credit_account_id, r.due_date, r.notes, r.total, r.created_by, r.prepaid_months ?? null, r.prepaid_from ?? null, r.pay_account_id ?? null, r.equipment_id ?? null]);
   }
   async update(em: EntityManager, id: string, set: J): Promise<void> {
     const keys = Object.keys(set);
@@ -141,6 +142,9 @@ export class GeneralExpensesRepository {
   items(em?: EntityManager): Promise<J[]> {
     return this.m(em).query(`SELECT g.name AS group_name, a.id, a.code, a.name, i.cost_type, i.requires_project, i.requires_attachment, i.splittable, i.max_amount::text AS max_amount
       FROM gl_expense_items i JOIN gl_accounts a ON a.id = i.account_id LEFT JOIN gl_accounts g ON g.id = a.parent_id WHERE i.manual_entry AND a.active AND a.type = 'expense' AND NOT EXISTS (SELECT 1 FROM gl_accounts c WHERE c.parent_id = a.id) ORDER BY a.code`);
+  }
+  equipment(em?: EntityManager): Promise<{ id: string; name: string }[]> {
+    return this.m(em).query(`SELECT id, coalesce(data->>'name', '') AS name FROM legacy_records WHERE collection = 'equipment' AND deleted_at IS NULL ORDER BY 2`);
   }
   creditAccounts(em?: EntityManager): Promise<J[]> {
     return this.m(em).query(`SELECT a.id, a.code, a.name FROM gl_accounts a WHERE a.type = 'liability' AND a.active AND NOT EXISTS (SELECT 1 FROM gl_accounts c WHERE c.parent_id = a.id) ORDER BY a.code`);

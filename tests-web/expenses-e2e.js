@@ -91,6 +91,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   ok(await page.$$eval('#gxAccount option[value]:not([value=""])', (x) => x.every((o) => !o.textContent.trim().startsWith('5'))), 'المصروف الإداري من غير حسابات التكاليف');
   ok(await page.$('#gxTreasury'), 'اختيار الخزنة أو البنك في المصروف');
   eq(await page.$$eval('#exMonths', (x) => x.length), 0, 'الرسم البياني اتشال');
+  ok(await page.isDisabled('#gxAccount'), 'البند مقفول لحد ما يتختار الفرع');
+  await page.selectOption('#gxBranch', { index: 1 });
   await page.selectOption('#gxAccount', { index: 1 });
   await page.fill('#gxDesc', 'مصروف بمبلغ واحد'); await page.fill('#gxAmount', '1250.5');
   await page.click('#gxPay [data-pay="bank"]');

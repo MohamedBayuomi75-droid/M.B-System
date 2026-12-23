@@ -90,7 +90,8 @@ export const routes: Routes = [
       { path: 'accounts-archive', canActivate: [pageGuard], data: { page: 'accounts.archive', hub: 'accounts', skin: 'legacy' }, loadComponent: () => import('./features/archive-hub.page').then((m) => m.ArchiveHubPage), title: 'أرشيف الحسابات' },
       { path: 'client-archive', canActivate: [pageGuard], data: { page: 'clients.archive', skin: 'legacy' }, loadComponent: () => import('./features/client-archive.page').then((m) => m.ClientArchivePage), title: 'أرشيف العملاء' },
       { path: 'revenue', data: { page: 'hub.revenue', skin: 'legacy' }, loadComponent: () => import('./features/revenue.page').then((m) => m.RevenuePage), title: 'الإيرادات' },
-      { path: 'expenses-summary', data: { side: 'expense', skin: 'legacy', page: 'expenses' }, loadComponent: () => import('./features/spend.page').then((m) => m.SpendPage), title: 'المصروفات' },
+      // اتدمجت في «المصروفات» (الدفعة 1): الرابط القديم بيفضل شغّال
+      { path: 'expenses-summary', redirectTo: 'expenses', pathMatch: 'full' },
       { path: 'costs-summary', data: { side: 'cost', skin: 'legacy', page: 'costs' }, loadComponent: () => import('./features/spend.page').then((m) => m.SpendPage), title: 'تكاليف المشروعات' },
       { path: 'financial-position', data: { skin: 'legacy', page: 'gl.position' }, loadComponent: () => import('./features/position.page').then((m) => m.PositionPage), title: 'المركز المالي' },
       { path: 'hub/:id', loadComponent: () => import('./features/hub.page').then((m) => m.HubPage), data: { skin: 'legacy' }, title: 'المحاسبة والحسابات' },
