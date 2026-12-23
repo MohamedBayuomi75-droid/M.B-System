@@ -42,7 +42,7 @@ const LAYER1_TABLES = ['attachments', 'audit_log', 'changes', 'docs', 'records',
   // B-20 — فاضية: المكتبة بتدخل كمسودات بأمر منفصل
   'document_formula_snapshots', 'financial_formula_versions', 'financial_formulas',
   // مقاولي الباطن (1768000000000 و1768100000000) — فاضيين
-  'subcontractors', 'subcontractor_contracts', 'subcontractor_contract_items', 'subcontractor_certificates', 'subcontractor_certificate_lines', 'subcontractor_payments', 'cheque_settlements', 'supply_prices', 'supply_extracts', 'gl_expense_items', 'general_expense_allocations', 'general_expense_budgets', 'general_expense_recurring', 'general_expense_recurring_runs', 'general_expense_payments', 'general_expense_settings', 'general_expenses', 'general_expense_lines'].sort();
+  'subcontractors', 'subcontractor_contracts', 'subcontractor_contract_items', 'subcontractor_certificates', 'subcontractor_certificate_lines', 'subcontractor_payments', 'cheque_deposits', 'cheque_settlements', 'supply_prices', 'supply_extracts', 'gl_expense_items', 'general_expense_allocations', 'general_expense_budgets', 'general_expense_recurring', 'general_expense_recurring_runs', 'general_expense_payments', 'general_expense_settings', 'general_expenses', 'general_expense_lines'].sort();
 
 async function tables(ds: DataSource): Promise<string[]> {
   const rows: { table_name: string }[] = await ds.query(
