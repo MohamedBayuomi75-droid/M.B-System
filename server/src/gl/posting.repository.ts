@@ -116,6 +116,10 @@ export class PostingRepository {
       FROM supply_extracts e WHERE e.status = 'معتمد' AND e.extract_date BETWEEN $1 AND $2
       AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'supply-extract' AND j.source_id = e.id::text AND j.status <> 'cancelled') ORDER BY e.extract_date, e.code, e.id`, [from, to]);
   }
+  /** قيود اتولّدت من مستندات ولسه ما اترحّلتش (مسودة أو مستنية اعتماد الدفعة) */
+  waitingJournals(): Promise<{ source_type: string; n: number }[]> {
+    return this.ds.query(`SELECT source_type, count(*)::int AS n FROM gl_journals WHERE source_type IS NOT NULL AND status NOT IN ('posted', 'cancelled') GROUP BY source_type`);
+  }
   accounts(em?: EntityManager): Promise<J[]> {
     return this.m(em).query(`SELECT a.id, a.code, a.name, a.system_key, a.active, a.requires_cost_center, (SELECT count(*)::int FROM gl_accounts c WHERE c.parent_id = a.id) AS child_count FROM gl_accounts a`);
   }

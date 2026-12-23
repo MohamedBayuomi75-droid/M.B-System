@@ -8,6 +8,17 @@ import type { J } from './gl-rules';
 export class PositionRepository {
   constructor(@InjectDataSource() private readonly ds: DataSource) {}
 
+  /** إيراد (4) وتكلفة (5) ومصروف (6) المرحَّلين في الفترة، من غير قيود الإقفال السنوي */
+  periodResult(from: string, to: string): Promise<J[]> {
+    return this.ds.query(
+      `SELECT left(a.code, 1) AS root, sum(l.debit - l.credit)::numeric(20,6)::text AS net
+      FROM gl_journal_lines l JOIN gl_journals j ON j.id = l.journal_id JOIN gl_accounts a ON a.id = l.account_id
+      WHERE j.status = 'posted' AND j.date BETWEEN $1::date AND $2::date AND left(a.code, 1) IN ('4', '5', '6') AND coalesce(j.source_type, '') <> 'year-closing'
+      GROUP BY 1`,
+      [from, to],
+    );
+  }
+
   /** صافي (مدين − دائن) لكل حساب وطرف؛ حسابات 4 و5 و6 داخلة عشان أرباح الفترة اللي لسه ماتقفلتش */
   balances(asOf: string | null): Promise<J[]> {
     return this.ds.query(

@@ -174,6 +174,26 @@ export class PostingService implements OnModuleInit {
   }
 
   /**
+   * المستندات المعتمدة اللي لسه مش في الدفتر: اللي مالهاش قيد (وقالبها يعرف يبنيه) + اللي قيدها لسه ما اترحّلش.
+   * قراءة بس. الاستحقاقات الشهرية برّه العد (مالهاش مستند بيتعتمد). من غير فحص صلاحية: اللي بينده بيفحص.
+   */
+  async pending(): Promise<{ count: number; types: { docType: string; label: string; count: number }[] }> {
+    const { ctx } = await this.context();
+    const from = (await this.repo.openingDate()) ?? '1900-01-01', to = cairoTodayIso();
+    const waiting = new Map((await this.repo.waitingJournals()).map((r) => [r.source_type, r.n]));
+    const types: { docType: string; label: string; count: number }[] = [];
+    for (const t of POSTING_TEMPLATES) {
+      let count = waiting.get(t.docType) ?? 0;
+      if (!ACCRUAL_TYPES[t.docType]) {
+        const docs = RELATIONAL_TYPES.includes(t.docType) ? await this.relationalDocs(t.docType, from, to) : await this.repo.documents(SOURCE_COLLECTION[t.docType], t.docType, from, to);
+        count += docs.filter((d) => !('skip' in t.build(d.data, ctx))).length;
+      }
+      if (count) types.push({ docType: t.docType, label: t.label, count });
+    }
+    return { count: types.reduce((a, x) => a + x.count, 0), types };
+  }
+
+  /**
    * مطابقة الحسابات الفرعية بالأستاذ (10.5، د-9) لحد تاريخ:
    *  - **الموردين:** رصيد F-05 لكل مورد ↔ رصيده على حساب الموردين (2211) في القيود المرحّلة.
    *  - **العمالة والموظفين والمعدات:** المتبقي في شاشة المستحقات (الحساب الجديد) ↔ رصيده على حسابات المستحقات والسلف.

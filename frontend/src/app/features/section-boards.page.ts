@@ -5,6 +5,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom, map } from 'rxjs';
 import { NavService } from '../core/nav.service';
 import { SessionService } from '../core/session.service';
+import { AccountsHomeComponent } from './accounts-home.component';
 import { TasksHubComponent } from './tasks-hub.component';
 import { ACCOUNTS_REPORT_LINKS } from './accounts-reports.page';
 import { ALL_REPORTS } from './all-reports.page';
@@ -30,12 +31,12 @@ type Num = Record<string, number>;
 /** لوحات القسم (زي برنامج الديسكتوب): كارت لكل صفحة في القسم المستخدم يقدر يشوفها، وعليه عدد سجلاتها لو ليها عدد */
 @Component({
   selector: 'app-section-boards',
-  imports: [RouterLink, TasksHubComponent],
+  imports: [RouterLink, TasksHubComponent, AccountsHomeComponent],
   template: `
-    <div class="page hr-home" id="sectionBoards">
+    <div class="page hr-home" [attr.id]="section()?.id === 'accounts' ? null : 'sectionBoards'">
       @if (section(); as s) {
-        <div class="fc-head"><div><h2 class="page-title" style="margin:0;">{{ s.label }}</h2>@if (s.id !== 'tasks') { <p class="page-sub" style="margin:4px 0 0;">اضغط أي لوحة للدخول</p> }</div>@if (s.id === 'warehouses' && canAddWarehouse) { <a class="btn btn-primary btn-sm" id="btnBoardAddLoc" routerLink="/warehouses" [queryParams]="{ tab: 'locations', new: '1' }">+ مخزن جديد</a> }</div>
-        @if (s.id !== 'tasks') { <div class="hrh-grid">
+        <div class="fc-head"><div><h2 class="page-title" style="margin:0;">{{ s.label }}</h2>@if (s.id !== 'tasks' && s.id !== 'accounts') { <p class="page-sub" style="margin:4px 0 0;">اضغط أي لوحة للدخول</p> }</div>@if (s.id === 'warehouses' && canAddWarehouse) { <a class="btn btn-primary btn-sm" id="btnBoardAddLoc" routerLink="/warehouses" [queryParams]="{ tab: 'locations', new: '1' }">+ مخزن جديد</a> }</div>
+        @if (s.id === 'accounts') { <app-accounts-home /> } @else if (s.id !== 'tasks') { <div class="hrh-grid">
           @for (c of cards(); track c.key + c.path) {
             <a class="hrh-card" style="text-decoration:none;color:inherit;" [routerLink]="c.path" [queryParams]="c.query ?? null" [attr.id]="c.id" [attr.data-board]="c.key">
               <div class="hrh-top"><span class="hrh-ico">{{ c.icon }}</span><div><div class="hrh-lbl">{{ c.label }}</div><div class="hrh-sub">{{ c.unit }}</div></div>@if (c.count !== undefined) { <b class="hrh-num">{{ c.count }}</b> }</div>
