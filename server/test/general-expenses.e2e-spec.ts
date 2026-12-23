@@ -45,14 +45,15 @@ describe('general expenses (item document → approval → journal)', () => {
   });
   afterAll(async () => t?.close());
 
-  it('403 first, options expose only manual-entry items and the payable accounts', async () => {
+  it('403 first, options expose every active leaf expense account and the payable accounts', async () => {
     expect((await get(E, outsider)).status).toBe(403);
     expect((await post(E, {}, outsider)).status).toBe(403);
     expect((await post(E, body(), viewer)).status).toBe(403);
     expect((await get(E, viewer)).status).toBe(200);
     const o = (await get(`${E}/options`)).body;
     expect(items.some((i) => i.code === '5151')).toBe(true);
-    for (const locked of ['5121', '5131', '5111', '5141', '6111']) expect(items.some((i) => i.code === locked)).toBe(false);
+    for (const fed of ['5121', '5131', '5111', '5141', '6111']) expect(items.find((i) => i.code === fed)).toMatchObject({ autoFed: true });
+    expect(items.find((i) => i.code === '5151')).toMatchObject({ autoFed: false });
     expect(o.creditAccounts.some((c: { code: string }) => c.code === '2242')).toBe(true);
     expect(o.costCenters.some((c: { kind: string }) => c.kind === 'admin')).toBe(true);
   });
@@ -63,7 +64,6 @@ describe('general expenses (item document → approval → journal)', () => {
     expect(d.body.lines.map((l: { total: string }) => l.total)).toEqual(['9000.000000', '3500.000000']);
     expect(d.body.costCenterName).toBe('برج النيل');
     const bad = async (over: Record<string, unknown>) => (await post(E, body(over), creator)).body;
-    expect((await bad({ accountId: acc['5121'].id })).code).toBe('AUTO_FED');
     expect((await bad({ accountId: acc['5'].id })).message).toBe('اختار بند مصروف من الدليل');
     expect((await bad({ payMethod: 'credit' })).message).toBe('الدفع الآجل محتاج حساب الالتزام');
     expect((await bad({ creditAccountId: acc['2242'].id })).message).toBe('حساب الالتزام للدفع الآجل بس');
@@ -73,6 +73,21 @@ describe('general expenses (item document → approval → journal)', () => {
     expect((await bad({ lines: [line({ quantity: '1', unitPrice: '0' })] })).message).toBe('إجمالي المصروف لازم يبقى أكبر من صفر');
     expect((await bad({ projectId: 'nope' })).message).toBe('المشروع غير موجود');
     expect((await post(E, { ...body(), lines: [] }, creator)).status).toBe(400);
+  });
+
+  it('list, cards and tree follow the account code prefixes; custodies show balances', async () => {
+    const [cost, adm] = [(await get(`${E}?codes=5`)).body, (await get(`${E}?codes=612,613`)).body];
+    expect(cost.rows.length).toBeGreaterThan(0);
+    expect(cost.rows.every((r: { accountCode: string }) => r.accountCode.startsWith('5'))).toBe(true);
+    expect(cost.cards.count).toBe(cost.total);
+    expect(adm.rows.every((r: { accountCode: string }) => /^61[23]/.test(r.accountCode))).toBe(true);
+    expect((await get(`${E}?codes=5;drop`)).status).toBe(400);
+    expect((await get(`${E}/tree?codes=6`)).status).toBe(200);
+    expect((await get(`${E}/custodies`, outsider)).status).toBe(403);
+    await t.ds.query(`INSERT INTO treasuries (id, code, name, kind, account_id, custodian, created_by) VALUES ('cst', 'CST', 'عُهدة الموقع', 'custody', $1, 'أحمد', gen_random_uuid()) ON CONFLICT DO NOTHING`, [acc['1212'].id]);
+    const c = (await get(`${E}/custodies`)).body.rows.find((r: { accountCode: string }) => r.accountCode === '1212');
+    expect(c).toMatchObject({ custodian: 'أحمد' });
+    expect([c.balance, c.available].every((v: string) => /^-?\d+\.\d{6}$/.test(v))).toBe(true);
   });
 
   it('submit: project required for site items, number issued once, then approval with separation of duties', async () => {

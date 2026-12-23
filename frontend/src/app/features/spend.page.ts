@@ -28,7 +28,7 @@ interface Summary {
           <p class="page-sub" style="margin:4px 0 0;">{{ cost ? 'اللي بيتصرف على تنفيذ المشروعات' : 'الإداري والتسويق والتمويل وباقي مصروفات الشركة' }}</p></div>
         <div class="sp-actions">
           @if (data()) { <button type="button" class="btn btn-outline btn-sm" id="spExport" (click)="exportXlsx()">تصدير Excel</button> }
-          @if (session.can('expenses', 'add')) { <a class="btn btn-primary btn-sm" id="spAdd" routerLink="/expenses" [queryParams]="{ add: side }">+ {{ cost ? 'تكلفة جديدة' : 'مصروف جديد' }}</a> }
+          @if (session.can('expenses', 'add')) { <a class="btn btn-primary btn-sm" id="spAdd" [routerLink]="side === 'cost' ? '/costs' : '/expenses'" [queryParams]="{ add: side }">+ {{ cost ? 'تكلفة جديدة' : 'مصروف جديد' }}</a> }
         </div>
       </div>
       <nav class="sp-actions sp-links">

@@ -13,6 +13,8 @@ const VIEW_SQL = `SELECT g.*, g.expense_date::text AS expense_date_s, g.due_date
 const ATTENTION_SQL = `(g.status IN ('بانتظار الاعتماد', 'مرفوض') OR (g.status = 'معتمد' AND (NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'expense-item' AND j.source_id = g.id::text AND j.status <> 'cancelled')
   OR (g.pay_method = 'credit' AND g.due_date < CURRENT_DATE AND g.total > coalesce((SELECT sum(p.amount) FROM general_expense_payments p WHERE p.expense_id = g.id AND p.status = 'مسجّلة'), 0)))))`;
 
+const codesSql = (n: number) => `g.account_id IN (SELECT id FROM gl_accounts WHERE code LIKE ANY($${n}))`;
+
 /** طبقة الوصول لمستند المصروف العام وبنوده وخيارات الفورم */
 @Injectable()
 export class GeneralExpensesRepository {
@@ -54,7 +56,7 @@ export class GeneralExpensesRepository {
     await em.query(`DELETE FROM general_expense_allocations WHERE expense_id = $1`, [id]);
     for (const [i, a] of rows.entries()) await em.query(`INSERT INTO general_expense_allocations (expense_id, line_no, project_id, cost_center_id, amount) VALUES ($1, $2, $3, $4, $5)`, [id, i + 1, a.project_id, a.cost_center_id, a.amount]);
   }
-  async list(f: { q?: string; status?: string; from?: string; to?: string; accountId?: string; attention?: boolean; scope?: string[] | null; offset: number; limit: number }): Promise<{ rows: J[]; total: number; sum: string; unposted: number; noFiles: number; byStatus: J[] }> {
+  async list(f: { q?: string; status?: string; from?: string; to?: string; accountId?: string; codes?: string; attention?: boolean; scope?: string[] | null; offset: number; limit: number }): Promise<{ rows: J[]; total: number; sum: string; unposted: number; noFiles: number; byStatus: J[] }> {
     const w: string[] = []; const p: unknown[] = [];
     const add = (sql: (n: number) => string, v: unknown) => { p.push(v); w.push(sql(p.length)); };
     if (f.q) add((n) => `(g.code ILIKE $${n} OR g.description ILIKE $${n} OR g.party_name ILIKE $${n})`, `%${f.q}%`);
@@ -62,6 +64,7 @@ export class GeneralExpensesRepository {
     if (f.from) add((n) => `g.expense_date >= $${n}`, f.from);
     if (f.to) add((n) => `g.expense_date <= $${n}`, f.to);
     if (f.accountId) add((n) => `g.account_id = $${n}`, f.accountId);
+    if (f.codes) add(codesSql, f.codes.split(',').map((c) => `${c}%`));
     if (f.scope) add((n) => `g.project_id = ANY($${n})`, f.scope);
     if (f.attention) w.push(ATTENTION_SQL);
     const where = w.length ? `WHERE ${w.join(' AND ')}` : '';
@@ -75,8 +78,9 @@ export class GeneralExpensesRepository {
     return { rows, total: agg.n, sum: agg.sum, unposted: agg.unposted, noFiles: agg.noFiles, byStatus };
   }
   /** مجاميع المصروفات حسب الحساب والحالة (للشجرة) + عدد اللي يحتاج انتباه، وكل حسابات المصروفات للتجميع */
-  async treeData(f: { from?: string; to?: string; attention?: boolean; scope?: string[] | null }): Promise<{ accounts: J[]; aggs: J[] }> {
+  async treeData(f: { from?: string; to?: string; codes?: string; attention?: boolean; scope?: string[] | null }): Promise<{ accounts: J[]; aggs: J[] }> {
     const w: string[] = []; const p: unknown[] = [];
+    if (f.codes) { p.push(f.codes.split(',').map((c) => `${c}%`)); w.push(codesSql(p.length)); }
     if (f.from) { p.push(f.from); w.push(`g.expense_date >= $${p.length}`); }
     if (f.to) { p.push(f.to); w.push(`g.expense_date <= $${p.length}`); }
     if (f.scope) { p.push(f.scope); w.push(`g.project_id = ANY($${p.length})`); }
@@ -155,8 +159,8 @@ export class GeneralExpensesRepository {
       FROM gl_accounts a LEFT JOIN gl_expense_items i ON i.account_id = a.id WHERE a.id = $1`, [accountId]))[0] ?? null;
   }
   items(em?: EntityManager): Promise<J[]> {
-    return this.m(em).query(`SELECT g.name AS group_name, a.id, a.code, a.name, i.cost_type, i.requires_project, i.requires_attachment, i.splittable, i.max_amount::text AS max_amount
-      FROM gl_expense_items i JOIN gl_accounts a ON a.id = i.account_id LEFT JOIN gl_accounts g ON g.id = a.parent_id WHERE i.manual_entry AND a.active AND a.type = 'expense' AND NOT EXISTS (SELECT 1 FROM gl_accounts c WHERE c.parent_id = a.id) ORDER BY a.code`);
+    return this.m(em).query(`SELECT g.name AS group_name, a.id, a.code, a.name, a.system_key, i.manual_entry, i.cost_type, i.requires_project, i.requires_attachment, i.splittable, i.max_amount::text AS max_amount
+      FROM gl_accounts a LEFT JOIN gl_expense_items i ON i.account_id = a.id LEFT JOIN gl_accounts g ON g.id = a.parent_id WHERE a.active AND a.type = 'expense' AND NOT EXISTS (SELECT 1 FROM gl_accounts c WHERE c.parent_id = a.id) ORDER BY a.code`);
   }
   equipment(em?: EntityManager): Promise<{ id: string; name: string }[]> {
     return this.m(em).query(`SELECT id, coalesce(data->>'name', '') AS name FROM legacy_records WHERE collection = 'equipment' AND deleted_at IS NULL ORDER BY 2`);

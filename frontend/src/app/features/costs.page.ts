@@ -4,6 +4,7 @@ import { PageToolsComponent } from './client-tools';
 import { CostSummaryComponent } from './cost-summary.component';
 import { CostAnalysisComponent } from './cost-analysis.component';
 import { SpendPage } from './spend.page';
+import { ExpensesPage } from './expenses.page';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -33,7 +34,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
  */
 @Component({
   selector: 'app-costs',
-  imports: [FormsModule, PageToolsComponent, CostSummaryComponent, CostAnalysisComponent, SpendPage],
+  imports: [FormsModule, PageToolsComponent, CostSummaryComponent, CostAnalysisComponent, SpendPage, ExpensesPage],
   template: `
     @if (tab() === '__all') {
       <div class="page comp-costs" data-owner="costs">
@@ -111,6 +112,8 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
           <div><h2 class="page-title" style="margin:0;">التكاليف</h2><p class="page-sub" style="margin:4px 0 0;">اختر فئة للدخول وإدارة التكاليف والأقسام</p></div>
           <div class="btn-row page-header-actions"><span class="page-export-bar" style="display:inline-flex;flex-wrap:nowrap;gap:6px;align-items:center;"></span></div>
         </div>
+        @if (canGx) { <app-expenses side="cost" (tabChange)="costTab.set($event)" /> }
+        @if (costTab() === 'projects') {
         @if (landing(); as l) { <app-cost-summary idPrefix="cost" countLabel="مشاريع عليها تكلفة" [total]="l.projects" grandLabel="إجمالي تكلفة المشاريع (كل المصادر)" [items]="l.items" [grand]="l.grand" (pick)="step.push(() => openComp())" /> }
         @if (canSummary) {
           <details id="costSummary" style="margin-bottom:12px;" (toggle)="summaryOpen.set($any($event.target).open)">
@@ -132,6 +135,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
             }
           }
         </div>
+        }
       </div>
     } @else if (section() === null) {
       <div class="page">
@@ -294,6 +298,8 @@ export class CostsPage implements OnInit {
   readonly empty = EMPTY; readonly kindLab = KIND_LAB;
   readonly kindsLab: Record<string, string> = { worker: 'العمال', supervisor: 'المشرفين', driver: 'السائقين', employee: 'الموظفين', equipment: 'المعدات والمركبات' };
   readonly tab = signal('');
+  readonly costTab = signal('projects');
+  get canGx(): boolean { return this.session.can('expenses', 'view'); }
   readonly section = signal<string | null>(null);
   readonly step = backStep(() => ({ tab: this.tab(), section: this.section() }), (s) => {
     this.tab.set(s.tab); this.section.set(s.section); this.page.set(1);

@@ -1,3 +1,4 @@
+import { AUTO_FED_KEYS, costTypeOf, itemDefaults } from '../gl/expense-items-rules';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -34,6 +35,18 @@ const EDITABLE: string[] = [GX_STATUS.draft, GX_STATUS.rejected];
  * المعتمد هو اللي يتولّد له قيد (قالب expense-item) من «الترحيل من المستندات» بعد اعتماد القالب. المرحَّل ما بيتعدّلش ولا بيتلغيش.
  * فصل المهام: اللي أنشأ أو أرسل مايعتمدش. مفيش حذف نهائي — الإلغاء بسبب بيحفظ الرقم.
  */
+/** خصائص البند: المحفوظة، ولو لسه ماتزامنش فالافتراضية. البنود اللي بتتغذّى تلقائياً مسموح فيها الإدخال اليدوي بتنبيه */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function effectiveItem(a: Record<string, any>): Record<string, any> | null {
+  const autoFed = !!a.system_key && AUTO_FED_KEYS.includes(a.system_key);
+  if (a.manual_entry == null) {
+    if (!costTypeOf(a.code)) return null;
+    const d = itemDefaults(a as { code: string; system_key: string | null });
+    return { ...a, autoFed, cost_type: d.costType, manual_entry: true, requires_project: d.requiresProject, requires_attachment: d.requiresAttachment, splittable: d.splittable, max_amount: d.maxAmount };
+  }
+  return { ...a, autoFed, manual_entry: a.manual_entry || autoFed };
+}
+
 @Injectable()
 export class GeneralExpensesService {
   constructor(private readonly repo: GeneralExpensesRepository, private readonly extras: GeneralExpensesExtrasRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly partyActive: PartyActiveService, private readonly funds: FundsService) {}
@@ -72,11 +85,13 @@ export class GeneralExpensesService {
 
   // ======================= خيارات الفورم
   async options(u: AuthUser) {
-    const [items, credit, centers, threshold, treasuries] = await Promise.all([this.repo.items(), this.repo.creditAccounts(), this.repo.costCenters(), this.repo.attachThreshold(), this.repo.treasuries()]);
+    const [accounts, credit, centers, threshold, treasuries] = await Promise.all([this.repo.items(), this.repo.creditAccounts(), this.repo.costCenters(), this.repo.attachThreshold(), this.repo.treasuries()]);
     const equipment = await this.repo.equipment();
+    // كل الحسابات التحليلية النشطة تحت فروع المصروفات؛ اللي بيترحّل تلقائياً بيظهر بعلامة تنبيه
+    const items = accounts.map(effectiveItem).filter((i): i is Record<string, any> => !!i && !!i.manual_entry);
     return {
       equipment,
-      items: items.map((i) => ({ accountId: i.id, code: i.code, name: i.name, group: i.group_name ?? '', costType: i.cost_type, requiresProject: i.requires_project, requiresAttachment: i.requires_attachment, splittable: i.splittable, maxAmount: i.max_amount == null ? null : money(i.max_amount) })),
+      items: items.map((i) => ({ autoFed: i.autoFed, accountId: i.id, code: i.code, name: i.name, group: i.group_name ?? '', costType: i.cost_type, requiresProject: i.requires_project, requiresAttachment: i.requires_attachment, splittable: i.splittable, maxAmount: i.max_amount == null ? null : money(i.max_amount) })),
       treasuries: await this.treasuryOptions(u, treasuries), defaults: await this.defaultBalances(u),
       creditAccounts: credit.map((a) => ({ id: a.id, code: a.code, name: a.name })), costCenters: centers.map((c) => ({ id: c.id, code: c.code, name: c.name, kind: c.kind, projectId: c.project_id })),
       people: hasPagePermission(u.permissions, 'expenses', 'add') ? await this.repo.peopleNames() : [], payMethods: PAY_METHODS, docTypes: DOC_TYPES, attachThreshold: money(threshold), approvalLimit: money(await this.repo.approvalLimit()), canSetLimit: isFinanceApprover(u),
@@ -123,7 +138,7 @@ export class GeneralExpensesService {
   async list(u: AuthUser, q: GxListQuery) {
     const scope = u.role === 'admin' || !u.projectScope ? null : u.projectScope;
     const limit = await this.repo.approvalLimit();
-    const res = await this.repo.list({ q: q.q?.trim() || undefined, status: q.status || undefined, from: q.from, to: q.to, accountId: q.accountId, attention: q.attention === '1', scope, offset: q.offset ?? 0, limit: q.limit ?? 50 });
+    const res = await this.repo.list({ q: q.q?.trim() || undefined, status: q.status || undefined, from: q.from, to: q.to, accountId: q.accountId, codes: q.codes, attention: q.attention === '1', scope, offset: q.offset ?? 0, limit: q.limit ?? 50 });
     const names = await this.repo.userNames([...new Set(res.rows.flatMap((r) => [r.created_by, r.submitted_by, r.approved_by, r.cancelled_by]).filter(Boolean))]);
     const by = (s: string) => res.byStatus.find((x) => x.status === s);
     return {
@@ -136,7 +151,7 @@ export class GeneralExpensesService {
   /** شجرة المصروفات بالحسابات: كل أب مجموع أولاده، وكروت الإجمالي */
   async tree(u: AuthUser, q: GxTreeQuery) {
     const scope = u.role === 'admin' || !u.projectScope ? null : u.projectScope;
-    const d = await this.repo.treeData({ from: q.from, to: q.to, attention: q.attention === '1', scope });
+    const d = await this.repo.treeData({ from: q.from, to: q.to, codes: q.codes, attention: q.attention === '1', scope });
     const t = buildExpenseTree(d.accounts as never, d.aggs.map((a) => ({ account_id: a.account_id, status: a.status, n: a.n, sum: a.sum, attention: a.attention })));
     return { from: q.from ?? null, to: q.to ?? null, attentionOnly: q.attention === '1', total: t.total, roots: t.roots };
   }
@@ -205,8 +220,9 @@ export class GeneralExpensesService {
   private async normalize(em: EntityManager, u: AuthUser, dto: GxBaseDto, strict: boolean) {
     const split = !!dto.allocations?.length;
     if (split && (dto.projectId || dto.costCenterId)) throw bad('المصروف الموزَّع مايتحددلوش مشروع ولا مركز تكلفة واحد — التوزيع هو اللي بيحدد', 'PROJECT_WITH_ALLOCATIONS');
-    const item = await this.repo.item(dto.accountId, em);
-    if (!item || item.type !== 'expense' || !item.active || item.child_count > 0) throw bad('اختار بند مصروف من الدليل');
+    const raw = await this.repo.item(dto.accountId, em);
+    const item = raw && raw.type === 'expense' && raw.active && !raw.child_count ? effectiveItem(raw) : null;
+    if (!item) throw bad('اختار بند مصروف من الدليل');
     if (!item.manual_entry) throw bad(`الحساب ${item.code} بيتغذّى تلقائياً من مصدر تاني — مينفعش إدخال يدوي عليه`, 'AUTO_FED');
     if (dto.projectId) {
       if (!inScope(u, dto.projectId)) throw forbid('المشروع خارج نطاق مشروعاتك', 'OUT_OF_PROJECT_SCOPE');

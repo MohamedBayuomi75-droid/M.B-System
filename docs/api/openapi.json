@@ -17024,6 +17024,15 @@
     "operationId": "GeneralExpensesController_list",
     "parameters": [
      {
+      "description": "بدايات أكواد الحسابات مفصولة بفاصلة (مثلاً 612,613)",
+      "in": "query",
+      "name": "codes",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
       "description": "1 = اللي يحتاج انتباه بس",
       "in": "query",
       "name": "attention",
@@ -17375,6 +17384,15 @@
    "get": {
     "operationId": "GeneralExpensesController_tree",
     "parameters": [
+     {
+      "description": "بدايات أكواد الحسابات مفصولة بفاصلة",
+      "in": "query",
+      "name": "codes",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
      {
       "description": "1 = اللي يحتاج انتباه بس",
       "in": "query",

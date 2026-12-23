@@ -59,17 +59,20 @@ export class GxPayCancelDto {
 export class GxApprovalLimitDto {
   @ApiProperty({ description: 'مصروف بالمبلغ ده أو أكتر يعتمده المدير المالي (أو الأدمن) بس. 0 = مفيش حد' }) @IsMoneyString() limit: string;
 }
+const CODES = /^\d{1,4}(,\d{1,4}){0,5}$/;
 export class GxListQuery {
   @IsOptional() @IsString() @MaxLength(100) q?: string;
   @IsOptional() @IsString() @MaxLength(40) status?: string;
   @IsOptional() @Matches(DATE) from?: string;
   @IsOptional() @Matches(DATE) to?: string;
   @IsOptional() @IsString() @MaxLength(80) accountId?: string;
+  @ApiPropertyOptional({ description: 'بدايات أكواد الحسابات مفصولة بفاصلة (مثلاً 612,613)' }) @IsOptional() @Matches(CODES) codes?: string;
   @ApiPropertyOptional({ description: '1 = اللي يحتاج انتباه بس' }) @IsOptional() @IsIn(['1']) attention?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) offset?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
 }
 export class GxTreeQuery {
+  @ApiPropertyOptional({ description: 'بدايات أكواد الحسابات مفصولة بفاصلة' }) @IsOptional() @Matches(CODES) codes?: string;
   @IsOptional() @Matches(DATE) from?: string;
   @IsOptional() @Matches(DATE) to?: string;
   @ApiPropertyOptional({ description: '1 = اللي يحتاج انتباه بس' }) @IsOptional() @IsIn(['1']) attention?: string;

@@ -193,7 +193,7 @@ jobs:
       - name: Transfers and performance — 13M.4b (transfer moves the resource project in one transaction and the legacy UI sees it, review score, view-only)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/hr-ops-e2e.js
-      - name: Expenses — 13M.4c (kind and section boards, item lines, vehicle expense, legacy copies the legacy UI sees, items and sections management, view-only)
+      - name: Expenses (group 6 tabs and item pickers) and site costs (group 5, custody tab)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/expenses-e2e.js
       - name: Accounting section home — settings bar, four numbers, nine screens (accounting rebuild batch 1)
