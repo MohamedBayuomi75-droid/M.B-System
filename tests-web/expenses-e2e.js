@@ -47,7 +47,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   ok(true, 'المصروفات المتكررة في تبويبها');
   await page.click('#expTab-custody'); await page.waitForSelector('#gxNoCustody');
   ok(true, 'تبويب العُهد');
-  await page.click('#expTab-gx');
+  await page.click('#expTab-gx'); await page.waitForSelector('#expExport');
 
   console.log('[مركز المصروفات] زرار واحد لكل أنواع الإدخال');
   eq(await page.$$eval('#btnAddExp, #btnExpLimit, #btnExpAdmin, #expPrint, #expCompBoard, #exNewKind', (x) => x.length), 0, 'الأزرار القديمة اتشالت');
