@@ -79,11 +79,23 @@ export class LedgerQuery {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) costCenterId?: string;
 }
 
+export class VoucherDto {
+  @ApiProperty({ enum: ['RV', 'PV', 'TV'] }) @IsIn(['RV', 'PV', 'TV']) type: 'RV' | 'PV' | 'TV';
+  @ApiProperty({ example: '2026-12-23' }) @IsString() @Matches(/^\d{4}-\d{2}-\d{2}$/) date: string;
+  @ApiProperty() @IsString() @MaxLength(80) treasuryId: string;
+  @ApiPropertyOptional({ description: 'TV بس' }) @IsOptional() @IsString() @MaxLength(80) toTreasuryId?: string;
+  @ApiPropertyOptional({ description: 'RV/PV: الحساب المقابل' }) @IsOptional() @IsString() @MaxLength(80) accountId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) costCenterId?: string;
+  @ApiProperty() @IsMoneyString() amount: string;
+  @ApiProperty() @IsString() @MaxLength(500) description: string;
+}
+
 // ---------------- 10.3 الخزاين والبنوك
 export class CreateTreasuryDto {
   @ApiProperty() @IsString() @MaxLength(40) code: string;
   @ApiProperty() @IsString() @MaxLength(200) name: string;
-  @ApiProperty({ enum: ['cash', 'bank'] }) @IsIn(['cash', 'bank']) kind: string;
+  @ApiProperty({ enum: ['cash', 'bank', 'custody'] }) @IsIn(['cash', 'bank', 'custody']) kind: string;
+  @ApiPropertyOptional({ description: 'عُهدة: المسؤول عنها' }) @IsOptional() @IsString() @MaxLength(200) custodian?: string;
   @ApiProperty({ description: 'حساب تحليلي (أصول) مش مربوط بخزنة تانية' }) @IsString() @MaxLength(80) accountId: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) bankName?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) accountNo?: string;
@@ -94,6 +106,7 @@ export class UpdateTreasuryDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) bankName?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) accountNo?: string;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() active?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) custodian?: string;
 }
 
 // ---------------- 10.4 الترحيل من المستندات

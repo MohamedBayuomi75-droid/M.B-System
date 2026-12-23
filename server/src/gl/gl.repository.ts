@@ -52,8 +52,8 @@ export class GlRepository {
   }
   async treasury(id: string, em?: EntityManager, lock = false): Promise<J | null> { return (await this.m(em).query(`SELECT * FROM treasuries WHERE id = $1${lock ? ' FOR UPDATE' : ''}`, [id]))[0] ?? null; }
   async insertTreasury(em: EntityManager, r: J): Promise<void> {
-    await em.query(`INSERT INTO treasuries (id, code, name, kind, account_id, bank_name, account_no, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [r.id, r.code, r.name, r.kind, r.account_id, r.bank_name ?? '', r.account_no ?? '', r.created_by ?? null]);
+    await em.query(`INSERT INTO treasuries (id, code, name, kind, account_id, bank_name, account_no, created_by, custodian) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [r.id, r.code, r.name, r.kind, r.account_id, r.bank_name ?? '', r.account_no ?? '', r.created_by ?? null, r.custodian ?? '']);
   }
   async updateTreasury(em: EntityManager, id: string, set: J): Promise<void> {
     const keys = Object.keys(set); if (!keys.length) return;

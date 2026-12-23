@@ -9,13 +9,16 @@ import { TransactionRunner } from '../common/transaction';
 import { ActivationRepository } from './activation.repository';
 import { NumberingService } from '../numbering/numbering.service';
 import { cairoTodayIso } from '../parties/parties.service';
-import { JournalActionDto, JournalsQuery, LedgerQuery, ReverseJournalDto, SaveJournalDto, UpdateJournalDto } from './gl.dto';
+import { JournalActionDto, JournalsQuery, LedgerQuery, ReverseJournalDto, SaveJournalDto, UpdateJournalDto, VoucherDto } from './gl.dto';
 import { ACCOUNT_TYPES, J, labelOf, normalSideOf } from './gl-rules';
 import { JournalsRepository } from './journals.repository';
+import { FundsService } from './funds.service';
 
 export const JOURNAL_DOC_TYPE = 'gl-journal';
 export const JOURNAL_STATUSES = [{ code: 'draft', label: 'مسودة' }, { code: 'submitted', label: 'في الاعتماد' }, { code: 'approved', label: 'معتمد' }, { code: 'posted', label: 'مرحّل' }, { code: 'cancelled', label: 'ملغي' }] as const;
 const bad = (message: string, code = 'VALIDATION') => new BadRequestException({ statusCode: 400, code, message });
+const VOUCHER_DOC_TYPE = 'gl-voucher';
+const VOUCHER_PREFIX = { RV: 'RV', PV: 'CPV', TV: 'TV' } as const;
 const conflict = () => new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'القيد اتعدّل من مستخدم تاني — حدّث الصفحة' });
 /** رسايل أخطاء الثوابت اللي القاعدة بترفعها (لو حاجة عدّت من الخدمة) */
 const DB_ERRORS: [RegExp, string][] = [
@@ -33,7 +36,7 @@ const dbMessage = (e: unknown) => { const m = String((e as Error)?.message || ''
  */
 @Injectable()
 export class JournalsService implements OnModuleInit {
-  constructor(private readonly repo: JournalsRepository, private readonly activation: ActivationRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly approvals: ApprovalsService) {}
+  constructor(private readonly repo: JournalsRepository, private readonly activation: ActivationRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly approvals: ApprovalsService, private readonly funds: FundsService) {}
 
   onModuleInit() {
     this.approvals.onFinalStatus(JOURNAL_DOC_TYPE, async (e) => {
@@ -79,7 +82,7 @@ export class JournalsService implements OnModuleInit {
   private view(j: J, names: Map<string, string>) {
     return {
       id: j.id, number: j.number, date: j.date, description: j.description, status: j.status, statusLabel: labelOf(JOURNAL_STATUSES, j.status), source: j.source,
-      reversalOf: j.reversal_of, reversedBy: j.reversed_by, sourceType: j.source_type, sourceId: j.source_id, batchId: j.batch_id, total: Money.of(j.total).toFixed(2), createdBy: names.get(j.created_by) || '', createdById: j.created_by,
+      voucherType: j.voucher_type ?? null, voucherNo: j.voucher_no ?? null, reversalOf: j.reversal_of, reversedBy: j.reversed_by, sourceType: j.source_type, sourceId: j.source_id, batchId: j.batch_id, total: Money.of(j.total).toFixed(2), createdBy: names.get(j.created_by) || '', createdById: j.created_by,
       postedBy: j.posted_by ? names.get(j.posted_by) || '' : '', postedAt: j.posted_at, cancelReason: j.cancel_reason, approvalRequestId: j.approval_request_id, rev: j.row_version,
     };
   }
@@ -132,6 +135,49 @@ export class JournalsService implements OnModuleInit {
     });
     return this.get(u, id);
   }
+  /** سند قبض (RV) / صرف (PV) / تحويل (TV): قيد يومية مسودة برقم سند، وبيمشي نفس دورة الإرسال والاعتماد والترحيل */
+  async createVoucher(u: AuthUser, dto: VoucherDto) {
+    this.assert(u, 'gl.journals', 'add');
+    const amount = Money.of(dto.amount).round();
+    if (amount.isZero() || amount.isNegative()) throw bad('المبلغ لازم يبقى أكبر من صفر');
+    const treasuries = await this.repo.treasuries();
+    const pick = (id: string | undefined, label: string) => {
+      const t = treasuries.find((x) => x.id === id);
+      if (!t) throw bad(`اختار ${label}`);
+      if (!t.active) throw bad(`الخزنة ${t.name} موقوفة`, 'TREASURY_INACTIVE');
+      return t;
+    };
+    const main = pick(dto.treasuryId, 'الخزنة أو البنك');
+    let other: string;
+    if (dto.type === 'TV') {
+      const to = pick(dto.toTreasuryId, 'الخزنة المحوَّل ليها');
+      if (to.id === main.id) throw bad('التحويل لازم يكون بين خزنتين مختلفتين');
+      other = to.account_id;
+    } else {
+      if (!dto.accountId) throw bad('اختار الحساب المقابل');
+      if (treasuries.some((t) => t.account_id === dto.accountId)) throw bad('للنقل بين الخزاين استخدم سند التحويل', 'USE_TRANSFER');
+      other = dto.accountId;
+    }
+    const money = amount.toFixed(), note = dto.description.trim();
+    // القبض: الخزنة مدينة. الصرف: الخزنة دائنة. التحويل: من (دائن) إلى (مدين)
+    const [debitId, creditId] = dto.type === 'RV' ? [main.account_id, other] : [other, main.account_id];
+    const n = await this.normalize({ date: dto.date, description: note, lines: [
+      { accountId: debitId, costCenterId: debitId === other ? dto.costCenterId : undefined, debit: money, credit: '0', description: note },
+      { accountId: creditId, costCenterId: creditId === other ? dto.costCenterId : undefined, debit: '0', credit: money, description: note },
+    ] });
+    const id = randomUUID();
+    await this.tx.run(async (em) => {
+      if (dto.type !== 'RV') await this.funds.assertFunds(em, main.account_id, amount);
+      const year = dto.date.slice(0, 4);
+      const seq = await this.numbering.issue(em, `gl.voucher.${dto.type.toLowerCase()}.${year}`, VOUCHER_DOC_TYPE, id, u.id);
+      const voucherNo = `${VOUCHER_PREFIX[dto.type]}-${year}-${String(seq).padStart(5, '0')}`;
+      await this.repo.insert(em, { id, date: dto.date, description: note, total: n.debit.toFixed(), created_by: u.id });
+      await this.repo.update(em, id, { voucher_type: dto.type, voucher_no: voucherNo });
+      await this.repo.replaceLines(em, id, n.lines);
+      await this.repo.addEvent(em, 'gl-journal.created', id, { id, date: dto.date, total: n.debit.toFixed(2), voucherNo }, u.id);
+    });
+    return this.get(u, id);
+  }
   async update(u: AuthUser, id: string, dto: UpdateJournalDto) {
     this.assert(u, 'gl.journals', 'edit');
     const n = await this.normalize(dto);
@@ -181,6 +227,7 @@ export class JournalsService implements OnModuleInit {
       if (j.batch_id && j.status !== 'posted') throw bad('القيد ده جزء من دفعة ترحيل — اتعامل مع الدفعة', 'IN_BATCH');
       if (j.status !== 'draft') throw bad(j.status === 'posted' ? 'القيد المرحّل مايتلغيش — التصحيح بقيد عكسي' : `القيد «${labelOf(JOURNAL_STATUSES, j.status)}» — الإلغاء للمسودة بس`, 'NOT_DRAFT');
       await this.repo.update(em, id, { status: 'cancelled', cancel_reason: reason });
+      if (j.voucher_no) await this.numbering.cancel(em, VOUCHER_DOC_TYPE, id, u.id, reason);
       await this.repo.addEvent(em, 'gl-journal.cancelled', id, { id, reason }, u.id);
     });
     return this.get(u, id);
@@ -199,6 +246,10 @@ export class JournalsService implements OnModuleInit {
         const per = await this.repo.periodStatus(j.date, em);
         if (per !== 'open') throw bad(per ? 'الفترة المالية لتاريخ القيد مقفولة' : 'مفيش فترة مالية لتاريخ القيد', 'PERIOD_CLOSED');
         if (j.reversal_of) { const o = await this.must(j.reversal_of, em, true); if (o.status !== 'posted' || o.reversed_by) throw bad('القيد الأصلي اتعكس بالفعل أو مش مرحّل'); }
+        // سند صرف/تحويل مايترحّلش لو رصيد الخزنة المرحَّل أقل منه
+        if (j.voucher_type === 'PV' || j.voucher_type === 'TV') {
+          for (const l of await this.repo.lines(id, em)) if (!Money.of(l.credit).isZero()) await this.funds.assertFunds(em, l.account_id, Money.of(l.credit), true);
+        }
         const year = j.date.slice(0, 4);
         const n = await this.numbering.issue(em, `gl.journal.${year}`, JOURNAL_DOC_TYPE, id, u.id);
         const number = `JV-${year}-${String(n).padStart(5, '0')}`;

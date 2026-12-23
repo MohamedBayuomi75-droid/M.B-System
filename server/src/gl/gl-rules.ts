@@ -57,7 +57,7 @@ export function reopenError(periods: { period_no: number; status: string }[], no
   return null;
 }
 
-export const TREASURY_KINDS = [{ code: 'cash', label: 'خزنة' }, { code: 'bank', label: 'حساب بنك' }] as const;
+export const TREASURY_KINDS = [{ code: 'cash', label: 'خزنة' }, { code: 'bank', label: 'حساب بنك' }, { code: 'custody', label: 'عُهدة موقع' }] as const;
 
 /** حسابات الخزن والبنوك المسموحة: مجموعة النقدية (121) من غير حساب الشيكات تحت التحصيل (بيتقيّد بالدورة المستندية للشيكات) */
 /** الحسابات المقابلة (مجمع الإهلاك، مخصص الديون، توزيعات الأرباح) طبيعتها عكس نوعها */

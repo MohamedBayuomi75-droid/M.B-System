@@ -118,8 +118,9 @@ describe('10.4 posting templates and shadow posting', () => {
     const wj = Object.fromEntries(await Promise.all(wp.body.journals.map(async (j: { id: string; sourceId: string }) => [j.sourceId, await lines(j.id)])));
     expect([wp.body.journalCount, wj.wp1, wj.wp2]).toEqual([2, [['2221', null, '300.00', '0.00'], ['1211', null, '0.00', '300.00']], [['1241', null, '100.00', '0.00'], ['1211', null, '0.00', '100.00']]]);
     const c = await gen('cost');
-    expect(await lines(c.body.journals[0].id)).toEqual([['5153', 'PRJ-001', '250.00', '0.00'], ['1212', null, '0.00', '250.00']]);
-    for (const b of [pay.body, wp.body, c.body]) expect((await flow(b.id)).status).toBe('posted');
+    // c1 تكلفة على عامل: بتتسجّل ضمن استحقاقه الشهري، مش قيد لوحدها
+    expect([c.status, c.body.code]).toEqual([400, 'NOTHING_TO_POST']);
+    for (const b of [pay.body, wp.body]) expect((await flow(b.id)).status).toBe('posted');
     // الميزان متوازن بعد كل الدفعات
     const tb = await get(`${G}/reports/trial-balance`, acc.token);
     expect(tb.balanced).toBe(true);

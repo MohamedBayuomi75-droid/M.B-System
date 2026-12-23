@@ -3,7 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
 import type { J } from './gl-rules';
 
-const JCOLS = `id, number, to_char(date, 'YYYY-MM-DD') AS date, description, status, source, reversal_of, reversed_by, approval_request_id, total::text AS total,
+const JCOLS = `voucher_type, voucher_no, id, number, to_char(date, 'YYYY-MM-DD') AS date, description, status, source, reversal_of, reversed_by, approval_request_id, total::text AS total,
   created_by, posted_by, posted_at, cancel_reason, row_version, created_at, updated_at, source_type, source_id, batch_id`;
 
 /** طبقة الوصول (10.2): القيود وسطورها، والأرصدة للتقارير (القيود المرحّلة بس) */
@@ -19,6 +19,7 @@ export class JournalsRepository {
       l.debit::text AS debit, l.credit::text AS credit, l.description FROM gl_journal_lines l JOIN gl_accounts a ON a.id = l.account_id LEFT JOIN cost_centers cc ON cc.id = l.cost_center_id
       WHERE l.journal_id = $1 ORDER BY l.line_no`, [journalId]);
   }
+  treasuries(em?: EntityManager): Promise<J[]> { return this.m(em).query(`SELECT id, name, account_id, active FROM treasuries`); }
   async insert(em: EntityManager, r: J): Promise<void> {
     await em.query(`INSERT INTO gl_journals (id, date, description, reversal_of, total, created_by, source) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [r.id, r.date, r.description, r.reversal_of ?? null, r.total, r.created_by, r.source ?? 'manual']);

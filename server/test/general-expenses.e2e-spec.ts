@@ -38,6 +38,10 @@ describe('general expenses (item document → approval → journal)', () => {
     const a = (await get(`${G}/accounts`)).body.rows as { id: string; code: string; rev: number }[];
     acc = Object.fromEntries(a.map((r) => [r.code, r]));
     items = (await get(`${E}/options`)).body.items;
+    // رصيد افتتاحي للخزنة والبنك: الاعتماد والسداد بقوا مايتعدّوش الرصيد المتاح (الدفعة 2)
+    await t.ds.query(`INSERT INTO gl_journals (id, date, status, source, total, created_by) VALUES ('gx-open', '2026-01-01', 'draft', 'manual', 20000000, gen_random_uuid())`);
+    await t.ds.query(`INSERT INTO gl_journal_lines (journal_id, line_no, account_id, debit, credit) VALUES ('gx-open', 1, $1, 10000000, 0), ('gx-open', 2, $2, 10000000, 0), ('gx-open', 3, $3, 0, 20000000)`, [acc['1211'].id, acc['1213'].id, acc['3111'].id]);
+    await t.ds.query(`UPDATE gl_journals SET status = 'posted', number = 'GX-OPEN', posted_by = gen_random_uuid(), posted_at = now() WHERE id = 'gx-open'`);
   });
   afterAll(async () => t?.close());
 

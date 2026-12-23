@@ -2,9 +2,9 @@ import { Body, Controller, Get, Param, Patch, Post, Query, Req } from '@nestjs/c
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import type { AuthUser } from '../auth/auth.types';
-import { CurrentUser } from '../authz/decorators';
+import { CurrentUser, RequirePerms } from '../authz/decorators';
 import { Idempotent } from '../common/idempotency';
-import { JournalActionDto, JournalsQuery, LedgerQuery, ReverseJournalDto, SaveJournalDto, UpdateJournalDto } from './gl.dto';
+import { JournalActionDto, JournalsQuery, LedgerQuery, ReverseJournalDto, SaveJournalDto, UpdateJournalDto, VoucherDto } from './gl.dto';
 import { JournalsService } from './journals.service';
 
 /** القيود اليومية (10.2، DEC-0148): مسودة ← اعتماد ← ترحيل، والقيد العكسي، وميزان المراجعة وكشف الحساب (وضع ظل) */
@@ -13,6 +13,8 @@ import { JournalsService } from './journals.service';
 @Controller('v1/gl')
 export class JournalsController {
   constructor(private readonly svc: JournalsService) {}
+  @Post('vouchers') @RequirePerms({ page: 'gl.journals', action: 'add' }) @Idempotent() @ApiOperation({ summary: 'سند قبض RV / صرف CPV / تحويل TV — قيد مسودة برقم سند؛ الصرف والتحويل مايتعدّوش الرصيد المتاح' })
+  voucher(@CurrentUser() u: AuthUser, @Body() dto: VoucherDto) { return this.svc.createVoucher(u, dto); }
   @Get('journals') @ApiOperation({ summary: 'القيود بالفلاتر (الحالة، والفترة، والبحث) والكروت' }) list(@CurrentUser() u: AuthUser, @Query() q: JournalsQuery) { return this.svc.list(u, q); }
   @Get('journals/form-options') @ApiOperation({ summary: 'الحسابات التحليلية ومراكز التكلفة الشغّالة' }) formOptions(@CurrentUser() u: AuthUser) { return this.svc.formOptions(u); }
   @Get('journals/:id') @ApiOperation({ summary: 'قيد بسطوره ومجاميعه وحالة اعتماده وربطه بالعكسي' }) get(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.get(u, id); }

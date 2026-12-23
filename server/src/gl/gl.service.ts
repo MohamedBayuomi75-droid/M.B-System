@@ -9,6 +9,7 @@ import { CreateAccountDto, CreateCostCenterDto, CreateTreasuryDto, CreateYearDto
 import { Money } from '../common/money';
 import { ACCOUNT_TYPES, accountCodeError, closeError, isTreasuryAccount, COST_CENTER_KINDS, defaultRequiresCostCenter, J, labelOf, MONTHS, monthlyPeriods, PERIOD_STATUSES, reopenError, normalSideOf, SIDES, TREASURY_KINDS } from './gl-rules';
 import { GlRepository } from './gl.repository';
+import { FundsService } from './funds.service';
 import { JournalsService } from './journals.service';
 import { PostingService } from './posting.service';
 
@@ -22,7 +23,7 @@ const conflict = () => new ConflictException({ statusCode: 409, code: 'CONFLICT'
  */
 @Injectable()
 export class GlService {
-  constructor(private readonly repo: GlRepository, private readonly activation: ActivationRepository, private readonly tx: TransactionRunner, private readonly journals: JournalsService, private readonly posting: PostingService) {}
+  constructor(private readonly repo: GlRepository, private readonly activation: ActivationRepository, private readonly tx: TransactionRunner, private readonly journals: JournalsService, private readonly posting: PostingService, private readonly funds: FundsService) {}
   private assert(u: AuthUser, page: string, action: Action) {
     if (!hasPagePermission(u.permissions, page, action)) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية' });
   }
@@ -196,14 +197,17 @@ export class GlService {
   // ======================= الخزاين والبنوك (10.3، د-8)
   private treasuryView(t: J) {
     return { id: t.id, code: t.code, name: t.name, kind: t.kind, kindLabel: labelOf(TREASURY_KINDS, t.kind), accountId: t.account_id, accountCode: t.account_code, accountName: t.account_name,
-      bankName: t.bank_name, accountNo: t.account_no, active: t.active, balance: Money.of(t.balance ?? '0').toFixed(2), rev: t.row_version };
+      bankName: t.bank_name, accountNo: t.account_no, active: t.active, custodian: t.custodian ?? '', balance: Money.of(t.balance ?? '0').toFixed(2), rev: t.row_version };
   }
   async treasuries(u: AuthUser) {
     this.assert(u, 'gl.treasury', 'view');
     const [rows, accounts] = await Promise.all([this.repo.treasuries(), this.repo.accounts()]);
     const used = new Set(rows.map((r) => r.account_id));
     return {
-      kinds: TREASURY_KINDS, rows: rows.map((t) => this.treasuryView(t)), shadow: await this.activation.isShadow(),
+      kinds: TREASURY_KINDS, rows: await Promise.all(rows.map(async (t) => {
+        const x = await this.funds.available(t.account_id);
+        return { ...this.treasuryView(t), pending: x.pending.toFixed(), available: x.available.toFixed() };
+      })), shadow: await this.activation.isShadow(),
       // الحسابات المتاحة للربط: تحليلية، أصول، شغّالة، ومش مربوطة بخزنة
       accounts: accounts.filter((a) => a.type === 'asset' && a.child_count === 0 && a.active && isTreasuryAccount(a) && !used.has(a.id)).map((a) => ({ id: a.id, code: a.code, name: a.name, systemKey: a.system_key })),
     };
@@ -221,8 +225,12 @@ export class GlService {
       if (a.child_count > 0) throw bad(`الحساب ${a.code} مش تحليلي — اختار حساب من المستوى الأخير`);
       if (!isTreasuryAccount(a)) throw bad(`الحساب ${a.code} مش من حسابات النقدية والبنوك (مجموعة 121) — اختار خزنة أو بنك`, 'NOT_TREASURY_ACCOUNT');
       if (!a.active) throw bad(`الحساب ${a.code} موقوف`);
+      if (dto.kind === 'custody') {
+        if (!a.code.startsWith('1212')) throw bad('عُهدة الموقع لازم تبقى على حساب من «خزاين المواقع» (1212)', 'NOT_CUSTODY_ACCOUNT');
+        if (!(dto.custodian || '').trim()) throw bad('اكتب اسم المسؤول عن العُهدة', 'CUSTODIAN_REQUIRED');
+      }
       if ((await this.repo.treasuries(em)).some((t) => t.account_id === a.id)) throw bad(`الحساب ${a.code} مربوط بخزنة تانية`);
-      await this.repo.insertTreasury(em, { id, code, name, kind: dto.kind, account_id: a.id, bank_name: (dto.bankName || '').trim(), account_no: (dto.accountNo || '').trim(), created_by: u.id });
+      await this.repo.insertTreasury(em, { id, code, name, kind: dto.kind, account_id: a.id, bank_name: (dto.bankName || '').trim(), account_no: (dto.accountNo || '').trim(), custodian: (dto.custodian || '').trim(), created_by: u.id });
       await this.repo.addEvent(em, 'treasury.created', 'treasury', id, { id, code, kind: dto.kind, accountId: a.id }, u.id);
     });
     return this.treasuryView((await this.repo.treasuries()).find((t) => t.id === id)!);
@@ -238,6 +246,7 @@ export class GlService {
       if (dto.bankName !== undefined && dto.bankName.trim() !== cur.bank_name) set.bank_name = dto.bankName.trim();
       if (dto.accountNo !== undefined && dto.accountNo.trim() !== cur.account_no) set.account_no = dto.accountNo.trim();
       if (dto.active !== undefined && dto.active !== cur.active) set.active = dto.active;
+      if (dto.custodian !== undefined && dto.custodian.trim() !== cur.custodian) set.custodian = dto.custodian.trim();
       if (!Object.keys(set).length) return;
       await this.repo.updateTreasury(em, id, set);
       await this.repo.addEvent(em, 'treasury.updated', 'treasury', id, { id, fields: Object.keys(set) }, u.id);

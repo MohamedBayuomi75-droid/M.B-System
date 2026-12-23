@@ -9,6 +9,7 @@ import { amortSchedule } from '../gl/expense-items-rules';
 import type { J } from '../gl/gl-rules';
 import type { PostCtx } from '../gl/posting-templates';
 import { NumberingService } from '../numbering/numbering.service';
+import { FundsService } from '../gl/funds.service';
 import { PartyActiveService } from '../party-status/party-active.service';
 import { GxActionDto, GxApprovalLimitDto, GxBaseDto, GxListQuery, GxPayCancelDto, GxPayDto, GxTreeQuery, UpdateGxDto } from './general-expenses.dto';
 import { GeneralExpensesExtrasRepository } from './general-expenses-extras.repository';
@@ -34,7 +35,7 @@ const EDITABLE: string[] = [GX_STATUS.draft, GX_STATUS.rejected];
  */
 @Injectable()
 export class GeneralExpensesService {
-  constructor(private readonly repo: GeneralExpensesRepository, private readonly extras: GeneralExpensesExtrasRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly partyActive: PartyActiveService) {}
+  constructor(private readonly repo: GeneralExpensesRepository, private readonly extras: GeneralExpensesExtrasRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly partyActive: PartyActiveService, private readonly funds: FundsService) {}
 
   // ======================= خيارات الفورم
   async options(u: AuthUser) {
@@ -307,6 +308,7 @@ export class GeneralExpensesService {
       if (r.row_version !== dto.rev) throw conflict();
       if (r.created_by === u.id || r.submitted_by === u.id) throw forbid('اللي أنشأ المصروف أو أرسله مايعتمدوش (فصل المهام)', 'SEPARATION_OF_DUTIES');
       await this.partyActive.assertActive('project', r.project_id);
+      if (r.pay_method !== 'credit') await this.funds.assertFunds(em, await this.funds.accountIdOfPayMethod(r.pay_method, r.pay_account_id, em), money(r.total));
       await this.repo.update(em, id, { status: GX_STATUS.approved, approved_by: u.id, approved_at: new Date().toISOString() });
       await this.repo.addEvent(em, 'general-expense.approved', id, { id, code: r.code, by: u.id }, u.id);
     });
@@ -372,6 +374,7 @@ export class GeneralExpensesService {
       await this.checkPayAccount(dto.payMethod, dto.payAccountId, em);
       const pid = randomUUID();
       const code = `GXP-${dto.payDate.slice(0, 4)}-${String(await this.numbering.issue(em, GX_PAY_DOC_TYPE, GX_PAY_DOC_TYPE, pid, u.id)).padStart(5, '0')}`;
+      await this.funds.assertFunds(em, await this.funds.accountIdOfPayMethod(dto.payMethod, dto.payAccountId, em), amount);
       await this.repo.insertPayment(em, { id: pid, code, expense_id: id, pay_date: dto.payDate, amount: amount.toFixed(), pay_method: dto.payMethod, pay_account_id: dto.payAccountId || null, reference: (dto.reference || '').trim(), notes: (dto.notes || '').trim(), created_by: u.id });
       await this.repo.addEvent(em, 'general-expense.paid', id, { id, payment: code, amount: amount.toFixed() }, u.id);
     });

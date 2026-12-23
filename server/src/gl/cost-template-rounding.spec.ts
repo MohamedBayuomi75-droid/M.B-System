@@ -3,8 +3,8 @@ import { templateOf, PostCtx } from './posting-templates';
 const ctx = { ccByProjectName: () => 'CC1', ccByProjectId: () => 'CC1', adminCc: 'ADM', equipmentCc: null, treasuryAccount: () => null } as unknown as PostCtx;
 const build = (d: Record<string, unknown>) => templateOf('cost')!.build(d, ctx) as { lines: { debit?: { toFixed(): string }; credit?: { toFixed(): string } }[] };
 
-describe('cost posting template (v2): no whole-pound rounding', () => {
-  it('is version 2', () => { expect(templateOf('cost')!.version).toBe(2); });
+describe('cost posting template (v3): no whole-pound rounding', () => {
+  it('is version 3', () => { expect(templateOf('cost')!.version).toBe(3); });
   it('keeps piasters on a single amount', () => {
     const b = build({ date: '2027-01-12', projectId: 'p1', amount: 125.5, item: 'نثريات' });
     expect(b.lines[0].debit!.toFixed()).toBe('125.500000');

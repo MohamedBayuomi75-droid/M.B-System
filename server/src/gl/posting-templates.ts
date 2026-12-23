@@ -222,10 +222,12 @@ export const POSTING_TEMPLATES: Template[] = [
     },
   },
   {
-    docType: 'cost', version: 2, label: 'تكلفة / مصروف', source: 'costs',
+    docType: 'cost', version: 3, label: 'تكلفة / مصروف', source: 'costs',
     spec: ['مدين: مصروفات تشغيل المواقع (5153) بمركز تكلفة المشروع (أو الإدارة العامة) = المبلغ بكل السطور (TR-10)', 'دائن: خزاين المواقع (العُهد) (1212)'],
     keys: ['cost.site_misc', 'cash.sites'],
     build: (d, ctx) => {
+      // v3: التكلفة اللي على شخص أو معدة جزء من مستحقاته — قيد الاستحقاق الشهري بيسجّلها، ومفيش فلوس خرجت لسه
+      if (d.personId) return { skip: 'تكلفة على شخص أو معدة — بتتسجّل ضمن الاستحقاق الشهري' };
       const lines = Array.isArray(d.lines) && d.lines.length ? d.lines : null;
       // v2: المبلغ بالكسور (6 خانات HALF_UP) بدل التقريب لأقرب جنيه (كان v1: Math.round)
       const a = lines ? Money.sum(lines.map((l: J) => amt(l && l.amount))) : amt(d.amount);
@@ -286,7 +288,7 @@ export const POSTING_TEMPLATES: Template[] = [
     build: (d) => collectionLines(d, -1),
   },
   {
-    docType: 'labor-accrual', version: 2, label: 'استحقاق أجور العمالة والموظفين', source: 'المستحقات (لكل شخص ولكل شهر) — نفس محرك شاشة المستحقات',
+    docType: 'labor-accrual', version: 3, label: 'استحقاق أجور العمالة والموظفين', source: 'المستحقات (لكل شخص ولكل شهر) — نفس محرك شاشة المستحقات',
     spec: ['مدين: أجور العمال (5121) بمركز تكلفة كل مشروع حسب أجر أيامه فيه (العمال والسواقين والمشرفين)، أو رواتب الموظفين الإداريين (5211) على الإدارة العامة',
       'مدين: البدلات والمكافآت المستحقة على الإدارة العامة', 'دائن: نفس حساب التكلفة بالخصومات (تخفيض)', 'دائن: سلف العمال / الموظفين (1241 / 1242) بالمصاريف على الشخص (قفل السلفة) — التكلفة بتفضل أجر الأيام كامل',
       'دائن: مستحقات العمال / الموظفين (2221 / 2222) بالصافي — وعليه الشخص كطرف', 'الشهر بيتولّد بعد ما يخلص (قيد واحد لكل شخص في الشهر)'],
@@ -471,7 +473,14 @@ function accrualLines(d: J, ctx: PostCtx): Built | { skip: string } {
     });
     if (!parts.length && pos(base)) lines.push({ key: costKey, cc: ctx.adminCc, debit: base, description: 'أيام' });
   }
-  if (pos(extras)) lines.push({ key: costKey, cc: ctx.adminCc, debit: extras, description: 'بدلات ومكافآت مستحقة' });
+  // التكاليف المسجّلة على الشخص على مركز تكلفة مشروعها؛ والباقي (بدلات ومكافآت) على الإدارة العامة
+  let bonus = extras;
+  for (const [pr, m] of (d.costsByProject as Map<string, Money> | undefined) ?? []) {
+    const amount = m.cmp(bonus.toFixed()) > 0 ? bonus : m;
+    bonus = bonus.minus(amount);
+    if (pos(amount)) lines.push({ key: costKey, cc: (pr && !emp ? ctx.ccByProjectName(pr) : null) ?? ctx.adminCc, debit: amount, description: pr ? `تكاليف — ${pr}` : 'تكاليف' });
+  }
+  if (pos(bonus)) lines.push({ key: costKey, cc: ctx.adminCc, debit: bonus, description: 'بدلات ومكافآت مستحقة' });
   const penalties = ded.minus(advances);
   if (pos(penalties)) lines.push({ key: costKey, cc: ctx.adminCc, credit: penalties, description: 'خصومات على الشخص' });
   if (pos(closed)) lines.push({ key: emp ? 'advances.employees' : 'advances.workers', credit: closed, description: 'قفل سلف الشهر', party });

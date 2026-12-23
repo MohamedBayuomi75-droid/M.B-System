@@ -15,4 +15,13 @@ export class CreateChequeNoticeDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 2000) notes?: string;
   @ApiProperty({ type: [ChequeItemDto] }) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => ChequeItemDto) items: ChequeItemDto[];
 }
+export class ChequeDepositItemDto {
+  @ApiProperty({ enum: ['client-collection'] }) @IsIn(['client-collection']) sourceType: 'client-collection';
+  @ApiProperty() @IsString() @Length(1, 200) sourceId: string;
+}
+export class CreateChequeDepositDto {
+  @ApiProperty({ example: '2026-12-23' }) @Matches(/^\d{4}-\d{2}-\d{2}$/) date: string;
+  @ApiProperty({ description: 'حساب البنك' }) @IsString() @Length(1, 80) treasuryId: string;
+  @ApiProperty({ type: [ChequeDepositItemDto] }) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => ChequeDepositItemDto) items: ChequeDepositItemDto[];
+}
 export class CancelChequeNoticeDto { @ApiProperty() @IsString() @Length(3, 2000) reason: string }

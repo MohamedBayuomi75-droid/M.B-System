@@ -1,7 +1,8 @@
 import { memoOn, stableMap } from '../common/coalesce';
 import { Money } from '../common/money';
 import { flagsOf, newNet } from '../dailies/dailies-rules';
-import { acrossPerson, attOf, Ctx, employeeRow, equipmentRow, laborRow, supervisorStatement, expenseAmount } from '../dues/dues-rules';
+import { acrossPerson, attOf, Ctx, employeeRow, equipmentRow, laborRow, supervisorStatement, expenseAmount, costsOf } from '../dues/dues-rules';
+import { toInt } from '../dailies/dailies-rules';
 import type { J } from './gl-rules';
 
 /**
@@ -15,7 +16,7 @@ export interface AccrualDoc { advances: Money;
   id: string; kind: AccKind; personId: string; name: string; month: string; date: string; from: string; to: string;
   net: Money; base: Money; extras: Money; deductions: Money;
   /** أجر الأيام لكل مشروع (اسم المشروع ← المبلغ) */
-  byProject: Map<string, Money>;
+  byProject: Map<string, Money>; costsByProject: Map<string, Money>;
 }
 
 export function duesCtx(rows: Record<string, { id: string; data: J; rev: number }[]>, settings: J): Ctx {
@@ -89,7 +90,12 @@ function accrualCalc(c: Ctx, kind: AccKind, p: J, month: string, to: string): Ac
     const r = equipmentRow(c, p, from, to);
     base = Money.of(r.baseDue); extras = Money.of(String(r.extras)); deductions = Money.of(String(r.penalty)).plus(String(r.expenses));
   }
+  const costsByProject = new Map<string, Money>();
+  if (kind !== 'equipment') for (const x of costsOf(c, kind, p.id, from, to)) {
+    const pr = String(x.project || '').trim();
+    costsByProject.set(pr, (costsByProject.get(pr) ?? Money.zero()).plus(String(toInt(x.amount))));
+  }
   const net = base.plus(extras).minus(deductions);
   if (base.isZero() && extras.isZero() && deductions.isZero()) return null;
-  return { id: `${kind}:${p.id}:${month}`, kind, personId: p.id, name: String(p.name || p.code || p.id), month, date: to, from, to, net, base, extras, deductions, advances, byProject };
+  return { id: `${kind}:${p.id}:${month}`, kind, personId: p.id, name: String(p.name || p.code || p.id), month, date: to, from, to, net, base, extras, deductions, advances, byProject, costsByProject };
 }

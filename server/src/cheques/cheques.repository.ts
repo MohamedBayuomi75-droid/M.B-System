@@ -4,7 +4,7 @@ import { DataSource, EntityManager } from 'typeorm';
 
 export type Tx = EntityManager;
 export interface ChequeSource {
-  sourceType: string; sourceId: string; code: string; date: string; amount: string; partyType: string; partyId: string; partyName: string; payKind: string; treasuryId: string; ref?: string; bank?: string; due?: string;
+  sourceType: string; sourceId: string; code: string; date: string; amount: string; partyType: string; partyId: string; partyName: string; payKind: string; treasuryId: string; ref?: string; depositDate?: string | null; depositTreasuryId?: string | null; bank?: string; due?: string;
 }
 export interface SettlementRow {
   id: string; notice_id: string; notice_code: string; direction: string; outcome: string; source_type: string; source_id: string; source_code: string | null; party_type: string | null; party_id: string | null;
@@ -22,9 +22,10 @@ export class ChequesRepository {
 
   /** شيكات واردة من تحصيلات العملاء (طريقة «شيك») وملهاش إشعار شغّال */
   incoming(em?: Tx): Promise<ChequeSource[]> {
-    return this.m(em).query(`SELECT 'client-collection' AS "sourceType", c.id::text AS "sourceId", c.code, to_char(c.collection_date, 'YYYY-MM-DD') AS date, c.amount::text AS amount, coalesce(c.ref_no, '') AS ref, coalesce(c.cheque_bank, '') AS bank, coalesce(c.cheque_due::text, '') AS due,
+    return this.m(em).query(`SELECT to_char(d.deposit_date, 'YYYY-MM-DD') AS "depositDate", d.treasury_id AS "depositTreasuryId", 'client-collection' AS "sourceType", c.id::text AS "sourceId", c.code, to_char(c.collection_date, 'YYYY-MM-DD') AS date, c.amount::text AS amount, coalesce(c.ref_no, '') AS ref, coalesce(c.cheque_bank, '') AS bank, coalesce(c.cheque_due::text, '') AS due,
         'customer' AS "partyType", c.customer_id AS "partyId", coalesce(nullif((SELECT l.data->>'name' FROM legacy_records l WHERE l.collection = 'clients.customers' AND l.id = c.customer_id AND l.deleted_at IS NULL LIMIT 1), ''), nullif(cu.name, ''), c.customer_id) AS "partyName", '' AS "payKind", '' AS "treasuryId"
       FROM client_collections c LEFT JOIN customers cu ON cu.id = c.customer_id
+        LEFT JOIN cheque_deposits d ON d.source_type = 'client-collection' AND d.source_id = c.id::text AND d.status = 'مسجّل'
       WHERE c.method = 'شيك' AND c.status = 'مسجّل' AND ${live("'client-collection'", 'c.id::text')} ORDER BY c.collection_date, c.code`);
   }
   /** شيكات صادرة: دفعات الموردين ومقاولي الباطن بطريقة «شيك» (سداد بس) وملهاش إشعار شغّال */
@@ -59,6 +60,14 @@ export class ChequesRepository {
       WHERE p.method = 'تحويل بنكي' AND p.status = 'سارية'
       ORDER BY date DESC, code DESC`);
   }
+  async deposit(em: Tx, r: { source_id: string; treasury_id: string; deposit_date: string; created_by: string }): Promise<void> {
+    await em.query(`INSERT INTO cheque_deposits (source_type, source_id, treasury_id, deposit_date, created_by) VALUES ('client-collection', $1, $2, $3, $4)`, [r.source_id, r.treasury_id, r.deposit_date, r.created_by]);
+  }
+  async cancelDeposit(em: Tx, sourceId: string): Promise<boolean> {
+    const r = await em.query(`UPDATE cheque_deposits SET status = 'ملغي', updated_at = now() WHERE source_type = 'client-collection' AND source_id = $1 AND status = 'مسجّل' RETURNING id`, [sourceId]);
+    return (Array.isArray(r[0]) ? r[0] : r).length > 0;
+  }
+  async treasuryKind(id: string, em?: Tx): Promise<string | null> { return (await this.m(em).query(`SELECT kind FROM treasuries WHERE id = $1 AND active`, [id]))[0]?.kind ?? null; }
   /** مصدر واحد (للتحقق وقت الإشعار) — بيرجع فقط لو شيك سارٍ */
   async source(type: string, id: string, em?: Tx): Promise<ChequeSource | null> {
     const all = type === 'client-collection' ? await this.incoming(em) : await this.outgoing(em);

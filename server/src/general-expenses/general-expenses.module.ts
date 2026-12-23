@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { GlModule } from '../gl/gl.module';
 import { PartyActiveModule } from '../party-status/party-active.module';
 import { GeneralExpensesController } from './general-expenses.controller';
 import { GxAddGuard, GxEditGuard, GxViewGuard } from './general-expenses.guards';
@@ -9,5 +10,5 @@ import { GeneralExpensesRepository } from './general-expenses.repository';
 import { GeneralExpensesService } from './general-expenses.service';
 
 /** المصروف العام ببند من الدليل (مرحلة ب، موافقة 2026-12-20) — مستقل عن مصاريف الأشخاص والمعدات */
-@Module({ imports: [PartyActiveModule], controllers: [GeneralExpensesExtrasController, GeneralExpensesController], providers: [GeneralExpensesService, GeneralExpensesRepository, GeneralExpensesExtrasService, GeneralExpensesExtrasRepository, GxViewGuard, GxAddGuard, GxEditGuard], exports: [GeneralExpensesService] })
+@Module({ imports: [PartyActiveModule, GlModule], controllers: [GeneralExpensesExtrasController, GeneralExpensesController], providers: [GeneralExpensesService, GeneralExpensesRepository, GeneralExpensesExtrasService, GeneralExpensesExtrasRepository, GxViewGuard, GxAddGuard, GxEditGuard], exports: [GeneralExpensesService] })
 export class GeneralExpensesModule {}

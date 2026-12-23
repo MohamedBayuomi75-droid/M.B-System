@@ -6,7 +6,7 @@ import { Money } from '../common/money';
 import { TransactionRunner } from '../common/transaction';
 import { GlService } from '../gl/gl.service';
 import { NumberingService } from '../numbering/numbering.service';
-import { CancelChequeNoticeDto, CreateChequeNoticeDto } from './cheques.dto';
+import { CancelChequeNoticeDto, CreateChequeDepositDto, CreateChequeNoticeDto } from './cheques.dto';
 import { ChequesRepository, ChequeSource, SettlementRow } from './cheques.repository';
 
 export const CHEQUE_DOC_TYPE = 'cheque-notice';
@@ -56,7 +56,6 @@ export class ChequesService {
     const direction = [...dirs][0];
     const cleared = dto.outcome === 'cleared';
     const given = dto.treasuryId ? await this.gl.resolveTreasury(dto.treasuryId) : null;
-    if (cleared && !given && direction === 'in') throw new BadRequestException(err(400, 'TREASURY_REQUIRED', 'اختار البنك اللي اتحصّل فيه الشيك'));
     const out = await this.tx.run(async (em) => {
       const srcs: ChequeSource[] = [];
       for (const [i, it] of dto.items.entries()) {
@@ -68,6 +67,7 @@ export class ChequesService {
           const v = await this.repo.postedVersion(it.sourceType, it.sourceId, em);
           if (v != null && v < min) throw new ConflictException(err(409, 'PAID_BEFORE_CHEQUES', `الدفعة ${s.code} اترحّلت قبل نظام الشيكات — الشيك اتحسب خارج من البنك وقت الإصدار`));
         }
+        if (cleared && direction === 'in' && !given && !s.depositTreasuryId) throw new BadRequestException(err(400, 'TREASURY_REQUIRED', 'اختار البنك اللي اتحصّل فيه الشيك'));
         srcs.push(s);
       }
       const noticeId = await this.repo.newId(em); const y = year();
@@ -76,12 +76,35 @@ export class ChequesService {
       for (const s of srcs) {
         await this.repo.insert(em, { id: await this.repo.newId(em), notice_id: noticeId, notice_code: code, direction, outcome: dto.outcome, source_type: s.sourceType, source_id: s.sourceId, source_code: s.code,
           party_type: s.partyType, party_id: s.partyId, party_name: s.partyName, amount: Money.of(s.amount).toFixed(), settle_date: D,
-          treasury_id: cleared ? (given ?? (s.treasuryId || null)) : null, notes: dto.notes?.trim() || null, created_by: u.id });
+          treasury_id: cleared ? (given ?? s.depositTreasuryId ?? (s.treasuryId || null)) : null, notes: dto.notes?.trim() || null, created_by: u.id });
       }
       return { noticeId, code, count: srcs.length, total: Money.sum(srcs.map((s) => s.amount)).round().toFixed() };
     });
     await this.audit.record({ action: 'cheque-notice.create', userId: u.id, username: u.username, entity: 'cheque_settlements', entityId: out.noticeId, details: { code: out.code, outcome: dto.outcome, direction, count: out.count, total: out.total }, req });
     return { ...out, direction, outcome: dto.outcome };
+  }
+
+  /** إيداع شيكات واردة في البنك للتحصيل — متابعة بس، مفيش قيد (الشيك لسه «تحت التحصيل») */
+  async deposit(u: AuthUser, dto: CreateChequeDepositDto, req: Request) {
+    if (Number.isNaN(Date.parse(dto.date))) throw new BadRequestException(err(400, 'BAD_DATE', 'التاريخ غير صالح'));
+    await this.tx.run(async (em) => {
+      if ((await this.repo.treasuryKind(dto.treasuryId, em)) !== 'bank') throw new BadRequestException(err(400, 'BANK_REQUIRED', 'الإيداع في حساب بنك'));
+      for (const [i, it] of dto.items.entries()) {
+        const s = await this.repo.source('client-collection', it.sourceId, em);
+        if (!s || s.depositDate) throw new ConflictException(err(409, 'NOT_DEPOSITABLE', `الشيك ${i + 1} مش في الخزنة (متودّع قبل كده، أو له إشعار، أو مش شيك)`));
+        if (dto.date < s.date) throw new BadRequestException(err(400, 'BAD_DATE', `تاريخ الإيداع قبل تاريخ الشيك ${s.code}`));
+        await this.repo.deposit(em, { source_id: it.sourceId, treasury_id: dto.treasuryId, deposit_date: dto.date, created_by: u.id });
+      }
+    });
+    await this.audit.record({ action: 'cheque-deposit.create', userId: u.id, username: u.username, entity: 'cheque_deposits', entityId: dto.items[0].sourceId, details: { count: dto.items.length, treasuryId: dto.treasuryId, date: dto.date }, req });
+    return { count: dto.items.length };
+  }
+  async cancelDeposit(u: AuthUser, sourceId: string, req: Request) {
+    await this.tx.run(async (em) => {
+      if (!(await this.repo.cancelDeposit(em, sourceId))) throw new NotFoundException(err(404, 'NOT_FOUND', 'مفيش إيداع على الشيك ده'));
+    });
+    await this.audit.record({ action: 'cheque-deposit.cancel', userId: u.id, username: u.username, entity: 'cheque_deposits', entityId: sourceId, details: {}, req });
+    return { cancelled: true };
   }
 
   /** إلغاء إشعار كامل: بس لو مالوش أي قيد شغّال (متولّد أو مرحَّل) — بعد كده التصحيح بقيد عكسي */
