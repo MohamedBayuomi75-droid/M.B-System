@@ -3199,6 +3199,10 @@
      "dueDate": {
       "type": "string"
      },
+     "equipmentId": {
+      "description": "المعدة اللي المصروف عليها (من options.equipment)",
+      "type": "string"
+     },
      "expenseDate": {
       "example": "2027-02-01",
       "type": "string"
@@ -7024,6 +7028,10 @@
       "type": "string"
      },
      "dueDate": {
+      "type": "string"
+     },
+     "equipmentId": {
+      "description": "المعدة اللي المصروف عليها (من options.equipment)",
       "type": "string"
      },
      "expenseDate": {
@@ -17485,6 +17493,26 @@
      }
     ],
     "summary": "إضافة حساب (الكود بيبدأ بكود الأب، لحد 4 مستويات) — Idempotency-Key إلزامي",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/accounts-home": {
+   "get": {
+    "operationId": "AccountsHomeController_summary",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "النقدية ومستحق لنا وعلينا وصافي الشهر من القيود المرحّلة، وعدد المستندات المعتمدة غير المرحّلة",
     "tags": [
      "v1 gl"
     ]
