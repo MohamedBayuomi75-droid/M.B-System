@@ -23,11 +23,40 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const a1212 = (accounts.rows || accounts.accounts || accounts).find((a) => a.code === '1212');
   eq((await api('POST', '/api/v1/gl/treasuries', { code: 'CUST-1', name: 'عُهدة موقع الشروق', kind: 'custody', accountId: a1212.id, custodian: 'سامي المشرف' })).status, 201, 'عُهدة على 1212');
 
+  console.log('[تجهيز] قيد إهلاك مرحَّل على 6311 وتغذية العُهدة');
+  const day = new Date().toISOString().slice(0, 10), shown = day.split('-').map(Number).reverse().join('/');
+  const list = accounts.rows || accounts.accounts || accounts, idOf = (code) => list.find((a) => a.code === code).id;
+  const cc = (await api('GET', '/api/v1/general-expenses/options')).body.costCenters.find((c) => c.kind === 'admin').id;
+  await api('POST', '/api/v1/gl/fiscal-years', { year: Number(day.slice(0, 4)) });
+  const fm = (await api('POST', '/api/users', { username: 'ex_fm', password: 'Data#User#2026', name: 'المدير المالي', role: 'financeManager' })).body;
+  await api('PUT', '/api/users/' + (fm.user || fm).id + '/doc-actions', { approve: true });
+  const { request } = require('playwright');
+  const fmCtx = await request.newContext({ baseURL: url });
+  const login = await (await fmCtx.post('/api/auth/login', { data: { username: 'ex_fm', password: 'Data#User#2026' } })).json();
+  const asFm = async (u, body) => { const r = await fmCtx.post(u, { headers: { Authorization: 'Bearer ' + login.accessToken, 'Idempotency-Key': 'fm-' + Math.random().toString(36).slice(2) }, data: body }); return { status: r.status(), body: await r.json() }; };
+  await api('POST', '/api/v1/approvals/config/document-types', { code: 'gl-journal', name: 'قيد يومية', module: 'gl.journals' });
+  await api('POST', '/api/v1/approvals/config/workflows', { documentType: 'gl-journal', levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: (fm.user || fm).id || login.user.id }] }] });
+  const postJournal = async (description, debit, amount) => {
+    let j = (await api('POST', '/api/v1/gl/journals', { date: day, description, lines: [{ ...debit, debit: amount, credit: '0' }, { accountId: idOf('3111'), debit: '0', credit: amount }] })).body;
+    j = (await api('POST', '/api/v1/gl/journals/' + j.id + '/submit', { rev: j.rev })).body;
+    await asFm('/api/v1/approvals/requests/' + j.approvalRequestId + '/approve', {});
+    return asFm('/api/v1/gl/journals/' + j.id + '/post', { rev: (await api('GET', '/api/v1/gl/journals/' + j.id)).body.rev });
+  };
+  const posted = await postJournal('إهلاك الشهر', { accountId: idOf('6311'), costCenterId: cc }, '450.75');
+  const funded = await postJournal('تغذية العُهدة', { accountId: a1212.id }, '5000');
+  eq([posted.status, funded.status], [201, 201], 'القيود اترحّلت');
+
   console.log('[المصروفات] ستة تبويبات من غير أرشيف ولا عُهد ولا ملخص');
   await page.goto(url + '/app/expenses'); await page.waitForSelector('#gxStats', { timeout: 20000 });
   eq(await page.$$eval('[role="tab"]', (x) => x.map((t) => t.id.replace('expTab-', ''))), ['all', 'office', 'payroll', 'tenders', 'finance', 'recurring'], 'التبويبات');
   eq(await page.$$eval('#expSummary, #exCenterTable, #gxRecurringTable', (x) => x.length), 0, 'مفيش جداول متكدسة');
-  await page.click('#btnGxTree'); await page.waitForSelector('#gxTreePanel');
+  await page.waitForSelector('#gxTable tr[data-ledger]');
+  const row = await page.innerText('#gxTable tr[data-ledger]');
+  ok(row.includes('6311') && row.includes(posted.body.number) && row.includes(shown), 'الإهلاك ظاهر في «الكل» من القيد', row);
+  eq(await page.$$eval('#gxTable tr[data-ledger] .gx-view', (x) => x.length), 0, 'للعرض بس');
+  ok((await page.innerText('#gxStats')).includes('(1)'), 'محسوب في الكارت');
+  await page.click('#btnGxTree'); await page.waitForSelector('#gxTreePanel tr[data-acc="6311"]');
+  ok(await page.$('#gxTreeTable tr[data-acc="63"]') && await page.$('#gxTreeTable tr[data-acc="66"]'), '63 و66 في الشجرة');
   eq(await page.$$eval('#gxTable', (x) => x.length), 0, 'الشجرة بدل الجدول');
   await page.click('#btnGxTree'); await page.waitForSelector('#gxTable');
 
@@ -44,6 +73,14 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     ok(c.length > 0 && c.every((x) => re.test(x)), 'بنود تبويب ' + tab, c);
     await close();
   }
+  await openTab('all');
+  const chosen = () => page.$eval('#gxAccount', (s) => s.selectedOptions[0].textContent.trim().slice(0, 4));
+  await page.fill('#gxSearch', 'ايجار المقر'); await page.waitForFunction(() => document.querySelector('#gxAccount').value);
+  eq(await chosen(), '6121', 'البحث من غير همزة');
+  await page.fill('#gxSearch', '٦١٣٥'); await page.waitForSelector('#gxEquipment');
+  eq(await chosen(), '6135', 'البحث بأرقام عربية');
+  eq(await page.$eval('#gxDate', (x) => x.dataset.text), shown, 'التاريخ في النافذة بنفس شكل الجدول');
+  await close();
   await openTab('payroll');
   await page.fill('#gxSearch', '6111'); await page.waitForSelector('#gxAutoNote');
   ok((await page.innerText('#gxAutoNote')).includes('مسيّر الرواتب'), 'تنبيه المسيّر');
@@ -70,6 +107,15 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   eq((await uploaded).status(), 201, 'المرفق اترفع مع الحفظ');
   await page.waitForSelector('#gxDetail'); await page.click('#gxDetail .modal-close');
 
+  console.log('[إدخال مجمّع]');
+  await page.click('#btnGxBatch'); await page.waitForSelector('#gxbModal .gxb-row');
+  eq(await page.$$eval('#gxbModal .gxb-project, #gxbModal .gxb-treasury option[value^="sites"]', (x) => x.length), 0, 'من غير مشروع ولا عُهدة في المصروفات');
+  ok((await page.textContent('#gxbModal .gxb-treasury')).includes('المتاح'), 'الخزنة برصيدها');
+  await page.selectOption('#gxbModal .gxb-item >> nth=0', { index: 1 });
+  await page.fill('#gxbModal .gxb-desc >> nth=0', 'مصروف مجمّع'); await page.fill('#gxbModal .gxb-amount >> nth=0', '75');
+  const [bt] = await Promise.all([page.waitForResponse((x) => /general-expenses\/batch$/.test(x.url())), page.click('#btnGxbSave')]);
+  eq([bt.status(), (await bt.json()).created], [201, 1], 'اتحفظ المجمّع');
+
   console.log('[المصاريف الدورية]');
   await page.click('#expTab-recurring'); await page.waitForSelector('#gxRecurringTable');
   ok(await page.$('#btnGxrGen'), 'زرار توليد مسودات الشهر');
@@ -78,12 +124,22 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.goto(url + '/app/costs'); await page.waitForSelector('#expTab-custody', { timeout: 20000 });
   await page.click('#expTab-custody'); await page.waitForSelector('[data-custody="1212"]');
   ok((await page.textContent('[data-custody="1212"]')).includes('عُهدة موقع الشروق'), 'العُهدة ظاهرة');
-  ok(await page.$('[data-custody="1212"] .gx-cust-avail'), 'الرصيد المتاح');
+  ok((await page.textContent('[data-custody="1212"] .gx-cust-avail')).includes('٥٬٠٠٠'), 'الرصيد المتاح');
   eq(await page.$$eval('.toast.show, .err', (x) => x.filter((e) => e.textContent.includes('المصروف غير موجود')).length), 0, 'من غير رسالة خطأ');
   await page.click('.gx-cust-spend'); await page.waitForSelector('#gxModal');
   eq(await page.getAttribute('#gxPay [data-pay="sites"]', 'aria-pressed'), 'true', 'الدفع من العُهدة');
   ok((await page.textContent('#gxTreasury')).includes('عُهدة موقع الشروق'), 'العُهدة مختارة');
-  await close();
+  await page.fill('#gxSearch', '5151'); await page.waitForFunction(() => document.querySelector('#gxAccount').value);
+  await page.selectOption('#gxCc', { index: 1 }); await page.fill('#gxDesc', 'نقل من العُهدة'); await page.fill('#gxAmount', '120');
+  const [spent] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/general-expenses$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnGxSaveSend')]);
+  const sp = await spent.json();
+  eq([spent.status(), sp.payMethod, sp.payAccountId], [201, 'sites', a1212.id], 'المصروف اتسجّل على العُهدة');
+  await page.waitForSelector('#gxDetail'); await page.click('#gxDetail .modal-close');
+  const okd = await asFm('/api/v1/general-expenses/' + sp.id + '/approve', { rev: (await api('GET', '/api/v1/general-expenses/' + sp.id)).body.rev });
+  eq([okd.status, okd.body.status], [200, 'معتمد'], 'المدير المالي اعتمده');
+  await page.click('#expTab-projects'); await page.click('#expTab-custody');
+  await page.waitForFunction(() => /٤٬٨٨٠/.test(document.querySelector('.gx-cust-avail')?.textContent || ''));
+  ok((await page.textContent('[data-custody="1212"]')).includes('١٢٠'), 'المتاح في العُهدة نقص بالمعتمد (5000 − 120)');
 
   console.log('[التكاليف] إضافة تكلفة موقع');
   await page.click('#btnAddGx'); await page.waitForSelector('#gxModal');
@@ -97,10 +153,28 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const [cost] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/general-expenses$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnGxSave')]);
   eq([cost.status(), (await cost.json()).accountCode], [201, '5151'], 'اتحفظت التكلفة');
   await page.waitForSelector('#gxDetail'); await page.click('#gxDetail .modal-close');
-  await page.click('#expTab-gx'); await page.waitForSelector('#gxTable');
-  eq(await page.$$eval('#gxTable tbody tr[data-gx]', (x) => x.length), 1, 'سندات التكاليف فيها المجموعة 5 بس');
+  await page.click('#expTab-gx'); await page.waitForSelector('#gxTable tr[data-gx]');
+  eq(await page.$$eval('#gxTable tbody tr[data-gx]', (x) => x.map((r) => r.cells[2].textContent.trim()[0]).join('')), '55', 'سندات التكاليف فيها المجموعة 5 بس');
+  await page.click('#btnGxBatch'); await page.waitForSelector('#gxbModal .gxb-project');
+  await page.selectOption('#gxbModal .gxb-item >> nth=0', { index: 1 });
+  await page.fill('#gxbModal .gxb-desc >> nth=0', 'تكلفة مجمّعة'); await page.fill('#gxbModal .gxb-amount >> nth=0', '60');
+  await page.click('#btnGxbSave');
+  ok(await page.$('#gxbModal'), 'المشروع إلزامي في المجمّع');
+  await page.selectOption('#gxbModal .gxb-project >> nth=0', { index: 1 });
+  const [bc] = await Promise.all([page.waitForResponse((x) => /general-expenses\/batch$/.test(x.url())), page.click('#btnGxbSave')]);
+  eq([bc.status(), (await bc.json()).created], [201, 1], 'اتحفظت التكلفة المجمّعة على المشروع');
   await page.click('#expTab-projects'); await page.waitForSelector('#costKinds');
   ok(true, 'تكلفة المشاريع في تبويبها');
+
+  console.log('[الذمم] سداد تكلفة آجلة من العُهدة');
+  const due = (await api('POST', '/api/v1/general-expenses', { expenseDate: day, description: 'إيجار سقالات', accountId: idOf('5151'), projectId: 'pA', payMethod: 'credit', creditAccountId: idOf('2242'), dueDate: day, docType: 'none', lines: [{ description: 'إيجار سقالات', quantity: '1', unitPrice: '200' }] })).body;
+  const sent = (await api('POST', '/api/v1/general-expenses/' + due.id + '/submit', { rev: due.rev })).body;
+  eq((await asFm('/api/v1/general-expenses/' + due.id + '/approve', { rev: sent.rev })).status, 200, 'الآجل اتعتمد');
+  await page.goto(url + '/app/receivables'); await page.waitForSelector('#oiTable'); await page.click('#oiOut');
+  await page.click('#oiTable .oi-pay'); await page.selectOption('#oiMethod', 'sites');
+  await page.waitForSelector('#oiTreasury option[value="' + a1212.id + '"]', { state: 'attached' }); await page.selectOption('#oiTreasury', a1212.id);
+  const [paid] = await Promise.all([page.waitForResponse((x) => /\/payments$/.test(x.url()) && x.request().method() === 'POST'), page.click('#oiSave')]);
+  eq([paid.status(), paid.request().postDataJSON().payAccountId], [201, a1212.id], 'اتسدد من العُهدة');
 
   console.log('[عرض فقط]');
   eq((await api('POST', '/api/users', { username: 'ex_v', password: 'Data#User#2026', name: 'مشاهد', role: 'viewer' })).status, 201, 'مستخدم «عرض فقط»');

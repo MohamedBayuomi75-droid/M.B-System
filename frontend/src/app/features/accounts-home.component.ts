@@ -16,12 +16,12 @@ const SETTINGS: Link[] = [['/accounting/accounts', 'gl.accounts', '📚 دليل
 /** 9 شاشات في 3 صفوف. اللي شاشته الموحّدة لسه ماتبنتش بيودّي للصفحات الموجودة */
 const ROWS: Screen[][] = [
   [
-    { id: 'expenses', icon: '💸', title: 'المصروفات العامة والعُهد', sub: 'تسجيل واعتماد وسداد المصروفات', links: [['/expenses', 'expenses', 'المصروفات']] },
+    { id: 'expenses', icon: '💸', title: 'المصروفات العمومية والإدارية', sub: 'مصروفات الشركة والإدارة: تسجيل واعتماد وسداد', links: [['/expenses', 'expenses', 'المصروفات']] },
     { id: 'banks', icon: '🏦', title: 'الخزائن والبنوك والشيكات', sub: 'الأرصدة والسندات والشيكات والتحويلات', links: [['/hub/banks', 'hub.banks', 'الخزاين والبنوك']] },
     { id: 'parties', icon: '⚖️', title: 'الذمم (لنا وعلينا)', sub: 'حسابات العملاء والموردين والمستحقات', links: [['/receivables', 'gl.reports', 'الذمم وأعمارها'], ['/client-accounts', 'clients.accounts', 'حسابات العملاء'], ['/suppliers', 'ledger.suppliers', 'الموردين'], ['/hub/payments', 'hub.payments', 'المستحقات']] },
   ],
   [
-    { id: 'costs', icon: '🧮', title: 'تكاليف وربحية المشاريع', sub: 'تكاليف المشروعات المستحقة والمدفوعة', links: [['/costs', 'costs', 'سجل التكاليف']] },
+    { id: 'costs', icon: '🧮', title: 'تكاليف المشاريع والعُهد', sub: 'تكاليف المواقع والمعدات وعُهد المشرفين', links: [['/costs', 'costs', 'التكاليف والعُهد']] },
     { id: 'revenue', icon: '📥', title: 'الإيرادات والفوترة', sub: 'المستخلصات والتحصيل', links: [['/revenue', 'hub.revenue', 'الإيرادات']] },
     { id: 'assets', icon: '🛡️', title: 'الأصول الثابتة وخطابات الضمان', sub: 'خطابات الضمان وتأمينات العقود', links: [['/client-guarantees', 'clients.guarantees', 'خطابات الضمان']], note: 'سجل الأصول الثابتة والإهلاك لسه ما اتبناش' },
   ],

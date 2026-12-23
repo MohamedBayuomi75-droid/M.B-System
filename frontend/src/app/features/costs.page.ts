@@ -109,7 +109,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
     } @else if (!tab()) {
       <div class="page">
         <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:18px;">
-          <div><h2 class="page-title" style="margin:0;">التكاليف</h2><p class="page-sub" style="margin:4px 0 0;">اختر فئة للدخول وإدارة التكاليف والأقسام</p></div>
+          <div><h2 class="page-title" style="margin:0;">التكاليف</h2><p class="page-sub" style="margin:4px 0 0;">تكاليف المشروعات والمواقع والمعدات (المجموعة 5) وعُهد المواقع</p></div>
           <div class="btn-row page-header-actions"><span class="page-export-bar" style="display:inline-flex;flex-wrap:nowrap;gap:6px;align-items:center;"></span></div>
         </div>
         @if (canGx) { <app-expenses side="cost" (tabChange)="costTab.set($event)" /> }

@@ -404,12 +404,20 @@ describe('general expenses (item document → approval → journal)', () => {
     expect([g1.status, g1.body.created.length, g1.body.skipped.length, g1.body.failed.length]).toEqual([200, 1, 0, 0]);
     const draft = (await get(`${E}/${g1.body.created[0].expenseId}`)).body;
     expect([draft.status, draft.expenseDate, draft.total, draft.code]).toEqual(['مسودة', '2030-06-05', '25000.000000', null]);
+    // «المصاريف الدورية» للمجموعة 6 بس: قالب على حساب تكاليف مابيظهرش ولا بيتولّد مع المصروفات
+    const site = await post(`${E}/recurring`, { ...rec, name: 'إيجار موقع', accountId: acc['5151'].id, projectId: 'p1' }, creator);
+    expect(site.status).toBe(201);
+    expect((await get(`${E}/recurring?codes=6`)).body.rows.map((r: { accountCode: string }) => r.accountCode)).toEqual(['6121']);
+    expect((await get(`${E}/recurring?codes=x`)).status).toBe(400);
+    const only6 = await post(`${E}/recurring/generate`, { month: '2030-09', codes: '6' }, creator);
+    expect(only6.body.created.map((c: { recurringId: string }) => c.recurringId)).toEqual([mkRec.body.id]);
+    expect((await t.http().patch(`${E}/recurring/${site.body.id}`).set(bearer(creator)).send({ active: false })).status).toBe(200);
     const g2 = await post(`${E}/recurring/generate`, { month: '2030-06' }, creator);
     expect([g2.body.created.length, g2.body.skipped.length]).toEqual([0, 1]);
     expect((await post(`${E}/recurring/generate`, { month: '2030-13' }, creator)).status).toBe(400);
     expect((await t.http().patch(`${E}/recurring/${mkRec.body.id}`).set(bearer(creator)).send({ active: false })).body.active).toBe(false);
     expect((await post(`${E}/recurring/generate`, { month: '2030-07' }, creator)).body.created).toEqual([]);
-    expect((await get(`${E}/recurring`)).body.rows[0]).toMatchObject({ lastMonth: '2030-06', active: false });
+    expect((await get(`${E}/recurring`)).body.rows[0]).toMatchObject({ lastMonth: '2030-09', active: false });
     // --- الدفعة
     const before = (await get(E)).body.total;
     const okItem = (n: number) => body({ expenseDate: '2030-08-01', description: `دفعة ${n}`, projectId: undefined, accountId: acc['6121'].id });
@@ -421,5 +429,69 @@ describe('general expenses (item document → approval → journal)', () => {
     const okBatch = await post(`${E}/batch`, { items: [okItem(1), okItem(2)] }, creator);
     expect([okBatch.status, okBatch.body.created]).toEqual([201, 2]);
     expect((await get(E)).body.total).toBe(before + 2);
+  });
+
+  it('project scope: neither the project nor its cost center can be charged from outside the scope', async () => {
+    const scoped = (await newUser(t, admin, 'gx_scoped', 'custom', { pages: [{ page: 'expenses', view: true, add: true, edit: true, delete: false }], projectScope: ['p2'] })).token;
+    const cc = (await get(`${E}/options`)).body.costCenters.find((c: { projectId: string | null }) => c.projectId === 'p1').id;
+    for (const over of [{ projectId: 'p1' }, { projectId: undefined, costCenterId: cc }]) {
+      const r = await post(E, body(over), scoped);
+      expect([r.status, r.body.code]).toEqual([403, 'OUT_OF_PROJECT_SCOPE']);
+    }
+    // اللي نطاقه مفتوح بيسجّل بمركز التكلفة، والمشروع بيتحدد منه
+    expect((await mk({ projectId: undefined, costCenterId: cc })).projectId).toBe('p1');
+  });
+
+  it('ledger=1 adds posted group 6 movements without a document (63, 66, payroll) to the list, cards and tree', async () => {
+    type Row = { id: string; ledger?: boolean; accountCode: string; total: string; expenseDate: string; journal: { number: string } | null };
+    type N = { code: string; ledger: string; committed: string; count: number; children: N[] };
+    const flat = (n: N[]): N[] => n.flatMap((x) => [x, ...flat(x.children)]);
+    const cc = (await get(`${E}/options`)).body.costCenters.find((c: { kind: string }) => c.kind === 'admin').id;
+    const jr = async (id: string, code: string, amount: string, date: string, source: string | null = null, reversalOf: string | null = null) => {
+      await t.ds.query(`INSERT INTO gl_journals (id, date, status, source, source_type, source_id, reversal_of, total, created_by, description) VALUES ($1, $2, 'draft', 'manual', $3, $4, $5, $6, gen_random_uuid(), 'قيد تسوية')`, [id, date, source, source && id, reversalOf, amount]);
+      const [debit, credit] = reversalOf ? ['3111', code] : [code, '3111'];
+      await t.ds.query(`INSERT INTO gl_journal_lines (journal_id, line_no, account_id, cost_center_id, debit, credit) VALUES ($1, 1, $2, $5, $4, 0), ($1, 2, $3, $5, 0, $4)`, [id, acc[debit].id, acc[credit].id, amount, cc]);
+      await t.ds.query(`UPDATE gl_journals SET status = 'posted', number = upper($1), posted_by = gen_random_uuid(), posted_at = now() WHERE id = $1`, [id]);
+    };
+    await jr('lg-dep', '6311', '1500.25', '2026-11-30'); await jr('lg-tax', '6611', '300', '2026-11-28'); await jr('lg-pay', '6111', '7000', '2026-11-25', 'dues-accrual');
+    // اللي مستنده ظاهر أصلاً أو إقفال السنة مايتعدّش تاني
+    await jr('lg-doc', '6121', '999', '2026-11-20', 'expense-item'); await jr('lg-doc-rev', '6121', '999', '2026-11-21', null, 'lg-doc');
+    await jr('lg-amort', '6121', '888', '2026-11-20', 'expense-prepaid'); await jr('lg-close', '6121', '777', '2026-11-20', 'year-closing');
+    const office = { accountId: acc['6121'].id, projectId: undefined, expenseDate: '2026-11-26' };
+    await mk(office);
+    const gone = (await submit(await mk({ ...office, description: 'هيتلغي' }))).body;
+    expect((await post(`${E}/${gone.id}/cancel`, { rev: gone.rev, reason: 'تجربة' })).status).toBe(200);
+    const back = (await submit(await mk({ ...office, description: 'هيترفض' }))).body;
+    expect((await post(`${E}/${back.id}/reject`, { rev: back.rev, reason: 'تجربة' })).status).toBe(200);
+    const Q = 'codes=6&from=2026-11-01&to=2026-11-30';
+
+    // الدفتر محتاج صلاحية التقارير المالية فوق صلاحية المصروفات، والرفض قبل فحص المدخلات
+    const hr = (await newUser(t, admin, 'gx_hr', 'hr')).token;
+    expect((await get(`${E}?${Q}`, hr)).status).toBe(200);
+    for (const u of [`${E}?${Q}&ledger=1`, `${E}/tree?${Q}&ledger=1`, `${E}?ledger=1&from=bad`]) expect((await get(u, hr)).status).toBe(403);
+    expect((await get(`${E}?${Q}&ledger=2`)).status).toBe(400);
+
+    const docs = (await get(`${E}?${Q}`)).body;
+    expect([docs.total, docs.cards.count, docs.cards.sum, docs.rows.some((r: Row) => r.ledger)]).toEqual([3, 1, '12500.000000', false]);
+    const all = (await get(`${E}?${Q}&ledger=1`)).body;
+    expect([all.total, all.cards.count, all.cards.sum]).toEqual([6, 4, '21300.250000']);
+    expect(all.cards).toMatchObject({ ledgerCount: 3, ledgerSum: '8800.250000' });
+    expect(all.rows.filter((r: Row) => r.ledger).map((r: Row) => [r.accountCode, r.total, r.journal?.number])).toEqual([['6311', '1500.250000', 'LG-DEP'], ['6611', '300.000000', 'LG-TAX'], ['6111', '7000.000000', 'LG-PAY']]);
+    expect(all.rows.map((r: Row) => r.expenseDate)).toEqual(['2026-11-30', '2026-11-28', '2026-11-26', '2026-11-26', '2026-11-26', '2026-11-25']);
+    const pages = [(await get(`${E}?${Q}&ledger=1&limit=4`)).body, (await get(`${E}?${Q}&ledger=1&limit=4&offset=4`)).body];
+    expect(pages.flatMap((p) => p.rows.map((r: Row) => r.id))).toEqual(all.rows.map((r: Row) => r.id));
+    expect((await get(`${E}?${Q.replace('codes=6', 'codes=611')}&ledger=1`)).body.rows.map((r: Row) => r.accountCode)).toEqual(['6111']);
+    // فلتر الحالة و«يحتاج انتباه» للسندات بس
+    for (const f of ['status=مسودة', 'attention=1']) expect((await get(`${E}?${Q}&ledger=1&${encodeURI(f)}`)).body.cards.ledgerCount).toBe(0);
+
+    const tree = (await get(`${E}/tree?${Q}&ledger=1`)).body;
+    const by = Object.fromEntries(flat(tree.roots).map((n) => [n.code, n]));
+    expect([by['6311'].ledger, by['63'].ledger, by['66'].ledger, by['611'].ledger, by['6121'].ledger, by['6121'].committed]).toEqual(['1500.250000', '1500.250000', '300.000000', '7000.000000', '0.000000', '0.000000']);
+    expect(tree.total).toMatchObject({ ledger: '8800.250000' });
+    // الفروع بتفضل ظاهرة حتى لو مفيش حركة في الفترة، من غير حسابات تحليلية فاضية
+    const empty = flat((await get(`${E}/tree?codes=6&ledger=1&from=2019-01-01&to=2019-01-31`)).body.roots).map((n) => n.code);
+    expect(['61', '62', '63', '64', '65', '66'].every((c) => empty.includes(c))).toBe(true);
+    expect(empty.some((c) => c.length > 3 || c.startsWith('5'))).toBe(false);
+    expect((await get(`${E}/tree?codes=6&from=2019-01-01&to=2019-01-31`)).body.roots).toEqual([]);
   });
 });

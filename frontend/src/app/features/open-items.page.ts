@@ -134,7 +134,7 @@ export class OpenItemsPage implements OnInit {
 
   choices(): Treasury[] {
     if (this.row()?.action.type !== 'expense-payment') return this.treasuries();
-    const kind = this.f.method === 'bank' ? 'bank' : 'cash';
+    const kind = this.f.method === 'bank' ? 'bank' : this.f.method === 'sites' ? 'custody' : 'cash';
     return this.expenseAccounts().filter((t) => t.kind === kind);
   }
 

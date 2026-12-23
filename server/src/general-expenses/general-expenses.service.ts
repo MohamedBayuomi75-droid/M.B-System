@@ -138,21 +138,29 @@ export class GeneralExpensesService {
   async list(u: AuthUser, q: GxListQuery) {
     const scope = u.role === 'admin' || !u.projectScope ? null : u.projectScope;
     const limit = await this.repo.approvalLimit();
-    const res = await this.repo.list({ q: q.q?.trim() || undefined, status: q.status || undefined, from: q.from, to: q.to, accountId: q.accountId, codes: q.codes, attention: q.attention === '1', scope, offset: q.offset ?? 0, limit: q.limit ?? 50 });
+    const res = await this.repo.list({ q: q.q?.trim() || undefined, status: q.status || undefined, from: q.from, to: q.to, accountId: q.accountId, codes: q.codes, attention: q.attention === '1', ledger: q.ledger === '1', scope, offset: q.offset ?? 0, limit: q.limit ?? 50 });
     const names = await this.repo.userNames([...new Set(res.rows.flatMap((r) => [r.created_by, r.submitted_by, r.approved_by, r.cancelled_by]).filter(Boolean))]);
     const by = (s: string) => res.byStatus.find((x) => x.status === s);
+    const sum = Money.of(res.sum).plus(res.ledger.sum).toFixed();
     return {
-      total: res.total, sum: money(res.sum), offset: q.offset ?? 0, limit: q.limit ?? 50,
-      cards: { count: res.total, sum: money(res.sum), unposted: res.unposted, noFiles: res.noFiles, pending: by(GX_STATUS.submitted)?.n ?? 0, drafts: by(GX_STATUS.draft)?.n ?? 0, approved: by(GX_STATUS.approved)?.n ?? 0, approvedSum: money(by(GX_STATUS.approved)?.sum ?? 0) },
-      rows: await Promise.all(res.rows.map((r) => this.view(u, r, names, limit))),
+      total: res.total, sum, offset: q.offset ?? 0, limit: q.limit ?? 50,
+      cards: { count: res.live + res.ledger.n, sum, ledgerCount: res.ledger.n, ledgerSum: money(res.ledger.sum), unposted: res.unposted, noFiles: res.noFiles, pending: by(GX_STATUS.submitted)?.n ?? 0, drafts: by(GX_STATUS.draft)?.n ?? 0, approved: by(GX_STATUS.approved)?.n ?? 0, approvedSum: money(by(GX_STATUS.approved)?.sum ?? 0) },
+      rows: await Promise.all(res.rows.map(async (r) => (r.ledger ? this.ledgerView(r) : this.view(u, r, names, limit)))),
     };
   }
+  /** سطر قيد مرحَّل من غير مستند مصروف: للعرض بس، ومفيش عليه أي إجراء من هنا */
+  private ledgerView(r: J) {
+    return { id: `gl-${r.id}`, ledger: true, code: null, status: 'قيد مرحَّل', expenseDate: r.date, description: r.title, accountId: r.account_id, accountCode: r.account_code, accountName: r.account_name,
+      costCenterName: r.cost_center_name ?? null, payMethodLabel: '', total: money(r.amount), journal: { number: r.number, status: 'posted' } };
+  }
 
-  /** شجرة المصروفات بالحسابات: كل أب مجموع أولاده، وكروت الإجمالي */
+  /** شجرة المصروفات بالحسابات: كل أب مجموع أولاده، وكروت الإجمالي. مع القيود (ledger) الفروع بتفضل ظاهرة حتى لو مفيش عليها حركة (زي 63 و66) */
   async tree(u: AuthUser, q: GxTreeQuery) {
     const scope = u.role === 'admin' || !u.projectScope ? null : u.projectScope;
-    const d = await this.repo.treeData({ from: q.from, to: q.to, codes: q.codes, attention: q.attention === '1', scope });
-    const t = buildExpenseTree(d.accounts as never, d.aggs.map((a) => ({ account_id: a.account_id, status: a.status, n: a.n, sum: a.sum, attention: a.attention })));
+    const ledger = q.ledger === '1' && q.attention !== '1', codes = (q.codes ?? '').split(',');
+    const d = await this.repo.treeData({ from: q.from, to: q.to, codes: q.codes, attention: q.attention === '1', ledger, scope });
+    const t = buildExpenseTree(d.accounts as never, d.aggs.map((a) => ({ account_id: a.account_id, status: a.status, n: a.n, sum: a.sum, attention: a.attention })),
+      (a) => ledger && a.code.length <= 3 && codes.some((c) => a.code.startsWith(c)));
     return { from: q.from ?? null, to: q.to ?? null, attentionOnly: q.attention === '1', total: t.total, roots: t.roots };
   }
 
@@ -235,8 +243,10 @@ export class GeneralExpensesService {
     if (costCenterId) {
       const cc = await this.repo.costCenter(costCenterId, em);
       if (!cc || !cc.active) throw bad('مركز التكلفة غير موجود أو موقوف');
+      // مشروع مركز التكلفة بيعدّي على نفس فحوص المشروع المباشر: النطاق وإنه شغّال
+      if (cc.project_id && !inScope(u, cc.project_id)) throw forbid('المشروع خارج نطاق مشروعاتك', 'OUT_OF_PROJECT_SCOPE');
       if (cc.project_id && dto.projectId && cc.project_id !== dto.projectId) throw bad('مركز التكلفة تابع لمشروع تاني');
-      if (cc.project_id && !dto.projectId) dto.projectId = cc.project_id;
+      if (cc.project_id && !dto.projectId) { dto.projectId = cc.project_id; await this.partyActive.assertActive('project', cc.project_id); }
     } else if (dto.projectId) costCenterId = await this.repo.costCenterOfProject(dto.projectId, em);
     else if (strict && !split && !item.requires_project) costCenterId = await this.repo.adminCostCenter(em);
     if (dto.payMethod === 'credit') {

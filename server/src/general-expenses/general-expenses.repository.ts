@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
 import type { J } from '../gl/gl-rules';
+import { LEDGER_AGG } from './general-expenses-rules';
 
 const VIEW_SQL = `SELECT g.*, g.expense_date::text AS expense_date_s, g.due_date::text AS due_date_s, g.prepaid_from::text AS prepaid_from_s, a.code AS account_code, a.name AS account_name, c.name AS cost_center_name,
         (SELECT p.data->>'name' FROM legacy_records p WHERE p.collection = 'projects' AND p.id = g.project_id AND p.deleted_at IS NULL) AS project_name,
@@ -14,6 +15,31 @@ const ATTENTION_SQL = `(g.status IN ('بانتظار الاعتماد', 'مرف�
   OR (g.pay_method = 'credit' AND g.due_date < CURRENT_DATE AND g.total > coalesce((SELECT sum(p.amount) FROM general_expense_payments p WHERE p.expense_id = g.id AND p.status = 'مسجّلة'), 0)))))`;
 
 const codesSql = (n: number) => `g.account_id IN (SELECT id FROM gl_accounts WHERE code LIKE ANY($${n}))`;
+const prefixes = (codes: string) => codes.split(',').map((c) => `${c}%`);
+/** الملغي والمرفوض مش مصروف: برّه العدد والإجمالي */
+const LIVE_SQL = `g.status NOT IN ('ملغي', 'مرفوض')`;
+/**
+ * القيود المرحّلة على حسابات المصروفات من غير مستند مصروف (مسيّر، إهلاك ومخصصات، ضرائب، تسويات).
+ * قيد المستند وإطفاء المدفوع مقدماً برّه (مستندهم ظاهر أصلاً فمايتعدّوش مرتين)، وكمان إقفال السنة، وعكس أي قيد منهم.
+ */
+const OWN_SOURCES = `('expense-item', 'expense-prepaid', 'year-closing')`;
+const LEDGER_SQL = `FROM gl_journal_lines l JOIN gl_journals j ON j.id = l.journal_id JOIN gl_accounts a ON a.id = l.account_id LEFT JOIN cost_centers c ON c.id = l.cost_center_id
+      WHERE j.status = 'posted' AND a.type = 'expense' AND coalesce(j.source_type, '') NOT IN ${OWN_SOURCES}
+        AND NOT EXISTS (SELECT 1 FROM gl_journals o WHERE o.id = j.reversal_of AND o.source_type IN ${OWN_SOURCES})`;
+/** شروط بتتطبق على السندات والقيود بنفس المدخلات */
+class Filters {
+  readonly p: unknown[] = []; private readonly gx: string[] = []; private readonly gl: string[] = [];
+  both(v: unknown, gx: (n: number) => string, gl: (n: number) => string) { this.p.push(v); this.gx.push(gx(this.p.length)); this.gl.push(gl(this.p.length)); }
+  common(f: { from?: string; to?: string; codes?: string; scope?: string[] | null }) {
+    if (f.from) this.both(f.from, (n) => `g.expense_date >= $${n}`, (n) => `j.date >= $${n}`);
+    if (f.to) this.both(f.to, (n) => `g.expense_date <= $${n}`, (n) => `j.date <= $${n}`);
+    if (f.codes) this.both(prefixes(f.codes), codesSql, (n) => `a.code LIKE ANY($${n})`);
+    if (f.scope) this.both(f.scope, (n) => `g.project_id = ANY($${n})`, (n) => `c.project_id = ANY($${n})`);
+  }
+  docs(sql: string, v?: unknown) { if (v !== undefined) { this.p.push(v); sql = sql.replace('?', () => `$${this.p.length}`); } this.gx.push(sql); }
+  get where() { return this.gx.length ? `WHERE ${this.gx.join(' AND ')}` : ''; }
+  get ledger() { return `${LEDGER_SQL}${this.gl.map((x) => ` AND ${x}`).join('')}`; }
+}
 
 /** طبقة الوصول لمستند المصروف العام وبنوده وخيارات الفورم */
 @Injectable()
@@ -56,37 +82,38 @@ export class GeneralExpensesRepository {
     await em.query(`DELETE FROM general_expense_allocations WHERE expense_id = $1`, [id]);
     for (const [i, a] of rows.entries()) await em.query(`INSERT INTO general_expense_allocations (expense_id, line_no, project_id, cost_center_id, amount) VALUES ($1, $2, $3, $4, $5)`, [id, i + 1, a.project_id, a.cost_center_id, a.amount]);
   }
-  async list(f: { q?: string; status?: string; from?: string; to?: string; accountId?: string; codes?: string; attention?: boolean; scope?: string[] | null; offset: number; limit: number }): Promise<{ rows: J[]; total: number; sum: string; unposted: number; noFiles: number; byStatus: J[] }> {
-    const w: string[] = []; const p: unknown[] = [];
-    const add = (sql: (n: number) => string, v: unknown) => { p.push(v); w.push(sql(p.length)); };
-    if (f.q) add((n) => `(g.code ILIKE $${n} OR g.description ILIKE $${n} OR g.party_name ILIKE $${n})`, `%${f.q}%`);
-    if (f.status) add((n) => `g.status = $${n}`, f.status);
-    if (f.from) add((n) => `g.expense_date >= $${n}`, f.from);
-    if (f.to) add((n) => `g.expense_date <= $${n}`, f.to);
-    if (f.accountId) add((n) => `g.account_id = $${n}`, f.accountId);
-    if (f.codes) add(codesSql, f.codes.split(',').map((c) => `${c}%`));
-    if (f.scope) add((n) => `g.project_id = ANY($${n})`, f.scope);
-    if (f.attention) w.push(ATTENTION_SQL);
-    const where = w.length ? `WHERE ${w.join(' AND ')}` : '';
-    const rows = await this.ds.query(`${VIEW_SQL} ${where}
-      ORDER BY g.expense_date DESC, g.created_at DESC LIMIT ${Number(f.limit)} OFFSET ${Number(f.offset)}`, p);
-    const [agg] = await this.ds.query(`SELECT count(*)::int AS n, coalesce(sum(g.total) FILTER (WHERE g.status <> 'ملغي'), 0)::text AS sum,
-        count(*) FILTER (WHERE g.status = 'معتمد' AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'expense-item' AND j.source_id = g.id::text AND j.status = 'posted'))::int AS unposted,
-        count(*) FILTER (WHERE g.status <> 'ملغي' AND NOT EXISTS (SELECT 1 FROM attachments t WHERE t.owner_collection = 'general-expenses' AND t.owner_id = g.id::text AND t.deleted_at IS NULL AND t.superseded_at IS NULL))::int AS "noFiles"
-      FROM general_expenses g ${where}`, p);
-    const byStatus = await this.ds.query(`SELECT g.status, count(*)::int AS n, coalesce(sum(g.total), 0)::text AS sum FROM general_expenses g ${where} GROUP BY g.status`, p);
-    return { rows, total: agg.n, sum: agg.sum, unposted: agg.unposted, noFiles: agg.noFiles, byStatus };
+  /** السندات بالفلاتر، ومعاها (ledger) القيود المرحّلة على نفس الحسابات بترتيب تاريخ واحد. فلتر الحالة و«يحتاج انتباه» للسندات بس */
+  async list(f: { q?: string; status?: string; from?: string; to?: string; accountId?: string; codes?: string; attention?: boolean; ledger?: boolean; scope?: string[] | null; offset: number; limit: number }) {
+    const w = new Filters();
+    if (f.q) w.both(`%${f.q}%`, (n) => `(g.code ILIKE $${n} OR g.description ILIKE $${n} OR g.party_name ILIKE $${n})`, (n) => `(j.number ILIKE $${n} OR j.description ILIKE $${n} OR l.description ILIKE $${n})`);
+    if (f.accountId) w.both(f.accountId, (n) => `g.account_id = $${n}`, (n) => `l.account_id = $${n}`);
+    w.common(f);
+    if (f.status) w.docs('g.status = ?', f.status);
+    if (f.attention) w.docs(ATTENTION_SQL);
+    const ledger = !!f.ledger && !f.status && !f.attention;
+    const keys: { k: string; id: string }[] = await this.ds.query(`SELECT k, id FROM (SELECT 'gx' AS k, g.id::text AS id, g.expense_date AS d, g.created_at AS t FROM general_expenses g ${w.where}
+        ${ledger ? `UNION ALL SELECT 'gl', l.id::text, j.date, j.created_at ${w.ledger}` : ''}) x
+      ORDER BY d DESC, t DESC, id DESC LIMIT ${Number(f.limit)} OFFSET ${Number(f.offset)}`, w.p);
+    const ids = (k: string) => keys.filter((x) => x.k === k).map((x) => x.id);
+    const docs: J[] = await this.ds.query(`${VIEW_SQL} WHERE g.id = ANY($1::uuid[])`, [ids('gx')]);
+    const lines: J[] = ledger ? await this.ds.query(`SELECT l.id::text AS id, true AS ledger, j.number, j.date::text AS date, coalesce(nullif(l.description, ''), j.description) AS title, a.id AS account_id, a.code AS account_code, a.name AS account_name,
+        c.name AS cost_center_name, (l.debit - l.credit)::text AS amount ${LEDGER_SQL} AND l.id = ANY($1::bigint[])`, [ids('gl')]) : [];
+    const found = new Map<string, J>([...docs.map((r): [string, J] => [`gx${r.id}`, r]), ...lines.map((r): [string, J] => [`gl${r.id}`, r])]);
+    const [agg] = await this.ds.query(`SELECT count(*)::int AS n, (count(*) FILTER (WHERE ${LIVE_SQL}))::int AS live, coalesce(sum(g.total) FILTER (WHERE ${LIVE_SQL}), 0)::text AS sum,
+        (count(*) FILTER (WHERE g.status = 'معتمد' AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'expense-item' AND j.source_id = g.id::text AND j.status = 'posted')))::int AS unposted,
+        (count(*) FILTER (WHERE ${LIVE_SQL} AND NOT EXISTS (SELECT 1 FROM attachments t WHERE t.owner_collection = 'general-expenses' AND t.owner_id = g.id::text AND t.deleted_at IS NULL AND t.superseded_at IS NULL)))::int AS "noFiles"
+      FROM general_expenses g ${w.where}`, w.p);
+    const byStatus: J[] = await this.ds.query(`SELECT g.status, count(*)::int AS n, coalesce(sum(g.total), 0)::text AS sum FROM general_expenses g ${w.where} GROUP BY g.status`, w.p);
+    const gl: { n: number; sum: string } = ledger ? (await this.ds.query(`SELECT count(*)::int AS n, coalesce(sum(l.debit - l.credit), 0)::text AS sum ${w.ledger}`, w.p))[0] : { n: 0, sum: '0' };
+    return { rows: keys.map((x) => found.get(x.k + x.id)).filter((r): r is J => !!r), total: (agg.n as number) + gl.n, live: agg.live as number, sum: agg.sum as string, ledger: gl, unposted: agg.unposted as number, noFiles: agg.noFiles as number, byStatus };
   }
-  /** مجاميع المصروفات حسب الحساب والحالة (للشجرة) + عدد اللي يحتاج انتباه، وكل حسابات المصروفات للتجميع */
-  async treeData(f: { from?: string; to?: string; codes?: string; attention?: boolean; scope?: string[] | null }): Promise<{ accounts: J[]; aggs: J[] }> {
-    const w: string[] = []; const p: unknown[] = [];
-    if (f.codes) { p.push(f.codes.split(',').map((c) => `${c}%`)); w.push(codesSql(p.length)); }
-    if (f.from) { p.push(f.from); w.push(`g.expense_date >= $${p.length}`); }
-    if (f.to) { p.push(f.to); w.push(`g.expense_date <= $${p.length}`); }
-    if (f.scope) { p.push(f.scope); w.push(`g.project_id = ANY($${p.length})`); }
-    if (f.attention) w.push(ATTENTION_SQL);
-    const where = w.length ? `WHERE ${w.join(' AND ')}` : '';
-    const aggs = await this.ds.query(`SELECT g.account_id::text AS account_id, g.status, count(*)::int AS n, coalesce(sum(g.total), 0)::text AS sum, (count(*) FILTER (WHERE ${ATTENTION_SQL}))::int AS attention FROM general_expenses g ${where} GROUP BY g.account_id, g.status`, p);
+  /** مجاميع المصروفات حسب الحساب والحالة (للشجرة) + عدد اللي يحتاج انتباه، ومعاها (ledger) القيود المرحّلة، وكل حسابات المصروفات للتجميع */
+  async treeData(f: { from?: string; to?: string; codes?: string; attention?: boolean; ledger?: boolean; scope?: string[] | null }): Promise<{ accounts: J[]; aggs: J[] }> {
+    const w = new Filters();
+    w.common(f);
+    if (f.attention) w.docs(ATTENTION_SQL);
+    const aggs: J[] = await this.ds.query(`SELECT g.account_id::text AS account_id, g.status, count(*)::int AS n, coalesce(sum(g.total), 0)::text AS sum, (count(*) FILTER (WHERE ${ATTENTION_SQL}))::int AS attention FROM general_expenses g ${w.where} GROUP BY g.account_id, g.status`, w.p);
+    if (f.ledger) aggs.push(...await this.ds.query(`SELECT l.account_id::text AS account_id, '${LEDGER_AGG}' AS status, count(*)::int AS n, coalesce(sum(l.debit - l.credit), 0)::text AS sum, 0 AS attention ${w.ledger} GROUP BY l.account_id`, w.p));
     const accounts = await this.ds.query(`SELECT id::text AS id, parent_id::text AS parent_id, code, name FROM gl_accounts WHERE type = 'expense' ORDER BY code`);
     return { accounts, aggs };
   }

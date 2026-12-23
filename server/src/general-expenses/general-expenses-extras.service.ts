@@ -48,8 +48,9 @@ export class GeneralExpensesExtrasService {
   }
 
   // ---------- المتكررة
-  async recurring() {
-    const rows = await this.repo.recurringList();
+  private inCodes(r: { account_code?: string }, codes?: string): boolean { return !codes || codes.split(',').some((c) => String(r.account_code).startsWith(c)); }
+  async recurring(codes?: string) {
+    const rows = (await this.repo.recurringList()).filter((r) => this.inCodes(r, codes));
     return { rows: rows.map((r) => ({ id: r.id, name: r.name, accountId: r.account_id, accountCode: r.account_code, accountName: r.account_name, description: r.description, amount: money(r.amount_s), dayOfMonth: r.day_of_month,
       projectId: r.project_id, costCenterId: r.cost_center_id, payMethod: r.pay_method, creditAccountId: r.credit_account_id, partyName: r.party_name, active: r.active, lastMonth: r.last_month ?? null })) };
   }
@@ -79,7 +80,7 @@ export class GeneralExpensesExtrasService {
   }
   /** بيولّد مسودة لكل متكرر شغّال للشهر (مرة واحدة لكل شهر). كل واحد في معاملته، وفشل واحد مابيوقفش الباقي */
   async generate(u: AuthUser, dto: GxRecurringGenerateDto) {
-    const list = (await this.repo.recurringList()).filter((r) => r.active && (!dto.recurringId || r.id === dto.recurringId));
+    const list = (await this.repo.recurringList()).filter((r) => r.active && (!dto.recurringId || r.id === dto.recurringId) && this.inCodes(r, dto.codes));
     if (dto.recurringId && !list.length) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المصروف المتكرر غير موجود أو موقوف' });
     const created: { recurringId: string; expenseId: string }[] = [], skipped: { recurringId: string; reason: string }[] = [], failed: { recurringId: string; reason: string }[] = [];
     for (const r of list) {

@@ -10,6 +10,17 @@ function check(ctx: ExecutionContext, action: 'view' | 'add' | 'edit'): boolean 
   return true;
 }
 @Injectable() export class GxViewGuard implements CanActivate { canActivate(c: ExecutionContext) { return check(c, 'view'); } }
+/** قراءة السندات، ومعاها القيود (ledger) لو عنده كمان صلاحية التقارير المالية — الرفض قبل فحص المدخلات */
+@Injectable()
+export class GxLedgerGuard implements CanActivate {
+  canActivate(c: ExecutionContext) {
+    check(c, 'view');
+    const r = c.switchToHttp().getRequest(), u = r.user as AuthUser;
+    if (r.query.ledger !== undefined && !u.permissions.manageUsers && !hasPagePermission(u.permissions, 'gl.reports', 'view'))
+      throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية التقارير المالية' });
+    return true;
+  }
+}
 @Injectable() export class GxAddGuard implements CanActivate { canActivate(c: ExecutionContext) { return check(c, 'add'); } }
 @Injectable() export class GxEditGuard implements CanActivate { canActivate(c: ExecutionContext) { return check(c, 'edit'); } }
 /** حد الاعتماد والميزانيات للمدير المالي أو الأدمن: 403 قبل فحص الجسم */

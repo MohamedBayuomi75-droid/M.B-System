@@ -3568,6 +3568,10 @@
    },
    "GxRecurringGenerateDto": {
     "properties": {
+     "codes": {
+      "description": "بدايات أكواد حسابات البنود مفصولة بفاصلة (مثلاً 6 = المصروفات بس)",
+      "type": "string"
+     },
      "month": {
       "example": "2027-03",
       "type": "string"
@@ -17040,6 +17044,15 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "description": "1 = ومعاها القيود المرحّلة على نفس الحسابات من غير مستند مصروف، للعرض بس (محتاجة صلاحية التقارير المالية)",
+      "in": "query",
+      "name": "ledger",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -17266,7 +17279,17 @@
   "/api/v1/general-expenses/recurring": {
    "get": {
     "operationId": "GeneralExpensesExtrasController_recurring",
-    "parameters": [],
+    "parameters": [
+     {
+      "description": "بدايات أكواد حسابات البنود مفصولة بفاصلة (مثلاً 6 = المصروفات بس)",
+      "in": "query",
+      "name": "codes",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
     "responses": {
      "200": {
       "description": ""
@@ -17397,6 +17420,15 @@
       "description": "1 = اللي يحتاج انتباه بس",
       "in": "query",
       "name": "attention",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "1 = ومعاها القيود المرحّلة على نفس الحسابات من غير مستند مصروف، للعرض بس (محتاجة صلاحية التقارير المالية)",
+      "in": "query",
+      "name": "ledger",
       "required": false,
       "schema": {
        "type": "string"

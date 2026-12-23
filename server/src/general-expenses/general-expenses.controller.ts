@@ -4,7 +4,7 @@ import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../authz/decorators';
 import { Idempotent } from '../common/idempotency';
 import { GxActionDto, GxApprovalLimitDto, GxBaseDto, GxListQuery, GxPayCancelDto, GxPayDto, GxTreeQuery, UpdateGxDto } from './general-expenses.dto';
-import { GxAddGuard, GxEditGuard, GxFinanceGuard, GxViewGuard } from './general-expenses.guards';
+import { GxAddGuard, GxEditGuard, GxFinanceGuard, GxLedgerGuard, GxViewGuard } from './general-expenses.guards';
 import { GeneralExpensesService } from './general-expenses.service';
 
 /** مستند المصروف العام ببند من دليل الحسابات (مرحلة ب) — صلاحية صفحة «المصروفات» */
@@ -16,8 +16,8 @@ export class GeneralExpensesController {
   @Get('options') @UseGuards(GxViewGuard) @ApiOperation({ summary: 'خيارات الفورم: البنود المسموحة، حسابات الالتزام، مراكز التكلفة، طرق الدفع' }) options(@CurrentUser() u: AuthUser) { return this.svc.options(u); }
   @Put('approval-limit') @UseGuards(GxFinanceGuard) @ApiOperation({ summary: 'حد المبلغ اللي فوقه الاعتماد للمدير المالي (0 = مفيش حد) — أدمن أو مدير مالي' }) setLimit(@CurrentUser() u: AuthUser, @Body() dto: GxApprovalLimitDto) { return this.svc.setApprovalLimit(u, dto); }
   @Get('custody') @UseGuards(GxViewGuard) @ApiOperation({ summary: 'رصيد العُهدة (1212) والملتزم بيه والمتاح وغير المسوّى وعمره' }) custody() { return this.svc.custody(); }
-  @Get('tree') @UseGuards(GxViewGuard) @ApiOperation({ summary: 'شجرة المصروفات بالحسابات: مجاميع كل حالة لكل أب، وفلتر «يحتاج انتباه»' }) tree(@CurrentUser() u: AuthUser, @Query() q: GxTreeQuery) { return this.svc.tree(u, q); }
-  @Get() @UseGuards(GxViewGuard) @ApiOperation({ summary: 'دفتر المصروفات العامة بالفلاتر والإجماليات' }) list(@CurrentUser() u: AuthUser, @Query() q: GxListQuery) { return this.svc.list(u, q); }
+  @Get('tree') @UseGuards(GxLedgerGuard) @ApiOperation({ summary: 'شجرة المصروفات بالحسابات: مجاميع كل حالة لكل أب، وفلتر «يحتاج انتباه»' }) tree(@CurrentUser() u: AuthUser, @Query() q: GxTreeQuery) { return this.svc.tree(u, q); }
+  @Get() @UseGuards(GxLedgerGuard) @ApiOperation({ summary: 'دفتر المصروفات العامة بالفلاتر والإجماليات' }) list(@CurrentUser() u: AuthUser, @Query() q: GxListQuery) { return this.svc.list(u, q); }
   @Get('custodies') @UseGuards(GxViewGuard) @ApiOperation({ summary: 'عُهد المواقع: الرصيد والمتاح وآخر الحركات' }) custodies(@CurrentUser() u: AuthUser) { return this.svc.custodies(u); }
   @Get(':id') @UseGuards(GxViewGuard) @ApiOperation({ summary: 'مصروف عام بالبنود والمرفقات والقيد' }) get(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.get(u, id); }
   @Get(':id/preview') @UseGuards(GxViewGuard) @ApiOperation({ summary: 'معاينة القيد اللي هيتولّد للمصروف' }) preview(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.preview(u, id); }
