@@ -80,6 +80,13 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.fill('#gxSearch', '٦١٣٥'); await page.waitForSelector('#gxEquipment');
   eq(await chosen(), '6135', 'البحث بأرقام عربية');
   eq(await page.$eval('#gxDate', (x) => x.dataset.text), shown, 'التاريخ في النافذة بنفس شكل الجدول');
+  eq(await page.$eval('.gx-extra', (x) => x.open), false, 'التفاصيل الإضافية مطوية');
+  await page.click('#gxExtra'); await page.waitForSelector('#gxDocType', { state: 'visible' });
+  for (const width of [1400, 800]) {
+    await page.setViewportSize({ width, height: 900 });
+    eq(await page.evaluate(() => { const top = (s) => Math.round(document.querySelector(s).getBoundingClientRect().top); return top('#gxDocType') - top('#gxExt'); }), 0, 'نوع ورقم المستند جنب بعض على عرض ' + width);
+  }
+  await page.setViewportSize({ width: 1400, height: 900 });
   await close();
   await openTab('payroll');
   await page.fill('#gxSearch', '6111'); await page.waitForSelector('#gxAutoNote');
@@ -119,6 +126,11 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   console.log('[المصاريف الدورية]');
   await page.click('#expTab-recurring'); await page.waitForSelector('#gxRecurringTable');
   ok(await page.$('#btnGxrGen'), 'زرار توليد مسودات الشهر');
+  eq((await api('POST', '/api/v1/general-expenses/recurring', { name: 'اشتراك الإنترنت', accountId: idOf('6122'), description: 'اشتراك الإنترنت', amount: '850', dayOfMonth: 1, payMethod: 'cash' })).status, 201, 'مصروف دوري');
+  await page.click('#expTab-all'); await page.click('#expTab-recurring'); await page.waitForSelector('#gxRecurringTable tr[data-rec]');
+  await page.click('#btnGxrGen'); await page.waitForFunction((m) => document.querySelector('#gxRecurringTable tr[data-rec]').textContent.includes(m), shown.split('/').slice(1).join('/'));
+  await page.click('#expTab-all'); await page.waitForFunction(() => [...document.querySelectorAll('#gxTable tr[data-gx]')].some((r) => /اشتراك الإنترنت/.test(r.textContent) && /الإدارة العامة/.test(r.cells[4].textContent)));
+  ok(true, 'مسودة الشهر اتولّدت على الإدارة العامة');
 
   console.log('[التكاليف] العُهد');
   await page.goto(url + '/app/costs'); await page.waitForSelector('#expTab-custody', { timeout: 20000 });

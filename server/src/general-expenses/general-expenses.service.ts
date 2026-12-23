@@ -248,7 +248,8 @@ export class GeneralExpensesService {
       if (cc.project_id && dto.projectId && cc.project_id !== dto.projectId) throw bad('مركز التكلفة تابع لمشروع تاني');
       if (cc.project_id && !dto.projectId) { dto.projectId = cc.project_id; await this.partyActive.assertActive('project', cc.project_id); }
     } else if (dto.projectId) costCenterId = await this.repo.costCenterOfProject(dto.projectId, em);
-    else if (strict && !split && !item.requires_project) costCenterId = await this.repo.adminCostCenter(em);
+    // مصروفات الإدارة (المجموعة 6) مركزها «الإدارة العامة» من أول المسودة؛ وتكاليف المواقع بتستنى مشروعها لحد الإرسال
+    else if (!split && !item.requires_project && (strict || String(item.code).startsWith('6'))) costCenterId = await this.repo.adminCostCenter(em);
     if (dto.payMethod === 'credit') {
       if (!dto.creditAccountId) throw bad('الدفع الآجل محتاج حساب الالتزام');
       if (!(await this.repo.creditAccount(dto.creditAccountId, em))) throw bad('حساب الالتزام لازم يكون حساب خصوم تحليلي شغّال');

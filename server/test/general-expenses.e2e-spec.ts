@@ -431,6 +431,11 @@ describe('general expenses (item document → approval → journal)', () => {
     expect((await get(E)).body.total).toBe(before + 2);
   });
 
+  it('a group 6 draft lands on the admin cost center at once; a group 5 draft waits for its project', async () => {
+    expect((await mk({ accountId: acc['6121'].id, projectId: undefined })).costCenterName).toBe('الإدارة العامة');
+    expect((await mk({ projectId: undefined })).costCenterName).toBeNull();
+  });
+
   it('project scope: neither the project nor its cost center can be charged from outside the scope', async () => {
     const scoped = (await newUser(t, admin, 'gx_scoped', 'custom', { pages: [{ page: 'expenses', view: true, add: true, edit: true, delete: false }], projectScope: ['p2'] })).token;
     const cc = (await get(`${E}/options`)).body.costCenters.find((c: { projectId: string | null }) => c.projectId === 'p1').id;

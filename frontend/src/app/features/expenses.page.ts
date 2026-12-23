@@ -30,6 +30,7 @@ const COST_TABS: Tab[] = [{ id: 'projects', label: 'تكلفة المشاريع'
     .gx-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; } @media (max-width: 760px) { .gx-cols { grid-template-columns: 1fr; } }
     .gx-f { display: flex; flex-direction: column; gap: 4px; margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--ink-soft); }
     .gx-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .gx-doc { grid-column: span 2; } @media (max-width: 560px) { .gx-doc { grid-column: auto; } }
     .filters-bar .gx-check { display: flex; flex-direction: row !important; align-items: center; gap: 6px; flex: 0 0 auto !important; width: auto !important; min-width: 0 !important; height: 40px; white-space: nowrap; }
     .filters-bar .gx-check input { width: 16px !important; height: 16px !important; min-height: 0 !important; }
     .gxt-toggle { margin-inline-end: 6px; }
@@ -169,7 +170,7 @@ const COST_TABS: Tab[] = [{ id: 'projects', label: 'تكلفة المشاريع'
                 <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;"><strong>مصروفات متكررة</strong>
                   <input class="input" id="gxrMonth" type="month" style="width:auto;" [(ngModel)]="gxrMonth" /><button type="button" class="btn btn-outline btn-sm" id="btnGxrGen" (click)="gxRecGenerate()">ولّد مسودات الشهر</button><button type="button" class="btn btn-primary btn-sm" id="btnGxrNew" (click)="gxrf.set({ name: '', accountId: '', description: '', amount: '', dayOfMonth: 1, payMethod: 'cash', creditAccountId: '' })">+ متكرر</button></div>
                 <div class="table-wrap"><table class="data-table" id="gxRecurringTable"><thead><tr><th>الاسم</th><th>البند</th><th>المبلغ</th><th>اليوم</th><th>آخر شهر</th><th>الحالة</th><th></th></tr></thead><tbody>
-                  @for (r of gxRec()?.rows ?? []; track r.id) { <tr [attr.data-rec]="r.id"><td>{{ r.name }}</td><td>{{ r.accountCode }} — {{ r.accountName }}</td><td>{{ money(r.amount) }}</td><td>{{ r.dayOfMonth }}</td><td>{{ r.lastMonth || '—' }}</td><td>{{ r.active ? 'شغّال' : 'موقوف' }}</td><td><button type="button" class="btn btn-outline btn-sm gxr-toggle" (click)="gxRecToggle(r)">{{ r.active ? 'إيقاف' : 'تشغيل' }}</button></td></tr> } @empty { <tr><td colspan="7" style="text-align:center;color:var(--ink-soft);">مفيش مصروفات متكررة</td></tr> }
+                  @for (r of gxRec()?.rows ?? []; track r.id) { <tr [attr.data-rec]="r.id"><td>{{ r.name }}</td><td>{{ r.accountCode }} — {{ r.accountName }}</td><td>{{ money(r.amount) }}</td><td>{{ r.dayOfMonth }}</td><td>{{ monthText(r.lastMonth) }}</td><td>{{ r.active ? 'شغّال' : 'موقوف' }}</td><td><button type="button" class="btn btn-outline btn-sm gxr-toggle" (click)="gxRecToggle(r)">{{ r.active ? 'إيقاف' : 'تشغيل' }}</button></td></tr> } @empty { <tr><td colspan="7" style="text-align:center;color:var(--ink-soft);">مفيش مصروفات متكررة</td></tr> }
                 </tbody></table></div>
               </div>
             }
@@ -197,7 +198,7 @@ const COST_TABS: Tab[] = [{ id: 'projects', label: 'تكلفة المشاريع'
                 }
                 @if (gxEquipmentFirst(fm)) { <label class="gx-f">{{ side() === 'cost' ? 'المعدة' : 'السيارة الإدارية' }}<select class="input" id="gxEquipment" [(ngModel)]="fm.equipmentId"><option value="">— من غير تحديد —</option>@for (e of gxo()?.equipment ?? []; track e.id) { <option [value]="e.id">{{ e.name }}</option> }</select></label> }
                 @if (isTender(fm)) { <label class="gx-f">اسم المناقصة / الجهة (اختياري)<input class="input" id="gxTender" [(ngModel)]="fm.partyName" /></label> }
-                <label class="gx-f">البيان *<input class="input" id="gxDesc" placeholder="مثال: إيجار المقر عن شهر ديسمبر" [(ngModel)]="fm.description" /></label>
+                <label class="gx-f">البيان *<input class="input" id="gxDesc" [placeholder]="side() === 'cost' ? 'مثال: نقل ردم من الموقع' : 'مثال: إيجار المقر عن شهر ديسمبر'" [(ngModel)]="fm.description" /></label>
               </div>
               <div>
                 <div class="gx-two">
@@ -223,10 +224,10 @@ const COST_TABS: Tab[] = [{ id: 'projects', label: 'تكلفة المشاريع'
             <details class="gx-extra" [open]="fm.extra || fm.detailed" (toggle)="fm.extra = $any($event.target).open">
               <summary id="gxExtra">تفاصيل إضافية (اختياري): الجهة، المستند، المدفوع مقدماً، تفصيل الكمية والسعر، ملاحظات</summary>
               <div class="form-grid form-grid-2" style="margin-top:10px;">
-                @if (side() === 'expense') { <label>مركز التكلفة<select class="input" id="gxCc" [(ngModel)]="fm.costCenterId">@if (!fm.costCenterId) { <option value="">— الإدارة العامة —</option> }@for (c of gxAdminCenters(fm); track c.id) { <option [value]="c.id">{{ c.name }} ({{ c.code }})</option> }</select></label> }
                 @if (!isTender(fm)) { <label>الشخص / الجهة المستفيدة<input class="input" id="gxParty" list="gxPeople" autocomplete="off" [(ngModel)]="fm.partyName" /></label><datalist id="gxPeople">@for (n of gxo()?.people ?? []; track n) { <option [value]="n"></option> }</datalist> }
-                <label>نوع المستند<select class="input" id="gxDocType" [(ngModel)]="fm.docType">@for (x of gxo()?.docTypes ?? []; track x.code) { <option [value]="x.code">{{ x.label }}</option> }</select></label>
-                <label>رقم المستند<input class="input" id="gxExt" [(ngModel)]="fm.externalRef" /></label>
+                <div class="gx-two gx-doc"><label>نوع المستند<select class="input" id="gxDocType" [(ngModel)]="fm.docType">@for (x of gxo()?.docTypes ?? []; track x.code) { <option [value]="x.code">{{ x.label }}</option> }</select></label>
+                <label>رقم المستند<input class="input" id="gxExt" [(ngModel)]="fm.externalRef" /></label></div>
+                @if (side() === 'expense') { <label>مركز التكلفة<select class="input" id="gxCc" [(ngModel)]="fm.costCenterId">@if (!fm.costCenterId) { <option value="">— الإدارة العامة —</option> }@for (c of gxAdminCenters(fm); track c.id) { <option [value]="c.id">{{ c.name }} ({{ c.code }})</option> }</select></label> }
                 <label>مدفوع مقدماً (يتوزّع على شهور)<select class="input" id="gxPrepaid" [(ngModel)]="fm.prepaid"><option [ngValue]="false">لا</option><option [ngValue]="true">أيوه</option></select></label>
                 @if (fm.prepaid) {
                   <label>عدد الشهور (2–60) *<input class="input" id="gxMonths" type="number" min="2" max="60" step="1" [(ngModel)]="fm.prepaidMonths" /></label>
@@ -263,7 +264,7 @@ const COST_TABS: Tab[] = [{ id: 'projects', label: 'تكلفة المشاريع'
                   }
                 </div>
               }
-              <label style="display:block;margin-top:10px;">ملاحظات<textarea class="input" id="gxNotes" rows="2" [(ngModel)]="fm.notes"></textarea></label>
+              <label class="gx-f" style="margin-top:10px;">ملاحظات<textarea class="input" id="gxNotes" rows="2" [(ngModel)]="fm.notes"></textarea></label>
             </details>
           </div>
           <div class="modal-footer">
@@ -329,7 +330,7 @@ const COST_TABS: Tab[] = [{ id: 'projects', label: 'تكلفة المشاريع'
               <div><strong>البند:</strong> {{ x.accountCode }} — {{ x.accountName }}</div><div><strong>التاريخ:</strong> {{ fmtDate(x.expenseDate) }}</div>
               <div><strong>مركز التكلفة:</strong> {{ x.costCenterName || '—' }}</div><div><strong>الدفع:</strong> {{ x.payMethodLabel }}</div>
               @if (x.equipmentName) { <div><strong>المعدة:</strong> <span id="gxDetEquipment">{{ x.equipmentName }}</span></div> }
-              <div><strong>الجهة:</strong> {{ x.partyName || '—' }}</div><div><strong>الإجمالي:</strong> <span style="font-weight:700;" id="gxDetTotal">{{ money(x.total) }}</span></div>
+              <div><strong>الجهة:</strong> {{ x.partyName || '—' }}</div><div><strong>الإجمالي:</strong>&ngsp;<span style="font-weight:700;" id="gxDetTotal">{{ money(x.total) }}</span></div>
               <div style="grid-column:1/-1;"><strong>البيان:</strong> {{ x.description }}</div>
               @if (x.rejectReason) { <div style="grid-column:1/-1;color:var(--debt);"><strong>سبب الرفض:</strong> {{ x.rejectReason }}</div> }
               <div><strong>أنشأه:</strong> {{ x.createdBy }}</div><div><strong>اعتمده:</strong> {{ x.approvedBy || '—' }}</div>
@@ -410,6 +411,7 @@ export class ExpensesPage implements OnInit {
   readonly error = signal('');
   readonly busy = signal(false);
   money = money; fmtDate = fmtDate;
+  monthText(v: string | null): string { return v ? v.split('-').reverse().map(Number).join('/') : '—'; }
   dateText(v: string): string { return fmtDate(v) || 'يوم/شهر/سنة'; }
 
   ngOnInit() {
