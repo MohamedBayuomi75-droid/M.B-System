@@ -1,3 +1,4 @@
+import { hasPagePermission } from '../authz/effective-permissions';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { EntityManager } from 'typeorm';
@@ -37,6 +38,38 @@ const EDITABLE: string[] = [GX_STATUS.draft, GX_STATUS.rejected];
 export class GeneralExpensesService {
   constructor(private readonly repo: GeneralExpensesRepository, private readonly extras: GeneralExpensesExtrasRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly partyActive: PartyActiveService, private readonly funds: FundsService) {}
 
+  /** الأرصدة المتاحة بتظهر بس للي بيقدر يسجّل مصروف أو عنده صلاحية الخزاين */
+  private seesBalances(u: AuthUser): boolean {
+    return hasPagePermission(u.permissions, 'expenses', 'add') || hasPagePermission(u.permissions, 'gl.treasury', 'view');
+  }
+  private async treasuryOptions(u: AuthUser, list: Record<string, unknown>[]) {
+    const see = this.seesBalances(u);
+    return Promise.all(list.map(async (x) => ({ accountId: x.id as string, accountCode: x.code as string, name: x.name as string, kind: x.kind as string,
+      available: see ? (await this.funds.available(x.id as string)).available.toFixed() : null })));
+  }
+  /** المتاح في الحساب الافتراضي لكل طريقة دفع */
+  private async defaultBalances(u: AuthUser) {
+    const out: Record<string, string | null> = {};
+    for (const m of ['cash', 'sites', 'bank']) {
+      const id = this.seesBalances(u) ? await this.funds.accountIdOfPayMethod(m, null) : null;
+      out[m] = id ? (await this.funds.available(id)).available.toFixed() : null;
+    }
+    return out;
+  }
+  /** تبويب «عُهد المواقع»: كل عُهدة برصيدها المرحَّل والملتزم والمتاح وآخر حركاتها */
+  async custodies(u: AuthUser) {
+    if (!this.seesBalances(u)) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية أرصدة العُهد' });
+    const rows = (await this.repo.treasuries()).filter((t) => t.kind === 'custody');
+    return {
+      rows: await Promise.all(rows.map(async (t) => {
+        const x = await this.funds.available(t.id as string);
+        return { accountId: t.id as string, accountCode: t.code as string, name: t.name as string, custodian: (t.custodian as string | null) ?? '',
+          balance: x.balance.toFixed(), pending: x.pending.toFixed(), available: x.available.toFixed(),
+          lines: (await this.repo.recentLines(t.id as string)).map((l) => ({ date: l.date as string, number: l.number as string, debit: money(l.debit as string), credit: money(l.credit as string) })) };
+      })),
+    };
+  }
+
   // ======================= خيارات الفورم
   async options(u: AuthUser) {
     const [items, credit, centers, threshold, treasuries] = await Promise.all([this.repo.items(), this.repo.creditAccounts(), this.repo.costCenters(), this.repo.attachThreshold(), this.repo.treasuries()]);
@@ -44,9 +77,9 @@ export class GeneralExpensesService {
     return {
       equipment,
       items: items.map((i) => ({ accountId: i.id, code: i.code, name: i.name, group: i.group_name ?? '', costType: i.cost_type, requiresProject: i.requires_project, requiresAttachment: i.requires_attachment, splittable: i.splittable, maxAmount: i.max_amount == null ? null : money(i.max_amount) })),
-      treasuries: treasuries.map((x) => ({ accountId: x.id, accountCode: x.code, name: x.name, kind: x.kind })),
+      treasuries: await this.treasuryOptions(u, treasuries), defaults: await this.defaultBalances(u),
       creditAccounts: credit.map((a) => ({ id: a.id, code: a.code, name: a.name })), costCenters: centers.map((c) => ({ id: c.id, code: c.code, name: c.name, kind: c.kind, projectId: c.project_id })),
-      payMethods: PAY_METHODS, docTypes: DOC_TYPES, attachThreshold: money(threshold), approvalLimit: money(await this.repo.approvalLimit()), canSetLimit: isFinanceApprover(u),
+      people: hasPagePermission(u.permissions, 'expenses', 'add') ? await this.repo.peopleNames() : [], payMethods: PAY_METHODS, docTypes: DOC_TYPES, attachThreshold: money(threshold), approvalLimit: money(await this.repo.approvalLimit()), canSetLimit: isFinanceApprover(u),
     };
   }
 
@@ -95,7 +128,7 @@ export class GeneralExpensesService {
     const by = (s: string) => res.byStatus.find((x) => x.status === s);
     return {
       total: res.total, sum: money(res.sum), offset: q.offset ?? 0, limit: q.limit ?? 50,
-      cards: { pending: by(GX_STATUS.submitted)?.n ?? 0, drafts: by(GX_STATUS.draft)?.n ?? 0, approved: by(GX_STATUS.approved)?.n ?? 0, approvedSum: money(by(GX_STATUS.approved)?.sum ?? 0) },
+      cards: { count: res.total, sum: money(res.sum), unposted: res.unposted, noFiles: res.noFiles, pending: by(GX_STATUS.submitted)?.n ?? 0, drafts: by(GX_STATUS.draft)?.n ?? 0, approved: by(GX_STATUS.approved)?.n ?? 0, approvedSum: money(by(GX_STATUS.approved)?.sum ?? 0) },
       rows: await Promise.all(res.rows.map((r) => this.view(u, r, names, limit))),
     };
   }
@@ -236,8 +269,8 @@ export class GeneralExpensesService {
   /** الخزنة المختارة لازم تكون خزنة/بنك شغّال من نفس نوع طريقة الدفع */
   private async checkPayAccount(method: string, accountId: string | undefined, em: EntityManager) {
     if (!accountId) return;
-    const kind = method === 'bank' ? 'bank' : method === 'cash' || method === 'sites' ? 'cash' : null;
-    if (!(await this.repo.treasuries(em)).some((x) => x.id === accountId && x.kind === kind)) throw bad('اختار خزنة أو بنك شغّال يناسب طريقة الدفع', 'BAD_PAY_ACCOUNT');
+    const kinds = method === 'bank' ? ['bank'] : method === 'sites' ? ['custody', 'cash'] : method === 'cash' ? ['cash'] : [];
+    if (!(await this.repo.treasuries(em)).some((x) => x.id === accountId && kinds.includes(x.kind as string))) throw bad('اختار خزنة أو بنك شغّال يناسب طريقة الدفع', 'BAD_PAY_ACCOUNT');
   }
 
   private row(dto: GxBaseDto, n: { costCenterId: string | null; total: Money }) {

@@ -54,7 +54,7 @@ export class GeneralExpensesRepository {
     await em.query(`DELETE FROM general_expense_allocations WHERE expense_id = $1`, [id]);
     for (const [i, a] of rows.entries()) await em.query(`INSERT INTO general_expense_allocations (expense_id, line_no, project_id, cost_center_id, amount) VALUES ($1, $2, $3, $4, $5)`, [id, i + 1, a.project_id, a.cost_center_id, a.amount]);
   }
-  async list(f: { q?: string; status?: string; from?: string; to?: string; accountId?: string; attention?: boolean; scope?: string[] | null; offset: number; limit: number }): Promise<{ rows: J[]; total: number; sum: string; byStatus: J[] }> {
+  async list(f: { q?: string; status?: string; from?: string; to?: string; accountId?: string; attention?: boolean; scope?: string[] | null; offset: number; limit: number }): Promise<{ rows: J[]; total: number; sum: string; unposted: number; noFiles: number; byStatus: J[] }> {
     const w: string[] = []; const p: unknown[] = [];
     const add = (sql: (n: number) => string, v: unknown) => { p.push(v); w.push(sql(p.length)); };
     if (f.q) add((n) => `(g.code ILIKE $${n} OR g.description ILIKE $${n} OR g.party_name ILIKE $${n})`, `%${f.q}%`);
@@ -67,9 +67,12 @@ export class GeneralExpensesRepository {
     const where = w.length ? `WHERE ${w.join(' AND ')}` : '';
     const rows = await this.ds.query(`${VIEW_SQL} ${where}
       ORDER BY g.expense_date DESC, g.created_at DESC LIMIT ${Number(f.limit)} OFFSET ${Number(f.offset)}`, p);
-    const [agg] = await this.ds.query(`SELECT count(*)::int AS n, coalesce(sum(g.total) FILTER (WHERE g.status <> 'ملغي'), 0)::text AS sum FROM general_expenses g ${where}`, p);
+    const [agg] = await this.ds.query(`SELECT count(*)::int AS n, coalesce(sum(g.total) FILTER (WHERE g.status <> 'ملغي'), 0)::text AS sum,
+        count(*) FILTER (WHERE g.status = 'معتمد' AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'expense-item' AND j.source_id = g.id::text AND j.status = 'posted'))::int AS unposted,
+        count(*) FILTER (WHERE g.status <> 'ملغي' AND NOT EXISTS (SELECT 1 FROM attachments t WHERE t.owner_collection = 'general-expenses' AND t.owner_id = g.id::text AND t.deleted_at IS NULL AND t.superseded_at IS NULL))::int AS "noFiles"
+      FROM general_expenses g ${where}`, p);
     const byStatus = await this.ds.query(`SELECT g.status, count(*)::int AS n, coalesce(sum(g.total), 0)::text AS sum FROM general_expenses g ${where} GROUP BY g.status`, p);
-    return { rows, total: agg.n, sum: agg.sum, byStatus };
+    return { rows, total: agg.n, sum: agg.sum, unposted: agg.unposted, noFiles: agg.noFiles, byStatus };
   }
   /** مجاميع المصروفات حسب الحساب والحالة (للشجرة) + عدد اللي يحتاج انتباه، وكل حسابات المصروفات للتجميع */
   async treeData(f: { from?: string; to?: string; attention?: boolean; scope?: string[] | null }): Promise<{ accounts: J[]; aggs: J[] }> {
@@ -88,8 +91,17 @@ export class GeneralExpensesRepository {
     return (await this.ds.query(`${VIEW_SQL} WHERE g.id = $1`, [id]))[0] ?? null;
   }
   /** الخزاين والبنوك الشغّالة (للاختيار في السداد) */
+  async peopleNames(): Promise<string[]> {
+    const rows: { name: string }[] = await this.ds.query(`SELECT DISTINCT data->>'name' AS name FROM legacy_records WHERE collection IN ('workers', 'supervisors', 'drivers', 'employees') AND deleted_at IS NULL AND coalesce(data->>'name', '') <> '' ORDER BY 1`);
+    return rows.map((r) => r.name);
+  }
   async treasuries(em?: EntityManager): Promise<J[]> {
-    return this.m(em).query(`SELECT t.name, t.kind, a.id, a.code FROM treasuries t JOIN gl_accounts a ON a.id = t.account_id WHERE t.active AND a.active ORDER BY a.code`);
+    return this.m(em).query(`SELECT t.name, CASE WHEN t.kind = 'bank' THEN 'bank' WHEN t.kind = 'custody' OR a.code LIKE '1212%' THEN 'custody' ELSE 'cash' END AS kind, t.custodian, a.id, a.code FROM treasuries t JOIN gl_accounts a ON a.id = t.account_id WHERE t.active AND a.active ORDER BY a.code`);
+  }
+  /** آخر حركات مرحَّلة على حساب خزنة (الأحدث الأول) */
+  async recentLines(accountId: string, limit = 20): Promise<J[]> {
+    return this.ds.query(`SELECT j.date::text AS date, j.number, l.debit::text AS debit, l.credit::text AS credit FROM gl_journal_lines l JOIN gl_journals j ON j.id = l.journal_id
+      WHERE l.account_id = $1 AND j.status = 'posted' ORDER BY j.date DESC, j.number DESC, l.line_no LIMIT ${Number(limit)}`, [accountId]);
   }
   /** حركة الخزنة الفرعية/العُهدة (1212) المرحَّلة بالترتيب الزمني */
   async custodyLines(accountId?: string | null, em?: EntityManager): Promise<J[]> {

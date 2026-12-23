@@ -32,50 +32,22 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   eq((await api('POST', '/api/v1/expenses/sections', { tab: 'supervisors', op: 'add', name: 'انتقالات' })).status, 201, 'قسم «انتقالات»');
 
 
-  console.log('[مركز المصروفات] جدول موحّد بالفلاتر');
-  await page.goto(url + '/app/expenses'); await page.waitForSelector('#exCenterTable', { timeout: 20000 }); await settle(500);
-  eq(await page.innerText('#exCount2'), '1', 'سجل واحد');
-  eq(await texts('#exCenterTable tbody tr td:nth-child(4)'), ['وجبات'], 'البند');
+  console.log('[المصروفات] أربع تبويبات، والأرشيف للعرض بس');
+  await page.goto(url + '/app/expenses'); await page.waitForSelector('#gxStats', { timeout: 20000 });
+  eq(await page.$$eval('[role="tab"]', (x) => x.length), 4, 'أربع تبويبات');
+  eq(await page.$$eval('#exCenterTable, #gxRecurringTable', (x) => x.length), 0, 'مفيش جداول متكدسة في التبويب الأول');
+  await page.click('#expTab-archive'); await page.waitForSelector('#exCenterTable');
+  eq(await page.innerText('#exCount2'), '1', 'سجل قديم واحد');
   ok((await page.innerText('#exCenterTable tbody tr td:nth-child(7)')).includes('غير مرحَّل'), 'غير مرحَّل');
+  eq(await page.$$eval('.btn-del-exp, .btn-edit-exp', (x) => x.length), 0, 'الأرشيف من غير حذف ولا تعديل');
   await page.click('.btn-view-exp[data-id="x1"]'); await page.waitForSelector('#expDetail');
   eq(await texts('#expDetLines tbody td:first-child'), ['وجبات'], 'تفاصيل المصروف بالبنود');
-  ok(await page.$('#expDetail app-attachments'), 'لوحة المرفقات في التفاصيل');
   await page.click('#expDetail .modal-close');
-
-  console.log('[مركز المصروفات] مصروف مشرف بالبنود (والنسخة القديمة)');
-  await page.click('#btnAddGx'); await page.click('.btn-pick-kind[data-kind="supervisor"]'); await page.waitForSelector('#expModal');
-  eq(await page.inputValue('#exSection'), 'انتقالات', 'نوع المصاريف = أول قسم');
-  await page.selectOption('#exPerson', 's1');
-  await page.fill('#exLines .ex-line:nth-child(1) .ex-item', 'مواصلات'); await page.fill('#exLines .ex-line:nth-child(1) .ex-amt', '100');
-  await page.click('#btnExAddLine');
-  await page.fill('#exLines .ex-line:nth-child(2) .ex-item', 'بند تجريبي'); await page.fill('#exLines .ex-line:nth-child(2) .ex-amt', '50');
-  eq(await page.innerText('#exTotal'), '150', 'الإجمالي');
-  await Promise.all([page.waitForResponse((x) => x.url().endsWith('/api/v1/expenses') && x.request().method() === 'POST'), page.click('#btnSaveEx')]); await settle(800);
-  ok(!(await page.$('#expModal')), 'اتحفظ');
-  const sup = (await api('GET', '/api/v1/expenses/center?kind=supervisor')).body;
-  eq([sup.count, sup.total], [1, 150], 'المشرفون: سجل بـ 150');
-  const sid = sup.rows[0].id;
-  eq(sup.rows[0].type, '2 بنود', 'النوع = «2 بنود»');
-
-  console.log('[مركز المصروفات] فلتر الفئة وإدارة البنود');
-  await page.click('[data-ck="supervisor"]'); await settle(700);
-  eq(await page.innerText('#exCount2'), '1', 'فلتر المشرفين');
-  await page.click(`.btn-edit-exp[data-id="${sid}"]`); await page.waitForSelector('#expModal');
-  eq(await page.inputValue('#exLines .ex-line:nth-child(2) .ex-item'), 'بند تجريبي', 'التعديل بالبنود');
-  await page.click('#btnExManageItems'); await page.waitForSelector('#expItemsModal');
-  await page.fill('#pItemNew', 'بند للحذف'); await page.click('#btnAddPItem'); await settle(400);
-  ok((await page.$$eval('#pItemList .pitem-row', (xs) => xs.map((x) => x.getAttribute('data-item')))).includes('بند للحذف'), 'إضافة بند');
-  await page.click('#pItemList .pitem-row[data-item="بند للحذف"] .btn-del-pitem'); await settle(400);
-  ok(!(await page.$('#pItemList .pitem-row[data-item="بند للحذف"]')), 'حذف بند من القايمة');
-  await page.click('#expItemsModal .modal-close'); await page.click('#expModal .modal-close');
-
-  console.log('[مركز المصروفات] مصروف معدة');
-  await page.click('#btnAddGx'); await page.click('.btn-pick-kind[data-kind="equipment"]'); await page.waitForSelector('#vexpDept');
-  await page.selectOption('#exPerson', 'q1');
-  await page.fill('#exLines .ex-line:nth-child(1) .ex-item', 'الضريبة السنوية'); await page.fill('#exLines .ex-line:nth-child(1) .ex-amt', '400');
-  await Promise.all([page.waitForResponse((x) => x.url().endsWith('/api/v1/expenses') && x.request().method() === 'POST'), page.click('#btnSaveEx')]); await settle(800);
-  await page.click('[data-ck="equipment"]'); await settle(700);
-  eq(await texts('#exCenterTable tbody tr td:nth-child(3)'), ['لودر كبير'], 'اسم المعدة');
+  await page.click('#expTab-recurring'); await page.waitForSelector('#gxRecurringTable');
+  ok(true, 'المصروفات المتكررة في تبويبها');
+  await page.click('#expTab-custody'); await page.waitForSelector('#gxNoCustody');
+  ok(true, 'تبويب العُهد');
+  await page.click('#expTab-gx');
 
   console.log('[مركز المصروفات] زرار واحد لكل أنواع الإدخال');
   eq(await page.$$eval('#btnAddExp, #btnExpLimit, #btnExpAdmin, #expPrint, #expCompBoard, #exNewKind', (x) => x.length), 0, 'الأزرار القديمة اتشالت');
@@ -86,29 +58,31 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   }
   await page.goto(page.url()); await page.waitForSelector('#btnAddGx');
   await page.click('#btnAddGx'); await page.waitForSelector('#gxPickModal');
-  eq(await page.$$eval('#gxPickModal .btn-pick-kind', (x) => x.length), 5, 'الأشخاص والمعدة');
+  eq((await page.$$('#gxPickModal .btn-pick-kind')).length, 0, 'مفيش مسار قديم موازي');
   await page.click('#pickExpense'); await page.waitForSelector('#gxModal');
   ok(await page.$$eval('#gxAccount option[value]:not([value=""])', (x) => x.every((o) => !o.textContent.trim().startsWith('5'))), 'المصروف الإداري من غير حسابات التكاليف');
   ok(await page.$('#gxTreasury'), 'اختيار الخزنة أو البنك في المصروف');
+  eq((await page.$$('#gxPay [data-pay="sites"], #gxEquipment')).length, 0, 'الإداري: من غير عُهدة موقع ولا معدة');
+  ok((await page.textContent('#gxTreasury option')).includes('المتاح'), 'الرصيد المتاح ظاهر');
+  ok(await page.$('#btnGxSaveSend'), 'زرار حفظ وإرسال');
+  await page.setInputFiles('#gxFile', { name: 'receipt.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') });
   eq(await page.$$eval('#exMonths', (x) => x.length), 0, 'الرسم البياني اتشال');
   ok(await page.isDisabled('#gxAccount'), 'البند مقفول لحد ما يتختار الفرع');
   await page.selectOption('#gxBranch', { index: 1 });
   await page.selectOption('#gxAccount', { index: 1 });
   await page.fill('#gxDesc', 'مصروف بمبلغ واحد'); await page.fill('#gxAmount', '1250.5');
   await page.click('#gxPay [data-pay="bank"]');
+  const uploaded = page.waitForResponse((x) => /\/api\/attachments\?/.test(x.url()) && x.request().method() === 'POST');
   const [saved] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/general-expenses$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnGxSave')]);
   const sv = await saved.json();
   eq([saved.status(), sv.total, sv.payMethod, sv.lines.length], [201, '1250.500000', 'bank', 1], 'حفظ من الشكل الجديد بمبلغ واحد');
+  eq((await uploaded).status(), 201, 'المرفق اترفع مع الحفظ');
+  await page.waitForSelector('#gxDetail');
   await page.goto(page.url()); await page.waitForSelector('#btnAddGx');
 
   console.log('[مركز المصروفات] الأقسام');
   eq((await api('POST', '/api/v1/expenses/sections', { tab: 'equipment', op: 'add', name: 'تشغيل' })).status, 201, 'قسم جديد');
   eq((await api('GET', '/api/v1/expenses/options?kind=equipment')).body.sections.includes('تشغيل'), true, 'قسم جديد');
-
-  console.log('[مركز المصروفات] الإلغاء بسبب (سلة)');
-  await page.click('[data-ck="supervisor"]'); await settle(700);
-  await Promise.all([page.waitForResponse((x) => /\/cancel$/.test(x.url())), page.click(`.btn-del-exp[data-id="${sid}"]`)]); await settle(800);
-  eq(await page.innerText('#exCount2'), '0', 'اتلغى');
 
   console.log('[مركز المصروفات] «عرض فقط»');
   eq((await api('POST', '/api/users', { username: 'ex_v', password: 'Data#User#2026', name: 'مشاهد', role: 'viewer' })).status, 201, 'مستخدم «عرض فقط»');
@@ -118,8 +92,9 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await p2.goto(url + '/app/login'); await p2.waitForSelector('input[type="password"]');
   await p2.fill('#username', 'ex_v'); await p2.fill('#password', 'Data#User#2026'); await p2.click('#loginBtn');
   await p2.waitForURL((u) => !u.pathname.includes('login'), { timeout: 30000 });
-  await p2.goto(url + '/app/expenses'); await p2.waitForSelector('#exCenterTable', { timeout: 20000 }); await p2.waitForTimeout(500);
-  ok(await p2.$('#btnAddGx:disabled') && await p2.$('.btn-edit-exp:disabled') && await p2.$('.btn-del-exp:disabled'), 'مفيش إضافة ولا تعديل ولا حذف');
+  await p2.goto(url + '/app/expenses'); await p2.waitForSelector('#gxStats', { timeout: 20000 });
+  ok(await p2.$('#btnAddGx:disabled'), 'مفيش إضافة');
+  await p2.click('#expTab-archive'); await p2.waitForSelector('#exCenterTable'); await p2.waitForTimeout(500);
   ok(!p2err.some((x) => /40[0-9]/.test(x)), 'مفيش أخطاء طلبات في الكونسول', p2err);
   await ctx2.close();
 

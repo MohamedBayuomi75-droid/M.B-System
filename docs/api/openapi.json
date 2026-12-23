@@ -17194,6 +17194,26 @@
     ]
    }
   },
+  "/api/v1/general-expenses/custodies": {
+   "get": {
+    "operationId": "GeneralExpensesController_custodies",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "عُهد المواقع: الرصيد والمتاح وآخر الحركات",
+    "tags": [
+     "v1 general-expenses"
+    ]
+   }
+  },
   "/api/v1/general-expenses/custody": {
    "get": {
     "operationId": "GeneralExpensesController_custody",

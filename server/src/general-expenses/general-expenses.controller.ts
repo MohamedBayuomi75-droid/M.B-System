@@ -18,6 +18,7 @@ export class GeneralExpensesController {
   @Get('custody') @UseGuards(GxViewGuard) @ApiOperation({ summary: 'رصيد العُهدة (1212) والملتزم بيه والمتاح وغير المسوّى وعمره' }) custody() { return this.svc.custody(); }
   @Get('tree') @UseGuards(GxViewGuard) @ApiOperation({ summary: 'شجرة المصروفات بالحسابات: مجاميع كل حالة لكل أب، وفلتر «يحتاج انتباه»' }) tree(@CurrentUser() u: AuthUser, @Query() q: GxTreeQuery) { return this.svc.tree(u, q); }
   @Get() @UseGuards(GxViewGuard) @ApiOperation({ summary: 'دفتر المصروفات العامة بالفلاتر والإجماليات' }) list(@CurrentUser() u: AuthUser, @Query() q: GxListQuery) { return this.svc.list(u, q); }
+  @Get('custodies') @UseGuards(GxViewGuard) @ApiOperation({ summary: 'عُهد المواقع: الرصيد والمتاح وآخر الحركات' }) custodies(@CurrentUser() u: AuthUser) { return this.svc.custodies(u); }
   @Get(':id') @UseGuards(GxViewGuard) @ApiOperation({ summary: 'مصروف عام بالبنود والمرفقات والقيد' }) get(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.get(u, id); }
   @Get(':id/preview') @UseGuards(GxViewGuard) @ApiOperation({ summary: 'معاينة القيد اللي هيتولّد للمصروف' }) preview(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.preview(u, id); }
   @Post() @HttpCode(201) @UseGuards(GxAddGuard) @Idempotent() @ApiOperation({ summary: 'مسودة مصروف عام جديدة' }) create(@CurrentUser() u: AuthUser, @Body() dto: GxBaseDto) { return this.svc.create(u, dto); }
