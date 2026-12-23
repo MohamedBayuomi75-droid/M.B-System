@@ -70,12 +70,11 @@ export const GL_MODALS = `
     @if (modal() === 'journal' && jopts(); as o) {
       <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
         <div class="modal" role="dialog" aria-modal="true" style="max-width:980px;">
-          <div class="modal-header"><h3>{{ e.id ? 'تعديل قيد (مسودة)' : (e.voucher === 'in' ? 'سند قبض' : e.voucher === 'out' ? 'سند صرف' : 'قيد جديد') }}</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
+          <div class="modal-header"><h3>{{ e.id ? 'تعديل قيد (مسودة)' : 'قيد جديد' }}</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
           <div class="modal-body">
             <div class="form-grid form-grid-2">
               <label>التاريخ *<input class="input" type="date" id="glJDate" [(ngModel)]="e.date"></label>
               <label>البيان<input class="input" id="glJDesc" [(ngModel)]="e.description"></label>
-              @if (e.voucher) { <label>المبلغ *<input class="input" id="glVAmt" inputmode="decimal" [(ngModel)]="e.vAmt" (ngModelChange)="syncVoucher()"></label> }
             </div>
             <div class="table-wrap" style="margin-top:10px;"><table class="data-table" id="glJLines">
               <thead><tr><th>#</th><th style="min-width:220px;">الحساب</th><th style="min-width:150px;">مركز التكلفة</th><th>مدين</th><th>دائن</th><th>بيان السطر</th><th></th></tr></thead>
@@ -104,7 +103,7 @@ export const GL_MODALS = `
     @if (modal() === 'jdetail' && jd(); as x) {
       <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
         <div class="modal" role="dialog" aria-modal="true" style="max-width:900px;">
-          <div class="modal-header"><h3>{{ x.number || 'قيد بدون رقم' }} — {{ x.statusLabel }}</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
+          <div class="modal-header"><h3>{{ x.voucherNo ? x.voucherNo + ' · ' : '' }}{{ x.number || 'قيد بدون رقم' }} — {{ x.statusLabel }}</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
           <div class="modal-body">
             <div class="form-grid form-grid-2" id="glJInfo" style="font-size:13.5px;">
               <div><b>التاريخ:</b> {{ x.date }}</div><div><b>الحالة:</b>{{ ' ' }}<span id="glJStatusNow">{{ x.statusLabel }}</span>@if (x.approvalStatus) { <span class="muted" style="font-size:12px;"> (الاعتماد: {{ apprLabel(x.approvalStatus) }})</span> }</div>
@@ -143,6 +142,27 @@ export const GL_MODALS = `
         </div>
       </div>
     }
+    @if (modal() === 'voucher' && jopts(); as o) {
+      <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
+        <div class="modal" role="dialog" aria-modal="true">
+          <div class="modal-header"><h3>{{ e.type === 'RV' ? 'سند قبض' : e.type === 'PV' ? 'سند صرف' : 'سند تحويل' }} — {{ e.treasuryName }}</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
+          <div class="modal-body"><div class="form-grid form-grid-2">
+            <label>التاريخ *<input class="input" type="date" id="vDate" [(ngModel)]="e.date"></label>
+            <label>المبلغ *<input class="input" id="vAmt" inputmode="decimal" [(ngModel)]="e.amount"></label>
+            @if (e.type === 'TV') {
+              <label>إلى خزنة / بنك / عُهدة *<select class="input" id="vTo" [(ngModel)]="e.toTreasuryId"><option value="">— اختر —</option>@for (t of trs()?.rows ?? []; track t.id) { @if (t.id !== e.treasuryId && t.active) { <option [value]="t.id">{{ t.name }}</option> } }</select></label>
+            } @else {
+              <label>{{ e.type === 'RV' ? 'جاي من حساب' : 'رايح لحساب' }} *<select class="input" id="vAccount" [(ngModel)]="e.accountId"><option value="">— اختر —</option>@for (a of o.accounts; track a.id) { <option [value]="a.id">{{ a.code }} — {{ a.name }}</option> }</select></label>
+              <label>مركز التكلفة<select class="input" id="vCc" [(ngModel)]="e.costCenterId"><option value="">{{ needsCc(e.accountId) ? '— إلزامي —' : '—' }}</option>@for (c of o.costCenters; track c.id) { <option [value]="c.id">{{ c.code }} — {{ c.name }}</option> }</select></label>
+            }
+            <label style="grid-column:1/-1;">البيان<input class="input" id="vDesc" [(ngModel)]="e.description"></label>
+          </div>
+          @if (e.type !== 'RV') { <p class="muted" style="font-size:12px;margin:6px 0 0;">السند مايتعدّاش الرصيد المتاح (المرحَّل ناقص المعتمد اللي لسه ماترحّلش).</p> }
+          @if (error()) { <div class="err" role="alert" id="glModalError">{{ error() }}</div> }</div>
+          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="modal.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveVoucher" [disabled]="saving()" (click)="saveVoucher()">حفظ</button></div>
+        </div>
+      </div>
+    }
     @if (modal() === 'treasury' && trs(); as d) {
       <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
         <div class="modal" role="dialog" aria-modal="true">
@@ -152,8 +172,9 @@ export const GL_MODALS = `
             <label>الاسم *<input class="input" id="glTrName" [(ngModel)]="e.name"></label>
             @if (!e.id) {
               <label>النوع *<select class="input" id="glTrKind" [(ngModel)]="e.kind">@for (k of d.kinds; track k.code) { <option [value]="k.code">{{ k.label }}</option> }</select></label>
-              <label>الحساب في الدليل *<select class="input" id="glTrAccount" [(ngModel)]="e.accountId"><option value="">— اختر —</option>@for (a of d.accounts; track a.id) { <option [value]="a.id">{{ a.code }} — {{ a.name }}</option> }</select></label>
+              <label>الحساب في الدليل *<select class="input" id="glTrAccount" [(ngModel)]="e.accountId"><option value="">— اختر —</option>@for (a of d.accounts; track a.id) { @if (e.kind !== 'custody' || a.code.startsWith('1212')) { <option [value]="a.id">{{ a.code }} — {{ a.name }}</option> } }</select></label>
             }
+            @if (e.kind === 'custody') { <label>المسؤول عن العُهدة *<input class="input" id="glTrCustodian" [(ngModel)]="e.custodian"></label> }
             <label>البنك<input class="input" id="glTrBank" [(ngModel)]="e.bankName"></label>
             <label>رقم الحساب<input class="input" id="glTrNo" [(ngModel)]="e.accountNo"></label>
             @if (e.id) { <label style="align-self:end;"><input type="checkbox" id="glTrActive" [(ngModel)]="e.active"> شغّالة</label> }
@@ -238,7 +259,7 @@ export abstract class AccountingBase implements OnInit {
   readonly saving = signal(false);
   /** حالة طلب الاعتماد بالعربي (القيمة من المحرك بالإنجليزي) */
   apprLabel(s: string): string { return ({ Submitted: 'اتبعت', 'Under Review': 'تحت المراجعة', Approved: 'معتمد', Rejected: 'مرفوض', Returned: 'مرتجع للتعديل', Withdrawn: 'مسحوب', Cancelled: 'ملغي' } as Record<string, string>)[s] || s; }
-  readonly modal = signal<'account' | 'cc' | 'reopen' | 'closeAccept' | 'journal' | 'jdetail' | 'treasury' | 'batch' | null>(null);
+  readonly modal = signal<'account' | 'cc' | 'reopen' | 'closeAccept' | 'journal' | 'jdetail' | 'voucher' | 'treasury' | 'batch' | null>(null);
   readonly trs = signal<P | null>(null);
   readonly rc = signal<P | null>(null);
   readonly ops = signal<P | null>(null);
@@ -441,13 +462,13 @@ export abstract class AccountingBase implements OnInit {
   // ---------- الخزاين
   openTreasury(r: P | null) {
     this.error.set('');
-    this.e = r ? { id: r.id, rev: r.rev, code: r.code, name: r.name, bankName: r.bankName, accountNo: r.accountNo, active: r.active } : { id: '', code: '', name: '', kind: 'cash', accountId: '', bankName: '', accountNo: '' };
+    this.e = r ? { id: r.id, rev: r.rev, code: r.code, name: r.name, bankName: r.bankName, accountNo: r.accountNo, active: r.active, kind: r.kind, custodian: r.custodian } : { id: '', code: '', name: '', kind: 'cash', accountId: '', bankName: '', accountNo: '', custodian: '' };
     this.modal.set('treasury');
   }
   saveTreasury() {
     const e = this.e;
-    return this.run(() => e.id ? firstValueFrom(this.http.patch(`/api/v1/gl/treasuries/${encodeURIComponent(e.id)}`, { rev: e.rev, name: e.name, bankName: e.bankName, accountNo: e.accountNo, active: e.active }))
-      : firstValueFrom(this.http.post('/api/v1/gl/treasuries', { code: e.code, name: e.name, kind: e.kind, accountId: e.accountId, bankName: e.bankName, accountNo: e.accountNo }, this.headers())), e.id ? 'تم التعديل' : 'اتضافت الخزنة');
+    return this.run(() => e.id ? firstValueFrom(this.http.patch(`/api/v1/gl/treasuries/${encodeURIComponent(e.id)}`, { rev: e.rev, name: e.name, bankName: e.bankName, accountNo: e.accountNo, active: e.active, custodian: e.kind === 'custody' ? e.custodian : undefined }))
+      : firstValueFrom(this.http.post('/api/v1/gl/treasuries', { code: e.code, name: e.name, kind: e.kind, accountId: e.accountId, bankName: e.bankName, accountNo: e.accountNo, custodian: e.kind === 'custody' ? e.custodian : undefined }, this.headers())), e.id ? 'تم التعديل' : 'اتضافت الخزنة');
   }
 
   // ---------- القيود
@@ -458,17 +479,24 @@ export abstract class AccountingBase implements OnInit {
       : { id: '', date: this.jopts()?.today || '', description: '', lines: [this.blankLine(), this.blankLine()] };
     this.modal.set('journal');
   }
-  /** سند قبض/صرف: قيد يومية مسودة، سطر الخزنة جاهز والحساب المقابل بيختاره المستخدم؛ بيعدّي على نفس مسار الإرسال والاعتماد والترحيل */
-  async openVoucher(kind: 'in' | 'out', t: P) {
+  /** سند قبض RV / صرف CPV / تحويل TV: السيرفر بيعمل القيد ورقم السند، وبعدها نفس مسار الإرسال والاعتماد والترحيل */
+  async openVoucher(type: 'RV' | 'PV' | 'TV', t: P) {
     this.error.set('');
     if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options')));
-    const tr = { ...this.blankLine(), accountId: t.accountId, description: (kind === 'in' ? 'سند قبض — ' : 'سند صرف — ') + t.name };
-    const other = this.blankLine();
-    this.e = { id: '', date: this.jopts()?.today || '', description: (kind === 'in' ? 'سند قبض نقدية — ' : 'سند صرف نقدية — ') + t.name, lines: kind === 'in' ? [tr, other] : [other, tr], voucher: kind };
-    this.modal.set('journal');
+    const label = { RV: 'سند قبض — ', PV: 'سند صرف — ', TV: 'تحويل من ' }[type];
+    this.e = { type, date: this.jopts()?.today || '', treasuryId: t.id, treasuryName: t.name, toTreasuryId: '', accountId: '', costCenterId: '', amount: '', description: label + t.name };
+    this.modal.set('voucher');
   }
-  /** بيحط نفس المبلغ في سطر الخزنة وسطر الحساب المقابل (نسخ نص مش حساب) */
-  syncVoucher() { const v = String(this.e.vAmt ?? '').trim(); const ls = this.e.lines as P[]; const [d, c] = [ls[0], ls[1]]; /* أول سطر مدين وتاني سطر دائن في الحالتين */ d.debit = v; d.credit = ''; c.credit = v; c.debit = ''; }
+  async saveVoucher() {
+    const e = this.e;
+    this.jd.set(null);
+    await this.run(async () => {
+      const r: P = await firstValueFrom(this.http.post('/api/v1/gl/vouchers', { type: e.type, date: e.date, treasuryId: e.treasuryId, toTreasuryId: e.type === 'TV' ? e.toTreasuryId || undefined : undefined,
+        accountId: e.type === 'TV' ? undefined : e.accountId || undefined, costCenterId: e.type !== 'TV' && e.costCenterId ? e.costCenterId : undefined, amount: String(e.amount || '').trim(), description: e.description }, this.headers()));
+      this.jd.set(r);
+    }, 'اتحفظ السند (مسودة)');
+    if (this.jd() && !this.error()) { this.jAction = { reason: '', date: this.jopts()?.today || '' }; this.modal.set('jdetail'); }
+  }
   async saveJournal() {
     const e = this.e;
     this.jd.set(null);

@@ -682,6 +682,24 @@
     ],
     "type": "object"
    },
+   "ChequeDepositItemDto": {
+    "properties": {
+     "sourceId": {
+      "type": "string"
+     },
+     "sourceType": {
+      "enum": [
+       "client-collection"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "sourceType",
+     "sourceId"
+    ],
+    "type": "object"
+   },
    "ChequeItemDto": {
     "properties": {
      "sourceId": {
@@ -1372,6 +1390,30 @@
      "orderDate",
      "amount",
      "reason"
+    ],
+    "type": "object"
+   },
+   "CreateChequeDepositDto": {
+    "properties": {
+     "date": {
+      "example": "2026-12-23",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ChequeDepositItemDto"
+      },
+      "type": "array"
+     },
+     "treasuryId": {
+      "description": "حساب البنك",
+      "type": "string"
+     }
+    },
+    "required": [
+     "date",
+     "treasuryId",
+     "items"
     ],
     "type": "object"
    },
@@ -2590,10 +2632,15 @@
      "code": {
       "type": "string"
      },
+     "custodian": {
+      "description": "عُهدة: المسؤول عنها",
+      "type": "string"
+     },
      "kind": {
       "enum": [
        "cash",
-       "bank"
+       "bank",
+       "custody"
       ],
       "type": "string"
      },
@@ -7824,6 +7871,9 @@
      "bankName": {
       "type": "string"
      },
+     "custodian": {
+      "type": "string"
+     },
      "name": {
       "type": "string"
      },
@@ -8096,6 +8146,50 @@
      "result",
      "rev",
      "note"
+    ],
+    "type": "object"
+   },
+   "VoucherDto": {
+    "properties": {
+     "accountId": {
+      "description": "RV/PV: الحساب المقابل",
+      "type": "string"
+     },
+     "amount": {
+      "type": "string"
+     },
+     "costCenterId": {
+      "type": "string"
+     },
+     "date": {
+      "example": "2026-12-23",
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "toTreasuryId": {
+      "description": "TV بس",
+      "type": "string"
+     },
+     "treasuryId": {
+      "type": "string"
+     },
+     "type": {
+      "enum": [
+       "RV",
+       "PV",
+       "TV"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "type",
+     "date",
+     "treasuryId",
+     "amount",
+     "description"
     ],
     "type": "object"
    },
@@ -10310,6 +10404,65 @@
     "summary": "لوجو الشركة (PNG). من غير لوجو مرفوع بيحوّل للوجو الأصلي",
     "tags": [
      "v1 settings"
+    ]
+   }
+  },
+  "/api/v1/cheques/deposits": {
+   "post": {
+    "operationId": "ChequesController_deposit",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateChequeDepositDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إيداع شيكات واردة في البنك للتحصيل (متابعة، من غير قيد)",
+    "tags": [
+     "v1 cheques"
+    ]
+   }
+  },
+  "/api/v1/cheques/deposits/{sourceId}/cancel": {
+   "post": {
+    "operationId": "ChequesController_cancelDeposit",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "sourceId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إلغاء إيداع (الشيك يرجع للخزنة)",
+    "tags": [
+     "v1 cheques"
     ]
    }
   },
@@ -19477,6 +19630,36 @@
      }
     ],
     "summary": "تعديل خزنة (الاسم، وبيانات البنك، والإيقاف)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/vouchers": {
+   "post": {
+    "operationId": "JournalsController_voucher",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VoucherDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "سند قبض RV / صرف CPV / تحويل TV — قيد مسودة برقم سند؛ الصرف والتحويل مايتعدّوش الرصيد المتاح",
     "tags": [
      "v1 gl"
     ]

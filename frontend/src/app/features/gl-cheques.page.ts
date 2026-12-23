@@ -40,7 +40,7 @@ const OUTCOME: Record<string, string> = { cleared: 'اتحصّل / اتصرف', 
               <tbody>
                 @for (r of d.rows; track r.sourceType + r.sourceId) {
                   <tr>@if (can('add')) { <td><input type="checkbox" class="chq-pick" [checked]="picked().has(key(r))" (change)="toggle(r, dir)"></td> }
-                    <td style="font-family:monospace;">{{ r.code }}</td><td style="font-family:monospace;">{{ r.ref || '—' }}</td><td>{{ r.bank || '—' }}</td><td [style.color]="overdue(r) ? 'var(--danger,#b3261e)' : null">{{ r.due || '—' }}@if (overdue(r)) { <span class="badge badge-err">متأخر</span> } @else if (soon(r)) { <span class="badge badge-warn">خلال 7 أيام</span> }</td><td>{{ r.sourceTypeLabel }}</td><td>{{ r.partyName }}</td><td>{{ r.date }}</td><td style="text-align:left;">{{ m(r.amount) }}</td></tr>
+                    <td style="font-family:monospace;">{{ r.code }}@if (r.depositDate) { <br><span class="badge badge-muted chq-deposited">في البنك من {{ r.depositDate }}</span> @if (can('edit')) { <button type="button" class="btn btn-outline btn-sm chq-undeposit" (click)="undeposit(r)">رجّعه الخزنة</button> } }</td><td style="font-family:monospace;">{{ r.ref || '—' }}</td><td>{{ r.bank || '—' }}</td><td [style.color]="overdue(r) ? 'var(--danger,#b3261e)' : null">{{ r.due || '—' }}@if (overdue(r)) { <span class="badge badge-err">متأخر</span> } @else if (soon(r)) { <span class="badge badge-warn">خلال 7 أيام</span> }</td><td>{{ r.sourceTypeLabel }}</td><td>{{ r.partyName }}</td><td>{{ r.date }}</td><td style="text-align:left;">{{ m(r.amount) }}</td></tr>
                 } @empty { <tr><td [attr.colspan]="can('add') ? 9 : 8" style="text-align:center;color:var(--ink-soft);padding:24px;">مفيش شيكات {{ dir === 'in' ? 'تحت التحصيل' : 'تحت الصرف' }}</td></tr> }
               </tbody>
               <tfoot><tr><td [attr.colspan]="can('add') ? 8 : 7" style="font-weight:700;">الإجمالي ({{ d.totals.count }} شيك)</td><td class="chq-total" style="text-align:left;font-weight:700;">{{ m(d.totals.amount) }}</td></tr></tfoot>
@@ -63,6 +63,13 @@ const OUTCOME: Record<string, string> = { cleared: 'اتحصّل / اتصرف', 
                   <input id="chqNotes" class="input" placeholder="ملاحظات (اختياري)" [(ngModel)]="f.notes" style="min-width:200px;">
                   <button type="button" class="btn btn-primary btn-sm" id="chqSave" [disabled]="saving() || !f.date" (click)="save()">تسجيل الإشعار</button>
                 </div>
+                @if (dir === 'in') {
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;">
+                    <span style="font-size:12.5px;">أو سجّل إيداعهم في البنك للتحصيل:</span>
+                    <select id="chqDepBank" class="input" [(ngModel)]="f.depositBankId"><option value="">— البنك —</option>@for (t of treasuries(); track t.id) { @if (t.kind === 'bank') { <option [value]="t.id">{{ t.name }}</option> } }</select>
+                    <button type="button" class="btn btn-outline btn-sm" id="chqDeposit" [disabled]="saving() || !f.date || !f.depositBankId" (click)="deposit()">إيداع</button>
+                  </div>
+                }
                 <p style="font-size:12px;color:var(--ink-soft);margin:8px 0 0;">القيد بيتولّد من «الترحيل من المستندات» (نوع «إشعار شيكات») بعد اعتماد المدير المالي للقالب.</p>
               </div>
             }
@@ -149,6 +156,18 @@ export class GlChequesPage implements OnInit {
       this.done.set(`اتسجّل الإشعار ${r.code} — ${r.count} شيك بإجمالي ${money(r.total)}`);
       this.picked.set(new Map()); this.pickDir.set(''); this.f = { ...this.f, outcome: 'cleared', treasuryId: '', notes: '' }; await this.load();
     } catch (e) { this.error.set(errorMessage(e)); } finally { this.saving.set(false); }
+  }
+  async deposit() {
+    this.saving.set(true); this.error.set(''); this.done.set('');
+    try {
+      const items = [...this.picked().values()].map((r) => ({ sourceType: r.sourceType, sourceId: r.sourceId }));
+      const r = await firstValueFrom(this.http.post<P>(`${API}/deposits`, { date: this.f.date, treasuryId: this.f.depositBankId, items }, this.idem()));
+      this.done.set(`اتسجّل إيداع ${r.count} شيك في البنك`); this.picked.set(new Map()); this.pickDir.set(''); await this.load();
+    } catch (e) { this.error.set(errorMessage(e)); } finally { this.saving.set(false); }
+  }
+  async undeposit(r: P) {
+    this.error.set(''); this.done.set('');
+    try { await firstValueFrom(this.http.post(`${API}/deposits/${encodeURIComponent(r.sourceId)}/cancel`, {}, this.idem())); this.done.set(`الشيك ${r.code} رجع الخزنة`); await this.load(); } catch (e) { this.error.set(errorMessage(e)); }
   }
   async cancel(r: P) {
     const reason = window.prompt('سبب إلغاء الإشعار (3 حروف على الأقل)') ?? '';

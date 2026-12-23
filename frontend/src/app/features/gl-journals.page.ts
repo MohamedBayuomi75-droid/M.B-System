@@ -27,7 +27,7 @@ import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_MODALS } from './account
               <thead><tr><th>الرقم</th><th>التاريخ</th><th>البيان</th><th>الإجمالي</th><th>الحالة</th><th>عمله</th><th></th></tr></thead>
               <tbody>
                 @for (r of d.rows; track r.id) {
-                  <tr [attr.data-id]="r.id"><td style="font-family:monospace;white-space:nowrap;">{{ r.number || '—' }}</td><td>{{ r.date }}</td><td>{{ r.description }}</td><td style="text-align:left;">{{ money(r.total) }}</td>
+                  <tr [attr.data-id]="r.id"><td style="font-family:monospace;white-space:nowrap;">{{ r.number || '—' }}@if (r.voucherNo) { <br><small class="gl-voucher">{{ r.voucherNo }}</small> }</td><td>{{ r.date }}</td><td>{{ r.description }}</td><td style="text-align:left;">{{ money(r.total) }}</td>
                     <td><span class="badge {{ r.status === 'posted' ? 'badge-ok' : r.status === 'cancelled' ? 'badge-muted' : r.status === 'approved' ? 'badge-warn' : 'badge-muted' }}">{{ r.statusLabel }}</span></td><td>{{ r.createdBy }}</td>
                     <td><button type="button" class="icon-btn btn-view-j" [attr.data-id]="r.id" title="التفاصيل" (click)="openJournalDetail(r.id)">👁️</button></td></tr>
                 } @empty { <tr><td colspan="7" style="text-align:center;color:var(--ink-soft);padding:24px;">لا قيود — اضغط «+ قيد جديد»</td></tr> }
