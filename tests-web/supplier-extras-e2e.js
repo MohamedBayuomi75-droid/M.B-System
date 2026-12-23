@@ -32,7 +32,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   const navHas = async (p) => {
     const here = page.url();
     for (const s of ['warehouses', 'subcontractors', 'reports', 'archive', 'settings', 'accounts', 'clients']) {
-      await page.goto(url + '/app/section/' + s); await page.waitForTimeout(500);
+      await page.goto(url + '/app/section/' + s); await page.waitForSelector('#sectionBoards a[href]', { timeout: 15000 }).catch(() => {}); await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
       const h = await page.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')));
       if (h.some((x) => x.endsWith('/app/' + p))) { await page.goto(here); return true; }
     }
