@@ -40,11 +40,17 @@ export class ClientQuantitiesRepository {
   }
   /** استبدال البنود كلها جوه نفس معاملة التعديل (الأصل محفوظ في سجل التدقيق) */
   async replaceItems(em: Tx, k: Kind, id: string, items: ItemOut[]): Promise<void> {
+    const old: { id: string; code: string | null; name: string | null }[] = k === 'boq' ? await em.query(`SELECT id::text AS id, code, name FROM client_boq_items WHERE boq_id = $1 ORDER BY line_no`, [id]) : [];
+    const keyOf = (x: { code?: string | null; name?: string | null }) => `${x.code ?? ''}|${x.name ?? ''}`;
+    const takeId = (x: { code?: string | null; name?: string | null }): string | null => {
+      const at = old.findIndex((o) => keyOf(o) === keyOf(x));
+      return at < 0 ? null : old.splice(at, 1)[0].id;
+    };
     await em.query(`DELETE FROM ${T[k].items} WHERE ${T[k].fk} = $1`, [id]);
     let n = 0;
     for (const i of items) {
       n += 1;
-      if (k === 'boq') await em.query(`INSERT INTO client_boq_items (boq_id, line_no, code, name, unit, qty, price, total) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, [id, n, i.code, i.name, i.unit, i.qty, i.price, i.total]);
+      if (k === 'boq') await em.query(`INSERT INTO client_boq_items (boq_id, line_no, code, name, unit, qty, price, total, id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8, coalesce($9::uuid, gen_random_uuid()))`, [id, n, i.code, i.name, i.unit, i.qty, i.price, i.total, takeId(i)]);
       else await em.query(`INSERT INTO client_survey_items (survey_id, line_no, code, name, unit, method, length, width, height, count_n, qty, price, total, notes, is_header) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
         [id, n, i.code, i.name, i.unit, i.method, i.length, i.width, i.height, i.countN, i.qty, i.price, i.total, i.notes, i.isHeader]);
     }

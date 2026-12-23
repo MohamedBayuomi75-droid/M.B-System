@@ -6,6 +6,7 @@ import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
 import { TransactionRunner } from '../common/transaction';
+import { FundsService } from '../gl/funds.service';
 import { GlService } from '../gl/gl.service';
 import { TaxesService } from '../finance-rules/taxes.service';
 import { NumberingService } from '../numbering/numbering.service';
@@ -40,7 +41,7 @@ const fixed = (b: ReturnType<typeof balances>) => Object.fromEntries(Object.entr
 export class SubcontractorsService implements OnModuleInit {
   constructor(private readonly repo: SubcontractorsRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService,
     private readonly approvals: ApprovalsService, private readonly audit: AuditService,
-    private readonly gl: GlService, private readonly taxes: TaxesService) {}
+    private readonly gl: GlService, private readonly taxes: TaxesService, private readonly funds: FundsService) {}
 
   private static readonly VAT_CODES = ['VAT-CONSTR-NEW', 'VAT-CONSTR-TRANS', 'SCH-CONSTR'];
   /** النسب المعتمدة السارية على تاريخ المستخلص (ق.م حسب تاريخ العقد، والخصم تحت الحساب) — null لو مفيش */
@@ -343,6 +344,7 @@ export class SubcontractorsService implements OnModuleInit {
         const dup = await this.repo.chequeExists(em, dto.subcontractorId, no);
         if (dup) throw new ConflictException(err(409, 'DUPLICATE_CHEQUE', 'رقم الشيك ده متسجّل قبل كده لنفس المقاول'));
       }
+      if (dto.method !== 'شيك') await this.funds.assertTreasury(em, treasuryId, amount);
       const id = await this.repo.newId(em); const y = year();
       const n = await this.numbering.issue(em, `${SUB_PAY_DOC_TYPE}:${y}`, SUB_PAY_DOC_TYPE, id, u.id);
       await this.repo.insert(em, 'subcontractor_payments', { id, code: `SCP-${y}-${pad(n)}`, subcontractor_id: dto.subcontractorId, kind: dto.kind, pay_date: dto.date, amount: amount.toFixed(),

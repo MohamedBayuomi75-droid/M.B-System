@@ -116,6 +116,13 @@ export class PostingRepository {
       FROM supply_extracts e WHERE e.status = 'معتمد' AND e.extract_date BETWEEN $1 AND $2
       AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'supply-extract' AND j.source_id = e.id::text AND j.status <> 'cancelled') ORDER BY e.extract_date, e.code, e.id`, [from, to]);
   }
+  /** فواتير الإيراد المعتمدة (وبيع الخامات بعد ما الصرف اتسجّل) اللي مالهاش قيد شغّال */
+  revenueInvoiceDocs(from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
+    return this.m(em).query(`SELECT i.id::text AS id, jsonb_build_object('id', i.id::text, 'code', i.code, 'description', i.description, 'customerId', i.customer_id, 'projectId', i.project_id,
+        'settlement', i.settlement, 'treasuryId', i.treasury_id, 'accountId', i.account_id, 'amount', i.amount::text, 'cost', i.cost::text, 'date', to_char(i.invoice_date, 'YYYY-MM-DD')) AS data
+      FROM revenue_invoices i WHERE i.status = 'معتمد' AND (i.kind <> 'material_sale' OR i.movement_id IS NOT NULL) AND i.invoice_date BETWEEN $1 AND $2
+      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'revenue-invoice' AND j.source_id = i.id::text AND j.status <> 'cancelled') ORDER BY i.invoice_date, i.code, i.id`, [from, to]);
+  }
   /** قيود اتولّدت من مستندات ولسه ما اترحّلتش (مسودة أو مستنية اعتماد الدفعة) */
   waitingJournals(): Promise<{ source_type: string; n: number }[]> {
     return this.ds.query(`SELECT source_type, count(*)::int AS n FROM gl_journals WHERE source_type IS NOT NULL AND status NOT IN ('posted', 'cancelled') GROUP BY source_type`);

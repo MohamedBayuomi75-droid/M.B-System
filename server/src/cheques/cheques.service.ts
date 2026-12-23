@@ -4,6 +4,7 @@ import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { Money } from '../common/money';
 import { TransactionRunner } from '../common/transaction';
+import { FundsService } from '../gl/funds.service';
 import { GlService } from '../gl/gl.service';
 import { NumberingService } from '../numbering/numbering.service';
 import { CancelChequeNoticeDto, CreateChequeDepositDto, CreateChequeNoticeDto } from './cheques.dto';
@@ -24,7 +25,7 @@ const TYPE_LABEL: Record<string, string> = { 'client-collection': 'تحصيل ع
  */
 @Injectable()
 export class ChequesService {
-  constructor(private readonly repo: ChequesRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly audit: AuditService, private readonly gl: GlService) {}
+  constructor(private readonly repo: ChequesRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly audit: AuditService, private readonly gl: GlService, private readonly funds: FundsService) {}
 
   private dto(r: SettlementRow) {
     return { id: r.id, noticeId: r.notice_id, noticeCode: r.notice_code, direction: r.direction, outcome: r.outcome, sourceType: r.source_type, sourceTypeLabel: TYPE_LABEL[r.source_type] ?? r.source_type, sourceId: r.source_id, sourceCode: r.source_code,
@@ -69,6 +70,12 @@ export class ChequesService {
         }
         if (cleared && direction === 'in' && !given && !s.depositTreasuryId) throw new BadRequestException(err(400, 'TREASURY_REQUIRED', 'اختار البنك اللي اتحصّل فيه الشيك'));
         srcs.push(s);
+      }
+      // الشيك الصادر: الصرف الفعلي من البنك هو وقت إشعار الصرف — لازم رصيد
+      if (cleared && direction === 'out') {
+        const perBank = new Map<string, Money>();
+        for (const s of srcs) { const t = given ?? (s.treasuryId || ''); if (t) perBank.set(t, (perBank.get(t) ?? Money.zero()).plus(s.amount)); }
+        for (const [t, sum] of perBank) await this.funds.assertTreasury(em, t, sum);
       }
       const noticeId = await this.repo.newId(em); const y = year();
       const n = await this.numbering.issue(em, `${CHEQUE_DOC_TYPE}:${y}`, CHEQUE_DOC_TYPE, noticeId, u.id);

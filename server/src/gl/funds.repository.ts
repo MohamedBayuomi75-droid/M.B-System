@@ -18,15 +18,32 @@ export class FundsRepository {
   async postedBalance(accountId: string, em?: EntityManager): Promise<string> {
     return (await this.m(em).query(`SELECT coalesce(sum(l.debit - l.credit), 0)::text AS s FROM gl_journal_lines l JOIN gl_journals j ON j.id = l.journal_id WHERE j.status = 'posted' AND l.account_id = $1`, [accountId]))[0].s;
   }
-  /** ملتزم بيه ولسه ماترحّلش: مصروفات معتمدة، ودفعاتها، وسندات الصرف والتحويل */
+  async accountIdOfTreasury(treasuryId: string, em?: EntityManager): Promise<string | null> { return (await this.m(em).query(`SELECT account_id FROM treasuries WHERE id::text = $1`, [treasuryId]))[0]?.account_id ?? null; }
+
+  /**
+   * ملتزم بيه ولسه ماترحّلش من الحساب ده: مصروفات معتمدة ودفعاتها، وسندات الصرف والتحويل، ودفعات الموردين ومقاولي الباطن
+   * وصرف المستحقات (غير الشيكات)، والشيكات الصادرة اللي اتصرفت. اللي تاريخه قبل الأرصدة الافتتاحية داخل في الافتتاحي.
+   */
   async committed(accountId: string, em?: EntityManager): Promise<string> {
     const posted = (type: string, id: string) => `EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = '${type}' AND j.source_id = ${id} AND j.status = 'posted')`;
-    return (await this.m(em).query(`SELECT (
-      coalesce((SELECT sum(g.total) FROM general_expenses g LEFT JOIN gl_accounts k ON k.system_key = ${PAY_KEY_SQL('g.pay_method')}
-        WHERE g.status = 'معتمد' AND g.pay_method IN ('cash', 'sites', 'bank') AND coalesce(g.pay_account_id, k.id) = $1 AND NOT ${posted('expense-item', 'g.id::text')}), 0)
+    const mine = (col: string) => `${col} IN (SELECT id::text FROM treasuries WHERE account_id = $1)`;
+    const legacy = (collection: string, type: string, extra: string) => `coalesce((SELECT sum((r.data->>'amount')::numeric) FROM legacy_records r, o
+        WHERE r.collection = '${collection}' AND r.deleted_at IS NULL AND ${mine("r.data->>'treasuryId'")} AND ${extra}
+          AND coalesce(r.data->>'date', '') >= o.d AND NOT ${posted(type, 'r.id')}), 0)`;
+    return (await this.m(em).query(`WITH o AS (SELECT coalesce((SELECT to_char(min(as_of), 'YYYY-MM-DD') FROM gl_opening_sets WHERE status = 'posted'), '') AS d)
+      SELECT (
+      coalesce((SELECT sum(g.total) FROM general_expenses g LEFT JOIN gl_accounts k ON k.system_key = ${PAY_KEY_SQL('g.pay_method')}, o
+        WHERE g.status = 'معتمد' AND g.pay_method IN ('cash', 'sites', 'bank') AND coalesce(g.pay_account_id, k.id) = $1
+          AND to_char(g.expense_date, 'YYYY-MM-DD') >= o.d AND NOT ${posted('expense-item', 'g.id::text')}), 0)
       + coalesce((SELECT sum(p.amount) FROM general_expense_payments p LEFT JOIN gl_accounts k ON k.system_key = ${PAY_KEY_SQL('p.pay_method')}
         WHERE p.status = 'مسجّلة' AND coalesce(p.pay_account_id, k.id) = $1 AND NOT ${posted('expense-payment', 'p.id::text')}), 0)
       + coalesce((SELECT sum(l.credit) FROM gl_journal_lines l JOIN gl_journals v ON v.id = l.journal_id
-        WHERE v.voucher_type IN ('PV', 'TV') AND v.status NOT IN ('posted', 'cancelled') AND l.account_id = $1), 0))::text AS s`, [accountId]))[0].s;
+        WHERE v.voucher_type IN ('PV', 'TV') AND v.status NOT IN ('posted', 'cancelled') AND l.account_id = $1), 0)
+      + ${legacy('ledger.payments', 'supplier-payment', "r.data->>'direction' = 'pay' AND coalesce(r.data->>'method', '') <> 'شيك'")}
+      + ${legacy('workerPayments', 'worker-payment', "r.data->>'type' = 'pay'")}
+      + coalesce((SELECT sum(s.amount) FROM subcontractor_payments s, o WHERE s.status = 'سارية' AND coalesce(s.method, '') <> 'شيك' AND ${mine('s.treasury_id')}
+          AND to_char(s.pay_date, 'YYYY-MM-DD') >= o.d AND NOT ${posted('subcontractor-payment', 's.id::text')}), 0)
+      + coalesce((SELECT sum(c.amount) FROM cheque_settlements c WHERE c.status = 'مسجّل' AND c.direction = 'out' AND c.outcome = 'cleared' AND ${mine('c.treasury_id')}
+          AND NOT ${posted('cheque-settlement', 'c.id::text')}), 0))::text AS s`, [accountId]))[0].s;
   }
 }

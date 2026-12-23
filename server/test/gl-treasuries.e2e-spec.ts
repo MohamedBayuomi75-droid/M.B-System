@@ -26,6 +26,7 @@ describe('10.3 treasuries and banks', () => {
     acc = (await newUser(t, admin, 'tr_acc', 'glAccountant')).token;
     await post(`${G}/accounts/load-template`);
     for (const r of (await get(`${G}/accounts`)).rows) code[r.code] = r.id;
+    await post(`${G}/fiscal-years`, { year: 2027 });
   });
   afterAll(async () => t?.close());
 
@@ -63,6 +64,10 @@ describe('10.3 treasuries and banks', () => {
     expect((await pay()).body.code).toBe('TREASURY_REQUIRED');
     expect((await pay({ treasuryId: 'nope' })).body.code).toBe('TREASURY_UNKNOWN');
     const cash = opts.rows.find((r: { code: string }) => r.code === 'CASH-1').id;
+    // رصيد للخزنة: الدفع بقى مايتعدّاش المتاح (الدفعة 3)
+    await t.ds.query(`INSERT INTO gl_journals (id, date, status, source, total, created_by) VALUES ('fund-open', '2027-01-01', 'draft', 'manual', 1000, gen_random_uuid())`);
+    await t.ds.query(`INSERT INTO gl_journal_lines (journal_id, line_no, account_id, debit, credit) VALUES ('fund-open', 1, $1, 1000, 0), ('fund-open', 2, $2, 0, 1000)`, [code['1211'], code['3111']]);
+    await t.ds.query(`UPDATE gl_journals SET status = 'posted', number = 'FUND-OPEN', posted_by = gen_random_uuid(), posted_at = now() WHERE id = 'fund-open'`);
     const p = await pay({ treasuryId: cash });
     expect(p.status).toBe(201);
     const [rec] = await t.ds.query(`SELECT data->>'treasuryId' AS tr FROM legacy_records WHERE collection = 'ledger.payments' AND id = $1`, [p.body.id]);
@@ -87,6 +92,6 @@ describe('10.3 treasuries and banks', () => {
     j = await get(`${G}/journals/${j.id}`);
     expect((await post(`${G}/journals/${j.id}/post`, { rev: j.rev }, fm.token)).body.status).toBe('posted');
     const rows = (await get(`${G}/treasuries`, acc)).rows;
-    expect(rows.map((r: { code: string; balance: string }) => [r.code, r.balance])).toEqual([['CASH-1', '5000.00'], ['BANK-1', '0.00']]);
+    expect(rows.map((r: { code: string; balance: string }) => [r.code, r.balance])).toEqual([['CASH-1', '6000.00'], ['BANK-1', '0.00']]);
   });
 });

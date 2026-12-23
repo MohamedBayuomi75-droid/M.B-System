@@ -33,7 +33,7 @@ interface Summary {
       </div>
       <nav class="sp-actions sp-links">
         <a id="spDetails" [routerLink]="cost ? '/costs' : '/expenses'">السجلات التفصيلية</a>
-        <a [routerLink]="cost ? '/expenses' : '/costs-summary'">{{ cost ? 'المصروفات' : 'تكاليف المشروعات' }}</a>
+        <a [routerLink]="cost ? '/expenses' : '/costs'">{{ cost ? 'المصروفات' : 'تكاليف المشروعات' }}</a>
       </nav>
       } @else if (data()) { <div class="sp-actions"><button type="button" class="btn btn-outline btn-sm" id="spExport" (click)="exportXlsx()">تصدير ملخص الفروع</button></div> }
       @if (error()) { <div class="alert alert-error" role="alert">{{ error() }}</div> }
@@ -92,8 +92,10 @@ export class SpendPage implements OnInit {
   protected readonly session = inject(SessionService);
   /** جوه صفحة المصروفات: ملخص مجموعة 6 من غير رأس صفحة */
   @Input() embedded = false;
+  /** الملخص المدمج جوه صفحة السجلات بياخد نوعه من هنا */
+  @Input('side') embeddedSide?: 'cost' | 'expense';
   private readonly routeSide: 'cost' | 'expense' | undefined = inject(ActivatedRoute).snapshot.data['side'];
-  protected get side(): 'cost' | 'expense' { return this.embedded ? 'expense' : this.routeSide ?? 'expense'; }
+  protected get side(): 'cost' | 'expense' { return this.embedded ? this.embeddedSide ?? 'expense' : this.routeSide ?? 'expense'; }
   protected get cost(): boolean { return this.side === 'cost'; }
 
   readonly data = signal<Summary | null>(null);
@@ -107,7 +109,7 @@ export class SpendPage implements OnInit {
 
   ngOnInit(): void {
     // من غير صلاحية التقارير: على طول لصفحة السجلات، عشان الإدخال مايضيعش
-    if (!this.session.can('gl.reports')) { void this.router.navigateByUrl(this.cost ? '/costs' : '/expenses', { replaceUrl: true }); return; }
+    if (!this.session.can('gl.reports')) { if (!this.embedded) void this.router.navigateByUrl(this.cost ? '/costs' : '/expenses', { replaceUrl: true }); return; }
     void this.load();
   }
 

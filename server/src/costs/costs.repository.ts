@@ -22,6 +22,43 @@ export class CostsRepository {
     if (sig !== this.subcontract.sig) this.subcontract = { sig, rows };
     return this.subcontract.rows;
   }
+  private general: { sig: string; rows: Record<string, unknown>[] } = { sig: '[]', rows: [] };
+  /** المصروفات المعتمدة المخصّصة لمشروع (من غير توزيع = على مشروعها؛ الموزّعة = نصيب كل مشروع). المسودة وبانتظار الاعتماد مش تكلفة */
+  async generalRows(em: EntityManager = this.ds.manager): Promise<Record<string, unknown>[]> {
+    const rows = await em.query(`SELECT x.id, coalesce(r.data->>'name', '') AS project, to_char(g.expense_date, 'YYYY-MM-DD') AS date, x.amount::text AS amount, g.description AS note, g.party_name AS party, g.code, g.boq_item_id::text AS "boqItemId"
+      FROM (SELECT g.id::text AS id, g.id AS expense_id, g.project_id, g.total AS amount FROM general_expenses g WHERE g.project_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM general_expense_allocations a WHERE a.expense_id = g.id)
+        UNION ALL SELECT a.expense_id::text || ':' || a.line_no, a.expense_id, a.project_id, a.amount FROM general_expense_allocations a) x
+      JOIN general_expenses g ON g.id = x.expense_id AND g.status = 'معتمد'
+      JOIN legacy_records r ON r.collection = 'projects' AND r.id = x.project_id ORDER BY x.id`);
+    const sig = JSON.stringify(rows);
+    if (sig !== this.general.sig) this.general = { sig, rows };
+    return this.general.rows;
+  }
+  /** بنود مقايسات المشروع السارية وموازنة كل بند */
+  boqItems(projectId: string): Promise<{ id: string; boq_code: string; boq_title: string; code: string | null; name: string | null; unit: string | null; total: string; budget: string | null }[]> {
+    return this.ds.query(`SELECT i.id::text AS id, q.code AS boq_code, q.title AS boq_title, i.code, i.name, i.unit, i.total::text AS total, b.budget::text AS budget
+      FROM client_boqs q JOIN client_boq_items i ON i.boq_id = q.id LEFT JOIN boq_budgets b ON b.boq_item_id = i.id
+      WHERE q.project_id = $1 AND q.status = 'ساري' ORDER BY q.code, i.line_no`, [projectId]);
+  }
+  /** مشروع بند المقايسة (null = البند مش موجود أو مقايسته ملغاة) */
+  async boqProject(itemId: string): Promise<string | null> {
+    return (await this.ds.query(`SELECT q.project_id FROM client_boq_items i JOIN client_boqs q ON q.id = i.boq_id AND q.status = 'ساري' WHERE i.id::text = $1`, [itemId]))[0]?.project_id ?? null;
+  }
+  async setBoqBudget(itemId: string, budget: string | null, by: string): Promise<void> {
+    if (budget === null) await this.ds.query(`DELETE FROM boq_budgets WHERE boq_item_id::text = $1`, [itemId]);
+    else await this.ds.query(`INSERT INTO boq_budgets (boq_item_id, budget, updated_by) VALUES ($1, $2, $3) ON CONFLICT (boq_item_id) DO UPDATE SET budget = $2, updated_by = $3, updated_at = now()`, [itemId, budget, by]);
+  }
+  /** مجمع المصاريف الإدارية: المصروفات المعتمدة على حسابات 6 اللي مش على مشروع */
+  async adminPool(from: string, to: string): Promise<string> {
+    return (await this.ds.query(`SELECT coalesce(sum(g.total), 0)::text AS s FROM general_expenses g JOIN gl_accounts a ON a.id = g.account_id
+      WHERE g.status = 'معتمد' AND g.project_id IS NULL AND a.code LIKE '6%' AND NOT EXISTS (SELECT 1 FROM general_expense_allocations x WHERE x.expense_id = g.id)
+        AND g.expense_date BETWEEN $1::date AND $2::date`, [from, to]))[0].s;
+  }
+  /** تكلفة كل مشروع في الأستاذ (قيود مرحّلة على الفرع 5) — للمطابقة مع التكلفة التشغيلية */
+  ledgerByProject(): Promise<{ project_id: string; net: string }[]> {
+    return this.ds.query(`SELECT cc.project_id, sum(l.debit - l.credit)::text AS net FROM gl_journal_lines l JOIN gl_journals j ON j.id = l.journal_id JOIN gl_accounts a ON a.id = l.account_id
+      JOIN cost_centers cc ON cc.id = l.cost_center_id WHERE j.status = 'posted' AND a.code LIKE '5%' AND coalesce(j.source_type, '') <> 'year-closing' AND cc.project_id IS NOT NULL GROUP BY 1`);
+  }
   async doc(key: string, em: EntityManager = this.ds.manager): Promise<{ data: unknown; rev: number } | null> {
     const [r] = await em.query(`SELECT data, rev FROM docs WHERE key = $1`, [key]);
     return r ? { data: r.data, rev: Number(r.rev) } : null;

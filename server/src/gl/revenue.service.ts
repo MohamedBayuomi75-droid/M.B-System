@@ -17,7 +17,8 @@ export class RevenueService {
 
   async summary(u: AuthUser, q: RevenueQuery) {
     if (!hasPagePermission(u.permissions, 'gl.reports', 'view')) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية تقارير المحاسبة' });
-    const [rows, projects] = await Promise.all([this.repo.rows(q.from || null, q.to || null, q.projectId || null), this.repo.projects()]);
+    const [rows, projects, changeOrders] = await Promise.all([this.repo.rows(q.from || null, q.to || null, q.projectId || null), this.repo.projects(),
+      this.repo.changeOrders(q.from || null, q.to || null, q.projectId || null)]);
     const add = (list: typeof rows, key: 'due' | 'collected') => list.reduce((a, r) => a.plus(String(r[key] ?? '0')), Money.zero());
     const due = add(rows, 'due');
     const collected = add(rows, 'collected');
@@ -33,7 +34,7 @@ export class RevenueService {
         const list = rows.filter((r) => r.family === code);
         return { code, name, due: add(list, 'due').toFixed(), count: list.length };
       }),
-      rows, projects,
+      rows, projects, changeOrders,
     };
   }
 }

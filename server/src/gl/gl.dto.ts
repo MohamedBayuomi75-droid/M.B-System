@@ -111,7 +111,7 @@ export class UpdateTreasuryDto {
 
 // ---------------- 10.4 الترحيل من المستندات
 export class GenerateBatchDto {
-  @ApiProperty({ enum: ['supplier-invoice', 'supplier-return', 'supplier-payment', 'worker-payment', 'cost', 'expense-advance', 'expense-general', 'labor-accrual', 'equipment-accrual', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'stock-receipt', 'stock-issue', 'stock-adjustment', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal', 'cheque-settlement', 'supply-extract', 'expense-item', 'expense-prepaid', 'expense-payment'] }) @IsIn(['supplier-invoice', 'supplier-return', 'supplier-payment', 'worker-payment', 'cost', 'expense-advance', 'expense-general', 'labor-accrual', 'equipment-accrual', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'stock-receipt', 'stock-issue', 'stock-adjustment', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal', 'cheque-settlement', 'supply-extract', 'expense-item', 'expense-prepaid', 'expense-payment']) docType: string;
+  @ApiProperty({ enum: ['supplier-invoice', 'supplier-return', 'supplier-payment', 'worker-payment', 'cost', 'expense-advance', 'expense-general', 'labor-accrual', 'equipment-accrual', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'stock-receipt', 'stock-issue', 'stock-adjustment', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal', 'cheque-settlement', 'supply-extract', 'revenue-invoice', 'expense-item', 'expense-prepaid', 'expense-payment'] }) @IsIn(['supplier-invoice', 'supplier-return', 'supplier-payment', 'worker-payment', 'cost', 'expense-advance', 'expense-general', 'labor-accrual', 'equipment-accrual', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'stock-receipt', 'stock-issue', 'stock-adjustment', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal', 'cheque-settlement', 'supply-extract', 'revenue-invoice', 'expense-item', 'expense-prepaid', 'expense-payment']) docType: string;
   @ApiProperty() @Matches(DATE) dateFrom: string;
   @ApiProperty() @Matches(DATE) dateTo: string;
 }
@@ -193,5 +193,9 @@ export class SpendQuery extends RevenueQuery {
   @ApiProperty({ enum: ['cost', 'expense'] }) @IsIn(['cost', 'expense']) side!: 'cost' | 'expense';
 }
 export class PositionQuery {
+  @ApiPropertyOptional() @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) asOf?: string;
+}
+export class OpenItemsQuery {
+  @ApiProperty({ enum: ['receivable', 'payable'] }) @IsIn(['receivable', 'payable']) side!: 'receivable' | 'payable';
   @ApiPropertyOptional() @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) asOf?: string;
 }

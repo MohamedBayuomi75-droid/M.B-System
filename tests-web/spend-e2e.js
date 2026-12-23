@@ -17,17 +17,14 @@ const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
     await page.click('#expSummary > summary');
     await page.waitForSelector('#expSummary #spTable');
     ok((await page.locator('#expSummary .sp-card[data-fam="61"]').count()) === 1, 'ملخص الفروع جوه صفحة المصروفات');
-    for (const [route, title, fam] of [['costs-summary', 'تكاليف المشروعات', '512']]) {
-      console.log('[' + title + ']');
-      await page.goto(url + '/app/' + route);
-      await page.waitForSelector('#spTable');
-      ok((await page.textContent('.page-title')).trim() === title, 'العنوان');
-      ok((await page.locator('.sp-card[data-fam="' + fam + '"]').count()) === 1, 'كارت الفرع من الدليل');
-      ok((await page.locator('#spDetails').count()) === 1, 'لينك السجلات التفصيلية');
-      if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + route + '.png', fullPage: true });
-    }
-    await page.click('#spAdd');
-    await page.waitForSelector('#gxModal');
+    console.log('[الرابط القديم لملخص التكاليف]');
+    await page.goto(url + '/app/costs-summary');
+    await page.waitForSelector('#costSummary');
+    ok(new URL(page.url()).pathname === '/app/costs', 'بيتحوّل لصفحة التكاليف');
+    await page.click('#costSummary > summary');
+    await page.waitForSelector('#costSummary #spTable');
+    ok((await page.locator('#costSummary .sp-card[data-fam="512"]').count()) === 1, 'ملخص الفروع جوه صفحة التكاليف');
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + 'costs.png', fullPage: true });
     await page.goto(url + '/app/expenses?add=expense');
     await page.waitForSelector('#gxModal');
     ok(true, 'رابط «مصروف جديد» بيفتح نافذة الإدخال');

@@ -101,7 +101,7 @@ export class InventoryService {
   }
 
   /** كتابة حركة + تحديث تكلفة الصنف في معاملة المزامنة نفسها (تحت قفل الكتابة العام) */
-  private async post(u: AuthUser, kind: 'receipt' | 'issue', dto: ReceiptDto | IssueDto, req: Request, invoiceLine?: number, ret?: SupplierReturnOutDto) {
+  private async post(u: AuthUser, kind: 'receipt' | 'issue', dto: ReceiptDto | IssueDto, req: Request, invoiceLine?: number, ret?: SupplierReturnOutDto, tag?: Record<string, unknown>) {
     const back: Record<string, unknown> = {};
     const qty = Money.of(dto.qty);
     if (qty.cmp('0') <= 0) throw new BadRequestException(err(400, 'BAD_QTY', 'الكمية لازم تكون أكبر من صفر'));
@@ -167,7 +167,7 @@ export class InventoryService {
           const taken = { type: 'out', item_id: dto.itemId, qty: dto.qty, location_id: dto.locationId, to_location_id: '', unit_cost: null };
           out.avgCost = remainingAverage([...moves, taken], dto.itemId, cur).toFixed();
           changes.push({ collection: 'warehouses.items', id: item.id, op: 'upsert', baseRev: item.rev, set: { avgCost: jsonNumber(out.avgCost) } });
-          changes.push({ collection: 'warehouses.movements', id, op: 'upsert', baseRev: 0, set: { id, type: 'out', itemId: dto.itemId, qty: jsonNumber(dto.qty), locationId: dto.locationId, date, unitCost: jsonNumber(out.unitCost),
+          changes.push({ collection: 'warehouses.movements', id, op: 'upsert', baseRev: 0, set: { ...tag, id, type: 'out', itemId: dto.itemId, qty: jsonNumber(dto.qty), locationId: dto.locationId, date, unitCost: jsonNumber(out.unitCost),
             ...(subId ? { projectId: project!.id, subcontractorId: subId } : project ? { project: project.name, projectId: project.id } : {}), ...((dto as IssueDto).workItem?.trim() ? { workItem: (dto as IssueDto).workItem!.trim() } : {}), ...supply, ...back, notes: (dto as IssueDto).notes?.trim() ?? '' } });
         }
         out.id = id;
@@ -425,7 +425,8 @@ export class InventoryService {
     for (const p of plan) ids.push((await this.post(u, 'receipt', p.dto, req, p.index)).id);
     return { invoiceId: info.id, movements: ids };
   }
-  issue(u: AuthUser, dto: IssueDto, req: Request) { this.assert(u, 'add'); return this.post(u, 'issue', dto, req); }
+  /** `tag`: علامة على الحركة (فاتورة بيع خامات) — بتخلي قالب الصرف ومطالبات التوريد يتخطّوها */
+  issue(u: AuthUser, dto: IssueDto, req: Request, tag?: { revenueInvoiceId: string }) { this.assert(u, 'add'); return this.post(u, 'issue', dto, req, undefined, undefined, tag); }
 
   /** تقييم المخزون: كمية × متوسط التكلفة لكل صنف (إجمالي المخازن أو مخزن واحد) + إجمالي بـ Money */
   async valuation(u: AuthUser, locationId?: string, category?: string, asOf?: string) {

@@ -24,11 +24,14 @@ export class GeneralExpensesRepository {
     if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
     return (await this.m(em).query(`SELECT g.*, g.expense_date::text AS expense_date_s, g.due_date::text AS due_date_s, g.prepaid_from::text AS prepaid_from_s FROM general_expenses g WHERE g.id = $1${lock ? ' FOR UPDATE' : ''}`, [id]))[0] ?? null;
   }
+  async boqItemOfProject(itemId: string, projectId: string, em?: EntityManager): Promise<boolean> {
+    return (await this.m(em).query(`SELECT 1 FROM client_boq_items i JOIN client_boqs q ON q.id = i.boq_id WHERE i.id::text = $1 AND q.project_id = $2 AND q.status = 'ساري'`, [itemId, projectId])).length > 0;
+  }
   lines(id: string, em?: EntityManager): Promise<J[]> { return this.m(em).query(`SELECT * FROM general_expense_lines WHERE expense_id = $1 ORDER BY line_no`, [id]); }
   async insert(em: EntityManager, r: J): Promise<void> {
-    await em.query(`INSERT INTO general_expenses (id, expense_date, description, account_id, project_id, cost_center_id, party_name, doc_type, external_ref, pay_method, credit_account_id, due_date, notes, total, created_by, prepaid_months, prepaid_from, pay_account_id, equipment_id)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
-    [r.id, r.expense_date, r.description, r.account_id, r.project_id, r.cost_center_id, r.party_name, r.doc_type, r.external_ref, r.pay_method, r.credit_account_id, r.due_date, r.notes, r.total, r.created_by, r.prepaid_months ?? null, r.prepaid_from ?? null, r.pay_account_id ?? null, r.equipment_id ?? null]);
+    await em.query(`INSERT INTO general_expenses (id, expense_date, description, account_id, project_id, cost_center_id, party_name, doc_type, external_ref, pay_method, credit_account_id, due_date, notes, total, created_by, prepaid_months, prepaid_from, pay_account_id, equipment_id, boq_item_id)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
+    [r.id, r.expense_date, r.description, r.account_id, r.project_id, r.cost_center_id, r.party_name, r.doc_type, r.external_ref, r.pay_method, r.credit_account_id, r.due_date, r.notes, r.total, r.created_by, r.prepaid_months ?? null, r.prepaid_from ?? null, r.pay_account_id ?? null, r.equipment_id ?? null, r.boq_item_id ?? null]);
   }
   async update(em: EntityManager, id: string, set: J): Promise<void> {
     const keys = Object.keys(set);

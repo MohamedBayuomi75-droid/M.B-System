@@ -7,6 +7,7 @@ import { firstValueFrom } from 'rxjs';
 import { formatMoney } from '../core/money';
 import { buildRows, exportReport } from '../core/report-export';
 import { errorMessage, SessionService } from '../core/session.service';
+import { RevenueOtherComponent } from './revenue-other.component';
 
 interface Row { date: string; family: string; code: string; title: string; project: string | null; customer: string | null; due: string; collected: string | null; posted: boolean }
 interface Summary {
@@ -14,12 +15,13 @@ interface Summary {
   cards: { code: string; name: string; due: string; count: number }[];
   rows: Row[];
   projects: { id: string; name: string }[];
+  changeOrders: { date: string; code: string; title: string; amount: string; contract: string; project: string | null; customer: string | null }[];
 }
 
 /** الإيرادات: كل مصادر الدخل، المستحق والمحصّل. قراءة بس — الإدخال من صفحة كل مستند (مفيش تسجيل مزدوج). */
 @Component({
   selector: 'app-revenue',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, RevenueOtherComponent],
   template: `
     <div class="page">
       <div class="rv-head">
@@ -37,8 +39,15 @@ interface Summary {
       <nav class="rv-actions rv-links">
         @for (l of links(); track l.path) { <a [routerLink]="l.path">{{ l.label }}</a> }
       </nav>
+      <div class="rv-actions rv-tabs">
+        <button type="button" id="rvTabAll" class="btn btn-sm" [class.btn-primary]="tab() === 'all'" [class.btn-outline]="tab() !== 'all'" (click)="show('all')">كل الإيرادات</button>
+        <button type="button" id="rvTabContracting" class="btn btn-sm" [class.btn-primary]="tab() === 'contracting'" [class.btn-outline]="tab() !== 'contracting'" (click)="show('contracting')">المقاولات (قراءة بس)</button>
+        <button type="button" id="rvTabOther" class="btn btn-sm" [class.btn-primary]="tab() === 'other'" [class.btn-outline]="tab() !== 'other'" (click)="show('other')">إيرادات غير المقاولات</button>
+      </div>
       @if (error()) { <div class="alert alert-error" role="alert">{{ error() }}</div> }
+      @if (tab() === 'other' && data()) { <app-revenue-other [projects]="data()!.projects" (changed)="load()" /> }
       @if (data(); as d) {
+       @if (tab() !== 'other') {
         <div class="filters-bar rv-actions">
           <select class="input" id="rvProject" [(ngModel)]="project" (ngModelChange)="load()">
             <option value="">كل المشروعات</option>
@@ -53,6 +62,7 @@ interface Summary {
           <div class="stat-card"><div class="num" id="rvOutstanding">{{ money(d.totals.outstanding) }}</div><div class="lbl">لسه عند العملاء</div></div>
           <div class="stat-card"><div class="num" id="rvUnposted">{{ money(d.totals.unposted) }}</div><div class="lbl">لسه مش مرحَّل</div></div>
         </div>
+       @if (tab() === 'all') {
         <h3 class="rv-sub">مصادر الإيراد</h3>
         <div class="rv-grid">
           <button type="button" class="stat-card rv-card" data-fam="" [class.on]="!family()" [attr.aria-pressed]="!family()" (click)="family.set('')"><div class="lbl">الكل</div><div class="num">{{ money(d.totals.due) }}</div></button>
@@ -60,6 +70,7 @@ interface Summary {
             <button type="button" class="stat-card rv-card" [attr.data-fam]="c.code" [class.on]="family() === c.code" [attr.aria-pressed]="family() === c.code" (click)="family.set(c.code)"><div class="lbl">{{ c.name }}</div><div class="num">{{ money(c.due) }}</div></button>
           }
         </div>
+       }
         <div class="table-wrap">
           <table class="table" id="rvTable">
             <thead><tr><th>التاريخ</th><th>البند</th><th>المشروع / العميل</th><th>المستحق</th><th>المحصّل</th><th>الدفتر</th></tr></thead>
@@ -73,6 +84,19 @@ interface Summary {
           </table>
         </div>
         <p class="page-sub">المستحق = صافي المستخلص على العميل بعد الخصومات. تحصيل مستخلصات التوريد والقيود اليدوية مش متتبَّع هنا.</p>
+        @if (tab() === 'contracting') {
+          <h3 class="rv-sub">أوامر التغيير المعتمدة</h3>
+          <div class="table-wrap">
+            <table class="table" id="rvOrders">
+              <thead><tr><th>التاريخ</th><th>أمر التغيير</th><th>العقد</th><th>المشروع / العميل</th><th>القيمة</th></tr></thead>
+              <tbody>
+                @for (o of d.changeOrders; track o.code) { <tr><td>{{ o.date }}</td><td>{{ o.title }} <small>{{ o.code }}</small></td><td>{{ o.contract }}</td><td>{{ o.project || o.customer || '—' }}</td><td>{{ money(o.amount) }}</td></tr> }
+                @empty { <tr><td colspan="5" style="text-align:center;padding:16px;">مفيش أوامر تغيير معتمدة في الفترة دي.</td></tr> }
+              </tbody>
+            </table>
+          </div>
+        }
+       }
       }
     </div>`,
   styles: `
@@ -80,6 +104,7 @@ interface Summary {
     .rv-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
     .rv-add, .rv-links { margin-top:8px; }
     .rv-links a { font-size:13px; color:var(--ink-soft, inherit); text-decoration:underline; }
+    .rv-tabs { margin:12px 0; }
     .filters-bar { margin:12px 0; }
     .rv-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-bottom:12px; }
     .rv-card { cursor:pointer; text-align:start; font:inherit; color:inherit; }
@@ -95,11 +120,12 @@ export class RevenuePage implements OnInit {
   readonly error = signal('');
   readonly family = signal('');
   readonly adding = signal(false);
+  readonly tab = signal<'all' | 'contracting' | 'other'>('all');
   project = '';
   from = '';
   to = '';
 
-  readonly rows = computed(() => (this.data()?.rows ?? []).filter((r) => !this.family() || r.family === this.family()));
+  readonly rows = computed(() => (this.data()?.rows ?? []).filter((r) => (this.tab() === 'contracting' ? r.family === '411' : !this.family() || r.family === this.family())));
   readonly links = computed(() => this.allowed([
     { page: 'clients.invoices', path: '/client-certificates', label: 'المستخلصات' },
     { page: 'clients.collections', path: '/client-collections', label: 'التحصيلات' },
@@ -115,6 +141,8 @@ export class RevenuePage implements OnInit {
   ngOnInit(): void { void this.load(); }
 
   money(v: string): string { return formatMoney(v); }
+
+  show(tab: 'all' | 'contracting' | 'other'): void { this.tab.set(tab); this.family.set(''); }
 
   async load(): Promise<void> {
     let params = new HttpParams();

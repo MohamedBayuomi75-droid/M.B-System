@@ -59,4 +59,10 @@ export class ClientCollectionsRepository {
     await em.query(`INSERT INTO integration_events (event_type, aggregate_type, aggregate_id, idempotency_key, payload, created_by) VALUES ($1, 'client-collection', $2, $3, $4::jsonb, $5)
       ON CONFLICT (idempotency_key) DO NOTHING`, [type, id, `${type}:${id}:${n + 1}`, JSON.stringify(payload), by]);
   }
+  async revenueInvoice(id: string, em?: EntityManager, lock = false): Promise<{ customer_id: string; project_id: string | null; status: string; settlement: string; amount: string } | null> {
+    return (await (em ?? this.ds.manager).query(`SELECT customer_id, project_id, status, settlement, amount::text AS amount FROM revenue_invoices WHERE id::text = $1${lock ? ' FOR UPDATE' : ''}`, [id]))[0] ?? null;
+  }
+  async collectedOnInvoice(id: string, em: EntityManager): Promise<string> {
+    return (await em.query(`SELECT coalesce(sum(amount), 0)::text AS s FROM client_collections WHERE revenue_invoice_id::text = $1 AND status = 'مسجّل'`, [id]))[0].s;
+  }
 }

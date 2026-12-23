@@ -1,0 +1,186 @@
+import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { firstValueFrom } from 'rxjs';
+
+import { formatMoney } from '../core/money';
+import { errorMessage, SessionService } from '../core/session.service';
+
+type Side = 'receivable' | 'payable';
+interface Action { type: string; customerId?: string; certificateId?: string | null; revenueInvoiceId?: string | null; supplierId?: string; invoiceId?: string | null; subcontractorId?: string; projectId?: string | null; expenseId?: string; personType?: string; personId?: string }
+interface Row { kind: string; kindLabel: string; partyName: string; ref: string; date: string; dueDate: string | null; amount: string; age: number; bucket: string; overdue: boolean; action: Action }
+interface Buckets { total: string; d30: string; d60: string; d90: string; over: string }
+interface Data { asOf: string; rows: Row[]; totals: Buckets; overdue: string; held: { partyName: string; amount: string }[]; heldTotal: string }
+interface Treasury { id: string; name: string; kind?: string; accountId?: string }
+
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
+
+/** «الذمم»: اللي لينا واللي علينا في مكان واحد بأعماره، و«تحصيل/سداد الآن» بيعمل المستند الأصلي نفسه (مفيش تسجيل تاني) */
+@Component({
+  selector: 'app-open-items',
+  imports: [FormsModule],
+  template: `
+    <div class="page">
+      <h2 class="page-title" style="margin:0;">الذمم</h2>
+      <p class="page-sub" style="margin:4px 0 12px;">اللي لينا عند الناس واللي علينا، بعمره</p>
+      <div class="oi-row">
+        <button type="button" id="oiIn" class="btn btn-sm" [class.btn-primary]="side() === 'receivable'" [class.btn-outline]="side() !== 'receivable'" (click)="show('receivable')">لينا</button>
+        <button type="button" id="oiOut" class="btn btn-sm" [class.btn-primary]="side() === 'payable'" [class.btn-outline]="side() !== 'payable'" (click)="show('payable')">علينا</button>
+        <label>حتى تاريخ <input class="input" type="date" id="oiAsOf" [(ngModel)]="asOf" (ngModelChange)="load()"></label>
+      </div>
+      @if (error()) { <div class="alert alert-error" role="alert">{{ error() }}</div> }
+      @if (done()) { <p class="oi-done" role="status">{{ done() }}</p> }
+      @if (data(); as d) {
+        <div class="oi-grid">
+          <button type="button" class="stat-card oi-card" [class.on]="!bucket()" (click)="bucket.set('')"><div class="num" id="oiTotal">{{ money(d.totals.total) }}</div><div class="lbl">الإجمالي</div></button>
+          @for (b of buckets; track b.id) {
+            <button type="button" class="stat-card oi-card" [attr.data-bucket]="b.id" [class.on]="bucket() === b.id" (click)="bucket.set(b.id)"><div class="num">{{ money(d.totals[b.id]) }}</div><div class="lbl">{{ b.label }}</div></button>
+          }
+          <div class="stat-card oi-late"><div class="num" id="oiOverdue">{{ money(d.overdue) }}</div><div class="lbl">متأخر</div></div>
+        </div>
+        <div class="table-wrap">
+          <table class="table" id="oiTable">
+            <thead><tr><th>الجهة</th><th>النوع</th><th>المستند</th><th>التاريخ</th><th>الاستحقاق</th><th>العمر (يوم)</th><th>المتبقي</th><th></th></tr></thead>
+            <tbody>
+              @for (r of rows(); track $index) {
+                <tr [class.oi-overdue]="r.overdue">
+                  <td>{{ r.partyName }}</td><td>{{ r.kindLabel }}</td><td>{{ r.ref }}</td><td>{{ r.date === '1900-01-01' ? '—' : r.date }}</td><td>{{ r.dueDate || '—' }}</td>
+                  <td>{{ r.date === '1900-01-01' ? '—' : r.age }}</td><td>{{ money(r.amount) }}</td>
+                  <td>@if (canPay(r)) { <button type="button" class="btn btn-outline btn-sm oi-pay" (click)="open(r)">{{ side() === 'receivable' ? 'تحصيل الآن' : 'سداد الآن' }}</button> }</td>
+                </tr>
+              } @empty { <tr><td colspan="8" style="text-align:center;padding:24px;">مفيش مبالغ مفتوحة.</td></tr> }
+            </tbody>
+          </table>
+        </div>
+        @if (d.held.length) {
+          <p class="page-sub" id="oiHeld">محتجز مقاولي الباطن (مش مستحق دلوقتي، وبيترد من شاشة مقاولي الباطن): {{ money(d.heldTotal) }}</p>
+        }
+      }
+      @if (row(); as r) {
+        <div class="oi-back" (click)="row.set(null)">
+          <form class="oi-modal" id="oiForm" (click)="$event.stopPropagation()" (ngSubmit)="save()">
+            <h3 style="margin:0;">{{ side() === 'receivable' ? 'تحصيل' : 'سداد' }} — {{ r.partyName }}</h3>
+            <p class="page-sub" style="margin:0;">{{ r.kindLabel }} {{ r.ref }} — المتبقي {{ money(r.amount) }}</p>
+            <label>المبلغ <input class="input" id="oiAmount" name="amount" inputmode="decimal" [(ngModel)]="f.amount" required></label>
+            <label>التاريخ <input class="input" type="date" id="oiDate" name="date" [(ngModel)]="f.date" required></label>
+            @if (r.action.type === 'expense-payment') {
+              <label>طريقة الدفع <select class="input" id="oiMethod" name="method" [(ngModel)]="f.method" (ngModelChange)="f.treasuryId = ''"><option value="cash">نقدي</option><option value="sites">عهدة موقع</option><option value="bank">بنك</option></select></label>
+            } @else if (r.action.type !== 'dues') {
+              <label>طريقة الدفع <select class="input" id="oiMethod" name="method" [(ngModel)]="f.method"><option>نقدي</option><option>تحويل بنكي</option><option>أخرى</option></select></label>
+            }
+            @if (r.action.type !== 'client-collection' && choices().length) {
+              <label>الخزنة / البنك <select class="input" id="oiTreasury" name="treasury" [(ngModel)]="f.treasuryId"><option value="">اختار…</option>@for (t of choices(); track t.id) { <option [value]="t.id">{{ t.name }}</option> }</select></label>
+            }
+            <p class="page-sub" style="margin:0;">الشيكات تتسجل من شاشة المستند نفسه.</p>
+            @if (formError()) { <div class="alert alert-error" role="alert">{{ formError() }}</div> }
+            <div class="oi-row"><button type="submit" class="btn btn-primary" id="oiSave" [disabled]="busy()">حفظ</button><button type="button" class="btn btn-outline" (click)="row.set(null)">إلغاء</button></div>
+          </form>
+        </div>
+      }
+    </div>`,
+  styles: `
+    .oi-row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
+    .oi-done { margin:0 0 12px; padding:8px 12px; border-radius:8px; background:#eaf5ec; color:#1d6b34; }
+    .oi-row label { display:flex; gap:6px; align-items:center; }
+    .oi-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin-bottom:12px; }
+    .oi-card { cursor:pointer; font:inherit; color:inherit; text-align:start; }
+    .oi-card.on { outline:2px solid var(--accent, #2563eb); }
+    .oi-late .num { color:var(--debt, #b42318); }
+    .oi-overdue td { background:rgba(180,35,24,.07); }
+    .oi-back { position:fixed; inset:0; background:rgba(0,0,0,.35); display:flex; align-items:center; justify-content:center; z-index:50; padding:16px; }
+    .oi-modal { background:#fffdf8; border-radius:12px; padding:18px; width:min(420px,100%); display:flex; flex-direction:column; gap:10px; }
+    .oi-modal label { display:flex; flex-direction:column; gap:4px; }
+  `,
+})
+export class OpenItemsPage implements OnInit {
+  private readonly http = inject(HttpClient);
+  private readonly session = inject(SessionService);
+
+  readonly buckets = [{ id: 'd30', label: '0-30 يوم' }, { id: 'd60', label: '31-60 يوم' }, { id: 'd90', label: '61-90 يوم' }, { id: 'over', label: 'أكتر من 90' }] as const;
+  readonly side = signal<Side>('receivable');
+  readonly data = signal<Data | null>(null);
+  readonly bucket = signal('');
+  readonly error = signal('');
+  readonly done = signal('');
+  readonly row = signal<Row | null>(null);
+  readonly formError = signal('');
+  readonly busy = signal(false);
+  private readonly treasuries = signal<Treasury[]>([]);
+  private readonly expenseAccounts = signal<Treasury[]>([]);
+  asOf = today();
+  f = { amount: '', date: today(), method: 'نقدي', treasuryId: '' };
+
+  readonly rows = computed(() => (this.data()?.rows ?? []).filter((r) => !this.bucket() || r.bucket === this.bucket()));
+
+  private idem() { return { headers: new HttpHeaders({ 'Idempotency-Key': `oi-${crypto.randomUUID()}` }) }; }
+
+  ngOnInit(): void { void this.load(); }
+
+  money(v: string): string { return formatMoney(v); }
+
+  show(side: Side): void { this.side.set(side); this.bucket.set(''); this.done.set(''); void this.load(); }
+
+  async load(): Promise<void> {
+    try {
+      this.data.set(await firstValueFrom(this.http.get<Data>(`/api/v1/gl/open-items?side=${this.side()}&asOf=${this.asOf}`)));
+      this.error.set('');
+    } catch (err) { this.data.set(null); this.error.set(errorMessage(err, 'تعذّر تحميل الذمم')); }
+  }
+
+  canPay(r: Row): boolean {
+    const page: Record<string, string> = { 'client-collection': 'clients.collections', 'supplier-payment': 'ledger.payments', 'sub-payment': 'subcontractors.home', 'expense-payment': 'expenses', dues: 'workerDues' };
+    return this.session.can(page[r.action.type] ?? '', 'add');
+  }
+
+  choices(): Treasury[] {
+    if (this.row()?.action.type !== 'expense-payment') return this.treasuries();
+    const kind = this.f.method === 'bank' ? 'bank' : 'cash';
+    return this.expenseAccounts().filter((t) => t.kind === kind);
+  }
+
+  async open(r: Row): Promise<void> {
+    this.done.set(''); this.formError.set('');
+    this.f = { amount: r.amount.replace(/\.?0+$/, ''), date: today(), method: r.action.type === 'expense-payment' ? 'cash' : 'نقدي', treasuryId: '' };
+    this.row.set(r);
+    // لو الصلاحية مش مسموحة القايمة بتفضل فاضية، والسيرفر هو اللي بيقرر
+    try {
+      if (r.action.type === 'expense-payment') {
+        const o = await firstValueFrom(this.http.get<{ treasuries: { accountId: string; name: string; kind: string }[] }>('/api/v1/general-expenses/options'));
+        this.expenseAccounts.set(o.treasuries.map((t) => ({ id: t.accountId, name: t.name, kind: t.kind })));
+      } else if (r.action.type !== 'client-collection') {
+        this.treasuries.set((await firstValueFrom(this.http.get<{ rows: Treasury[] }>('/api/v1/gl/treasuries/options'))).rows);
+      }
+    } catch { this.treasuries.set([]); this.expenseAccounts.set([]); }
+  }
+
+  async save(): Promise<void> {
+    const r = this.row();
+    if (!r || this.busy()) return;
+    const a = r.action, amount = String(this.f.amount).trim(), date = this.f.date, method = this.f.method, treasuryId = this.f.treasuryId || undefined;
+    let url = '', body: Record<string, unknown> = {};
+    if (a.type === 'client-collection') {
+      url = '/api/v1/client-collections';
+      body = { customerId: a.customerId, certificateId: a.certificateId ?? undefined, revenueInvoiceId: a.revenueInvoiceId ?? undefined, collectionDate: date, amount, method };
+    } else if (a.type === 'supplier-payment') {
+      url = '/api/v1/supplier-payments';
+      body = { supplierId: a.supplierId, date, direction: 'pay', method, amount, treasuryId, ...(a.invoiceId ? { allocations: [{ invoiceId: a.invoiceId, amount }] } : { general: true }) };
+    } else if (a.type === 'sub-payment') {
+      url = '/api/v1/subcontractors/payments';
+      body = { subcontractorId: a.subcontractorId, kind: 'pay', date, amount, method, projectId: a.projectId ?? undefined, treasuryId };
+    } else if (a.type === 'expense-payment') {
+      url = `/api/v1/general-expenses/${encodeURIComponent(a.expenseId ?? '')}/payments`;
+      body = { payDate: date, amount, payMethod: method, payAccountId: treasuryId };
+    } else {
+      url = '/api/v1/dues/pay';
+      body = { mode: 'pay', personType: a.personType, personId: a.personId, payKind: 'daily', date, lines: [{ amount }], treasuryId };
+    }
+    this.busy.set(true);
+    try {
+      await firstValueFrom(this.http.post(url, body, this.idem()));
+      this.row.set(null);
+      this.done.set(this.side() === 'receivable' ? 'اتسجّل التحصيل' : 'اتسجّل السداد');
+      await this.load();
+    } catch (err) { this.formError.set(errorMessage(err, 'تعذّر الحفظ')); }
+    finally { this.busy.set(false); }
+  }
+}

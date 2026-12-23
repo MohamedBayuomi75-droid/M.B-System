@@ -74,7 +74,7 @@ export class GeneralExpensesService {
       id: r.id, code: r.code, status: r.status, expenseDate: r.expense_date_s, description: r.description,
       accountId: r.account_id, accountCode: r.account_code, accountName: r.account_name, projectId: r.project_id, projectName: r.project_name ?? null,
       costCenterId: r.cost_center_id, costCenterName: r.cost_center_name ?? null, partyName: r.party_name, docType: r.doc_type, externalRef: r.external_ref,
-      equipmentId: r.equipment_id ?? null, equipmentName: r.equipment_name ?? null,
+      equipmentId: r.equipment_id ?? null, equipmentName: r.equipment_name ?? null, boqItemId: r.boq_item_id ?? null,
       prepaidMonths: r.prepaid_months ?? null, prepaidFrom: r.prepaid_from_s ?? null, payMethod: r.pay_method, payAccountId: r.pay_account_id ?? null, payMethodLabel: PAY_METHODS.find((m) => m.code === r.pay_method)?.label ?? r.pay_method, creditAccountId: r.credit_account_id,
       dueDate: r.due_date_s ?? null, notes: r.notes, total: money(r.total),
       createdBy: n.get(r.created_by) ?? '', submittedBy: r.submitted_by ? n.get(r.submitted_by) ?? '' : '', approvedBy: r.approved_by ? n.get(r.approved_by) ?? '' : '',
@@ -207,6 +207,7 @@ export class GeneralExpensesService {
     if (total.isZero()) throw bad('إجمالي المصروف لازم يبقى أكبر من صفر');
     if (item.max_amount != null && total.cmp(item.max_amount) > 0) throw bad(`الإجمالي أكبر من الحد الأقصى للبند ${item.code} (${money(item.max_amount)})`, 'OVER_MAX');
     if (dto.prepaidMonths && !(Number.isInteger(dto.prepaidMonths) && dto.prepaidMonths >= 2 && dto.prepaidMonths <= 60)) throw bad('مدة المدفوع مقدماً من 2 لـ 60 شهر');
+    if (dto.boqItemId && (!dto.projectId || split || !(await this.repo.boqItemOfProject(dto.boqItemId, dto.projectId, em)))) throw bad('بند المقايسة لازم يكون من مقايسة المشروع المختار (ومن غير توزيع)', 'BOQ_PROJECT_MISMATCH');
     const allocs: { project_id: string; cost_center_id: string; amount: string }[] = [];
     if (split) {
       if (!item.splittable) throw bad(`البند ${item.code} مش قابل للتقسيم على مشروعات`, 'NOT_SPLITTABLE');
@@ -240,7 +241,7 @@ export class GeneralExpensesService {
   }
 
   private row(dto: GxBaseDto, n: { costCenterId: string | null; total: Money }) {
-    return { expense_date: dto.expenseDate, description: dto.description.trim(), account_id: dto.accountId, project_id: dto.projectId || null, cost_center_id: n.costCenterId, equipment_id: dto.equipmentId || null,
+    return { expense_date: dto.expenseDate, description: dto.description.trim(), account_id: dto.accountId, project_id: dto.projectId || null, cost_center_id: n.costCenterId, equipment_id: dto.equipmentId || null, boq_item_id: dto.boqItemId || null,
       party_name: (dto.partyName || '').trim(), doc_type: dto.docType || 'none', external_ref: (dto.externalRef || '').trim(), pay_method: dto.payMethod, pay_account_id: dto.payAccountId || null,
       credit_account_id: dto.payMethod === 'credit' ? dto.creditAccountId : null, due_date: dto.dueDate || null, prepaid_months: dto.prepaidMonths || null, prepaid_from: dto.prepaidMonths ? dto.prepaidFrom || dto.expenseDate : null, notes: (dto.notes || '').trim(), total: n.total.toFixed() };
   }
@@ -284,7 +285,7 @@ export class GeneralExpensesService {
       if (r.row_version !== dto.rev) throw conflict();
       const lines = await this.repo.lines(id, em);
       const al = await this.repo.allocations(id, em);
-      const base: GxBaseDto = { allocations: al.map((a) => ({ projectId: a.project_id, amount: money(a.amount) })), expenseDate: r.expense_date_s, description: r.description, accountId: r.account_id, equipmentId: r.equipment_id ?? undefined, projectId: r.project_id ?? undefined, costCenterId: r.cost_center_id ?? undefined,
+      const base: GxBaseDto = { boqItemId: r.boq_item_id ?? undefined, allocations: al.map((a) => ({ projectId: a.project_id, amount: money(a.amount) })), expenseDate: r.expense_date_s, description: r.description, accountId: r.account_id, equipmentId: r.equipment_id ?? undefined, projectId: r.project_id ?? undefined, costCenterId: r.cost_center_id ?? undefined,
         partyName: r.party_name, docType: r.doc_type, externalRef: r.external_ref, payMethod: r.pay_method, payAccountId: r.pay_account_id ?? undefined, creditAccountId: r.credit_account_id ?? undefined, notes: r.notes,
         lines: lines.map((l) => ({ description: l.description, quantity: money(l.quantity), unit: l.unit, unitPrice: money(l.unit_price), discount: money(l.discount) })) };
       const n = await this.normalize(em, u, base, true);

@@ -59,6 +59,10 @@ describe('cheque cycle: notices, posting, statement', () => {
     }
     const accounts: Record<string, string> = {};
     for (const r of (await get(`${G}/accounts`)).rows) accounts[r.code] = r.id;
+    // رصيد للخزنة: الدفع بقى مايتعدّاش المتاح (الدفعة 3)
+    await t.ds.query(`INSERT INTO gl_journals (id, date, status, source, total, created_by) VALUES ('fund-open', '2027-01-01', 'draft', 'manual', 100000, gen_random_uuid())`);
+    await t.ds.query(`INSERT INTO gl_journal_lines (journal_id, line_no, account_id, debit, credit) VALUES ('fund-open', 1, $1, 100000, 0), ('fund-open', 2, $2, 0, 100000)`, [accounts['1213'], accounts['3111']]);
+    await t.ds.query(`UPDATE gl_journals SET status = 'posted', number = 'FUND-OPEN', posted_by = gen_random_uuid(), posted_at = now() WHERE id = 'fund-open'`);
     bank = (await post(`${G}/treasuries`, { code: 'BANK-1', name: 'بنك الشيكات', kind: 'bank', accountId: accounts['1213'], bankName: 'بنك', accountNo: '1' }, acc.token)).body.id;
     // مقاول بمستخلص معتمد عشان يتدفعله
     ids.party = (await post(`${S}/parties`, { name: 'مقاول شيكات' })).body.id;

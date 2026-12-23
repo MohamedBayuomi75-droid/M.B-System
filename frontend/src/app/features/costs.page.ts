@@ -2,6 +2,8 @@ import { backStep } from '../core/back-step';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { PageToolsComponent } from './client-tools';
 import { CostSummaryComponent } from './cost-summary.component';
+import { CostAnalysisComponent } from './cost-analysis.component';
+import { SpendPage } from './spend.page';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -31,7 +33,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
  */
 @Component({
   selector: 'app-costs',
-  imports: [FormsModule, PageToolsComponent, CostSummaryComponent],
+  imports: [FormsModule, PageToolsComponent, CostSummaryComponent, CostAnalysisComponent, SpendPage],
   template: `
     @if (tab() === '__all') {
       <div class="page comp-costs" data-owner="costs">
@@ -110,6 +112,16 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
           <div class="btn-row page-header-actions"><span class="page-export-bar" style="display:inline-flex;flex-wrap:nowrap;gap:6px;align-items:center;"></span></div>
         </div>
         @if (landing(); as l) { <app-cost-summary idPrefix="cost" countLabel="مشاريع عليها تكلفة" [total]="l.projects" grandLabel="إجمالي تكلفة المشاريع (كل المصادر)" [items]="l.items" [grand]="l.grand" (pick)="step.push(() => openComp())" /> }
+        @if (canSummary) {
+          <details id="costSummary" style="margin-bottom:12px;" (toggle)="summaryOpen.set($any($event.target).open)">
+            <summary style="cursor:pointer;font-weight:600;">ملخص الفروع (المستحق والمدفوع)</summary>
+            @if (summaryOpen()) { <app-spend [embedded]="true" side="cost" /> }
+          </details>
+        }
+        <details id="costAnalysis" style="margin-bottom:12px;" (toggle)="analysisOpen.set($any($event.target).open)">
+          <summary style="cursor:pointer;font-weight:600;">ربحية وتحليل: الموازنة مقابل الفعلي والمصاريف الإدارية</summary>
+          @if (analysisOpen()) { <app-cost-analysis /> }
+        </details>
         <div class="board-grid exp-kind-boards" id="costKinds">
           @if (boards(); as b) {
             <button type="button" class="board-card cost-kind-board" data-cost-tab="__all" (click)="step.push(() => openComp())"><div class="board-card-icon">🏗️</div><div class="board-card-title">تكلفة المشاريع الشاملة</div>
@@ -196,7 +208,8 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
               <label>نوع التكلفة (القسم)<select class="input" id="cstSection" [(ngModel)]="e.section"><option value="">— بدون —</option>@for (s of o.sections[tabOf(e.personKind)] || []; track s) { <option [value]="s">{{ s }}</option> }</select></label>
               <label>التاريخ *<input class="input" id="cstFDate" type="date" [(ngModel)]="e.date"></label>
               <label id="cstPersonLab">{{ kindLab[e.personKind] || 'الشخص' }} *<select class="input" id="cstFPerson" [(ngModel)]="e.personId"><option value="">اكتب الاسم أو الكود...</option>@for (x of o.people[e.personKind] || []; track x.id) { <option [value]="x.id">{{ (x.code ? x.code + ' — ' : '') + x.name }}</option> }</select></label>
-              <label>المشروع<input class="input" id="cstFProject" [(ngModel)]="e.project" list="cstProjList"><datalist id="cstProjList">@for (p of o.projects; track p) { <option [value]="p"></option> }</datalist></label>
+              <label>المشروع<input class="input" id="cstFProject" [(ngModel)]="e.project" (change)="e.boqItemId = ''; loadCostBoq(e.project)" list="cstProjList"><datalist id="cstProjList">@for (p of o.projects; track p) { <option [value]="p"></option> }</datalist></label>
+              @if (costBoq().length) { <label>بند المقايسة (اختياري)<select class="input" id="cstFBoq" [(ngModel)]="e.boqItemId"><option value="">— من غير بند —</option>@for (i of costBoq(); track i.id) { <option [value]="i.id">{{ i.code }} {{ i.name }}</option> }</select></label> }
             </div>
             <div class="section-title" style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
               <span>بنود التكلفة</span>
@@ -304,6 +317,16 @@ export class CostsPage implements OnInit {
   readonly secList = computed<string[]>(() => (this.t()?.sections || []).filter((s: P) => !s.all).map((s: P) => s.name));
   f: P = { ...EMPTY }; fq: P = { ...EMPTY };
   cc = { q: '', from: '', to: '' };
+  readonly summaryOpen = signal(false);
+  readonly analysisOpen = signal(false);
+  readonly costBoq = signal<P[]>([]);
+  get canSummary(): boolean { return this.session.can('gl.reports'); }
+  /** بنود مقايسة المشروع المكتوب في نافذة التكلفة (بالاسم) */
+  async loadCostBoq(project: string): Promise<void> {
+    this.costBoq.set([]);
+    if (!String(project || '').trim()) return;
+    try { this.costBoq.set((await firstValueFrom(this.http.get<P>(`/api/v1/project-cost/boq?projectId=${encodeURIComponent(project)}`))).items); } catch { this.costBoq.set([]); }
+  }
   readonly ledgerOn = signal(false);
   readonly ledger = signal<P | null>(null);
   readonly ledgerLines = signal<P | null>(null);
@@ -371,8 +394,9 @@ export class CostsPage implements OnInit {
     try {
       await this.loadOpts();
       const kind = x ? x.personKind : (this.t()?.kind || 'worker');
-      this.e = x ? { id: x.id, rev: x.rev, personKind: kind, personId: x.personId || '', date: x.date || this.opts().today, project: x.project || '', section: x.section || '', notes: x.notes || '' }
-        : { id: '', personKind: kind, personId: '', date: this.opts().today, project: '', section: this.section() || '', notes: '' };
+      this.e = x ? { id: x.id, rev: x.rev, personKind: kind, personId: x.personId || '', date: x.date || this.opts().today, project: x.project || '', section: x.section || '', notes: x.notes || '', boqItemId: x.boqItemId || '' }
+        : { id: '', personKind: kind, personId: '', date: this.opts().today, project: '', section: this.section() || '', notes: '', boqItemId: '' };
+      void this.loadCostBoq(this.e.project);
       this.lines = x ? (x.lines as P[]).map((l) => ({ item: l.item, amount: l.amount || '' })) : [{ item: '', amount: '' }];
       this.modal.set(true);
     } catch (err) { this.error.set(errorMessage(err, 'تعذر فتح النافذة')); }
@@ -381,7 +405,7 @@ export class CostsPage implements OnInit {
   close() { this.modal.set(false); this.error.set(''); }
   async save() {
     const e = this.e;
-    const body: P = { personKind: e.personKind, personId: e.personId, date: e.date, project: e.project, section: e.section, notes: e.notes, lines: this.lines.map((l) => ({ item: String(l.item ?? ''), amount: String(l.amount ?? '') })) };
+    const body: P = { personKind: e.personKind, personId: e.personId, date: e.date, project: e.project, boqItemId: e.boqItemId || '', section: e.section, notes: e.notes, lines: this.lines.map((l) => ({ item: String(l.item ?? ''), amount: String(l.amount ?? '') })) };
     if (!e.personId) { this.toast.show('اختار الشخص'); return; }
     if (!e.date) { this.toast.show('اكتب التاريخ'); return; }
     this.saving.set(true); this.error.set('');

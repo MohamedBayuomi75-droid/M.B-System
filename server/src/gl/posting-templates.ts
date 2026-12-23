@@ -369,6 +369,28 @@ export const POSTING_TEMPLATES: Template[] = [
     },
   },
   {
+    docType: 'revenue-invoice', version: 1, label: 'فاتورة إيراد غير مقاولات', source: 'revenue_invoices (المعتمدة)',
+    spec: ['آجل: مدين العملاء (1221) وعليه العميل / دائن حساب الإيراد المختار (412 / 413 / 414 / 421) بمركز تكلفة المشروع',
+      'نقدي أو بنكي: مدين حساب الخزنة أو البنك المختار / دائن حساب الإيراد',
+      'بيع خامات: كمان مدين تكلفة مبيعات الخامات (5171) / دائن مخزون مواد البناء (1231) = تكلفة FIFO وقت الصرف. الضريبة مش محسوبة لحد المراجعة الموثقة'],
+    keys: ['ar.control', 'cost.supply', 'inventory.materials'],
+    build: (d, ctx) => {
+      const rev = amt(d.amount), cost = amt(d.cost);
+      if (!pos(rev)) return { skip: 'الفاتورة من غير مبلغ' };
+      const cc = (d.projectId ? ctx.ccByProjectId(s(d.projectId)) : null) ?? ctx.adminCc;
+      const label = `فاتورة إيراد ${s(d.code)} — ${s(d.description)}`;
+      const lines: TLine[] = [];
+      if (d.settlement === 'cash') {
+        const tr = ctx.treasuryAccount(d.treasuryId);
+        if (!tr) return { skip: 'الخزنة مش مربوطة بحساب' };
+        lines.push({ accountId: tr, debit: rev, description: label });
+      } else lines.push({ key: 'ar.control', debit: rev, description: label, party: { type: 'customer', id: s(d.customerId) } });
+      lines.push({ accountId: s(d.accountId), cc, credit: rev, description: label });
+      if (pos(cost)) lines.push({ key: 'cost.supply', cc, debit: cost, description: `تكلفة ${label}` }, { key: 'inventory.materials', credit: cost, description: `تكلفة ${label}` });
+      return { date: s(d.date), description: label, lines };
+    },
+  },
+  {
     docType: 'stock-receipt', version: 1, label: 'استلام مخزني بفاتورة مورد', source: 'warehouses.movements (الوارد المربوط بفاتورة)',
     spec: ['مدين: مخزون مواد البناء (1231) = الكمية × تكلفة الوحدة', 'دائن: مشتريات مباشرة للمواقع (5112) — بيعكس تحميل الفاتورة على المشروع لحد ما الصنف يتصرف',
       'استلام من غير فاتورة مسجّلة بيتخطّى (قيد يدوي)'],
@@ -402,6 +424,7 @@ export const POSTING_TEMPLATES: Template[] = [
         const label = 'خروج مرتجع للمورد';
         return { date: s(d.date), description: label, lines: [{ key: 'cost.direct_purchases', cc, debit: v, description: label }, { key: 'inventory.materials', credit: v, description: label }] };
       }
+      if (d.revenueInvoiceId) return { skip: 'بيع خامات — قيده مع فاتورة الإيراد (قالبها لوحده)' };
       if (d.supplyCustomerId) return { skip: 'توريد لعميل — قيده مع مستخلص التوريد (قالبه لوحده)' };
       if (d.conversionId) return { skip: 'تحويل خامات لصنف — مخزون لمخزون من غير قيد (قالبه لوحده)' };
       if (d.subcontractorId) { // خامات لمقاول باطن: بتقلّل مستحقه بدل ما تتحمّل مصروف (قيمتها جوه أعمال مستخلصه)
@@ -490,7 +513,7 @@ function accrualLines(d: J, ctx: PostCtx): Built | { skip: string } {
 export const templateOf = (docType: string) => POSTING_TEMPLATES.find((t) => t.docType === docType) || null;
 /** المجموعة المصدر لكل نوع */
 /** مصادر علائقية (مش legacy_records): جدولا client_collections و client_certificates */
-export const RELATIONAL_TYPES: readonly string[] = ['expense-item', 'expense-prepaid', 'expense-payment', 'cheque-settlement', 'supply-extract', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal'];
+export const RELATIONAL_TYPES: readonly string[] = ['expense-item', 'expense-prepaid', 'expense-payment', 'cheque-settlement', 'supply-extract', 'revenue-invoice', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal'];
 export const SOURCE_COLLECTION: Record<string, string> = { 'supplier-invoice': 'ledger.invoices', 'supplier-return': 'ledger.invoices', 'supplier-payment': 'ledger.payments', 'worker-payment': 'workerPayments', cost: 'costs', 'expense-advance': 'expenses', 'expense-general': 'expenses', 'stock-receipt': 'warehouses.movements', 'stock-issue': 'warehouses.movements', 'stock-adjustment': 'warehouses.movements' };
 /** قوالب الاستحقاق: مستنداتها افتراضية (شخص × شهر) من محرك المستحقات */
 export const ACCRUAL_TYPES: Record<string, readonly string[]> = { 'labor-accrual': ['worker', 'driver', 'supervisor', 'employee'], 'equipment-accrual': ['equipment'] };

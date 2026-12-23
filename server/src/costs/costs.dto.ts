@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsIn, IsInt, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsIn, IsInt, IsOptional, IsString, MaxLength, Min, ValidateNested, Matches } from 'class-validator';
 
 const KINDS = ['worker', 'supervisor', 'driver', 'employee', 'equipment'];
 const TABS = ['workers', 'supervisors', 'drivers', 'employees', 'equipment'];
@@ -23,6 +23,7 @@ export class SaveCostDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) personId?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(10) date?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) project?: string;
+  @ApiPropertyOptional({ description: 'بند المقايسة (اختياري، من مقايسة سارية لنفس المشروع)؛ "" = فك الربط' }) @IsOptional() @IsString() @MaxLength(36) boqItemId?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) section?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(4000) notes?: string;
   @ApiPropertyOptional({ type: [CostLineDto] }) @IsOptional() @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => CostLineDto) lines?: CostLineDto[];
@@ -55,4 +56,14 @@ export class ProjectCostOneQuery extends ProjectCostQuery {
 export class ProjectDetailsQuery {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(10) from?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(10) to?: string;
+}
+export class BoqQuery {
+  @ApiProperty() @IsString() @MaxLength(100) projectId: string;
+}
+export class BoqBudgetDto {
+  @ApiPropertyOptional({ description: 'موازنة البند؛ "" = مسح', example: '5000' }) @IsOptional() @IsString() @Matches(/^$|^\d{1,13}(\.\d{1,6})?$/) budget?: string;
+}
+export class AnalysisQuery {
+  @ApiPropertyOptional() @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) from?: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) to?: string;
 }

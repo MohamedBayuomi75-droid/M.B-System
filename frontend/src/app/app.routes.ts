@@ -92,7 +92,9 @@ export const routes: Routes = [
       { path: 'revenue', data: { page: 'hub.revenue', skin: 'legacy' }, loadComponent: () => import('./features/revenue.page').then((m) => m.RevenuePage), title: 'الإيرادات' },
       // اتدمجت في «المصروفات» (الدفعة 1): الرابط القديم بيفضل شغّال
       { path: 'expenses-summary', redirectTo: 'expenses', pathMatch: 'full' },
-      { path: 'costs-summary', data: { side: 'cost', skin: 'legacy', page: 'costs' }, loadComponent: () => import('./features/spend.page').then((m) => m.SpendPage), title: 'تكاليف المشروعات' },
+      // اتدمج ملخص التكاليف جوه «التكاليف» (الدفعة 3): الرابط القديم بيفضل شغّال
+      { path: 'costs-summary', redirectTo: 'costs', pathMatch: 'full' },
+      { path: 'receivables', canActivate: [pageGuard], data: { page: 'gl.reports', skin: 'legacy' }, loadComponent: () => import('./features/open-items.page').then((m) => m.OpenItemsPage), title: 'الذمم' },
       { path: 'financial-position', data: { skin: 'legacy', page: 'gl.position' }, loadComponent: () => import('./features/position.page').then((m) => m.PositionPage), title: 'المركز المالي' },
       { path: 'hub/:id', loadComponent: () => import('./features/hub.page').then((m) => m.HubPage), data: { skin: 'legacy' }, title: 'المحاسبة والحسابات' },
       { path: 'all-costs', data: { page: 'costs', skin: 'legacy' }, redirectTo: () => inject(Router).createUrlTree(['/costs'], { queryParams: { view: 'comprehensive' } }) },

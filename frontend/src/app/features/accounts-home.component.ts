@@ -18,10 +18,10 @@ const ROWS: Screen[][] = [
   [
     { id: 'expenses', icon: '💸', title: 'المصروفات العامة والعُهد', sub: 'تسجيل واعتماد وسداد المصروفات', links: [['/expenses', 'expenses', 'المصروفات']] },
     { id: 'banks', icon: '🏦', title: 'الخزائن والبنوك والشيكات', sub: 'الأرصدة والسندات والشيكات والتحويلات', links: [['/hub/banks', 'hub.banks', 'الخزاين والبنوك']] },
-    { id: 'parties', icon: '⚖️', title: 'الذمم (لنا وعلينا)', sub: 'حسابات العملاء والموردين والمستحقات', links: [['/client-accounts', 'clients.accounts', 'حسابات العملاء'], ['/suppliers', 'ledger.suppliers', 'الموردين'], ['/hub/payments', 'hub.payments', 'المستحقات']] },
+    { id: 'parties', icon: '⚖️', title: 'الذمم (لنا وعلينا)', sub: 'حسابات العملاء والموردين والمستحقات', links: [['/receivables', 'gl.reports', 'الذمم وأعمارها'], ['/client-accounts', 'clients.accounts', 'حسابات العملاء'], ['/suppliers', 'ledger.suppliers', 'الموردين'], ['/hub/payments', 'hub.payments', 'المستحقات']] },
   ],
   [
-    { id: 'costs', icon: '🧮', title: 'تكاليف وربحية المشاريع', sub: 'تكاليف المشروعات المستحقة والمدفوعة', links: [['/costs-summary', 'costs', 'ملخص التكاليف'], ['/costs', 'costs', 'سجل التكاليف']] },
+    { id: 'costs', icon: '🧮', title: 'تكاليف وربحية المشاريع', sub: 'تكاليف المشروعات المستحقة والمدفوعة', links: [['/costs', 'costs', 'سجل التكاليف']] },
     { id: 'revenue', icon: '📥', title: 'الإيرادات والفوترة', sub: 'المستخلصات والتحصيل', links: [['/revenue', 'hub.revenue', 'الإيرادات']] },
     { id: 'assets', icon: '🛡️', title: 'الأصول الثابتة وخطابات الضمان', sub: 'خطابات الضمان وتأمينات العقود', links: [['/client-guarantees', 'clients.guarantees', 'خطابات الضمان']], note: 'سجل الأصول الثابتة والإهلاك لسه ما اتبناش' },
   ],

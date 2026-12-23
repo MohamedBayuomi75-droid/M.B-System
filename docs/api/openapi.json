@@ -365,6 +365,16 @@
     ],
     "type": "object"
    },
+   "BoqBudgetDto": {
+    "properties": {
+     "budget": {
+      "description": "موازنة البند؛ \"\" = مسح",
+      "example": "5000",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "BracketDto": {
     "properties": {
      "rate": {
@@ -1494,6 +1504,10 @@
      },
      "refNo": {
       "type": "string"
+     },
+     "revenueInvoiceId": {
+      "description": "فاتورة إيراد آجلة معتمدة (بدل المستخلص)",
+      "type": "string"
      }
     },
     "required": [
@@ -2149,6 +2163,75 @@
      "quality",
      "managerScore",
      "violations"
+    ],
+    "type": "object"
+   },
+   "CreateRevenueInvoiceDto": {
+    "properties": {
+     "accountId": {
+      "description": "حساب الإيراد (من فرع النوع) — من غيره أول حساب تحليلي",
+      "type": "string"
+     },
+     "amount": {
+      "example": "1500.00",
+      "type": "string"
+     },
+     "customerId": {
+      "type": "string"
+     },
+     "date": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "dueDate": {
+      "type": "string"
+     },
+     "itemId": {
+      "description": "بيع خامات: الصنف",
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "equipment_rent",
+       "material_sale",
+       "supervision",
+       "misc"
+      ],
+      "type": "string"
+     },
+     "locationId": {
+      "description": "بيع خامات: المخزن",
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "qty": {
+      "description": "بيع خامات: الكمية",
+      "example": "5",
+      "type": "string"
+     },
+     "settlement": {
+      "enum": [
+       "cash",
+       "credit"
+      ],
+      "type": "string"
+     },
+     "treasuryId": {
+      "description": "cash: الخزنة / البنك",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "customerId",
+     "date",
+     "description",
+     "amount",
+     "settlement"
     ],
     "type": "object"
    },
@@ -3155,6 +3238,7 @@
        "subcontractor-payment-reversal",
        "cheque-settlement",
        "supply-extract",
+       "revenue-invoice",
        "expense-item",
        "expense-prepaid",
        "expense-payment"
@@ -3224,6 +3308,10 @@
        "$ref": "#/components/schemas/GxAllocDto"
       },
       "type": "array"
+     },
+     "boqItemId": {
+      "description": "بند المقايسة (اختياري، لنفس المشروع)",
+      "type": "string"
      },
      "costCenterId": {
       "type": "string"
@@ -4796,6 +4884,21 @@
     ],
     "type": "object"
    },
+   "RevenueInvoiceActionDto": {
+    "properties": {
+     "reason": {
+      "description": "سبب الإلغاء",
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
    "ReverseJournalDto": {
     "properties": {
      "date": {
@@ -4900,6 +5003,10 @@
    },
    "SaveCostDto": {
     "properties": {
+     "boqItemId": {
+      "description": "بند المقايسة (اختياري، من مقايسة سارية لنفس المشروع)؛ \"\" = فك الربط",
+      "type": "string"
+     },
      "date": {
       "type": "string"
      },
@@ -6564,6 +6671,10 @@
    },
    "UpdateCostDto": {
     "properties": {
+     "boqItemId": {
+      "description": "بند المقايسة (اختياري، من مقايسة سارية لنفس المشروع)؛ \"\" = فك الربط",
+      "type": "string"
+     },
      "date": {
       "type": "string"
      },
@@ -7055,6 +7166,10 @@
        "$ref": "#/components/schemas/GxAllocDto"
       },
       "type": "array"
+     },
+     "boqItemId": {
+      "description": "بند المقايسة (اختياري، لنفس المشروع)",
+      "type": "string"
      },
      "costCenterId": {
       "type": "string"
@@ -18581,6 +18696,47 @@
     ]
    }
   },
+  "/api/v1/gl/open-items": {
+   "get": {
+    "operationId": "OpenItemsController_summary",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "side",
+      "required": true,
+      "schema": {
+       "enum": [
+        "receivable",
+        "payable"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "asOf",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "الذمم المفتوحة (لينا / علينا) بأعمار الديون",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
   "/api/v1/gl/opening": {
    "get": {
     "operationId": "OpeningController_list",
@@ -22300,6 +22456,43 @@
     ]
    }
   },
+  "/api/v1/project-cost/analysis": {
+   "get": {
+    "operationId": "ProjectCostController_analysis",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "توزيع المصاريف الإدارية (تحليلي) ومطابقة تكلفة المشاريع مع الأستاذ",
+    "tags": [
+     "v1 project-cost"
+    ]
+   }
+  },
   "/api/v1/project-cost/board": {
    "get": {
     "operationId": "ProjectCostController_board",
@@ -22315,6 +22508,74 @@
      }
     ],
     "summary": "لوحة التكلفة: الميزانية والمتبقي والمتوقّع وتوزيع البنود لكل مشروع",
+    "tags": [
+     "v1 project-cost"
+    ]
+   }
+  },
+  "/api/v1/project-cost/boq": {
+   "get": {
+    "operationId": "ProjectCostController_boq",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "projectId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "موازنة بنود المقايسة مقابل الفعلي لمشروع",
+    "tags": [
+     "v1 project-cost"
+    ]
+   }
+  },
+  "/api/v1/project-cost/boq/{id}/budget": {
+   "put": {
+    "operationId": "ProjectCostController_budget",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BoqBudgetDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "موازنة بند مقايسة",
     "tags": [
      "v1 project-cost"
     ]
@@ -23324,6 +23585,152 @@
     "summary": "تقرير المخازن: الرصيد والحد الأدنى وحركة الفترة لكل صنف، كل المخازن أو مخزن واحد (= مؤشر K-12)",
     "tags": [
      "v1 reports"
+    ]
+   }
+  },
+  "/api/v1/revenue-invoices": {
+   "get": {
+    "operationId": "RevenueInvoicesController_list",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "فواتير إيرادات غير المقاولات",
+    "tags": [
+     "v1 revenue"
+    ]
+   },
+   "post": {
+    "operationId": "RevenueInvoicesController_create",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateRevenueInvoiceDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "فاتورة إيراد جديدة (مسودة)",
+    "tags": [
+     "v1 revenue"
+    ]
+   }
+  },
+  "/api/v1/revenue-invoices/options": {
+   "get": {
+    "operationId": "RevenueInvoicesController_options",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حسابات الإيراد لكل نوع",
+    "tags": [
+     "v1 revenue"
+    ]
+   }
+  },
+  "/api/v1/revenue-invoices/{id}/approve": {
+   "post": {
+    "operationId": "RevenueInvoicesController_approve",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RevenueInvoiceActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "اعتماد (غير اللي سجّلها)؛ بيع الخامات بيصرف من المخزن",
+    "tags": [
+     "v1 revenue"
+    ]
+   }
+  },
+  "/api/v1/revenue-invoices/{id}/cancel": {
+   "post": {
+    "operationId": "RevenueInvoicesController_cancel",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RevenueInvoiceActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إلغاء بسبب (قبل الترحيل ومن غير تحصيل)",
+    "tags": [
+     "v1 revenue"
     ]
    }
   },

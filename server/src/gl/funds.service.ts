@@ -12,6 +12,10 @@ export class FundsService {
     const balance = Money.of(await this.repo.postedBalance(accountId, em)), pending = Money.of(await this.repo.committed(accountId, em));
     return { balance, pending, available: balance.minus(pending) };
   }
+  /** دفعة من خزنة/بنك/عُهدة بعينها (من غير خزنة = مفيش حساب نقارن بيه) */
+  async assertTreasury(em: Tx, treasuryId: string | null | undefined, amount: string | Money): Promise<void> {
+    if (treasuryId) await this.assertFunds(em, await this.repo.accountIdOfTreasury(treasuryId, em), amount);
+  }
   accountIdOfPayMethod(payMethod: string, payAccountId: string | null | undefined, em?: Tx): Promise<string | null> {
     if (payAccountId) return Promise.resolve(payAccountId);
     const key = ({ cash: 'cash.main', sites: 'cash.sites', bank: 'bank.current' } as Record<string, string>)[payMethod];

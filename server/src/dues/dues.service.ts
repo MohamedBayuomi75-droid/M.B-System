@@ -1,6 +1,7 @@
 import { arBase } from '../common/collate';
 import { coalesce, memoResult } from '../common/coalesce';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { FundsService } from '../gl/funds.service';
 import { GlService } from '../gl/gl.service';
 import { randomBytes } from 'node:crypto';
 import type { AuthUser } from '../auth/auth.types';
@@ -53,7 +54,7 @@ const noDept = (p: J, kind: PKind) => (kind === 'equipment' ? !String(p.licenseC
  */
 @Injectable()
 export class DuesService {
-  constructor(private readonly data: DataService, private readonly repo: DuesRepository, private readonly gl: GlService) {}
+  constructor(private readonly data: DataService, private readonly repo: DuesRepository, private readonly gl: GlService, private readonly funds: FundsService) {}
 
   /** 11.8: القراية اللي شغّالة في نفس اللحظة بتشارك سياق واحد (coalesce) — جوه transaction بيتحمّل لوحده */
   private ctx(em?: Em): Promise<Ctx & { rows: { pays: Row[]; pens: Row[] } }> { return em ? this.buildCtx(em) : coalesce('dues:ctx', () => this.buildCtx()); }
@@ -292,6 +293,7 @@ export class DuesService {
             Object.assign(adv, { isAdvance: true, advanceApprovedBy: u.username || u.id, advanceApprovedAt: new Date().toISOString() });
           }
         }
+        if (treasuryId && !isPen && !extrasOnly) await this.funds.assertTreasury(qr.manager, treasuryId, String(total));
         const recs: { coll: string; rec: J }[] = [];
         const base = { personType: pt, personId: pid, workerId: pt === 'worker' ? pid : '' };
         if (isPen) {

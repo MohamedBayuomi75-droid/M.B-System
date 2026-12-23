@@ -68,7 +68,7 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'workerDues', label: 'المستحقات', icon: 'payments', target: 'angular', path: '/worker-dues' },
   { key: 'equipment', label: 'المعدات والمركبات', icon: 'agriculture', target: 'angular', path: '/equipment' },
   { key: 'reports', label: 'التقارير', icon: 'assessment', target: 'angular', path: '/hr-reports' },
-  { key: 'costs', label: 'التكاليف', icon: 'request_quote', target: 'angular', path: '/costs-summary' },
+  { key: 'costs', label: 'التكاليف', icon: 'request_quote', target: 'angular', path: '/costs' },
   { key: 'subcontractors.home', label: 'مقاولي الباطن', icon: 'engineering', target: 'angular', path: '/subcontractors' },
   { key: 'subcontractors.certificates', label: 'مستخلصات مقاولي الباطن', icon: 'receipt_long', target: 'angular', path: '/subcontractor-certificates', permission: 'subcontractors.home' },
   { key: 'safety.items', label: 'سجل البنود — السلامة والجودة', icon: 'health_and_safety', target: 'angular', path: '/field-items' },

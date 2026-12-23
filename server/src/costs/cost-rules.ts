@@ -35,6 +35,8 @@ export interface CostCtx {
   projects: J[]; people: People; employees: J[]; equipment: J[]; att: J[]; flags: Map<string, Flag[]>; eqDaily: J[]; fuelLogs: J[]; equipmentLogs: J[]; projectDaily: J[];
   /** أعمال مستخلصات مقاولي الباطن المعتمدة (project = اسم المشروع) — بتدخل في عمود «تكاليف» */
   subcontract?: J[];
+  /** المصروفات المعتمدة المخصّصة للمشروع من شاشة «مصروف جديد» — بتدخل في «المصاريف» (الحساب الجديد بس) */
+  general?: J[];
   expenses: J[]; costs: J[]; invoices: J[]; suppliers: J[]; movements: J[]; items: J[]; clientInvoices: J[]; idlePercent: number;
 }
 const inRange = (d: unknown, from?: string, to?: string) => !((from && s(d) < from) || (to && s(d) > to));
@@ -123,6 +125,7 @@ function newSummaryCalc(c: CostCtx, projectName: string, from?: string, to?: str
   for (const pd of onP(c.projectDaily, name)) if (onProject(pd, name) && inRange(pd.date, from, to)) { labor = labor.plus(String(toInt(pd.laborCost))); equip = equip.plus(String(toInt(pd.equipCost))); fuel = fuel.plus(String(toInt(pd.fuelCost))); }
   for (const e of onP(c.expenses, name)) if (!isPersonAdvance(e) && onProject(e, name) && inRange(e.date, from, to)) expenses = expenses.plus(expenseAmount(e));
   for (const x of onP(c.costs, name)) if (onProject(x, name) && inRange(x.date, from, to)) costsAmt = costsAmt.plus(String(toInt(x.amount)));
+  for (const x of onP(c.general ?? NONE, name)) if (onProject(x, name) && inRange(x.date, from, to)) expenses = expenses.plus(String(x.amount));
   for (const x of onP(c.subcontract ?? NONE, name)) if (onProject(x, name) && inRange(x.date, from, to)) costsAmt = costsAmt.plus(String(x.amount));
   for (const l of supplyLines(c, name, from, to, 'new')) { if (l.source === 'supplier') suppliers = suppliers.plus(String(l.amount)); else warehouse = warehouse.plus(String(l.amount)); }
   const total = Money.sum([labor, equip, fuel, maint, expenses, costsAmt, suppliers, warehouse].map(m));
@@ -272,7 +275,7 @@ function projectDepsOf(c: CostCtx, name: string): unknown[] {
   d.push('|eq');
   const eqById = firstById(c.equipment);
   for (const x of onP(c.eqDaily, name)) d.push(x, x && eqById.get(x.equipmentId));
-  for (const xs of [c.fuelLogs, c.equipmentLogs, c.projectDaily, c.expenses, c.costs, c.subcontract ?? NONE]) { d.push('|'); for (const x of onP(xs, name)) d.push(x); }
+  for (const xs of [c.fuelLogs, c.equipmentLogs, c.projectDaily, c.expenses, c.costs, c.subcontract ?? NONE, c.general ?? NONE]) { d.push('|'); for (const x of onP(xs, name)) d.push(x); }
   d.push('|inv');
   const stocked = groupBy(c.movements, 'stocked', stockedKey);
   for (const inv of onP(c.invoices, name)) d.push(inv, ...((inv && stocked.get(inv.id)) || NONE));

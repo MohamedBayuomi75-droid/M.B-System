@@ -49,6 +49,7 @@ export function projectLedger(c: CostCtx, name: string, from?: string, to?: stri
   for (const e of mine(c.expenses)) if (!isPersonAdvance(e)) ledger.push(expenseRow(e, who));
   for (const x of mine(c.costs)) ledger.push({ date: s(x.date), type: 'cost', who: who(x.personKind, x.personId), kind: x.personKind || '', refId: x.personId || '', note: [costItemText(x, (n) => String(n)), s(x.notes)].filter(Boolean).join(' — '), amount: money(String(toInt(x.amount))) });
   for (const x of mine(c.subcontract ?? [])) ledger.push({ date: s(x.date), type: 'subcontract', who: s(x.party || x.name), kind: '', note: s(x.notes || x.ref), amount: money(String(x.amount)) });
+  for (const x of mine(c.general ?? [])) ledger.push({ date: s(x.date), type: 'expense', who: s(x.party), kind: '', note: [s(x.code), s(x.note)].filter(Boolean).join(' — '), amount: m(Money.of(String(x.amount))) });
   for (const l of supplyLines(c, name, from, to, 'new')) ledger.push({ date: s(l.date), type: l.source, who: s(l.party), kind: '', note: l.source === 'supplier' ? `${l.desc} ${l.ref}` : `صرف ${l.qty} × ${l.unit} (${l.ref})`, amount: money(String(l.amount)) });
   ledger.sort((a, b) => byDate(a, b) || a.type.localeCompare(b.type));
   return { ledger, advances: mine(c.expenses).filter(isPersonAdvance).map((e) => expenseRow(e, who)).sort(byDate) };

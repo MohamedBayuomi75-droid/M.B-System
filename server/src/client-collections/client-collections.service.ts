@@ -70,7 +70,20 @@ export class ClientCollectionsService {
       if (pre.customer_id !== dto.customerId) throw new BadRequestException(err(400, 'CUSTOMER_MISMATCH', 'المستخلص ده لعميل تاني'));
       projectId = pre.project_id;
     } else if (!this.inScope(u, projectId) && !(u.role === 'admin' || !u.projectScope)) throw new ForbiddenException(err(403, 'FORBIDDEN', 'لازم تحدد مشروع من نطاقك'));
+    if (dto.revenueInvoiceId) {
+      if (dto.certificateId) throw new BadRequestException(err(400, 'ONE_DOCUMENT', 'اختار مستخلص أو فاتورة إيراد — مش الاتنين'));
+      const inv = await this.repo.revenueInvoice(dto.revenueInvoiceId);
+      if (!inv || !this.inScope(u, inv.project_id)) throw new NotFoundException(err(404, 'NOT_FOUND', 'الفاتورة غير موجودة'));
+      if (inv.customer_id !== dto.customerId) throw new BadRequestException(err(400, 'CUSTOMER_MISMATCH', 'الفاتورة دي لعميل تاني'));
+      projectId = inv.project_id;
+    }
     const id = await this.tx.run(async (em) => {
+      if (dto.revenueInvoiceId) {
+        const inv = (await this.repo.revenueInvoice(dto.revenueInvoiceId, em, true))!;
+        if (inv.status !== 'معتمد' || inv.settlement !== 'credit') throw new ConflictException(err(409, 'INVOICE_NOT_OPEN', 'الفاتورة مش آجلة معتمدة'));
+        const left = remaining(inv.amount, await this.repo.collectedOnInvoice(dto.revenueInvoiceId, em));
+        if (amount.cmp(left) > 0) throw new UnprocessableEntityException(err(422, 'OVER_COLLECTION', `المبلغ أكبر من متبقي الفاتورة (${left})`));
+      }
       if (dto.certificateId) {
         const c = (await this.repo.cert(dto.certificateId, em, true))!; // قفل المستخلص: التحصيلات المتزامنة بتتسلسل
         if (!['معتمد', 'محصّل جزئياً'].includes(c.status)) throw new ConflictException(err(409, 'CERT_NOT_OPEN', `المستخلص حالته «${c.status}» — مفيش تحصيل عليه`));
@@ -88,7 +101,7 @@ export class ClientCollectionsService {
       const y = year();
       const n = await this.numbering.issue(em, `client-collection:${y}`, DOC_TYPE, id, u.id);
       const code = codeOf(y, n);
-      await this.repo.insert(em, id, { code, customer_id: dto.customerId, project_id: projectId, certificate_id: dto.certificateId ?? null, collection_date: dto.collectionDate, amount: amount.toFixed(),
+      await this.repo.insert(em, id, { code, customer_id: dto.customerId, project_id: projectId, certificate_id: dto.certificateId ?? null, revenue_invoice_id: dto.revenueInvoiceId ?? null, collection_date: dto.collectionDate, amount: amount.toFixed(),
         method: dto.method, ref_no: dto.refNo ?? null, cheque_bank: dto.method === 'شيك' ? (dto.chequeBank || null) : null, cheque_due: dto.method === 'شيك' ? (dto.chequeDue || null) : null, notes: dto.notes ?? null, created_by: u.id });
       await this.repo.addEvent(em, 'client-collection.posted', id, { code, customerId: dto.customerId, projectId, certificateId: dto.certificateId ?? null, amount: amount.toFixed(), method: dto.method, date: dto.collectionDate }, u.id);
       return id;

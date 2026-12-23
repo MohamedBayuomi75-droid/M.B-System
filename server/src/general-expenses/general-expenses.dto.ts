@@ -22,6 +22,7 @@ export class GxBaseDto {
   @ApiProperty({ description: 'حساب البند (من /options)' }) @IsString() @MaxLength(80) accountId: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) projectId?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) costCenterId?: string;
+  @ApiPropertyOptional({ description: 'بند المقايسة (اختياري، لنفس المشروع)' }) @IsOptional() @IsString() @MaxLength(36) boqItemId?: string;
   @ApiPropertyOptional({ description: 'المعدة اللي المصروف عليها (من options.equipment)' }) @IsOptional() @IsString() @MaxLength(80) equipmentId?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) partyName?: string;
   @ApiPropertyOptional({ enum: DOC_TYPE_CODES }) @IsOptional() @IsIn(DOC_TYPE_CODES) docType?: string;

@@ -2,6 +2,7 @@ import { PartyStatusService } from '../party-status/party-status.service';
 import { deepFreeze, sharedRows } from '../common/coalesce';
 import { bucket } from '../common/indexed';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { FundsService } from '../gl/funds.service';
 import { GlService } from '../gl/gl.service';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { randomBytes } from 'node:crypto';
@@ -38,7 +39,7 @@ const amt = (v: unknown) => Money.fromNumberUnsafe(Number(v) || 0);
 const BAL_MEMO = new Map<string, { deps: unknown[]; v: ReturnType<typeof balanceDiff> }>();
 @Injectable()
 export class SupplierPaymentsService {
-  constructor(@InjectDataSource() private readonly ds: DataSource, private readonly data: DataService, private readonly numbering: NumberingService, private readonly gl: GlService, private readonly partyStatus: PartyStatusService) {}
+  constructor(@InjectDataSource() private readonly ds: DataSource, private readonly data: DataService, private readonly numbering: NumberingService, private readonly gl: GlService, private readonly funds: FundsService, private readonly partyStatus: PartyStatusService) {}
 
   private all(c: string, qr?: QueryRunner): Promise<Rec[]> {
     return sharedRows(this.ds, c, qr?.manager) as Promise<Rec[]>; // 12.5ج: نفس كاش الصفوف المشترك (متجمّد — للقراية بس)
@@ -129,6 +130,7 @@ export class SupplierPaymentsService {
     let pv = '';
     await this.data.sync(u, { changes: [] }, {
       before: async (qr) => {
+        if (dto.direction === 'pay' && base.method !== 'شيك') await this.funds.assertTreasury(qr.manager, treasuryId, total);
         if (!(await qr.query(`SELECT 1 FROM legacy_records WHERE collection = 'ledger.suppliers' AND id = $1 AND deleted_at IS NULL`, [dto.supplierId])).length) throw new BadRequestException({ statusCode: 400, code: 'UNKNOWN_SUPPLIER', message: 'اختر المورد' });
         if (allocs.length) {
           const [invs, pays] = await Promise.all([this.all('ledger.invoices', qr), this.all(COLL, qr)]);
@@ -181,6 +183,11 @@ export class SupplierPaymentsService {
           const paid = paidByInvoice(pays.filter((p) => p.id !== id).map((p) => p.data));
           const returned = returnedByInvoice(invs.map((i) => i.data));
           if (total.cmp(amt(inv.data.netInvoice).minus(amt(returned.get(inv.id) ?? 0)).minus(amt(paid.get(inv.id) ?? 0))) > 0) throw new BadRequestException({ statusCode: 400, code: 'OVER_INVOICE_REMAINING', message: `المبلغ أكبر من باقي الفاتورة ${s(inv.data.invoiceNo)} (B-72)` });
+        }
+        // التعديل: الزيادة بس هي اللي محتاجة رصيد (القديم محسوب في الملتزم)
+        if (dto.direction === 'pay' && (dto.method ?? s(cur.data.method)) !== 'شيك') {
+          const more = total.minus(cur.data.direction === 'pay' && s(cur.data.method) !== 'شيك' ? amt(cur.data.amount) : amt(0));
+          if (more.cmp('0') > 0) await this.funds.assertTreasury(qr.manager, s(cur.data.treasuryId), more);
         }
         return [{ collection: COLL, id, op: 'upsert', baseRev: dto.rev, set: { supplierId: dto.supplierId, date: dto.date, method: dto.method ?? s(cur.data.method), direction: dto.direction,
           amount: jsonNumber(total), invoiceId, transferRef: s(dto.transferRef).trim(), notes: s(dto.notes).trim(),

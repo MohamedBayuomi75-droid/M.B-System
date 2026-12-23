@@ -218,7 +218,8 @@ const TAB_OF: Record<string, string> = { employee: 'employees', supervisor: 'sup
             }
             <div class="form-grid form-grid-2">
               <label style="grid-column:1/-1;">البيان *<input class="input" id="gxDesc" placeholder="مثال: إيجار المقر عن شهر ديسمبر" [(ngModel)]="fm.description" /></label>
-              <label>{{ fm.cls === 'cost' ? 'المشروع / مركز التكلفة *' : 'مركز التكلفة' }}<select class="input" id="gxCc" [(ngModel)]="fm.costCenterId" [disabled]="fm.split"><option value="">{{ fm.cls === 'cost' ? '— اختر المشروع —' : '— الإدارة العامة —' }}</option>@for (c of gxo()?.costCenters ?? []; track c.id) { <option [value]="c.id">{{ c.name }} ({{ c.code }})</option> }</select></label>
+              <label>{{ fm.cls === 'cost' ? 'المشروع / مركز التكلفة *' : 'مركز التكلفة' }}<select class="input" id="gxCc" [(ngModel)]="fm.costCenterId" (ngModelChange)="fm.boqItemId = ''; gxLoadBoq(fm)" [disabled]="fm.split"><option value="">{{ fm.cls === 'cost' ? '— اختر المشروع —' : '— الإدارة العامة —' }}</option>@for (c of gxo()?.costCenters ?? []; track c.id) { <option [value]="c.id">{{ c.name }} ({{ c.code }})</option> }</select></label>
+              @if (!fm.split && gxBoq().length) { <label>بند المقايسة (اختياري)<select class="input" id="gxBoq" [(ngModel)]="fm.boqItemId"><option value="">— من غير بند —</option>@for (i of gxBoq(); track i.id) { <option [value]="i.id">{{ i.code }} {{ i.name }}</option> }</select></label> }
               <label>التاريخ *<input class="input" id="gxDate" type="date" [(ngModel)]="fm.expenseDate" /></label>
               @if (gxEquipmentFirst(fm)) { <label>المعدة<select class="input" id="gxEquipment" [(ngModel)]="fm.equipmentId"><option value="">— من غير معدة —</option>@for (e of gxo()?.equipment ?? []; track e.id) { <option [value]="e.id">{{ e.name }}</option> }</select></label> }
             </div>
@@ -738,12 +739,21 @@ export class ExpensesPage implements OnInit {
       const o = this.gxo();
       this.gxd.set(null);
       this.gxf.set(cur
-        ? { id: cur.id, rev: cur.rev, accountId: cur.accountId, equipmentId: cur.equipmentId || '', search: '', branch: o.items.find((i: R) => i.accountId === cur.accountId)?.group || '', expenseDate: cur.expenseDate, costCenterId: cur.costCenterId || '', payMethod: cur.payMethod, payAccountId: cur.payAccountId || '', creditAccountId: cur.creditAccountId || '', dueDate: cur.dueDate || '', prepaid: !!cur.prepaidMonths, split: !!cur.allocations, allocs: (cur.allocations?.rows ?? []).map((a: R) => ({ projectId: a.projectId, amount: a.amount })), prepaidMonths: cur.prepaidMonths || 12, prepaidFrom: cur.prepaidFrom || '', partyName: cur.partyName, docType: cur.docType, externalRef: cur.externalRef, description: cur.description, notes: cur.notes, detailed: true, amount: '', extra: !!(cur.prepaidMonths || cur.allocations || cur.partyName || cur.externalRef || cur.notes), lines: cur.lines.map((l: R) => ({ description: l.description, quantity: l.quantity, unit: l.unit, unitPrice: l.unitPrice, discount: l.discount })) }
-        : { id: null, rev: 0, cls, branch: '', search: '', equipmentId: '', accountId: '', expenseDate: new Date().toISOString().slice(0, 10), costCenterId: '', payMethod: o.payMethods[0]?.code || 'cash', payAccountId: '', creditAccountId: '', dueDate: '', prepaid: false, split: false, allocs: [{ projectId: '', amount: '' }], prepaidMonths: 12, prepaidFrom: '', partyName: '', docType: 'none', externalRef: '', description: '', notes: '', detailed: false, amount: '', extra: false, lines: [{ description: '', quantity: '1', unit: '', unitPrice: '', discount: '0' }] });
+        ? { id: cur.id, rev: cur.rev, accountId: cur.accountId, equipmentId: cur.equipmentId || '', boqItemId: cur.boqItemId || '', search: '', branch: o.items.find((i: R) => i.accountId === cur.accountId)?.group || '', expenseDate: cur.expenseDate, costCenterId: cur.costCenterId || '', payMethod: cur.payMethod, payAccountId: cur.payAccountId || '', creditAccountId: cur.creditAccountId || '', dueDate: cur.dueDate || '', prepaid: !!cur.prepaidMonths, split: !!cur.allocations, allocs: (cur.allocations?.rows ?? []).map((a: R) => ({ projectId: a.projectId, amount: a.amount })), prepaidMonths: cur.prepaidMonths || 12, prepaidFrom: cur.prepaidFrom || '', partyName: cur.partyName, docType: cur.docType, externalRef: cur.externalRef, description: cur.description, notes: cur.notes, detailed: true, amount: '', extra: !!(cur.prepaidMonths || cur.allocations || cur.partyName || cur.externalRef || cur.notes), lines: cur.lines.map((l: R) => ({ description: l.description, quantity: l.quantity, unit: l.unit, unitPrice: l.unitPrice, discount: l.discount })) }
+        : { id: null, rev: 0, cls, branch: '', search: '', equipmentId: '', boqItemId: '', accountId: '', expenseDate: new Date().toISOString().slice(0, 10), costCenterId: '', payMethod: o.payMethods[0]?.code || 'cash', payAccountId: '', creditAccountId: '', dueDate: '', prepaid: false, split: false, allocs: [{ projectId: '', amount: '' }], prepaidMonths: 12, prepaidFrom: '', partyName: '', docType: 'none', externalRef: '', description: '', notes: '', detailed: false, amount: '', extra: false, lines: [{ description: '', quantity: '1', unit: '', unitPrice: '', discount: '0' }] });
+      void this.gxLoadBoq(this.gxf()!);
     } catch (err) { this.toast.show(errorMessage(err, 'تعذر التحميل')); }
   }
   /** البند المختار قابل للتقسيم على مشروعات (من خصائص البند) والمدفوع مقدماً مايتوزعش */
   gxSplittable(fm: R) { return !fm.prepaid && !!this.gxo()?.items?.find((i: R) => i.accountId === fm.accountId)?.splittable; }
+  /** بنود مقايسة مشروع مركز التكلفة المختار (لو عنده صلاحية التكاليف؛ غير كده القايمة فاضية) */
+  readonly gxBoq = signal<R[]>([]);
+  async gxLoadBoq(fm: R): Promise<void> {
+    const pid = (this.gxo()?.costCenters ?? []).find((c: R) => c.id === fm.costCenterId)?.projectId;
+    this.gxBoq.set([]);
+    if (!pid) return;
+    try { this.gxBoq.set((await firstValueFrom(this.http.get<R>(`/api/v1/project-cost/boq?projectId=${encodeURIComponent(pid)}`))).items); } catch { this.gxBoq.set([]); }
+  }
   gxProjects(): R[] { const seen = new Set<string>(); return (this.gxo()?.costCenters ?? []).filter((c: R) => c.kind === 'project' && c.projectId && !seen.has(c.projectId) && seen.add(c.projectId)).map((c: R) => ({ projectId: c.projectId, name: c.name })); }
   gxDelLine(fm: R, i: number) { fm.lines.splice(i, 1); if (!fm.lines.length) fm.lines.push({ description: '', quantity: '1', unit: '', unitPrice: '', discount: '0' }); }
   async gxSave() {
@@ -751,7 +761,7 @@ export class ExpensesPage implements OnInit {
     if (!fm.accountId) { this.toast.show('اختر بند المصروف'); return; }
     if (!String(fm.description || '').trim()) { this.toast.show('اكتب البيان'); return; }
     if (!fm.detailed && !String(fm.amount ?? '').trim()) { this.toast.show('اكتب المبلغ'); return; }
-    const body: R = { expenseDate: fm.expenseDate, description: fm.description, accountId: fm.accountId, costCenterId: fm.split ? undefined : fm.costCenterId || undefined, equipmentId: fm.equipmentId || undefined, payMethod: fm.payMethod, payAccountId: this.gxPayAcc(fm),
+    const body: R = { expenseDate: fm.expenseDate, description: fm.description, accountId: fm.accountId, costCenterId: fm.split ? undefined : fm.costCenterId || undefined, equipmentId: fm.equipmentId || undefined, boqItemId: fm.split ? undefined : fm.boqItemId || undefined, payMethod: fm.payMethod, payAccountId: this.gxPayAcc(fm),
       creditAccountId: fm.payMethod === 'credit' ? fm.creditAccountId || undefined : undefined, dueDate: fm.payMethod === 'credit' ? fm.dueDate || undefined : undefined,
       partyName: fm.partyName, docType: fm.docType, externalRef: fm.externalRef, notes: fm.notes,
       allocations: fm.split ? fm.allocs.filter((a: R) => a.projectId || a.amount).map((a: R) => ({ projectId: a.projectId, amount: String(a.amount ?? '') })) : undefined,

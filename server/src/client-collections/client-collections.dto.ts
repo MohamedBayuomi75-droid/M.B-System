@@ -8,6 +8,7 @@ export class CreateCollectionDto {
   @ApiProperty() @IsString() @Length(1, 100) customerId: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(1, 100) projectId?: string;
   @ApiPropertyOptional({ description: 'مستخلص معتمد (اختياري) — التحصيل بيتخصم من متبقيه' }) @IsOptional() @IsString() @Length(36, 36) certificateId?: string;
+  @ApiPropertyOptional({ description: 'فاتورة إيراد آجلة معتمدة (بدل المستخلص)' }) @IsOptional() @IsString() @Length(36, 36) revenueInvoiceId?: string;
   @ApiProperty() @Matches(DATE) collectionDate: string;
   @ApiProperty({ example: '25000.50' }) @IsMoneyString() amount: string;
   @ApiProperty({ enum: METHODS }) @IsIn([...METHODS]) method: string;
