@@ -209,7 +209,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
     { collection: 'ledger.invoices', id: 'inv-37', op: 'upsert', baseRev: 0, set: { id: 'inv-37', supplierId: 'sup-gl', invoiceNo: 'F-37', date: '2027-01-10', netInvoice: 500, totalInvoice: 500, attachments: [] } },
     { collection: 'clients.customers', id: 'cu-37', op: 'upsert', baseRev: 0, set: { id: 'cu-37', name: 'عميل تجريبي' } },
   ] })).status, 200, 'فاتورة وعميل تجريبيين');
-  await page.goto(url + '/app/accounting/posting'); await page.waitForSelector('#glNoSkipped, #glSkippedDocs');
+  await page.goto(url + '/app/accounting/posting'); await page.waitForSelector('#glNoSkipped, #glSkippedDocs, #glStartsOn');
   ok((await page.locator('#glActGates, #btnDeactivate, #btnActivate').count()) === 0, 'بوابة التفعيل والرجوع لوضع الظل مش في الشاشة');
   const cashId = (await api('GET', '/api/v1/gl/treasuries/options')).body.rows[0].id;
   const pay37 = await api('POST', '/api/v1/supplier-payments', { supplierId: 'sup-gl', date: '2027-01-11', direction: 'pay', method: 'تحويل بنكي', transferRef: 'TR-37', amount: '500', treasuryId: cashId, allocations: [{ invoiceId: 'inv-37', amount: '500' }] });

@@ -209,7 +209,7 @@ export class PostingService implements OnModuleInit {
    * المستندات المعتمدة اللي لسه مش في الدفتر: اللي مالهاش قيد (وقالبها يعرف يبنيه) + اللي قيدها لسه ما اترحّلش.
    * قراءة بس. الاستحقاقات الشهرية برّه العد (مالهاش مستند بيتعتمد). من غير فحص صلاحية: اللي بينده بيفحص.
    */
-  async pending(): Promise<{ count: number; types: { docType: string; label: string; count: number }[] }> {
+  async pending(): Promise<{ count: number; types: { docType: string; label: string; count: number }[]; startsOn: string | null }> {
     const { ctx } = await this.context();
     const from = (await this.repo.openingDate()) ?? '1900-01-01', to = cairoTodayIso();
     const waiting = new Map((await this.repo.waitingJournals()).map((r) => [r.source_type, r.n]));
@@ -222,7 +222,8 @@ export class PostingService implements OnModuleInit {
       }
       if (count) types.push({ docType: t.docType, label: t.label, count });
     }
-    return { count: types.reduce((a, x) => a + x.count, 0), types };
+    // startsOn: الافتتاحي المرحَّل تاريخه لسه ماجاش، فمستندات النهارده مغطّاة بيه ومالهاش قيد
+    return { count: types.reduce((a, x) => a + x.count, 0), types, startsOn: from > to ? from : null };
   }
 
   /**

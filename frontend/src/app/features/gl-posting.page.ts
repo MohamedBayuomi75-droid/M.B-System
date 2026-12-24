@@ -9,10 +9,11 @@ import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_IMPORTS, GL_MODALS } fro
       @switch (tab()) {
         @case ('posting') {
           @if (pb()?.pending; as w) {
+            @if (w.startsOn) { <div class="alert alert-danger" id="glStartsOn">الرصيد الافتتاحي المرحَّل تاريخه <strong>{{ w.startsOn }}</strong> — أي مستند قبل التاريخ ده مغطّى بيه ومابيتعملوش قيد، والترحيل التلقائي بيبدأ من يومها.</div> }
             @if (w.count) {
               <div class="alert alert-danger" id="glSkippedDocs"><strong>{{ w.count }} مستند معتمد مالوش قيد مرحّل</strong> — قالبه مش معتمد، أو ناقصه بيان، أو أقدم من الترحيل التلقائي.
                 <ul style="margin:6px 0 0;padding-inline-start:18px;">@for (x of w.types; track x.docType) { <li [attr.data-doc]="x.docType">{{ x.label }}: {{ x.count }}</li> }</ul></div>
-            } @else { <p class="page-sub" id="glNoSkipped" style="margin:0 0 10px;">✅ كل المستندات المعتمدة مرحّلة — مفيش حاجة محتاجة تدخّل.</p> }
+            } @else if (!w.startsOn) { <p class="page-sub" id="glNoSkipped" style="margin:0 0 10px;">✅ كل المستندات المعتمدة مرحّلة — مفيش حاجة محتاجة تدخّل.</p> }
           }
           @if (pt(); as t) {
             <div class="section-title">قوالب الترحيل <span class="badge badge-muted">القالب المعتمد بس هو اللي مستنداته بتترحّل لوحدها</span></div>

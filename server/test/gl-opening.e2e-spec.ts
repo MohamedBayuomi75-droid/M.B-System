@@ -93,6 +93,8 @@ describe('10.6 opening balances', () => {
 
   it('after posting: documents before the date are covered (no generation; reconciliation matches with no opening item)', async () => {
     expect((await post('/api/v1/gl/posting/batches', { docType: 'supplier-invoice', dateFrom: '2026-12-01', dateTo: '2027-01-31' }, acc.token)).body.code).toBe('BEFORE_OPENING');
+    // افتتاحي بتاريخ جاي: شاشة القوالب بتقول الترحيل بيبدأ إمتى
+    expect((await get('/api/v1/gl/posting/batches', acc.token)).pending.startsOn).toBe(new Date().toISOString().slice(0, 10) < '2027-01-01' ? '2027-01-01' : null);
     const r = await get('/api/v1/gl/posting/reconciliation?asOf=2027-01-31', acc.token);
     const s1 = r.suppliers.rows.find((x: { partyId: string }) => x.partyId === 's1');
     // 880 (افتتاحي في الأستاذ) + 113 (فاتورة يناير مش مترحّلة) = 993
