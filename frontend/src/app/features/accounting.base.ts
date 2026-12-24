@@ -1,5 +1,7 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { computed, Directive, inject, OnInit, signal } from '@angular/core';
+import { treasuryText } from '../core/treasury-options';
+import { fmtDate } from '../core/legacy-format';
 import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { errorMessage, SessionService } from '../core/session.service';
@@ -106,7 +108,7 @@ export const GL_MODALS = `
           <div class="modal-header"><h3>{{ x.voucherNo ? x.voucherNo + ' · ' : '' }}{{ x.number || 'قيد بدون رقم' }} — {{ x.statusLabel }}</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
           <div class="modal-body">
             <div class="form-grid form-grid-2" id="glJInfo" style="font-size:13.5px;">
-              <div><b>التاريخ:</b> {{ x.date }}</div><div><b>الحالة:</b>{{ ' ' }}<span id="glJStatusNow">{{ x.statusLabel }}</span>@if (x.approvalStatus) { <span class="muted" style="font-size:12px;"> (الاعتماد: {{ apprLabel(x.approvalStatus) }})</span> }</div>
+              <div><b>التاريخ:</b> {{ fmtDate(x.date) }}</div><div><b>الحالة:</b>{{ ' ' }}<span id="glJStatusNow">{{ x.statusLabel }}</span>@if (x.approvalStatus) { <span class="muted" style="font-size:12px;"> (الاعتماد: {{ apprLabel(x.approvalStatus) }})</span> }</div>
               <div><b>عمله:</b> {{ x.createdBy }}</div>@if (x.postedBy) { <div><b>رحّله:</b> {{ x.postedBy }} — {{ fmtTime(x.postedAt) }}</div> }
               <div style="grid-column:1/-1;"><b>البيان:</b> {{ x.description || '—' }}</div>
               @if (x.reversalOfNumber) { <div style="grid-column:1/-1;"><b>عكس القيد:</b>{{ ' ' }}<a href="#" (click)="$event.preventDefault(); openJournalDetail(x.reversalOf)">{{ x.reversalOfNumber }}</a></div> }
@@ -150,7 +152,7 @@ export const GL_MODALS = `
             <label>التاريخ *<input class="input" type="date" id="vDate" [(ngModel)]="e.date"></label>
             <label>المبلغ *<input class="input" id="vAmt" inputmode="decimal" [(ngModel)]="e.amount"></label>
             @if (e.type === 'TV') {
-              <label>إلى خزنة / بنك / عُهدة *<select class="input" id="vTo" [(ngModel)]="e.toTreasuryId"><option value="">— اختر —</option>@for (t of trs()?.rows ?? []; track t.id) { @if (t.id !== e.treasuryId && t.active) { <option [value]="t.id">{{ t.name }}</option> } }</select></label>
+              <label>إلى خزنة / بنك / عُهدة *<select class="input" id="vTo" [(ngModel)]="e.toTreasuryId"><option value="">— اختر —</option>@for (t of trs()?.rows ?? []; track t.id) { @if (t.id !== e.treasuryId && t.active) { <option [value]="t.id">{{ treasuryText(t) }}</option> } }</select></label>
             } @else {
               <label>{{ e.type === 'RV' ? 'جاي من حساب' : 'رايح لحساب' }} *<select class="input" id="vAccount" [(ngModel)]="e.accountId"><option value="">— اختر —</option>@for (a of o.accounts; track a.id) { <option [value]="a.id">{{ a.code }} — {{ a.name }}</option> }</select></label>
               <label>مركز التكلفة<select class="input" id="vCc" [(ngModel)]="e.costCenterId"><option value="">{{ needsCc(e.accountId) ? '— إلزامي —' : '—' }}</option>@for (c of o.costCenters; track c.id) { <option [value]="c.id">{{ c.code }} — {{ c.name }}</option> }</select></label>
@@ -197,7 +199,7 @@ export const GL_MODALS = `
             </div>
             <div class="table-wrap" style="margin-top:10px;"><table class="data-table" id="glBJournals">
               <thead><tr><th>الرقم</th><th>التاريخ</th><th>البيان</th><th>الإجمالي</th><th>الحالة</th></tr></thead>
-              <tbody>@for (j of x.journals; track j.id) { <tr><td style="font-family:monospace;">@if (j.number) { <a href="#" (click)="$event.preventDefault(); openJournalDetail(j.id)">{{ j.number }}</a> } @else { <a href="#" (click)="$event.preventDefault(); openJournalDetail(j.id)">مسودة</a> }</td><td>{{ j.date }}</td><td>{{ j.description }}</td><td>{{ money(j.total) }}</td><td>{{ statusLabel(j.status) }}</td></tr> }</tbody>
+              <tbody>@for (j of x.journals; track j.id) { <tr><td style="font-family:monospace;">@if (j.number) { <a href="#" (click)="$event.preventDefault(); openJournalDetail(j.id)">{{ j.number }}</a> } @else { <a href="#" (click)="$event.preventDefault(); openJournalDetail(j.id)">مسودة</a> }</td><td>{{ fmtDate(j.date) }}</td><td>{{ j.description }}</td><td>{{ money(j.total) }}</td><td>{{ statusLabel(j.status) }}</td></tr> }</tbody>
             </table></div>
             @if (x.skipped.length) {
               <details style="margin-top:8px;" id="glBSkipped"><summary style="cursor:pointer;font-size:13px;">مستندات متخطّاة ({{ x.skipped.length }})</summary>
@@ -250,6 +252,7 @@ export abstract class AccountingBase implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
   readonly session = inject(SessionService);
+  readonly fmtDate = fmtDate; readonly treasuryText = treasuryText;
   private readonly toast = new LegacyToast();
   readonly tab = signal<Tab>('accounts');
   readonly acc = signal<P | null>(null);

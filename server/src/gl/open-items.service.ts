@@ -17,6 +17,11 @@ export interface OpenRow extends Doc { age: number; bucket: Bucket; overdue: boo
 
 const LABELS: Record<string, string> = { certificate: 'مستخلص عميل', supply: 'مستخلص توريد', revenue: 'فاتورة إيراد', supplier: 'فاتورة مورد', opening: 'رصيد افتتاحي', sub: 'مستخلص مقاول باطن',
   expense: 'مصروف آجل', worker: 'مستحقات عامل', driver: 'مستحقات سواق', supervisor: 'مستحقات مشرف', employee: 'مرتب موظف', equipment: 'إيجار معدة' };
+/** تقارير المحاسبة بتشوف كل الذمم؛ وغيرها كل واحد بيشوف الجزء اللي صفحته عنده */
+const RECEIVABLE_PAGES = ['gl.reports', 'clients.collections', 'clients.accounts'];
+const PAYABLE_PAGES = { suppliers: ['ledger.payments', 'ledger.suppliers'], subs: ['subcontractors.home'], expenses: ['expenses'], dues: ['workerDues'] };
+export const OPEN_ITEMS_PAGES = [...RECEIVABLE_PAGES, ...Object.values(PAYABLE_PAGES).flat()];
+type PayablePart = keyof typeof PAYABLE_PAGES;
 const s = (v: unknown) => (v == null ? '' : String(v));
 
 /**
@@ -29,9 +34,11 @@ export class OpenItemsService {
   constructor(private readonly repo: OpenItemsRepository) {}
 
   async summary(u: AuthUser, side: Side, asOfQ?: string) {
-    if (!hasPagePermission(u.permissions, 'gl.reports', 'view')) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية تقارير المحاسبة' });
+    const can = (pages: string[]) => pages.some((p) => hasPagePermission(u.permissions, p, 'view')), all = can(['gl.reports']);
+    const parts = new Set((Object.keys(PAYABLE_PAGES) as PayablePart[]).filter((k) => all || can(PAYABLE_PAGES[k])));
+    if (side === 'receivable' ? !can(RECEIVABLE_PAGES) : !parts.size) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية على الذمم دي' });
     const asOf = asOfQ || cairoTodayIso(), upTo = asOfQ || '9999-12-31';
-    const { docs, held } = side === 'receivable' ? await this.receivable(upTo) : await this.payable(upTo, asOfQ);
+    const { docs, held } = side === 'receivable' ? await this.receivable(upTo) : await this.payable(parts, upTo, asOfQ);
     const scoped = u.role !== 'admin' && u.projectScope;
     const inScope = (p: string | null) => !scoped || (!!p && u.projectScope!.includes(p));
     const rows: OpenRow[] = docs.filter((d) => inScope(d.projectId)).map((d) => ({ ...d, ...bucketOf(asOf, d.date, d.dueDate) }))
@@ -57,11 +64,11 @@ export class OpenItemsService {
     return { docs, held: retention.map((h) => ({ partyId: s(h.party_id), partyName: nameOf(s(h.party_id)), projectId: (h.project_id as string | null) ?? null, amount: Money.of(s(h.amount)).toFixed() })) };
   }
 
-  private async payable(upTo: string, asOf?: string) {
-    const [suppliers, subs, expenses] = await Promise.all([this.suppliers(upTo), this.subcontractors(upTo), this.repo.creditExpenses(upTo)]);
+  private async payable(parts: Set<PayablePart>, upTo: string, asOf?: string) {
+    const [suppliers, subs, expenses] = await Promise.all([parts.has('suppliers') ? this.suppliers(upTo) : [], parts.has('subs') ? this.subcontractors(upTo) : { docs: [], held: [] }, parts.has('expenses') ? this.repo.creditExpenses(upTo) : []]);
     const exp: Doc[] = expenses.map((r) => ({ kind: 'expense', kindLabel: LABELS.expense, partyId: s(r.doc_id), partyName: s(r.party_name) || s(r.description), projectId: (r.project_id as string | null) ?? null,
       ref: s(r.code), date: s(r.date), dueDate: (r.due_date as string | null) ?? null, amount: Money.of(s(r.amount)).toFixed(), action: { type: 'expense-payment', expenseId: s(r.doc_id), rev: s(r.rev) } }));
-    return { docs: [...suppliers, ...subs.docs, ...exp, ...(await this.dues(asOf))], held: subs.held };
+    return { docs: [...suppliers, ...subs.docs, ...exp, ...(parts.has('dues') ? await this.dues(asOf) : [])], held: subs.held };
   }
 
   /** المورد: الإجمالي = رصيد كشف الحساب (F-05) بالظبط؛ المدفوع على فاتورة بيقفلها، والباقي (على الحساب ومرتجعات) الأقدم الأول */

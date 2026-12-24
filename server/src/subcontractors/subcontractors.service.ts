@@ -331,7 +331,7 @@ export class SubcontractorsService implements OnModuleInit {
     if (amount.cmp('0') <= 0) throw new BadRequestException(err(400, 'BAD_AMOUNT', 'المبلغ لازم يكون أكبر من صفر'));
     const treasuryId = await this.gl.resolveTreasury(dto.treasuryId);
     const id = await this.tx.run(async (em) => {
-      await this.mustParty(dto.subcontractorId, em, true);
+      if (!(await this.mustParty(dto.subcontractorId, em, true)).active) throw new ConflictException(err(409, 'PARTY_INACTIVE', 'المقاول موقوف — أعد تفعيله الأول'));
       const certs = await this.fullView(u, dto.subcontractorId, em);
       const projectId = dto.projectId?.trim() || null;
       if (projectId && !(await this.repo.contracts(dto.subcontractorId)).some((c) => c.project_id === projectId)) throw new UnprocessableEntityException(err(422, 'PROJECT_NOT_IN_CONTRACTS', 'المشروع ده مالوش عقد مع المقاول'));

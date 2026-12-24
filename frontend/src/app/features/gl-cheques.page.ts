@@ -1,5 +1,7 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { treasuryText } from '../core/treasury-options';
+import { fmtDate } from '../core/legacy-format';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -40,7 +42,7 @@ const OUTCOME: Record<string, string> = { cleared: 'اتحصّل / اتصرف', 
               <tbody>
                 @for (r of d.rows; track r.sourceType + r.sourceId) {
                   <tr>@if (can('add')) { <td><input type="checkbox" class="chq-pick" [checked]="picked().has(key(r))" (change)="toggle(r, dir)"></td> }
-                    <td style="font-family:monospace;">{{ r.code }}@if (r.depositDate) { <br><span class="badge badge-muted chq-deposited">في البنك من {{ r.depositDate }}</span> @if (can('edit')) { <button type="button" class="btn btn-outline btn-sm chq-undeposit" (click)="undeposit(r)">رجّعه الخزنة</button> } }</td><td style="font-family:monospace;">{{ r.ref || '—' }}</td><td>{{ r.bank || '—' }}</td><td [style.color]="overdue(r) ? 'var(--danger,#b3261e)' : null">{{ r.due || '—' }}@if (overdue(r)) { <span class="badge badge-err">متأخر</span> } @else if (soon(r)) { <span class="badge badge-warn">خلال 7 أيام</span> }</td><td>{{ r.sourceTypeLabel }}</td><td>{{ r.partyName }}</td><td>{{ r.date }}</td><td style="text-align:left;">{{ m(r.amount) }}</td></tr>
+                    <td style="font-family:monospace;">{{ r.code }}@if (r.depositDate) { <br><span class="badge badge-muted chq-deposited">في البنك من {{ fmtDate(r.depositDate) }}</span> @if (can('edit')) { <button type="button" class="btn btn-outline btn-sm chq-undeposit" (click)="undeposit(r)">رجّعه الخزنة</button> } }</td><td style="font-family:monospace;">{{ r.ref || '—' }}</td><td>{{ r.bank || '—' }}</td><td [style.color]="overdue(r) ? 'var(--danger,#b3261e)' : null">{{ fmtDate(r.due) || '—' }}@if (overdue(r)) { <span class="badge badge-err">متأخر</span> } @else if (soon(r)) { <span class="badge badge-warn">خلال 7 أيام</span> }</td><td>{{ r.sourceTypeLabel }}</td><td>{{ r.partyName }}</td><td>{{ fmtDate(r.date) }}</td><td style="text-align:left;">{{ m(r.amount) }}</td></tr>
                 } @empty { <tr><td [attr.colspan]="can('add') ? 9 : 8" style="text-align:center;color:var(--ink-soft);padding:24px;">مفيش شيكات {{ dir === 'in' ? 'تحت التحصيل' : 'تحت الصرف' }}</td></tr> }
               </tbody>
               <tfoot><tr><td [attr.colspan]="can('add') ? 8 : 7" style="font-weight:700;">الإجمالي ({{ d.totals.count }} شيك)</td><td class="chq-total" style="text-align:left;font-weight:700;">{{ m(d.totals.amount) }}</td></tr></tfoot>
@@ -57,7 +59,7 @@ const OUTCOME: Record<string, string> = { cleared: 'اتحصّل / اتصرف', 
                   @if (f.outcome === 'cleared') {
                     <select id="chqTreasury" class="input" [(ngModel)]="f.treasuryId">
                       <option value="">{{ dir === 'in' ? '— البنك —' : '— بنك الدفعة —' }}</option>
-                      @for (t of treasuries(); track t.id) { <option [value]="t.id">{{ t.name }}</option> }
+                      @for (t of treasuries(); track t.id) { <option [value]="t.id">{{ treasuryText(t) }}</option> }
                     </select>
                   }
                   <input id="chqNotes" class="input" placeholder="ملاحظات (اختياري)" [(ngModel)]="f.notes" style="min-width:200px;">
@@ -66,7 +68,7 @@ const OUTCOME: Record<string, string> = { cleared: 'اتحصّل / اتصرف', 
                 @if (dir === 'in') {
                   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;">
                     <span style="font-size:12.5px;">أو سجّل إيداعهم في البنك للتحصيل:</span>
-                    <select id="chqDepBank" class="input" [(ngModel)]="f.depositBankId"><option value="">— البنك —</option>@for (t of treasuries(); track t.id) { @if (t.kind === 'bank') { <option [value]="t.id">{{ t.name }}</option> } }</select>
+                    <select id="chqDepBank" class="input" [(ngModel)]="f.depositBankId"><option value="">— البنك —</option>@for (t of treasuries(); track t.id) { @if (t.kind === 'bank') { <option [value]="t.id">{{ treasuryText(t) }}</option> } }</select>
                     <button type="button" class="btn btn-outline btn-sm" id="chqDeposit" [disabled]="saving() || !f.date || !f.depositBankId" (click)="deposit()">إيداع</button>
                   </div>
                 }
@@ -83,7 +85,7 @@ const OUTCOME: Record<string, string> = { cleared: 'اتحصّل / اتصرف', 
           <thead><tr><th>الإشعار</th><th>الاتجاه</th><th>المستند</th><th>الطرف</th><th>تاريخ الارتداد</th><th>من (يوم)</th><th>المبلغ</th><th></th></tr></thead>
           <tbody>
             @for (r of bounced(); track r.id) {
-              <tr><td style="font-family:monospace;">{{ r.noticeCode }}</td><td>{{ r.direction === 'in' ? 'وارد' : 'صادر' }}</td><td>{{ r.sourceCode }}</td><td>{{ r.partyName }}</td><td>{{ r.date }}</td><td [style.color]="age(r) > 30 ? 'var(--danger,#b3261e)' : null">{{ age(r) }}</td><td style="text-align:left;">{{ m(r.amount) }}</td>
+              <tr><td style="font-family:monospace;">{{ r.noticeCode }}</td><td>{{ r.direction === 'in' ? 'وارد' : 'صادر' }}</td><td>{{ r.sourceCode }}</td><td>{{ r.partyName }}</td><td>{{ fmtDate(r.date) }}</td><td [style.color]="age(r) > 30 ? 'var(--danger,#b3261e)' : null">{{ age(r) }}</td><td style="text-align:left;">{{ m(r.amount) }}</td>
                 <td>@if (can('add')) {
                   @if (r.direction === 'in') { <a class="btn btn-outline btn-sm chq-recollect" routerLink="/client-collections" [queryParams]="{ add: 1, method: 'تحويل بنكي' }">تحصيل بديل</a> }
                   @else { <a class="btn btn-outline btn-sm chq-repay" routerLink="/accounting/pay" [queryParams]="{ method: 'تحويل بنكي' }">دفع بديل</a> }
@@ -98,7 +100,7 @@ const OUTCOME: Record<string, string> = { cleared: 'اتحصّل / اتصرف', 
           <thead><tr><th>الإشعار</th><th>الاتجاه</th><th>النتيجة</th><th>المستند</th><th>الطرف</th><th>التاريخ</th><th>المبلغ</th><th>الحالة</th><th></th></tr></thead>
           <tbody>
             @for (r of notices(); track r.id) {
-              <tr [attr.data-notice]="r.noticeId"><td style="font-family:monospace;">{{ r.noticeCode }}</td><td>{{ r.direction === 'in' ? 'وارد' : 'صادر' }}</td><td>{{ outcome(r.outcome) }}</td><td>{{ r.sourceCode }}</td><td>{{ r.partyName }}</td><td>{{ r.date }}</td><td style="text-align:left;">{{ m(r.amount) }}</td>
+              <tr [attr.data-notice]="r.noticeId"><td style="font-family:monospace;">{{ r.noticeCode }}</td><td>{{ r.direction === 'in' ? 'وارد' : 'صادر' }}</td><td>{{ outcome(r.outcome) }}</td><td>{{ r.sourceCode }}</td><td>{{ r.partyName }}</td><td>{{ fmtDate(r.date) }}</td><td style="text-align:left;">{{ m(r.amount) }}</td>
                 <td><span class="badge {{ r.status === 'مسجّل' ? 'badge-ok' : 'badge-muted' }}">{{ r.status }}</span></td>
                 <td>@if (can('edit') && r.status === 'مسجّل') { <button type="button" class="btn btn-outline btn-sm chq-cancel" (click)="cancel(r)">إلغاء الإشعار</button> }</td></tr>
             } @empty { <tr><td colspan="9" style="text-align:center;color:var(--ink-soft);padding:24px;">مفيش إشعارات لسه</td></tr> }
@@ -126,7 +128,7 @@ export class GlChequesPage implements OnInit {
   readonly picked = signal<Map<string, P>>(new Map());
   readonly pickedTotal = computed(() => [...this.picked().values()].reduce((s, r) => s + Number(r.amount), 0));
   f: P = { outcome: 'cleared', date: new Date().toISOString().slice(0, 10), treasuryId: '', notes: '' };
-  m = money;
+  m = money; fmtDate = fmtDate; treasuryText = treasuryText;
   outcome = (o: string) => OUTCOME[o] ?? o;
   can = (a: 'add' | 'edit') => this.session.can('gl.treasury', a);
   key = (r: P) => `${r.sourceType}:${r.sourceId}`;

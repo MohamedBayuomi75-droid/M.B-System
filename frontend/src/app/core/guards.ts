@@ -1,5 +1,6 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
+import { PAGE_ROUTES } from './page-routes';
 import { SessionService } from './session.service';
 
 /** لازم دخول (أو تجديد صامت من الكوكي) + تغيير كلمة المرور الإجباري + تفعيل 2FA الإجباري قبل أي صفحة */
@@ -17,7 +18,8 @@ export const authGuard: CanActivateFn = async (_route, state) => {
 export const pageGuard: CanActivateFn = (route) => {
   const session = inject(SessionService);
   const page = route.data?.['page'] as string | undefined;
-  return !page || session.can(page, 'view') ? true : inject(Router).createUrlTree(['/forbidden']);
+  const anyOf = PAGE_ROUTES.find((p) => p.key === page)?.anyOf; // صفحة مجمّعة: صلاحية واحدة من صفحاتها تكفي
+  return !page || (anyOf ?? [page]).some((k) => session.can(k, 'view')) ? true : inject(Router).createUrlTree(['/forbidden']);
 };
 
 /** إعداد الضرائب (B-21): المدير (إعداد) أو صاحب فعل «اعتماد» (مراجعة/اعتماد) بس — المستخدمين العاديين لأ */

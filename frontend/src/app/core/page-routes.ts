@@ -33,6 +33,10 @@
  * 13م.4د (قلب التوجيه بموافقة المستخدم 2026-12-10 — قرار الخطة الموحّدة): «archive» (والاسم القديم documents) → /hr-archive، و«fuel» → /fuel-logs، و«departments» → /hr-home. الرجوع: الأربع سطور دول.
  */
 /** `manageUsers`: الرابط بيظهر لمدير النظام بس (نفس حماية الشاشة — manageUsersGuard) */
+/** اللي بيشوفوا «لينا» و«علينا» في الذمم — نفس قايمة السيرفر (gl/open-items.service.ts) */
+export const RECEIVABLE_PAGES = ['gl.reports', 'clients.collections', 'clients.accounts'];
+export const PAYABLE_PAGES = ['gl.reports', 'ledger.payments', 'ledger.suppliers', 'subcontractors.home', 'expenses', 'workerDues'];
+const OPEN_ITEMS_PAGES = [...new Set([...RECEIVABLE_PAGES, ...PAYABLE_PAGES])];
 export interface PageRoute { key: string; label: string; icon: string; target: 'angular'; path?: string; pilot?: boolean; manageUsers?: boolean; permission?: string; /** صفحة رئيسية: بتظهر لو المستخدم يقدر يعرض أي صفحة من دول */ anyOf?: readonly string[] }
 
 export const PAGE_ROUTES: readonly PageRoute[] = [
@@ -79,7 +83,8 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'gl.journals', label: 'القيود اليومية', icon: 'receipt_long', target: 'angular', path: '/accounting/journals' },
   { key: 'gl.treasury', label: 'الخزاين والبنوك', icon: 'account_balance', target: 'angular', path: '/accounting/treasury' },
   { key: 'gl.reports', label: 'ميزان المراجعة وكشف الحساب', icon: 'assessment', target: 'angular', path: '/accounting/reports' },
-  { key: 'hub.revenue', label: 'الإيرادات', icon: 'trending_up', target: 'angular', path: '/revenue', anyOf: ['clients.collections', 'clients.accounts'] },
+  { key: 'gl.openItems', label: 'الذمم وأعمارها', icon: 'balance', target: 'angular', path: '/receivables', anyOf: OPEN_ITEMS_PAGES },
+  { key: 'hub.revenue', label: 'الإيرادات', icon: 'trending_up', target: 'angular', path: '/revenue', anyOf: RECEIVABLE_PAGES },
   { key: 'hub.payments', label: 'المستحقات', icon: 'payments', target: 'angular', path: '/hub/payments', anyOf: ['workerDues', 'subcontractors.home'] },
   { key: 'hub.banks', label: 'الخزاين والبنوك', icon: 'account_balance', target: 'angular', path: '/hub/banks', anyOf: ['gl.treasury', 'ledger.payments'] },
   { key: 'gl.position', label: 'المركز المالي', icon: 'account_balance', target: 'angular', path: '/financial-position', permission: 'gl.reports' },

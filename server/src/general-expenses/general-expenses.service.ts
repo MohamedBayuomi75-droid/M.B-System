@@ -252,7 +252,7 @@ export class GeneralExpensesService {
     else if (!split && !item.requires_project && (strict || String(item.code).startsWith('6'))) costCenterId = await this.repo.adminCostCenter(em);
     if (dto.payMethod === 'credit') {
       if (!dto.creditAccountId) throw bad('الدفع الآجل محتاج حساب الالتزام');
-      if (!(await this.repo.creditAccount(dto.creditAccountId, em))) throw bad('حساب الالتزام لازم يكون حساب خصوم تحليلي شغّال');
+      if (!(await this.repo.creditAccount(dto.creditAccountId, em))) throw bad('حساب الالتزام لازم يكون حساب خصوم تحليلي شغّال، ومش من حسابات الموردين أو المقاولين أو العملاء أو الأجور (دي أرصدتها من مستنداتها)');
     } else if (dto.creditAccountId) throw bad('حساب الالتزام للدفع الآجل بس');
     await this.checkPayAccount(dto.payMethod, dto.payAccountId, em);
     const totals: Money[] = [];

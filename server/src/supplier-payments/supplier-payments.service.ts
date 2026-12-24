@@ -14,7 +14,7 @@ import type { DocChangeDto, RecordChangeDto } from '../data/data.dto';
 import { DataService } from '../data/data.service';
 import { NumberingService } from '../numbering/numbering.service';
 import { Inv, paidByInvoice, returnedByInvoice, Supplier } from '../supplier-invoices/invoice-rules';
-import { ClassifyPaymentDto, CreatePaymentDto, ListPaymentsQuery, StatementQuery, UpdatePaymentDto } from './supplier-payments.dto';
+import { CancelPaymentDto, ClassifyPaymentDto, CreatePaymentDto, ListPaymentsQuery, StatementQuery, UpdatePaymentDto } from './supplier-payments.dto';
 import { balanceDiff, directionOf, filterPayments, Pay, statementF05 } from './payment-rules';
 
 const COLL = 'ledger.payments';
@@ -48,9 +48,9 @@ export class SupplierPaymentsService {
     const [r] = await qr.query(`SELECT data, rev FROM docs WHERE key = $1`, [key]);
     return { data: (r?.data && typeof r.data === 'object' ? r.data : {}) as Record<string, unknown>, rev: r?.rev ?? 0 };
   }
-  private assert(u: AuthUser, action: 'view' | 'add' | 'edit') {
+  private assert(u: AuthUser, action: 'view' | 'add' | 'edit' | 'delete') {
     const ok = action === 'view' ? ['ledger.payments', 'ledger.suppliers'].some((p) => hasPagePermission(u.permissions, p, 'view')) : hasPagePermission(u.permissions, 'ledger.payments', action);
-    if (!ok) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: action === 'edit' ? '🔒 ماعندكش صلاحية تعديل الدفعات' : action === 'add' ? '🔒 ماعندكش صلاحية إضافة دفعات' : 'ليس لديك صلاحية على الدفعات' });
+    if (!ok) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: action === 'delete' ? '🔒 ماعندكش صلاحية إلغاء الدفعات' : action === 'edit' ? '🔒 ماعندكش صلاحية تعديل الدفعات' : action === 'add' ? '🔒 ماعندكش صلاحية إضافة دفعات' : 'ليس لديك صلاحية على الدفعات' });
   }
 
   private view(p: Pay, rev: number, sups: Map<string, Supplier>, invs: Map<string, Inv>) {
@@ -167,6 +167,7 @@ export class SupplierPaymentsService {
   /** تعديل سجل واحد زي القديم (س2): المبلغ، والاتجاه، والربط بفاتورة واحدة أو من غير — من غير تجاوز باقي الفاتورة (B-72) */
   async update(u: AuthUser, id: string, dto: UpdatePaymentDto) {
     this.assert(u, 'edit');
+    await this.partyStatus.assertActive('supplier', dto.supplierId);
     const total = Money.of(dto.amount);
     if (!total.cmp('0')) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'أدخل مبلغاً صحيحاً' });
     const invoiceId = s(dto.invoiceId);
@@ -200,6 +201,40 @@ export class SupplierPaymentsService {
       },
     });
     return this.get(u, id);
+  }
+
+  /**
+   * إلغاء السند كله بسبب (كل سجلاته بنفس رقم PV): بيروح السلة ورقمه بيفضل محجوز «ملغي»، والفواتير بيرجع باقيها.
+   * ده الطريق الوحيد للدفعة المرحَّلة — وقيدها بيتعكس من «الترحيل من المستندات» بقالب «عكس دفعة مورد ملغاة».
+   */
+  async cancel(u: AuthUser, id: string, dto: CancelPaymentDto) {
+    this.assert(u, 'delete');
+    const reason = s(dto.reason).trim();
+    if (!reason) throw new BadRequestException({ statusCode: 400, code: 'REASON_REQUIRED', message: 'سبب الإلغاء إلزامي' });
+    let group: Rec[] = [], batchId = '';
+    await this.data.sync(u, { changes: [] }, {
+      posted: { cancel: true },
+      before: async (qr) => {
+        const pays = await this.all(COLL, qr);
+        const cur = pays.find((p) => p.id === id);
+        if (!cur) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'الدفعة غير موجودة' });
+        if (cur.rev !== dto.rev) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'الدفعة اتعدّلت من مستخدم تاني — حدّث الصفحة' });
+        batchId = s(cur.data.batchId);
+        group = batchId ? pays.filter((p) => p.data.batchId === batchId) : [cur];
+        const settled = await qr.query(`SELECT 1 FROM cheque_settlements WHERE source_type = 'supplier-payment' AND source_id = ANY($1) AND status = 'مسجّل' LIMIT 1`, [group.map((p) => p.id)]);
+        if (settled.length) throw new ConflictException({ statusCode: 409, code: 'HAS_SETTLEMENT', message: 'الشيك له إشعار صرف أو ارتداد مسجّل — الغِ الإشعار الأول من صفحة الشيكات' });
+        const numbered = batchId ? await qr.query(`SELECT 1 FROM document_numbers WHERE document_type = 'supplier-payment' AND document_id = $1 AND status = 'issued'`, [batchId]) : [];
+        if (numbered.length) await this.numbering.cancel(qr.manager, 'supplier-payment', batchId, u.id, reason);
+        return group.map((p) => ({ collection: COLL, id: p.id, op: 'delete', baseRev: p.rev }) as RecordChangeDto);
+      },
+      after: async (qr, res) => {
+        if (res.conflicts.length) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'الدفعة اتعدّلت من مستخدم تاني — حدّث الصفحة' });
+        const key = batchId || id;
+        await qr.query(`INSERT INTO integration_events (event_type, aggregate_type, aggregate_id, idempotency_key, payload, created_by) VALUES ('supplier-payment.cancelled', 'supplier-payment', $1, $2, $3::jsonb, $4)
+          ON CONFLICT (idempotency_key) DO NOTHING`, [key, `supplier-payment.cancelled:${key}`, JSON.stringify({ ids: group.map((p) => p.id), internalNo: s(group[0]?.data.internalNo), reason }), u.id]);
+      },
+    });
+    return { id, cancelled: group.length };
   }
 
   /** الدفعات من غير اتجاه (B-53): القايمة، وتحديد اتجاه دفعة واحدة كل مرة (مفيش تصنيف جماعي) */

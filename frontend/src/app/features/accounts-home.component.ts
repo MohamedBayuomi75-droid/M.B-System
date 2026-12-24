@@ -18,7 +18,7 @@ const ROWS: Screen[][] = [
   [
     { id: 'expenses', icon: '💸', title: 'المصروفات العمومية والإدارية', sub: 'مصروفات الشركة والإدارة: تسجيل واعتماد وسداد', links: [['/expenses', 'expenses', 'المصروفات']] },
     { id: 'banks', icon: '🏦', title: 'الخزائن والبنوك والشيكات', sub: 'الأرصدة والسندات والشيكات والتحويلات', links: [['/hub/banks', 'hub.banks', 'الخزاين والبنوك']] },
-    { id: 'parties', icon: '⚖️', title: 'الذمم (لنا وعلينا)', sub: 'حسابات العملاء والموردين والمستحقات', links: [['/receivables', 'gl.reports', 'الذمم وأعمارها'], ['/client-accounts', 'clients.accounts', 'حسابات العملاء'], ['/suppliers', 'ledger.suppliers', 'الموردين'], ['/hub/payments', 'hub.payments', 'المستحقات']] },
+    { id: 'parties', icon: '⚖️', title: 'الذمم (لنا وعلينا)', sub: 'حسابات العملاء والموردين والمستحقات', links: [['/receivables', 'gl.openItems', 'الذمم وأعمارها'], ['/client-accounts', 'clients.accounts', 'حسابات العملاء'], ['/suppliers', 'ledger.suppliers', 'الموردين'], ['/hub/payments', 'hub.payments', 'المستحقات']] },
   ],
   [
     { id: 'costs', icon: '🧮', title: 'تكاليف المشاريع والعُهد', sub: 'تكاليف المواقع والمعدات وعُهد المشرفين', links: [['/costs', 'costs', 'التكاليف والعُهد']] },
@@ -99,7 +99,7 @@ export class AccountsHomeComponent implements OnInit {
   });
   readonly rows = computed(() => {
     const ok = this.allowed();
-    return ROWS.map((row) => row.map((s) => ({ ...s, links: s.links.filter((l) => ok.has(l[1]) || this.session.can(l[1], 'view')) })).filter((s) => s.links.length)).filter((row) => row.length);
+    return ROWS.map((row) => row.map((s) => ({ ...s, links: s.links.filter((l) => ok.has(l[1]) || this.nav.visible(l[1])) })).filter((s) => s.links.length)).filter((row) => row.length);
   });
   readonly unpostedText = computed(() => (this.d()?.unposted.types ?? []).map((t: R) => `${t.label}: ${t.count}`).join('، '));
 

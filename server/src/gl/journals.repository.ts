@@ -20,6 +20,10 @@ export class JournalsRepository {
       WHERE l.journal_id = $1 ORDER BY l.line_no`, [journalId]);
   }
   treasuries(em?: EntityManager): Promise<J[]> { return this.m(em).query(`SELECT id, name, account_id, active FROM treasuries`); }
+  /** المستند المصدر اتلغى وله قيد عكسي من قالب العكس (مرحَّل أو في دفعة) — عشان مايتعكسش مرتين */
+  async hasReversalDoc(type: string, id: string, em: EntityManager): Promise<boolean> {
+    return (await em.query(`SELECT 1 FROM gl_journals WHERE source_type = $1 || '-reversal' AND source_id = $2 AND status <> 'cancelled' LIMIT 1`, [type, id])).length > 0;
+  }
   async insert(em: EntityManager, r: J): Promise<void> {
     await em.query(`INSERT INTO gl_journals (id, date, description, reversal_of, total, created_by, source) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [r.id, r.date, r.description, r.reversal_of ?? null, r.total, r.created_by, r.source ?? 'manual']);

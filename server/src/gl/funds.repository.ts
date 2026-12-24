@@ -13,6 +13,7 @@ export class FundsRepository {
   private m(em?: EntityManager) { return em ?? this.ds.manager; }
 
   async accountIdOfKey(key: string, em?: EntityManager): Promise<string | null> { return (await this.m(em).query(`SELECT id FROM gl_accounts WHERE system_key = $1`, [key]))[0]?.id ?? null; }
+  accounts(ids: string[], em?: EntityManager): Promise<{ id: string; code: string; system_key: string | null }[]> { return this.m(em).query(`SELECT id, code, system_key FROM gl_accounts WHERE id = ANY($1) ORDER BY code`, [ids]); }
   /** قفل صف الحساب: اعتمادين في نفس اللحظة على نفس الخزنة يتعملوا ورا بعض */
   async lock(accountId: string, em: EntityManager): Promise<{ code: string; name: string } | null> { return (await em.query(`SELECT code, name FROM gl_accounts WHERE id = $1 FOR UPDATE`, [accountId]))[0] ?? null; }
   async postedBalance(accountId: string, em?: EntityManager): Promise<string> {

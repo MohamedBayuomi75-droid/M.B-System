@@ -62,8 +62,7 @@ describe('backlog #9 client collection posting', () => {
     expect((await t.http().post(`/api/v1/client-collections/${ids.void}/cancel`).set(bearer(admin)).set('Idempotency-Key', `cp-cancel-${++k}`).send({ reason: 'غلط إدخال' })).status).toBe(200);
     const g = await gen('client-collection');
     expect(g.status).toBe(201);
-    expect([g.body.journalCount, g.body.skippedCount]).toEqual([3, 1]);
-    expect(g.body.skipped).toEqual([{ id: ids.adv, reason: 'طريقة «دفعة مقدمة» قناتها مش معروفة — قيد يدوي' }]);
+    expect([g.body.journalCount, g.body.skippedCount]).toEqual([4, 0]);
     const byDesc = async (needle: string) => { const j = g.body.journals.find((x: { description: string }) => x.description.includes(needle)); return lines(j.id); };
     // الشاشة بتعرض بخانتين؛ التخزين الفعلي بـ 6 خانات (numeric(20,6)) — بنتحقق منه من القاعدة مباشرة
     const stored = await t.ds.query(`SELECT a.code, l.debit::text AS debit, l.credit::text AS credit FROM gl_journal_lines l JOIN gl_accounts a ON a.id = l.account_id JOIN gl_journals j ON j.id = l.journal_id
@@ -78,6 +77,7 @@ describe('backlog #9 client collection posting', () => {
     expect(all).toContainEqual([['1211', '1000.12', '0.00'], ['1221', '0.00', '1000.12']]);
     expect(all).toContainEqual([['1213', '250.50', '0.00'], ['1221', '0.00', '250.50']]);
     expect(all).toContainEqual([['1214', '75.00', '0.00'], ['1221', '0.00', '75.00']]);
+    expect(all).toContainEqual([['1211', '10.00', '0.00'], ['2241', '0.00', '10.00']]); // دفعة مقدمة ← التزام مش تخفيض مديونية
     void byDesc;
     // الطرف على سطر العملاء
     const parties = await t.ds.query(`SELECT DISTINCT l.party_type, l.party_id FROM gl_journal_lines l JOIN gl_journals j ON j.id = l.journal_id JOIN gl_accounts a ON a.id = l.account_id WHERE j.source_type = 'client-collection' AND a.code = '1221'`);
@@ -104,5 +104,30 @@ describe('backlog #9 client collection posting', () => {
     const [{ n }] = await t.ds.query(`SELECT count(*)::int AS n FROM gl_journals WHERE source_type = 'client-collection' AND source_id = $1 AND status = 'posted'`, [ids.bank]);
     expect(n).toBe(1);
     expect((await gen('client-collection-reversal', '2020-01-01', '2099-12-31')).body.code).toBe('NOTHING_TO_POST');
+  });
+
+  it('batch 3.7: the collection picks its treasury, the journal debits it, and no method is saved without a ledger effect', async () => {
+    const accounts = (await get(`${G}/accounts`)).rows as { id: string; code: string }[];
+    const tr = async (code: string, kind: string, acct: string) => (await post(`${G}/treasuries`, { code, name: code, kind, accountId: accounts.find((a) => a.code === acct)!.id })).body.id as string;
+    const extra = await post(`${G}/accounts`, { code: '12131', name: 'بنك تاني', parentId: accounts.find((a) => a.code === '1213')!.id });
+    const bank = extra.status === 201 ? (await post(`${G}/treasuries`, { code: 'BANK-2', name: 'بنك تاني', kind: 'bank', accountId: extra.body.id })).body.id : await tr('BANK-1', 'bank', '1213');
+    const on = extra.status === 201 ? '12131' : '1213';
+    const code = (r: { status: number; body: { code?: string } }) => [r.status, r.body.code];
+    expect(code(await col({ method: 'تحويل بنكي' }))).toEqual([400, 'TREASURY_REQUIRED']);
+    expect((await col({ method: 'أخرى', treasuryId: bank })).status).toBe(400);
+    expect(code(await col({ method: 'دفعة مقدمة', treasuryId: bank, certificateId: '00000000-0000-0000-0000-000000000000' }))[0]).not.toBe(201);
+    const o = await get('/api/v1/client-collections/options');
+    expect([o.treasuryRequired, o.treasuries.map((x: { id: string }) => x.id)]).toEqual([true, [bank]]);
+    const paid = await col({ amount: '70', method: 'تحويل بنكي', treasuryId: bank, collectionDate: '2027-03-01' });
+    const adv = await col({ amount: '30', method: 'دفعة مقدمة', treasuryId: bank, collectionDate: '2027-03-02' });
+    const chq = await col({ amount: '15', method: 'شيك', refNo: 'Z-15', collectionDate: '2027-03-03' });
+    expect([paid.status, paid.body.treasuryId, adv.status, chq.status, chq.body.treasuryId]).toEqual([201, bank, 201, 201, null]);
+    const g = await gen('client-collection', '2027-03-01', '2027-03-31');
+    const all = await Promise.all(g.body.journals.map((j: { id: string }) => lines(j.id)));
+    expect(all).toEqual(expect.arrayContaining([[[on, '70.00', '0.00'], ['1221', '0.00', '70.00']], [[on, '30.00', '0.00'], ['2241', '0.00', '30.00']], [['1214', '15.00', '0.00'], ['1221', '0.00', '15.00']]]));
+    expect((await flow(g.body.id)).status).toBe('posted');
+    await t.http().post(`/api/v1/client-collections/${adv.body.id}/cancel`).set(bearer(admin)).set('Idempotency-Key', `cp-cancel-${++k}`).send({ reason: 'اترجّعت' }).expect(200);
+    const rev = await gen('client-collection-reversal', '2020-01-01', '2099-12-31');
+    expect(await lines(rev.body.journals[0].id)).toEqual([[on, '0.00', '30.00'], ['2241', '30.00', '0.00']]);
   });
 });

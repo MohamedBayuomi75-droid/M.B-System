@@ -246,10 +246,11 @@ export class JournalsService implements OnModuleInit {
         const per = await this.repo.periodStatus(j.date, em);
         if (per !== 'open') throw bad(per ? 'الفترة المالية لتاريخ القيد مقفولة' : 'مفيش فترة مالية لتاريخ القيد', 'PERIOD_CLOSED');
         if (j.reversal_of) { const o = await this.must(j.reversal_of, em, true); if (o.status !== 'posted' || o.reversed_by) throw bad('القيد الأصلي اتعكس بالفعل أو مش مرحّل'); }
-        // سند صرف/تحويل مايترحّلش لو رصيد الخزنة المرحَّل أقل منه
-        if (j.voucher_type === 'PV' || j.voucher_type === 'TV') {
-          for (const l of await this.repo.lines(id, em)) if (!Money.of(l.credit).isZero()) await this.funds.assertFunds(em, l.account_id, Money.of(l.credit), true);
-        }
+        // أي قيد (سند أو يدوي أو عكسي) صافيه دائن على خزنة/بنك/عُهدة مايترحّلش لو رصيدها المرحَّل أقل منه
+        const out = new Map<string, Money>();
+        for (const l of await this.repo.lines(id, em)) out.set(l.account_id, (out.get(l.account_id) ?? Money.zero()).plus(l.credit).minus(l.debit));
+        const cash = new Set(await this.funds.cashAccounts([...out.keys()], em));
+        for (const [accountId, net] of out) if (cash.has(accountId) && net.cmp('0') > 0) await this.funds.assertFunds(em, accountId, net, true);
         const year = j.date.slice(0, 4);
         const n = await this.numbering.issue(em, `gl.journal.${year}`, JOURNAL_DOC_TYPE, id, u.id);
         const number = `JV-${year}-${String(n).padStart(5, '0')}`;
@@ -271,6 +272,7 @@ export class JournalsService implements OnModuleInit {
       if (j.status !== 'posted') throw bad('العكس للقيد المرحّل بس — المسودة بتتعدّل أو تتلغي');
       if (j.reversed_by) throw bad('القيد ده اتعكس بالفعل');
       if (j.reversal_of) throw bad('مينفعش تعكس قيد عكسي — اعمل قيد جديد');
+      if (j.source_id && (await this.repo.hasReversalDoc(j.source_type, j.source_id, em))) throw bad('المستند ده اتلغى وله قيد عكسي بالفعل');
       if (dto.date < j.date) throw bad('تاريخ القيد العكسي مايبقاش قبل تاريخ القيد الأصلي');
       const lines = await this.repo.lines(id, em);
       await this.repo.insert(em, { id: rid, date: dto.date, description: `عكس ${j.number}: ${reason}`, reversal_of: id, total: j.total, created_by: u.id, source: 'reversal' });

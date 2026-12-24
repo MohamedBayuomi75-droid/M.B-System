@@ -1,5 +1,7 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Component, computed, effect, inject, OnInit, signal } from '@angular/core';
+import { cancelWithReason } from '../core/cancel-posted';
+import { loadTreasuryOptions, TreasuryOption, treasuryText } from '../core/treasury-options';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -35,7 +37,7 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
   template: `
     <div class="page">
     <div class="page-header" id="payHeader" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
-      <div><a class="page-back" id="payBack" routerLink="/hub/banks" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ المدفوعات</a>
+      <div><a class="page-back" id="payBack" routerLink="/hub/banks" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الخزاين والبنوك</a>
         <h2 class="page-title" style="margin:0;">كل الدفعات</h2><p class="page-sub" style="margin:4px 0 0;">سجل شامل لكل الدفعات مع إمكانية ربط الدفعة بفاتورة أو تسجيلها كدفعة عامة</p></div>
       <div class="btn-row page-header-actions" id="payHeaderActions">
       <app-page-tools table="#payTable" title="دفعات الموردين" file="دفعات-الموردين.xlsx" />
@@ -134,7 +136,7 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
             <label style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px;"><input type="checkbox" id="m_pay_general" [(ngModel)]="e.general" (ngModelChange)="onGeneral()" /> دفعة عامة (مقدمة / تحت الحساب — بدون ربط بفاتورة)</label>
           </div>
           <div class="field"><label for="m_pay_method">طريقة الدفع</label><select id="m_pay_method" [(ngModel)]="e.method">@for (m of methods; track m) { <option [value]="m">{{ m }}</option> }</select></div>
-          @if (!e.id && treasuries().length) { <div class="field"><label for="m_pay_treasury">الخزنة / البنك *</label><select id="m_pay_treasury" [(ngModel)]="e.treasuryId"><option value="">— اختر —</option>@for (t of treasuries(); track t.id) { <option [value]="t.id">{{ t.code }} — {{ t.name }} ({{ t.kindLabel }})</option> }</select></div> }
+          @if (!e.id && treasuries().length) { <div class="field"><label for="m_pay_treasury">الخزنة / البنك *</label><select id="m_pay_treasury" [(ngModel)]="e.treasuryId"><option value="">— اختر —</option>@for (t of treasuries(); track t.id) { <option [value]="t.id">{{ t.code }} — {{ treasuryText(t) }}</option> }</select></div> }
           <div class="field"><label for="m_pay_amount">المبلغ الإجمالي *</label><input type="text" inputmode="decimal" dir="ltr" style="text-align:right;" id="m_pay_amount" placeholder="٠.٠٠" autocomplete="off" [(ngModel)]="e.amount" /></div>
           <p id="m_pay_allocHint" style="font-size:12px;margin:0 0 8px;" [style.color]="hint()[1]">{{ hint()[0] }}</p>
           @if (e.method === 'شيك') {
@@ -182,8 +184,9 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
           </div>
           <div class="modal-actions">
             <button class="btn btn-outline" id="m_close_pay_view" (click)="close()">إغلاق</button>
+            @if (canDelete) { <button class="btn btn-outline" id="m_pay_void" [disabled]="busy()" (click)="voidPayment(p)">إلغاء الدفعة</button> }
             @if (canEdit) { <button class="btn btn-gold" id="m_pay_edit" (click)="openEditById(p.id)">تعديل الدفعة</button> }
-            @if (p.invoiceId) { <a class="btn btn-primary" id="m_pay_view_inv" href="/app/supplier-invoices">عرض الفاتورة المرتبطة</a> }
+            @if (p.invoiceId) { <a class="btn btn-primary" id="m_pay_view_inv" routerLink="/supplier-invoices" [queryParams]="{ open: p.invoiceId }" (click)="close()">عرض الفاتورة المرتبطة</a> }
           </div>
         </div>
       </div>
@@ -224,8 +227,8 @@ export class SupplierPaymentsPage implements OnInit {
   refBits = (p: Pay) => [p.transferRef ? `رقم التحويل: ${p.transferRef}` : '', this.extraText(p)].filter(Boolean).join(' | ');
 
   /** الخزاين الشغّالة (10.3، د-8): الاختيار إلزامي من أول ما تتعرّف خزنة */
-  readonly treasuries = signal<{ id: string; code: string; name: string; kindLabel: string }[]>([]);
-  private async loadTreasuries() { try { this.treasuries.set((await firstValueFrom(this.http.get<{ rows: { id: string; code: string; name: string; kindLabel: string }[] }>('/api/v1/gl/treasuries/options'))).rows); } catch { this.treasuries.set([]); } }
+  readonly treasuries = signal<TreasuryOption[]>([]); readonly treasuryText = treasuryText;
+  private async loadTreasuries() { this.treasuries.set(await loadTreasuryOptions(this.http)); }
   private readonly qroute = inject(ActivatedRoute);
   ngOnInit() { const q = this.qroute.snapshot.queryParamMap; if (q.get('from')) this.f.from = q.get('from')!; if (q.get('to')) this.f.to = q.get('to')!; if (q.get('supplierId')) this.f.supplierId = q.get('supplierId')!; void this.load(); const sup = this.loadSuppliers(); void this.loadTreasuries(); if (q.get('open')) void this.openView(q.get('open')!); if (q.get('add')) void sup.then(() => { this.openEdit(null); if (q.get('method') && this.e) this.e['method'] = q.get('method'); }); } // 11.2 + فتح نافذة دفعة من صفحة الشيكات
   private async loadSuppliers() {
@@ -307,6 +310,16 @@ export class SupplierPaymentsPage implements OnInit {
   async openView(id: string) {
     try { this.view.set(await firstValueFrom(this.http.get<Pay>(`/api/v1/supplier-payments/${id}`))); this.error.set(''); this.modal.set('view'); }
     catch (e) { this.error.set(errorMessage(e, 'تعذر فتح الدفعة')); }
+  }
+  /** إلغاء السند كله بسبب: بيرجّع الباقي على الفواتير، ولو مرحَّل قيده بيتعكس من «الترحيل من المستندات» */
+  async voidPayment(p: Pay) {
+    const n = p.batch?.length ?? 1, posted = !!this.jstate()[p.id]?.journal;
+    this.busy.set(true);
+    try {
+      if (!(await cancelWithReason(this.http, `/api/v1/supplier-payments/${p.id}`, p.rev, `إلغاء الدفعة${n > 1 ? ` بكل بنودها (${n})` : ''}. اكتب سبب الإلغاء:`))) return;
+      this.toast.show(posted ? 'اتلغت الدفعة — اعمل القيد العكسي من «الترحيل من المستندات»' : 'اتلغت الدفعة');
+      this.close(); await this.load(); void this.loadTreasuries();
+    } catch (e) { this.toast.show(errorMessage(e, 'تعذر الإلغاء')); } finally { this.busy.set(false); }
   }
   close() { this.modal.set(null); this.error.set(''); }
   /** إغلاق بالضغط على الخلفية بس. مابيرجّعش قيمة: Angular بيلغي الحدث (preventDefault) لو المعالج رجّع false */

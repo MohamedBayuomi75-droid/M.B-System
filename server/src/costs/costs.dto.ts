@@ -31,6 +31,10 @@ export class SaveCostDto {
 export class UpdateCostDto extends SaveCostDto {
   @ApiProperty() @IsInt() @Min(0) rev: number;
 }
+export class CancelCostDto {
+  @ApiProperty() @IsInt() @Min(0) rev: number;
+  @ApiPropertyOptional({ description: 'إلزامي (من غيره REASON_REQUIRED)' }) @IsOptional() @IsString() @MaxLength(500) reason?: string;
+}
 export class CostSectionDto {
   @ApiProperty({ enum: TABS }) @IsIn(TABS) tab: string;
   @ApiProperty({ enum: ['add', 'rename', 'delete'] }) @IsIn(['add', 'rename', 'delete']) op: 'add' | 'rename' | 'delete';

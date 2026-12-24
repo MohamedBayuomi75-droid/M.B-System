@@ -12,13 +12,13 @@ import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_MODALS } from './account
         @case ('periods') {
           @if (fy(); as f) {
             @for (y of f.years; track y.year) {
-              <div class="section-title" style="margin-top:12px;">السنة المالية {{ y.year }} <span style="font-weight:600;font-size:12px;color:var(--ink-soft);">({{ y.startDate }} ← {{ y.endDate }})</span>
+              <div class="section-title" style="margin-top:12px;">السنة المالية {{ y.year }} <span style="font-weight:600;font-size:12px;color:var(--ink-soft);">({{ fmtDate(y.startDate) }} ← {{ fmtDate(y.endDate) }})</span>
                 @if (session.can('gl.journals', 'add')) { {{ ' ' }}<button type="button" class="btn btn-outline btn-sm btn-year-closing" [attr.data-year]="y.year" [disabled]="saving()" (click)="yearClosing(y.year)">قيد إقفال السنة</button> }</div>
               <div class="table-wrap"><table class="data-table glPeriods" [attr.data-year]="y.year">
                 <thead><tr><th>الفترة</th><th>من</th><th>لحد</th><th>الحالة</th><th>قفلها</th><th></th></tr></thead>
                 <tbody>
                   @for (p of y.periods; track p.id) {
-                    <tr [attr.data-id]="p.id"><td>{{ p.label }}</td><td>{{ p.startDate }}</td><td>{{ p.endDate }}</td>
+                    <tr [attr.data-id]="p.id"><td>{{ p.label }}</td><td>{{ fmtDate(p.startDate) }}</td><td>{{ fmtDate(p.endDate) }}</td>
                       <td><span class="badge {{ p.status === 'closed' ? 'badge-muted' : 'badge-ok' }}">{{ p.statusLabel }}</span></td>
                       <td>{{ p.closedBy ? p.closedBy + ' — ' + fmtTime(p.closedAt) : '—' }}</td>
                       <td>@if (can('edit')) { @if (p.status === 'open') { <button type="button" class="btn btn-outline btn-sm btn-close-period" [attr.data-id]="p.id" [disabled]="saving()" (click)="closePeriod(p)">قفل</button> } @else { <button type="button" class="btn btn-outline btn-sm btn-reopen-period" [attr.data-id]="p.id" [disabled]="saving()" (click)="reopenPeriod(p)">فتح تاني</button> } }</td></tr>

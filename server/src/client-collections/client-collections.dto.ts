@@ -12,6 +12,7 @@ export class CreateCollectionDto {
   @ApiProperty() @Matches(DATE) collectionDate: string;
   @ApiProperty({ example: '25000.50' }) @IsMoneyString() amount: string;
   @ApiProperty({ enum: METHODS }) @IsIn([...METHODS]) method: string;
+  @ApiPropertyOptional({ description: 'الخزنة أو البنك اللي استلم (إلزامي لغير الشيك لو فيه خزاين متعرّفة)' }) @IsOptional() @IsString() @Length(0, 80) treasuryId?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 200) refNo?: string;
   @ApiPropertyOptional({ description: 'شيك: البنك المسحوب عليه' }) @IsOptional() @IsString() @Length(0, 120) chequeBank?: string;
   @ApiPropertyOptional({ description: 'شيك: تاريخ الاستحقاق' }) @IsOptional() @Matches(DATE) chequeDue?: string;

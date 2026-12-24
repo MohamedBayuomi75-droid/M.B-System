@@ -20,7 +20,7 @@ const PAGE_IDS: Record<string, string> = { '/projects': 'navProjects', '/workers
 export class NavService {
   private readonly session = inject(SessionService);
   /** `permission`: مدخل قايمة تاني لنفس الصفحة بنفس صلاحيتها (مستخلصات مقاولي الباطن) */
-  private visible(key: string) {
+  visible(key: string) {
     const r = PAGE_ROUTES.find((p) => p.key === key);
     if (r?.anyOf) return !!this.session.me() && r.anyOf.some((k) => this.session.can(k, 'view'));
     return !!this.session.me() && this.session.can(r?.permission ?? key, 'view');

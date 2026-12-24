@@ -1,5 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { fmtDate } from '../core/legacy-format';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -41,11 +42,11 @@ const money = (v: unknown) => Number(v || 0).toLocaleString('en-US', { minimumFr
           <input id="trfQ" class="input" type="search" placeholder="بحث بالطرف أو رقم التحويل أو المستند…" [(ngModel)]="q">
         </div>
         <div class="table-wrap"><table class="data-table" id="trfTable">
-          <thead><tr><th>المستند</th><th>الاتجاه</th><th>النوع</th><th>الطرف</th><th>رقم التحويل</th><th>التاريخ</th><th>المبلغ</th></tr></thead>
+          <thead><tr><th>المستند</th><th>الاتجاه</th><th>النوع</th><th>الطرف</th><th>البنك</th><th>رقم التحويل</th><th>التاريخ</th><th>المبلغ</th></tr></thead>
           <tbody>
             @for (r of rows(); track r.sourceType + r.sourceId) {
-              <tr><td style="font-family:monospace;">{{ r.code }}</td><td>{{ r.direction === 'in' ? 'وارد' : 'صادر' }}</td><td>{{ r.sourceTypeLabel }}</td><td>{{ r.partyName || '—' }}</td><td style="font-family:monospace;">{{ r.ref || '—' }}</td><td>{{ r.date }}</td><td style="text-align:left;">{{ m(r.amount) }}</td></tr>
-            } @empty { <tr><td colspan="7" style="text-align:center;color:var(--ink-soft);padding:24px;">مفيش تحويلات بنكية</td></tr> }
+              <tr><td style="font-family:monospace;">{{ r.code }}</td><td>{{ r.direction === 'in' ? 'وارد' : 'صادر' }}</td><td>{{ r.sourceTypeLabel }}</td><td>{{ r.partyName || '—' }}</td><td class="trf-bank">{{ r.bankName || '—' }}</td><td style="font-family:monospace;">{{ r.ref || '—' }}</td><td>{{ fmtDate(r.date) }}</td><td style="text-align:left;">{{ m(r.amount) }}</td></tr>
+            } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:24px;">مفيش تحويلات بنكية</td></tr> }
           </tbody>
         </table></div>
       }
@@ -58,15 +59,15 @@ export class GlTransfersPage implements OnInit {
   readonly error = signal('');
   dir = '';
   q = '';
-  m = money;
+  m = money; fmtDate = fmtDate;
   readonly canPay = () => this.session.can('ledger.payments', 'add') || this.session.can('subcontractors.home', 'add') || this.session.can('workerDues', 'add');
   readonly canCollect = () => this.session.can('clients.collections', 'add');
   readonly rows = computed<P[]>(() => {
     const q = this.q.trim().toLowerCase();
-    return (this.data()?.rows ?? []).filter((r: P) => (!this.dir || r.direction === this.dir) && (!q || [r.partyName, r.ref, r.code].some((v) => String(v ?? '').toLowerCase().includes(q))));
+    return (this.data()?.rows ?? []).filter((r: P) => (!this.dir || r.direction === this.dir) && (!q || [r.partyName, r.bankName, r.ref, r.code].some((v) => String(v ?? '').toLowerCase().includes(q))));
   });
-  readonly spec = computed<ToolsSpec>(() => ({ title: 'التحويلات البنكية', file: 'التحويلات-البنكية.xlsx', head: ['المستند', 'الاتجاه', 'النوع', 'الطرف', 'رقم التحويل', 'التاريخ', 'المبلغ'], numCols: [6],
-    rows: this.rows().map((r: P) => [r.code, r.direction === 'in' ? 'وارد' : 'صادر', r.sourceTypeLabel, r.partyName, r.ref, r.date, r.amount]) }));
+  readonly spec = computed<ToolsSpec>(() => ({ title: 'التحويلات البنكية', file: 'التحويلات-البنكية.xlsx', head: ['المستند', 'الاتجاه', 'النوع', 'الطرف', 'البنك', 'رقم التحويل', 'التاريخ', 'المبلغ'], numCols: [7],
+    rows: this.rows().map((r: P) => [r.code, r.direction === 'in' ? 'وارد' : 'صادر', r.sourceTypeLabel, r.partyName, r.bankName, r.ref, r.date, r.amount]) }));
   async ngOnInit() {
     try { this.data.set(await firstValueFrom(this.http.get<P>('/api/v1/cheques/transfers'))); } catch (e) { this.error.set(errorMessage(e)); }
   }

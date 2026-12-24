@@ -1,9 +1,9 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AuthUser } from '../auth/auth.types';
-import { CurrentUser } from '../authz/decorators';
+import { CurrentUser, RequirePerms } from '../authz/decorators';
 import { Idempotent } from '../common/idempotency';
-import { DuesQuery, ItemsDto, PayDto, StatementQuery } from './dues.dto';
+import { CancelDuesDto, DuesQuery, ItemsDto, PayDto, StatementQuery } from './dues.dto';
 import { DuesService } from './dues.service';
 
 /** المستحقات والصرف (8.6.3، DEC-0137). مستحقات المعدات في 8.7، وكشوف الحساب للطباعة والتصدير من الشاشة الكاملة */
@@ -23,5 +23,7 @@ export class DuesController {
   pay(@CurrentUser() u: AuthUser, @Body() dto: PayDto) { return this.svc.pay(u, dto); }
   @Delete(':src/:id') @ApiOperation({ summary: 'حذف من السجل (src = pay أو empPen، وrev في الـ query)' })
   remove(@CurrentUser() u: AuthUser, @Param('src') src: string, @Param('id') id: string, @Query('rev') rev: string) { return this.svc.remove(u, src, id, Number(rev)); }
+  @Post(':src/:id/cancel') @HttpCode(200) @RequirePerms({ page: 'workerDues', action: 'delete' }) @Idempotent() @ApiOperation({ summary: 'إلغاء صرف أو خصم بسبب (المرحَّل بيتعكس قيده بقالب عكس الصرف)' })
+  cancel(@CurrentUser() u: AuthUser, @Param('src') src: string, @Param('id') id: string, @Body() dto: CancelDuesDto) { return this.svc.cancel(u, src, id, dto); }
   @Put('items') @ApiOperation({ summary: 'إدارة بنود الصرف والخصم' }) items(@CurrentUser() u: AuthUser, @Body() dto: ItemsDto) { return this.svc.items(u, dto); }
 }

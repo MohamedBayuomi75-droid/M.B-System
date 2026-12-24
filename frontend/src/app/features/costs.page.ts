@@ -6,6 +6,7 @@ import { CostAnalysisComponent } from './cost-analysis.component';
 import { SpendPage } from './spend.page';
 import { ExpensesPage } from './expenses.page';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { deleteOrCancel } from '../core/cancel-posted';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -148,7 +149,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
             <button type="button" class="btn btn-outline btn-sm" id="btnCostAddSec" [disabled]="!canEdit" (click)="secModal.set('add')">إضافة قسم</button>
             <button type="button" class="btn btn-outline btn-sm" id="btnCostRenSec" [disabled]="!canEdit" (click)="openSec('rename')">تعديل قسم</button>
             <button type="button" class="btn btn-outline btn-sm" id="btnCostDelSec" [disabled]="!canDelete" (click)="openSec('delete')">حذف قسم</button>
-            <button class="btn btn-primary" id="btnAddCost" [disabled]="!canAdd" (click)="openEdit(null)">+ إضافة تكلفة</button>
+            <button class="btn btn-primary" id="btnAddCost" [disabled]="!canAdd" (click)="openEdit(null)">+ إضافة مستحقات شخص/معدة</button>
           </div>
         </div>
         <div class="board-grid exp-sec-boards" id="costSecs">
@@ -168,7 +169,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
           </div>
           <div class="btn-row page-header-actions" style="display:flex;flex-wrap:nowrap;gap:8px;align-items:center;">
             <span class="page-export-bar" style="display:inline-flex;flex-wrap:nowrap;gap:6px;align-items:center;"><app-page-tools table="#cstTable" title="التكاليف" file="التكاليف.xlsx" /></span>
-            <button class="btn btn-primary" id="btnAddCost" [disabled]="!canAdd" (click)="openEdit(null)">+ إضافة تكلفة</button>
+            <button class="btn btn-primary" id="btnAddCost" [disabled]="!canAdd" (click)="openEdit(null)">+ إضافة مستحقات شخص/معدة</button>
           </div>
         </div>
         <div class="filters-bar">
@@ -191,7 +192,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
             @for (c of pageRows(); track c.id) {
               <tr [attr.data-id]="c.id"><td>{{ fmtDate(c.date) }}</td><td><strong>{{ c.name }}</strong></td><td>{{ c.itemText }}</td><td>{{ c.section || '—' }}</td><td>{{ c.project || '—' }}</td><td>{{ c.notes }}</td><td style="font-weight:700;">{{ fmtMoney(c.amount) }}</td>
                 <td style="white-space:nowrap;"><button type="button" class="icon-btn btn-edit-cst" [attr.data-id]="c.id" title="تعديل" (click)="openEditById(c.id)">✏️</button>{{ ' ' }}<button type="button" class="icon-btn icon-del btn-del-cst" [attr.data-id]="c.id" [disabled]="!canDelete" title="حذف" (click)="del.set({ id: c.id, rev: c.rev })">🗑️</button></td></tr>
-            } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:28px;">لا تكاليف — اضغط «+ إضافة تكلفة»</td></tr> }
+            } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:28px;">لا تكاليف — اضغط «+ إضافة مستحقات شخص/معدة»</td></tr> }
           </tbody>
         </table></div>
         <div class="btn-row table-pager" data-pager="costs" style="justify-content:space-between;align-items:center;margin-top:10px;flex-wrap:wrap;gap:8px;">
@@ -425,7 +426,7 @@ export class CostsPage implements OnInit {
   }
   async remove(x: { id: string; rev: number }) {
     this.del.set(null);
-    try { await firstValueFrom(this.http.delete(`/api/v1/costs/${encodeURIComponent(x.id)}`, { params: new HttpParams().set('rev', String(x.rev)) })); this.toast.show('تم الحذف'); await this.loadTable(); }
+    try { const done = await deleteOrCancel(this.http, `/api/v1/costs/${encodeURIComponent(x.id)}`, x.rev); if (done) { this.toast.show(done); await this.loadTable(); } }
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر الحذف')); }
   }
   openSec(op: 'rename' | 'delete') {

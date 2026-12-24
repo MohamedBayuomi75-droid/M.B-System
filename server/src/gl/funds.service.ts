@@ -1,6 +1,7 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { Money } from '../common/money';
 import { FundsRepository, Tx } from './funds.repository';
+import { isTreasuryAccount } from './gl-rules';
 
 /** منع الصرف بأكتر من رصيد الخزنة/العُهدة/البنك (الدفعة 2) */
 @Injectable()
@@ -21,6 +22,8 @@ export class FundsService {
     const key = ({ cash: 'cash.main', sites: 'cash.sites', bank: 'bank.current' } as Record<string, string>)[payMethod];
     return key ? this.repo.accountIdOfKey(key, em) : Promise.resolve(null);
   }
+  /** حسابات الخزاين والبنوك والعُهد من ضمن حسابات معيّنة */
+  async cashAccounts(ids: string[], em?: Tx): Promise<string[]> { return (await this.repo.accounts(ids, em)).filter(isTreasuryAccount).map((a) => a.id); }
   /** postedOnly: وقت الترحيل السند نفسه محسوب في الملتزم، فبنقارن بالمرحَّل */
   async assertFunds(em: Tx, accountId: string | null, amount: string | Money, postedOnly = false): Promise<void> {
     if (!accountId) return;

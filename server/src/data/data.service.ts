@@ -13,6 +13,7 @@ import {
   DocChangeDto, FIELD_RE, RecordChangeDto, SyncRequestDto, SyncResponseDto, WriteAccessDto,
 } from './data.dto';
 import { isFinancialField } from './financial-fields';
+import { assertNotPosted, PlannedWrite, PostedOptions } from './posted-guard';
 import { canRead, canWrite, hiddenFields, inProjectScope, isAnyEditor, projectIdsOf, stripHidden, WriteAction } from './policy';
 
 type Json = Record<string, unknown>;
@@ -59,6 +60,9 @@ const CONSTRAINT_CODES = new Set(['23505', '23514', '23502', '22023', '22P02', '
 interface RecordRow { collection: string; id: string; data: Json; rev: number; deleted_at: Date | null }
 interface DocRow { key: string; data: unknown; rev: number }
 
+/** كتابة جاية من المزامنة العامة: السجل قبل وبعد */
+export interface PublicWrite { collection: string; id: string; before: Json | null; after: Json; fields: string[] }
+
 type RecordPlan =
   | { kind: 'insert' | 'restore'; c: RecordChangeDto; data: Json; fields: string[] }
   | { kind: 'update'; c: RecordChangeDto; row: RecordRow; data: Json; fields: string[]; set: Json; unset: string[]; overwrote: string[] }
@@ -78,6 +82,10 @@ const setPath = (o: Json, path: string, v: unknown) => {
 @Injectable()
 export class DataService {
   constructor(@InjectDataSource() private readonly ds: DataSource) {}
+
+  /** قواعد الدفع على مسار المزامنة العام (sync-rules) — بتتسجّل من الموديول بتاعها عشان مايبقاش فيه دايرة اعتماد */
+  private publicRules: ((qr: QueryRunner, writes: PublicWrite[]) => Promise<void>) | null = null;
+  registerPublicRules(rules: (qr: QueryRunner, writes: PublicWrite[]) => Promise<void>): void { this.publicRules = rules; }
 
   // =============================== bootstrap ===============================
 
@@ -163,9 +171,13 @@ export class DataService {
    *  - before(qr): قبل التخطيط. يقدر يصرف رقم NO_GAPS ويكمّل السجل، ويرجّع تغييرات مشتقة (system) بتتطبّق في نفس الدفعة
    *    من غير صلاحية صفحة (زي إلغاء الفاتورة الأصلية لما المرتجع يغطيها — الواجهة القديمة بتعمله تلقائي)، وبباقي القيود كلها.
    *  - after(qr, res): بعد التطبيق وقبل الـ commit (مثلًا حدث في الـ outbox). أي exception = ROLLBACK للكل.
+   * opts.posted: استثناءات منع تعديل المرحَّل (posted-guard.ts) — للإلغاء بسبب وتغيير أسماء الأقسام والبنود بس.
+   * opts.public: الطلب جاي من POST /sync مباشرة ← بتتطبّق عليه نفس قواعد الدفع بتاعة الشاشات.
    */
   async sync(user: AuthUser, body: SyncRequestDto, opts: {
     trusted?: boolean;
+    posted?: PostedOptions;
+    public?: boolean;
     before?: (qr: QueryRunner) => Promise<RecordChangeDto[] | { records?: RecordChangeDto[]; docs?: DocChangeDto[] } | void>;
     after?: (qr: QueryRunner, res: { applied: AppliedRecordDto[]; conflicts: ConflictRecordDto[] }) => Promise<void>;
   } = {}): Promise<SyncResponseDto> {
@@ -222,6 +234,12 @@ export class DataService {
       }
       if (forbidden.length) {
         throw new ForbiddenException({ statusCode: 403, code: forbidden.some((f) => f.reason === 'FIELD_FORBIDDEN') ? 'FIELD_FORBIDDEN' : 'FORBIDDEN', message: 'مالكش صلاحية لبعض التعديلات — مفيش حاجة اتحفظت', details: forbidden.slice(0, 50) });
+      }
+      await assertNotPosted(qr, plans.flatMap((p): PlannedWrite[] => (p.kind === 'restore' || p.kind === 'update' || p.kind === 'delete'
+        ? [{ collection: p.c.collection, id: p.c.id, kind: p.kind, fields: p.kind === 'update' ? p.fields : [], system: system.has(`${p.c.collection}\u0000${p.c.id}`) }] : [])), opts.posted);
+      if (opts.public && this.publicRules) {
+        await this.publicRules(qr, plans.flatMap((p): PublicWrite[] => (p.kind === 'insert' || p.kind === 'restore' || p.kind === 'update'
+          ? [{ collection: p.c.collection, id: p.c.id, before: p.kind === 'update' ? p.row.data : null, after: p.data, fields: p.fields }] : [])));
       }
 
       // ---- المرحلة 2: تطبيق ----

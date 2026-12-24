@@ -1,5 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, Input, computed, inject, OnInit, signal } from '@angular/core';
+import { fmtDate } from '../core/legacy-format';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -64,7 +65,7 @@ interface Summary {
             <thead><tr><th>التاريخ</th><th>البند</th><th>البيان</th><th>المشروع</th><th>المبلغ</th><th>المدفوع</th><th>الدفتر</th></tr></thead>
             <tbody>
               @for (r of rows(); track $index) {
-                <tr><td>{{ r.date }}</td><td>{{ r.accountName }}</td><td>{{ r.title }} <small>{{ r.code }}</small></td><td>{{ r.project || '—' }}</td>
+                <tr><td>{{ fmtDate(r.date) }}</td><td>{{ r.accountName }}</td><td>{{ r.title }} <small>{{ r.code }}</small></td><td>{{ r.project || '—' }}</td>
                   <td>{{ money(r.due) }}</td><td>{{ r.paid === null ? '—' : money(r.paid) }}</td>
                   <td><span class="badge" [class.badge-ok]="r.posted">{{ r.posted ? 'مرحَّل' : 'لسه' }}</span></td></tr>
               } @empty { <tr><td colspan="7" style="text-align:center;padding:24px;">مفيش حركات في الفترة دي.</td></tr> }
@@ -113,6 +114,7 @@ export class SpendPage implements OnInit {
     void this.load();
   }
 
+  readonly fmtDate = fmtDate;
   money(v: string): string { return formatMoney(v); }
 
   async load(): Promise<void> {

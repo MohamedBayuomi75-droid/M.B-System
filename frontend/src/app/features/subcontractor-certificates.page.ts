@@ -1,5 +1,6 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { fmtDate } from '../core/legacy-format';
 import { journalLabel, JournalState, loadJournalStates } from '../core/journal-status';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -34,7 +35,7 @@ const API = '/api/v1/subcontractors';
             <div class="card" style="padding:14px;">
               <button type="button" class="btn btn-outline btn-sm" (click)="cert.set(null)">رجوع للمستخلصات</button>
               <h3>مستخلص {{ c.code }} — {{ partyName(c.subcontractorId) }} — {{ projectName(c.projectId) }}</h3>
-              <p>{{ c.certDate }} · {{ c.status }}@if (c.cancelReason) { · سبب الإلغاء: {{ c.cancelReason }} }</p>
+              <p>{{ fmtDate(c.certDate) }} · {{ c.status }}@if (c.cancelReason) { · سبب الإلغاء: {{ c.cancelReason }} }</p>
               <div class="table-wrap"><table class="data-table" id="ccLines">
                 <thead><tr><th>البند</th><th>الوحدة</th><th>العقد</th><th>سابق</th><th>حالي</th><th>متبقي</th><th>السعر</th><th>القيمة</th></tr></thead>
                 <tbody>@for (l of c.lines; track l.itemId) { <tr><td>{{ l.description }}</td><td>{{ l.unit }}</td><td>{{ q(l.contractQty) }}</td><td>{{ q(l.previous) }}</td><td>{{ q(l.qty) }}</td><td>{{ q(l.remaining) }}</td><td>{{ m(l.price) }}</td><td>{{ m(l.value) }}</td></tr> }</tbody></table></div>
@@ -72,7 +73,7 @@ const API = '/api/v1/subcontractors';
             <div class="table-wrap"><table class="data-table" id="ccList">
               <thead><tr><th>الرقم</th><th>المقاول</th><th>المشروع</th><th>التاريخ</th><th>الأعمال</th><th>المستحق</th><th>الحالة</th>@if (hasJournals()) { <th>القيد</th> }<th></th></tr></thead>
               <tbody>@for (c of certs(); track c.id) {
-                <tr><td>{{ c.code }}</td><td>{{ partyName(c.subcontractorId) }}</td><td>{{ projectName(c.projectId) }}</td><td>{{ c.certDate }}</td><td>{{ m(c.works) }}</td><td>{{ m(c.payable) }}</td><td>{{ c.status }}</td>
+                <tr><td>{{ c.code }}</td><td>{{ partyName(c.subcontractorId) }}</td><td>{{ projectName(c.projectId) }}</td><td>{{ fmtDate(c.certDate) }}</td><td>{{ m(c.works) }}</td><td>{{ m(c.payable) }}</td><td>{{ c.status }}</td>
                   @if (hasJournals()) { <td><a routerLink="/accounting/journals" class="jr-link" [attr.data-jr]="c.id" style="font-size:12px;">{{ jlabel(c.id) }}</a></td> }
                   <td><button type="button" class="btn btn-outline btn-sm cc-open" (click)="openCert(c.id)">فتح</button></td></tr>
               } @empty { <tr><td colspan="9">مفيش مستخلصات لسه</td></tr> }</tbody></table></div>
@@ -104,7 +105,7 @@ export class SubcontractorCertificatesPage implements OnInit {
   now: Record<string, string> = {};
   reason = '';
 
-  m = money2;
+  m = money2; fmtDate = fmtDate;
   q = qtyText;
   partyName = (id: string) => this.parties().find((p) => p.id === id)?.name ?? '—';
   projectName = (id: string) => this.projects().find((p) => p.id === id)?.name ?? '—';

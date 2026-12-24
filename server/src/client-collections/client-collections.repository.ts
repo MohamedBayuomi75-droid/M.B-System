@@ -4,7 +4,7 @@ import { DataSource, EntityManager } from 'typeorm';
 
 export type Tx = EntityManager;
 export interface CollectionRow {
-  id: string; code: string; customer_id: string; project_id: string | null; certificate_id: string | null; collection_date: string; amount: string; method: string;
+  id: string; code: string; customer_id: string; project_id: string | null; certificate_id: string | null; collection_date: string; amount: string; method: string; treasury_id: string | null;
   ref_no: string | null; cheque_bank: string | null; cheque_due: string | null; notes: string | null; status: string; cancel_reason: string | null; rev: number; created_by: string; created_at: Date;
 }
 export interface CertRef { id: string; code: string; customer_id: string; project_id: string | null; status: string; payable: string; collected: string }

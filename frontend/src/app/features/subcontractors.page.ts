@@ -1,5 +1,7 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { loadTreasuryOptions, treasuryText } from '../core/treasury-options';
+import { fmtDate } from '../core/legacy-format';
 import { journalLabel, JournalState, loadJournalStates } from '../core/journal-status';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -149,7 +151,7 @@ const micro = (v: unknown): bigint => { const [i, d = ''] = String(v || '0').spl
               <div class="table-wrap"><table class="data-table" id="ptPayments">
                 <thead><tr><th>الرقم</th><th>النوع</th><th>المشروع</th><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th><th>المرجع</th><th>الحالة</th>@if (hasJournals()) { <th>القيد</th> }<th></th></tr></thead>
                 <tbody>@for (x of payments(); track x.id) {
-                  <tr><td>{{ x.code }}</td><td>{{ kind(x.kind) }}</td><td>{{ x.projectId ? projectName(x.projectId) : '—' }}</td><td>{{ x.date }}</td><td>{{ m(x.amount) }}</td><td>{{ x.method }}</td><td>{{ x.transferRef }}</td>
+                  <tr><td>{{ x.code }}</td><td>{{ kind(x.kind) }}</td><td>{{ x.projectId ? projectName(x.projectId) : '—' }}</td><td>{{ fmtDate(x.date) }}</td><td>{{ m(x.amount) }}</td><td>{{ x.method }}</td><td>{{ x.transferRef }}</td>
                     <td>{{ x.status }}@if (x.cancelReason) { <small> — {{ x.cancelReason }}</small> }</td>
                     @if (hasJournals()) { <td><a routerLink="/accounting/journals" class="jr-link" [attr.data-jr]="x.id" style="font-size:12px;">{{ jlabel(x.id) }}</a></td> }
                     <td>@if (can().edit && x.status === 'سارية') { <button type="button" class="btn btn-outline btn-sm py-cancel" (click)="cancelling.set(x.id); reason = ''">إلغاء</button> }</td></tr>
@@ -171,7 +173,7 @@ const micro = (v: unknown): bigint => { const [i, d = ''] = String(v || '0').spl
                     <div class="info-field"><label>المبلغ *</label><input id="pyAmount" inputmode="decimal" [(ngModel)]="py.amount"></div>
                     <div class="info-field"><label>التاريخ *</label><input id="pyDate" type="date" [(ngModel)]="py.date"></div>
                     <div class="info-field"><label>طريقة الدفع</label><select id="pyMethod" [(ngModel)]="py.method">@for (mm of methods; track mm) { <option [value]="mm">{{ mm }}</option> }</select></div>
-                    @if (treasuries().length) { <div class="info-field"><label>الخزنة / البنك *</label><select id="pyTreasury" [(ngModel)]="py.treasuryId"><option value="">— اختر —</option>@for (x of treasuries(); track x.id) { <option [value]="x.id">{{ x.name }}</option> }</select></div> }
+                    @if (treasuries().length) { <div class="info-field"><label>الخزنة / البنك *</label><select id="pyTreasury" [(ngModel)]="py.treasuryId"><option value="">— اختر —</option>@for (x of treasuries(); track x.id) { <option [value]="x.id">{{ treasuryText(x) }}</option> }</select></div> }
                     <div class="info-field"><label>{{ py.method === 'شيك' ? 'رقم الشيك *' : 'رقم التحويل' }}</label><input id="pyRef" [(ngModel)]="py.transferRef"></div>
                     @if (py.method === 'شيك') {
                       <div class="info-field"><label>البنك المسحوب عليه</label><input id="pyBank" [(ngModel)]="py.chequeBank"></div>
@@ -191,7 +193,7 @@ const micro = (v: unknown): bigint => { const [i, d = ''] = String(v || '0').spl
                 </div>
                 <div class="table-wrap"><table class="data-table" id="ptStatement">
                   <thead><tr><th>التاريخ</th><th>الحركة</th><th>الرقم</th><th>المبلغ</th><th>محتجز المستخلص</th><th>المستحق الباقي</th><th>المحتجز الباقي</th></tr></thead>
-                  <tbody>@for (r of st.rows; track r.code) { <tr><td>{{ r.date }}</td><td>{{ r.type }}</td><td>{{ r.code }}</td><td>{{ m(r.amount) }}</td><td>{{ r.type === 'مستخلص' ? m(r.retention) : '' }}</td><td>{{ m(r.due) }}</td><td>{{ m(r.retentionDue) }}</td></tr> }
+                  <tbody>@for (r of st.rows; track r.code) { <tr><td>{{ fmtDate(r.date) }}</td><td>{{ r.type }}</td><td>{{ r.code }}</td><td>{{ m(r.amount) }}</td><td>{{ r.type === 'مستخلص' ? m(r.retention) : '' }}</td><td>{{ m(r.due) }}</td><td>{{ m(r.retentionDue) }}</td></tr> }
                     @empty { <tr><td colspan="7">مفيش حركات لسه</td></tr> }</tbody></table></div>
               }
             }
@@ -199,7 +201,7 @@ const micro = (v: unknown): bigint => { const [i, d = ''] = String(v || '0').spl
               <div class="table-wrap"><table class="data-table" id="ptCerts">
                 <thead><tr><th>الرقم</th><th>المشروع</th><th>التاريخ</th><th>الأعمال</th><th>المستحق</th><th>الحالة</th><th></th></tr></thead>
                 <tbody>@for (c of myCerts(); track c.id) {
-                  <tr><td>{{ c.code }}</td><td>{{ projectName(c.projectId) }}</td><td>{{ c.certDate }}</td><td>{{ m(c.works) }}</td><td>{{ m(c.payable) }}</td><td>{{ c.status }}</td>
+                  <tr><td>{{ c.code }}</td><td>{{ projectName(c.projectId) }}</td><td>{{ fmtDate(c.certDate) }}</td><td>{{ m(c.works) }}</td><td>{{ m(c.payable) }}</td><td>{{ c.status }}</td>
                     <td><a class="btn btn-outline btn-sm" routerLink="/subcontractor-certificates" [queryParams]="{ open: c.id }">فتح</a></td></tr>
                 } @empty { <tr><td colspan="7">مفيش مستخلصات للمقاول ده لسه</td></tr> }</tbody></table></div>
               <div class="btn-row" style="margin-top:10px;"><a class="btn btn-outline btn-sm" routerLink="/subcontractor-certificates">+ مستخلص جديد</a></div>
@@ -289,7 +291,7 @@ export class SubcontractorsPage implements OnInit {
 
   kind = (k: string) => KIND[k] ?? k;
   left = (p: P) => p.due ?? p.payable;
-  m = money2;
+  treasuryText = treasuryText; m = money2; fmtDate = fmtDate;
   q = qtyText;
   balCls = (v: unknown) => (micro(v) > 0n ? 'debt' : 'zero');
   projectName = (id: string) => this.projects().find((p) => p.id === id)?.name ?? '—';
@@ -300,7 +302,7 @@ export class SubcontractorsPage implements OnInit {
   private readonly qroute = inject(ActivatedRoute);
   async ngOnInit() {
     await this.load();
-    try { this.treasuries.set((await firstValueFrom(this.http.get<{ rows: P[] }>('/api/v1/gl/treasuries/options'))).rows); } catch { this.treasuries.set([]); }
+    this.treasuries.set(await loadTreasuryOptions(this.http));
     // فتح مباشر من «دفع جديد»: المقاول + تبويب الدفعات + طريقة الدفع
     const q = this.qroute.snapshot.queryParamMap; const id = q.get('open');
     const p = id ? this.parties().find((x) => x.id === id) : null;

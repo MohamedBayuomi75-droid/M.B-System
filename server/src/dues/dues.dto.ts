@@ -2,6 +2,10 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 
+export class CancelDuesDto {
+  @ApiProperty() @IsInt() @Min(0) rev: number;
+  @ApiPropertyOptional({ description: 'إلزامي (من غيره REASON_REQUIRED)' }) @IsOptional() @IsString() @MaxLength(500) reason?: string;
+}
 export class DuesQuery {
   @ApiPropertyOptional({ enum: ['workers', 'supervisors', 'drivers', 'employees', 'equipment'] }) @IsOptional() @IsIn(['workers', 'supervisors', 'drivers', 'employees', 'equipment']) tab?: string;
   @ApiPropertyOptional({ description: 'القسم («» = الكل، و__none__ = بدون قسم)' }) @IsOptional() @IsString() @MaxLength(80) dept?: string;

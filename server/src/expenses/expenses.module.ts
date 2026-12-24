@@ -314,6 +314,7 @@ export class ExpensesService {
     this.assert(u, dto.op === 'delete' ? 'delete' : dto.op === 'add' ? 'add' : 'edit');
     const name = dto.name.trim(), to = String(dto.to || '').trim();
     await this.data.sync(u, { changes: [] }, {
+      posted: { relabel: true },
       before: async (qr) => {
         const em = qr.manager;
         const [doc, { list, rows }] = await Promise.all([this.doc('expenseSections', em), this.all(null, em)]);
@@ -339,6 +340,7 @@ export class ExpensesService {
     const label = dto.label.trim(), to = String(dto.to || '').trim();
     if (dto.op === 'rename' && !to) throw bad('أدخل الاسم');
     await this.data.sync(u, { changes: [] }, {
+      posted: { relabel: true },
       before: async (qr) => {
         const em = qr.manager;
         const [pools, hidden, { list, rows }] = await Promise.all([this.doc('expenseItemPools', em), this.doc('expenseItemHidden', em), this.all(null, em)]);

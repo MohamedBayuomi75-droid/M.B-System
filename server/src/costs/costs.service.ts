@@ -17,7 +17,7 @@ import {
   addItem, collected, COMP_COST_COLS, compRows, compRowsNew, CostCtx, costItemText, costLines, costPayload, COST_ITEM_DEFAULTS, COST_TABS, itemsUsed, itemSuggestions, J, KIND_LABEL, legacySummary, newSummary,
   personName, removeItem, renameItemChanges, sumAmounts, supplyLines, tableRows, toInt,
 } from './cost-rules';
-import { CostItemDto, CostSectionDto, CostTableQuery, ProjectCostOneQuery, ProjectCostQuery, ProjectDetailsQuery, SaveCostDto, UpdateCostDto } from './costs.dto';
+import { CancelCostDto, CostItemDto, CostSectionDto, CostTableQuery, ProjectCostOneQuery, ProjectCostQuery, ProjectDetailsQuery, SaveCostDto, UpdateCostDto } from './costs.dto';
 import { CostsRepository, Row } from './costs.repository';
 import { PartyActiveService } from '../party-status/party-active.service';
 
@@ -295,9 +295,10 @@ export class CostsService {
     return Object.keys(set).length ? ({ collection: COLL, id: r.id, op: 'upsert', baseRev: r.rev, set } as RecordChangeDto) : null;
   }
   /** btnSaveCost: Object.assign على السجل القديم، والبنود الجديدة في القايمة (saveCostItemSuggestion) */
-  private async write(u: AuthUser, id: string, dto: SaveCostDto | null, rev?: number) {
+  private async write(u: AuthUser, id: string, dto: SaveCostDto | null, rev?: number, cancelReason?: string) {
     let saved: J = {};
     await this.data.sync(u, { changes: [] }, {
+      posted: { cancel: !!cancelReason },
       before: async (qr) => {
         const em = qr.manager;
         const [rows, pools, hidden] = await Promise.all([this.repo.rows(COLL, em), this.repo.doc('costItemPools', em), this.repo.doc('costItemHidden', em)]);
@@ -323,7 +324,7 @@ export class CostsService {
       after: async (qr, res) => {
         const mine = res.applied.find((a) => a.collection === COLL && a.id === id);
         if (res.conflicts.length || (mine && mine.overwrote?.length)) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'التكلفة اتعدّلت من مستخدم تاني — حدّث الصفحة' });
-        await this.repo.addEvent(qr.manager, dto ? 'saved' : 'deleted', id, { kind: !dto ? 'deleted' : rev == null ? 'created' : 'updated', id, personKind: saved.personKind, personId: saved.personId, amount: toInt(saved.amount), project: saved.project || '' }, u.id);
+        await this.repo.addEvent(qr.manager, dto ? 'saved' : cancelReason ? 'cancelled' : 'deleted', id, { ...(cancelReason ? { reason: cancelReason } : {}), kind: !dto ? (cancelReason ? 'cancelled' : 'deleted') : rev == null ? 'created' : 'updated', id, personKind: saved.personKind, personId: saved.personId, amount: toInt(saved.amount), project: saved.project || '' }, u.id);
       },
     });
     return saved;
@@ -334,12 +335,21 @@ export class CostsService {
     const id = uid(); await this.write(u, id, dto); return this.get(u, id); }
   async update(u: AuthUser, id: string, dto: UpdateCostDto) { this.assert(u, 'edit'); await this.write(u, id, dto, dto.rev); return this.get(u, id); }
   async remove(u: AuthUser, id: string, rev: number) { this.assert(u, 'delete'); await this.write(u, id, null, rev); return { id, deleted: true }; }
+  /** إلغاء بسبب (سلة، مش حذف نهائي): الطريق الوحيد للتكلفة المرحَّلة — وقيدها بيتعكس من «الترحيل من المستندات» */
+  async cancel(u: AuthUser, id: string, dto: CancelCostDto) {
+    this.assert(u, 'delete');
+    const reason = (dto.reason ?? '').trim();
+    if (!reason) throw new BadRequestException({ statusCode: 400, code: 'REASON_REQUIRED', message: 'سبب الإلغاء إلزامي' });
+    await this.write(u, id, null, dto.rev, reason);
+    return { id, cancelled: true };
+  }
 
   /** الأقسام (btnCostAddSec / btnCostRenSec / btnCostDelSec): القايمة في costSections، والسجلات بتتغيّر مع تغيير الاسم والحذف */
   async section(u: AuthUser, dto: CostSectionDto) {
     this.assert(u, dto.op === 'delete' ? 'delete' : 'edit');
     const name = dto.name.trim(), to = String(dto.to || '').trim();
     await this.data.sync(u, { changes: [] }, {
+      posted: { relabel: true },
       before: async (qr) => {
         const em = qr.manager;
         const [doc, rows] = await Promise.all([this.repo.doc('costSections', em), this.repo.rows(COLL, em)]);
@@ -362,6 +372,7 @@ export class CostsService {
     this.assert(u, 'edit');
     const label = dto.label.trim(), to = String(dto.to || '').trim();
     await this.data.sync(u, { changes: [] }, {
+      posted: { relabel: true },
       before: async (qr) => {
         const em = qr.manager;
         const [pools, hidden, rows] = await Promise.all([this.repo.doc('costItemPools', em), this.repo.doc('costItemHidden', em), this.repo.rows(COLL, em)]);

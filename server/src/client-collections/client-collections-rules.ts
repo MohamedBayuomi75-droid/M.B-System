@@ -1,7 +1,9 @@
 import { Money } from '../common/money';
 
 /** قواعد التحصيل (نقية بـ Money): المتبقي على المستخلص، وحالته بعد التحصيل */
-export const METHODS = ['تحويل بنكي', 'شيك', 'نقدي', 'دفعة مقدمة', 'أخرى'] as const;
+/** كل طريقة ليها أثر معروف في الدفتر («أخرى» اتشالت من التسجيل الجديد: كانت بتتحفظ من غير أي قيد) */
+export const METHODS = ['تحويل بنكي', 'شيك', 'نقدي', 'دفعة مقدمة'] as const;
+export const ADVANCE = 'دفعة مقدمة';
 export const codeOf = (y: number, n: number) => `CR-${y}-${String(n).padStart(5, '0')}`;
 export const year = (d: Date = new Date()) => d.getUTCFullYear();
 export const remaining = (payable: string, collected: string): string => Money.of(payable).minus(collected).round().toFixed();

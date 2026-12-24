@@ -1,9 +1,12 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { fmtDate } from '../core/legacy-format';
+import { loadTreasuryOptions, TreasuryOption, treasuryText } from '../core/treasury-options';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 
 import { formatMoney } from '../core/money';
+import { PAYABLE_PAGES, RECEIVABLE_PAGES } from '../core/page-routes';
 import { errorMessage, SessionService } from '../core/session.service';
 
 type Side = 'receivable' | 'payable';
@@ -11,7 +14,7 @@ interface Action { type: string; customerId?: string; certificateId?: string | n
 interface Row { kind: string; kindLabel: string; partyName: string; ref: string; date: string; dueDate: string | null; amount: string; age: number; bucket: string; overdue: boolean; action: Action }
 interface Buckets { total: string; d30: string; d60: string; d90: string; over: string }
 interface Data { asOf: string; rows: Row[]; totals: Buckets; overdue: string; held: { partyName: string; amount: string }[]; heldTotal: string }
-interface Treasury { id: string; name: string; kind?: string; accountId?: string }
+type Treasury = Pick<TreasuryOption, 'id' | 'name' | 'kind' | 'available'>;
 
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
 
@@ -24,8 +27,8 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
       <h2 class="page-title" style="margin:0;">الذمم</h2>
       <p class="page-sub" style="margin:4px 0 12px;">اللي لينا عند الناس واللي علينا، بعمره</p>
       <div class="oi-row">
-        <button type="button" id="oiIn" class="btn btn-sm" [class.btn-primary]="side() === 'receivable'" [class.btn-outline]="side() !== 'receivable'" (click)="show('receivable')">لينا</button>
-        <button type="button" id="oiOut" class="btn btn-sm" [class.btn-primary]="side() === 'payable'" [class.btn-outline]="side() !== 'payable'" (click)="show('payable')">علينا</button>
+        @if (sides.receivable) { <button type="button" id="oiIn" class="btn btn-sm" [class.btn-primary]="side() === 'receivable'" [class.btn-outline]="side() !== 'receivable'" (click)="show('receivable')">لينا</button> }
+        @if (sides.payable) { <button type="button" id="oiOut" class="btn btn-sm" [class.btn-primary]="side() === 'payable'" [class.btn-outline]="side() !== 'payable'" (click)="show('payable')">علينا</button> }
         <label>حتى تاريخ <input class="input" type="date" id="oiAsOf" [(ngModel)]="asOf" (ngModelChange)="load()"></label>
       </div>
       @if (error()) { <div class="alert alert-error" role="alert">{{ error() }}</div> }
@@ -44,7 +47,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
             <tbody>
               @for (r of rows(); track $index) {
                 <tr [class.oi-overdue]="r.overdue">
-                  <td>{{ r.partyName }}</td><td>{{ r.kindLabel }}</td><td>{{ r.ref }}</td><td>{{ r.date === '1900-01-01' ? '—' : r.date }}</td><td>{{ r.dueDate || '—' }}</td>
+                  <td>{{ r.partyName }}</td><td>{{ r.kindLabel }}</td><td>{{ r.ref }}</td><td>{{ r.date === '1900-01-01' ? '—' : fmtDate(r.date) }}</td><td>{{ fmtDate(r.dueDate || '') || '—' }}</td>
                   <td>{{ r.date === '1900-01-01' ? '—' : r.age }}</td><td>{{ money(r.amount) }}</td>
                   <td>@if (canPay(r)) { <button type="button" class="btn btn-outline btn-sm oi-pay" (click)="open(r)">{{ side() === 'receivable' ? 'تحصيل الآن' : 'سداد الآن' }}</button> }</td>
                 </tr>
@@ -66,10 +69,10 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
             @if (r.action.type === 'expense-payment') {
               <label>طريقة الدفع <select class="input" id="oiMethod" name="method" [(ngModel)]="f.method" (ngModelChange)="f.treasuryId = ''"><option value="cash">نقدي</option><option value="sites">عهدة موقع</option><option value="bank">بنك</option></select></label>
             } @else if (r.action.type !== 'dues') {
-              <label>طريقة الدفع <select class="input" id="oiMethod" name="method" [(ngModel)]="f.method"><option>نقدي</option><option>تحويل بنكي</option><option>أخرى</option></select></label>
+              <label>طريقة الدفع <select class="input" id="oiMethod" name="method" [(ngModel)]="f.method"><option>نقدي</option><option>تحويل بنكي</option>@if (r.action.type !== 'client-collection') { <option>أخرى</option> }</select></label>
             }
-            @if (r.action.type !== 'client-collection' && choices().length) {
-              <label>الخزنة / البنك <select class="input" id="oiTreasury" name="treasury" [(ngModel)]="f.treasuryId"><option value="">اختار…</option>@for (t of choices(); track t.id) { <option [value]="t.id">{{ t.name }}</option> }</select></label>
+            @if (choices().length) {
+              <label>الخزنة / البنك <select class="input" id="oiTreasury" name="treasury" [(ngModel)]="f.treasuryId"><option value="">اختار…</option>@for (t of choices(); track t.id) { <option [value]="t.id">{{ treasuryText(t) }}</option> }</select></label>
             }
             <p class="page-sub" style="margin:0;">الشيكات تتسجل من شاشة المستند نفسه.</p>
             @if (formError()) { <div class="alert alert-error" role="alert">{{ formError() }}</div> }
@@ -97,7 +100,10 @@ export class OpenItemsPage implements OnInit {
   private readonly session = inject(SessionService);
 
   readonly buckets = [{ id: 'd30', label: '0-30 يوم' }, { id: 'd60', label: '31-60 يوم' }, { id: 'd90', label: '61-90 يوم' }, { id: 'over', label: 'أكتر من 90' }] as const;
-  readonly side = signal<Side>('receivable');
+  /** كل واحد بيشوف الجزء اللي صفحاته عنده (السيرفر بيفرض نفس القاعدة) */
+  readonly sides = { receivable: RECEIVABLE_PAGES.some((p) => this.session.can(p)), payable: PAYABLE_PAGES.some((p) => this.session.can(p)) };
+  readonly side = signal<Side>(this.sides.receivable ? 'receivable' : 'payable');
+  readonly fmtDate = fmtDate; readonly treasuryText = treasuryText;
   readonly data = signal<Data | null>(null);
   readonly bucket = signal('');
   readonly error = signal('');
@@ -145,12 +151,13 @@ export class OpenItemsPage implements OnInit {
     // لو الصلاحية مش مسموحة القايمة بتفضل فاضية، والسيرفر هو اللي بيقرر
     try {
       if (r.action.type === 'expense-payment') {
-        const o = await firstValueFrom(this.http.get<{ treasuries: { accountId: string; name: string; kind: string }[] }>('/api/v1/general-expenses/options'));
-        this.expenseAccounts.set(o.treasuries.map((t) => ({ id: t.accountId, name: t.name, kind: t.kind })));
-      } else if (r.action.type !== 'client-collection') {
-        this.treasuries.set((await firstValueFrom(this.http.get<{ rows: Treasury[] }>('/api/v1/gl/treasuries/options'))).rows);
+        const o = await firstValueFrom(this.http.get<{ treasuries: { accountId: string; name: string; kind: string; available: string | null }[] }>('/api/v1/general-expenses/options'));
+        this.expenseAccounts.set(o.treasuries.map((t) => ({ id: t.accountId, name: t.name, kind: t.kind, available: t.available })));
+      } else {
+        this.treasuries.set(await loadTreasuryOptions(this.http));
+        if (this.treasuries().length === 1) this.f.treasuryId = this.treasuries()[0].id;
       }
-    } catch { this.treasuries.set([]); this.expenseAccounts.set([]); }
+    } catch { this.expenseAccounts.set([]); }
   }
 
   async save(): Promise<void> {
@@ -160,7 +167,7 @@ export class OpenItemsPage implements OnInit {
     let url = '', body: Record<string, unknown> = {};
     if (a.type === 'client-collection') {
       url = '/api/v1/client-collections';
-      body = { customerId: a.customerId, certificateId: a.certificateId ?? undefined, revenueInvoiceId: a.revenueInvoiceId ?? undefined, collectionDate: date, amount, method };
+      body = { customerId: a.customerId, certificateId: a.certificateId ?? undefined, revenueInvoiceId: a.revenueInvoiceId ?? undefined, collectionDate: date, amount, method, treasuryId };
     } else if (a.type === 'supplier-payment') {
       url = '/api/v1/supplier-payments';
       body = { supplierId: a.supplierId, date, direction: 'pay', method, amount, treasuryId, ...(a.invoiceId ? { allocations: [{ invoiceId: a.invoiceId, amount }] } : { general: true }) };

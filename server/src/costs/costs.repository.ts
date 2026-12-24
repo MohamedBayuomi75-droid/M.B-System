@@ -64,7 +64,7 @@ export class CostsRepository {
     return r ? { data: r.data, rev: Number(r.rev) } : null;
   }
   /** حدث cost.saved / cost.deleted (مرة لكل حفظ) */
-  async addEvent(em: EntityManager, action: 'saved' | 'deleted', id: string, payload: Record<string, unknown>, by: string): Promise<void> {
+  async addEvent(em: EntityManager, action: 'saved' | 'deleted' | 'cancelled', id: string, payload: Record<string, unknown>, by: string): Promise<void> {
     const [{ n }] = await em.query(`SELECT count(*)::int AS n FROM integration_events WHERE aggregate_type = 'cost' AND aggregate_id = $1`, [id]);
     await em.query(`INSERT INTO integration_events (event_type, aggregate_type, aggregate_id, idempotency_key, payload, created_by) VALUES ($1, 'cost', $2, $3, $4::jsonb, $5)
       ON CONFLICT (idempotency_key) DO NOTHING`, [`cost.${action}`, id, `cost.${action}:${id}:${n + 1}`, JSON.stringify(payload), by]);

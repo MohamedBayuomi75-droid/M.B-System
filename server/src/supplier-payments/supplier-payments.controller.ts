@@ -1,9 +1,9 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AuthUser } from '../auth/auth.types';
-import { CurrentUser } from '../authz/decorators';
+import { CurrentUser, RequirePerms } from '../authz/decorators';
 import { Idempotent } from '../common/idempotency';
-import { ClassifyPaymentDto, CreatePaymentDto, ListPaymentsQuery, StatementQuery, UpdatePaymentDto } from './supplier-payments.dto';
+import { CancelPaymentDto, ClassifyPaymentDto, CreatePaymentDto, ListPaymentsQuery, StatementQuery, UpdatePaymentDto } from './supplier-payments.dto';
 import { SupplierPaymentsService } from './supplier-payments.service';
 
 /** دفعات الموردين والتخصيص والرصيد (7.3.4، DEC-0113). الحذف والطباعة والتصدير في الواجهة القديمة */
@@ -25,4 +25,6 @@ export class SupplierPaymentsController {
   @Patch(':id') @ApiOperation({ summary: 'تعديل سجل واحد زي القديم (rev إلزامي)' }) update(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: UpdatePaymentDto) { return this.svc.update(u, id, dto); }
   @Patch(':id/direction') @ApiOperation({ summary: 'تحديد اتجاه دفعة غير مصنّفة (دفعة واحدة كل مرة، B-53)' })
   classify(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: ClassifyPaymentDto) { return this.svc.classify(u, id, dto); }
+  @Post(':id/cancel') @HttpCode(200) @RequirePerms({ page: 'ledger.payments', action: 'delete' }) @Idempotent() @ApiOperation({ summary: 'إلغاء سند الدفعة كله بسبب (المرحَّلة بيتعكس قيدها بقالب عكس دفعة المورد)' })
+  cancel(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: CancelPaymentDto) { return this.svc.cancel(u, id, dto); }
 }

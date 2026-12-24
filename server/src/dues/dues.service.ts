@@ -3,6 +3,7 @@ import { coalesce, memoResult } from '../common/coalesce';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { FundsService } from '../gl/funds.service';
 import { GlService } from '../gl/gl.service';
+import { PartyActiveService } from '../party-status/party-active.service';
 import { randomBytes } from 'node:crypto';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
@@ -16,7 +17,7 @@ import { CORE_DEPTS_OF, J } from '../workers/worker-rules';
 import {
   configuredSalary, costsOf, Ctx, employeePenaltyTotal, employeeRow, equipmentRow, expensesOf, expensesTotal, isActualPayment, paymentsOf, laborRow, logTotals, logView, paymentsLog, PKind, smartMatch, supervisorRow, supervisorStatement, unpaidBonuses,
 } from './dues-rules';
-import { DuesQuery, ItemsDto, PayDto, StatementQuery } from './dues.dto';
+import { CancelDuesDto, DuesQuery, ItemsDto, PayDto, StatementQuery } from './dues.dto';
 import { supervisorFullStatement } from './supervisor-statement';
 import { DuesRepository, Row } from './dues.repository';
 import { DUES_COLLECTIONS, sharedDuesCtx } from '../gl/accruals';
@@ -54,7 +55,7 @@ const noDept = (p: J, kind: PKind) => (kind === 'equipment' ? !String(p.licenseC
  */
 @Injectable()
 export class DuesService {
-  constructor(private readonly data: DataService, private readonly repo: DuesRepository, private readonly gl: GlService, private readonly funds: FundsService) {}
+  constructor(private readonly data: DataService, private readonly repo: DuesRepository, private readonly gl: GlService, private readonly funds: FundsService, private readonly partyActive: PartyActiveService) {}
 
   /** 11.8: القراية اللي شغّالة في نفس اللحظة بتشارك سياق واحد (coalesce) — جوه transaction بيتحمّل لوحده */
   private ctx(em?: Em): Promise<Ctx & { rows: { pays: Row[]; pens: Row[] } }> { return em ? this.buildCtx(em) : coalesce('dues:ctx', () => this.buildCtx()); }
@@ -248,6 +249,7 @@ export class DuesService {
     const pt = dto.personType, pid = String(dto.personId || '').trim();
     const bad = (m: string) => new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: m });
     if (!pid) throw bad('اختر الشخص');
+    if (pt !== 'equipment') await this.partyActive.assertActive(pt, pid);
     // 10.3 (د-8): الصرف الفعلي بيختار الخزنة (الإضافات المستحقة والخصومات مش حركة نقدية)
     const treasuryId = dto.mode === 'pay' ? await this.gl.resolveTreasury(dto.treasuryId) : null;
     const ids: string[] = [];
@@ -347,22 +349,34 @@ export class DuesService {
   }
 
   /** الحذف من السجل (btn-del-pay): الصرف من workerPayments، وخصم الموظف من employeePenalties */
-  async remove(u: AuthUser, src: string, id: string, rev: number) {
+  async remove(u: AuthUser, src: string, id: string, rev: number) { this.assert(u, 'delete'); await this.drop(u, src, id, rev); return { id, deleted: true }; }
+  /** إلغاء بسبب (سلة، مش حذف نهائي): الطريق الوحيد للصرف المرحَّل — وقيده بيتعكس من «الترحيل من المستندات» */
+  async cancel(u: AuthUser, src: string, id: string, dto: CancelDuesDto) {
     this.assert(u, 'delete');
+    const reason = (dto.reason ?? '').trim();
+    if (!reason) throw new BadRequestException({ statusCode: 400, code: 'REASON_REQUIRED', message: 'سبب الإلغاء إلزامي' });
+    await this.drop(u, src, id, dto.rev, reason);
+    return { id, cancelled: true };
+  }
+  private async drop(u: AuthUser, src: string, id: string, rev: number, reason?: string): Promise<void> {
     const coll = src === 'empPen' ? PENS : PAYS;
     await this.data.sync(u, { changes: [] }, {
+      posted: { cancel: !!reason },
       before: async (qr) => {
-        const cur = (await this.repo.rows(coll, qr.manager)).find((r) => r.id === id);
+        const rows = await this.repo.rows(coll, qr.manager), cur = rows.find((r) => r.id === id);
         if (!cur) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'السجل غير موجود' });
         if (cur.rev !== rev) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'السجل اتعدّل من مستخدم تاني — حدّث الصفحة' });
-        return [{ collection: coll, id, op: 'delete', baseRev: cur.rev } as RecordChangeDto];
+        const changes = [{ collection: coll, id, op: 'delete', baseRev: cur.rev } as RecordChangeDto];
+        // الإضافة اللي الصرف ده دفعها بترجع «مستحقة» — غير كده بتختفي من المستحقات من غير ما تتدفع
+        const bonus = cur.data.linkedBonusId ? rows.find((r) => r.id === cur.data.linkedBonusId && r.data.status === 'paid') : undefined;
+        if (bonus) changes.push({ collection: coll, id: bonus.id, op: 'upsert', baseRev: bonus.rev, set: { status: 'accrued' }, unset: ['paidDate'] } as RecordChangeDto);
+        return changes;
       },
       after: async (qr, res) => {
         if (res.conflicts.length) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'السجل اتعدّل من مستخدم تاني — حدّث الصفحة' });
-        await this.repo.addEvent(qr.manager, 'deleted', id, { id, collection: coll }, u.id);
+        await this.repo.addEvent(qr.manager, reason ? 'cancelled' : 'deleted', id, { id, collection: coll, ...(reason ? { reason } : {}) }, u.id);
       },
     });
-    return { id, deleted: true };
   }
 
   /** إدارة البنود (openPayItemsManageModal): إضافة وحذف من القايمة */

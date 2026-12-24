@@ -31,7 +31,8 @@ function png() {
   console.log('[13م.7أ] مرفقات من صفحة العقود');
   await page.goto(url + '/app/client-contracts'); await page.waitForSelector('.btn-doc-attach', { timeout: 20000 }); await settle(300);
   await page.click('.btn-doc-attach'); await page.waitForSelector('.doc-attach-modal #attUpload', { state: 'attached' });
-  await page.setInputFiles('#attUpload', { name: 'contract-signed.png', mimeType: 'image/png', buffer: png() }); await settle(900);
+  await page.setInputFiles('#attUpload', { name: 'contract-signed.png', mimeType: 'image/png', buffer: png() });
+  await page.waitForFunction(() => document.querySelector('#attList')?.innerText.includes('contract-signed.png'), null, { timeout: 15000 }).catch(() => {});
   ok((await page.innerText('#attList')).includes('contract-signed.png'), 'المرفق اتسجل من صفحة العقود');
 
   console.log('[13م.7أ] تصدير Excel وطباعة');

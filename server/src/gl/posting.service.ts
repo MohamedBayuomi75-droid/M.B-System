@@ -17,7 +17,7 @@ import { statementF05 } from '../supplier-payments/payment-rules';
 import { cairoTodayIso } from '../parties/parties.service';
 import { J, labelOf } from './gl-rules';
 import { JOURNAL_STATUSES } from './journals.service';
-import { ACCRUAL_TYPES, PostCtx, POSTING_TEMPLATES, RELATIONAL_TYPES, SOURCE_COLLECTION, TLine, templateOf } from './posting-templates';
+import { ACCRUAL_TYPES, CANCELLED_TYPES, PostCtx, POSTING_TEMPLATES, RELATIONAL_TYPES, SOURCE_COLLECTION, TLine, templateOf } from './posting-templates';
 import { PostingRepository } from './posting.repository';
 
 export const BATCH_DOC_TYPE = 'gl-posting-batch';
@@ -142,7 +142,8 @@ export class PostingService implements OnModuleInit {
   }
 
   private relationalDocs(docType: string, from: string, to: string, em?: Parameters<PostingRepository['rows']>[1]) {
-    const reversal = docType.endsWith('-reversal');
+    const reversal = docType.endsWith('-reversal'), orig = CANCELLED_TYPES[docType];
+    if (orig) return this.repo.cancelledDocs(orig, SOURCE_COLLECTION[orig], from, to, em);
     if (docType === 'expense-payment') return this.repo.expensePaymentDocs(from, to, em);
     if (docType === 'expense-prepaid') return this.repo.prepaidAmortDocs(from, to, em);
     if (docType === 'expense-item') return this.repo.generalExpenseDocs(from, to, em);
@@ -246,6 +247,8 @@ export class PostingService implements OnModuleInit {
     simulate('supplier-invoice', upTo(invs).filter((x) => !x.data.isReturn), pInv, ['ap.control'], apUnposted);
     simulate('supplier-return', upTo(invs).filter((x) => x.data.isReturn), pRet, ['ap.control'], apUnposted);
     simulate('supplier-payment', upTo(pays), pPay, ['ap.control'], apUnposted);
+    // دفعة اتلغت وقيدها لسه في الدفتر: أثر عكسها «لسه ماترحّلش»
+    simulate('supplier-payment-reversal', await this.repo.unreversedDocs('supplier-payment', 'ledger.payments', asOf), new Set(), ['ap.control'], apUnposted);
     // 11.8: الفواتير والمدفوعات متجمّعة بالمورد مرة واحدة (بدل نسخهم كلهم لكل مورد) — نفس الشرط ونفس الترتيب
     // 12.5ب: رصيد F-05 لكل مورد (من غير الأستاذ) — مرة لكل نسخة من الموردين والفواتير والمدفوعات
     const closing = memoOn(`rcF05|${asOf}`, [invs, pays, sups], () => {
@@ -266,6 +269,7 @@ export class PostingService implements OnModuleInit {
     const prUnposted = new Map<string, Money>();
     const wp = await this.repo.rows('workerPayments');
     simulate('worker-payment', upTo(wp), await this.repo.sourceIds('worker-payment', true), payKeys, prUnposted);
+    simulate('worker-payment-reversal', await this.repo.unreversedDocs('worker-payment', 'workerPayments', asOf), new Set(), payKeys, prUnposted);
     simulate('expense-advance', upTo(await this.repo.rows('expenses')), await this.repo.sourceIds('expense-advance', true), payKeys, prUnposted);
     const fm0 = firstMonth(c);
     const start = od && fm0 && fm0 < od.slice(0, 7) ? od.slice(0, 7) : fm0;

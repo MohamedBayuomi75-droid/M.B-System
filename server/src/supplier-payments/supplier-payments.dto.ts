@@ -34,6 +34,10 @@ export class CreatePaymentDto {
   @ApiPropertyOptional({ description: 'الخزنة / البنك (10.3، د-8) — إلزامي لو فيه خزاين متعرّفة' }) @IsOptional() @IsString() @MaxLength(80) treasuryId?: string;
 }
 /** تعديل سجل واحد زي القديم (س2): مفيش إعادة تقسيم، والربط بفاتورة واحدة أو من غير */
+export class CancelPaymentDto {
+  @ApiProperty() @IsInt() @Min(1) rev: number;
+  @ApiPropertyOptional({ description: 'إلزامي (من غيره REASON_REQUIRED)' }) @IsOptional() @IsString() @MaxLength(500) reason?: string;
+}
 export class UpdatePaymentDto {
   @ApiProperty() @IsInt() @Min(1) rev: number;
   @ApiProperty() @IsString() @Length(1, 80) supplierId: string;

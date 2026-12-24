@@ -94,7 +94,7 @@ export const routes: Routes = [
       { path: 'expenses-summary', redirectTo: 'expenses', pathMatch: 'full' },
       // اتدمج ملخص التكاليف جوه «التكاليف» (الدفعة 3): الرابط القديم بيفضل شغّال
       { path: 'costs-summary', redirectTo: 'costs', pathMatch: 'full' },
-      { path: 'receivables', canActivate: [pageGuard], data: { page: 'gl.reports', skin: 'legacy' }, loadComponent: () => import('./features/open-items.page').then((m) => m.OpenItemsPage), title: 'الذمم' },
+      { path: 'receivables', canActivate: [pageGuard], data: { page: 'gl.openItems', skin: 'legacy' }, loadComponent: () => import('./features/open-items.page').then((m) => m.OpenItemsPage), title: 'الذمم' },
       { path: 'financial-position', data: { skin: 'legacy', page: 'gl.position' }, loadComponent: () => import('./features/position.page').then((m) => m.PositionPage), title: 'المركز المالي' },
       { path: 'hub/:id', loadComponent: () => import('./features/hub.page').then((m) => m.HubPage), data: { skin: 'legacy' }, title: 'المحاسبة والحسابات' },
       { path: 'all-costs', data: { page: 'costs', skin: 'legacy' }, redirectTo: () => inject(Router).createUrlTree(['/costs'], { queryParams: { view: 'comprehensive' } }) },

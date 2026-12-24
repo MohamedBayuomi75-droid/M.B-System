@@ -1,5 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { fmtDate } from '../core/legacy-format';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -76,7 +77,7 @@ interface Summary {
             <thead><tr><th>التاريخ</th><th>البند</th><th>المشروع / العميل</th><th>المستحق</th><th>المحصّل</th><th>الدفتر</th></tr></thead>
             <tbody>
               @for (r of rows(); track r.code + r.title + $index) {
-                <tr><td>{{ r.date }}</td><td>{{ r.title }} <small>{{ r.code }}</small></td><td>{{ r.project || r.customer || '—' }}</td>
+                <tr><td>{{ fmtDate(r.date) }}</td><td>{{ r.title }} <small>{{ r.code }}</small></td><td>{{ r.project || r.customer || '—' }}</td>
                   <td>{{ money(r.due) }}</td><td>{{ r.collected === null ? '—' : money(r.collected) }}</td>
                   <td><span class="badge" [class.badge-ok]="r.posted">{{ r.posted ? 'مرحَّل' : 'لسه' }}</span></td></tr>
               } @empty { <tr><td colspan="6" style="text-align:center;padding:24px;">مفيش إيرادات في الفترة دي.</td></tr> }
@@ -90,7 +91,7 @@ interface Summary {
             <table class="table" id="rvOrders">
               <thead><tr><th>التاريخ</th><th>أمر التغيير</th><th>العقد</th><th>المشروع / العميل</th><th>القيمة</th></tr></thead>
               <tbody>
-                @for (o of d.changeOrders; track o.code) { <tr><td>{{ o.date }}</td><td>{{ o.title }} <small>{{ o.code }}</small></td><td>{{ o.contract }}</td><td>{{ o.project || o.customer || '—' }}</td><td>{{ money(o.amount) }}</td></tr> }
+                @for (o of d.changeOrders; track o.code) { <tr><td>{{ fmtDate(o.date) }}</td><td>{{ o.title }} <small>{{ o.code }}</small></td><td>{{ o.contract }}</td><td>{{ o.project || o.customer || '—' }}</td><td>{{ money(o.amount) }}</td></tr> }
                 @empty { <tr><td colspan="5" style="text-align:center;padding:16px;">مفيش أوامر تغيير معتمدة في الفترة دي.</td></tr> }
               </tbody>
             </table>
@@ -140,6 +141,7 @@ export class RevenuePage implements OnInit {
 
   ngOnInit(): void { void this.load(); }
 
+  readonly fmtDate = fmtDate;
   money(v: string): string { return formatMoney(v); }
 
   show(tab: 'all' | 'contracting' | 'other'): void { this.tab.set(tab); this.family.set(''); }

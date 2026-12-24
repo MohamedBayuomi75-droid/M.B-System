@@ -78,7 +78,7 @@ describe('open items, funds guard on payments, non-contracting revenue and proje
     const a = await post(`${R}/${invoice.id}/approve`, { rev: invoice.rev }, approver);
     expect([a.status, a.body.status]).toEqual([201, 'معتمد']);
     expect(of(await open('receivable'), 'cu1')).toEqual([['revenue', '800.000000', 'd60']]);
-    const collect = (amount: string) => post('/api/v1/client-collections', { customerId: 'cu1', revenueInvoiceId: invoice.id, collectionDate: '2027-03-10', amount, method: 'تحويل بنكي' });
+    const collect = (amount: string) => post('/api/v1/client-collections', { customerId: 'cu1', revenueInvoiceId: invoice.id, collectionDate: '2027-03-10', amount, method: 'تحويل بنكي', treasuryId: main });
     expect((await collect('300')).status).toBe(201);
     expect((await collect('500.000001')).body.code).toBe('OVER_COLLECTION');
     expect(of(await open('receivable'), 'cu1')).toEqual([['revenue', '500.000000', 'd60']]);

@@ -425,6 +425,21 @@
     },
     "type": "object"
    },
+   "CancelCostDto": {
+    "properties": {
+     "reason": {
+      "description": "إلزامي (من غيره REASON_REQUIRED)",
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
    "CancelCountDto": {
     "properties": {
      "reason": {
@@ -444,6 +459,21 @@
     "properties": {
      "reason": {
       "description": "إلزامي",
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
+   "CancelDuesDto": {
+    "properties": {
+     "reason": {
+      "description": "إلزامي (من غيره REASON_REQUIRED)",
       "type": "string"
      },
      "rev": {
@@ -484,6 +514,21 @@
    "CancelGuaranteeDto": {
     "properties": {
      "reason": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
+   "CancelPaymentDto": {
+    "properties": {
+     "reason": {
+      "description": "إلزامي (من غيره REASON_REQUIRED)",
       "type": "string"
      },
      "rev": {
@@ -1491,8 +1536,7 @@
        "تحويل بنكي",
        "شيك",
        "نقدي",
-       "دفعة مقدمة",
-       "أخرى"
+       "دفعة مقدمة"
       ],
       "type": "string"
      },
@@ -1507,6 +1551,10 @@
      },
      "revenueInvoiceId": {
       "description": "فاتورة إيراد آجلة معتمدة (بدل المستخلص)",
+      "type": "string"
+     },
+     "treasuryId": {
+      "description": "الخزنة أو البنك اللي استلم (إلزامي لغير الشيك لو فيه خزاين متعرّفة)",
       "type": "string"
      }
     },
@@ -3219,8 +3267,11 @@
        "supplier-invoice",
        "supplier-return",
        "supplier-payment",
+       "supplier-payment-reversal",
        "worker-payment",
+       "worker-payment-reversal",
        "cost",
+       "cost-reversal",
        "expense-advance",
        "expense-general",
        "labor-accrual",
@@ -13224,6 +13275,45 @@
     ]
    }
   },
+  "/api/v1/costs/{id}/cancel": {
+   "post": {
+    "operationId": "CostsController_cancel",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CancelCostDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إلغاء تكلفة بسبب (المرحَّلة بيتعكس قيدها بقالب عكس التكلفة)",
+    "tags": [
+     "v1 costs"
+    ]
+   }
+  },
   "/api/v1/custom-fields/{entity}": {
    "get": {
     "operationId": "CustomFieldsReadController_active",
@@ -14537,6 +14627,53 @@
      }
     ],
     "summary": "حذف من السجل (src = pay أو empPen، وrev في الـ query)",
+    "tags": [
+     "v1 dues"
+    ]
+   }
+  },
+  "/api/v1/dues/{src}/{id}/cancel": {
+   "post": {
+    "operationId": "DuesController_cancel",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "src",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CancelDuesDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إلغاء صرف أو خصم بسبب (المرحَّل بيتعكس قيده بقالب عكس الصرف)",
     "tags": [
      "v1 dues"
     ]
@@ -26196,6 +26333,45 @@
      }
     ],
     "summary": "تعديل سجل واحد زي القديم (rev إلزامي)",
+    "tags": [
+     "v1 supplier-payments"
+    ]
+   }
+  },
+  "/api/v1/supplier-payments/{id}/cancel": {
+   "post": {
+    "operationId": "SupplierPaymentsController_cancel",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CancelPaymentDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إلغاء سند الدفعة كله بسبب (المرحَّلة بيتعكس قيدها بقالب عكس دفعة المورد)",
     "tags": [
      "v1 supplier-payments"
     ]

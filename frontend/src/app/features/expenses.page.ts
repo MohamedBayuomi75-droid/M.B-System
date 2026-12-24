@@ -356,7 +356,7 @@ const COST_TABS: Tab[] = [{ id: 'projects', label: 'تكلفة المشاريع'
               }
             }
             @if (x.custody; as cu) {
-              <div id="gxCustody" class="alert" [class.alert-danger]="!cu.enough" style="margin-top:10px;">رصيد العُهدة المرحَّل {{ money(cu.balance) }} — ملتزم بيه {{ money(cu.pending) }} — المتاح {{ money(cu.available) }}@if (!cu.enough) { <strong> — مش كفاية لمصروف بالحجم ده (تحذير، مش منع)</strong> }</div>
+              <div id="gxCustody" class="alert" [class.alert-danger]="!cu.enough" style="margin-top:10px;">رصيد العُهدة المرحَّل {{ money(cu.balance) }} — ملتزم بيه {{ money(cu.pending) }} — المتاح {{ money(cu.available) }}@if (!cu.enough) { <strong> — مش كفاية لمصروف بالحجم ده، ومش هيتعتمد ولا يترحّل قبل تغذية العُهدة</strong> }</div>
             }
             @if (x.allocations; as al) {
               <div class="section-title" style="margin-top:12px;">التوزيع على المشروعات@if (+al.unallocated) { <span class="badge" id="gxUnalloc" style="color:var(--debt);">غير موزَّع: {{ money(al.unallocated) }}</span> }</div>

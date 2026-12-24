@@ -1,5 +1,7 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Component, computed, EventEmitter, inject, Input, OnInit, Output, signal } from '@angular/core';
+import { loadTreasuryOptions, TreasuryOption, treasuryText } from '../core/treasury-options';
+import { fmtDate } from '../core/legacy-format';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -31,7 +33,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
         <label>المبلغ <input class="input" id="riAmount" name="amount" inputmode="decimal" [(ngModel)]="f.amount" required></label>
         <label>السداد <select class="input" id="riSettlement" name="settlement" [(ngModel)]="f.settlement"><option value="credit">آجل</option><option value="cash">نقدي / بنكي</option></select></label>
         @if (f.settlement === 'cash') {
-          <label>الخزنة / البنك <select class="input" id="riTreasury" name="treasury" [(ngModel)]="f.treasuryId"><option value="">اختار…</option>@for (t of treasuries(); track t.id) { <option [value]="t.id">{{ t.name }}</option> }</select></label>
+          <label>الخزنة / البنك <select class="input" id="riTreasury" name="treasury" [(ngModel)]="f.treasuryId"><option value="">اختار…</option>@for (t of treasuries(); track t.id) { <option [value]="t.id">{{ treasuryText(t) }}</option> }</select></label>
         } @else {
           <label>الاستحقاق (اختياري) <input class="input" type="date" id="riDue" name="due" [(ngModel)]="f.dueDate"></label>
         }
@@ -51,7 +53,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
         <thead><tr><th>الرقم</th><th>التاريخ</th><th>النوع / البيان</th><th>العميل</th><th>المبلغ</th><th>المتبقي</th><th>الحالة</th><th></th></tr></thead>
         <tbody>
           @for (r of rows(); track r.id) {
-            <tr><td>{{ r.code }}</td><td>{{ r.date }}</td><td>{{ kindLabel(r.kind) }} — {{ r.description }}</td><td>{{ r.customerName }}</td><td>{{ money(r.amount) }}</td>
+            <tr><td>{{ r.code }}</td><td>{{ fmtDate(r.date) }}</td><td>{{ kindLabel(r.kind) }} — {{ r.description }}</td><td>{{ r.customerName }}</td><td>{{ money(r.amount) }}</td>
               <td>{{ r.settlement === 'cash' ? 'نقدي' : money(r.remaining) }}</td><td>{{ r.status }}{{ r.posted ? ' · مرحَّل' : '' }}</td>
               <td>@if (canEdit && r.status === 'مسودة') { <button type="button" class="btn btn-outline btn-sm ri-approve" (click)="approve(r)">اعتماد</button> }
                 @if (canEdit && r.status !== 'ملغي' && !r.posted) { <button type="button" class="btn btn-outline btn-sm ri-cancel" (click)="cancel(r)">إلغاء</button> }</td></tr>
@@ -81,7 +83,7 @@ export class RevenueOtherComponent implements OnInit {
   readonly form = signal(false);
   readonly busy = signal(false);
   readonly customers = signal<Named[]>([]);
-  readonly treasuries = signal<Named[]>([]);
+  readonly treasuries = signal<TreasuryOption[]>([]);
   readonly items = signal<Named[]>([]);
   readonly locations = signal<Named[]>([]);
   private readonly accounts = signal<Record<string, { id: string; code: string; name: string }[]>>({});
@@ -92,6 +94,7 @@ export class RevenueOtherComponent implements OnInit {
   ngOnInit(): void { void this.load(); }
 
   money(v: string): string { return formatMoney(v); }
+  readonly fmtDate = fmtDate; readonly treasuryText = treasuryText;
   kindLabel(k: string): string { return KINDS.find((x) => x[0] === k)?.[1] ?? k; }
   accountsOf() { return this.accounts()[this.f.kind] ?? []; }
 
@@ -109,7 +112,7 @@ export class RevenueOtherComponent implements OnInit {
       this.accounts.set(o.accounts); this.customers.set(o.customers); this.items.set(o.items); this.locations.set(o.locations);
     } catch (err) { this.error.set(errorMessage(err, 'تعذّر تحميل القوايم')); }
     // من غير صلاحية الخزاين القايمة بتفضل فاضية، والسيرفر بيرفض البيع النقدي من غير خزنة
-    try { this.treasuries.set((await firstValueFrom(this.http.get<{ rows: Named[] }>('/api/v1/gl/treasuries/options'))).rows); } catch { this.treasuries.set([]); }
+    this.treasuries.set(await loadTreasuryOptions(this.http));
   }
 
   async save(): Promise<void> {

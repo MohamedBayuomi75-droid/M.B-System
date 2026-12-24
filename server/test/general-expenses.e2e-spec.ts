@@ -67,7 +67,7 @@ describe('general expenses (item document → approval → journal)', () => {
     expect((await bad({ accountId: acc['5'].id })).message).toBe('اختار بند مصروف من الدليل');
     expect((await bad({ payMethod: 'credit' })).message).toBe('الدفع الآجل محتاج حساب الالتزام');
     expect((await bad({ creditAccountId: acc['2242'].id })).message).toBe('حساب الالتزام للدفع الآجل بس');
-    expect((await bad({ payMethod: 'credit', creditAccountId: acc['1211'].id })).message).toBe('حساب الالتزام لازم يكون حساب خصوم تحليلي شغّال');
+    expect((await bad({ payMethod: 'credit', creditAccountId: acc['1211'].id })).message).toContain('حساب الالتزام لازم يكون حساب خصوم تحليلي شغّال');
     expect((await bad({ lines: [line({ discount: '99999' })] })).message).toContain('الخصم أكبر');
     expect((await bad({ lines: [line({ quantity: '0' })] })).message).toBe('الكمية لازم تبقى أكبر من صفر');
     expect((await bad({ lines: [line({ quantity: '1', unitPrice: '0' })] })).message).toBe('إجمالي المصروف لازم يبقى أكبر من صفر');

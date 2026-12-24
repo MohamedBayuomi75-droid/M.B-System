@@ -57,7 +57,7 @@ describe('10.5 subledgers, accruals and reconciliation', () => {
   it('templates carry versions (party on control lines = v2) and the two accrual templates', async () => {
     const rows = (await get(`${P}/templates`, acc.token)).rows;
     expect(rows.map((r: { docType: string; version: number; approved: boolean }) => [r.docType, r.version, r.approved])).toEqual([
-      ['supplier-invoice', 2, true], ['supplier-return', 3, true], ['supplier-payment', 3, true], ['worker-payment', 2, true], ['cost', 3, true], ['expense-general', 1, true], ['expense-advance', 1, true], ['client-collection', 1, true], ['client-collection-reversal', 1, true], ['labor-accrual', 3, true], ['equipment-accrual', 1, true], ['client-certificate', 2, true], ['client-certificate-reversal', 2, true], ['subcontractor-certificate', 1, true], ['subcontractor-certificate-reversal', 1, true], ['subcontractor-payment', 2, true], ['subcontractor-payment-reversal', 2, true], ['cheque-settlement', 1, true], ['supply-extract', 1, true], ['revenue-invoice', 1, true], ['stock-receipt', 1, true], ['stock-issue', 5, true], ['stock-adjustment', 1, true], ['expense-item', 1, true], ['expense-prepaid', 1, true], ['expense-payment', 1, true]]);
+      ['supplier-invoice', 2, true], ['supplier-return', 3, true], ['supplier-payment', 3, true], ['supplier-payment-reversal', 1, true], ['worker-payment', 2, true], ['worker-payment-reversal', 1, true], ['cost', 3, true], ['cost-reversal', 1, true], ['expense-general', 1, true], ['expense-advance', 1, true], ['client-collection', 2, true], ['client-collection-reversal', 2, true], ['labor-accrual', 3, true], ['equipment-accrual', 1, true], ['client-certificate', 2, true], ['client-certificate-reversal', 2, true], ['subcontractor-certificate', 1, true], ['subcontractor-certificate-reversal', 1, true], ['subcontractor-payment', 2, true], ['subcontractor-payment-reversal', 2, true], ['cheque-settlement', 1, true], ['supply-extract', 1, true], ['revenue-invoice', 1, true], ['stock-receipt', 1, true], ['stock-issue', 5, true], ['stock-adjustment', 1, true], ['expense-item', 1, true], ['expense-prepaid', 1, true], ['expense-payment', 1, true]]);
   });
 
   it('before posting: every difference is explained (opening + unposted + current month)', async () => {
@@ -98,7 +98,12 @@ describe('10.5 subledgers, accruals and reconciliation', () => {
 
   it('a document changed after posting shows as unexplained (the shadow ledger is out of sync)', async () => {
     const [cur] = await t.ds.query(`SELECT rev FROM legacy_records WHERE collection = 'ledger.invoices' AND id = 'i1'`);
-    expect((await sync(t, admin, { changes: [{ collection: 'ledger.invoices', id: 'i1', op: 'upsert', baseRev: cur.rev, set: { netInvoice: 1230, totalInvoice: 1240, vat: 240 } }] })).status).toBe(200);
+    const change = { netInvoice: 1230, totalInvoice: 1240, vat: 240 };
+    // المرحَّل مابقاش يتعدّل من المزامنة (الدفعة 3.7)؛ التعديل المباشر في القاعدة لازم المطابقة تكشفه
+    const denied = await sync(t, admin, { changes: [{ collection: 'ledger.invoices', id: 'i1', op: 'upsert', baseRev: cur.rev, set: change }] });
+    expect([denied.status, denied.body.code]).toEqual([409, 'POSTED']);
+    await t.ds.query(`UPDATE records SET data = data || $1::jsonb WHERE collection = 'ledger.invoices' AND id = 'i1'`, [JSON.stringify(change)]);
+    await t.ds.query(`INSERT INTO changes (collection, record_id, op, rev, fields, diff) VALUES ('ledger.invoices', 'i1', 'update', $1, '{netInvoice}', '{}')`, [cur.rev]); // الكاش بيتجدد مع سطر التغيير
     const r = await recon();
     const s1 = pick(r.suppliers.rows, 's1');
     expect([s1.subledger, s1.ledger, s1.unexplained, s1.ok, r.reconciled]).toEqual(['980.00', '630.00', '100.00', false, false]);

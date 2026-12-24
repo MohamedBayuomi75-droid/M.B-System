@@ -36,7 +36,7 @@ import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_MODALS } from './account
               <thead><tr><th>التاريخ</th><th>القيد</th><th>البيان</th><th>الحساب</th><th>مركز التكلفة</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead>
               <tbody>
                 <tr style="font-weight:700;"><td colspan="7">الرصيد الافتتاحي</td><td id="glStOpening">{{ money(s.opening) }}</td></tr>
-                @for (r of s.rows; track $index) { <tr><td>{{ r.date }}</td><td style="font-family:monospace;">{{ r.number }}</td><td>{{ r.description }}</td><td>{{ r.accountCode }}</td><td>{{ r.costCenter }}</td><td>{{ money(r.debit) }}</td><td>{{ money(r.credit) }}</td><td>{{ money(r.balance) }}</td></tr> }
+                @for (r of s.rows; track $index) { <tr><td>{{ fmtDate(r.date) }}</td><td style="font-family:monospace;">{{ r.number }}</td><td>{{ r.description }}</td><td>{{ r.accountCode }}</td><td>{{ r.costCenter }}</td><td>{{ money(r.debit) }}</td><td>{{ money(r.credit) }}</td><td>{{ money(r.balance) }}</td></tr> }
                 <tr style="font-weight:700;"><td colspan="5">الإجمالي والرصيد الختامي</td><td>{{ money(s.totals.debit) }}</td><td>{{ money(s.totals.credit) }}</td><td id="glStClosing">{{ money(s.closing) }}</td></tr>
               </tbody>
             </table></div>

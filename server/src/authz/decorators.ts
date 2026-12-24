@@ -18,5 +18,9 @@ export type RequiredPerm = { flag: GlobalFlag } | { page: string; action: PageAc
 /** كل الشروط لازم تتحقق (AND). مثال: @RequirePerms({ flag: 'manageUsers' }) */
 export const RequirePerms = (...perms: RequiredPerm[]) => SetMetadata(REQUIRED_PERMS, perms);
 
+export const ANY_PERMS = 'authz:anyOf';
+/** صلاحية واحدة من دول تكفي (OR). مثال: صفحة بيشوفها المحاسب وأصحاب الشغل اليومي — والخدمة بتحدد كل واحد يشوف إيه */
+export const RequireAnyPerm = (...perms: { page: string; action: PageAction }[]) => SetMetadata(ANY_PERMS, perms);
+
 /** req.user */
 export const CurrentUser = createParamDecorator((_: unknown, ctx: ExecutionContext): AuthUser => ctx.switchToHttp().getRequest().user);

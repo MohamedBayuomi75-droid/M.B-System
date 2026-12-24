@@ -31,7 +31,7 @@ export class DataController {
   @ApiBadRequestResponse({ description: 'INVALID_SYNC (collection غير معروفة، id مكرر، ...)' })
   @ApiForbiddenResponse({ description: 'FORBIDDEN / FIELD_FORBIDDEN / OUT_OF_PROJECT_SCOPE (في details)' })
   sync(@CurrentUser() user: AuthUser, @Body() body: SyncRequestDto): Promise<SyncResponseDto> {
-    return this.data.sync(user, body);
+    return this.data.sync(user, body, { public: true });
   }
 
   @Get('changes')

@@ -23,11 +23,28 @@ export class PostingRepository {
   collectionDocs(reversal: boolean, from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
     const type = reversal ? 'client-collection-reversal' : 'client-collection';
     const dateExpr = reversal ? `to_char(c.updated_at AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD')` : `to_char(c.collection_date, 'YYYY-MM-DD')`;
-    return this.m(em).query(`SELECT c.id::text AS id, jsonb_build_object('id', c.id::text, 'code', c.code, 'customerId', c.customer_id, 'amount', c.amount::text, 'method', c.method, 'status', c.status, 'date', ${dateExpr}) AS data
+    return this.m(em).query(`SELECT c.id::text AS id, jsonb_build_object('id', c.id::text, 'code', c.code, 'customerId', c.customer_id, 'amount', c.amount::text, 'method', c.method, 'treasuryId', c.treasury_id, 'status', c.status, 'date', ${dateExpr}) AS data
       FROM client_collections c WHERE c.status = $4 AND ${dateExpr} BETWEEN $1 AND $2
       AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = $3 AND j.source_id = c.id::text AND j.status <> 'cancelled')
       ${reversal ? "AND EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'client-collection' AND j.source_id = c.id::text AND j.status = 'posted')" : ''}
       ORDER BY ${dateExpr}, c.id`, [from, to, type, reversal ? 'ملغي' : 'مسجّل']);
+  }
+  /** مستندات اتلغت (في السلة) بعد ما قيدها اترحّل، ومعاها سطور القيد الأصلي — اللي لسه مالهاش قيد عكسي شغّال */
+  cancelledDocs(type: string, collection: string, from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
+    return this.mirrorDocs(`x.d BETWEEN $3 AND $4 AND NOT EXISTS (SELECT 1 FROM gl_journals v WHERE v.source_type = $1 || '-reversal' AND v.source_id = x.id AND v.status <> 'cancelled')`, [type, collection, from, to], em);
+  }
+  /** للمطابقة لحد تاريخ: مستند ملغي قيده الأصلي في الدفتر وعكسه لسه ماترحّلش */
+  unreversedDocs(type: string, collection: string, asOf: string): Promise<{ id: string; data: J }[]> {
+    return this.mirrorDocs(`x.jd <= $3 AND NOT EXISTS (SELECT 1 FROM gl_journals v WHERE v.source_type = $1 || '-reversal' AND v.source_id = x.id AND v.status = 'posted' AND v.date <= $3::date)`, [type, collection, asOf]);
+  }
+  private mirrorDocs(where: string, params: unknown[], em?: EntityManager): Promise<{ id: string; data: J }[]> {
+    return this.m(em).query(`SELECT x.id, jsonb_build_object('id', x.id, 'date', x.d, 'number', x.number, 'description', x.description, 'lines',
+        (SELECT jsonb_agg(jsonb_build_object('accountId', l.account_id, 'costCenterId', l.cost_center_id, 'debit', l.debit::text, 'credit', l.credit::text, 'description', l.description, 'partyType', l.party_type, 'partyId', l.party_id) ORDER BY l.line_no)
+          FROM gl_journal_lines l WHERE l.journal_id = x.jid)) AS data
+      FROM (SELECT r.id, j.id AS jid, j.number, j.description, to_char(j.date, 'YYYY-MM-DD') AS jd, to_char(greatest((r.deleted_at AT TIME ZONE 'Africa/Cairo')::date, j.date), 'YYYY-MM-DD') AS d
+        FROM gl_journals j JOIN legacy_records r ON r.collection = $2 AND r.id = j.source_id AND r.deleted_at IS NOT NULL
+        WHERE j.source_type = $1 AND j.status = 'posted' AND NOT EXISTS (SELECT 1 FROM gl_journals v WHERE v.reversal_of = j.id AND v.status <> 'cancelled')) x
+      WHERE ${where} ORDER BY x.d, x.id`, params);
   }
   /** مستخلصات العملاء للترحيل: المعتمدة في الفترة (أو الملغية بعد ترحيلها بتاريخ الإلغاء)، ومبالغها = الفرق عن المستخلص السابق */
   certificateDocs(reversal: boolean, from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {

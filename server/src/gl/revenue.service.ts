@@ -5,6 +5,8 @@ import { Money } from '../common/money';
 import type { RevenueQuery } from './gl.dto';
 import { RevenueRepository } from './revenue.repository';
 
+/** اللي بيشوفوا صفحة الإيرادات في القايمة */
+export const REVENUE_PAGES = ['gl.reports', 'clients.collections', 'clients.accounts'] as const;
 const FAMILIES: [string, string][] = [['411', 'المقاولات'], ['412', 'تأجير المعدات'], ['413', 'التوريد والخامات'], ['414', 'الخدمات الهندسية'], ['421', 'إيرادات أخرى']];
 
 /**
@@ -16,9 +18,12 @@ export class RevenueService {
   constructor(private readonly repo: RevenueRepository) {}
 
   async summary(u: AuthUser, q: RevenueQuery) {
-    if (!hasPagePermission(u.permissions, 'gl.reports', 'view')) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية تقارير المحاسبة' });
-    const [rows, projects, changeOrders] = await Promise.all([this.repo.rows(q.from || null, q.to || null, q.projectId || null), this.repo.projects(),
-      this.repo.changeOrders(q.from || null, q.to || null, q.projectId || null)]);
+    if (!REVENUE_PAGES.some((p) => hasPagePermission(u.permissions, p, 'view'))) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية على الإيرادات' });
+    // محدود النطاق بيشوف مشروعاته بس، والإيراد اللي جاي من قيود الدفتر لأصحاب تقارير المحاسبة بس
+    const scope = u.role === 'admin' ? null : u.projectScope ?? null, ledger = hasPagePermission(u.permissions, 'gl.reports', 'view');
+    const from = q.from || null, to = q.to || null, projectId = q.projectId || null;
+    const [rows, all, changeOrders] = await Promise.all([this.repo.rows(from, to, projectId, scope, ledger), this.repo.projects(), this.repo.changeOrders(from, to, projectId, scope)]);
+    const projects = scope ? all.filter((p) => scope.includes(String(p.id))) : all;
     const add = (list: typeof rows, key: 'due' | 'collected') => list.reduce((a, r) => a.plus(String(r[key] ?? '0')), Money.zero());
     const due = add(rows, 'due');
     const collected = add(rows, 'collected');

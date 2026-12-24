@@ -42,6 +42,9 @@ class Filters {
 }
 
 /** طبقة الوصول لمستند المصروف العام وبنوده وخيارات الفورم */
+/** حسابات المراقبة (رصيدها لازم يساوي أرصدة أطرافها) وتفريعاتها: المصروف الآجل مالوش طرف فماينزلش عليها */
+const NOT_PARTY_CONTROL = `NOT EXISTS (SELECT 1 FROM gl_accounts k WHERE k.system_key IN ('ap.control', 'ap.subcontractors', 'ap.retention', 'cheques.payable', 'ar.advances', 'payroll.workers_payable', 'payroll.employees_payable', 'payroll.equipment_payable') AND a.code LIKE k.code || '%')`;
+
 @Injectable()
 export class GeneralExpensesRepository {
   constructor(@InjectDataSource() private readonly ds: DataSource) {}
@@ -193,10 +196,10 @@ export class GeneralExpensesRepository {
     return this.m(em).query(`SELECT id, coalesce(data->>'name', '') AS name FROM legacy_records WHERE collection = 'equipment' AND deleted_at IS NULL ORDER BY 2`);
   }
   creditAccounts(em?: EntityManager): Promise<J[]> {
-    return this.m(em).query(`SELECT a.id, a.code, a.name FROM gl_accounts a WHERE a.type = 'liability' AND a.active AND NOT EXISTS (SELECT 1 FROM gl_accounts c WHERE c.parent_id = a.id) ORDER BY a.code`);
+    return this.m(em).query(`SELECT a.id, a.code, a.name FROM gl_accounts a WHERE a.type = 'liability' AND a.active AND NOT EXISTS (SELECT 1 FROM gl_accounts c WHERE c.parent_id = a.id) AND ${NOT_PARTY_CONTROL} ORDER BY a.code`);
   }
   async creditAccount(id: string, em?: EntityManager): Promise<J | null> {
-    return (await this.m(em).query(`SELECT a.id, a.code, a.name FROM gl_accounts a WHERE a.id = $1 AND a.type = 'liability' AND a.active AND NOT EXISTS (SELECT 1 FROM gl_accounts c WHERE c.parent_id = a.id)`, [id]))[0] ?? null;
+    return (await this.m(em).query(`SELECT a.id, a.code, a.name FROM gl_accounts a WHERE a.id = $1 AND a.type = 'liability' AND a.active AND NOT EXISTS (SELECT 1 FROM gl_accounts c WHERE c.parent_id = a.id) AND ${NOT_PARTY_CONTROL}`, [id]))[0] ?? null;
   }
   costCenters(em?: EntityManager): Promise<J[]> { return this.m(em).query(`SELECT id, code, name, kind, project_id FROM cost_centers WHERE active ORDER BY kind <> 'admin', code`); }
   async costCenter(id: string, em?: EntityManager): Promise<J | null> { return (await this.m(em).query(`SELECT id, code, name, kind, project_id, active FROM cost_centers WHERE id = $1`, [id]))[0] ?? null; }

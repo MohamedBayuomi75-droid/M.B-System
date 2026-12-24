@@ -146,3 +146,4 @@ Open items page, merged cost summary with budget analysis, and non-contracting r
 Expenses page split into four tabs with a simpler expense form (accounting rebuild batch 3.5).
 Expenses limited to group 6 with six tabs, and site costs with custodies moved to the costs page (accounting rebuild batch 3.6).
 Single-row expense filters, tidier entry windows and ledger-only accounts in the tree (accounting rebuild batch 3.6 follow-up).
+Treasury choice on collections, cancel button on payments and bank column in transfers (accounting rebuild batch 3.7).

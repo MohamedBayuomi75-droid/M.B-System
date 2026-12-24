@@ -36,6 +36,7 @@ describe('10.4 posting templates and shadow posting', () => {
       up('ledger.invoices', 'i1', { supplierId: 's1', invoiceNo: 'INV-1', date: '2027-01-05', project: 'مشروع الشروق', baseValue: 1000, vat: 140, stampDuty: 0, withheld: 10, totalInvoice: 1140, netInvoice: 1130, isReturn: false, attachments: [] }),
       up('ledger.invoices', 'i2', { supplierId: 's1', invoiceNo: 'INV-2', date: '2027-01-06', project: '', baseValue: 500, vat: 0, stampDuty: 0, withheld: 0, totalInvoice: 500, netInvoice: 500, isReturn: false, cancelled: true, attachments: [] }),
       up('ledger.invoices', 'r1', { supplierId: 's1', invoiceNo: 'RET-1', date: '2027-01-07', project: 'مشروع الشروق', baseValue: 100, vat: 14, stampDuty: 0, withheld: 1, totalInvoice: 114, netInvoice: 113, isReturn: true, linkedInvoiceId: 'i1', attachments: [] }),
+      up('ledger.payments', 'pay1', { supplierId: 's1', date: '2027-01-08', direction: 'pay', method: 'تحويل', amount: 500, invoiceId: 'i1', paymentNo: 1, internalNo: 'PV-2027-00001' }),
       up('ledger.payments', 'pay2', { supplierId: 's1', date: '2027-01-09', direction: 'collect', method: 'نقدي', amount: 40, invoiceId: '', paymentNo: 2 }),
       up('ledger.payments', 'pay3', { supplierId: 's1', date: '2027-01-09', method: 'نقدي', amount: 70, invoiceId: '', paymentNo: 3 }),
       up('workers', 'w1', { name: 'عامل', code: 'WRK-001', dailyWage: 200, department: 'company' }),
@@ -52,8 +53,8 @@ describe('10.4 posting templates and shadow posting', () => {
     for (const r of (await get(`${G}/cost-centers`)).rows) cc[r.code] = r.id;
     await post(`${G}/fiscal-years`, { year: 2027 });
     const bank = (await post(`${G}/treasuries`, { code: 'BANK-1', name: 'بنك', kind: 'bank', accountId: code['1213'] })).body;
-    // دفعة من البنك (بخزنتها) — بعد ما الخزنة اتعرّفت
-    expect((await sync(t, admin, { changes: [{ collection: 'ledger.payments', id: 'pay1', op: 'upsert', baseRev: 0, set: { id: 'pay1', supplierId: 's1', date: '2027-01-08', direction: 'pay', method: 'تحويل', amount: 500, invoiceId: 'i1', paymentNo: 1, internalNo: 'PV-2027-00001', treasuryId: bank.id } }] })).status).toBe(200);
+    // دفعة قديمة على البنك (المسار العام بقى بيفحص الرصيد، فالخزنة بتتحط على البيانات مباشرة)
+    await t.ds.query(`UPDATE records SET data = data || jsonb_build_object('treasuryId', $1::text) WHERE collection = 'ledger.payments' AND id = 'pay1'`, [bank.id]);
     for (const [c, n] of [['gl-posting-batch', 'دفعة ترحيل'], ['gl-journal', 'قيد يومية']]) {
       expect((await post('/api/v1/approvals/config/document-types', { code: c, name: n, module: 'gl.journals' })).status).toBe(201);
       expect((await post('/api/v1/approvals/config/workflows', { documentType: c, levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: fm.id }] }] })).status).toBe(201);

@@ -1,6 +1,8 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { PageToolsComponent } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { deleteOrCancel } from '../core/cancel-posted';
+import { loadTreasuryOptions, TreasuryOption, treasuryText } from '../core/treasury-options';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -189,7 +191,7 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
                 <label [style.order]="fo.order['payKind']" [style.display]="fo.hide['payKind'] ? 'none' : null">{{ fo.label['payKind'] || 'نوع المستحق *' }}<select class="input" id="upPayKind" [(ngModel)]="f.payKind" (ngModelChange)="kindTouched = true; onKind()"><option value="salary">الراتب</option><option value="extras">بدلات ومكافآت</option><option value="daily">اليومية</option></select></label>
               }
               @if (mode === 'pay' && treasuries().length) {
-                <label id="upTreasuryLab" style="order:98;">الخزنة / البنك *<select class="input" id="upTreasury" [(ngModel)]="f.treasuryId"><option value="">— اختر —</option>@for (t of treasuries(); track t.id) { <option [value]="t.id">{{ t.code }} — {{ t.name }} ({{ t.kindLabel }})</option> }</select></label>
+                <label id="upTreasuryLab" style="order:98;">الخزنة / البنك *<select class="input" id="upTreasury" [(ngModel)]="f.treasuryId"><option value="">— اختر —</option>@for (t of treasuries(); track t.id) { <option [value]="t.id">{{ t.code }} — {{ treasuryText(t) }}</option> }</select></label>
               }
               @if (mode === 'pay' && f.type === 'supervisor') {
                 <div id="upScopeWrap" style="order:99;"><label>نطاق الصرف (للمشرف) *<select class="input" id="upScope" [(ngModel)]="f.scope"><option value="self">للمشرف فقط</option><option value="workers">توزيع على عمال المشرف</option><option value="close_account">إقفال حساب المشرف (كامل)</option></select></label>
@@ -307,8 +309,8 @@ export class WorkerDuesPage implements OnInit {
   fmtNum = fmtNum; fmtMoney = fmtMoney; fmtNew = fmtNew; fmtDate = fmtDate; fmtDays = fmtDays; min = Math.min;
 
   /** الخزاين الشغّالة (10.3، د-8): الصرف الفعلي بيختار الخزنة — إلزامي من أول ما تتعرّف خزنة */
-  readonly treasuries = signal<{ id: string; code: string; name: string; kindLabel: string }[]>([]);
-  private async loadTreasuries() { try { this.treasuries.set((await firstValueFrom(this.http.get<{ rows: { id: string; code: string; name: string; kindLabel: string }[] }>('/api/v1/gl/treasuries/options'))).rows); } catch { this.treasuries.set([]); } }
+  readonly treasuries = signal<TreasuryOption[]>([]); readonly treasuryText = treasuryText;
+  private async loadTreasuries() { this.treasuries.set(await loadTreasuryOptions(this.http)); }
   private readonly qroute = inject(ActivatedRoute);
   ngOnInit() { void this.load(); void this.loadTreasuries(); const k = this.qroute.snapshot.queryParamMap.get('kind'); if (k && TYPE_OF_TAB[k]) { this.tab.set(k); this.dept.set(null); void this.reload(); } }
   async load() { try { this.boards.set(await firstValueFrom(this.http.get<P>('/api/v1/dues/boards'))); } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); } }
@@ -411,7 +413,7 @@ export class WorkerDuesPage implements OnInit {
   }
   async remove(p: P) {
     this.del.set(null);
-    try { await firstValueFrom(this.http.delete(`/api/v1/dues/${encodeURIComponent(p.src)}/${encodeURIComponent(p.id)}`, { params: new HttpParams().set('rev', String(p.rev)) })); this.toast.show('تم الحذف'); await this.reload(); }
+    try { const done = await deleteOrCancel(this.http, `/api/v1/dues/${encodeURIComponent(p.src)}/${encodeURIComponent(p.id)}`, p.rev); if (done) { this.toast.show(done); await this.reload(); void this.loadTreasuries(); } }
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر الحذف')); }
   }
 }

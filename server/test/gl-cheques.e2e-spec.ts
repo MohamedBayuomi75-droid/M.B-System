@@ -31,7 +31,7 @@ describe('cheque cycle: notices, posting, statement', () => {
        FROM gl_journal_lines l JOIN gl_accounts a ON a.id = l.account_id JOIN gl_journals j ON j.id = l.journal_id
       WHERE j.source_type = $1 AND j.source_id = $2 AND j.status <> 'cancelled' ORDER BY a.code, l.debit DESC`, [type, sourceId]))
     .map((r: { code: string; d: string; c: string; party: string }) => `${r.code}|${r.d}|${r.c}|${r.party}`);
-  const col = (o: Record<string, unknown>) => t.http().post('/api/v1/client-collections').set(bearer(admin)).set('Idempotency-Key', `chq-col-${++k}`).send({ customerId: 'cu1', collectionDate: '2027-02-10', amount: '500', method: 'شيك', refNo: `C-${k}`, ...o });
+  const col = (o: Record<string, unknown>) => t.http().post('/api/v1/client-collections').set(bearer(admin)).set('Idempotency-Key', `chq-col-${++k}`).send({ customerId: 'cu1', collectionDate: '2027-02-10', amount: '500', method: 'شيك', refNo: `C-${k}`, ...(o.method ? { treasuryId: bank } : {}), ...o });
   const notice = (tok: string, body: Record<string, unknown>) => post(`${C}/notices`, body, tok);
   const ids: Record<string, string> = {};
   let bank = '';

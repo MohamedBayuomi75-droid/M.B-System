@@ -1,9 +1,9 @@
-import { Body, Controller, Delete, Get, Put, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Put, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser, RequirePerms } from '../authz/decorators';
 import { Idempotent } from '../common/idempotency';
-import { CostItemDto, CostSectionDto, CostTableQuery, ProjectCostOneQuery, ProjectCostQuery, ProjectDetailsQuery, AnalysisQuery, BoqBudgetDto, BoqQuery, SaveCostDto, UpdateCostDto } from './costs.dto';
+import { CancelCostDto, CostItemDto, CostSectionDto, CostTableQuery, ProjectCostOneQuery, ProjectCostQuery, ProjectDetailsQuery, AnalysisQuery, BoqBudgetDto, BoqQuery, SaveCostDto, UpdateCostDto } from './costs.dto';
 import { CostsService } from './costs.service';
 
 /** التكاليف (8.8.3، DEC-0142): الصفحة بلوحاتها وأقسامها وجدولها، والحفظ بالسطور، والأقسام والبنود. التصدير من الشاشة الكاملة */
@@ -21,6 +21,8 @@ export class CostsController {
   @Post() @Idempotent() @ApiOperation({ summary: 'إضافة تكلفة بالسطور (Idempotency-Key إلزامي)' }) create(@CurrentUser() u: AuthUser, @Body() dto: SaveCostDto) { return this.svc.create(u, dto); }
   @Patch(':id') @ApiOperation({ summary: 'تعديل تكلفة (rev إلزامي)' }) update(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: UpdateCostDto) { return this.svc.update(u, id, dto); }
   @Delete(':id') remove(@CurrentUser() u: AuthUser, @Param('id') id: string, @Query('rev') rev: string) { return this.svc.remove(u, id, Number(rev)); }
+  @Post(':id/cancel') @HttpCode(200) @RequirePerms({ page: 'costs', action: 'delete' }) @Idempotent() @ApiOperation({ summary: 'إلغاء تكلفة بسبب (المرحَّلة بيتعكس قيدها بقالب عكس التكلفة)' })
+  cancel(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: CancelCostDto) { return this.svc.cancel(u, id, dto); }
 }
 
 /** تكلفة المشروع (8.8.3، DEC-0142): الحساب القديم بالظبط والجديد (TR-10) جنبه */

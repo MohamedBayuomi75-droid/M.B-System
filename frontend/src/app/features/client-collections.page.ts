@@ -1,5 +1,6 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Component, effect, inject, OnInit, signal } from '@angular/core';
+import { treasuryText } from '../core/treasury-options';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -41,16 +42,16 @@ const API = '/api/v1/client-collections';
           <div class="stat-card"><div class="num" id="coTotal">{{ money(d.totalCollected) }}</div><div class="lbl">إجمالي المحصّل</div></div>
         </div>
         <div class="table-wrap"><table class="data-table" id="coTable">
-          <thead><tr><th>الكود</th><th>التاريخ</th><th>العميل</th><th>المبلغ</th><th>الطريقة</th><th>مستخلص</th><th>الحالة</th><th>القيد</th><th></th></tr></thead>
+          <thead><tr><th>الكود</th><th>التاريخ</th><th>العميل</th><th>المبلغ</th><th>الطريقة</th><th>الخزنة / البنك</th><th>مستخلص</th><th>الحالة</th><th>القيد</th><th></th></tr></thead>
           <tbody>
             @for (c of d.items; track c.id) {
               <tr [attr.data-co]="c.id">
-                <td>{{ c.code }}</td><td>{{ fmtDate(c.collectionDate) }}</td><td>{{ nameOf(c.customerId) }}</td><td><b>{{ money(c.amount) }}</b></td><td>{{ c.method }}</td>
+                <td>{{ c.code }}</td><td>{{ fmtDate(c.collectionDate) }}</td><td>{{ nameOf(c.customerId) }}</td><td><b>{{ money(c.amount) }}</b></td><td>{{ c.method }}</td><td class="co-treasury">{{ treasuryName(c.treasuryId) }}</td>
                 <td>{{ certCode(c.certificateId) }}</td><td>{{ c.status }}@if (c.cancelReason) { <div style="font-size:.8em;color:var(--ink-soft);">{{ c.cancelReason }}</div> }</td>
                 <td class="co-journal" [attr.data-journal]="c.id">{{ jlabel(c.id) }}</td>
                 <td style="white-space:nowrap;"><app-doc-attach collection="client-collections" [recordId]="c.id" [canEdit]="!!o()?.can?.edit && c.status !== 'ملغي'" /> @if (c.status === 'مسجّل') { <button type="button" class="btn btn-outline btn-sm btn-cancel-co" [attr.data-id]="c.id" [disabled]="!o()?.can?.edit || busy()" (click)="cancel(c)">إلغاء</button> }</td>
               </tr>
-            } @empty { <tr><td colspan="9" style="text-align:center;color:var(--ink-soft);padding:24px;">لا تحصيلات</td></tr> }
+            } @empty { <tr><td colspan="10" style="text-align:center;color:var(--ink-soft);padding:24px;">لا تحصيلات</td></tr> }
           </tbody>
         </table></div>
       } @else if (!error()) { <p>جاري التحميل…</p> }
@@ -62,11 +63,14 @@ const API = '/api/v1/client-collections';
           <div class="modal-header"><h3>تحصيل جديد</h3><button type="button" class="modal-close" (click)="f.set(null)">×</button></div>
           <div class="modal-body"><div class="form-grid form-grid-2">
             <label>العميل *<select class="input" id="cofCust" [(ngModel)]="fm.customerId" (ngModelChange)="fm.certificateId = ''"><option value="">— اختر —</option>@for (c of o()?.customers ?? []; track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></label>
-            <label>المستخلص (اختياري)<select class="input" id="cofCert" [(ngModel)]="fm.certificateId" (ngModelChange)="onCert(fm)"><option value="">— بدون —</option>@for (c of certsOf(fm.customerId); track c.id) { <option [value]="c.id">{{ c.code }} — متبقي {{ money(c.remaining) }}</option> }</select></label>
+            <label>المستخلص (اختياري)<select class="input" id="cofCert" [disabled]="fm.method === 'دفعة مقدمة'" [(ngModel)]="fm.certificateId" (ngModelChange)="onCert(fm)"><option value="">— بدون —</option>@for (c of certsOf(fm.customerId); track c.id) { <option [value]="c.id">{{ c.code }} — متبقي {{ money(c.remaining) }}</option> }</select></label>
             <label>التاريخ *<input class="input" id="cofDate" type="date" [(ngModel)]="fm.collectionDate" /></label>
             <label>المبلغ *<input class="input" id="cofAmount" inputmode="decimal" [(ngModel)]="fm.amount" /></label>
-            <label>طريقة الدفع<select class="input" id="cofMethod" [(ngModel)]="fm.method">@for (m of methods; track m) { <option [value]="m">{{ m }}</option> }</select></label>
+            <label>طريقة الدفع<select class="input" id="cofMethod" [(ngModel)]="fm.method" (ngModelChange)="onMethod(fm)">@for (m of methods; track m) { <option [value]="m">{{ m }}</option> }</select></label>
             <label>المشروع<select class="input" id="cofProj" [(ngModel)]="fm.projectId" [disabled]="!!fm.certificateId"><option value="">— بدون —</option>@for (p of o()?.projects ?? []; track p.id) { <option [value]="p.id">{{ p.name }}</option> }</select></label>
+            @if (fm.method !== 'شيك' && o()?.treasuries?.length) {
+              <label>الخزنة / البنك (المتاح) *<select class="input" id="cofTreasury" [(ngModel)]="fm.treasuryId"><option value="">— اختر —</option>@for (t of o()?.treasuries ?? []; track t.id) { <option [value]="t.id">{{ treasuryText(t) }}</option> }</select></label>
+            }
             @if (fm.method === 'شيك') {
               <label>رقم الشيك *<input class="input" id="cofRef" [(ngModel)]="fm.refNo" /></label>
               <label>البنك المسحوب عليه<input class="input" id="cofBank" [(ngModel)]="fm.chequeBank" /></label>
@@ -76,6 +80,7 @@ const API = '/api/v1/client-collections';
             }
             <label style="grid-column:1/-1;">ملاحظات<textarea class="input" id="cofNotes" rows="2" [(ngModel)]="fm.notes"></textarea></label>
           </div>
+          @if (fm.method === 'دفعة مقدمة') { <p id="cofAdvance" style="font-size:.85em;color:var(--ink-soft);">الدفعة المقدمة بتتسجّل التزام للعميل («دفعات مقدمة من العملاء») لحد ما تتخصم من مستخلصاته، فمابتتربطش بمستخلص.</p> }
           <p style="font-size:.85em;color:var(--ink-soft);">التحصيل مستند ثابت — مفيش تعديل بعد الحفظ، والتصحيح بإلغاء بسبب.</p></div>
           <div class="modal-footer">
             <button type="button" class="btn btn-outline" (click)="f.set(null)">إلغاء</button>
@@ -94,8 +99,10 @@ export class ClientCollectionsPage implements OnInit {
   private readonly jfx = effect(() => { const ids = ((this.data()?.items ?? []) as { id: string }[]).map((x) => x.id); if (ids.length) void loadJournalStates(this.http, 'client-collection', ids).then((r) => this.jstate.update((o) => ({ ...o, ...r }))); });
   readonly data = signal<R>(null); readonly o = signal<R>(null); readonly error = signal(''); readonly busy = signal(false); readonly f = signal<R>(null);
   customerId = ''; status = '';
-  readonly methods = ['تحويل بنكي', 'شيك', 'نقدي', 'دفعة مقدمة', 'أخرى'];
-  fmtDate = fmtDate; money = money;
+  readonly methods = ['تحويل بنكي', 'شيك', 'نقدي', 'دفعة مقدمة'];
+  fmtDate = fmtDate; money = money; treasuryText = treasuryText;
+  treasuryName = (id: string | null) => (id ? ((this.o()?.treasuries ?? []).find((t: R) => t.id === id)?.name ?? '✓') : '—');
+  onMethod(fm: R) { if (fm.method === 'دفعة مقدمة') fm.certificateId = ''; }
   nameOf = (id: string) => (this.o()?.customers ?? []).find((c: R) => c.id === id)?.name ?? id;
   certCode = (id: string | null) => (id ? ((this.o()?.certificates ?? []).find((c: R) => c.id === id)?.code ?? '✓') : '—');
   certsOf = (cid: string) => (this.o()?.certificates ?? []).filter((c: R) => c.customerId === cid);
@@ -115,7 +122,7 @@ export class ClientCollectionsPage implements OnInit {
     try { this.data.set(await firstValueFrom(this.http.get<R>(API, { params: p }))); }
     catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل التحصيلات')); }
   }
-  openNew() { this.f.set({ customerId: '', certificateId: '', collectionDate: new Date().toISOString().slice(0, 10), amount: '', method: 'تحويل بنكي', projectId: '', refNo: '', chequeBank: '', chequeDue: '', notes: '' }); }
+  openNew() { this.f.set({ customerId: '', certificateId: '', collectionDate: new Date().toISOString().slice(0, 10), amount: '', method: 'تحويل بنكي', projectId: '', refNo: '', chequeBank: '', chequeDue: '', notes: '', treasuryId: this.o()?.treasuries?.length === 1 ? this.o().treasuries[0].id : '' }); }
   onCert(fm: R) {
     const c = (this.o()?.certificates ?? []).find((x: R) => x.id === fm.certificateId);
     if (c) { if (!String(fm.amount).trim()) fm.amount = String(Number(c.remaining)); fm.projectId = c.projectId ?? ''; }
@@ -127,6 +134,7 @@ export class ClientCollectionsPage implements OnInit {
     const body: R = { customerId: f.customerId, collectionDate: f.collectionDate, amount: String(f.amount).trim(), method: f.method };
     if (f.certificateId) body.certificateId = f.certificateId; else if (f.projectId) body.projectId = f.projectId;
     if (f.method === 'شيك' && !String(f.refNo ?? '').trim()) { this.toast.show('اكتب رقم الشيك'); return; }
+    if (f.method !== 'شيك') { if (f.treasuryId) body.treasuryId = f.treasuryId; else if (this.o()?.treasuryRequired) { this.toast.show('اختار الخزنة أو البنك'); return; } }
     for (const k of f.method === 'شيك' ? ['refNo', 'chequeBank', 'chequeDue', 'notes'] : ['refNo', 'notes']) if (String(f[k] ?? '').trim()) body[k] = String(f[k]).trim();
     this.busy.set(true);
     try { await firstValueFrom(this.http.post(API, body, key())); this.f.set(null); this.toast.show('تم حفظ التحصيل'); this.o.set(await firstValueFrom(this.http.get<R>(`${API}/options`))); await this.load(); }
@@ -141,6 +149,6 @@ export class ClientCollectionsPage implements OnInit {
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر الإلغاء')); }
     finally { this.busy.set(false); }
   }
-  toolsSpec = (): ToolsSpec => ({ title: 'تحصيلات العملاء', file: 'تحصيلات-العملاء.xlsx', head: ['الكود', 'التاريخ', 'العميل', 'المبلغ', 'الطريقة', 'مستخلص', 'الحالة'], numCols: [3],
-    rows: (this.data()?.items ?? []).map((c: R) => [c.code, c.collectionDate, this.nameOf(c.customerId), c.amount, c.method, this.certCode(c.certificateId), c.status]) });
+  toolsSpec = (): ToolsSpec => ({ title: 'تحصيلات العملاء', file: 'تحصيلات-العملاء.xlsx', head: ['الكود', 'التاريخ', 'العميل', 'المبلغ', 'الطريقة', 'الخزنة / البنك', 'مستخلص', 'الحالة'], numCols: [3],
+    rows: (this.data()?.items ?? []).map((c: R) => [c.code, c.collectionDate, this.nameOf(c.customerId), c.amount, c.method, this.treasuryName(c.treasuryId), this.certCode(c.certificateId), c.status]) });
 }

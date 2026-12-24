@@ -134,7 +134,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.click('#appModal .modal-close'); await settle(200);
   // قيد من المحاسب ← المدير المالي يعتمده ← الأدمن يرحّله من الشاشة
   const L = async (c, d, cr) => ({ accountId: (await api('GET', '/api/v1/gl/accounts')).body.rows.find((r) => r.code === c).id, debit: d, credit: cr });
-  let aj = (await accApiJ('POST', '/api/v1/gl/journals', { date: '2027-01-21', description: 'سحب للخزينة', lines: [await L('1211', '8000', '0'), await L('1213', '0', '8000')] })).body;
+  let aj = (await accApiJ('POST', '/api/v1/gl/journals', { date: '2027-01-21', description: 'سحب للخزينة', lines: [await L('1211', '8000', '0'), await L('3111', '0', '8000')] })).body;
   aj = (await accApiJ('POST', `/api/v1/gl/journals/${aj.id}/submit`, { rev: aj.rev })).body;
   eq((await fmApi('POST', `/api/v1/approvals/requests/${aj.approvalRequestId}/approve`, {})).status, 200, 'قيد المحاسب اتعتمد');
   await page.fill('#glJSearch', 'سحب'); await settle(500);
@@ -182,8 +182,37 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   eq((await api('POST', '/api/sync', { changes: [{ collection: 'ledger.suppliers', id: 'sup-gl', op: 'upsert', baseRev: 0, set: { id: 'sup-gl', name: 'مورد تجريبي', openingBalance: 0, extraFields: [], attachments: [] } }] })).status, 200, 'مورد تجريبي');
   await page.goto(url + '/app/supplier-payments'); await page.waitForSelector('#openAddPaymentPageBtn'); await settle(400);
   await page.click('#openAddPaymentPageBtn'); await page.waitForSelector('#m_pay_treasury'); await settle(200);
-  eq(await page.evaluate(() => [...document.querySelectorAll('#m_pay_treasury option')].map((o) => o.textContent.trim())), ['— اختر —', 'CASH-1 — الخزينة الرئيسية (خزنة)'], 'شاشة الدفعات بتطلب الخزنة');
+  eq(await page.evaluate(() => [...document.querySelectorAll('#m_pay_treasury option')].map((o) => o.textContent.trim())), ['— اختر —', 'CASH-1 — الخزينة الرئيسية — المتاح ٨٬٠٠٠٫٠٠'], 'شاشة الدفعات بتطلب الخزنة وبتعرض المتاح');
   await page.click('#m_pay_cancel'); await settle(200);
+
+  console.log('[3.7] الفاتورة المرتبطة جوه البرنامج، وإلغاء الدفعة بسبب، وخزنة التحصيل، وبنك التحويل');
+  eq((await api('POST', '/api/sync', { changes: [
+    { collection: 'ledger.invoices', id: 'inv-37', op: 'upsert', baseRev: 0, set: { id: 'inv-37', supplierId: 'sup-gl', invoiceNo: 'F-37', date: '2027-01-10', netInvoice: 500, totalInvoice: 500, attachments: [] } },
+    { collection: 'clients.customers', id: 'cu-37', op: 'upsert', baseRev: 0, set: { id: 'cu-37', name: 'عميل تجريبي' } },
+  ] })).status, 200, 'فاتورة وعميل تجريبيين');
+  const cashId = (await api('GET', '/api/v1/gl/treasuries/options')).body.rows[0].id;
+  const pay37 = await api('POST', '/api/v1/supplier-payments', { supplierId: 'sup-gl', date: '2027-01-11', direction: 'pay', method: 'تحويل بنكي', transferRef: 'TR-37', amount: '500', treasuryId: cashId, allocations: [{ invoiceId: 'inv-37', amount: '500' }] });
+  eq(pay37.status, 201, 'دفعة على الفاتورة');
+  await page.goto(url + '/app/accounting/transfers'); await page.waitForSelector('#trfTable .trf-bank'); await settle(300);
+  eq([await page.innerText('#trfTable .trf-bank'), (await page.innerText('#trfTable tbody tr')).includes('11/1/2027')], ['الخزينة الرئيسية', true], 'عمود البنك وصيغة التاريخ في التحويلات');
+  await page.goto(url + '/app/supplier-payments'); await page.waitForSelector('[data-viewpay-btn]'); await settle(300);
+  await page.evaluate(() => { window.__sameApp = true; });
+  await page.click('[data-viewpay-btn]'); await page.waitForSelector('#m_pay_view_inv'); await page.click('#m_pay_view_inv');
+  await page.waitForFunction(() => /supplier-invoices/.test(location.pathname) && document.body.innerText.includes('F-37') && document.querySelector('.modal-overlay'), null, { timeout: 15000 });
+  eq(await page.evaluate(() => window.__sameApp === true), true, 'الفاتورة المرتبطة اتفتحت من غير إعادة تحميل');
+  await page.goto(url + '/app/supplier-payments'); await page.waitForSelector('[data-viewpay-btn]'); await settle(300);
+  eq(await page.innerText('#payBack'), '→ الخزاين والبنوك', 'زرار الرجوع باسم الصفحة اللي بيرجع لها');
+  await page.click('[data-viewpay-btn]'); await page.waitForSelector('#m_pay_void');
+  page.once('dialog', (d) => d.accept('مبلغ غلط'));
+  const [void37] = await Promise.all([waitRes((x) => /\/supplier-payments\/.+\/cancel$/.test(x.url())), page.click('#m_pay_void')]);
+  eq(void37.status(), 200, 'الدفعة اتلغت بسبب'); await page.waitForFunction(() => !document.querySelector('[data-viewpay-btn]'), null, { timeout: 15000 });
+  await page.goto(url + '/app/client-collections'); await page.waitForSelector('#btnNewColl:not([disabled])'); await page.click('#btnNewColl'); await page.waitForSelector('#cofTreasury');
+  eq(await page.evaluate(() => [...document.querySelectorAll('#cofMethod option')].map((o) => o.textContent)), ['تحويل بنكي', 'شيك', 'نقدي', 'دفعة مقدمة'], 'مفيش طريقة تحصيل من غير أثر في الدفتر');
+  ok((await page.innerText('#cofTreasury')).includes('المتاح ٨٬٠٠٠٫٠٠'), 'خزنة التحصيل بالمتاح، ورجع بعد إلغاء الدفعة');
+  await page.selectOption('#cofCust', 'cu-37'); await page.selectOption('#cofMethod', 'دفعة مقدمة'); await page.waitForSelector('#cofAdvance'); await page.fill('#cofAmount', '250');
+  const [col37] = await Promise.all([waitRes((x) => /\/client-collections$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveColl')]);
+  eq([col37.status(), (await col37.json()).treasuryId], [201, cashId], 'الدفعة المقدمة اتحفظت على الخزنة المختارة'); await page.waitForSelector('#coTable .co-treasury');
+  eq((await api('POST', `/api/v1/client-collections/${(await col37.json()).id}/cancel`, { reason: 'تجربة' })).status, 200, 'إلغاء التحصيل التجريبي');
 
   console.log('[10.4] قوالب الترحيل ودفعات الترحيل');
   eq((await api('POST', '/api/v1/approvals/config/document-types', { code: 'gl-posting-batch', name: 'دفعة ترحيل', module: 'gl.journals' })).status, 201, 'نوع المستند «دفعة ترحيل»');

@@ -2,7 +2,7 @@ import { CanActivate, ExecutionContext, ForbiddenException, HttpException, Injec
 import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
 import { AuthErrorCode, AuthUser } from '../auth/auth.types';
-import { ALLOW_PENDING_PASSWORD_CHANGE, IS_PUBLIC, REQUIRED_PERMS, RequiredPerm } from './decorators';
+import { ALLOW_PENDING_PASSWORD_CHANGE, ANY_PERMS, IS_PUBLIC, REQUIRED_PERMS, RequiredPerm } from './decorators';
 import { hasPagePermission } from './effective-permissions';
 
 /** Guard عام #1: كل endpoint محتاج JWT صالح إلا اللي عليه @Public() */
@@ -43,6 +43,8 @@ export class PermissionsGuard implements CanActivate {
       const ok = 'flag' in r ? !!user.permissions[r.flag] : hasPagePermission(user.permissions, r.page, r.action);
       if (!ok) throw new ForbiddenException({ statusCode: 403, code: AuthErrorCode.FORBIDDEN, message: 'مالكش صلاحية للعملية دي' });
     }
+    const any = this.reflector.getAllAndOverride<{ page: string; action: 'view' | 'add' | 'edit' | 'delete' }[]>(ANY_PERMS, targets);
+    if (any && !any.some((r) => hasPagePermission(user.permissions, r.page, r.action))) throw new ForbiddenException({ statusCode: 403, code: AuthErrorCode.FORBIDDEN, message: 'مالكش صلاحية للعملية دي' });
     return true;
   }
 }

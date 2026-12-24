@@ -7,7 +7,8 @@ import { Money } from '../common/money';
 import { dateOnly } from '../common/date-only';
 import { TransactionRunner } from '../common/transaction';
 import { NumberingService } from '../numbering/numbering.service';
-import { certStatus, codeOf, remaining, year } from './client-collections-rules';
+import { GlService } from '../gl/gl.service';
+import { ADVANCE, certStatus, codeOf, remaining, year } from './client-collections-rules';
 import { CancelCollectionDto, CreateCollectionDto } from './client-collections.dto';
 import { ClientCollectionsRepository, CollectionRow, Tx } from './client-collections.repository';
 import { PartyActiveService } from '../party-status/party-active.service';
@@ -22,14 +23,14 @@ const err = (s: number, code: string, message: string) => ({ statusCode: s, code
  */
 @Injectable()
 export class ClientCollectionsService {
-  constructor(private readonly repo: ClientCollectionsRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly audit: AuditService, private readonly partyActive: PartyActiveService) {}
+  constructor(private readonly repo: ClientCollectionsRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly audit: AuditService, private readonly partyActive: PartyActiveService, private readonly gl: GlService) {}
 
   private assert(u: AuthUser, action: 'view' | 'add' | 'edit') {
     if (!u.permissions.manageUsers && !hasPagePermission(u.permissions, PAGE, action)) throw new ForbiddenException(err(403, 'FORBIDDEN', 'مالكش صلاحية على تحصيلات العملاء'));
   }
   private inScope(u: AuthUser, projectId: string | null) { return u.role === 'admin' || !u.projectScope || (!!projectId && u.projectScope.includes(projectId)); }
   private dto(c: CollectionRow) {
-    return { id: c.id, code: c.code, customerId: c.customer_id, projectId: c.project_id, certificateId: c.certificate_id, collectionDate: dateOnly(c.collection_date), amount: c.amount, method: c.method,
+    return { id: c.id, code: c.code, customerId: c.customer_id, projectId: c.project_id, certificateId: c.certificate_id, collectionDate: dateOnly(c.collection_date), amount: c.amount, method: c.method, treasuryId: c.treasury_id,
       refNo: c.ref_no, chequeBank: c.cheque_bank, chequeDue: c.cheque_due, notes: c.notes, status: c.status, cancelReason: c.cancel_reason, rev: c.rev, createdBy: c.created_by, createdAt: c.created_at };
   }
   private async must(u: AuthUser, id: string, em?: Tx, lock = false): Promise<CollectionRow> {
@@ -49,7 +50,8 @@ export class ClientCollectionsService {
     const projects = (await this.repo.names('projects')).filter((p) => this.inScope(u, p.id));
     const certificates = (await this.repo.openCerts()).filter((c) => this.inScope(u, c.project_id))
       .map((c) => ({ id: c.id, code: c.code, customerId: c.customer_id, projectId: c.project_id, status: c.status, payable: c.payable, collected: c.collected, remaining: remaining(c.payable, c.collected) }));
-    return { customers: await this.repo.names('clients.customers'), projects, certificates,
+    const treasuries = await this.gl.treasuryChoices(u);
+    return { customers: await this.repo.names('clients.customers'), projects, certificates, treasuries: treasuries.rows, treasuryRequired: treasuries.required,
       can: { add: u.permissions.manageUsers || hasPagePermission(u.permissions, PAGE, 'add'), edit: u.permissions.manageUsers || hasPagePermission(u.permissions, PAGE, 'edit') } };
   }
   async get(u: AuthUser, id: string) { this.assert(u, 'view'); return this.dto(await this.must(u, id)); }
@@ -77,6 +79,9 @@ export class ClientCollectionsService {
       if (inv.customer_id !== dto.customerId) throw new BadRequestException(err(400, 'CUSTOMER_MISMATCH', 'الفاتورة دي لعميل تاني'));
       projectId = inv.project_id;
     }
+    if (dto.method === ADVANCE && (dto.certificateId || dto.revenueInvoiceId)) throw new BadRequestException(err(400, 'ADVANCE_ON_DOCUMENT', 'الدفعة المقدمة مابتتربطش بمستخلص أو فاتورة — بتتخصم من المستخلصات بعد كده. لو ده سداد لمستخلص اختار نقدي أو تحويل'));
+    // الشيك بيدخل البنك وقت إشعار التحصيل؛ غير كده لازم نعرف الفلوس دخلت فين
+    const treasuryId = dto.method === 'شيك' ? null : await this.gl.resolveTreasury(dto.treasuryId);
     const id = await this.tx.run(async (em) => {
       if (dto.revenueInvoiceId) {
         const inv = (await this.repo.revenueInvoice(dto.revenueInvoiceId, em, true))!;
@@ -102,8 +107,8 @@ export class ClientCollectionsService {
       const n = await this.numbering.issue(em, `client-collection:${y}`, DOC_TYPE, id, u.id);
       const code = codeOf(y, n);
       await this.repo.insert(em, id, { code, customer_id: dto.customerId, project_id: projectId, certificate_id: dto.certificateId ?? null, revenue_invoice_id: dto.revenueInvoiceId ?? null, collection_date: dto.collectionDate, amount: amount.toFixed(),
-        method: dto.method, ref_no: dto.refNo ?? null, cheque_bank: dto.method === 'شيك' ? (dto.chequeBank || null) : null, cheque_due: dto.method === 'شيك' ? (dto.chequeDue || null) : null, notes: dto.notes ?? null, created_by: u.id });
-      await this.repo.addEvent(em, 'client-collection.posted', id, { code, customerId: dto.customerId, projectId, certificateId: dto.certificateId ?? null, amount: amount.toFixed(), method: dto.method, date: dto.collectionDate }, u.id);
+        method: dto.method, treasury_id: treasuryId, ref_no: dto.refNo ?? null, cheque_bank: dto.method === 'شيك' ? (dto.chequeBank || null) : null, cheque_due: dto.method === 'شيك' ? (dto.chequeDue || null) : null, notes: dto.notes ?? null, created_by: u.id });
+      await this.repo.addEvent(em, 'client-collection.posted', id, { code, customerId: dto.customerId, projectId, certificateId: dto.certificateId ?? null, amount: amount.toFixed(), method: dto.method, treasuryId, date: dto.collectionDate }, u.id);
       return id;
     });
     await this.audit.record({ action: 'client-collection.create', userId: u.id, username: u.username, entity: 'client_collections', entityId: id, details: { customerId: dto.customerId, certificateId: dto.certificateId, amount: amount.toFixed() }, req });

@@ -63,22 +63,36 @@ function invoiceLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | { skip: string 
 }
 
 /** مفتاح حساب القناة لطريقة التحصيل (باك لوج #9) — الطرق اللي قناتها مش معروفة بتتخطّى */
-const COLLECTION_CHANNEL: Record<string, string> = { 'نقدي': 'cash.main', 'تحويل بنكي': 'bank.current', 'شيك': 'cheques.receivable' };
+/** عكس مستند ملغي: نفس سطور القيد الأصلي المرحَّل بالظبط (الحسابات ومراكز التكلفة والأطراف) مدين ↔ دائن */
+const mirrorTemplate = (docType: string, label: string, source: string): Template => ({
+  docType, version: 1, label, source,
+  spec: ['نفس سطور القيد الأصلي المرحَّل معكوسة: نفس الحسابات ومراكز التكلفة والأطراف والمبالغ', 'التاريخ = تاريخ الإلغاء (ومايبقاش قبل تاريخ القيد الأصلي)', 'مستند اتلغى قبل ما يترحّل مالوش قيد عكسي'],
+  keys: [],
+  build: (d) => {
+    if (!Array.isArray(d.lines) || !d.lines.length) return { skip: 'القيد الأصلي مش موجود' };
+    return { date: s(d.date), description: `${label} — ${s(d.number)}: ${s(d.description)}`, lines: d.lines.map((l: J): TLine => ({ accountId: s(l.accountId), cc: l.costCenterId ?? null, debit: Money.of(s(l.credit)), credit: Money.of(s(l.debit)),
+      description: `عكس: ${s(l.description)}`, ...(l.partyId ? { party: { type: s(l.partyType), id: s(l.partyId) } } : {}) })) };
+  },
+});
+const COLLECTION_CHANNEL: Record<string, string> = { 'نقدي': 'cash.main', 'تحويل بنكي': 'bank.current', 'شيك': 'cheques.receivable', 'دفعة مقدمة': 'cash.main' };
 /** تحصيل عميل (sign=1) أو عكسه (sign=-1): مدين القناة / دائن العملاء، والعكس للعكس. المبلغ بـ Money 6 خانات */
-function collectionLines(d: J, sign: 1 | -1): Built | { skip: string } {
+function collectionLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | { skip: string } {
   const st = s(d.status);
   if (sign === 1 && st !== 'مسجّل') return { skip: 'تحصيل ملغي — مالوش قيد' };
   if (sign === -1 && st !== 'ملغي') return { skip: 'التحصيل مش ملغي' };
   const a = amt(d.amount);
   if (!pos(a)) return { skip: 'المبلغ صفر' };
-  const channel = COLLECTION_CHANNEL[s(d.method)];
-  if (!channel) return { skip: `طريقة «${s(d.method)}» قناتها مش معروفة — قيد يدوي` };
+  const method = s(d.method), advance = method === 'دفعة مقدمة';
+  const channel = COLLECTION_CHANNEL[method];
+  if (!channel) return { skip: `طريقة «${method}» قناتها مش معروفة — قيد يدوي` };
+  // v2: الخزنة أو البنك المختار؛ والتحصيل القديم من غير خزنة على نفس حسابه (الخزنة الرئيسية / البنك الجاري)
+  const treasury = d.treasuryId && method !== 'شيك' ? ctx.treasuryAccount(s(d.treasuryId)) : null;
   const ref = s(d.code) || s(d.id);
   const party = { type: 'customer', id: s(d.customerId) };
   const rev = sign === -1;
   return { date: s(d.date), description: `${rev ? 'عكس تحصيل' : 'تحصيل'} عميل ${ref}`, lines: [
-    { key: channel, ...(rev ? { credit: a } : { debit: a }), description: `${rev ? 'عكس ' : ''}تحصيل ${ref}` },
-    { key: 'ar.control', ...(rev ? { debit: a } : { credit: a }), description: `العميل — ${ref}`, party },
+    { ...(treasury ? { accountId: treasury } : { key: channel }), ...(rev ? { credit: a } : { debit: a }), description: `${rev ? 'عكس ' : ''}تحصيل ${ref}` },
+    { key: advance ? 'ar.advances' : 'ar.control', ...(rev ? { debit: a } : { credit: a }), description: `${advance ? 'دفعة مقدمة من العميل' : 'العميل'} — ${ref}`, party },
   ] };
 }
 /**
@@ -203,6 +217,7 @@ export const POSTING_TEMPLATES: Template[] = [
       ] };
     },
   },
+  mirrorTemplate('supplier-payment-reversal', 'عكس دفعة مورد ملغاة', 'ledger.payments (الملغاة بعد ما اترحّلت)'),
   {
     docType: 'worker-payment', version: 2, label: 'صرف مستحقات', source: 'workerPayments (الصرف الفعلي بس)',
     spec: ['مدين: مستحقات العمال / الموظفين / المعدات حسب نوع الشخص (2221 / 2222 / 2223)، أو سلف العمال / الموظفين (1241 / 1242) لو الصرف سلفة', 'دائن: حساب الخزنة (الخزنة الرئيسية لو من غير خزنة)', 'الإضافات المستحقة والخصومات مش حركة نقدية — مالهاش قيد هنا'],
@@ -221,6 +236,7 @@ export const POSTING_TEMPLATES: Template[] = [
       ] };
     },
   },
+  mirrorTemplate('worker-payment-reversal', 'عكس صرف مستحقات ملغي', 'workerPayments (الملغي بعد ما اترحّل)'),
   {
     docType: 'cost', version: 3, label: 'تكلفة / مصروف', source: 'costs',
     spec: ['مدين: مصروفات تشغيل المواقع (5153) بمركز تكلفة المشروع (أو الإدارة العامة) = المبلغ بكل السطور (TR-10)', 'دائن: خزاين المواقع (العُهد) (1212)'],
@@ -240,6 +256,7 @@ export const POSTING_TEMPLATES: Template[] = [
       ] };
     },
   },
+  mirrorTemplate('cost-reversal', 'عكس تكلفة ملغاة', 'costs (الملغاة بعد ما اترحّلت)'),
   {
     docType: 'expense-general', version: 1, label: 'مصروف عام (نثريات / مصروفات مواقع)', source: 'expenses (المصاريف من غير شخص أو معدة)',
     spec: ['مدين: مصروفات تشغيل المواقع (5153) بمركز تكلفة المشروع (أو الإدارة العامة) = مبلغ المصروف', 'دائن: خزاين المواقع (العُهد) (1212)', 'المصروف المسجّل على شخص (سلفة) أو معدة قالبه لوحده'],
@@ -275,17 +292,17 @@ export const POSTING_TEMPLATES: Template[] = [
     },
   },
   {
-    docType: 'client-collection', version: 1, label: 'تحصيل من عميل', source: 'client_collections (التحصيلات المسجّلة)',
-    spec: ['مدين: حساب القناة حسب طريقة التحصيل — نقدي: الخزينة الرئيسية (1211)، تحويل بنكي: البنوك (1213)، شيك: شيكات تحت التحصيل (1214)', 'دائن: العملاء (حساب مراقبة 1221) بنفس المبلغ — وعليه العميل كطرف',
-      'طريقة «دفعة مقدمة» أو «أخرى»: بتتخطّى ومش بتتولّد (القناة مش معروفة) — تتسجّل بقيد يدوي', 'المبلغ بدقة 6 خانات (HALF_UP)؛ التحصيل الملغي قبل الترحيل مالوش قيد'],
-    keys: ['ar.control', 'cash.main', 'bank.current', 'cheques.receivable'],
-    build: (d) => collectionLines(d, 1),
+    docType: 'client-collection', version: 2, label: 'تحصيل من عميل', source: 'client_collections (التحصيلات المسجّلة)',
+    spec: ['مدين: حساب الخزنة أو البنك المختار في التحصيل. تحصيل قديم من غير خزنة: نقدي ودفعة مقدمة على الخزينة الرئيسية (1211)، وتحويل بنكي على البنوك (1213). والشيك: شيكات تحت التحصيل (1214)', 'دائن: العملاء (حساب مراقبة 1221) بنفس المبلغ — وعليه العميل كطرف',
+      'طريقة «دفعة مقدمة»: الدائن «دفعات مقدمة من العملاء» (2241) بدل العملاء — وعليه العميل كطرف، وبتتخصم بعد كده من المستخلصات', 'التحصيلات القديمة بطريقة «أخرى»: بتتخطّى (مفيش حساب محدد) — تتسجّل بقيد يدوي', 'المبلغ بدقة 6 خانات (HALF_UP)؛ التحصيل الملغي قبل الترحيل مالوش قيد'],
+    keys: ['ar.control', 'ar.advances', 'cash.main', 'bank.current', 'cheques.receivable'],
+    build: (d, ctx) => collectionLines(d, ctx, 1),
   },
   {
-    docType: 'client-collection-reversal', version: 1, label: 'عكس تحصيل عميل ملغي', source: 'client_collections (الملغي بعد ما اترحّل)',
-    spec: ['عكس قيد التحصيل المرحّل: مدين العملاء (1221) وعليه العميل، ودائن حساب القناة بنفس المبلغ', 'بتاريخ الإلغاء — القيد الأصلي ما بيتعدّلش ولا بيتمسح (عكس مش تعديل)'],
-    keys: ['ar.control', 'cash.main', 'bank.current', 'cheques.receivable'],
-    build: (d) => collectionLines(d, -1),
+    docType: 'client-collection-reversal', version: 2, label: 'عكس تحصيل عميل ملغي', source: 'client_collections (الملغي بعد ما اترحّل)',
+    spec: ['عكس قيد التحصيل المرحّل: مدين العملاء (1221) أو الدفعات المقدمة (2241) وعليه العميل، ودائن نفس الخزنة أو البنك بنفس المبلغ', 'بتاريخ الإلغاء — القيد الأصلي ما بيتعدّلش ولا بيتمسح (عكس مش تعديل)'],
+    keys: ['ar.control', 'ar.advances', 'cash.main', 'bank.current', 'cheques.receivable'],
+    build: (d, ctx) => collectionLines(d, ctx, -1),
   },
   {
     docType: 'labor-accrual', version: 3, label: 'استحقاق أجور العمالة والموظفين', source: 'المستحقات (لكل شخص ولكل شهر) — نفس محرك شاشة المستحقات',
@@ -513,7 +530,9 @@ function accrualLines(d: J, ctx: PostCtx): Built | { skip: string } {
 export const templateOf = (docType: string) => POSTING_TEMPLATES.find((t) => t.docType === docType) || null;
 /** المجموعة المصدر لكل نوع */
 /** مصادر علائقية (مش legacy_records): جدولا client_collections و client_certificates */
-export const RELATIONAL_TYPES: readonly string[] = ['expense-item', 'expense-prepaid', 'expense-payment', 'cheque-settlement', 'supply-extract', 'revenue-invoice', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal'];
+/** قالب العكس ← المستند الأصلي (السجلات اللي اتلغت بعد ما اترحّلت) */
+export const CANCELLED_TYPES: Record<string, string> = { 'supplier-payment-reversal': 'supplier-payment', 'worker-payment-reversal': 'worker-payment', 'cost-reversal': 'cost' };
+export const RELATIONAL_TYPES: readonly string[] = [...Object.keys(CANCELLED_TYPES), 'expense-item', 'expense-prepaid', 'expense-payment', 'cheque-settlement', 'supply-extract', 'revenue-invoice', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal'];
 export const SOURCE_COLLECTION: Record<string, string> = { 'supplier-invoice': 'ledger.invoices', 'supplier-return': 'ledger.invoices', 'supplier-payment': 'ledger.payments', 'worker-payment': 'workerPayments', cost: 'costs', 'expense-advance': 'expenses', 'expense-general': 'expenses', 'stock-receipt': 'warehouses.movements', 'stock-issue': 'warehouses.movements', 'stock-adjustment': 'warehouses.movements' };
 /** قوالب الاستحقاق: مستنداتها افتراضية (شخص × شهر) من محرك المستحقات */
 export const ACCRUAL_TYPES: Record<string, readonly string[]> = { 'labor-accrual': ['worker', 'driver', 'supervisor', 'employee'], 'equipment-accrual': ['equipment'] };

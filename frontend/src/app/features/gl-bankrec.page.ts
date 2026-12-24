@@ -1,5 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { fmtDate } from '../core/legacy-format';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -48,14 +49,14 @@ const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
           <h3 style="margin:0 0 8px;">شيكات صادرة لسه ما اتصرفتش ({{ out().rows.length }}) — {{ m(out().total) }}</h3>
           <p class="page-sub" style="margin:0 0 8px;">لما البنك يصرفها سجّل «إشعار بنك» من لوحة الشيكات، وتنزل من حساب البنك في الدفاتر.</p>
           <div class="table-wrap"><table class="data-table" id="brOut"><thead><tr><th>المستند</th><th>رقم الشيك</th><th>الطرف</th><th>الاستحقاق</th><th>المبلغ</th></tr></thead><tbody>
-            @for (r of out().rows; track r.sourceId) { <tr><td style="font-family:monospace;">{{ r.code }}</td><td style="font-family:monospace;">{{ r.ref || '—' }}</td><td>{{ r.partyName }}</td><td>{{ r.due || '—' }}</td><td style="text-align:left;">{{ m(r.amount) }}</td></tr> } @empty { <tr><td colspan="5" style="text-align:center;color:var(--ink-soft);">مفيش</td></tr> }
+            @for (r of out().rows; track r.sourceId) { <tr><td style="font-family:monospace;">{{ r.code }}</td><td style="font-family:monospace;">{{ r.ref || '—' }}</td><td>{{ r.partyName }}</td><td>{{ fmtDate(r.due) || '—' }}</td><td style="text-align:left;">{{ m(r.amount) }}</td></tr> } @empty { <tr><td colspan="5" style="text-align:center;color:var(--ink-soft);">مفيش</td></tr> }
           </tbody></table></div>
         </div>
         <div class="card" style="padding:14px;">
           <h3 style="margin:0 0 8px;">شيكات واردة لسه ما اتحصّلتش ({{ inn().rows.length }}) — {{ m(inn().total) }}</h3>
           <p class="page-sub" style="margin:0 0 8px;">لما البنك يحصّلها سجّل «إشعار بنك» ويدخل حساب البنك في الدفاتر.</p>
           <div class="table-wrap"><table class="data-table" id="brIn"><thead><tr><th>المستند</th><th>رقم الشيك</th><th>الطرف</th><th>الاستحقاق</th><th>المبلغ</th></tr></thead><tbody>
-            @for (r of inn().rows; track r.sourceId) { <tr><td style="font-family:monospace;">{{ r.code }}</td><td style="font-family:monospace;">{{ r.ref || '—' }}</td><td>{{ r.partyName }}</td><td>{{ r.due || '—' }}</td><td style="text-align:left;">{{ m(r.amount) }}</td></tr> } @empty { <tr><td colspan="5" style="text-align:center;color:var(--ink-soft);">مفيش</td></tr> }
+            @for (r of inn().rows; track r.sourceId) { <tr><td style="font-family:monospace;">{{ r.code }}</td><td style="font-family:monospace;">{{ r.ref || '—' }}</td><td>{{ r.partyName }}</td><td>{{ fmtDate(r.due) || '—' }}</td><td style="text-align:left;">{{ m(r.amount) }}</td></tr> } @empty { <tr><td colspan="5" style="text-align:center;color:var(--ink-soft);">مفيش</td></tr> }
           </tbody></table></div>
         </div>
       }
@@ -69,7 +70,7 @@ export class GlBankrecPage implements OnInit {
   readonly error = signal('');
   readonly pendOut = signal<P>({ rows: [], totals: { amount: '0' } });
   readonly pendIn = signal<P>({ rows: [], totals: { amount: '0' } });
-  m = money;
+  m = money; fmtDate = fmtDate;
   readonly bank = computed(() => this.banks().find((b) => b.id === this.bankId()) ?? null);
   readonly stmtNum = computed<number | null>(() => { const s = this.stmt().replace(/[,\s]/g, ''); if (!s || !/^-?\d+(\.\d+)?$/.test(s)) return null; return Number(s); });
   readonly diff = computed<number | null>(() => { const b = this.bank(); const s = this.stmtNum(); return b && s !== null ? round6(s - Number(b.balance || 0)) : null; });
