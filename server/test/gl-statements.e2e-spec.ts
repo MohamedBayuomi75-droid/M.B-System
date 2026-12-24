@@ -40,7 +40,7 @@ describe('10.7 financial statements, period close and year-end closing', () => {
     await post('/api/v1/approvals/config/workflows', { documentType: 'gl-journal', levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: fm.id }] }] });
     await journal('2027-01-05', [L('1213', '50000', '0'), L('3111', '0', '50000')]);
     await journal('2027-01-20', [L('1213', '10000', '0'), L('4111', '0', '10000', 'PRJ-001')]);
-    await journal('2027-01-25', [L('5121', '3000', '0', 'PRJ-001'), L('6121', '1000', '0', 'ADM'), L('1211', '0', '4000')]);
+    await journal('2027-01-25', [L('5121', '3000', '0', 'PRJ-001'), L('6121', '1000', '0', 'ADM'), L('1213', '0', '4000')]);
   });
   afterAll(async () => t?.close());
 

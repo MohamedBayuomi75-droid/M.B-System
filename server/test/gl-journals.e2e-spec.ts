@@ -41,6 +41,9 @@ describe('10.2 gl journals', () => {
     expect((await post('/api/v1/approvals/config/document-types', { code: 'gl-journal', name: 'قيد يومية', module: 'gl.journals' })).status).toBe(201);
     const wf = await post('/api/v1/approvals/config/workflows', { documentType: 'gl-journal', levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: fm.id }] }] });
     expect(wf.status).toBe(201);
+    // رصيد للخزينة من سنة سابقة (الترحيل بيرفض سحب أكبر من الرصيد) — وترقيم 2027 يفضل من 1
+    await post(`${G}/fiscal-years`, { year: 2026 });
+    expect((await postFlow({ date: '2026-01-05', description: 'رصيد الخزينة', lines: [L('1211', '10000', '0'), L('3111', '0', '10000')] })).status).toBe('posted');
     expect((await post('/api/v1/approvals/config/workflows', { documentType: 'gl-journal', allowSelfApproval: true, sodExceptionRef: 'قرار', levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: fm.id }] }] })).body.code).toBe('SOD_MANDATORY');
   });
   afterAll(async () => t?.close());
@@ -64,7 +67,7 @@ describe('10.2 gl journals', () => {
   });
 
   it('submit → approve → post: SoD, approved ≠ posted, poster ≠ creator, number at posting, period rules', async () => {
-    const outside = (await post(`${G}/journals`, { date: '2026-12-31', lines: [L('1211', '50', '0'), L('3111', '0', '50')] }, acc.token)).body;
+    const outside = (await post(`${G}/journals`, { date: '2028-01-01', lines: [L('1211', '50', '0'), L('3111', '0', '50')] }, acc.token)).body;
     expect((await post(`${G}/journals/${outside.id}/submit`, { rev: outside.rev }, acc.token)).body.message).toBe('مفيش فترة مالية لتاريخ القيد — اعمل السنة المالية الأول');
     let j = (await post(`${G}/journals`, { date: '2027-01-15', description: 'شراء مواد للموقع', lines: [L('5112', '2500', '0', 'PRJ-001'), L('1211', '0', '2500')] }, acc.token)).body;
     j = (await post(`${G}/journals/${j.id}/submit`, { rev: j.rev }, acc.token)).body;
@@ -145,17 +148,17 @@ describe('10.2 gl journals', () => {
     const tb = await get(`${G}/reports/trial-balance`, acc.token);
     expect([tb.balanced, tb.shadow, tb.totals.debit === tb.totals.credit, tb.totals.closeDebit === tb.totals.closeCredit]).toEqual([true, true, true, true]);
     const row = (c: string) => tb.rows.find((r: { code: string }) => r.code === c);
-    expect([row('1213').closeDebit, row('3111').closeCredit, row('5112').closeDebit]).toEqual(['100000.00', '100020.00', '0.00']);
+    expect([row('1213').closeDebit, row('3111').closeCredit, row('5112').closeDebit]).toEqual(['100000.00', '110020.00', '0.00']);
     // الافتتاحي قبل فترة
     const tbm = await get(`${G}/reports/trial-balance?from=2027-03-01&to=2027-03-31`, acc.token);
     expect([tbm.balanced, tbm.rows.find((r: { code: string }) => r.code === '1213').openDebit]).toEqual([true, '100000.00']);
-    // كشف حساب الخزينة من 16 يناير: الافتتاحي −2500 (JV1)، و+20 (فبراير)، و−3000 (أجور)، و+2500 (عكس JV1)
+    // كشف حساب الخزينة من 16 يناير: الافتتاحي 10000 − 2500 (JV1)، و+20 (فبراير)، و−3000 (أجور)، و+2500 (عكس JV1)
     const st = await get(`${G}/reports/statement/${code['1211']}?from=2027-01-16`, acc.token);
-    expect([st.account.normalSide, st.opening]).toEqual(['debit', '-2500.00']);
-    expect(st.rows.map((r: { number: string; balance: string }) => [r.number, r.balance])).toEqual([['JV-2027-00002', '-2480.00'], ['JV-2027-00005', '-5480.00'], ['JV-2027-00003', '-2980.00']]);
-    expect(st.closing).toBe('-2980.00');
+    expect([st.account.normalSide, st.opening]).toEqual(['debit', '7500.00']);
+    expect(st.rows.map((r: { number: string; balance: string }) => [r.number, r.balance])).toEqual([['JV-2027-00002', '7520.00'], ['JV-2027-00005', '4520.00'], ['JV-2027-00003', '7020.00']]);
+    expect(st.closing).toBe('7020.00');
     const parent = await get(`${G}/reports/statement/${code['121']}`, acc.token);
-    expect([parent.account.includesChildren, parent.closing]).toEqual([true, '97020.00']);
+    expect([parent.account.includesChildren, parent.closing]).toEqual([true, '107020.00']);
     const byCc = await get(`${G}/reports/trial-balance?costCenterId=${cc['PRJ-001']}`, acc.token);
     expect(byCc.rows.map((r: { code: string }) => r.code)).toEqual(['5112', '5121']);
     // المحاسب مايشوفش تقارير من غير الصلاحية؟ (عنده عرض) — والمخازن مالهاش
