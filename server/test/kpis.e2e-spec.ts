@@ -180,7 +180,7 @@ describe('11.1 KPI engine', () => {
       expect(T.warn).toBe(K['K-06'].values.over90);
       expect([T.value, T.estProfit]).toEqual([K['K-07'].values.value, K['K-07'].values.profit]);
       if (pid) expect(T.accounting).toEqual(K['K-08'].values);
-      expect(rep.shadow).toBe(true);
+      expect(rep.shadow).toBe(false);
       // كل صف = شاشة المشاريع وشاشة التكلفة الشاملة
       const proj = ((await get('/api/v1/projects')).rows as R[]).filter((p) => !pid || p.id === pid);
       const life = (await get('/api/v1/project-cost')).rows as R[], per = (await get(`/api/v1/project-cost?from=${FROM}&to=${TO}`)).rows as R[];
