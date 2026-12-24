@@ -8,12 +8,27 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9, projects: [{ id: 'pA', code: 'PRJ-001', name: 'مشروع الشروق', status: 'active' }] };
   const { browser, page, base: url, errors } = await openWebApp(seed);
-  let adminTok = await page.evaluate(() => WebSession.token());
+  let adminTok = null;
   page.on('request', (r) => { const h = r.headers().authorization; if (h && !r.headers()['x-e2e'] && /\/api\//.test(r.url()) && h.startsWith('Bearer ')) adminTok = h.slice(7); });
-  const api = (m, u, body) => page.evaluate(async ([m, u, body, tok]) => {
+  adminTok = adminTok || await (await page.waitForFunction(() => WebSession.token())).jsonValue();
+  // جسم رد الحفظ بيتقرا في Node قبل ما يوصل للصفحة (زي D-0001 في accounting-e2e): Playwright أحيانًا بيضيّعه تحت الحمل
+  const bodies = new Map();
+  await page.context().route(/\/api\/v1\/general-expenses(\/batch)?$/, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const response = await route.fetch(), body = await response.text();
+    bodies.set(new URL(route.request().url()).pathname, body); return route.fulfill({ response, body });
+  });
+  const bodyOf = (r) => JSON.parse(bodies.get(new URL(r.url()).pathname)); // بالعنوان: الـ service worker بيبدّل الطلب نفسه
+  const call = (m, u, body) => page.evaluate(async ([m, u, body, tok]) => {
     const res = await fetch(u, { method: m, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok, 'x-e2e': '1', 'Idempotency-Key': 'e2e-' + Math.random().toString(36).slice(2) + Date.now() }, body: body ? JSON.stringify(body) : undefined });
     let j = null; try { j = await res.json(); } catch (e) { /* */ } return { status: res.status, body: j };
   }, [m, u, body || null, adminTok]);
+  // الصفحة ممكن تجدّد الجلسة وقت الطلب، فالتوكن القديم بيرجّع 401: بنعيد بالتوكن الحالي
+  const api = async (m, u, body) => {
+    let r = await call(m, u, body);
+    for (let i = 0; i < 5 && r.status === 401; i++) { await page.waitForTimeout(1000); adminTok = (await page.evaluate(() => WebSession.token())) || adminTok; r = await call(m, u, body); }
+    return r;
+  };
   const codes = () => page.$$eval('#gxAccount option[value]:not([value=""])', (x) => x.map((o) => o.textContent.trim().slice(0, 4)));
   const openTab = async (id) => { await page.click('#expTab-' + id); await page.click('#btnAddGx'); await page.waitForSelector('#gxModal'); };
   const close = () => page.click('#gxModal .modal-close');
@@ -109,7 +124,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.click('#gxPay [data-pay="bank"]');
   const uploaded = page.waitForResponse((x) => /\/api\/attachments\?/.test(x.url()) && x.request().method() === 'POST');
   const [saved] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/general-expenses$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnGxSave')]);
-  const sv = await saved.json();
+  const sv = bodyOf(saved);
   eq([saved.status(), sv.total, sv.payMethod, sv.accountCode], [201, '1250.500000', 'bank', '6121'], 'اتحفظ مسودة');
   eq((await uploaded).status(), 201, 'المرفق اترفع مع الحفظ');
   await page.waitForSelector('#gxDetail'); await page.click('#gxDetail .modal-close');
@@ -121,7 +136,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.selectOption('#gxbModal .gxb-item >> nth=0', { index: 1 });
   await page.fill('#gxbModal .gxb-desc >> nth=0', 'مصروف مجمّع'); await page.fill('#gxbModal .gxb-amount >> nth=0', '75');
   const [bt] = await Promise.all([page.waitForResponse((x) => /general-expenses\/batch$/.test(x.url())), page.click('#btnGxbSave')]);
-  eq([bt.status(), (await bt.json()).created], [201, 1], 'اتحفظ المجمّع');
+  eq([bt.status(), bodyOf(bt).created], [201, 1], 'اتحفظ المجمّع');
 
   console.log('[المصاريف الدورية]');
   await page.click('#expTab-recurring'); await page.waitForSelector('#gxRecurringTable');
@@ -144,7 +159,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.fill('#gxSearch', '5151'); await page.waitForFunction(() => document.querySelector('#gxAccount').value);
   await page.selectOption('#gxCc', { index: 1 }); await page.fill('#gxDesc', 'نقل من العُهدة'); await page.fill('#gxAmount', '120');
   const [spent] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/general-expenses$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnGxSaveSend')]);
-  const sp = await spent.json();
+  const sp = bodyOf(spent);
   eq([spent.status(), sp.payMethod, sp.payAccountId], [201, 'sites', a1212.id], 'المصروف اتسجّل على العُهدة');
   await page.waitForSelector('#gxDetail'); await page.click('#gxDetail .modal-close');
   const okd = await asFm('/api/v1/general-expenses/' + sp.id + '/approve', { rev: (await api('GET', '/api/v1/general-expenses/' + sp.id)).body.rev });
@@ -163,9 +178,9 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   ok(await page.$('#gxModal'), 'المشروع إلزامي');
   await page.selectOption('#gxCc', { index: 1 });
   const [cost] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/general-expenses$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnGxSave')]);
-  eq([cost.status(), (await cost.json()).accountCode], [201, '5151'], 'اتحفظت التكلفة');
+  eq([cost.status(), bodyOf(cost).accountCode], [201, '5151'], 'اتحفظت التكلفة');
   await page.waitForSelector('#gxDetail'); await page.click('#gxDetail .modal-close');
-  await page.click('#expTab-gx'); await page.waitForSelector('#gxTable tr[data-gx]');
+  await page.click('#expTab-gx'); await page.waitForFunction(() => document.querySelectorAll('#gxTable tr[data-gx]').length >= 2);
   eq(await page.$$eval('#gxTable tbody tr[data-gx]', (x) => x.map((r) => r.cells[2].textContent.trim()[0]).join('')), '55', 'سندات التكاليف فيها المجموعة 5 بس');
   await page.click('#btnGxBatch'); await page.waitForSelector('#gxbModal .gxb-project');
   await page.selectOption('#gxbModal .gxb-item >> nth=0', { index: 1 });
@@ -174,7 +189,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   ok(await page.$('#gxbModal'), 'المشروع إلزامي في المجمّع');
   await page.selectOption('#gxbModal .gxb-project >> nth=0', { index: 1 });
   const [bc] = await Promise.all([page.waitForResponse((x) => /general-expenses\/batch$/.test(x.url())), page.click('#btnGxbSave')]);
-  eq([bc.status(), (await bc.json()).created], [201, 1], 'اتحفظت التكلفة المجمّعة على المشروع');
+  eq([bc.status(), bodyOf(bc).created], [201, 1], 'اتحفظت التكلفة المجمّعة على المشروع');
   await page.click('#expTab-projects'); await page.waitForSelector('#costKinds');
   ok(true, 'تكلفة المشاريع في تبويبها');
 
