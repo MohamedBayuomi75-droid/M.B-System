@@ -340,10 +340,12 @@ export class FieldItemsPage implements OnInit {
   readonly report = signal<P | null>(null);
   rf: P = { projectId: '', from: '', to: '' };
   toggleReport() { if (this.view() === 'report') { this.view.set('list'); void this.load(); } else { this.view.set('report'); void this.loadReport(); } }
+  private reportSeq = 0;
   async loadReport() {
+    const my = ++this.reportSeq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     let params = new HttpParams(); for (const [k, v] of Object.entries(this.rf)) if (v) params = params.set(k, String(v));
-    try { this.report.set(await firstValueFrom(this.http.get<P>('/api/v1/field-items/report', { params }))); } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل التقرير')); }
+    try { const d = await firstValueFrom(this.http.get<P>('/api/v1/field-items/report', { params })); if (my === this.reportSeq) this.report.set(d); } catch (err) { if (my === this.reportSeq) this.error.set(errorMessage(err, 'تعذر تحميل التقرير')); }
   }
   print() { window.print(); }
   readonly rows = computed<P[]>(() => this.data()?.rows || []);

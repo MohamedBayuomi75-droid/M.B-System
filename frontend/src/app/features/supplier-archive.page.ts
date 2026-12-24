@@ -131,12 +131,14 @@ export class SupplierArchivePage implements OnInit {
   pad = (n: number) => String(n).padStart(2, '0');
 
   ngOnInit() { void this.loadList(); }
+  private seq = 0;
   async loadList() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     let p = new HttpParams();
     for (const [k, v] of Object.entries(this.l)) if (v) p = p.set(k, v);
-    try { this.list.set(await firstValueFrom(this.http.get<R>('/api/v1/supplier-archive', { params: p }))); }
-    catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل الأرشيف')); }
+    try { const d = await firstValueFrom(this.http.get<R>('/api/v1/supplier-archive', { params: p })); if (my === this.seq) this.list.set(d); }
+    catch (err) { if (my === this.seq) this.error.set(errorMessage(err, 'تعذر تحميل الأرشيف')); }
   }
   async open(id: string) {
     this.error.set('');

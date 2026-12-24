@@ -3,7 +3,7 @@
 'use strict';
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -51,6 +51,9 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   const cn = (await api('GET', '/api/v1/client-guarantees/' + newId)).body;
   eq(cn.status, 'ملغي', 'ملغي'); eq(cn.cancelReason, 'إدخال خطأ', 'السبب محفوظ');
   eq((await texts('#gaTable tbody tr td:first-child')).length, 2, 'الصف لسه موجود (مفيش مسح)');
+
+  await staleReply(page, { name: 'خطابات الضمان: رد حالة قديمة مايكتبش فوق الأحدث', match: '/api/v1/client-guarantees', read: '#gaTable',
+    older: () => page.selectOption('#gaStatus', 'ملغي'), newer: () => page.selectOption('#gaStatus', 'محرَّر') });
 
   console.log('[13م.6هـ] «عرض فقط»');
   const ctx2 = await browser.newContext({ viewport: { width: 1400, height: 900 }, locale: 'ar-EG' });

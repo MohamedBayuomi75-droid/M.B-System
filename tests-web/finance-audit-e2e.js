@@ -5,7 +5,7 @@
 const path = require('path');
 const fs = require('fs');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const seed = {
@@ -95,6 +95,9 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   eq([await rowsOf(), AM.rows.every((x) => x.userId === adminId)], [AM.rows.map((x) => x.key), true], 'فلتر المستخدم = السيرفر');
   await page.selectOption('#auUser', '');
   await Promise.all([page.waitForResponse((x) => /\/api\/v1\/reports\/audit/.test(x.url())), page.click('#auApply')]); await settle(300);
+
+  const auPick = async (s) => { await page.selectOption('#auSource', s); await page.click('#auApply'); };
+  await staleReply(page, { name: 'سجل التدقيق: رد فلتر قديم مايكتبش فوق الأحدث', match: '/api/v1/reports/audit', read: '#auTable', older: () => auPick('security'), newer: () => auPick('') });
 
   console.log('[11.6] التصدير والطباعة');
   const ex = await download('#auExport');

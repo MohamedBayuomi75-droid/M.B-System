@@ -5,7 +5,7 @@
 const path = require('path');
 const fs = require('fs');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const shift = (d) => new Date(Date.parse(`${today}T12:00:00Z`) + d * 86400000).toISOString().slice(0, 10);
@@ -84,6 +84,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   ok(!(await page.$('#prUnreg')), 'مفيش سطر «مش مسجّل» مع فلتر مشروع');
   const KA = Object.fromEntries((await api('GET', '/api/v1/kpis?projectId=pA')).body.kpis.map((x) => [x.kpiId, x.values]));
   eq(await card('costPeriod'), await money(KA['K-05'].total), 'تكلفة الفترة بالمشروع = K-05 بالمشروع');
+  const prPick = async (p) => { await page.selectOption('#prProject', p); await page.click('#prApply'); };
+  await staleReply(page, { name: 'تقرير المشاريع: رد مشروع قديم مايكتبش فوق الأحدث', match: '/api/v1/reports/projects', read: '#prTable', older: () => prPick(''), newer: () => prPick('pA') });
 
   console.log('[11.3] الصلاحيات');
   eq((await api('POST', '/api/users', { username: 'rep_wh', password: 'Data#User#2026', name: 'أمين المخزن', role: 'warehouse' })).status, 201, 'مستخدم «مخازن»');

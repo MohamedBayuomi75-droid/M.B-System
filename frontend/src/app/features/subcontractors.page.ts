@@ -241,7 +241,8 @@ export class SubcontractorsPage implements OnInit {
   readonly jstate = signal<Record<string, JournalState>>({});
   hasJournals() { return Object.keys(this.jstate()).length > 0; }
   jlabel(id: string) { return journalLabel(this.jstate()[id]); }
-  private async loadJournals() { this.jstate.set(await loadJournalStates(this.http, 'subcontractor-payment', this.payments().map((x: { id: string }) => x.id))); }
+  private jSeq = 0;
+  private async loadJournals() { const my = ++this.jSeq; const j = await loadJournalStates(this.http, 'subcontractor-payment', this.payments().map((x: { id: string }) => x.id)); if (my === this.jSeq) this.jstate.set(j); }
   private readonly toast = new LegacyToast();
   readonly tabs: [Tab, string][] = [['info', 'البيانات'], ['contracts', 'العقود'], ['certs', 'المستخلصات'], ['payments', 'الدفعات'], ['statement', 'كشف الحساب']];
   readonly tab = signal<Tab>('info');
@@ -313,13 +314,17 @@ export class SubcontractorsPage implements OnInit {
     if (t === 'payments') void this.loadPayments();
     if (t === 'statement') void this.loadStatement();
   }
+  private paySeq = 0;
   private async loadPayments() {
+    const my = ++this.paySeq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.payments.set([]);
-    try { this.payments.set(await this.get<P[]>(`/payments?subcontractorId=${this.activeId()}`)); void this.loadJournals(); } catch (e) { this.error.set(errorMessage(e, 'تعذر التحميل')); }
+    try { const d = await this.get<P[]>(`/payments?subcontractorId=${this.activeId()}`); if (my !== this.paySeq) return; this.payments.set(d); void this.loadJournals(); } catch (e) { if (my === this.paySeq) this.error.set(errorMessage(e, 'تعذر التحميل')); }
   }
+  private stSeq = 0;
   private async loadStatement() {
+    const my = ++this.stSeq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.statement.set(null);
-    try { this.statement.set(await this.get<P>(`/parties/${this.activeId()}/statement`)); } catch (e) { this.error.set(errorMessage(e, 'تعذر التحميل')); }
+    try { const d = await this.get<P>(`/parties/${this.activeId()}/statement`); if (my === this.stSeq) this.statement.set(d); } catch (e) { if (my === this.stSeq) this.error.set(errorMessage(e, 'تعذر التحميل')); }
   }
   private blankPayment(): P { return { kind: 'pay', amount: '', date: new Date().toISOString().slice(0, 10), method: 'نقدي', projectId: '', treasuryId: '', transferRef: '', chequeBank: '', chequeDue: '', notes: '' }; }
   pay(p: P) {

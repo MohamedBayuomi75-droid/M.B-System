@@ -325,16 +325,19 @@ export class WorkersPage implements OnInit {
     if (debounce) { this.qTimer = setTimeout(() => { this.page.set(1); void this.load(); }, 220); return; }
     this.page.set(1); void this.load();
   }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     try {
       let params = new HttpParams();
       const d = this.dept();
       for (const [k, v] of Object.entries({ ...this.f, departmentId: d ?? '' })) if (v) params = params.set(k, v);
       const r = await firstValueFrom(this.http.get<{ boards: Board[]; cards: Card[]; rows: W[]; mode: 'temp' | 'company' | 'mixed'; hiddenFields: string[]; supervisors: { id: string; code: string; name: string }[]; projects: string[]; layout?: LayoutDocs; retirement: { age: number; due: { id: string; name: string; age: number }[] } }>('/api/v1/workers', { params }));
+      if (my !== this.seq) return;
       this.retirement.set(r.retirement);
       this.boards.set(r.boards); this.cards.set(r.cards); this.rows.set(r.rows); this.mode.set(r.mode); this.hidden.set(r.hiddenFields); this.supervisors.set(r.supervisors); this.projects.set(r.projects); this.layoutDocs.set(r.layout ?? null);
-    } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل العمال')); }
+    } catch (err) { if (my === this.seq) this.error.set(errorMessage(err, 'تعذر تحميل العمال')); }
   }
 
   async openEditById(id: string) {

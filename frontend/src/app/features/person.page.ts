@@ -174,16 +174,19 @@ export class PersonPage implements OnInit {
       void this.load();
     });
   }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     let params = new HttpParams().set('period', this.period);
     if (this.period === 'custom') { if (this.from) params = params.set('from', this.from); if (this.to) params = params.set('to', this.to); }
     try {
       const d = await firstValueFrom(this.http.get<R>(`/api/v1/person-page/${encodeURIComponent(this.kind)}/${encodeURIComponent(this.id)}`, { params }));
+      if (my !== this.seq) return;
       this.d.set(d); this.error.set('');
       if (this.period !== 'custom') { this.from = d.range.from; this.to = d.range.to; }
       // زرار «كشف حساب» في القايمة بيفتح على الحساب المالي
       if (this.route.snapshot.fragment === 'personFin') setTimeout(() => document.getElementById('personFin')?.scrollIntoView(), 50);
-    } catch (e) { this.error.set(errorMessage(e, 'السجل غير موجود')); }
+    } catch (e) { if (my === this.seq) this.error.set(errorMessage(e, 'السجل غير موجود')); }
   }
   setPeriod(v: string) { this.period = v; void this.load(); }
   applyRange() {

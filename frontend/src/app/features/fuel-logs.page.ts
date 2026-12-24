@@ -125,7 +125,9 @@ export class FuelLogsPage implements OnInit {
   rows() { return (this.d()?.list ?? []).slice(this.pg * PAGE, (this.pg + 1) * PAGE); }
   pages() { return Math.ceil((this.d()?.list?.length ?? 0) / PAGE); }
   apply() { this.pg = 0; void this.load(); }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     let p = new HttpParams().set('q', this.q);
     if (this.equipmentId) p = p.set('equipmentId', this.equipmentId);
@@ -133,9 +135,10 @@ export class FuelLogsPage implements OnInit {
     if (this.to) p = p.set('to', this.to);
     try {
       const r = await firstValueFrom(this.http.get<R>('/api/v1/fuel', { params: p }));
+      if (my !== this.seq) return;
       this.d.set(r);
       if (!this.eqOptions().length) this.eqOptions.set([...new Map((r.list as R[]).map((x) => [x.equipmentId, { id: x.equipmentId, name: x.equipmentName }])).values()]);
-    } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل سجل الوقود')); }
+    } catch (err) { if (my === this.seq) this.error.set(errorMessage(err, 'تعذر تحميل سجل الوقود')); }
   }
   async openNew() {
     try { this.opts.set(await firstValueFrom(this.http.get<R>('/api/v1/fuel/options'))); }

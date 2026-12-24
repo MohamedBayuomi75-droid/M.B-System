@@ -109,7 +109,9 @@ export class InvoicePeriodReportPage implements OnInit {
     const label = q?.key === 'ALL' ? `السنة ${this.r()?.year ?? ''}` : `${q?.label ?? ''} ${this.r()?.year ?? ''}`;
     return (this.notice ? `لا توجد فواتير خصم في ${label}` : 'لا توجد فواتير في هذه الفترة') + (this.active() ? ' — تأكد من الفلاتر أو اضغط «مسح الفلاتر»' : '');
   }
+  private seq = 0;
   async reload() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     let p = new HttpParams().set('period', this.period);
     if (this.year) p = p.set('year', String(this.year));
@@ -118,8 +120,9 @@ export class InvoicePeriodReportPage implements OnInit {
     for (const [k, v] of Object.entries(this.f)) if (v && (!this.notice || !['kind', 'status', 'withheld'].includes(k))) p = p.set(k, v);
     try {
       const d = await firstValueFrom(this.http.get<R>(`/api/v1/supplier-reports/${this.notice ? 'withholding' : 'periodic'}`, { params: p }));
+      if (my !== this.seq) return;
       this.year = d.year; this.period = d.period; this.r.set(d); this.page.set(1);
-    } catch (err) { this.r.set(null); this.error.set(errorMessage(err, 'تعذر تحميل التقرير')); }
+    } catch (err) { if (my !== this.seq) return; this.r.set(null); this.error.set(errorMessage(err, 'تعذر تحميل التقرير')); }
   }
   print() { window.print(); }
   async exportXlsx() {

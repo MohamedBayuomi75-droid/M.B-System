@@ -375,13 +375,16 @@ export class SupplierInvoicesPage implements OnInit {
   readonly sortOpts: MbOption[] = SORTS.map((x: [string, string]) => ({ value: x[0], label: x[1] }));
   advActive() { const x = this.f as Record<string, unknown>; return ['category', 'year', 'from', 'to', 'month', 'withheld', 'min', 'max'].some((k) => !!x[k]) || (!!x['sort'] && x['sort'] !== (EMPTY_FILTERS as Record<string, unknown>)['sort']); }
   resetFilters() { this.f = { ...EMPTY_FILTERS }; this.reload(); }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     let p = new HttpParams().set('mode', this.mode);
     for (const [k, v] of Object.entries(this.f)) { if (k === 'overdueOnly') { if (v && !this.isRet) p = p.set(k, '1'); } else if (v !== '' && v != null && !(k === 'sort' && v === 'new')) p = p.set(k, String(v)); }
     try {
       const r = await firstValueFrom(this.http.get<{ rows: Inv[]; totals: Totals; years: string[] }>('/api/v1/supplier-invoices', { params: p }));
+      if (my !== this.seq) return;
       this.rows.set(r.rows); this.totals.set(r.totals); this.years.set(r.years); this.loaded.set(true); this.anyRows.set(r.years.length > 0 || r.rows.length > 0);
-    } catch (e) { this.error.set(errorMessage(e, 'تعذر تحميل الفواتير')); }
+    } catch (e) { if (my === this.seq) this.error.set(errorMessage(e, 'تعذر تحميل الفواتير')); }
   }
 
   // ---------------- النافذة (زي openAddEditInvoiceModal)

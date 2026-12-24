@@ -245,11 +245,14 @@ export class SuppliersPage implements OnInit {
   req(label: string) { return cfRequired(this.cf(), label); }
   private wd<T extends { extraFields?: ExtraField[] }>(f: T): T { f.extraFields = withDefs(f.extraFields, this.cf()); return f; }
   ngOnInit() { void this.load(); void this.loadBalances(); void loadCustomFields(this.http, 'suppliers').then((d) => this.cf.set(d)); }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     try {
       const r = await firstValueFrom(this.http.get<{ items: Supplier[]; all: number }>('/api/v1/suppliers', { params: new HttpParams().set('q', this.q.trim()) }));
+      if (my !== this.seq) return;
       this.items.set(r.items); this.all.set(r.all);
-    } catch (e) { this.error.set(errorMessage(e, 'تعذر تحميل الموردين')); }
+    } catch (e) { if (my === this.seq) this.error.set(errorMessage(e, 'تعذر تحميل الموردين')); }
   }
   /** إغلاق النافذة بالضغط على الخلفية بس (زي القديمة). مابيرجّعش قيمة: Angular بيلغي الحدث (preventDefault) لو المعالج رجّع false */
   onOverlay(e: MouseEvent) { if (e.target === e.currentTarget) this.adding.set(null); }

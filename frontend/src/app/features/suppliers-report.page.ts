@@ -93,12 +93,14 @@ export class SuppliersReportPage implements OnInit {
 
   shown() { const d = this.r(); return d ? (this.openOnly ? d.rows.filter((x: P) => Number(x.openTotal) > 0 || Number(x.balance) > 0) : d.rows) : []; }
   ngOnInit() { const q = this.route.snapshot.queryParamMap; this.f = { from: q.get('from') || '', to: q.get('to') || '' }; void this.load(); }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     let params = new HttpParams();
     for (const [k, v] of Object.entries(this.f)) if (v) params = params.set(k, v);
-    try { const d = await firstValueFrom(this.http.get<P>('/api/v1/reports/suppliers', { params })); this.r.set(d); this.f = { from: d.filter.from, to: d.filter.to }; }
-    catch (err) { this.r.set(null); this.error.set(errorMessage(err, 'تعذر تحميل التقرير')); }
+    try { const d = await firstValueFrom(this.http.get<P>('/api/v1/reports/suppliers', { params })); if (my !== this.seq) return; this.r.set(d); this.f = { from: d.filter.from, to: d.filter.to }; }
+    catch (err) { if (my !== this.seq) return; this.r.set(null); this.error.set(errorMessage(err, 'تعذر تحميل التقرير')); }
   }
   print() { window.print(); }
   async exportXlsx() {

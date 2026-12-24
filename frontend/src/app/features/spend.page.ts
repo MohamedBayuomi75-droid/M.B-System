@@ -117,13 +117,17 @@ export class SpendPage implements OnInit {
   readonly fmtDate = fmtDate;
   money(v: string): string { return formatMoney(v); }
 
+  private seq = 0;
   async load(): Promise<void> {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     let params = new HttpParams().set('side', this.side);
     for (const [k, v] of [['projectId', this.project], ['from', this.from], ['to', this.to]]) if (v) params = params.set(k, v);
     try {
-      this.data.set(await firstValueFrom(this.http.get<Summary>('/api/v1/gl/spend/summary', { params })));
+      const d = await firstValueFrom(this.http.get<Summary>('/api/v1/gl/spend/summary', { params }));
+      if (my !== this.seq) return;
+      this.data.set(d);
       this.error.set('');
-    } catch (err) { this.data.set(null); this.error.set(errorMessage(err, 'تعذّر التحميل')); }
+    } catch (err) { if (my !== this.seq) return; this.data.set(null); this.error.set(errorMessage(err, 'تعذّر التحميل')); }
   }
 
   async exportXlsx(): Promise<void> {

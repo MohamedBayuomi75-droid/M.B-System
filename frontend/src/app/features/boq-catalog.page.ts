@@ -64,11 +64,13 @@ export class BoqCatalogPage implements OnInit {
   readonly error = signal(''); readonly merr = signal(''); readonly busy = signal(false);
   q = ''; activeOnly = false;
   ngOnInit() { void this.load(); }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     try {
       let p = new HttpParams(); if (this.q.trim()) p = p.set('q', this.q.trim()); if (this.activeOnly) p = p.set('active', '1');
-      this.o.set(await firstValueFrom(this.http.get<R>('/api/v1/boq-catalog', { params: p }))); this.error.set('');
-    } catch (e) { this.error.set(errorMessage(e, 'تعذر تحميل الكتالوج')); }
+      const d = await firstValueFrom(this.http.get<R>('/api/v1/boq-catalog', { params: p })); if (my !== this.seq) return; this.o.set(d); this.error.set('');
+    } catch (e) { if (my === this.seq) this.error.set(errorMessage(e, 'تعذر تحميل الكتالوج')); }
   }
   openNew() { this.merr.set(''); this.f.set({ name: '', code: '', unit: '', price: '', category: '', active: true }); }
   edit(i: R) { this.merr.set(''); this.f.set({ ...i, price: i.price === '0.000000' ? '' : i.price }); }

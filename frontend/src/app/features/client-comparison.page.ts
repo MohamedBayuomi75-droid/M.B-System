@@ -69,18 +69,22 @@ export class ClientComparisonPage implements OnInit {
   async ngOnInit() {
     try { this.o.set(await firstValueFrom(this.http.get<R>(`${API}/options`))); } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل المقارنة')); }
   }
+  private optSeq = 0;
   async pickCustomer() {
+    const my = ++this.optSeq; this.seq++; // رد متأخر من عميل سابق مايكتبش فوق الأحدث
     this.contractId = ''; this.surveyId = ''; this.boqId = ''; this.res.set(null); this.error.set('');
-    try { this.o.set(await firstValueFrom(this.http.get<R>(`${API}/options`, { params: this.customerId ? new HttpParams().set('customerId', this.customerId) : undefined }))); }
-    catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل بيانات العميل')); }
+    try { const o = await firstValueFrom(this.http.get<R>(`${API}/options`, { params: this.customerId ? new HttpParams().set('customerId', this.customerId) : undefined })); if (my === this.optSeq) this.o.set(o); }
+    catch (err) { if (my === this.optSeq) this.error.set(errorMessage(err, 'تعذر تحميل بيانات العميل')); }
   }
+  private seq = 0;
   async run() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     if (!this.contractId && !this.surveyId && !this.boqId) { this.res.set(null); return; }
     let p = new HttpParams();
     if (this.contractId) p = p.set('contractId', this.contractId);
     if (this.surveyId) p = p.set('surveyId', this.surveyId);
     if (this.boqId) p = p.set('boqId', this.boqId);
-    try { this.res.set(await firstValueFrom(this.http.get<R>(API, { params: p }))); } catch (err) { this.error.set(errorMessage(err, 'تعذرت المقارنة')); }
+    try { const d = await firstValueFrom(this.http.get<R>(API, { params: p })); if (my === this.seq) this.res.set(d); } catch (err) { if (my === this.seq) this.error.set(errorMessage(err, 'تعذرت المقارنة')); }
   }
 }

@@ -89,11 +89,13 @@ export class SitesPage implements OnInit {
     try { this.customers.set(((await firstValueFrom(this.http.get<R>('/api/v1/customers'))) as R).items ?? []); } catch { this.customers.set([]); }
     await this.load();
   }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     try {
       let p = new HttpParams(); if (this.q.trim()) p = p.set('q', this.q.trim()); if (this.status) p = p.set('status', this.status);
-      this.o.set(await firstValueFrom(this.http.get<R>('/api/v1/sites', { params: p }))); this.error.set('');
-    } catch (e) { this.error.set(errorMessage(e, 'تعذر تحميل المواقع')); }
+      const d = await firstValueFrom(this.http.get<R>('/api/v1/sites', { params: p })); if (my !== this.seq) return; this.o.set(d); this.error.set('');
+    } catch (e) { if (my === this.seq) this.error.set(errorMessage(e, 'تعذر تحميل المواقع')); }
   }
   openNew() { this.merr.set(''); this.f.set({ name: '', address: '', customerId: '', estValue: '', visitDate: '', notes: '', code: '' }); }
   open(s: R) { this.merr.set(''); this.f.set({ ...s, estValue: s.estValue === '0.000000' ? '' : s.estValue }); }

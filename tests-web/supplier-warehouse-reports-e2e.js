@@ -5,7 +5,7 @@
 const path = require('path');
 const fs = require('fs');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const shift = (d) => new Date(Date.parse(`${today}T12:00:00Z`) + d * 86400000).toISOString().slice(0, 10);
@@ -80,6 +80,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   eq([sb.length, typeof sb[0][sci], st[0], st[sci]], [(await ids('#srTable')).length, 'number', 'الإجمالي', Number(S.totals.openTotal)], 'الصفوف المعروضة، والأرقام كأرقام، والإجمالي = السيرفر');
   await page.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
   await page.click('#srPrint'); eq(await page.evaluate(() => window.__printed), 1, 'طباعة تقرير الموردين');
+  const srPick = async (d) => { await page.fill('#srFrom', d); await page.click('#srApply'); };
+  await staleReply(page, { name: 'تقرير الموردين: رد فترة قديمة مايكتبش فوق الأحدث', match: '/api/v1/reports/suppliers', read: '#srCards', older: () => srPick(today), newer: () => srPick(shift(-60)) });
 
   console.log('[11.4] تقرير المخازن = السيرفر = K-12');
   await page.goto(url + '/app/dashboard?tab=stock'); await page.waitForSelector('.kpi-card'); await settle(300);
@@ -107,6 +109,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   eq([wh.includes('تحويل وارد'), wrow[wh.indexOf('تحويل وارد')], typeof wrow[wh.indexOf('آخر المدة')]], [true, 5, 'number'], 'أعمدة التحويل بمخزن معيّن، والكميات كأرقام');
   await page.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
   await page.click('#wrPrint'); eq(await page.evaluate(() => window.__printed), 1, 'طباعة تقرير المخازن');
+  const wrPick = async (l) => { await page.selectOption('#wrLocation', l); await page.click('#wrApply'); };
+  await staleReply(page, { name: 'تقرير المخازن: رد مخزن قديم مايكتبش فوق الأحدث', match: '/api/v1/reports/warehouses', read: '#wrTable', older: () => wrPick('l1'), newer: () => wrPick('l2') });
 
   console.log('[11.4] الصلاحيات');
   eq((await api('POST', '/api/users', { username: 'rep4_wh', password: 'Data#User#2026', name: 'أمين المخزن', role: 'warehouse' })).status, 201, 'مستخدم «مخازن»');

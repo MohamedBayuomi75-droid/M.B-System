@@ -5,7 +5,7 @@
 const path = require('path');
 const fs = require('fs');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const shift = (d) => new Date(Date.parse(`${today}T12:00:00Z`) + d * 86400000).toISOString().slice(0, 10);
@@ -89,6 +89,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   const KA = (await api('GET', `/api/v1/kpis?ids=K-13&from=${FROM}&to=${today}&projectId=pA`)).body.kpis[0].values;
   eq([await rowsOf('#lrTable'), LA.totals.attendanceDays, KA.attendanceDays], [['worker:w1'], 1, 1], 'عامل أول بس، والأيام = K-13 بالمشروع');
   ok(/الحضور بس/.test(await page.innerText('#lrFilter')) && !(await page.$('#lrCards [data-k="balance"]')), 'المستحقات مخفية مع فلتر المشروع، ومكتوب ليه');
+  const lrPick = async (p) => { await page.selectOption('#lrProject', p); await page.click('#lrApply'); };
+  await staleReply(page, { name: 'تقرير العمالة: رد مشروع قديم مايكتبش فوق الأحدث', match: '/api/v1/reports/labor', read: '#lrTable', older: () => lrPick(''), newer: () => lrPick('pA') });
 
   console.log('[11.5] تقرير المعدات = السيرفر = K-15');
   await page.goto(url + '/app/dashboard?tab=equip'); await page.waitForSelector('.kpi-card'); await settle(300);
@@ -113,6 +115,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.goto(url + `/app/reports/equipment?from=${FROM}&projectId=pB`); await page.waitForSelector('#erTable tbody tr[data-id]'); await settle(400);
   const QB = (await api('GET', `/api/v1/reports/equipment?from=${FROM}&to=${today}&projectId=pB`)).body;
   eq([await rowsOf('#erTable'), QB.rows[0].records, QB.rows[0].idleRecords], [['q1'], 1, 1], 'فلتر المشروع: سجل الوقوف في برج النيل بس');
+  const erPick = async (p) => { await page.selectOption('#erProject', p); await page.click('#erApply'); };
+  await staleReply(page, { name: 'تقرير المعدات: رد مشروع قديم مايكتبش فوق الأحدث', match: '/api/v1/reports/equipment', read: '#erTable', older: () => erPick('pA'), newer: () => erPick('pB') });
 
   console.log('[11.5] الصلاحيات');
   eq((await api('POST', '/api/users', { username: 'rep5_wh', password: 'Data#User#2026', name: 'أمين المخزن', role: 'warehouse' })).status, 201, 'مستخدم «مخازن»');

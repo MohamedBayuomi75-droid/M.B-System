@@ -79,13 +79,15 @@ export class ClientArchivePage implements OnInit {
     try { this.o.set(await firstValueFrom(this.http.get<R>(`${API}/options`))); } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل الأرشيف')); return; }
     await this.load();
   }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     let p = new HttpParams();
     if (this.customerId) p = p.set('customerId', this.customerId);
     if (this.type) p = p.set('type', this.type);
     if (this.q.trim()) p = p.set('q', this.q.trim());
-    try { this.data.set(await firstValueFrom(this.http.get<R>(API, { params: p }))); } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل الأرشيف')); }
+    try { const d = await firstValueFrom(this.http.get<R>(API, { params: p })); if (my === this.seq) this.data.set(d); } catch (err) { if (my === this.seq) this.error.set(errorMessage(err, 'تعذر تحميل الأرشيف')); }
   }
   async download(r: R) {
     try {

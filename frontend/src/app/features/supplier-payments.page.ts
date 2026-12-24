@@ -235,14 +235,17 @@ export class SupplierPaymentsPage implements OnInit {
     try { this.suppliers.set((await firstValueFrom(this.http.get<{ suppliers: Sup[] }>('/api/v1/supplier-invoices/options'))).suppliers); } catch { /* القايمة بتفضل فاضية */ }
   }
   reload(debounce = false) { this.page.set(1); if (this.timer) clearTimeout(this.timer); if (debounce) this.timer = setTimeout(() => void this.load(), 250); else void this.load(); }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     let p = new HttpParams();
     for (const [k, v] of Object.entries(this.f)) if (v !== '' && !(k === 'sort' && v === 'new')) p = p.set(k, String(v));
     try {
       const r = await firstValueFrom(this.http.get<{ rows: Pay[]; years: string[]; methods: string[]; unclassifiedCount: number }>('/api/v1/supplier-payments', { params: p }));
+      if (my !== this.seq) return;
       this.rows.set(r.rows); this.years.set(r.years); this.methodsSeen.set(r.methods); this.unclassifiedCount.set(r.unclassifiedCount); this.loaded.set(true); this.anyRows.set(r.years.length > 0 || r.rows.length > 0);
       if (!r.unclassifiedCount) this.review.set(false);
-    } catch (e) { this.error.set(errorMessage(e, 'تعذر تحميل الدفعات')); }
+    } catch (e) { if (my === this.seq) this.error.set(errorMessage(e, 'تعذر تحميل الدفعات')); }
   }
 
   // ---------------- النافذة (زي openPaymentModal)

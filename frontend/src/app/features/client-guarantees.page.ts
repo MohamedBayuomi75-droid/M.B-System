@@ -129,14 +129,16 @@ export class ClientGuaranteesPage implements OnInit {
     try { this.o.set(await firstValueFrom(this.http.get<R>(`${API}/options`))); } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل الضمانات')); return; }
     await this.load();
   }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     let p = new HttpParams();
     if (this.customerId) p = p.set('customerId', this.customerId);
     if (this.status) p = p.set('status', this.status);
     if (this.type) p = p.set('type', this.type);
-    try { this.data.set(await firstValueFrom(this.http.get<R>(API, { params: p }))); }
-    catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل الضمانات')); }
+    try { const d = await firstValueFrom(this.http.get<R>(API, { params: p })); if (my === this.seq) this.data.set(d); }
+    catch (err) { if (my === this.seq) this.error.set(errorMessage(err, 'تعذر تحميل الضمانات')); }
   }
   openNew() { this.f.set({ customerId: '', contractId: '', projectId: '', type: this.types[2], letterNo: '', issuer: '', amount: '', pct: '', issueDate: new Date().toISOString().slice(0, 10), expiryDate: '', notes: '' }); }
   async save() {

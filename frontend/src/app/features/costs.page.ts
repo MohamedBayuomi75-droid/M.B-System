@@ -366,13 +366,15 @@ export class CostsPage implements OnInit {
   enterTab(id: string) { this.tab.set(id); this.section.set(null); this.f = { ...EMPTY }; this.fq = { ...EMPTY }; void this.loadTable(); }
   enterSection(id: string) { this.section.set(id); this.page.set(1); void this.loadTable(); }
   apply() { this.f = { ...this.fq }; this.page.set(1); void this.loadTable(); }
+  private tableSeq = 0;
   async loadTable() {
+    const my = ++this.tableSeq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     let params = new HttpParams().set('tab', this.tab());
     const sec = this.section();
     if (sec) params = params.set('section', sec); else params = params.set('all', '1');
     for (const [k, v] of Object.entries(this.f)) if (v) params = params.set(k, String(v));
-    try { this.t.set(await firstValueFrom(this.http.get<P>('/api/v1/costs/table', { params }))); } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); }
+    try { const d = await firstValueFrom(this.http.get<P>('/api/v1/costs/table', { params })); if (my === this.tableSeq) this.t.set(d); } catch (err) { if (my === this.tableSeq) this.error.set(errorMessage(err, 'تعذر التحميل')); }
   }
   openComp() { this.tab.set('__all'); void this.loadComp(); }
   async toggleLedger() { this.ledgerOn.set(!this.ledgerOn()); if (this.ledgerOn()) await this.loadLedger(); }
@@ -381,21 +383,28 @@ export class CostsPage implements OnInit {
   ledgerFam(f: string) { this.lf = { ...this.lf, family: f, offset: 0 }; void this.loadLedger(); }
   ledgerExc(e: string) { this.lf = { ...this.lf, exception: e, offset: 0 }; void this.loadLedger(); }
   ledgerPage(d: number) { this.lf = { ...this.lf, offset: Math.max(0, this.lf.offset + d * 50) }; void this.loadLedger(); }
+  private ledgerSeq = 0;
   async loadLedger() {
+    const my = ++this.ledgerSeq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     let p = new HttpParams(); if (this.cc.from) p = p.set('from', this.cc.from); if (this.cc.to) p = p.set('to', this.cc.to);
     let lp = p.set('limit', '50').set('offset', String(this.lf.offset)); if (this.lf.family) lp = lp.set('family', this.lf.family); if (this.lf.exception) lp = lp.set('exception', this.lf.exception);
     this.ledgerErr.set('');
     try {
-      this.ledger.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/cost-ledger/summary', { params: p })));
-      this.ledgerLines.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/cost-ledger/lines', { params: lp })));
-    } catch (err) { this.ledger.set(null); this.ledgerErr.set(errorMessage(err, 'تعذر تحميل تكاليف الأستاذ')); }
+      const d = await firstValueFrom(this.http.get<P>('/api/v1/gl/cost-ledger/summary', { params: p }));
+      if (my !== this.ledgerSeq) return;
+      this.ledger.set(d);
+      const l = await firstValueFrom(this.http.get<P>('/api/v1/gl/cost-ledger/lines', { params: lp }));
+      if (my === this.ledgerSeq) this.ledgerLines.set(l);
+    } catch (err) { if (my !== this.ledgerSeq) return; this.ledger.set(null); this.ledgerErr.set(errorMessage(err, 'تعذر تحميل تكاليف الأستاذ')); }
   }
+  private compSeq = 0;
   async loadComp(debounce = false) {
     clearTimeout(this.qTimer);
     if (debounce) { this.qTimer = setTimeout(() => void this.loadComp(), 250); return; }
+    const my = ++this.compSeq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     let params = new HttpParams(); for (const [k, v] of Object.entries(this.cc)) if (v) params = params.set(k, v);
     if (this.ledgerOn()) void this.loadLedger();
-    try { this.comp.set(await firstValueFrom(this.http.get<P>('/api/v1/project-cost', { params }))); } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); }
+    try { const d = await firstValueFrom(this.http.get<P>('/api/v1/project-cost', { params })); if (my === this.compSeq) this.comp.set(d); } catch (err) { if (my === this.compSeq) this.error.set(errorMessage(err, 'تعذر التحميل')); }
   }
   private async loadOpts() { this.opts.set(await firstValueFrom(this.http.get<P>('/api/v1/costs/form-options'))); }
   async openEditById(id: string) { try { await this.openEdit(await firstValueFrom(this.http.get<P>(`/api/v1/costs/${encodeURIComponent(id)}`))); } catch (err) { this.error.set(errorMessage(err, 'تعذر الفتح')); } }

@@ -147,13 +147,17 @@ export class RevenuePage implements OnInit {
 
   show(tab: 'all' | 'contracting' | 'other'): void { this.tab.set(tab); this.family.set(''); }
 
+  private seq = 0;
   async load(): Promise<void> {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     let params = new HttpParams();
     for (const [k, v] of [['projectId', this.project], ['from', this.from], ['to', this.to]]) if (v) params = params.set(k, v);
     try {
-      this.data.set(await firstValueFrom(this.http.get<Summary>('/api/v1/gl/revenue/summary', { params })));
+      const d = await firstValueFrom(this.http.get<Summary>('/api/v1/gl/revenue/summary', { params }));
+      if (my !== this.seq) return;
+      this.data.set(d);
       this.error.set('');
-    } catch (err) { this.data.set(null); this.error.set(errorMessage(err, 'تعذّر تحميل الإيرادات')); }
+    } catch (err) { if (my !== this.seq) return; this.data.set(null); this.error.set(errorMessage(err, 'تعذّر تحميل الإيرادات')); }
   }
 
   async exportXlsx(): Promise<void> {

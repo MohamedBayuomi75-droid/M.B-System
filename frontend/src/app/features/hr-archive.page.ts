@@ -144,21 +144,26 @@ export class HrArchivePage implements OnInit {
     if (saved) dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
     else if (this.openAt === 'trash') void this.openTrash();
   }
-  private async get<T>(url: string, params?: HttpParams): Promise<T | null> {
+  private async get<T>(url: string, params?: HttpParams, live = () => true): Promise<T | null> {
     this.error.set('');
-    try { return await firstValueFrom(this.http.get<T>(url, { params })); } catch (e) { this.error.set(errorMessage(e, 'تعذر التحميل')); return null; }
+    try { return await firstValueFrom(this.http.get<T>(url, { params })); } catch (e) { if (live()) this.error.set(errorMessage(e, 'تعذر التحميل')); return null; }
   }
   async loadKinds() { this.kinds.set(await this.get('/api/v1/hr-archive')); }
   goKinds() { this.level.set('kinds'); this.sections.set(null); this.people.set(null); this.folder.set(null); this.trash.set(null); void this.loadKinds(); }
+  private secSeq = 0; private seq = 0;
   async openKind(k: string) {
+    const my = ++this.secSeq, live = () => my === this.secSeq; // رد متأخر من نوع سابق مايكتبش فوق الأحدث
     this.kind = k; this.section = ''; this.q = ''; this.sections.set(null); this.people.set(null);
     if (k === 'project') { this.level.set('people'); await this.loadPeople(); return; } // المشاريع من غير أقسام
     this.level.set('sections');
-    this.sections.set(await this.get('/api/v1/hr-archive/sections', new HttpParams().set('kind', k)));
+    const d = await this.get('/api/v1/hr-archive/sections', new HttpParams().set('kind', k), live);
+    if (live()) this.sections.set(d);
   }
   async openSection(s: string) { this.section = s; this.q = ''; this.people.set(null); this.level.set('people'); await this.loadPeople(); }
   async loadPeople() {
-    this.people.set(await this.get('/api/v1/hr-archive/people', new HttpParams().set('kind', this.kind).set('section', this.section).set('q', this.q)));
+    const my = ++this.seq, live = () => my === this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
+    const d = await this.get('/api/v1/hr-archive/people', new HttpParams().set('kind', this.kind).set('section', this.section).set('q', this.q), live);
+    if (live()) this.people.set(d);
   }
   loadPeopleSoon() { clearTimeout(this.timer); this.timer = setTimeout(() => void this.loadPeople(), 250); }
   async openFolder(id: string) { this.folderId = id; this.folder.set(null); this.level.set('folder'); this.folder.set(await this.get(`/api/v1/hr-archive/folder/${this.kind}/${encodeURIComponent(id)}`)); }

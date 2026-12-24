@@ -126,11 +126,15 @@ export class OpenItemsPage implements OnInit {
 
   show(side: Side): void { this.side.set(side); this.bucket.set(''); this.done.set(''); void this.load(); }
 
+  private seq = 0;
   async load(): Promise<void> {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     try {
-      this.data.set(await firstValueFrom(this.http.get<Data>(`/api/v1/gl/open-items?side=${this.side()}&asOf=${this.asOf}`)));
+      const d = await firstValueFrom(this.http.get<Data>(`/api/v1/gl/open-items?side=${this.side()}&asOf=${this.asOf}`));
+      if (my !== this.seq) return;
+      this.data.set(d);
       this.error.set('');
-    } catch (err) { this.data.set(null); this.error.set(errorMessage(err, 'تعذّر تحميل الذمم')); }
+    } catch (err) { if (my !== this.seq) return; this.data.set(null); this.error.set(errorMessage(err, 'تعذّر تحميل الذمم')); }
   }
 
   canPay(r: Row): boolean {

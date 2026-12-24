@@ -114,13 +114,15 @@ export class ClientCollectionsPage implements OnInit {
     const q = this.qroute.snapshot.queryParamMap; // من صفحة الشيكات: فتح نافذة تحصيل بطريقة شيك
     if (q.get('add') && this.o()?.can?.add) { this.openNew(); if (q.get('method')) this.f.update((x: R) => ({ ...x, method: q.get('method') })); }
   }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     let p = new HttpParams();
     if (this.customerId) p = p.set('customerId', this.customerId);
     if (this.status) p = p.set('status', this.status);
-    try { this.data.set(await firstValueFrom(this.http.get<R>(API, { params: p }))); }
-    catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل التحصيلات')); }
+    try { const d = await firstValueFrom(this.http.get<R>(API, { params: p })); if (my === this.seq) this.data.set(d); }
+    catch (err) { if (my === this.seq) this.error.set(errorMessage(err, 'تعذر تحميل التحصيلات')); }
   }
   openNew() { this.f.set({ customerId: '', certificateId: '', collectionDate: new Date().toISOString().slice(0, 10), amount: '', method: 'تحويل بنكي', projectId: '', refNo: '', chequeBank: '', chequeDue: '', notes: '', treasuryId: this.o()?.treasuries?.length === 1 ? this.o().treasuries[0].id : '' }); }
   onCert(fm: R) {

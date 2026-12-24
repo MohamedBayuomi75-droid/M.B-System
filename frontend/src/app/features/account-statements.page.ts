@@ -124,17 +124,21 @@ export class AccountStatementsPage implements OnInit {
     this.kindId = this.kinds().find((k) => k.id === want)?.id ?? this.kinds()[0]?.id ?? '';
     await this.pickKind(q.get('id') ?? '');
   }
+  private kindSeq = 0;
   async pickKind(party = '') {
+    const my = ++this.kindSeq; this.seq++; // رد متأخر من نوع أو طرف سابق مايكتبش فوق الأحدث
     this.error.set(''); this.view.set(null); this.partyId = ''; this.options.set([]);
     const k = this.kind(); if (!k) return;
-    try { this.options.set(await k.options(this.http)); } catch (e) { this.error.set(errorMessage(e, 'تعذر تحميل القايمة')); return; }
+    try { const o = await k.options(this.http); if (my !== this.kindSeq) return; this.options.set(o); } catch (e) { if (my === this.kindSeq) this.error.set(errorMessage(e, 'تعذر تحميل القايمة')); return; }
     if (party && this.options().some((o) => o.id === party)) { this.partyId = party; await this.show(); }
   }
+  private seq = 0;
   async show() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set(''); this.view.set(null);
     const k = this.kind(); if (!k?.fetch || !this.partyId) return;
     if (this.from && this.to && this.from > this.to) { this.error.set('تاريخ البداية بعد النهاية'); return; }
-    try { this.view.set(await k.fetch(this.http, this.partyId, this.from, this.to)); } catch (e) { this.error.set(errorMessage(e, 'تعذر تحميل الكشف')); }
+    try { const d = await k.fetch(this.http, this.partyId, this.from, this.to); if (my === this.seq) this.view.set(d); } catch (e) { if (my === this.seq) this.error.set(errorMessage(e, 'تعذر تحميل الكشف')); }
   }
   print() { window.print(); }
   toolsSpec = (): ToolsSpec => {

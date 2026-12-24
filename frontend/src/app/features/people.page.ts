@@ -473,14 +473,17 @@ export class PeoplePage implements OnInit {
     if (debounce) { this.qTimer = setTimeout(() => { this.page.set(1); void this.load(); }, 220); return; }
     this.page.set(1); void this.load();
   }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     try {
       let params = new HttpParams();
       for (const [k, v] of Object.entries({ ...this.f, departmentId: this.dept() ?? '' })) if (v) params = params.set(k, v);
       const r = await firstValueFrom(this.http.get<{ boards: Board[]; cards: Card[]; rows: P[]; mode: 'company' | 'external' | 'resigned' | 'retired'; hiddenFields: string[]; layout?: LayoutDocs; departmentOptions?: { id: string; name: string }[]; departments?: { id: string; name: string; active: boolean }[]; canAddDepartment?: boolean; canEditDepartment?: boolean; options?: { positions?: string[]; resignYears?: string[] } }>(this.t.api, { params }));
+      if (my !== this.seq) return;
       this.deptOptions.set(r.departmentOptions ?? []); this.customDepts.set(r.departments ?? []); this.deptRights.set({ add: !!r.canAddDepartment, edit: !!r.canEditDepartment }); this.boards.set(r.boards); this.cards.set(r.cards); this.rows.set(r.rows); this.mode.set(r.mode); this.hidden.set(r.hiddenFields); this.layoutDocs.set(r.layout ?? null); this.options.set(r.options ?? {});
-    } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); }
+    } catch (err) { if (my === this.seq) this.error.set(errorMessage(err, 'تعذر التحميل')); }
   }
   async openEditById(id: string) {
     try { const p = await firstValueFrom(this.http.get<P>(`${this.t.api}/${encodeURIComponent(id)}`)); await this.openEdit(p); }

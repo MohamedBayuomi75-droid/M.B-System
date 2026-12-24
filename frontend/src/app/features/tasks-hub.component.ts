@@ -169,9 +169,12 @@ export class TasksHubComponent implements OnInit {
   });
 
   ngOnInit() { void this.load(); }
+  private seq = 0;
   private async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     const soft = (u: string) => firstValueFrom(this.http.get<P>(u)).catch(() => null);
     const [a, t, al, pj] = await Promise.all([soft('/api/v1/reports/approvals'), soft('/api/v1/my-tasks?scope=all' + (this.date ? '&date=' + this.date : '')), soft('/api/v1/alerts'), soft('/api/v1/reports/projects')]);
+    if (my !== this.seq) return;
     this.appr.set(a); this.tasks.set(t); this.alerts.set(al); this.ends.set(pj); this.loaded.set(true);
   }
   private async run(work: () => Promise<unknown>, fallback: string) {

@@ -87,13 +87,15 @@ export class WarehouseJournalsPage implements OnInit {
     try { const o = await firstValueFrom(this.http.get<P>('/api/v1/inventory/options')); this.items.set(o.items ?? []); this.locs.set(o.locations ?? []); } catch (e) { this.error.set(errorMessage(e, 'تعذر التحميل')); }
     await this.load();
   }
-  setKind(k: Kind) { this.kind.set(k); this.r.set(null); if (k !== 'item') void this.load(); }
+  setKind(k: Kind) { this.kind.set(k); this.r.set(null); this.seq++; if (k !== 'item') void this.load(); }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     if (this.kind() === 'item' && !this.f.itemId) { this.error.set('اختار الصنف'); return; }
     let params = new HttpParams().set('kind', this.kind());
     for (const [k, v] of Object.entries(this.f)) if (v && !(k === 'locationId' && this.kind() === 'conversions') && !(k === 'itemId' && this.kind() !== 'item')) params = params.set(k, v);
-    try { this.r.set(await firstValueFrom(this.http.get<P>('/api/v1/inventory/journals', { params }))); } catch (e) { this.r.set(null); this.error.set(errorMessage(e, 'تعذر تحميل اليومية')); }
+    try { const d = await firstValueFrom(this.http.get<P>('/api/v1/inventory/journals', { params })); if (my === this.seq) this.r.set(d); } catch (e) { if (my !== this.seq) return; this.r.set(null); this.error.set(errorMessage(e, 'تعذر تحميل اليومية')); }
   }
   print() { window.print(); }
   async exportXlsx() {

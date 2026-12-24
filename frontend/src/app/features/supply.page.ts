@@ -127,7 +127,8 @@ export class SupplyPage implements OnInit {
       this.prices.set(p); this.extracts.set(x.rows);
     } catch (e) { this.error.set(errorMessage(e)); }
   }
-  async loadReports() { try { this.reports.set(await firstValueFrom(this.http.get<P>(`${API}/reports`, { params: { ...(this.rf ? { from: this.rf } : {}), ...(this.rt ? { to: this.rt } : {}) } }))); } catch (e) { this.error.set(errorMessage(e)); } }
+  private reportsSeq = 0; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
+  async loadReports() { const my = ++this.reportsSeq; try { const d = await firstValueFrom(this.http.get<P>(`${API}/reports`, { params: { ...(this.rf ? { from: this.rf } : {}), ...(this.rt ? { to: this.rt } : {}) } })); if (my === this.reportsSeq) this.reports.set(d); } catch (e) { if (my === this.reportsSeq) this.error.set(errorMessage(e)); } }
   private async run(fn: () => Promise<void>, fallback: string) {
     this.saving.set(true); this.error.set(''); this.done.set('');
     try { await fn(); } catch (e) { this.error.set(errorMessage(e, fallback)); } finally { this.saving.set(false); }

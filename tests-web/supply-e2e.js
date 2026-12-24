@@ -3,7 +3,7 @@
 'use strict';
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -44,6 +44,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   console.log('[التقارير] لوحة التقارير');
   await page.selectOption('#srKind', 'customer-totals'); await page.click('#srRun'); await page.waitForSelector('#supReport tbody tr', { timeout: 15000 });
   ok(/155\.00/.test(await page.innerText('#supReport')), 'إجمالي التوريد للعميل');
+  const srPick = async (d) => { await page.fill('#srFrom', d); await page.click('#srRun'); };
+  await staleReply(page, { name: 'تقارير التوريدات: رد فترة قديمة مايكتبش فوق الأحدث', match: /\/reports$/, read: '#supReport', older: () => srPick('2099-01-01'), newer: () => srPick('') });
   const real = errors.filter((e) => !/Failed to load resource/.test(e)); ok(real.length === 0, 'مفيش أخطاء في الكونسول: ' + real.join(' | '));
   await browser.close(); summary();
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -166,7 +166,9 @@ export class MyTasksPage implements OnInit {
 
   ngOnInit() { void this.load(); }
 
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     let params = new HttpParams();
     if (this.date()) params = params.set('date', this.date());
@@ -176,9 +178,10 @@ export class MyTasksPage implements OnInit {
     const soft = (u: string) => firstValueFrom(this.http.get<P>(u)).catch(() => null);
     try {
       const [d, a, al] = await Promise.all([firstValueFrom(this.http.get<P>('/api/v1/my-tasks', { params })), soft('/api/v1/reports/approvals'), soft('/api/v1/alerts')]);
+      if (my !== this.seq) return;
       this.d.set(d); this.appr.set(a); this.alerts.set(al);
       if (!this.date()) this.date.set(d.date);
-    } catch (e) { this.error.set(errorMessage(e)); }
+    } catch (e) { if (my === this.seq) this.error.set(errorMessage(e)); }
   }
   setDate(v: string) { if (!v) return; this.date.set(v); void this.load(); }
   setWho(v: string) { this.whoSel.set(v); void this.load(); }

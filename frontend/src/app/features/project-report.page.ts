@@ -102,12 +102,14 @@ export class ProjectReportPage implements OnInit {
     void this.load();
     firstValueFrom(this.http.get<P>('/api/v1/projects')).then((x) => this.projects.set((x.rows || []).map((p: P) => ({ id: p.id, name: p.name || p.code })))).catch(() => undefined);
   }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     let params = new HttpParams();
     for (const [k, v] of Object.entries(this.f)) if (v) params = params.set(k, v);
-    try { const d = await firstValueFrom(this.http.get<P>('/api/v1/reports/projects', { params })); this.r.set(d); this.f.from = d.filter.from; this.f.to = d.filter.to; }
-    catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل التقرير')); }
+    try { const d = await firstValueFrom(this.http.get<P>('/api/v1/reports/projects', { params })); if (my !== this.seq) return; this.r.set(d); this.f.from = d.filter.from; this.f.to = d.filter.to; }
+    catch (err) { if (my === this.seq) this.error.set(errorMessage(err, 'تعذر تحميل التقرير')); }
   }
   print() { window.print(); }
   /** نفس أعمدة الجدول، والأرقام كأرقام (مش نص) */

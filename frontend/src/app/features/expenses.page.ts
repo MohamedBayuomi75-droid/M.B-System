@@ -512,7 +512,8 @@ export class ExpensesPage implements OnInit {
     this.gxExtra.set(k);
     await this.gxBudgetsLoad();
   }
-  async gxBudgetsLoad() { try { this.gxBud.set(await firstValueFrom(this.http.get<R>('/api/v1/general-expenses/budgets', { params: new HttpParams().set('year', String(this.gxbYear)) }))); } catch (err) { this.toast.show(errorMessage(err, 'تعذر تحميل الميزانيات')); } }
+  private gxBudSeq = 0; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
+  async gxBudgetsLoad() { const my = ++this.gxBudSeq; try { const d = await firstValueFrom(this.http.get<R>('/api/v1/general-expenses/budgets', { params: new HttpParams().set('year', String(this.gxbYear)) })); if (my === this.gxBudSeq) this.gxBud.set(d); } catch (err) { if (my === this.gxBudSeq) this.toast.show(errorMessage(err, 'تعذر تحميل الميزانيات')); } }
   async gxBudgetSave() {
     if (!this.gxbAcc) { this.toast.show('اختر البند'); return; }
     try { this.gxBud.set(await firstValueFrom(this.http.put<R>('/api/v1/general-expenses/budgets', { accountId: this.gxbAcc, year: Number(this.gxbYear), amount: String(this.gxbAmt || '0') }))); this.toast.show('تم حفظ الميزانية'); }
@@ -555,9 +556,11 @@ export class ExpensesPage implements OnInit {
     finally { this.busy.set(false); }
   }
   async gxToggleTree() { this.gxTreeOn.set(!this.gxTreeOn()); if (this.gxTreeOn()) await this.gxTreeLoad(); }
+  private gxTreeSeq = 0;
   async gxTreeLoad() {
-    try { this.gxTree.set(await firstValueFrom(this.http.get<R>('/api/v1/general-expenses/tree', { params: this.gxParams() }))); }
-    catch (err) { this.gxTree.set(null); this.toast.show(errorMessage(err, 'تعذر تحميل الشجرة')); }
+    const my = ++this.gxTreeSeq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
+    try { const d = await firstValueFrom(this.http.get<R>('/api/v1/general-expenses/tree', { params: this.gxParams() })); if (my === this.gxTreeSeq) this.gxTree.set(d); }
+    catch (err) { if (my !== this.gxTreeSeq) return; this.gxTree.set(null); this.toast.show(errorMessage(err, 'تعذر تحميل الشجرة')); }
   }
   gxToggleNode(id: string) { const c = new Set(this.gxCollapsed()); if (c.has(id)) c.delete(id); else c.add(id); this.gxCollapsed.set(c); }
   /** صفوف الشجرة المرئية (الأب المطوي بيخبّي أولاده) */

@@ -3,7 +3,7 @@
 'use strict';
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 
 (async () => {
   const { browser, page, base: url, errors } = await openWebApp({ users: [baseUser], schemaVersion: 9 });
@@ -18,6 +18,8 @@ const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
     await page.waitForSelector('#fpOpen[href$="/client-accounts"]');
     ok(true, 'الكارت بيغيّر التفاصيل واللينك');
     ok((await page.locator('#nav [data-section="accounts"]').count()) === 1, 'قسم الحسابات موجود');
+    await staleReply(page, { name: 'المركز المالي: رد تاريخ قديم مايكتبش فوق الأحدث', match: '/api/v1/gl/position/summary', read: '#fpNet', tamper: (b) => ({ ...b, net: '777.000000' }),
+      older: () => page.fill('#fpAsOf', '2026-01-31'), newer: () => page.fill('#fpAsOf', '2026-02-28') });
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
   } finally { await browser.close(); }
   summary(errors);

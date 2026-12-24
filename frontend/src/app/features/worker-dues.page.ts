@@ -316,15 +316,19 @@ export class WorkerDuesPage implements OnInit {
   async load() { try { this.boards.set(await firstValueFrom(this.http.get<P>('/api/v1/dues/boards'))); } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); } }
   enterDept(id: string) { this.dept.set(id); void this.reload(); }
   search() { clearTimeout(this.qTimer); this.qTimer = setTimeout(() => void this.reload(), 350); }
+  private seq = 0;
   async reload() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     try {
       let params = new HttpParams().set('tab', this.tab()).set('dept', this.dept() ?? '');
       const a = this.applied();
       if (a.from) params = params.set('from', a.from); if (a.to) params = params.set('to', a.to); if (this.q.trim()) params = params.set('q', this.q.trim());
-      this.t.set(await firstValueFrom(this.http.get<P>('/api/v1/dues/table', { params })));
+      const d = await firstValueFrom(this.http.get<P>('/api/v1/dues/table', { params }));
+      if (my !== this.seq) return;
+      this.t.set(d);
       this.page.set(1); this.logPage.set(1);
-    } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); }
+    } catch (err) { if (my === this.seq) this.error.set(errorMessage(err, 'تعذر التحميل')); }
   }
 
   // ---------------- نافذة الصرف (openUnifiedPayModal)

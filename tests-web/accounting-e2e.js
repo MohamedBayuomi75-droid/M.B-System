@@ -4,7 +4,7 @@
 'use strict';
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9, projects: [{ id: 'pA', code: 'PRJ-001', name: 'مشروع الشروق', status: 'active' }, { id: 'pB', code: 'PRJ-002', name: 'برج النيل', status: 'active' }] };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -159,6 +159,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.locator('.gl-line-party').first().waitFor();
   const [np] = await Promise.all([waitRes((x) => /\/api\/v1\/gl\/journals$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveJournal')]);
   eq(np.status(), 400, 'حساب الموردين من غير طرف: مرفوض'); await page.click('#appModal .modal-close'); await settle(200);
+  await staleReply(page, { name: 'القيود: رد بحث قديم مايكتبش فوق الأحدث', match: '/api/v1/gl/journals', read: '#glJTable',
+    older: () => page.fill('#glJSearch', 'مفيش كده'), newer: () => page.fill('#glJSearch', 'سحب') });
 
   console.log('[10.2] ميزان المراجعة وكشف الحساب');
   await page.goto(url + '/app/accounting/reports'); await page.waitForSelector('#glTbTable'); await settle(400);
@@ -173,7 +175,11 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.locator('.gl-led-row').first().click(); await page.waitForSelector('#appModal #glJInfo'); ok(true, 'سطر الدفتر بيفتح القيد'); await page.click('#appModal .modal-close'); await settle(200);
   const ledOpt = (code) => page.evaluate((c) => [...document.querySelector('#glLedAccount').options].find((o) => o.text.startsWith(c + ' ')).value, code);
   await page.selectOption('#glLedAccount', await ledOpt('3111')); await settle(400);
+  await staleReply(page, { name: 'كشف الحساب: رد حساب قديم مايكتبش فوق الأحدث', match: '/api/v1/gl/reports/ledger', read: '#glStTitle',
+    older: async () => page.selectOption('#glLedAccount', await ledOpt('1211')), newer: async () => page.selectOption('#glLedAccount', await ledOpt('3111')) });
   await page.click('#glRepTabs [data-tab="tb"]'); await page.waitForSelector('#glTbTable'); await settle(300);
+  await staleReply(page, { name: 'ميزان المراجعة: رد فترة قديمة مايكتبش فوق الأحدث', match: '/api/v1/gl/reports/trial-balance', read: '#glTbTotals',
+    older: () => page.fill('#glRepFrom', '2099-01-01'), newer: () => page.fill('#glRepFrom', '2027-01-01') });
 
   console.log('[10.3] الخزاين والبنوك، والخزنة في شاشة الدفعات');
   await page.goto(url + '/app/accounting/treasury'); await page.waitForSelector('#btnAddTreasury'); await settle(300);
@@ -291,6 +297,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   const recRows = (id) => page.evaluate((i) => document.querySelectorAll(i + ' tbody tr[data-id]').length, id);
   eq([await recRows('#glRecCust'), await recRows('#glRecSubs'), await page.isVisible('#glRecCust'), await page.isVisible('#glRecSubs')], [recApi.customers.rows.length, recApi.subcontractors.rows.length, true, true], 'العملاء ومقاولين الباطن في المطابقة');
   ok(!!recApi.stock, 'المخزون في المطابقة');
+  await staleReply(page, { name: 'المطابقة: رد تاريخ قديم مايكتبش فوق الأحدث', match: '/api/v1/gl/posting/reconciliation', read: '#glRecCards',
+    older: () => page.fill('#glRecAsOf', '2020-01-01'), newer: () => page.fill('#glRecAsOf', '2027-01-31') });
   await page.check('#glRecOnly'); await settle(500);
   eq(await page.evaluate(() => document.querySelectorAll('#glRecSup tbody tr[data-id]').length), recApi.suppliers.rows.filter((r) => !r.ok).length, 'فلتر «مش مفسّر بس»');
 
@@ -342,6 +350,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   const ccId = (await api('GET', '/api/v1/gl/cost-centers')).body.rows.find((c) => c.code === 'PRJ-001').id;
   await page.selectOption('#glFsCc', ccId); await settle(700);
   ok(!(await page.isVisible('#glBsTable')) && await page.isVisible('#glPlTable'), 'قايمة دخل المشروع لوحدها');
+  await staleReply(page, { name: 'القوائم المالية: رد الشركة كلها مايكتبش فوق قايمة المشروع', match: '/api/v1/gl/reports/statements', read: () => page.evaluate(() => document.querySelector('#glFsFilters').parentElement.innerText),
+    older: () => page.selectOption('#glFsCc', ''), newer: () => page.selectOption('#glFsCc', ccId) });
 
   await page.goto(url + '/app/accounting/periods'); await page.waitForSelector('.glPeriods[data-year="2027"]'); await settle(300);
   const rec1 = (await api('GET', '/api/v1/gl/posting/reconciliation?asOf=2027-01-31')).body;

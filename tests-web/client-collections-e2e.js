@@ -4,7 +4,7 @@
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -55,6 +55,9 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.click('.btn-cancel-co >> nth=0'); await settle(1000);
   c = (await api('GET', '/api/v1/client-certificates/' + cert.body.id)).body; eq(c.status, 'محصّل جزئياً', 'رجع محصّل جزئياً بعد الإلغاء');
   ok((await texts('#coTable tbody tr')).some((t) => t.includes('ملغي') && t.includes('شيك مرتد')), 'الملغي ظاهر بسببه (مفيش مسح)');
+
+  await staleReply(page, { name: 'التحصيلات: رد حالة قديمة مايكتبش فوق الأحدث', match: '/api/v1/client-collections', read: '#coTable',
+    older: () => page.selectOption('#coStatus', 'ملغي'), newer: () => page.selectOption('#coStatus', 'مسجّل') });
 
   console.log('[13م.6د] «عرض فقط»');
   const ctx2 = await browser.newContext({ viewport: { width: 1400, height: 900 }, locale: 'ar-EG' });

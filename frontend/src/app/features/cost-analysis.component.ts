@@ -88,11 +88,13 @@ export class CostAnalysisComponent implements OnInit {
     catch (err) { this.error.set(errorMessage(err, 'تعذّر تحميل التحليل')); }
   }
 
+  private seq = 0;
   async pick(id: string): Promise<void> {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.project.set(id); this.boq.set(null); this.error.set('');
     if (!id) return;
-    try { this.boq.set(await firstValueFrom(this.http.get<Boq>(`/api/v1/project-cost/boq?projectId=${encodeURIComponent(id)}`))); }
-    catch (err) { this.error.set(errorMessage(err, 'تعذّر تحميل البنود')); }
+    try { const d = await firstValueFrom(this.http.get<Boq>(`/api/v1/project-cost/boq?projectId=${encodeURIComponent(id)}`)); if (my === this.seq) this.boq.set(d); }
+    catch (err) { if (my === this.seq) this.error.set(errorMessage(err, 'تعذّر تحميل البنود')); }
   }
 
   async save(item: Item, value: string): Promise<void> {

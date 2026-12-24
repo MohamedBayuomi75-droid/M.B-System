@@ -7,7 +7,7 @@ const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
 const lib = require(path.join(__dirname, 'lib/lib'));
 const ANY = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 'ANY' : ANY), apply: () => ANY });
-const { baseUser, ok, summary } = lib;
+const { baseUser, ok, summary, staleReply } = lib;
 const eq = (a, b, name) => { if (b === ANY) return lib.ok(a !== undefined && a !== null && JSON.stringify(a) !== '[]', name); const A = JSON.stringify(a), B = JSON.stringify(b); if (A !== B) { let i = 0; while (A[i] === B[i]) i += 1; console.log('    ↯', JSON.stringify(A.slice(Math.max(0, i - 80), i + 60)), '≠', JSON.stringify(B.slice(Math.max(0, i - 80), i + 60))); } lib.eq(a, b, name); };
 (async () => {
   const P = (id, o) => Object.assign({ id, extraFields: [], attachments: [] }, o);
@@ -124,6 +124,10 @@ const eq = (a, b, name) => { if (b === ANY) return lib.ok(a !== undefined && a !
   await page.click('.btn-del-cst[data-id="c2"]'); await page.waitForSelector('#appConfirmModal #btnConfirmDel');
   eq(await after(/\/api\/v1\/costs\/c2/, 'DELETE', () => page.click('#btnConfirmDel')), 200, 'حذف تكلفة'); await settle(400);
   ok(await page.evaluate(() => !document.querySelector('.btn-del-cst[data-id="c2"]')), 'الجدول اتحدّث');
+  const search = async (q) => { await page.fill('#cstSearch', q); await page.click('#cstApply'); };
+  await staleReply(page, { name: 'جدول التكاليف: رد بحث قديم مايكتبش فوق الأحدث', match: '/api/v1/costs/table', read: '#cstTable', older: () => search('مفيش كده'), newer: () => search('') });
+  await page.goto(url + '/app/costs'); await page.click('[data-cost-tab="__all"]'); await page.waitForSelector('#ccTable'); await settle(400);
+  await staleReply(page, { name: 'التكلفة الشاملة: رد فترة قديمة مايكتبش فوق الأحدث', match: '/api/v1/project-cost', read: '#ccTable', older: () => page.fill('#ccFrom', '2099-01-01'), newer: () => page.fill('#ccFrom', '') });
   eq(errors, [], 'من غير أخطاء');
   await browser.close();
   summary();

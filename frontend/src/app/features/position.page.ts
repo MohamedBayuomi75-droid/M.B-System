@@ -78,12 +78,16 @@ export class PositionPage implements OnInit {
   ngOnInit(): void { void this.load(); }
   money(v: string): string { return formatMoney(v); }
 
+  private seq = 0;
   async load(): Promise<void> {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     const params = this.asOf ? new HttpParams().set('asOf', this.asOf) : new HttpParams();
     try {
-      this.data.set(await firstValueFrom(this.http.get<Summary>('/api/v1/gl/position/summary', { params })));
+      const d = await firstValueFrom(this.http.get<Summary>('/api/v1/gl/position/summary', { params }));
+      if (my !== this.seq) return;
+      this.data.set(d);
       this.error.set('');
-    } catch (err) { this.data.set(null); this.error.set(errorMessage(err, 'تعذّر تحميل المركز المالي')); }
+    } catch (err) { if (my !== this.seq) return; this.data.set(null); this.error.set(errorMessage(err, 'تعذّر تحميل المركز المالي')); }
   }
 
   async exportXlsx(): Promise<void> {

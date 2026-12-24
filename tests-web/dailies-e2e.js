@@ -6,7 +6,7 @@
 'use strict';
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, eq: eqStrict, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, eq: eqStrict, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 const ANY = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 'ANY' : ANY), apply: () => ANY });
 const eq = (a, b, msg) => (b === ANY ? ok(a !== undefined && a !== null && JSON.stringify(a) !== '[]', msg) : eqStrict(a, b, msg));
 
@@ -144,6 +144,7 @@ const attModalOf = () => {
   }
   await openView(VIEWS[0]);
   ok(/الحساب الجديد/.test(await page.innerText('#dlDiff')) && /الفرق/.test(await page.innerText('#dlDiff')), 'تقرير الفرق (د-2) ظاهر', await page.innerText('#dlDiff'));
+  await staleReply(page, { name: 'اليوميات: رد فلتر قديم مايكتبش فوق الأحدث', match: '/api/v1/dailies/grid', read: '#dlGrid', older: () => page.selectOption('#wattFilterStatus', 'late'), newer: () => page.selectOption('#wattFilterStatus', '') });
 
   console.log('[النافذة] نفس الخانات والخيارات والقيم');
   for (const [i, sel] of MODALS.entries()) {

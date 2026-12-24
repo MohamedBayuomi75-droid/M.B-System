@@ -81,14 +81,16 @@ export class ClientAccountsPage implements OnInit {
     try { this.sum.set(await firstValueFrom(this.http.get<R>('/api/v1/client-accounts'))); } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل حسابات العملاء')); }
     const c = this.route.snapshot.queryParamMap.get('customerId'); if (c) { this.customerId = c; await this.pick(); }
   }
+  private seq = 0;
   async pick() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     if (!this.customerId) { this.st.set(null); return; }
     let p = new HttpParams();
     if (this.from) p = p.set('from', this.from);
     if (this.to) p = p.set('to', this.to);
-    try { this.st.set(await firstValueFrom(this.http.get<R>(`/api/v1/client-accounts/${encodeURIComponent(this.customerId)}/statement`, { params: p }))); }
-    catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل كشف الحساب')); }
+    try { const d = await firstValueFrom(this.http.get<R>(`/api/v1/client-accounts/${encodeURIComponent(this.customerId)}/statement`, { params: p })); if (my === this.seq) this.st.set(d); }
+    catch (err) { if (my === this.seq) this.error.set(errorMessage(err, 'تعذر تحميل كشف الحساب')); }
   }
   toolsSpec = (): ToolsSpec => {
     const t = this.st(); const s = this.sum();

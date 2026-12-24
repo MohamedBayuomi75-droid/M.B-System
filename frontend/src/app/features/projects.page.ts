@@ -233,18 +233,21 @@ export class ProjectsPage implements OnInit {
     this.page.set(1); void this.load();
   }
 
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     try {
       let params = new HttpParams();
       for (const [k, v] of Object.entries({ ...this.f, status: this.section, budget: this.f.budget === 'none' ? 'none' : '' })) if (v) params = params.set(k, v);
       this.budgetSel.set(this.f.budget);
       const r = await firstValueFrom(this.http.get<{ rows: Proj[]; cards: Cards; stages: Stage[]; customers: { value: string; label: string }[] }>('/api/v1/projects', { params }));
+      if (my !== this.seq) return;
       this.allRows.set(r.rows); this.cards.set(r.cards); this.stages.set(r.stages); this.customers.set(r.customers);
-      if (this.section) { try { const all = await firstValueFrom(this.http.get<{ rows: Proj[] }>('/api/v1/projects', { params: new HttpParams().set('status', this.section) })); this.sectionIds.set(all.rows.map((x) => x.id)); } catch { this.sectionIds.set([]); } }
-      try { this.costs.set(await firstValueFrom(this.http.get<Record<string, { total: string; legacyTotal: number; budgetStatus: string }>>('/api/v1/project-cost/by-project'))); } catch { this.costs.set({}); }
-    } catch (e) { this.error.set(errorMessage(e, 'تعذر تحميل المشروعات')); }
-    finally { this.loaded.set(true); }
+      if (this.section) { try { const all = await firstValueFrom(this.http.get<{ rows: Proj[] }>('/api/v1/projects', { params: new HttpParams().set('status', this.section) })); if (my !== this.seq) return; this.sectionIds.set(all.rows.map((x) => x.id)); } catch { if (my !== this.seq) return; this.sectionIds.set([]); } }
+      try { const c = await firstValueFrom(this.http.get<Record<string, { total: string; legacyTotal: number; budgetStatus: string }>>('/api/v1/project-cost/by-project')); if (my === this.seq) this.costs.set(c); } catch { if (my === this.seq) this.costs.set({}); }
+    } catch (e) { if (my === this.seq) this.error.set(errorMessage(e, 'تعذر تحميل المشروعات')); }
+    finally { if (my === this.seq) this.loaded.set(true); }
   }
 
   private blank() {

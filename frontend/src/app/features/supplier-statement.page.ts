@@ -94,10 +94,12 @@ export class SupplierStatementPage implements OnInit {
     try { this.suppliers.set((await firstValueFrom(this.http.get<{ suppliers: { id: string; name: string }[] }>('/api/v1/supplier-invoices/options'))).suppliers); } catch { /* القايمة فاضية */ }
     if (this.supplierId) await this.load();
   }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     if (!this.supplierId) { this.st.set(null); return; }
     let p = new HttpParams(); if (this.from) p = p.set('from', this.from); if (this.to) p = p.set('to', this.to);
-    try { this.st.set(await firstValueFrom(this.http.get<Statement>(`/api/v1/supplier-payments/statement/${this.supplierId}`, { params: p }))); this.error.set(''); }
-    catch (e) { this.error.set(errorMessage(e, 'تعذر تحميل الكشف')); }
+    try { const d = await firstValueFrom(this.http.get<Statement>(`/api/v1/supplier-payments/statement/${this.supplierId}`, { params: p })); if (my !== this.seq) return; this.st.set(d); this.error.set(''); }
+    catch (e) { if (my === this.seq) this.error.set(errorMessage(e, 'تعذر تحميل الكشف')); }
   }
 }

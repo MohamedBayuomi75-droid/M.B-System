@@ -3,7 +3,7 @@
 'use strict';
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -60,6 +60,10 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   eq(await num('#cmpSVal'), '1155', 'قيمة الحصر'); eq(await num('#cmpBVal'), '151050', 'قيمة المقايسة'); eq(await num('#cmpDVal'), '-149895', 'الفرق');
   eq(await page.innerText('tr[data-key="c:a1"] .cmp-state'), 'حصر أكبر', 'خرسانة: حصر أكبر');
   eq(await page.innerText('tr[data-key="c:b2"] .cmp-state'), 'مقايسة بدون حصر', 'حديد: مقايسة بدون حصر');
+  await staleReply(page, { name: 'المقارنة: رد اختيار قديم مايكتبش فوق الأحدث', match: '/api/v1/client-comparison', read: '#cmpTable',
+    older: () => page.selectOption('#cmpBoq', ''), newer: () => page.selectOption('#cmpBoq', bq.body.id) });
+  await staleReply(page, { name: 'المقارنة: الرد القديم مايرجعش بعد مسح العميل', match: '/api/v1/client-comparison', read: () => page.locator('#cmpTable').count(), quiet: true,
+    older: () => page.selectOption('#cmpBoq', ''), newer: () => page.selectOption('#cmpCust', '') });
 
   console.log('[13م.6ز] صلاحية القراءة من السيرفر');
   const cu = await api('POST', '/api/users', { username: 'crm_c', password: 'Data#User#2026', name: 'مخصص', role: 'custom', pages: [{ page: 'clients.crm', view: true, add: false, edit: false, delete: false }] }); eq(cu.status, 201, 'مستخدم مشاهدة فقط');

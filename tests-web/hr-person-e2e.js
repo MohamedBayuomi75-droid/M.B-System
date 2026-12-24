@@ -4,7 +4,7 @@
 'use strict';
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -55,6 +55,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await Promise.all([pageResp(), page.click('#btnPfApply')]); await settle(300);
   ok((await page.innerText('#personFin .section-title')).includes('1/4/2026'), 'فترة مخصّصة');
   ok((await page.innerText('#pfReceipt')).includes('لا مستحقات'), 'مفيش حاجة في أبريل');
+  await staleReply(page, { name: 'حساب الشخص: رد فترة قديمة مايكتبش فوق الأحدث', match: '/api/v1/person-page/worker/w1', read: '#personFin', older: () => page.click('.pf-per[data-per="all"]'),
+    newer: async () => { await page.fill('#pfFrom', '2026-04-01'); await page.fill('#pfTo', '2026-04-30'); await page.click('#btnPfApply'); } });
 
   console.log('[13م.4أ] الملاحظات والتنبيهات في نفس السجل');
   eq(await texts('#personDetNotesLog .pn-txt'), ['ملاحظة قديمة'], 'الملاحظة القديمة (notes) ظاهرة');

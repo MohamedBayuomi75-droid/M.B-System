@@ -127,10 +127,12 @@ export class ClientBoqsPage implements OnInit {
     try { this.catalog.set(((await firstValueFrom(this.http.get<R>('/api/v1/boq-catalog?active=1'))) as R).list ?? []); } catch { this.catalog.set([]); }
     await this.load();
   }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     let p = new HttpParams(); if (this.customerId) p = p.set('customerId', this.customerId);
-    try { this.list.set(await firstValueFrom(this.http.get<R[]>('/api/v1/client-boqs', { params: p }))); } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل المقايسات')); }
+    try { const d = await firstValueFrom(this.http.get<R[]>('/api/v1/client-boqs', { params: p })); if (my === this.seq) this.list.set(d); } catch (err) { if (my === this.seq) this.error.set(errorMessage(err, 'تعذر تحميل المقايسات')); }
   }
   async open(id: string) { try { this.det.set(await firstValueFrom(this.http.get<R>(`/api/v1/client-boqs/${id}`))); } catch (err) { this.toast.show(errorMessage(err, 'تعذر التحميل')); } }
   async loadSurveys() {

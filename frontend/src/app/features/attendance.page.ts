@@ -145,13 +145,16 @@ export class AttendancePage implements OnInit {
     if (debounce) { this.qTimer = setTimeout(() => { this.page.set(1); void this.load(); }, 220); return; }
     this.page.set(1); void this.load();
   }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     try {
       let params = new HttpParams();
       for (const [k, v] of Object.entries(this.f)) if (v) params = params.set(k, v);
-      this.r.set(await firstValueFrom(this.http.get<P>('/api/v1/attendance', { params })));
-    } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); }
+      const d = await firstValueFrom(this.http.get<P>('/api/v1/attendance', { params }));
+      if (my === this.seq) this.r.set(d);
+    } catch (err) { if (my === this.seq) this.error.set(errorMessage(err, 'تعذر التحميل')); }
   }
   empsOf(dept: string, keep = '') { return (this.r().options.employees as P[]).filter((x) => !dept || x.departmentId === dept || x.id === keep); }
   /** openAttendanceModal: القسم من الموظف أو من الفلتر، والتاريخ النهارده، وحاضر */

@@ -3,7 +3,7 @@
 'use strict';
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -51,6 +51,10 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   ok(digits(await page.innerText('#ccdCur')).startsWith('100000.3'), 'القيمة الحالية 100000.30 (Money)');
   eq(await texts('#voTable tbody tr td:nth-child(5)'), ['معتمد'], 'الأمر معتمد');
   eq((await page.$$('.btn-vo-submit')).length + (await page.$$('.btn-vo-cancel')).length, 0, 'المعتمد من غير إرسال/إلغاء');
+
+  await page.goto(url + '/app/client-contracts'); await page.waitForSelector('#ccTable'); await settle(400);
+  await staleReply(page, { name: 'العقود: رد حالة قديمة مايكتبش فوق الأحدث', match: '/api/v1/client-contracts', read: '#ccTable',
+    older: () => page.selectOption('#ccStatus', 'ملغي'), newer: () => page.selectOption('#ccStatus', '') });
 
   console.log('[13م.6أ] «عرض فقط»');
   const ctx2 = await browser.newContext({ viewport: { width: 1400, height: 900 }, locale: 'ar-EG' });

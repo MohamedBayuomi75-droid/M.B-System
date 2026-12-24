@@ -91,15 +91,18 @@ export class AuditReportPage implements OnInit {
   }
   apply() { this.offset = 0; void this.load(); }
   page(dir: number) { this.offset = Math.max(0, this.offset + dir * this.limit); void this.load(); }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     let params = new HttpParams().set('limit', this.limit).set('offset', this.offset);
     for (const [k, v] of Object.entries(this.f)) if (v) params = params.set(k, v);
     try {
       const d = await firstValueFrom(this.http.get<P>('/api/v1/reports/audit', { params }));
+      if (my !== this.seq) return;
       this.r.set(d); this.f.from = d.filter.from; this.f.to = d.filter.to;
       if (!this.f.userId) this.users.set(d.totals.byUser);
-    } catch (err) { this.r.set(null); this.error.set(errorMessage(err, 'تعذر تحميل السجل')); }
+    } catch (err) { if (my !== this.seq) return; this.r.set(null); this.error.set(errorMessage(err, 'تعذر تحميل السجل')); }
   }
   print() { window.print(); }
   async exportXlsx() {

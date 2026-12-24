@@ -152,21 +152,25 @@ export class ClientCrmPage implements OnInit {
   setTab(t: 'opps' | 'acts') { this.tab.set(t); this.q = ''; void this.reload(); }
   async reload() { await (this.tab() === 'opps' ? this.loadOpps() : this.loadActs()); }
   clear() { this.q = ''; this.stage = ''; this.customerId = ''; void this.loadOpps(); }
+  private oppsSeq = 0;
   async loadOpps() {
+    const my = ++this.oppsSeq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     let p = new HttpParams();
     if (this.customerId) p = p.set('customerId', this.customerId);
     if (this.stage) p = p.set('stage', this.stage);
     if (this.q.trim()) p = p.set('q', this.q.trim());
-    try { this.opps.set(await firstValueFrom(this.http.get<R>(`${API}/opportunities`, { params: p }))); } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل الفرص')); }
+    try { const d = await firstValueFrom(this.http.get<R>(`${API}/opportunities`, { params: p })); if (my === this.oppsSeq) this.opps.set(d); } catch (err) { if (my === this.oppsSeq) this.error.set(errorMessage(err, 'تعذر تحميل الفرص')); }
   }
+  private actsSeq = 0;
   async loadActs() {
+    const my = ++this.actsSeq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     let p = new HttpParams();
     if (this.customerId) p = p.set('customerId', this.customerId);
     if (this.q.trim()) p = p.set('q', this.q.trim());
     if (this.dueOnly) p = p.set('due', '1');
-    try { this.acts.set(await firstValueFrom(this.http.get<R>(`${API}/activities`, { params: p }))); } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل الأنشطة')); }
+    try { const d = await firstValueFrom(this.http.get<R>(`${API}/activities`, { params: p })); if (my === this.actsSeq) this.acts.set(d); } catch (err) { if (my === this.actsSeq) this.error.set(errorMessage(err, 'تعذر تحميل الأنشطة')); }
   }
   openOpp() { this.fo.set({ customerId: '', title: '', stage: 'عميل محتمل', expectedValue: '', source: '', nextFollowUp: '', notes: '' }); }
   async saveOpp() {

@@ -192,14 +192,17 @@ export class LeavesPage implements OnInit {
 
   ngOnInit() { void this.load(); }
   apply() { this.applied = { ...this.d }; this.page.set(1); void this.load(); }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     try {
       let params = new HttpParams();
       for (const [k, v] of Object.entries(this.applied)) if (v) params = params.set(k, v);
       const r = await firstValueFrom(this.http.get<{ rows: P[]; cards: { total: number; pending: number; approved: number; rejected: number }; types: Opt[]; statuses: Opt[] }>('/api/v1/leaves', { params }));
+      if (my !== this.seq) return;
       this.rows.set(r.rows); this.cards.set(r.cards); this.types.set(r.types); this.statuses.set(r.statuses);
-    } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); }
+    } catch (err) { if (my === this.seq) this.error.set(errorMessage(err, 'تعذر التحميل')); }
   }
 
   /** الأشخاص بالفئة، ومصفّيين بالقسم لو اتحدد (listEntitiesForKind + __leaveDeptFilter) */

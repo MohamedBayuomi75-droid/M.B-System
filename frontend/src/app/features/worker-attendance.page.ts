@@ -305,16 +305,24 @@ export class WorkerAttendancePage implements OnInit {
     if (debounce) { this.qTimer = setTimeout(() => { this.page.set(1); void this.loadGrid(); }, 220); return; }
     this.page.set(1); void this.loadGrid();
   }
+  private seq = 0;
   async loadGrid() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     try {
       let params = new HttpParams().set('tab', this.tab()).set('dept', this.dept() ?? '');
       for (const [k, v] of Object.entries(this.f)) if (v) params = params.set(k, v);
       const r = await firstValueFrom(this.http.get<P>('/api/v1/dailies/grid', { params }));
+      if (my !== this.seq) return;
       this.g.set(r); this.f.from = r.from; this.f.to = r.to;
-      if (r.wages) this.diff.set(await firstValueFrom(this.http.get<P>('/api/v1/dailies/diff', { params: new HttpParams().set('from', r.from).set('to', r.to) })));
-      this.reviewCount.set((await firstValueFrom(this.http.get<P>('/api/v1/dailies/review'))).pending);
-    } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); }
+      if (r.wages) {
+        const d = await firstValueFrom(this.http.get<P>('/api/v1/dailies/diff', { params: new HttpParams().set('from', r.from).set('to', r.to) }));
+        if (my !== this.seq) return;
+        this.diff.set(d);
+      }
+      const w = await firstValueFrom(this.http.get<P>('/api/v1/dailies/review'));
+      if (my === this.seq) this.reviewCount.set(w.pending);
+    } catch (err) { if (my === this.seq) this.error.set(errorMessage(err, 'تعذر التحميل')); }
   }
   /** العلامة لكل خلية (renderWorkerAttendancePage): ✓ ½ ✗ ع، أو عدد الأيام، أو «مجموع⚑» لأكتر من موقع */
   cell(p: P, date: string): { id: string; mark: string; color: string; title: string; multi: boolean } | null {

@@ -3,7 +3,7 @@
 'use strict';
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -28,6 +28,9 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.click('[data-kind=item]'); await page.selectOption('#wjItem', 'ja'); await page.selectOption('#wjLoc', 'l1'); await page.click('#wjApply'); await page.waitForSelector('#wjClosing', { timeout: 15000 });
   eq(digits(await page.innerText('#wjClosing')), '7.00000', 'رصيد آخر المدة لحركة الصنف في المخزن 1 = 7');
   eq(await page.isEnabled('#wjExport'), true, 'تصدير Excel شغال');
+  await staleReply(page, { name: 'يوميات المخازن: رد يومية قديمة مايكتبش فوق الأحدث', match: '/api/v1/inventory/journals', read: '#wjTable', older: () => page.click('[data-kind=purchases]'), newer: () => page.click('[data-kind=transfers]') });
+  await staleReply(page, { name: 'يوميات المخازن: الرد القديم مايظهرش بعد فتح «حركة صنف»', match: '/api/v1/inventory/journals', read: () => page.locator('#wjTable').count(), quiet: true,
+    older: () => page.click('[data-kind=purchases]'), newer: () => page.click('[data-kind=item]') });
   const real = errors.filter((e) => !/Failed to load resource/.test(e)); ok(real.length === 0, 'مفيش أخطاء في الكونسول: ' + real.join(' | '));
   await browser.close(); summary();
 })().catch((e) => { console.error(e); process.exit(1); });

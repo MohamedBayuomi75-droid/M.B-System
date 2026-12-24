@@ -101,10 +101,12 @@ export class TransfersPage implements OnInit {
   pages() { return Math.ceil((this.d()?.list?.length ?? 0) / PAGE); }
   refs() { return this.opts()?.refs?.[this.f()?.kind] ?? []; }
   apply() { this.pg = 0; void this.load(); }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
-    try { this.d.set(await firstValueFrom(this.http.get<R>('/api/v1/transfers', { params: new HttpParams().set('kind', this.kind).set('q', this.q) }))); }
-    catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل أوامر النقل')); }
+    try { const res = await firstValueFrom(this.http.get<R>('/api/v1/transfers', { params: new HttpParams().set('kind', this.kind).set('q', this.q) })); if (my === this.seq) this.d.set(res); }
+    catch (err) { if (my === this.seq) this.error.set(errorMessage(err, 'تعذر تحميل أوامر النقل')); }
   }
   async openNew() {
     try { this.opts.set(await firstValueFrom(this.http.get<R>('/api/v1/transfers/options'))); }

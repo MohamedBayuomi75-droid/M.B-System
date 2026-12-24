@@ -3,7 +3,7 @@
 'use strict';
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -35,14 +35,9 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.fill('#repYear', '2026'); await page.selectOption('#repMonth', '3'); await page.click('#btnRepApply'); await settle(500);
   eq(await texts('#repTable tbody tr td:nth-child(3)'), ['عامل أول', 'عامل أول'], 'الصفين');
   ok((await texts('.rep-stat')).some((t) => /100/.test(t.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)))), 'الإجمالي ١٠٠٫٣');
-  // الطلب القديم (من غير نوع) بيتأخر عن قصد: رده مايكتبش فوق نتيجة الفلتر الأحدث
-  const slow = async (route) => { await new Promise((r) => setTimeout(r, 1200)); await route.continue(); };
-  const oldReq = (u) => /\/api\/v1\/hr-reports$/.test(u.pathname) && !u.searchParams.get('type');
   const rows = (n) => page.waitForFunction((k) => document.querySelectorAll('#repTable tbody tr').length === k, n, { timeout: 15000 }).catch(() => {});
-  await page.route(oldReq, slow);
-  const late = page.waitForResponse((r) => oldReq(new URL(r.url())));
-  await page.click('#btnRepApply'); await page.selectOption('#repType', 'مواصلات'); await rows(1); await late; await settle(300);
-  await page.unroute(oldReq, slow);
+  await staleReply(page, { name: 'رد من غير نوع مايكتبش فوق فلتر النوع الأحدث', match: '/api/v1/hr-reports', read: '#repTable', older: () => page.click('#btnRepApply'), newer: () => page.selectOption('#repType', 'مواصلات') });
+  await rows(1);
   eq((await texts('#repTable tbody tr')).length, 1, 'فلتر النوع');
   await page.selectOption('#repType', ''); await rows(2);
   await page.fill('#repQ', 'مش موجود'); await page.click('#repQApply'); await page.waitForFunction(() => document.querySelector('#repTable tbody')?.innerText.includes('لا نتائج'), null, { timeout: 15000 }).catch(() => {});

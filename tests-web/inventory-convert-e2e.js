@@ -3,7 +3,7 @@
 'use strict';
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -35,6 +35,9 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.fill('#cvOutQty', '1'); await page.selectOption('#cvInputs tbody tr:nth-child(1) .cv-item', 'ca'); await page.fill('#cvInputs tbody tr:nth-child(1) .cv-qty', '100');
   await page.click('#cvSave'); await page.waitForSelector('#invError', { timeout: 15000 });
   ok(/سالب|يكفيش/.test(await page.innerText('#invError')), 'الرصيد اللي مايكفيش مرفوض');
+  await page.goto(url + '/app/warehouses/inventory?tab=valuation'); await page.waitForSelector('#vlTotal', { timeout: 20000 }); await settle(300);
+  const vlPick = async (d) => { await page.fill('#vlAsOf', d); await page.click('#vlApply'); };
+  await staleReply(page, { name: 'تقييم المخزون: رد تاريخ قديم مايكتبش فوق الأحدث', match: '/api/v1/inventory/valuation', read: '#vlTotal', older: () => vlPick('2020-01-01'), newer: () => vlPick('') });
   const real = errors.filter((e) => !/Failed to load resource/.test(e)); ok(real.length === 0, 'مفيش أخطاء في الكونسول: ' + real.join(' | '));
   await browser.close(); summary();
 })().catch((e) => { console.error(e); process.exit(1); });

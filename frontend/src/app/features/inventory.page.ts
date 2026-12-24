@@ -301,9 +301,11 @@ export class InventoryPage implements OnInit {
     }, 'تعذّر إنشاء التحويل');
   }
   readonly lay = signal<P>(null);
+  private laySeq = 0;
   async loadLayers(itemId: string) {
+    const my = ++this.laySeq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
-    try { this.lay.set(await firstValueFrom(this.http.get<P>('/api/v1/inventory/layers', { params: new HttpParams({ fromObject: { itemId, ...(this.vlLoc ? { locationId: this.vlLoc } : {}), ...(this.vlAsOf ? { asOf: this.vlAsOf } : {}) } }) }))); } catch (e) { this.error.set(errorMessage(e, 'تعذر تحميل الطبقات')); }
+    try { const d = await firstValueFrom(this.http.get<P>('/api/v1/inventory/layers', { params: new HttpParams({ fromObject: { itemId, ...(this.vlLoc ? { locationId: this.vlLoc } : {}), ...(this.vlAsOf ? { asOf: this.vlAsOf } : {}) } }) })); if (my === this.laySeq) this.lay.set(d); } catch (e) { if (my === this.laySeq) this.error.set(errorMessage(e, 'تعذر تحميل الطبقات')); }
   }
   cv: P = { locationId: '', toLocationId: '', outputItemId: '', outputQty: '', date: '', notes: '' };
   cvInputs: { itemId: string; qty: string }[] = [{ itemId: '', qty: '' }];
@@ -418,10 +420,12 @@ export class InventoryPage implements OnInit {
   }
   async loadOpts() { try { this.opts.set(await firstValueFrom(this.http.get<P>('/api/v1/inventory/options'))); } catch (e) { this.error.set(errorMessage(e, 'تعذر التحميل')); } }
   setTab(t: Tab) { this.tab.set(t); this.error.set(''); this.done.set(''); if (t === 'valuation') void this.loadValuation(); if (t === 'convert') void this.loadConvs(); if (t === 'counts') void this.loadCounts(); }
+  private valSeq = 0;
   async loadValuation() {
-    this.lay.set(null);
+    const my = ++this.valSeq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
+    this.lay.set(null); this.laySeq++; // وطبقات الفلتر السابق ماتظهرش بعد قفلها
     this.error.set('');
-    try { this.val.set(await firstValueFrom(this.http.get<P>('/api/v1/inventory/valuation', { params: new HttpParams({ fromObject: { ...(this.vlLoc ? { locationId: this.vlLoc } : {}), ...(this.vlAsOf ? { asOf: this.vlAsOf } : {}) } }) }))); } catch (e) { this.error.set(errorMessage(e, 'تعذر التحميل')); }
+    try { const d = await firstValueFrom(this.http.get<P>('/api/v1/inventory/valuation', { params: new HttpParams({ fromObject: { ...(this.vlLoc ? { locationId: this.vlLoc } : {}), ...(this.vlAsOf ? { asOf: this.vlAsOf } : {}) } }) })); if (my === this.valSeq) this.val.set(d); } catch (e) { if (my === this.valSeq) this.error.set(errorMessage(e, 'تعذر التحميل')); }
   }
   async loadCounts() { try { this.counts.set(await firstValueFrom(this.http.get<P[]>('/api/v1/inventory/counts'))); } catch (e) { this.error.set(errorMessage(e, 'تعذر التحميل')); } }
 

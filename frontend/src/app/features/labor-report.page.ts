@@ -103,12 +103,14 @@ export class LaborReportPage implements OnInit {
     void this.load();
     firstValueFrom(this.http.get<P>('/api/v1/projects')).then((x) => this.projects.set((x.rows || []).map((p: P) => ({ id: p.id, name: p.name || p.code })))).catch(() => undefined);
   }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     let params = new HttpParams();
     for (const [k, v] of Object.entries(this.f)) if (v) params = params.set(k, v);
-    try { const d = await firstValueFrom(this.http.get<P>('/api/v1/reports/labor', { params })); this.r.set(d); this.f = { from: d.filter.from, to: d.filter.to, projectId: d.filter.projectId }; }
-    catch (err) { this.r.set(null); this.error.set(errorMessage(err, 'تعذر تحميل التقرير')); }
+    try { const d = await firstValueFrom(this.http.get<P>('/api/v1/reports/labor', { params })); if (my !== this.seq) return; this.r.set(d); this.f = { from: d.filter.from, to: d.filter.to, projectId: d.filter.projectId }; }
+    catch (err) { if (my !== this.seq) return; this.r.set(null); this.error.set(errorMessage(err, 'تعذر تحميل التقرير')); }
   }
   print() { window.print(); }
   async exportXlsx() {

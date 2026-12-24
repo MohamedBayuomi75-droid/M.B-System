@@ -128,15 +128,17 @@ export class ArchiveHubPage implements OnInit {
   fmtDate = fmtDate;
 
   ngOnInit() { void this.loadOverview(); if (this.step.saved()) dispatchEvent(new PopStateEvent('popstate', { state: history.state })); }
-  private async guard<T>(f: () => Promise<T>, msg: string): Promise<T | undefined> {
-    try { this.error.set(''); return await f(); } catch (e) { this.error.set(errorMessage(e, msg)); return undefined; }
+  private async guard<T>(f: () => Promise<T>, msg: string, live = () => true): Promise<T | undefined> {
+    try { this.error.set(''); return await f(); } catch (e) { if (live()) this.error.set(errorMessage(e, msg)); return undefined; }
   }
   async loadOverview() { const o = await this.guard(() => firstValueFrom(this.http.get<R>(this.api)), 'تعذر تحميل الأرشيف'); if (o) this.ov.set(o); }
   async openBoard(b: R) { this.board.set(b); this.q = ''; this.creating.set(false); this.level.set('folders'); await this.loadFolders(); }
+  private seq = 0;
   async loadFolders() {
+    const my = ++this.seq, live = () => my === this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     let p = new HttpParams(); if (this.q) p = p.set('q', this.q);
-    const r = await this.guard(() => firstValueFrom(this.http.get<R>(`${this.api}/boards/${this.board().id}`, { params: p })), 'تعذر تحميل المجلدات');
-    if (r) this.folders.set(r.folders);
+    const r = await this.guard(() => firstValueFrom(this.http.get<R>(`${this.api}/boards/${this.board().id}`, { params: p })), 'تعذر تحميل المجلدات', live);
+    if (r && live()) this.folders.set(r.folders);
   }
   /** المجلد التلقائي ملوش سجل لحد أول فتح: بنفعّله (idempotent) وبعدين نعرضه */
   async openFolder(f: R) {

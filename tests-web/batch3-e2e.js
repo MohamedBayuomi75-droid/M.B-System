@@ -3,7 +3,7 @@
 'use strict';
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 
 (async () => {
   const seed = {
@@ -23,6 +23,8 @@ const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
     await page.waitForSelector('#oiTable .oi-pay');
     ok((await page.textContent('#oiTable')).includes('مورد تجريبي'), 'فاتورة المورد ظاهرة في «علينا»');
     ok((await page.locator('#oiTable tr.oi-overdue').count()) >= 0 && (await page.locator('[data-bucket="over"]').count()) === 1, 'شرائح العمر');
+    await staleReply(page, { name: 'الذمم: رد «لينا» القديم مايكتبش فوق «علينا»', match: '/api/v1/gl/open-items', read: '#oiTable',
+      older: () => page.click('#oiIn'), newer: () => page.click('#oiOut') });
     await page.click('#oiTable .oi-pay');
     ok((await page.inputValue('#oiAmount')) === '750', 'المبلغ المتبقي متعبّي لوحده');
     await page.click('#oiSave');
@@ -57,6 +59,8 @@ const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
     await page.selectOption('#caProject', 'pA');
     await page.waitForSelector('#caBoq');
     ok((await page.locator('#caShare').count()) === 1, 'زرار توزيع الإدارية');
+    await staleReply(page, { name: 'تحليل التكاليف: رد المشروع القديم مايرجعش بعد مسح الاختيار', match: '/api/v1/project-cost/boq', read: () => page.locator('#caBoq').count(), quiet: true,
+      older: async () => { await page.selectOption('#caProject', ''); await page.selectOption('#caProject', 'pA'); }, newer: () => page.selectOption('#caProject', '') });
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + 'cost-analysis.png', fullPage: true });
   } finally { await browser.close(); }
   summary(errors);

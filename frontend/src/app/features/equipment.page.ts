@@ -324,14 +324,17 @@ export class EquipmentPage implements OnInit {
     if (debounce) { this.qTimer = setTimeout(() => { this.page.set(1); void this.load(); }, 220); return; }
     this.page.set(1); void this.load();
   }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     try {
       let params = new HttpParams();
       for (const [k, v] of Object.entries({ ...this.f, departmentId: this.dept() ?? '' })) if (v) params = params.set(k, String(v));
       const r = await firstValueFrom(this.http.get<P>('/api/v1/equipment', { params }));
+      if (my !== this.seq) return;
       this.boards.set(r.boards); this.cards.set(r.cards); this.rows.set(r.rows); this.layoutDocs.set(r.layout ?? null);
-    } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); }
+    } catch (err) { if (my === this.seq) this.error.set(errorMessage(err, 'تعذر التحميل')); }
   }
   async openEditById(id: string) { try { await this.openEdit(await firstValueFrom(this.http.get<P>(`/api/v1/equipment/${encodeURIComponent(id)}`))); } catch (err) { this.error.set(errorMessage(err, 'تعذر الفتح')); } }
   async openEdit(p: P | null) {
@@ -371,13 +374,15 @@ export class EquipmentPage implements OnInit {
 
   // ---------------- اليوميات
   openGrid() { const now = new Date(); if (!this.year) { this.year = now.getFullYear(); this.month = now.getMonth() + 1; } this.view.set('daily'); void this.loadGrid(); }
+  private gridSeq = 0;
   async loadGrid(debounce = false) {
     clearTimeout(this.qTimer);
     if (debounce) { this.qTimer = setTimeout(() => void this.loadGrid(), 220); return; }
+    const my = ++this.gridSeq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     const mm = String(this.month).padStart(2, '0'), last = new Date(this.year, this.month, 0).getDate();
     let params = new HttpParams().set('from', `${this.year}-${mm}-01`).set('to', `${this.year}-${mm}-${String(last).padStart(2, '0')}`);
     if (this.gq) params = params.set('q', this.gq); if (this.gstatus) params = params.set('status', this.gstatus);
-    try { this.grid.set(await firstValueFrom(this.http.get<P>('/api/v1/equipment/daily', { params }))); } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); }
+    try { const d = await firstValueFrom(this.http.get<P>('/api/v1/equipment/daily', { params })); if (my === this.gridSeq) this.grid.set(d); } catch (err) { if (my === this.gridSeq) this.error.set(errorMessage(err, 'تعذر التحميل')); }
   }
   logOf(r: P, day: number) { const date = `${this.year}-${String(this.month).padStart(2, '0')}-${String(day).padStart(2, '0')}`; return (r.logs as P[]).find((l) => l.date === date) || null; }
   async openDailyById(id: string) { try { await this.openDaily(await firstValueFrom(this.http.get<P>(`/api/v1/equipment/daily/${encodeURIComponent(id)}`))); } catch (err) { this.error.set(errorMessage(err, 'تعذر الفتح')); } }

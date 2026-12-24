@@ -5,7 +5,7 @@
 'use strict';
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, eq: eqStrict, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, eq: eqStrict, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 const ANY = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 'ANY' : ANY), apply: () => ANY });
 const eq = (a, b, msg) => (b === ANY ? ok(a !== undefined && a !== null && JSON.stringify(a) !== '[]', msg) : eqStrict(a, b, msg));
 (async () => {
@@ -105,6 +105,8 @@ const eq = (a, b, msg) => (b === ANY ? ok(a !== undefined && a !== null && JSON.
   console.log('[الجداول] نفس الكروت والعناوين والصفوف والسجل');
   for (const tab of TABS) { await openTab(tab, ''); eq(await page.evaluate(grabPage), L.pages[tab], `${tab}: نفس الصفحة`); }
   await openTab('workers', '__core_workers_temp__'); eq(await page.evaluate(grabPage), L.pages.temp, 'العمال — قسم: نفس الصفحة');
+  await openTab('workers', '');
+  await staleReply(page, { name: 'المستحقات: رد بحث قديم مايكتبش فوق الأحدث', match: '/api/v1/dues/table', read: '#duesTable', older: () => page.fill('#duesWorkerSearch', 'مفيش كده'), newer: () => page.fill('#duesWorkerSearch', '') });
 
   console.log('[النافذة] نفس الخانات والخيارات والقيم');
   const NEWSEL = { '#btnAddWPay': '#btnAddWPay', '#btnAddWExtras': '#btnAddWExtras' };

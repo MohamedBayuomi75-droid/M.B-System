@@ -147,10 +147,12 @@ export class SuggestionsPage implements OnInit {
   items() { const t = norm(this.q).split(/\s+/).filter(Boolean); return (this.d()?.items ?? []).filter((r: R) => t.every((x) => norm([r.desc, r.supplierCode, r.internalCode, r.itemDescription].join(' ')).includes(x))); }
   supplierName() { return this.d()?.suppliers.find((s: R) => s.id === this.supplierId)?.name ?? 'المورد'; }
 
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
-    try { this.d.set(await firstValueFrom(this.http.get<R>('/api/v1/suggestions', { params: this.supplierId ? new HttpParams().set('supplierId', this.supplierId) : undefined }))); }
-    catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل الاقتراحات')); }
+    try { const res = await firstValueFrom(this.http.get<R>('/api/v1/suggestions', { params: this.supplierId ? new HttpParams().set('supplierId', this.supplierId) : undefined })); if (my === this.seq) this.d.set(res); }
+    catch (err) { if (my === this.seq) this.error.set(errorMessage(err, 'تعذر تحميل الاقتراحات')); }
   }
   private async run(f: () => Promise<unknown>, ok: string) {
     this.busy.set(true);

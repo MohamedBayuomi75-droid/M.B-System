@@ -4,7 +4,7 @@
 const path = require('path');
 const zlib = require('zlib');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 function png() {
   const chunk = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t, 'latin1'), d]); const c = Buffer.alloc(4); c.writeUInt32BE(zlib.crc32(td) >>> 0); return Buffer.concat([l, td, c]); };
   const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(1, 0); ihdr.writeUInt32BE(1, 4); ihdr[8] = 8; ihdr[9] = 2;
@@ -50,6 +50,14 @@ function png() {
   await page.click('[data-viewpay="pay1"]'); await page.waitForSelector('#attUpload', { state: 'attached', timeout: 10000 });
   await page.setInputFiles('#attUpload', { name: 'إيصال.png', mimeType: 'image/png', buffer: png() }); await settle(800);
   eq(await page.locator('#attList li[data-id]').count(), 1, 'مرفق الدفعة ظهر');
+  console.log('[الموردين] الرد المتأخر');
+  await page.goto(url + '/app/supplier-invoices'); await page.waitForSelector('[data-viewinv="inv1"]', { timeout: 20000 });
+  await staleReply(page, { name: 'الفواتير: رد بحث قديم مايكتبش فوق الأحدث', match: '/api/v1/supplier-invoices', read: '#invTable', older: () => page.fill('#invSearchBox', 'مفيش كده'), newer: () => page.fill('#invSearchBox', 'T-1') });
+  await page.goto(url + '/app/supplier-payments'); await page.waitForSelector('[data-viewpay="pay1"]', { timeout: 20000 });
+  await staleReply(page, { name: 'المدفوعات: رد بحث قديم مايكتبش فوق الأحدث', match: '/api/v1/supplier-payments', read: '#payTable', older: () => page.fill('#paymentsSearchBox', 'مفيش كده'), newer: () => page.fill('#paymentsSearchBox', 'T-1') });
+  await page.goto(url + '/app/supplier-statement?supplierId=sA'); await page.waitForSelector('#stTable', { timeout: 20000 });
+  const stPick = async (d) => { await page.fill('#statementFrom', d); await page.click('#generateStatementBtn'); };
+  await staleReply(page, { name: 'كشف المورد: رد فترة قديمة مايكتبش فوق الأحدث', match: '/api/v1/supplier-payments/statement/sA', read: '#stTable', older: () => stPick('2030-01-01'), newer: () => stPick('2020-01-01') });
   await browser.close();
   const real = errors.filter((e) => !/status of 400/.test(e)); // الـ 400 المتوقع = رفض السيرفر للملف المزيّف
   eq(real.length, 0, 'مفيش أخطاء كونسول غير المتوقعة: ' + real.slice(0, 3).join(' | '));

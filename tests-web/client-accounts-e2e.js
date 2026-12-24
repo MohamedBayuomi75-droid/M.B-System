@@ -4,7 +4,7 @@
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -45,6 +45,17 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   ok(/غير معتمد محاسبيًا/.test(await page.innerText('#acPage')), 'تنبيه الافتتاحي غير المعتمد');
   await page.fill('#acFrom', '2026-03-03'); await page.click('#acApply'); await settle(600);
   eq(await num('#acOpening'), '91000', 'فلتر التاريخ: المستخلص قبل الفترة دخل في الافتتاحي'); eq((await page.$$('#acStmt tbody tr')).length, 1, 'حركة واحدة في الفترة');
+  const stmtPath = '/api/v1/client-accounts/cu1/statement', applyFrom = async (d) => { await page.fill('#acFrom', d); await page.click('#acApply'); };
+  await staleReply(page, { name: 'كشف العميل: رد فترة قديمة مايكتبش فوق الأحدث', match: stmtPath, read: '#acStmt', older: () => applyFrom('2030-01-01'), newer: () => applyFrom('2026-03-03') });
+
+  console.log('[كشوف الحسابات] الرد المتأخر');
+  await page.goto(url + '/app/account-statements?kind=client&id=cu1'); await page.waitForSelector('#asTable', { timeout: 20000 });
+  const showFrom = async (d) => { await page.fill('#asFrom', d); await page.click('#asShow'); };
+  await staleReply(page, { name: 'كشوف الحسابات: رد فترة قديمة مايكتبش فوق الأحدث', match: stmtPath, read: '#asTable', older: () => showFrom('2030-01-01'), newer: () => showFrom('2026-03-03') });
+  await staleReply(page, { name: 'كشوف الحسابات: الرد القديم مايرجعش بعد مسح الطرف', match: stmtPath, read: () => page.locator('#asTable').count(), quiet: true,
+    older: () => page.click('#asShow'), newer: () => page.selectOption('#asParty', '') });
+  await staleReply(page, { name: 'كشوف الحسابات: أطراف نوع قديم ماتكتبش فوق النوع الأحدث', match: /^\/api\/v1\/(supplier-invoices\/options|client-accounts)$/, read: () => page.locator('#asParty option').allInnerTexts().then((x) => x.join('|')),
+    older: () => page.selectOption('#asKind', 'supplier'), newer: () => page.selectOption('#asKind', 'client') });
 
   console.log('[13م.6و] التقارير');
   await page.goto(url + '/app/client-reports'); await page.waitForSelector('#rpTable', { timeout: 20000 }); await settle(300);

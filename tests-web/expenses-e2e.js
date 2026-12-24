@@ -3,7 +3,7 @@
 'use strict';
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9, projects: [{ id: 'pA', code: 'PRJ-001', name: 'مشروع الشروق', status: 'active' }] };
@@ -73,7 +73,14 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.click('#btnGxTree'); await page.waitForSelector('#gxTreePanel tr[data-acc="6311"]');
   ok(await page.$('#gxTreeTable tr[data-acc="63"]') && await page.$('#gxTreeTable tr[data-acc="66"]'), '63 و66 في الشجرة');
   eq(await page.$$eval('#gxTable', (x) => x.length), 0, 'الشجرة بدل الجدول');
+  await staleReply(page, { name: 'شجرة المصروفات: رد فترة قديمة مايكتبش فوق الأحدث', match: '/api/v1/general-expenses/tree', read: '#gxTreeTable', older: () => page.fill('#gxFrom', '2099-01-01'), newer: () => page.fill('#gxFrom', '') });
   await page.click('#btnGxTree'); await page.waitForSelector('#gxTable');
+
+  await page.click('#btnGxBudgets'); await page.waitForSelector('#gxBudgetsTable'); await page.waitForTimeout(300);
+  const year = await page.inputValue('#gxbYear');
+  await staleReply(page, { name: 'ميزانيات البنود: رد سنة قديمة مايكتبش فوق الأحدث', match: '/api/v1/general-expenses/budgets', read: '#gxBudgetsTable', tamper: (b) => ({ ...b, rows: [{ accountId: 'old', code: '6999', name: 'سنة قديمة', budget: '1', used: '0', remaining: '1', over: false }] }),
+    older: () => page.fill('#gxbYear', String(Number(year) - 1)), newer: () => page.fill('#gxbYear', year) });
+  await page.click('#btnGxBudgets'); await page.waitForSelector('#gxBudgetsTable', { state: 'detached' });
 
   console.log('[المصروفات] البنود حسب التبويب');
   await openTab('all');
@@ -202,6 +209,10 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.waitForSelector('#oiTreasury option[value="' + a1212.id + '"]', { state: 'attached' }); await page.selectOption('#oiTreasury', a1212.id);
   const [paid] = await Promise.all([page.waitForResponse((x) => /\/payments$/.test(x.url()) && x.request().method() === 'POST'), page.click('#oiSave')]);
   eq([paid.status(), paid.request().postDataJSON().payAccountId], [201, a1212.id], 'اتسدد من العُهدة');
+
+  console.log('[التكاليف من الأستاذ] الرد المتأخر');
+  await page.goto(url + '/app/costs'); await page.click('[data-cost-tab="__all"]'); await page.click('#btnLedger'); await page.waitForSelector('#ledgerPanel #ledgerTable'); await page.waitForTimeout(500);
+  await staleReply(page, { name: 'تكاليف الأستاذ: رد فترة قديمة مايكتبش فوق الأحدث', match: '/api/v1/gl/cost-ledger/summary', read: '#ledgerPanel', older: () => page.fill('#ccFrom', '2099-01-01'), newer: () => page.fill('#ccFrom', '') });
 
   console.log('[عرض فقط]');
   eq((await api('POST', '/api/users', { username: 'ex_v', password: 'Data#User#2026', name: 'مشاهد', role: 'viewer' })).status, 201, 'مستخدم «عرض فقط»');

@@ -4,7 +4,7 @@
 'use strict';
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -54,6 +54,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   eq((await ids('#rpTable')).length, 3, 'السنة كاملة');
   await Promise.all([resp(/withholding/), page.selectOption('#rpSupplier', 'sx2')]); await settle();
   eq(await ids('#rpTable'), ['i5'], 'فلتر المورد');
+  await staleReply(page, { name: 'إشعارات الخصم: رد مورد قديم مايكتبش فوق الأحدث', match: '/api/v1/supplier-reports/withholding', read: '#rpTable', older: () => page.selectOption('#rpSupplier', 'sx1'), newer: () => page.selectOption('#rpSupplier', 'sx2') });
 
   console.log('[13م.3] التقارير الدورية');
   await page.goto(url + '/app/supplier-reports'); await page.waitForSelector('#rpStats');

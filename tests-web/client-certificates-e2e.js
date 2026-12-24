@@ -5,7 +5,7 @@
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -76,6 +76,10 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   ok(two.periodDue.startsWith('43500'), 'مستحق الفترة = (150000 − 15000 − 4500) − 87000 = 43500: ' + two.periodDue);
   await page.click(`[data-cr="${full.id}"] .btn-open-cr`); await page.waitForSelector('#crDetail'); await settle(300);
   eq((await page.$$('#btnEditCert')).length, 0, 'المعتمد من غير تعديل');
+
+  await page.goto(url + '/app/client-certificates'); await page.waitForSelector('#crTable'); await settle(400);
+  await staleReply(page, { name: 'المستخلصات: رد حالة قديمة مايكتبش فوق الأحدث', match: '/api/v1/client-certificates', read: '#crTable',
+    older: () => page.selectOption('#crStatus', 'معتمد'), newer: () => page.selectOption('#crStatus', 'مسودة') });
 
   console.log('[13م.6ج] «عرض فقط»');
   const ctx2 = await browser.newContext({ viewport: { width: 1400, height: 900 }, locale: 'ar-EG' });

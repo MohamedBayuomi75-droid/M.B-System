@@ -3,7 +3,7 @@
 'use strict';
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -29,6 +29,10 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.selectOption('#isProject', 'pj1'); await page.click('#isSave'); await page.waitForSelector('#invDone', { timeout: 15000 }); await settle(500);
   const st = await api('GET', '/api/v1/subcontractors/parties/' + sub.body.id + '/statement');
   eq(st.body.rows.map((r) => r.type + ':' + r.amount).join(','), 'خامات مصروفة:30.000000', 'الصرف ظاهر في كشف حساب المقاول');
+  eq((await api('POST', '/api/v1/subcontractors/parties', { name: 'مقاول تاني' })).status, 201, 'مقاول من غير حركات');
+  await page.goto(url + '/app/subcontractors'); await page.waitForSelector('#subList li', { timeout: 20000 });
+  const stmtOf = async (n) => { await page.click('#subList li:has-text("' + n + '")'); await page.click('[data-tab="statement"]'); };
+  await staleReply(page, { name: 'كشف مقاول الباطن: رد مقاول قديم مايكتبش فوق الأحدث', match: /\/subcontractors\/parties\/[^/]+\/statement$/, read: '#ptStatement', older: () => stmtOf('مقاول تجريبي'), newer: () => stmtOf('مقاول تاني') });
   const real = errors.filter((e) => !/Failed to load resource/.test(e)); ok(real.length === 0, 'مفيش أخطاء في الكونسول: ' + real.join(' | '));
   await browser.close(); summary();
 })().catch((e) => { console.error(e); process.exit(1); });

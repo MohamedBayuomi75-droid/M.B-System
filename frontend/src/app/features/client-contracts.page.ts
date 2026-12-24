@@ -155,13 +155,15 @@ export class ClientContractsPage implements OnInit {
     const one = this.route.snapshot.queryParamMap.get('open'); // من اللوحة: يفتح العقد نفسه
     if (one) await this.open(one);
   }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     let p = new HttpParams();
     if (this.customerId) p = p.set('customerId', this.customerId);
     if (this.status) p = p.set('status', this.status);
-    try { this.list.set(await firstValueFrom(this.http.get<R[]>('/api/v1/client-contracts', { params: p }))); }
-    catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل عقود العملاء')); }
+    try { const d = await firstValueFrom(this.http.get<R[]>('/api/v1/client-contracts', { params: p })); if (my === this.seq) this.list.set(d); }
+    catch (err) { if (my === this.seq) this.error.set(errorMessage(err, 'تعذر تحميل عقود العملاء')); }
   }
   async open(id: string) {
     try { this.det.set(await firstValueFrom(this.http.get<R>(`/api/v1/client-contracts/${id}`))); }

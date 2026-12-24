@@ -92,12 +92,14 @@ export class AlertsPage implements OnInit {
     void this.load();
   }
   pick(rule: string, level: string) { this.f = { rule, level }; void this.load(); }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     let params = new HttpParams();
     for (const [k, v] of Object.entries(this.f)) if (v) params = params.set(k, v);
-    try { const d = await firstValueFrom(this.http.get<P>('/api/v1/alerts', { params })); this.r.set(d); this.edit = { ...d.thresholds }; }
-    catch (err) { this.r.set(null); this.error.set(errorMessage(err, 'تعذر تحميل التنبيهات')); }
+    try { const d = await firstValueFrom(this.http.get<P>('/api/v1/alerts', { params })); if (my !== this.seq) return; this.r.set(d); this.edit = { ...d.thresholds }; }
+    catch (err) { if (my !== this.seq) return; this.r.set(null); this.error.set(errorMessage(err, 'تعذر تحميل التنبيهات')); }
   }
   async save() {
     this.saving.set(true); this.saved.set(false); this.error.set('');
