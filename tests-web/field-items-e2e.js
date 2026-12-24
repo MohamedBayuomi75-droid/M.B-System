@@ -41,6 +41,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const { browser, page, base: url, errors } = await openWebApp(seed);
   await captureBodies(page);
   const settle = (ms = 400) => page.waitForTimeout(ms);
+  const seen = (fn) => page.waitForFunction(fn, null, { timeout: 15000 }).then(() => true, () => false); // يستنى النتيجة مش وقت ثابت
   // توكن الأدمن الحالي: من الواجهة القديمة في الأول، وبعدين من آخر طلب API عملته الصفحة نفسها (الشاشة الجديدة بتجدّد الجلسة)
   let adminTok = await page.evaluate(() => WebSession.token());
   page.on('request', (r) => { const h = r.headers().authorization; if (h && /\/api\//.test(r.url()) && h.startsWith('Bearer ')) adminTok = h.slice(7); });
@@ -58,7 +59,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const sqApi = async (m, u, body) => { const r = await sqCtx.fetch(u, { method: m, headers: { Authorization: 'Bearer ' + sqTok, 'Idempotency-Key': 'fi-sq-' + Math.random().toString(36).slice(2) }, data: body || undefined }); let j = null; try { j = await r.json(); } catch (e) { /* */ } return { status: r.status(), body: j }; };
 
   console.log('[القايمة والقسم]');
-  await page.goto(url + '/app/field-items'); await page.waitForSelector('#fiTable'); await settle(500);
+  await page.goto(url + '/app/field-items'); await page.waitForSelector('#fiCards .stat-card'); await settle(500);
   ok(await page.evaluate(() => [...document.querySelectorAll('.nav-sections a, .nav-sections button')].some((b) => /السلامة والجودة/.test(b.textContent))), 'قسم «السلامة والجودة» في القايمة');
   eq(await page.evaluate(() => [...document.querySelectorAll('#fiCards .stat-card')].map((c) => c.innerText.replace(/\s+/g, ' ').trim())), ['0 مفتوح / قيد التنفيذ', '0 مستني تحقق', '0 متأخر', '0 مقفول'], 'الكروت فاضية');
 
@@ -71,7 +72,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.fill('#fiFDue', '');
   const [r2] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
   eq(r2.status(), 201, 'اتسجّل'); await settle(600);
-  ok(await page.evaluate(() => [...document.querySelectorAll('#fiTable tbody tr')].some((tr) => /OBS-\d{4}-00001/.test(tr.innerText) && /سقالة/.test(tr.innerText))), 'البند في الجدول برقمه');
+  ok(await seen(() => [...document.querySelectorAll('#fiTable tbody tr')].some((tr) => /OBS-\d{4}-00001/.test(tr.innerText) && /سقالة/.test(tr.innerText))), 'البند في الجدول برقمه');
 
   console.log('[الإغلاق بدليل ومن شخص تاني]');
   // بند فتحه مسؤول السلامة، والأدمن هو اللي يقفله
@@ -79,7 +80,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   eq(created.status, 201, 'مسؤول السلامة سجّل بند');
   const id = created.body.id;
   await page.goto(url + '/app/field-items'); await page.waitForSelector('#fiTable tbody tr'); await settle(500);
-  ok(await page.evaluate(() => [...document.querySelectorAll('#fiCards .stat-card')].some((c) => /1 متأخر/.test(c.innerText.replace(/\s+/g, ' ')))), 'كارت «متأخر» بيعدّ البند');
+  ok(await seen(() => [...document.querySelectorAll('#fiCards .stat-card')].some((c) => /1 متأخر/.test(c.innerText.replace(/\s+/g, ' ')))), 'كارت «متأخر» بيعدّ البند');
   await page.click(`.btn-view-fi[data-id="${id}"]`); await page.waitForSelector('#fiNext'); await settle(300);
   await page.click('#fiNext .btn-to[data-to="pending_verification"]'); await page.waitForFunction(() => /مستني تحقق/.test(document.getElementById('fiStatusNow').textContent)); await settle(300);
   await page.fill('#fiNote', 'اتعزل الكابل');
@@ -113,7 +114,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   ok(/الدرجة: 20 — حرج/.test(await page.innerText('#fiRiskScore')), 'الدرجة والمستوى بيتحسبوا وانت بتكتب (4 × 5 = 20 حرج)');
   const [rk] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
   eq(rk.status(), 201, 'الخطر اتسجّل'); await settle(500);
-  ok(await page.evaluate(() => [...document.querySelectorAll('#fiTable tbody tr')].some((tr) => /RSK-\d{4}-00001/.test(tr.innerText) && /حرجة/.test(tr.innerText))), 'الخطر في الجدول بأولوية «حرجة» تلقائي');
+  ok(await seen(() => [...document.querySelectorAll('#fiTable tbody tr')].some((tr) => /RSK-\d{4}-00001/.test(tr.innerText) && /حرجة/.test(tr.innerText))), 'الخطر في الجدول بأولوية «حرجة» تلقائي');
   await page.click('#btnAddItem'); await page.waitForSelector('#appModal #btnSaveItem'); await settle(200);
   await page.selectOption('#fiFKind', 'inspection'); await settle(300);
   eq(await page.evaluate(() => document.querySelectorAll('#fiChecklist .fi-check').length), 10, 'قايمة الفحص الافتراضية (10 بنود)');
@@ -124,12 +125,14 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.locator('#fiChecklist .fi-check .fi-check-note').nth(1).fill('حاجز ناقص');
   const [i2] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
   eq(i2.status(), 201, 'التفتيش اتسجّل'); await settle(600);
+  await seen(() => [...document.querySelectorAll('#fiTable tbody tr')].some((x) => /INS-\d{4}-00001/.test(x.innerText)));
   const insId = await page.evaluate(() => { const tr = [...document.querySelectorAll('#fiTable tbody tr')].find((x) => x.children[0] && /INS-\d{4}-00001/.test(x.children[0].innerText)); return tr && tr.getAttribute('data-id'); });
   await page.click(`.btn-view-fi[data-id="${insId}"]`); await page.waitForSelector('#fiChildren li'); await settle(200);
   ok(/OBS-\d{4}-\d{5} — ملاحظة ميدانية — السقالات والحواجز وحماية الحواف — مفتوح/.test(await page.innerText('#fiChildren')), 'بند «مش مطابق» فتح ملاحظة متابعة مربوطة');
   await page.click('#appModal .modal-close'); await settle(200);
 
   console.log('[9.3] إجراء تصحيحي من الخطر، والتحقق من الفعالية');
+  await seen(() => [...document.querySelectorAll('#fiTable tbody tr')].some((x) => /RSK-\d{4}-00001/.test(x.innerText)));
   const rskId = await page.evaluate(() => { const tr = [...document.querySelectorAll('#fiTable tbody tr')].find((x) => x.children[0] && /RSK-\d{4}-00001/.test(x.children[0].innerText)); return tr && tr.getAttribute('data-id'); });
   await page.click(`.btn-view-fi[data-id="${rskId}"]`); await page.waitForSelector('#btnNewCar'); await settle(200);
   await page.click('#btnNewCar'); await page.waitForSelector('#appModal #fiCar'); await settle(300);
@@ -193,12 +196,13 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.click(`.btn-view-fi[data-id="${hoId}"]`); await page.waitForSelector('#fiChildren li'); await settle(200);
   ok(/الملاحظات: 2 \(1 مهمة\)/.test(await page.innerText('#fiHoInfo')) && (await page.$$('#fiChildren li')).length === 2, 'المحضر: ملاحظتين (1 مهمة) واتفتحلهم بنود متابعة');
   await page.click('#appModal .modal-close'); await settle(200);
-  await page.goto(url + '/app/field-items'); await page.waitForSelector('#fiTable'); await settle(500);
+  await page.goto(url + '/app/field-items'); await page.waitForSelector('#fiCards .stat-card'); await settle(500);
 
   console.log('[الفلاتر]');
-  await page.selectOption('#fiStatus', 'closed'); await settle(600);
+  const rowsAre = (n) => page.waitForFunction((k) => document.querySelectorAll('#fiTable tbody tr[data-id]').length === k, n, { timeout: 15000 }).catch(() => {}); // النتيجة مش وقت ثابت
+  await page.waitForSelector('#fiTable tbody tr[data-id]'); await page.selectOption('#fiStatus', 'closed'); await rowsAre(2);
   eq(await page.evaluate(() => [...document.querySelectorAll('#fiTable tbody tr')].map((tr) => tr.children[0].innerText.trim()).sort()), ['CAR-2026-00001', 'OBS-2026-00002'], 'فلتر الحالة (المقفول: الملاحظة والإجراء)');
-  await page.click('#fiClear'); await settle(300); await page.fill('#fiSearch', 'سقالة'); await settle(700);
+  await page.click('#fiClear'); await settle(300); await page.fill('#fiSearch', 'سقالة'); await rowsAre(1);
   eq(await page.evaluate(() => document.querySelectorAll('#fiTable tbody tr[data-id]').length), 1, 'البحث');
   console.log('[9.6] تقرير المشروع');
   await page.click('#fiClear'); await settle(300);
@@ -206,9 +210,9 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const repApi = (await api('GET', '/api/v1/field-items/report')).body;
   eq(await page.evaluate(() => document.querySelector('#fiRepCards .stat-card .num').innerText.trim()), String(repApi.totals.total), 'كارت الإجمالي = التقرير من السيرفر');
   eq(await page.evaluate(() => document.querySelectorAll('#fiRepKinds tbody tr').length), repApi.byKind.length, 'صف لكل نوع');
-  ok(await page.evaluate(() => [...document.querySelectorAll('#fiRepRows tbody tr')].some((tr) => /مشروع الشروق/.test(tr.children[0].innerText) && tr.children[1].innerText.trim() === 'محضر استلام')), 'صف المشروع × النوع (محضر استلام في مشروع الشروق)');
+  ok(await seen(() => [...document.querySelectorAll('#fiRepRows tbody tr')].some((tr) => /مشروع الشروق/.test(tr.children[0].innerText) && tr.children[1].innerText.trim() === 'محضر استلام')), 'صف المشروع × النوع (محضر استلام في مشروع الشروق)');
   await page.selectOption('#fiRepProject', 'pB'); await settle(600);
-  ok(await page.evaluate(() => [...document.querySelectorAll('#fiRepRows tbody tr')].every((tr) => /برج النيل/.test(tr.children[0].innerText))), 'فلتر المشروع');
+  ok(await seen(() => [...document.querySelectorAll('#fiRepRows tbody tr')].every((tr) => /برج النيل/.test(tr.children[0].innerText))), 'فلتر المشروع');
   await page.click('#btnReport'); await page.waitForSelector('#fiTable'); await settle(300);
   ok(await page.isVisible('#btnAddItem'), 'الرجوع للسجل');
   eq(errors.filter((e) => !/status of 400/.test(e)), [], 'من غير أخطاء (غير الرفض المقصود)');

@@ -92,13 +92,15 @@ export class HrReportsPage implements OnInit {
   apply() { void this.load(); }
   clearDates() { this.from = ''; this.to = ''; void this.load(); }
   cell(c: R, r: R) { const v = r[c.key]; if (c.money) return this.money(v); if (c.key === 'date' || c.key === 'from' || c.key === 'to') return v && /^\d{4}-/.test(String(v)) ? fmtDate(v) : (v ?? ''); return v ?? ''; }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     let p = new HttpParams().set('tab', this.tab).set('year', String(this.year || new Date().getFullYear())).set('month', String(Number(this.month) || 0));
     if (this.from && this.to) p = p.set('from', this.from).set('to', this.to);
     for (const [k, v] of [['kind', this.kind], ['q', this.q], ['type', this.type], ['project', this.project], ['status', this.status]]) if (v) p = p.set(k, v);
-    try { this.d.set(await firstValueFrom(this.http.get<R>('/api/v1/hr-reports', { params: p }))); }
-    catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل التقرير')); }
+    try { const d = await firstValueFrom(this.http.get<R>('/api/v1/hr-reports', { params: p })); if (my === this.seq) this.d.set(d); }
+    catch (err) { if (my === this.seq) this.error.set(errorMessage(err, 'تعذر تحميل التقرير')); }
   }
   private table(): { head: string[]; rows: string[][] } { const d = this.d(); return { head: d.columns.map((c: R) => c.label), rows: d.rows.map((r: R) => d.columns.map((c: R) => String(r[c.key] ?? ''))) }; }
   async xlsx() { const d = this.d(); const t = this.table(); try { await exportReport({ title: `تقرير ${d.label}`, sheet: d.label, file: `تقرير-${d.label}.xlsx`, head: t.head, rows: t.rows, wide: [1, 2] }); } catch (err) { this.error.set(errorMessage(err, 'تعذّر التصدير')); } }

@@ -402,10 +402,12 @@ export class FieldItemsPage implements OnInit {
     if (debounce) { this.qTimer = setTimeout(() => { this.page.set(1); void this.load(); }, 250); return; }
     this.page.set(1); void this.load();
   }
+  private seq = 0;
   async load() {
+    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     let params = new HttpParams(); for (const [k, v] of Object.entries(this.f)) if (v) params = params.set(k, String(v));
-    try { this.data.set(await firstValueFrom(this.http.get<P>('/api/v1/field-items', { params }))); } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); }
+    try { const d = await firstValueFrom(this.http.get<P>('/api/v1/field-items', { params })); if (my === this.seq) this.data.set(d); } catch (err) { if (my === this.seq) this.error.set(errorMessage(err, 'تعذر التحميل')); }
   }
   async openEditById(id: string) { try { await this.openEdit(await firstValueFrom(this.http.get<P>(`/api/v1/field-items/${encodeURIComponent(id)}`))); } catch (err) { this.error.set(errorMessage(err, 'تعذر الفتح')); } }
   async openEdit(x: P | null) {
