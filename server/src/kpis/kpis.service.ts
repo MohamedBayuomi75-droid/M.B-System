@@ -399,7 +399,7 @@ export class KpisService {
   }
 
   /**
-   * 11.6: القوائم المالية للوحة (وضع ظل، DEC-0149) — ملخص قائمة الدخل (بمجموعاتها) والميزانية من نفس خدمة القوائم (10.7)، والخزاين (K-18)
+   * 11.6: القوائم المالية للوحة (DEC-0149) — ملخص قائمة الدخل (بمجموعاتها) والميزانية من نفس خدمة القوائم (10.7)، والخزاين (K-18)
    * وفحوص التوازن والمطابقة (K-19). محتاج صلاحية تقارير المحاسبة؛ الخزاين والفحوص بصلاحيتها (وإلا null).
    */
   async financeReport(u: AuthUser, q: KpisQuery) {
@@ -415,7 +415,7 @@ export class KpisService {
       income: { revenue: m2(st.income.revenue.total), expenses: m2(st.income.expenses.total), netProfit: m2(st.income.netProfit), revenueGroups: groups(st.income.revenue), expenseGroups: groups(st.income.expenses) },
       balanceSheet: bs ? { asOf: bs.asOf, assets: m2(bs.assets.total), liabilities: m2(bs.liabilities.total), equity: m2(bs.equity.total), unclosedProfit: m2(bs.unclosedProfit), totalLiabilitiesAndEquity: m2(bs.totalLiabilitiesAndEquity), balanced: !!bs.balanced } : null,
       treasuries: tr ? { total: sum2(trs.map((x) => x.balance)), count: trs.length } : null,
-      checks: tb && rc ? { trialBalanced: !!tb.balanced, reconciled: !!rc.reconciled, unexplained: rc.suppliers.summary.unexplainedCount + rc.people.summary.unexplainedCount } : null,
+      checks: tb && rc ? { trialBalanced: !!tb.balanced, reconciled: !!rc.reconciled, unexplained: rc.unexplainedCount } : null,
     };
   }
 
@@ -562,7 +562,7 @@ export class KpisService {
       }
       case 'K-19': {
         const [tb, rc] = await Promise.all([this.trialBalance(c.u, c.today), this.reconciliation(c.u, c.today)]);
-        return { shadow: tb.shadow, values: { balanced: tb.balanced, reconciled: rc.reconciled, unexplained: rc.suppliers.summary.unexplainedCount + rc.people.summary.unexplainedCount } };
+        return { shadow: tb.shadow, values: { balanced: tb.balanced, reconciled: rc.reconciled, unexplained: rc.unexplainedCount } };
       }
       case 'K-20': {
         const rows = await this.inbox(c.u) as J[];

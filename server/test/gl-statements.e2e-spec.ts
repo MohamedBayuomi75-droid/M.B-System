@@ -46,7 +46,7 @@ describe('10.7 financial statements, period close and year-end closing', () => {
 
   it('income statement, balance sheet (balanced with the unclosed profit) and profit by cost center', async () => {
     const s = await get(`${G}/reports/statements?from=2027-01-01&to=2027-12-31`, acc.token);
-    expect([s.income.revenue.total, s.income.expenses.total, s.income.netProfit, s.shadow]).toEqual(['10000.00', '4000.00', '6000.00', true]);
+    expect([s.income.revenue.total, s.income.expenses.total, s.income.netProfit, s.shadow]).toEqual(['10000.00', '4000.00', '6000.00', false]);
     expect(s.income.expenses.groups.map((g: { code: string; total: string }) => [g.code, g.total])).toEqual([['51', '3000.00'], ['61', '1000.00']]);
     const bs = s.balanceSheet;
     expect([bs.assets.total, bs.liabilities.total, bs.equity.total, bs.unclosedProfit, bs.totalLiabilitiesAndEquity, bs.balanced]).toEqual(['56000.00', '0.00', '50000.00', '6000.00', '56000.00', true]);

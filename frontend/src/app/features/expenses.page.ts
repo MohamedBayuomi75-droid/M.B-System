@@ -417,6 +417,8 @@ export class ExpensesPage implements OnInit {
   ngOnInit() {
     if (this.side() === 'cost') this.tab.set('projects');
     void this.load();
+    const one = this.route.snapshot.queryParamMap.get('open'); // من القيد: المستند الأصلي
+    if (one && this.side() === 'expense') this.gxView(one);
     const add = this.route.snapshot.queryParamMap.get('add');
     // الروابط القديمة: إضافة تكلفة من صفحة المصروفات بتروح للتكاليف
     if (add === 'cost' && this.side() === 'expense') setTimeout(() => void this.router.navigate(['/costs'], { queryParams: { add: 'cost' }, replaceUrl: true }));

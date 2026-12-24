@@ -28,11 +28,16 @@ export const SOD_MANDATORY_TYPES = new Set(['stock-adjustment', 'gl-journal', 'g
 /** بعد ما الطلب يوصل حالة نهائية (معتمد/مرفوض/مرتجع/ملغى/مسحوب) — الموديولات المالكة بتسجّل نفسها (مثلًا الترحيل الآلي للتسوية بعد الاعتماد) */
 export type FinalStatusHandler = (e: { requestId: string; documentType: string; documentId: string; status: string; actor: AuthUser }) => Promise<void>;
 
+export type FinalApproveGuard = (em: Parameters<ApprovalsRepository['lockOpenFor']>[2], documentId: string, actor: AuthUser) => Promise<void>;
+
 @Injectable()
 export class ApprovalsService {
   private readonly finalHandlers = new Map<string, FinalStatusHandler[]>();
   /** تسجيل معالج للحالات النهائية لنوع مستند (بيتنفّذ بعد commit قرار الاعتماد — فشله مابيلغيش الاعتماد) */
   onFinalStatus(documentType: string, h: FinalStatusHandler) { this.finalHandlers.set(documentType, [...(this.finalHandlers.get(documentType) ?? []), h]); }
+  private readonly guards = new Map<string, FinalApproveGuard>();
+  /** فحص المستند **جوه معاملة القرار** قبل الاعتماد النهائي: لو رمى خطأ، الاعتماد نفسه مابيتمّش (مثلًا فترة مالية مقفولة) */
+  beforeFinalApprove(documentType: string, g: FinalApproveGuard) { this.guards.set(documentType, g); }
   private async fireFinal(e: Parameters<FinalStatusHandler>[0]) { for (const h of this.finalHandlers.get(e.documentType) ?? []) await h(e); }
 
   constructor(private readonly repo: ApprovalsRepository, private readonly tx: TransactionRunner, private readonly notifications: NotificationsService, private readonly audit: AuditService) {}
@@ -159,7 +164,7 @@ export class ApprovalsService {
           await this.repo.setStepStatus(step.id, 'Approved', em);
           const next = steps.find((s) => s.sequence === step.sequence + 1);
           if (next) { to = 'Under Review'; seq = next.sequence; await this.notifyStep(id, next.approvers, r.submitted_by, r.allow_self_approval, r.document_type, r.document_id, em); }
-          else { to = 'Approved'; seq = null; }
+          else { await this.guards.get(r.document_type)?.(em, r.document_id, actor); to = 'Approved'; seq = null; }
         } else to = 'Under Review';
       }
       await this.repo.setRequestStatus(id, to, seq, em);

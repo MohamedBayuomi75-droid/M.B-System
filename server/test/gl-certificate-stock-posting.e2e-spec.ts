@@ -111,8 +111,7 @@ describe('posting: client certificates and warehouse movements', () => {
     expect((await post(`${C}/${ids.draft}/cancel`, { rev: draft.rev, reason: 'مسودة زيادة' })).body.status).toBe('ملغي');
     const { rev } = await get(`${C}/${ids.c2}`);
     expect((await post(`${C}/${ids.c2}/cancel`, { rev, reason: 'تصحيح' })).body.status).toBe('ملغي');
-    const g = await gen('client-certificate-reversal', '2020-01-01', '2099-12-31');
-    expect([g.status, g.body.journalCount]).toEqual([201, 1]);
+    expect((await gen('client-certificate-reversal', '2020-01-01', '2099-12-31')).body.code).toBe('NOTHING_TO_POST'); // اترحّل مع الإلغاء
     expect(await stored('client-certificate-reversal', ids.c2)).toEqual([
       '1221|0.000000|49300.000000||cu1',
       '1223|0.000000|5000.000000||cu1',

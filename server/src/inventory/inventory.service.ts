@@ -10,7 +10,7 @@ import { NumberingService } from '../numbering/numbering.service';
 import { StockService } from '../stock/stock.service';
 import { PartyStatusService } from '../party-status/party-status.service';
 import { CancelCountDto, ConversionDto, CreateCountDto, AddCountLineDto, InvoiceReceiptDto, IssueDto, ReceiptDto, SupplierReturnOutDto, SaveCountLinesDto, TransferDocDto } from './inventory.dto';
-import { CountRow, InventoryRepository, LineRow } from './inventory.repository';
+import { CountRow, InventoryRepository, LineRow, type Tx } from './inventory.repository';
 import { codeOf, costLayers, costOf, fifoStock, invoiceLines, issueCost, itemMatcher, stockLines, remainingAverage, stockValue, todayISO, valueOf, varianceOf, year } from './inventory-rules';
 
 const err = (s: number, code: string, message: string) => ({ statusCode: s, code, message });
@@ -100,8 +100,13 @@ export class InventoryService {
     if (Money.of(got).plus(Money.of(r.qty).times(r.unitCost)).round().cmp(total) > 0) throw new ConflictException(err(409, 'OVER_RECEIPT', 'قيمة المستلم هتعدّي قيمة الفاتورة'));
   }
 
+  /** رجوع بضاعة مستند ملغي للمخزن بنفس تكلفة صرفها — و`within` (إلغاء المستند نفسه) في نفس المعاملة */
+  takeBack(u: AuthUser, dto: ReceiptDto, req: Request, tag: Record<string, unknown>, within: (em: Tx) => Promise<void>) {
+    return this.post(u, 'receipt', dto, req, undefined, undefined, tag, within);
+  }
+
   /** كتابة حركة + تحديث تكلفة الصنف في معاملة المزامنة نفسها (تحت قفل الكتابة العام) */
-  private async post(u: AuthUser, kind: 'receipt' | 'issue', dto: ReceiptDto | IssueDto, req: Request, invoiceLine?: number, ret?: SupplierReturnOutDto, tag?: Record<string, unknown>) {
+  private async post(u: AuthUser, kind: 'receipt' | 'issue', dto: ReceiptDto | IssueDto, req: Request, invoiceLine?: number, ret?: SupplierReturnOutDto, tag?: Record<string, unknown>, within?: (em: Tx) => Promise<void>) {
     const back: Record<string, unknown> = {};
     const qty = Money.of(dto.qty);
     if (qty.cmp('0') <= 0) throw new BadRequestException(err(400, 'BAD_QTY', 'الكمية لازم تكون أكبر من صفر'));
@@ -156,7 +161,7 @@ export class InventoryService {
           out.unitCost = Money.of(r.unitCost).round().toFixed(); out.lastCost = out.unitCost;
           const added = { type: 'in', item_id: dto.itemId, qty: dto.qty, location_id: dto.locationId, to_location_id: '', unit_cost: out.unitCost };
           out.avgCost = remainingAverage([...(await this.repo.itemMovements(dto.itemId, qr)), added], dto.itemId, cur).toFixed();
-          changes.push({ collection: 'warehouses.movements', id, op: 'upsert', baseRev: 0, set: { id, type: 'in', itemId: dto.itemId, qty: jsonNumber(dto.qty), locationId: dto.locationId, date, unitCost: jsonNumber(out.unitCost),
+          changes.push({ collection: 'warehouses.movements', id, op: 'upsert', baseRev: 0, set: { ...tag, id, type: 'in', itemId: dto.itemId, qty: jsonNumber(dto.qty), locationId: dto.locationId, date, unitCost: jsonNumber(out.unitCost),
             ...(r.supplierName ? { supplierName: r.supplierName } : {}), ...(r.supplierInvoiceId ? { supplierInvoiceId: r.supplierInvoiceId } : {}), ...(invoiceLine !== undefined ? { invoiceLine } : {}), notes: r.notes?.trim() ?? '' } });
           changes.push({ collection: 'warehouses.items', id: item.id, op: 'upsert', baseRev: item.rev, set: { avgCost: jsonNumber(out.avgCost), lastCost: jsonNumber(out.lastCost) } });
         } else {
@@ -173,7 +178,7 @@ export class InventoryService {
         out.id = id;
         return changes as never;
       },
-      after: async (_qr, res) => { if (res.conflicts.length) throw this.mapConflict(res.conflicts[0]); },
+      after: async (qr, res) => { if (res.conflicts.length) throw this.mapConflict(res.conflicts[0]); await within?.(qr.manager); },
     });
     await this.audit.record({ action: `inventory.${kind}`, userId: u.id, username: u.username, entity: 'warehouses.movements', entityId: out.id,
       details: { itemId: dto.itemId, locationId: dto.locationId, qty: Money.of(dto.qty).toFixed(5), unitCost: out.unitCost, avgCost: out.avgCost, projectId: project?.id ?? null }, req });

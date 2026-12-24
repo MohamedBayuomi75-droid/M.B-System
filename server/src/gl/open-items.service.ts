@@ -9,13 +9,14 @@ import { DUES_COLLECTIONS, sharedDuesCtx } from './accruals';
 import type { J } from './gl-rules';
 import { bucketOf, fifo, summarize, type Bucket } from './open-items-rules';
 import { OpenItemsRepository, Rec } from './open-items.repository';
+import { SubledgerService, SubledgerType } from './subledger.service';
 
 export type Side = 'receivable' | 'payable';
 export interface Action { type: string; [k: string]: string | null }
 interface Doc { kind: string; kindLabel: string; partyId: string; partyName: string; projectId: string | null; ref: string; date: string; dueDate: string | null; amount: string; action: Action }
 export interface OpenRow extends Doc { age: number; bucket: Bucket; overdue: boolean }
 
-const LABELS: Record<string, string> = { certificate: 'مستخلص عميل', supply: 'مستخلص توريد', revenue: 'فاتورة إيراد', supplier: 'فاتورة مورد', opening: 'رصيد افتتاحي', sub: 'مستخلص مقاول باطن',
+const LABELS: Record<string, string> = { certificate: 'مستخلص عميل', supply: 'مستخلص توريد', revenue: 'فاتورة إيراد', bounced: 'شيك مرتد', supplier: 'فاتورة مورد', opening: 'رصيد افتتاحي', sub: 'مستخلص مقاول باطن',
   expense: 'مصروف آجل', worker: 'مستحقات عامل', driver: 'مستحقات سواق', supervisor: 'مستحقات مشرف', employee: 'مرتب موظف', equipment: 'إيجار معدة' };
 /** تقارير المحاسبة بتشوف كل الذمم؛ وغيرها كل واحد بيشوف الجزء اللي صفحته عنده */
 const RECEIVABLE_PAGES = ['gl.reports', 'clients.collections', 'clients.accounts'];
@@ -31,7 +32,7 @@ const s = (v: unknown) => (v == null ? '' : String(v));
  */
 @Injectable()
 export class OpenItemsService {
-  constructor(private readonly repo: OpenItemsRepository) {}
+  constructor(private readonly repo: OpenItemsRepository, private readonly subledger: SubledgerService) {}
 
   async summary(u: AuthUser, side: Side, asOfQ?: string) {
     const can = (pages: string[]) => pages.some((p) => hasPagePermission(u.permissions, p, 'view')), all = can(['gl.reports']);
@@ -49,8 +50,17 @@ export class OpenItemsService {
 
   private async names(collection: string): Promise<Map<string, string>> { return new Map((await this.repo.rows(collection)).map((r) => [r.id, s(r.data.name)])); }
 
+  /** الرصيد الافتتاحي اللي مالوش مستند (بطاقة العميل، أو الافتتاحي المرحَّل ناقص المستندات القديمة): المستحق والمحتجز لكل طرف */
+  private async openings(type: SubledgerType, upTo: string) {
+    const [dueKey, heldKey] = type === 'customer' ? ['ar.control', 'ar.retention'] : ['ap.subcontractors', 'ap.retention'];
+    const all = await this.subledger.positions(type, upTo);
+    const of = (key: string) => all.map((p) => ({ partyId: p.partyId, partyName: p.name, projectId: null as string | null, amount: p.keys.get(key)?.opening ?? Money.zero() }))
+      .filter((p) => p.amount.cmp('0') > 0).map((p) => ({ ...p, amount: p.amount.toFixed() }));
+    return { due: of(dueKey), held: of(heldKey) };
+  }
+
   private async receivable(upTo: string) {
-    const [rows, free, retention, customers] = await Promise.all([this.repo.receivables(upTo), this.repo.freeCollections(upTo), this.repo.clientRetention(upTo), this.names('clients.customers')]);
+    const [rows, free, retention, customers, openings] = await Promise.all([this.repo.receivables(upTo), this.repo.freeCollections(upTo), this.repo.clientRetention(upTo), this.names('clients.customers'), this.openings('customer', upTo)]);
     const nameOf = (id: string) => customers.get(id) || id;
     const byParty = new Map<string, Doc[]>();
     for (const r of rows) {
@@ -59,9 +69,11 @@ export class OpenItemsService {
       (byParty.get(id) ?? byParty.set(id, []).get(id)!).push({ kind, kindLabel: LABELS[kind], partyId: id, partyName: nameOf(id), projectId: (r.project_id as string | null) ?? null, ref: s(r.code),
         date: s(r.date), dueDate: (r.due_date as string | null) ?? null, amount: s(r.amount), action });
     }
+    for (const o of openings.due) (byParty.get(o.partyId) ?? byParty.set(o.partyId, []).get(o.partyId)!).push({ kind: 'opening', kindLabel: LABELS.opening, partyId: o.partyId, partyName: o.partyName, projectId: null, ref: '—', date: '1900-01-01', dueDate: null,
+      amount: o.amount, action: { type: 'client-collection', customerId: o.partyId, certificateId: null, revenueInvoiceId: null } });
     const credit = new Map(free.map((f) => [f.party_id, f.amount]));
     const docs = [...byParty].flatMap(([id, list]) => fifo(list, credit.get(id) ?? '0').rows);
-    return { docs, held: retention.map((h) => ({ partyId: s(h.party_id), partyName: nameOf(s(h.party_id)), projectId: (h.project_id as string | null) ?? null, amount: Money.of(s(h.amount)).toFixed() })) };
+    return { docs, held: [...retention.map((h) => ({ partyId: s(h.party_id), partyName: nameOf(s(h.party_id)), projectId: (h.project_id as string | null) ?? null, amount: Money.of(s(h.amount)).toFixed() })), ...openings.held] };
   }
 
   private async payable(parts: Set<PayablePart>, upTo: string, asOf?: string) {
@@ -97,16 +109,19 @@ export class OpenItemsService {
   }
 
   private async subcontractors(upTo: string) {
-    const [certs, settled, parties] = await Promise.all([this.repo.subCertificates(upTo), this.repo.subSettled(upTo), this.repo.subcontractors()]);
+    const [certs, settled, parties, openings] = await Promise.all([this.repo.subCertificates(upTo), this.repo.subSettled(upTo), this.repo.subcontractors(), this.openings('subcontractor', upTo)]);
     const name = new Map(parties.map((p) => [p.id, p.name])), done = new Map(settled.map((x) => [x.party_id, x]));
-    const ids = [...new Set(certs.map((c) => s(c.party_id)))];
+    const opening = new Map(openings.due.map((o) => [o.partyId, o.amount])), openingHeld = new Map(openings.held.map((o) => [o.partyId, o.amount]));
+    const ids = [...new Set([...certs.map((c) => s(c.party_id)), ...opening.keys(), ...openingHeld.keys()])];
     const docs: Doc[] = [], held: { partyId: string; partyName: string; projectId: string | null; amount: string }[] = [];
     for (const id of ids) {
       const mine = certs.filter((c) => s(c.party_id) === id);
       const list: Doc[] = mine.map((c) => ({ kind: 'sub', kindLabel: LABELS.sub, partyId: id, partyName: name.get(id) ?? id, projectId: (c.project_id as string | null) ?? null, ref: s(c.code),
         date: s(c.date), dueDate: null, amount: s(c.payable), action: { type: 'sub-payment', subcontractorId: id, projectId: (c.project_id as string | null) ?? null } }));
+      if (opening.has(id)) list.push({ kind: 'opening', kindLabel: LABELS.opening, partyId: id, partyName: name.get(id) ?? id, projectId: null, ref: '—', date: '1900-01-01', dueDate: null, amount: opening.get(id)!,
+        action: { type: 'sub-payment', subcontractorId: id, projectId: null } });
       docs.push(...fifo(list, done.get(id)?.paid ?? '0').rows);
-      const retention = Money.sum(mine.map((c) => s(c.retention))).minus(done.get(id)?.returned ?? '0');
+      const retention = Money.sum(mine.map((c) => s(c.retention))).plus(openingHeld.get(id) ?? '0').minus(done.get(id)?.returned ?? '0');
       if (retention.cmp('0') > 0) held.push({ partyId: id, partyName: name.get(id) ?? id, projectId: null, amount: retention.toFixed() });
     }
     return { docs, held };

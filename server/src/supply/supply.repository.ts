@@ -43,7 +43,6 @@ export class SupplyRepository {
       [v.code, v.customerId, v.projectId, v.date, JSON.stringify(v.movementIds), v.revenue, v.cost, v.haulFee, v.notes, userId, id]))[0].id;
   }
   async setStatus(em: EntityManager, id: string, status: string, reason?: string): Promise<void> { await em.query(`UPDATE supply_extracts SET status = $2, cancel_reason = $3, rev = rev + 1, updated_at = now() WHERE id::text = $1`, [id, status, reason ?? null]); }
-  async liveJournal(id: string, em: EntityManager): Promise<boolean> { return (await em.query(`SELECT 1 FROM gl_journals WHERE source_type = 'supply-extract' AND source_id = $1 AND status <> 'cancelled' LIMIT 1`, [id])).length > 0; }
   /** كل صرفات التوريد في فترة (للتقارير) بحقولها */
   reportMoves(from: string, to: string): Promise<{ id: string; data: Record<string, string> }[]> {
     return this.ds.query(`SELECT r.id, r.data FROM legacy_records r WHERE r.collection = 'warehouses.movements' AND r.deleted_at IS NULL AND r.data->>'type' = 'out' AND r.data->>'supplyCustomerId' IS NOT NULL AND r.data->>'date' BETWEEN $1 AND $2 ORDER BY r.data->>'date', r.id`, [from, to]);

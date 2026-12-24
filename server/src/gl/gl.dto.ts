@@ -4,6 +4,7 @@ import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Ma
 import { IsMoneyString } from '../common/money.validators';
 import { COST_TYPE_CODES } from './expense-items-rules';
 import { ACCOUNT_TYPES, COST_CENTER_KINDS } from './gl-rules';
+import { PARTY_TYPES } from './parties';
 
 export class CreateAccountDto {
   @ApiProperty({ description: 'أرقام بس، وبيبدأ بكود الأب' }) @IsString() @MaxLength(12) code: string;
@@ -47,6 +48,8 @@ const AMOUNT = /^\d{1,14}(\.\d{1,6})?$/;
 export class JournalLineDto {
   @ApiProperty() @IsString() @MaxLength(80) accountId: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) costCenterId?: string;
+  @ApiPropertyOptional({ enum: PARTY_TYPES, description: 'نوع الطرف: إلزامي على حسابات المراقبة (عملاء، موردين، مقاولي باطن، مستحقات وسلف)' }) @IsOptional() @IsIn(PARTY_TYPES) partyType?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) partyId?: string;
   @ApiProperty({ example: '1500.00', description: 'نص عشري لحد 6 خانات — «0» لو السطر دائن' }) @IsString() @Matches(AMOUNT) debit: string;
   @ApiProperty({ example: '0' }) @IsString() @Matches(AMOUNT) credit: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) description?: string;
@@ -78,6 +81,29 @@ export class LedgerQuery {
   @ApiPropertyOptional() @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) to?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) costCenterId?: string;
 }
+const OPT_DATE = /^(\d{4}-\d{2}-\d{2})?$/;
+export class TrialBalanceQuery extends LedgerQuery {
+  @ApiPropertyOptional({ enum: ['1', '2', '3', '4'], description: 'مستوى التجميع (من غيره: الحسابات التحليلية)' }) @IsOptional() @IsIn(['', '1', '2', '3', '4']) level?: string;
+  @ApiPropertyOptional({ description: 'بحث بكود الحساب (أوله) أو جزء من اسمه' }) @IsOptional() @IsString() @MaxLength(100) q?: string;
+}
+export class LedgerReportQuery extends LedgerQuery {
+  @ApiPropertyOptional({ description: 'حساب تحليلي أو رئيسي (بفروعه)' }) @IsOptional() @IsString() @MaxLength(80) accountId?: string;
+  @ApiPropertyOptional({ enum: PARTY_TYPES }) @IsOptional() @IsIn(PARTY_TYPES) partyType?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) partyId?: string;
+}
+/** فترة القايمة وفترة تانية للمقارنة (اختياري) */
+export class CompareQuery {
+  @ApiPropertyOptional() @IsOptional() @Matches(OPT_DATE) from?: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(OPT_DATE) to?: string;
+  @ApiPropertyOptional({ description: 'بداية فترة المقارنة' }) @IsOptional() @Matches(OPT_DATE) compareFrom?: string;
+  @ApiPropertyOptional({ description: 'نهاية فترة المقارنة' }) @IsOptional() @Matches(OPT_DATE) compareTo?: string;
+}
+export class StatementsQuery extends CompareQuery {
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) costCenterId?: string;
+}
+export class PartiesQuery {
+  @ApiProperty({ enum: PARTY_TYPES }) @IsIn(PARTY_TYPES) type: string;
+}
 
 export class VoucherDto {
   @ApiProperty({ enum: ['RV', 'PV', 'TV'] }) @IsIn(['RV', 'PV', 'TV']) type: 'RV' | 'PV' | 'TV';
@@ -86,6 +112,8 @@ export class VoucherDto {
   @ApiPropertyOptional({ description: 'TV بس' }) @IsOptional() @IsString() @MaxLength(80) toTreasuryId?: string;
   @ApiPropertyOptional({ description: 'RV/PV: الحساب المقابل' }) @IsOptional() @IsString() @MaxLength(80) accountId?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) costCenterId?: string;
+  @ApiPropertyOptional({ enum: PARTY_TYPES, description: 'إلزامي لو الحساب المقابل حساب مراقبة' }) @IsOptional() @IsIn(PARTY_TYPES) partyType?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) partyId?: string;
   @ApiProperty() @IsMoneyString() amount: string;
   @ApiProperty() @IsString() @MaxLength(500) description: string;
 }
@@ -110,6 +138,9 @@ export class UpdateTreasuryDto {
 }
 
 // ---------------- 10.4 الترحيل من المستندات
+export class AccrualMonthDto {
+  @ApiProperty({ example: '2026-11' }) @Matches(/^\d{4}-(0[1-9]|1[0-2])$/) month: string;
+}
 export class GenerateBatchDto {
   @ApiProperty({ enum: ['supplier-invoice', 'supplier-return', 'supplier-payment', 'supplier-payment-reversal', 'worker-payment', 'worker-payment-reversal', 'cost', 'cost-reversal', 'expense-advance', 'expense-general', 'labor-accrual', 'equipment-accrual', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'stock-receipt', 'stock-issue', 'stock-adjustment', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal', 'cheque-settlement', 'supply-extract', 'revenue-invoice', 'expense-item', 'expense-prepaid', 'expense-payment'] }) @IsIn(['supplier-invoice', 'supplier-return', 'supplier-payment', 'supplier-payment-reversal', 'worker-payment', 'worker-payment-reversal', 'cost', 'cost-reversal', 'expense-advance', 'expense-general', 'labor-accrual', 'equipment-accrual', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'stock-receipt', 'stock-issue', 'stock-adjustment', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal', 'cheque-settlement', 'supply-extract', 'revenue-invoice', 'expense-item', 'expense-prepaid', 'expense-payment']) docType: string;
   @ApiProperty() @Matches(DATE) dateFrom: string;
@@ -134,7 +165,7 @@ export class CreateOpeningDto {
 export class OpeningLineDto {
   @ApiProperty() @IsString() @MaxLength(12) accountCode: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) costCenterCode?: string;
-  @ApiPropertyOptional({ enum: ['supplier', 'worker', 'driver', 'supervisor', 'employee', 'equipment'] }) @IsOptional() @IsString() @MaxLength(20) partyType?: string;
+  @ApiPropertyOptional({ enum: PARTY_TYPES }) @IsOptional() @IsString() @MaxLength(20) partyType?: string;
   @ApiPropertyOptional({ description: 'معرّف الطرف أو كوده أو اسمه' }) @IsOptional() @IsString() @MaxLength(200) partyRef?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(30) debit?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(30) credit?: string;

@@ -23,7 +23,7 @@ interface Analysis { pool: string; rows: ProjectRow[] }
       </div>
       <div class="table-wrap">
         <table class="table" id="caProjects">
-          <thead><tr><th>المشروع</th><th>التكلفة</th>@if (withShare) { <th>نصيب الإدارية</th><th>الإجمالي بعد التوزيع</th> }<th>المرحّل في الأستاذ</th><th>الفرق</th></tr></thead>
+          <thead><tr><th>المشروع</th><th>التكلفة (كل المصادر)</th>@if (withShare) { <th>نصيب الإدارية</th><th>الإجمالي بعد التوزيع</th> }<th>المرحّل في الأستاذ</th><th>الفرق</th></tr></thead>
           <tbody>
             @for (r of a.rows; track r.id) {
               <tr><td><button type="button" class="ca-link" (click)="pick(r.id)">{{ r.name }}</button></td><td>{{ money(r.cost) }}</td>

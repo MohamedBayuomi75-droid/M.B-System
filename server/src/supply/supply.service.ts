@@ -4,6 +4,7 @@ import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { Money } from '../common/money';
 import { TransactionRunner } from '../common/transaction';
+import { AutoPostingService } from '../gl/auto-posting.service';
 import { NumberingService } from '../numbering/numbering.service';
 import { CancelSupplyExtractDto, CreateSupplyExtractDto, CreateSupplyPriceDto } from './supply.dto';
 import { ExtractRow, SupplyRepository } from './supply.repository';
@@ -17,7 +18,7 @@ const err = (s: number, code: string, message: string) => ({ statusCode: s, code
 /** أسعار التوريد للعملاء (G8): سعر الصنف لكل عميل بتاريخ سريان؛ الصرف «توريد لعميل» بيسحب السعر الساري يوم الصرف. الإنهاء مش حذف */
 @Injectable()
 export class SupplyService {
-  constructor(private readonly repo: SupplyRepository, private readonly audit: AuditService, private readonly tx: TransactionRunner, private readonly numbering: NumberingService) {}
+  constructor(private readonly repo: SupplyRepository, private readonly audit: AuditService, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly auto: AutoPostingService) {}
 
   private extractDto(r: ExtractRow) {
     return { id: r.id, code: r.code, customerId: r.customer_id, projectId: r.project_id, date: r.extract_date, count: r.movement_ids.length, revenue: Money.of(r.revenue).round().toFixed(), cost: Money.of(r.cost).round().toFixed(),
@@ -100,22 +101,23 @@ export class SupplyService {
       if (!inScope(u, x.project_id)) throw new ForbiddenException(err(403, 'OUT_OF_PROJECT_SCOPE', 'المشروع خارج نطاق مشروعاتك'));
       if (x.status !== 'مسودة') throw new ConflictException(err(409, 'NOT_DRAFT', 'المستخلص مش مسودة'));
       await this.repo.setStatus(em, id, 'معتمد');
+      await this.auto.post(em, 'supply-extract', id, u);
       return x;
     });
     await this.audit.record({ action: 'supply.extract.approve', userId: u.id, username: u.username, entity: 'supply_extracts', entityId: id, details: { code: r.code }, req });
     return this.extractDto({ ...r, status: 'معتمد', rev: r.rev + 1 });
   }
 
-  /** إلغاء مستخلص: بس لو مالوش قيد شغّال (بعد الترحيل التصحيح بقيد عكسي)؛ الصرفات بترجع «غير مفوترة» */
+  /** إلغاء مستخلص: قيده بيتعكس معاه، والصرفات بترجع «غير مفوترة» */
   async cancelExtract(u: AuthUser, id: string, dto: CancelSupplyExtractDto, req: Request) {
     await this.tx.run(async (em) => {
       const x = await this.repo.extract(id, em, true);
       if (!x) throw new NotFoundException(err(404, 'NOT_FOUND', 'المستخلص غير موجود'));
       if (!inScope(u, x.project_id)) throw new ForbiddenException(err(403, 'OUT_OF_PROJECT_SCOPE', 'المشروع خارج نطاق مشروعاتك'));
       if (x.status === 'ملغي') throw new ConflictException(err(409, 'NOT_CANCELLABLE', 'المستخلص ملغي'));
-      if (await this.repo.liveJournal(id, em)) throw new ConflictException(err(409, 'HAS_JOURNAL', 'للمستخلص قيد (متولّد أو مرحَّل) — الغي قيده الأول أو صحّحه بقيد عكسي'));
       await this.repo.setStatus(em, id, 'ملغي', dto.reason.trim());
       await this.numbering.cancel(em, EXTRACT_DOC_TYPE, id, u.id, dto.reason);
+      await this.auto.reverse(em, 'supply-extract', id, u, dto.reason.trim());
     });
     await this.audit.record({ action: 'supply.extract.cancel', userId: u.id, username: u.username, entity: 'supply_extracts', entityId: id, details: { reason: dto.reason }, req });
     return this.extractDto((await this.repo.extract(id))!);

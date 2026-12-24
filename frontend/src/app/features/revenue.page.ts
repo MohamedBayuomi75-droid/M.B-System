@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { fmtDate } from '../core/legacy-format';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import { formatMoney } from '../core/money';
@@ -139,7 +139,8 @@ export class RevenuePage implements OnInit {
     { page: 'gl.journals', path: '/accounting/journals', label: 'إيراد تأجير أو خدمات أو غيره (قيد)' },
   ]));
 
-  ngOnInit(): void { void this.load(); }
+  private readonly route = inject(ActivatedRoute);
+  ngOnInit(): void { if (this.route.snapshot.queryParamMap.get('tab') === 'other') this.tab.set('other'); void this.load(); } // من القيد: فاتورة الإيراد
 
   readonly fmtDate = fmtDate;
   money(v: string): string { return formatMoney(v); }

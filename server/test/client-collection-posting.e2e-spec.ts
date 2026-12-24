@@ -26,6 +26,8 @@ describe('backlog #9 client collection posting', () => {
   };
   const col = (o: Record<string, unknown>) => t.http().post('/api/v1/client-collections').set(bearer(admin)).set('Idempotency-Key', `cp-col-${++k}`).send({ customerId: 'cu1', collectionDate: '2027-02-10', amount: '1000', method: 'نقدي', ...o });
   const ids: Record<string, string> = {};
+  /** قيد المستند المرحَّل (واحد بس) */
+  const auto = async (type: string, id: string) => { const r = await t.ds.query(`SELECT id FROM gl_journals WHERE source_type = $1 AND source_id = $2 AND status = 'posted'`, [type, id]); expect(r.length).toBe(1); return lines(r[0].id); };
 
   beforeAll(async () => {
     t = await createTestApp();
@@ -94,10 +96,8 @@ describe('backlog #9 client collection posting', () => {
     // مفيش عكس قبل الإلغاء
     expect((await gen('client-collection-reversal', '2020-01-01', '2099-12-31')).body.code).toBe('NOTHING_TO_POST');
     expect((await t.http().post(`/api/v1/client-collections/${ids.bank}/cancel`).set(bearer(admin)).set('Idempotency-Key', `cp-cancel-${++k}`).send({ reason: 'شيك مرتد' })).status).toBe(200);
-    const rev = await gen('client-collection-reversal', '2020-01-01', '2099-12-31');
-    expect([rev.status, rev.body.journalCount]).toEqual([201, 1]);
-    expect(await lines(rev.body.journals[0].id)).toEqual([['1213', '0.00', '250.50'], ['1221', '250.50', '0.00']]);
-    expect((await flow(rev.body.id)).status).toBe('posted');
+    // الدفعة 4: العكس اترحّل مع الإلغاء
+    expect(await auto('client-collection-reversal', ids.bank)).toEqual([['1213', '0.00', '250.50'], ['1221', '250.50', '0.00']]);
     // القيد الأصلي لسه مرحّل ومتغيّرش، والعكس ما بيتكررش
     const orig = (await get(`${G}/journals?sourceType=client-collection`)).rows;
     void orig;
@@ -122,12 +122,10 @@ describe('backlog #9 client collection posting', () => {
     const adv = await col({ amount: '30', method: 'دفعة مقدمة', treasuryId: bank, collectionDate: '2027-03-02' });
     const chq = await col({ amount: '15', method: 'شيك', refNo: 'Z-15', collectionDate: '2027-03-03' });
     expect([paid.status, paid.body.treasuryId, adv.status, chq.status, chq.body.treasuryId]).toEqual([201, bank, 201, 201, null]);
-    const g = await gen('client-collection', '2027-03-01', '2027-03-31');
-    const all = await Promise.all(g.body.journals.map((j: { id: string }) => lines(j.id)));
-    expect(all).toEqual(expect.arrayContaining([[[on, '70.00', '0.00'], ['1221', '0.00', '70.00']], [[on, '30.00', '0.00'], ['2241', '0.00', '30.00']], [['1214', '15.00', '0.00'], ['1221', '0.00', '15.00']]]));
-    expect((await flow(g.body.id)).status).toBe('posted');
+    // القالب معتمد ← كل تحصيل اترحّل مع حفظه
+    expect(await Promise.all([paid, adv, chq].map((r) => auto('client-collection', r.body.id)))).toEqual([[[on, '70.00', '0.00'], ['1221', '0.00', '70.00']], [[on, '30.00', '0.00'], ['2241', '0.00', '30.00']], [['1214', '15.00', '0.00'], ['1221', '0.00', '15.00']]]);
+    expect((await gen('client-collection', '2027-03-01', '2027-03-31')).body.code).toBe('NOTHING_TO_POST');
     await t.http().post(`/api/v1/client-collections/${adv.body.id}/cancel`).set(bearer(admin)).set('Idempotency-Key', `cp-cancel-${++k}`).send({ reason: 'اترجّعت' }).expect(200);
-    const rev = await gen('client-collection-reversal', '2020-01-01', '2099-12-31');
-    expect(await lines(rev.body.journals[0].id)).toEqual([[on, '0.00', '30.00'], ['2241', '30.00', '0.00']]);
+    expect(await auto('client-collection-reversal', adv.body.id)).toEqual([[on, '0.00', '30.00'], ['2241', '30.00', '0.00']]);
   });
 });

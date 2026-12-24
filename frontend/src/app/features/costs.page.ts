@@ -115,10 +115,12 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
         </div>
         @if (canGx) { <app-expenses side="cost" (tabChange)="costTab.set($event)" /> }
         @if (costTab() === 'projects') {
-        @if (landing(); as l) { <app-cost-summary idPrefix="cost" countLabel="مشاريع عليها تكلفة" [total]="l.projects" grandLabel="إجمالي تكلفة المشاريع (كل المصادر)" [items]="l.items" [grand]="l.grand" (pick)="step.push(() => openComp())" /> }
+        @if (landing(); as l) { <app-cost-summary idPrefix="cost" countLabel="مشاريع عليها تكلفة" [total]="l.projects" grandLabel="إجمالي تكلفة المشاريع (كل المصادر)" [items]="l.items" [grand]="l.grand" (pick)="step.push(() => openComp())">
+          <p class="page-sub" id="costOneTotal" style="margin:10px 0 0;">ده الرقم الوحيد لإجمالي تكلفة المشاريع. كل اللي تحته تفصيل منه أو زاوية تانية ليه، ومابيتجمعش عليه.</p>
+        </app-cost-summary> }
         @if (canSummary) {
           <details id="costSummary" style="margin-bottom:12px;" (toggle)="summaryOpen.set($any($event.target).open)">
-            <summary style="cursor:pointer;font-weight:600;">ملخص الفروع (المستحق والمدفوع)</summary>
+            <summary style="cursor:pointer;font-weight:600;">المدفوع واللي لسه عليك (المعتمد ببند من مجموعة 5 بس)</summary>
             @if (summaryOpen()) { <app-spend [embedded]="true" side="cost" /> }
           </details>
         }
@@ -126,10 +128,11 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
           <summary style="cursor:pointer;font-weight:600;">ربحية وتحليل: الموازنة مقابل الفعلي والمصاريف الإدارية</summary>
           @if (analysisOpen()) { <app-cost-analysis /> }
         </details>
+        <h3 style="margin:14px 0 8px;font-size:15px;">السجلات <span style="font-weight:400;font-size:12.5px;color:var(--ink-soft);">(مستحقات الأشخاص والمعدات داخلة في الإجمالي فوق تحت «التكاليف»)</span></h3>
         <div class="board-grid exp-kind-boards" id="costKinds">
           @if (boards(); as b) {
-            <button type="button" class="board-card cost-kind-board" data-cost-tab="__all" (click)="step.push(() => openComp())"><div class="board-card-icon">🏗️</div><div class="board-card-title">تكلفة المشاريع الشاملة</div>
-              <div class="board-card-meta"><span>كل المصادر + الموردين + المخازن</span><span class="board-card-amt">{{ fmtNew(b.comprehensive.total) }}</span></div></button>
+            <button type="button" class="board-card cost-kind-board" data-cost-tab="__all" (click)="step.push(() => openComp())"><div class="board-card-icon">🏗️</div><div class="board-card-title">تكلفة كل مشروع بالتفصيل</div>
+              <div class="board-card-meta"><span>كل المصادر، مشروع مشروع</span></div></button>
             @for (t of b.kinds; track t.id) {
               <button type="button" class="board-card cost-kind-board" [attr.data-cost-tab]="t.id" (click)="step.push(() => enterTab(t.id))"><div class="board-card-icon">{{ t.icon }}</div><div class="board-card-title">{{ t.label }}</div>
                 <div class="board-card-meta"><span>{{ t.count }} سجل</span><span class="board-card-amt">{{ fmtMoney(t.total) }}</span></div></button>
@@ -205,7 +208,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
     @if (modal() && opts(); as o) {
       <div class="modal-overlay" id="appModal" (click)="$event.target === $event.currentTarget && close()">
         <div class="modal" role="dialog" aria-modal="true">
-          <div class="modal-header"><h3>{{ e.id ? 'تعديل تكلفة' : 'إضافة تكلفة' }}</h3><button type="button" class="modal-close" (click)="close()">×</button></div>
+          <div class="modal-header"><h3>{{ e.id ? 'تعديل مستحقات شخص/معدة' : 'إضافة مستحقات شخص/معدة' }}</h3><button type="button" class="modal-close" (click)="close()">×</button></div>
           <div class="modal-body">
             <p style="margin:0 0 12px;font-size:13px;color:var(--ink-soft);">التكلفة بتتضاف لمستحقات الشخص/المعدة وبتظهر في كشف الحساب.</p>
             <div class="form-grid form-grid-2">
@@ -356,6 +359,7 @@ export class CostsPage implements OnInit {
     void this.loadBoards();
     void this.loadComp();
     const q = this.route.snapshot.queryParamMap; // 11.2: من لوحة الإدارة بنفس الفترة
+    if (q.get('open')) void this.openEditById(q.get('open')!); // من القيد: المستند الأصلي
     if (q.get('view') === 'comprehensive') { this.cc = { q: '', from: q.get('from') || '', to: q.get('to') || '' }; this.openComp(); }
   }
   async loadBoards() { try { this.boards.set(await firstValueFrom(this.http.get<P>('/api/v1/costs/boards'))); } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); } }

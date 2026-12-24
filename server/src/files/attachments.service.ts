@@ -42,6 +42,7 @@ export class AttachmentsService {
       if (!t) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المهمة مش موجودة' });
       return;
     }
+    if (collection === 'gl-journals') return this.journalOwner(user, recordId, mode);
     if (collection === 'project-steps') return this.projectStepOwner(user, recordId, mode);
     if (collection === 'stock.adjustments') return this.adjustmentOwner(user, recordId, mode);
     if (collection === 'safety.items') return this.fieldItemOwner(user, recordId, mode);
@@ -52,6 +53,15 @@ export class AttachmentsService {
     const [rec] = await this.ds.query(`SELECT data FROM legacy_records WHERE collection = $1 AND id = $2 AND deleted_at IS NULL`, [collection, recordId]);
     if (!rec) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'السجل غير موجود' });
     if (!inProjectScope(user, collection, rec.data)) throw new ForbiddenException({ statusCode: 403, code: 'OUT_OF_PROJECT_SCOPE', message: 'السجل خارج نطاق مشروعاتك' });
+  }
+
+  /** مرفقات القيد اليومي: القراءة لصاحب القيود أو تقارير المحاسبة، والإضافة لصاحب تعديل القيود على أي قيد مش ملغي (المرفق مابيغيّرش القيد المرحّل) */
+  private async journalOwner(user: AuthUser, id: string, mode: 'read' | 'write') {
+    const can = (page: string, action: 'view' | 'edit') => hasPagePermission(user.permissions, page, action);
+    if (!(mode === 'write' ? can('gl.journals', 'edit') : can('gl.journals', 'view') || can('gl.reports', 'view'))) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'ليس لديك صلاحية على هذه البيانات' });
+    const [j] = await this.ds.query(`SELECT status FROM gl_journals WHERE id::text = $1`, [id]);
+    if (!j) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'القيد غير موجود' });
+    if (mode === 'write' && j.status === 'cancelled') throw new BadRequestException({ statusCode: 400, code: 'CANCELLED', message: 'القيد ملغي — مفيش إضافة مرفقات' });
   }
 
   /** مرفقات خطوة في مسار المشروع (المعرف projectId:stepKey): القراءة بصلاحية المشروعات في النطاق، والرفع بصلاحية تعديلها */

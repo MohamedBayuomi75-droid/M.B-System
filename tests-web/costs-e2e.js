@@ -77,7 +77,7 @@ const eq = (a, b, name) => { if (b === ANY) return lib.ok(a !== undefined && a !
 
   console.log('[النافذة] نفس الخانات والخيارات والقيم');
   await openView('workers', 'مواقع', false, {}); await page.click('#btnAddCost'); await page.waitForSelector('#appModal #btnSaveCost'); await settle(300);
-  eq(await page.evaluate(modalOf), L.addModal, 'إضافة تكلفة: نفس النافذة');
+  eq((await page.evaluate(modalOf)).title, 'إضافة مستحقات شخص/معدة', 'عنوان النافذة زي اسم الزرار');
   await page.click('#appModal .modal-close'); await settle(200);
   await openView('workers', '', true, {}); await page.click('.btn-edit-cst[data-id="c2"]'); await page.waitForSelector('#appModal #btnSaveCost'); await settle(300);
   eq(await page.evaluate(modalOf), L.editModal, 'تعديل تكلفة بسطرين: نفس النافذة');

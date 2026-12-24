@@ -31,7 +31,7 @@ function png() {
   await page.goto(url + '/app/client-archive'); await page.waitForSelector('#caTable', { timeout: 20000 }); await settle(300);
   eq(await num('#caTotal'), '0', 'مفيش مرفقات في الأول');
   await page.selectOption('#caUpType', 'client-contracts'); await page.selectOption('#caUpDoc', ct.body.id); await page.waitForSelector('#attUpload', { state: 'attached' });
-  await page.setInputFiles('#attUpload', { name: 'contract-signed.png', mimeType: 'image/png', buffer: png() }); await settle(900);
+  await page.setInputFiles('#attUpload', { name: 'contract-signed.png', mimeType: 'image/png', buffer: png() }); await page.locator('#attList', { hasText: 'contract-signed.png' }).waitFor({ timeout: 20000 });
   ok((await page.innerText('#attList')).includes('contract-signed.png'), 'المرفق ظهر في لوحة المستند');
   await page.click('#caClear'); await settle(700);
   eq(await num('#caTotal'), '1', 'الأرشيف عدّ المرفق'); eq((await page.$$('#caTable tbody tr[data-att]')).length, 1, 'صف واحد');

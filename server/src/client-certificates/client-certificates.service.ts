@@ -7,6 +7,7 @@ import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
 import { dateOnly } from '../common/date-only';
 import { TransactionRunner } from '../common/transaction';
+import { AutoPostingService } from '../gl/auto-posting.service';
 import { NumberingService } from '../numbering/numbering.service';
 import { codeOf, computeCertificate, year } from './client-certificates-rules';
 import { CancelCertificateDto, CreateCertificateDto, UpdateCertificateDto } from './client-certificates.dto';
@@ -26,7 +27,7 @@ const err = (s: number, code: string, message: string) => ({ statusCode: s, code
 @Injectable()
 export class ClientCertificatesService implements OnModuleInit {
   constructor(private readonly repo: ClientCertificatesRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService,
-    private readonly approvals: ApprovalsService, private readonly audit: AuditService, private readonly partyActive: PartyActiveService, private readonly taxes: TaxesService) {}
+    private readonly approvals: ApprovalsService, private readonly audit: AuditService, private readonly partyActive: PartyActiveService, private readonly taxes: TaxesService, private readonly auto: AutoPostingService) {}
   /** نسبة ق.م المعتمدة من المحرك لتاريخ المستخلص وتاريخ العقد (null = مفيش نسبة معتمدة مطابقة، فالنسبة يدوي) */
   private async engineWht(certDate: string) {
     return this.taxes.effectivePct('client-certificate', certDate, ['WHT-CONTR-RECV']);
@@ -36,6 +37,7 @@ export class ClientCertificatesService implements OnModuleInit {
   }
 
   onModuleInit() {
+    this.approvals.beforeFinalApprove(CERT_DOC_TYPE, async (em, id) => { const c = await this.repo.get(id, em); if (c) await this.auto.assertPeriodOpen(em!, 'client-certificate', dateOnly(c.cert_date)!); });
     this.approvals.onFinalStatus(CERT_DOC_TYPE, async (e) => {
       const to = FINAL[e.status]; if (!to) return;
       await this.tx.run(async (em) => {
@@ -45,6 +47,7 @@ export class ClientCertificatesService implements OnModuleInit {
           await this.repo.update(em, c.id, { status: 'معتمد', approved_at: new Date(), approved_by: e.actor.id });
           await this.repo.addEvent(em, 'client-certificate.approved', c.id, { code: c.code, contractId: c.contract_id, customerId: c.customer_id, projectId: c.project_id, certNo: c.cert_no, periodDue: c.period_due, vatAmount: c.vat_amount, payable: c.payable, retentionAmount: c.retention_amount, taxUnapproved: c.tax_unapproved }, e.actor.id);
           await this.audit.record({ action: 'client-certificate.approved', userId: e.actor.id, username: e.actor.username, entity: 'client_certificates', entityId: c.id, details: { payable: c.payable } });
+          await this.auto.post(em, 'client-certificate', c.id, e.actor);
         } else {
           await this.repo.update(em, c.id, { status: to, ...(to === 'ملغي' ? { cancel_reason: 'ألغي من مسار الاعتماد' } : {}) });
           if (to === 'ملغي') await this.numbering.cancel(em, CERT_DOC_TYPE, c.id, e.actor.id, 'ألغي من مسار الاعتماد');
@@ -195,6 +198,7 @@ export class ClientCertificatesService implements OnModuleInit {
       if (cur!.status !== 'ملغي') {
         await this.repo.update(em, id, { status: 'ملغي', cancel_reason: dto.reason!.trim() });
         await this.numbering.cancel(em, CERT_DOC_TYPE, id, u.id, dto.reason!);
+        await this.auto.reverse(em, 'client-certificate', id, u, dto.reason!.trim());
       }
     });
     await this.audit.record({ action: 'client-certificate.cancel', userId: u.id, username: u.username, entity: 'client_certificates', entityId: id, details: { from: c.status, reason: dto.reason }, req });

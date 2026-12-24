@@ -11,6 +11,7 @@ const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
     console.log('[المركز المالي]');
     await page.goto(url + '/app/financial-position');
     await page.waitForSelector('#fpTable');
+    ok(/\/accounting\/statements\?view=position$/.test(page.url()), 'الرابط القديم بيوصل لتبويب المركز المالي في القوائم');
     ok((await page.locator('[data-total]').count()) === 5, 'خمس مجموعات');
     ok((await page.locator('.fp-card[data-key="fixed"]').count()) === 1 && (await page.locator('.fp-card[data-key="capital"]').count()) === 1, 'الأصول ورأس المال');
     await page.click('.fp-card[data-key="customers"]');

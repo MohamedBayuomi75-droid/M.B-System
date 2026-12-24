@@ -298,7 +298,7 @@ export class CostsService {
   private async write(u: AuthUser, id: string, dto: SaveCostDto | null, rev?: number, cancelReason?: string) {
     let saved: J = {};
     await this.data.sync(u, { changes: [] }, {
-      posted: { cancel: !!cancelReason },
+      posted: { cancel: !!cancelReason, reason: cancelReason },
       before: async (qr) => {
         const em = qr.manager;
         const [rows, pools, hidden] = await Promise.all([this.repo.rows(COLL, em), this.repo.doc('costItemPools', em), this.repo.doc('costItemHidden', em)]);
@@ -335,7 +335,7 @@ export class CostsService {
     const id = uid(); await this.write(u, id, dto); return this.get(u, id); }
   async update(u: AuthUser, id: string, dto: UpdateCostDto) { this.assert(u, 'edit'); await this.write(u, id, dto, dto.rev); return this.get(u, id); }
   async remove(u: AuthUser, id: string, rev: number) { this.assert(u, 'delete'); await this.write(u, id, null, rev); return { id, deleted: true }; }
-  /** إلغاء بسبب (سلة، مش حذف نهائي): الطريق الوحيد للتكلفة المرحَّلة — وقيدها بيتعكس من «الترحيل من المستندات» */
+  /** إلغاء بسبب (سلة، مش حذف نهائي): الطريق الوحيد للتكلفة المرحَّلة — وقيدها بيتعكس معاه تلقائي */
   async cancel(u: AuthUser, id: string, dto: CancelCostDto) {
     this.assert(u, 'delete');
     const reason = (dto.reason ?? '').trim();

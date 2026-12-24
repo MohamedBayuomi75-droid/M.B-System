@@ -1,12 +1,10 @@
 import { Component } from '@angular/core';
-import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
-import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_MODALS } from './accounting.base';
+import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_IMPORTS, GL_MODALS } from './accounting.base';
 
 /** المحاسبة العامة — مراكز التكلفة (صفحة مستقلة؛ كانت تبويب جوه accounting.page.ts) */
 @Component({
   selector: 'app-gl-cost-centers',
-  imports: [FormsModule, RouterLink],
+  imports: [...GL_IMPORTS],
   template: GL_HEAD_START + `@if (cc(); as c) { @if (can('add')) { <button type="button" class="btn btn-primary btn-sm" id="btnSyncProjects" [disabled]="saving()" (click)="syncProjects()">مزامنة المشاريع{{ c.projectsWithout.length ? ' (' + c.projectsWithout.length + ' من غير مركز)' : '' }}</button> <button type="button" class="btn btn-outline btn-sm" id="btnAddCc" (click)="openCc(null)">+ مركز تكلفة</button> } }` + GL_HEAD_END + `
       @switch (tab()) {
         @case ('costCenters') {

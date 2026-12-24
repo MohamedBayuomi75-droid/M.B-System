@@ -311,13 +311,13 @@ export class SupplierPaymentsPage implements OnInit {
     try { this.view.set(await firstValueFrom(this.http.get<Pay>(`/api/v1/supplier-payments/${id}`))); this.error.set(''); this.modal.set('view'); }
     catch (e) { this.error.set(errorMessage(e, 'تعذر فتح الدفعة')); }
   }
-  /** إلغاء السند كله بسبب: بيرجّع الباقي على الفواتير، ولو مرحَّل قيده بيتعكس من «الترحيل من المستندات» */
+  /** إلغاء السند كله بسبب: بيرجّع الباقي على الفواتير، ولو مرحَّل قيده بيتعكس معاه */
   async voidPayment(p: Pay) {
     const n = p.batch?.length ?? 1, posted = !!this.jstate()[p.id]?.journal;
     this.busy.set(true);
     try {
       if (!(await cancelWithReason(this.http, `/api/v1/supplier-payments/${p.id}`, p.rev, `إلغاء الدفعة${n > 1 ? ` بكل بنودها (${n})` : ''}. اكتب سبب الإلغاء:`))) return;
-      this.toast.show(posted ? 'اتلغت الدفعة — اعمل القيد العكسي من «الترحيل من المستندات»' : 'اتلغت الدفعة');
+      this.toast.show(posted ? 'اتلغت الدفعة وقيدها اتعكس' : 'اتلغت الدفعة');
       this.close(); await this.load(); void this.loadTreasuries();
     } catch (e) { this.toast.show(errorMessage(e, 'تعذر الإلغاء')); } finally { this.busy.set(false); }
   }

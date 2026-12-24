@@ -146,7 +146,7 @@ describe('10.2 gl journals', () => {
     await postFlow({ date: '2027-02-12', description: 'رأس المال', lines: [L('1213', '100000', '0'), L('3111', '0', '100000')] });
     await postFlow({ date: '2027-02-20', description: 'أجور', lines: [L('5121', '3000', '0', 'PRJ-001'), L('1211', '0', '3000')] });
     const tb = await get(`${G}/reports/trial-balance`, acc.token);
-    expect([tb.balanced, tb.shadow, tb.totals.debit === tb.totals.credit, tb.totals.closeDebit === tb.totals.closeCredit]).toEqual([true, true, true, true]);
+    expect([tb.balanced, tb.shadow, tb.totals.debit === tb.totals.credit, tb.totals.closeDebit === tb.totals.closeCredit]).toEqual([true, false, true, true]);
     const row = (c: string) => tb.rows.find((r: { code: string }) => r.code === c);
     expect([row('1213').closeDebit, row('3111').closeCredit, row('5112').closeDebit]).toEqual(['100000.00', '110020.00', '0.00']);
     // الافتتاحي قبل فترة

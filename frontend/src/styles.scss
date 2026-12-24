@@ -666,8 +666,15 @@ html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }
 
 /* رأس الجدول وصف الإجمالي: حبر سادة موحّد بدل تدرّج مختلف في كل خانة */
 @media screen {
-  .lx .data-table :is(thead th, tfoot th, tfoot td, tr.total th, tr.total td) { background: #2b2620 !important; background-image: none !important; color: #f6f1e4 !important; border-color: #3a342b !important; }
-  .lx .data-table :is(tfoot, tr.total) :is(th, td) { font-weight: 800; border-top: 2px solid #b08a2e !important; }
+  .lx :is(.data-table, #lxTop) :is(thead th, tfoot th, tfoot td, tr.total th, tr.total td) { background: #2b2620 !important; background-image: none !important; color: #f6f1e4 !important; border-color: #3a342b !important; }
+  .lx :is(.data-table, #lxTop) :is(tfoot, tr.total) :is(th, td) { font-weight: 800; border-top: 2px solid #b08a2e !important; } /* #lxTop: مفيش عنصر بالاسم ده، بيرفع الأولوية بس فوق قاعدة الجداول العامة (كان الإجمالي كلامه فاتح على خلفية فاتحة) */
+}
+
+/* مربع الاختيار جوه شريط الفلاتر: حجمه العادي جنب كلامه، مش بعرض الخانة */
+@media screen {
+  .lx .filters-bar > label:has(> input[type='checkbox']) { display: inline-flex !important; flex-direction: row !important; align-items: center !important; gap: 8px; flex: 0 0 auto !important; width: auto !important; align-self: center; white-space: nowrap; }
+  .lx .filters-bar > label:has(> input[type='date']) { min-width: 150px !important; }
+  .lx .filters-bar label input[type='checkbox'] { width: 18px !important; min-width: 18px !important; height: 18px !important; min-height: 18px !important; margin: 0 !important; padding: 0 !important; flex: none !important; accent-color: #b08a2e; }
 }
 
 /* مسار المشروع: خط يتملّى بالذهبي لحد المرحلة الحالية، نبض هادي للعقدة الحالية، كروت الخطوات، وتمييز المتأخر (شكل بس) */

@@ -9,16 +9,22 @@ import { TransactionRunner } from '../common/transaction';
 import { ActivationRepository } from './activation.repository';
 import { NumberingService } from '../numbering/numbering.service';
 import { cairoTodayIso } from '../parties/parties.service';
-import { JournalActionDto, JournalsQuery, LedgerQuery, ReverseJournalDto, SaveJournalDto, UpdateJournalDto, VoucherDto } from './gl.dto';
-import { ACCOUNT_TYPES, J, labelOf, normalSideOf } from './gl-rules';
+import { JournalActionDto, JournalsQuery, ReverseJournalDto, SaveJournalDto, StatementsQuery, TrialBalanceQuery, UpdateJournalDto, VoucherDto } from './gl.dto';
+import { ACCOUNT_TYPES, J, labelOf } from './gl-rules';
 import { JournalsRepository } from './journals.repository';
+import type { Tx } from './funds.repository';
 import { FundsService } from './funds.service';
+import { comparePeriods } from './ledger.service';
+import { CONTROL_PARTIES, PARTY_LABELS, partyKey, partyTypesText } from './parties';
+import { PartiesRepository } from './parties.repository';
+import { sourceLabel } from './posting-templates';
 
 export const JOURNAL_DOC_TYPE = 'gl-journal';
 export const JOURNAL_STATUSES = [{ code: 'draft', label: 'مسودة' }, { code: 'submitted', label: 'في الاعتماد' }, { code: 'approved', label: 'معتمد' }, { code: 'posted', label: 'مرحّل' }, { code: 'cancelled', label: 'ملغي' }] as const;
 const bad = (message: string, code = 'VALIDATION') => new BadRequestException({ statusCode: 400, code, message });
 const VOUCHER_DOC_TYPE = 'gl-voucher';
 const VOUCHER_PREFIX = { RV: 'RV', PV: 'CPV', TV: 'TV' } as const;
+interface SectionAccount { code: string; name: string; amount: string; previous?: string }
 const conflict = () => new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'القيد اتعدّل من مستخدم تاني — حدّث الصفحة' });
 /** رسايل أخطاء الثوابت اللي القاعدة بترفعها (لو حاجة عدّت من الخدمة) */
 const DB_ERRORS: [RegExp, string][] = [
@@ -26,19 +32,24 @@ const DB_ERRORS: [RegExp, string][] = [
   [/GL_COST_CENTER_REQUIRED/, 'فيه حساب محتاج مركز تكلفة'], [/GL_NO_PERIOD/, 'مفيش فترة مالية لتاريخ القيد'], [/GL_PERIOD_CLOSED/, 'الفترة المالية لتاريخ القيد مقفولة'],
   [/GL_POSTED_IMMUTABLE/, 'القيد المرحّل مايتعدّلش — التصحيح بقيد عكسي'], [/GL_LINES_LOCKED/, 'سطور القيد ماتتعدّلش غير وهو مسودة'], [/ck_gl_journals_poster/, 'الترحيل لازم يكون من شخص غير اللي عمل القيد'],
 ];
-const dbMessage = (e: unknown) => { const m = String((e as Error)?.message || ''); const hit = DB_ERRORS.find(([re]) => re.test(m)); return hit ? hit[1] : null; };
+export const dbMessage = (e: unknown) => { const m = String((e as Error)?.message || ''); const hit = DB_ERRORS.find(([re]) => re.test(m)); return hit ? hit[1] : null; };
 
 /**
  * القيود اليومية (10.2، DEC-0148 د-4/د-5؛ Policy D): مسودة ← إرسال لمحرك الاعتمادات (المسار من الإعداد، وفصل المهام إلزامي) ← معتمد ← **ترحيل**.
  *  - المعتمد مش مرحّل؛ الترحيل للمدير المالي (صلاحية الفترات)، ومن شخص غير اللي عمل القيد، وفي فترة مفتوحة، والرقم `JV-` وقته.
  *  - المرحّل مابيتعدّلش (في القاعدة كمان)؛ التصحيح بقيد عكسي مربوط بالأصل بيمشي نفس الدورة.
- *  - وضع ظل: الأرصدة والتقارير من القيود المرحّلة بس، ومش رسمية لحد التفعيل (10.8).
+ *  - الأرصدة والتقارير من القيود المرحّلة بس.
  */
 @Injectable()
 export class JournalsService implements OnModuleInit {
-  constructor(private readonly repo: JournalsRepository, private readonly activation: ActivationRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly approvals: ApprovalsService, private readonly funds: FundsService) {}
+  constructor(private readonly repo: JournalsRepository, private readonly activation: ActivationRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly approvals: ApprovalsService, private readonly funds: FundsService, private readonly parties: PartiesRepository) {}
 
   onModuleInit() {
+    // سند الخزنة بيترحّل مع اعتماده، فالفترة والرصيد بيتفحصوا جوه معاملة الاعتماد
+    this.approvals.beforeFinalApprove(JOURNAL_DOC_TYPE, async (em, id) => {
+      const j = await this.repo.one(id, em);
+      if (j?.voucher_type) await this.assertPostable(em!, j);
+    });
     this.approvals.onFinalStatus(JOURNAL_DOC_TYPE, async (e) => {
       await this.tx.run(async (em) => {
         const j = await this.repo.one(e.documentId, em, true);
@@ -46,6 +57,7 @@ export class JournalsService implements OnModuleInit {
         const to = e.status === 'Approved' ? 'approved' : 'draft';
         await this.repo.update(em, j.id, { status: to });
         await this.repo.addEvent(em, to === 'approved' ? 'gl-journal.approved' : 'gl-journal.returned', j.id, { id: j.id, approval: e.status }, e.actor.id);
+        if (to === 'approved' && j.voucher_type && j.created_by !== e.actor.id) { await this.assertPostable(em, j); await this.finalize(em, j, e.actor); }
       });
     });
   }
@@ -58,12 +70,25 @@ export class JournalsService implements OnModuleInit {
     return j;
   }
 
+  /** طرف السطر: إلزامي على حسابات المراقبة ومن النوع المسموح عليها، وممنوع على غيرها */
+  private async lineParty(n: number, a: J, type?: string, id?: string): Promise<{ party_type: string | null; party_id: string | null }> {
+    const rule = CONTROL_PARTIES[a.system_key ?? ''];
+    if (!type && !id) {
+      if (rule?.required) throw bad(`السطر ${n}: الحساب ${a.code} حساب مراقبة — لازم تختار الطرف (${partyTypesText(rule.types)})`, 'PARTY_REQUIRED');
+      return { party_type: null, party_id: null };
+    }
+    if (!rule) throw bad(`السطر ${n}: الحساب ${a.code} مش حساب مراقبة — شيل الطرف`);
+    if (!type || !id || !rule.types.includes(type)) throw bad(`السطر ${n}: الحساب ${a.code} محتاج ${partyTypesText(rule.types)}`, 'PARTY_REQUIRED');
+    if (!(await this.parties.exists(type, id))) throw bad(`السطر ${n}: ${PARTY_LABELS[type]} غير موجود`);
+    return { party_type: type, party_id: id };
+  }
   /** السطور بعد التحقق: حساب تحليلي شغّال، ومركز تكلفة شغّال (وإلزامي لو الحساب بيطلبه)، وكل سطر مدين أو دائن بس */
   private async normalize(dto: SaveJournalDto) {
     const [accounts, centers] = await Promise.all([this.repo.accounts(), this.repo.costCenters()]);
     const acc = new Map(accounts.map((a) => [a.id, a])), ccs = new Map(centers.map((c) => [c.id, c]));
     if (!Array.isArray(dto.lines) || dto.lines.length < 2) throw bad('القيد لازم يبقى فيه سطرين على الأقل');
-    const lines = dto.lines.map((l, i) => {
+    const lines: { account_id: string; cost_center_id: string | null; debit: string; credit: string; description: string; party_type: string | null; party_id: string | null }[] = [];
+    for (const [i, l] of dto.lines.entries()) {
       const n = i + 1, a = acc.get(l.accountId);
       if (!a) throw bad(`السطر ${n}: اختار الحساب`);
       if (a.child_count > 0) throw bad(`السطر ${n}: الحساب ${a.code} مش تحليلي (ليه فروع) — اختار حساب من المستوى الأخير`);
@@ -73,8 +98,8 @@ export class JournalsService implements OnModuleInit {
       let cc = null;
       if (l.costCenterId) { cc = ccs.get(l.costCenterId); if (!cc) throw bad(`السطر ${n}: مركز التكلفة غير موجود`); if (!cc.active) throw bad(`السطر ${n}: مركز التكلفة ${cc.code} موقوف`); }
       if (a.requires_cost_center && !cc) throw bad(`السطر ${n}: الحساب ${a.code} محتاج مركز تكلفة`);
-      return { account_id: a.id, cost_center_id: cc?.id ?? null, debit: d.toFixed(), credit: c.toFixed(), description: (l.description || '').trim() };
-    });
+      lines.push({ account_id: a.id, cost_center_id: cc?.id ?? null, debit: d.toFixed(), credit: c.toFixed(), description: (l.description || '').trim(), ...(await this.lineParty(n, a, l.partyType, l.partyId)) });
+    }
     const debit = Money.sum(lines.map((l) => l.debit)), credit = Money.sum(lines.map((l) => l.credit));
     return { lines, debit, credit, balanced: debit.eq(credit) };
   }
@@ -82,7 +107,7 @@ export class JournalsService implements OnModuleInit {
   private view(j: J, names: Map<string, string>) {
     return {
       id: j.id, number: j.number, date: j.date, description: j.description, status: j.status, statusLabel: labelOf(JOURNAL_STATUSES, j.status), source: j.source,
-      voucherType: j.voucher_type ?? null, voucherNo: j.voucher_no ?? null, reversalOf: j.reversal_of, reversedBy: j.reversed_by, sourceType: j.source_type, sourceId: j.source_id, batchId: j.batch_id, total: Money.of(j.total).toFixed(2), createdBy: names.get(j.created_by) || '', createdById: j.created_by,
+      voucherType: j.voucher_type ?? null, voucherNo: j.voucher_no ?? null, reversalOf: j.reversal_of, reversedBy: j.reversed_by, sourceType: j.source_type, sourceId: j.source_id, sourceLabel: sourceLabel(j.source_type), batchId: j.batch_id, total: Money.of(j.total).toFixed(2), createdBy: names.get(j.created_by) || '', createdById: j.created_by,
       postedBy: j.posted_by ? names.get(j.posted_by) || '' : '', postedAt: j.posted_at, cancelReason: j.cancel_reason, approvalRequestId: j.approval_request_id, rev: j.row_version,
     };
   }
@@ -99,27 +124,33 @@ export class JournalsService implements OnModuleInit {
     const count = (st: string) => rows.filter((r) => r.status === st).length;
     return { statuses: JOURNAL_STATUSES, cards: { draft: count('draft'), submitted: count('submitted'), approved: count('approved'), posted: count('posted') }, rows: list.map((r) => this.view(r, names)) };
   }
+  /** القيد بيتفتح من صفحة القيود، ومن دفتر الأستاذ لصاحب تقارير المحاسبة */
   async get(u: AuthUser, id: string) {
-    this.assert(u, 'gl.journals', 'view');
+    if (!hasPagePermission(u.permissions, 'gl.reports', 'view')) this.assert(u, 'gl.journals', 'view');
     const j = await this.must(id);
     const [lines, names] = await Promise.all([this.repo.lines(id), this.names()]);
+    const parties = await this.parties.names(lines.map((l) => ({ type: l.party_type, id: l.party_id })));
     const debit = Money.sum(lines.map((l) => l.debit)), credit = Money.sum(lines.map((l) => l.credit));
     const related = await Promise.all([j.reversal_of, j.reversed_by].map(async (x) => (x ? (await this.repo.one(x))?.number || 'مسودة' : null)));
     return {
       ...this.view(j, names), reversalOfNumber: related[0], reversedByNumber: related[1],
+      sourceParentId: /^expense-payment(-reversal)?$/.test(j.source_type ?? '') ? await this.repo.expenseOfPayment(j.source_id) : null,
       approvalStatus: j.approval_request_id ? await this.repo.approvalStatus(j.approval_request_id) : null,
       lines: lines.map((l) => ({ lineNo: l.line_no, accountId: l.account_id, accountCode: l.account_code, accountName: l.account_name, costCenterId: l.cost_center_id, costCenterCode: l.cc_code, costCenterName: l.cc_name,
-        debit: Money.of(l.debit).toFixed(2), credit: Money.of(l.credit).toFixed(2), description: l.description })),
+        partyType: l.party_type, partyId: l.party_id, partyLabel: l.party_type ? PARTY_LABELS[l.party_type] || '' : '', partyName: l.party_id ? parties.get(partyKey(l.party_type, l.party_id)) || l.party_id : '',
+        // العرض بخانتين؛ والقيمة بالظبط (6 خانات) لنموذج التعديل
+        debit: Money.of(l.debit).toFixed(2), credit: Money.of(l.credit).toFixed(2), debitExact: Money.of(l.debit).toFixed(), creditExact: Money.of(l.credit).toFixed(), description: l.description })),
       totals: { debit: debit.toFixed(2), credit: credit.toFixed(2), difference: debit.minus(credit).toFixed(2), balanced: debit.eq(credit) },
     };
   }
-  /** خيارات النموذج: الحسابات التحليلية الشغّالة، ومراكز التكلفة الشغّالة */
+  /** خيارات النموذج: الحسابات التحليلية الشغّالة (وطرف حسابات المراقبة)، ومراكز التكلفة الشغّالة */
   async formOptions(u: AuthUser) {
-    this.assert(u, 'gl.journals', 'view');
+    if (!hasPagePermission(u.permissions, 'gl.reports', 'view')) this.assert(u, 'gl.journals', 'view');
     const [accounts, centers] = await Promise.all([this.repo.accounts(), this.repo.costCenters()]);
     return {
       today: cairoTodayIso(), statuses: JOURNAL_STATUSES,
-      accounts: accounts.filter((a) => a.child_count === 0 && a.active).map((a) => ({ id: a.id, code: a.code, name: a.name, type: a.type, requiresCostCenter: a.requires_cost_center })),
+      accounts: accounts.filter((a) => a.child_count === 0 && a.active).map((a) => ({ id: a.id, code: a.code, name: a.name, type: a.type, requiresCostCenter: a.requires_cost_center, partyTypes: CONTROL_PARTIES[a.system_key ?? '']?.types ?? [], partyRequired: !!CONTROL_PARTIES[a.system_key ?? '']?.required })),
+      partyTypes: Object.entries(PARTY_LABELS).map(([code, label]) => ({ code, label })),
       costCenters: centers.filter((c) => c.active).map((c) => ({ id: c.id, code: c.code, name: c.name })),
     };
   }
@@ -135,7 +166,7 @@ export class JournalsService implements OnModuleInit {
     });
     return this.get(u, id);
   }
-  /** سند قبض (RV) / صرف (PV) / تحويل (TV): قيد يومية مسودة برقم سند، وبيمشي نفس دورة الإرسال والاعتماد والترحيل */
+  /** سند قبض (RV) / صرف (PV) / تحويل (TV): قيد يومية مسودة برقم سند، وبيترحّل مع اعتماده (من شخص غير اللي عمله) */
   async createVoucher(u: AuthUser, dto: VoucherDto) {
     this.assert(u, 'gl.journals', 'add');
     const amount = Money.of(dto.amount).round();
@@ -158,12 +189,13 @@ export class JournalsService implements OnModuleInit {
       if (treasuries.some((t) => t.account_id === dto.accountId)) throw bad('للنقل بين الخزاين استخدم سند التحويل', 'USE_TRANSFER');
       other = dto.accountId;
     }
+    const party = dto.type === 'TV' ? {} : { partyType: dto.partyType, partyId: dto.partyId };
     const money = amount.toFixed(), note = dto.description.trim();
     // القبض: الخزنة مدينة. الصرف: الخزنة دائنة. التحويل: من (دائن) إلى (مدين)
     const [debitId, creditId] = dto.type === 'RV' ? [main.account_id, other] : [other, main.account_id];
     const n = await this.normalize({ date: dto.date, description: note, lines: [
-      { accountId: debitId, costCenterId: debitId === other ? dto.costCenterId : undefined, debit: money, credit: '0', description: note },
-      { accountId: creditId, costCenterId: creditId === other ? dto.costCenterId : undefined, debit: '0', credit: money, description: note },
+      { accountId: debitId, costCenterId: debitId === other ? dto.costCenterId : undefined, ...(debitId === other ? party : {}), debit: money, credit: '0', description: note },
+      { accountId: creditId, costCenterId: creditId === other ? dto.costCenterId : undefined, ...(creditId === other ? party : {}), debit: '0', credit: money, description: note },
     ] });
     const id = randomUUID();
     await this.tx.run(async (em) => {
@@ -202,6 +234,8 @@ export class JournalsService implements OnModuleInit {
     const lines = await this.repo.lines(id);
     const d = Money.sum(lines.map((l) => l.debit)), c = Money.sum(lines.map((l) => l.credit));
     if (lines.length < 2 || !d.eq(c) || d.isZero()) throw bad(`القيد مش متوازن (مدين ${d.toFixed(2)} ≠ دائن ${c.toFixed(2)})`, 'UNBALANCED');
+    // المسودات القديمة (قبل إلزام الطرف): بتتفحص هنا قبل الاعتماد
+    if (j.source === 'manual') for (const l of lines) await this.lineParty(l.line_no, { code: l.account_code, system_key: l.system_key }, l.party_type ?? undefined, l.party_id ?? undefined);
     const per = await this.repo.periodStatus(j.date);
     if (!per) throw bad('مفيش فترة مالية لتاريخ القيد — اعمل السنة المالية الأول', 'NO_PERIOD');
     if (per !== 'open') throw bad('الفترة المالية لتاريخ القيد مقفولة', 'PERIOD_CLOSED');
@@ -243,23 +277,30 @@ export class JournalsService implements OnModuleInit {
         if (j.batch_id) throw bad('القيد ده جزء من دفعة ترحيل — الترحيل من الدفعة', 'IN_BATCH');
         if (j.status !== 'approved') throw bad(`القيد «${labelOf(JOURNAL_STATUSES, j.status)}» — الترحيل للمعتمد بس (المعتمد مش مرحّل)`, 'NOT_APPROVED');
         if (j.created_by === u.id) throw bad('الترحيل لازم يكون من شخص غير اللي عمل القيد', 'SOD');
-        const per = await this.repo.periodStatus(j.date, em);
-        if (per !== 'open') throw bad(per ? 'الفترة المالية لتاريخ القيد مقفولة' : 'مفيش فترة مالية لتاريخ القيد', 'PERIOD_CLOSED');
+        await this.assertPostable(em, j);
         if (j.reversal_of) { const o = await this.must(j.reversal_of, em, true); if (o.status !== 'posted' || o.reversed_by) throw bad('القيد الأصلي اتعكس بالفعل أو مش مرحّل'); }
-        // أي قيد (سند أو يدوي أو عكسي) صافيه دائن على خزنة/بنك/عُهدة مايترحّلش لو رصيدها المرحَّل أقل منه
-        const out = new Map<string, Money>();
-        for (const l of await this.repo.lines(id, em)) out.set(l.account_id, (out.get(l.account_id) ?? Money.zero()).plus(l.credit).minus(l.debit));
-        const cash = new Set(await this.funds.cashAccounts([...out.keys()], em));
-        for (const [accountId, net] of out) if (cash.has(accountId) && net.cmp('0') > 0) await this.funds.assertFunds(em, accountId, net, true);
-        const year = j.date.slice(0, 4);
-        const n = await this.numbering.issue(em, `gl.journal.${year}`, JOURNAL_DOC_TYPE, id, u.id);
-        const number = `JV-${year}-${String(n).padStart(5, '0')}`;
-        await this.repo.update(em, id, { status: 'posted', number, posted_by: u.id, posted_at: new Date() });
-        if (j.reversal_of) await this.repo.update(em, j.reversal_of, { reversed_by: id });
-        await this.repo.addEvent(em, 'gl-journal.posted', id, { id, number, date: j.date, total: Money.of(j.total).toFixed(2), reversalOf: j.reversal_of }, u.id);
+        await this.finalize(em, j, u);
       });
     } catch (e) { const m = dbMessage(e); if (m) throw bad(m, 'GL_INVARIANT'); throw e; }
     return this.get(u, id);
+  }
+  /** الفترة مفتوحة، والقيد (سند أو يدوي أو عكسي) اللي صافيه دائن على خزنة/بنك/عُهدة رصيدها المرحَّل يكفيه */
+  private async assertPostable(em: Tx, j: J): Promise<void> {
+    const per = await this.repo.periodStatus(j.date, em);
+    if (per !== 'open') throw bad(per ? 'الفترة المالية لتاريخ القيد مقفولة' : 'مفيش فترة مالية لتاريخ القيد', 'PERIOD_CLOSED');
+    const out = new Map<string, Money>();
+    for (const l of await this.repo.lines(j.id, em)) out.set(l.account_id, (out.get(l.account_id) ?? Money.zero()).plus(l.credit).minus(l.debit));
+    const cash = new Set(await this.funds.cashAccounts([...out.keys()], em));
+    for (const [accountId, net] of out) if (cash.has(accountId) && net.cmp('0') > 0) await this.funds.assertFunds(em, accountId, net, true);
+  }
+  /** رقم القيد وتحويله لمرحَّل، وربط القيد العكسي بأصله */
+  private async finalize(em: Tx, j: J, u: AuthUser): Promise<void> {
+    const year = j.date.slice(0, 4);
+    const n = await this.numbering.issue(em, `gl.journal.${year}`, JOURNAL_DOC_TYPE, j.id, u.id);
+    const number = `JV-${year}-${String(n).padStart(5, '0')}`;
+    await this.repo.update(em, j.id, { status: 'posted', number, posted_by: u.id, posted_at: new Date() });
+    if (j.reversal_of) await this.repo.update(em, j.reversal_of, { reversed_by: j.id });
+    await this.repo.addEvent(em, 'gl-journal.posted', j.id, { id: j.id, number, date: j.date, total: Money.of(j.total).toFixed(2), reversalOf: j.reversal_of }, u.id);
   }
   /** القيد العكسي: مسودة جديدة بنفس السطور معكوسة ومربوطة بالأصل — وبتمشي نفس الدورة (اعتماد ثم ترحيل) */
   async reverse(u: AuthUser, id: string, dto: ReverseJournalDto) {
@@ -276,144 +317,133 @@ export class JournalsService implements OnModuleInit {
       if (dto.date < j.date) throw bad('تاريخ القيد العكسي مايبقاش قبل تاريخ القيد الأصلي');
       const lines = await this.repo.lines(id, em);
       await this.repo.insert(em, { id: rid, date: dto.date, description: `عكس ${j.number}: ${reason}`, reversal_of: id, total: j.total, created_by: u.id, source: 'reversal' });
-      await this.repo.replaceLines(em, rid, lines.map((l) => ({ account_id: l.account_id, cost_center_id: l.cost_center_id, debit: l.credit, credit: l.debit, description: l.description })));
+      await this.repo.replaceLines(em, rid, lines.map((l) => ({ account_id: l.account_id, cost_center_id: l.cost_center_id, debit: l.credit, credit: l.debit, description: l.description, party_type: l.party_type, party_id: l.party_id })));
       await this.repo.addEvent(em, 'gl-journal.created', rid, { id: rid, reversalOf: id }, u.id);
     }).catch((e) => { if (/uq_gl_journals_reversal/.test(String(e?.message))) throw bad('فيه قيد عكسي للقيد ده لسه مفتوح'); throw e; });
     return this.get(u, rid);
   }
 
-  // ======================= ميزان المراجعة وكشف الحساب (من القيود المرحّلة بس)
-  async trialBalance(u: AuthUser, q: LedgerQuery) {
+  // ======================= ميزان المراجعة (من القيود المرحّلة بس)
+  /** لكل حساب: الافتتاحي والحركة والختامي. `level` بيجمّع الفروع على حسابات المستوى المطلوب، و`q` بيفلتر الصفوف (بكود أو اسم) من غير ما يغيّر إجمالي الميزان */
+  async trialBalance(u: AuthUser, q: TrialBalanceQuery) {
     this.assert(u, 'gl.reports', 'view');
     const [accounts, lines] = await Promise.all([this.repo.accounts(), this.repo.postedLines({ to: q.to, costCenterId: q.costCenterId })]);
+    const level = Number(q.level || 0), byId = new Map(accounts.map((a) => [a.id, a]));
+    const groupOf = (id: string) => { let a = byId.get(id); while (level && a && a.level > level && a.parent_id) a = byId.get(a.parent_id); return a?.id ?? id; };
     const acc = new Map<string, { open: Money; debit: Money; credit: Money }>();
     for (const l of lines) {
-      const a = acc.get(l.account_id) ?? { open: Money.zero(), debit: Money.zero(), credit: Money.zero() };
+      const id = level ? groupOf(l.account_id) : l.account_id;
+      const a = acc.get(id) ?? { open: Money.zero(), debit: Money.zero(), credit: Money.zero() };
       if (q.from && l.date < q.from) a.open = a.open.plus(l.debit).minus(l.credit);
       else { a.debit = a.debit.plus(l.debit); a.credit = a.credit.plus(l.credit); }
-      acc.set(l.account_id, a);
+      acc.set(id, a);
     }
     const split = (m: Money) => ({ debit: m.isNegative() ? '0.00' : m.toFixed(2), credit: m.isNegative() ? m.neg().toFixed(2) : '0.00' });
-    const tot = { openDebit: Money.zero(), openCredit: Money.zero(), debit: Money.zero(), credit: Money.zero(), closeDebit: Money.zero(), closeCredit: Money.zero() };
-    const rows = accounts.filter((a) => acc.has(a.id)).map((a) => {
-      const x = acc.get(a.id)!, close = x.open.plus(x.debit).minus(x.credit), o = split(x.open), c = split(close);
-      tot.openDebit = tot.openDebit.plus(o.debit); tot.openCredit = tot.openCredit.plus(o.credit); tot.debit = tot.debit.plus(x.debit); tot.credit = tot.credit.plus(x.credit);
-      tot.closeDebit = tot.closeDebit.plus(c.debit); tot.closeCredit = tot.closeCredit.plus(c.credit);
-      return { accountId: a.id, code: a.code, name: a.name, type: a.type, typeLabel: labelOf(ACCOUNT_TYPES, a.type), openDebit: o.debit, openCredit: o.credit,
-        debit: x.debit.toFixed(2), credit: x.credit.toFixed(2), closeDebit: c.debit, closeCredit: c.credit };
-    });
-    const t = Object.fromEntries(Object.entries(tot).map(([k, v]) => [k, v.toFixed(2)]));
-    return { filter: { from: q.from || '', to: q.to || '', costCenterId: q.costCenterId || '' }, rows, totals: t, balanced: tot.closeDebit.eq(tot.closeCredit) && tot.debit.eq(tot.credit), shadow: await this.activation.isShadow() };
-  }
-  /** كشف حساب: الرصيد الافتتاحي، والحركات بالرصيد الجاري (بطبيعة الحساب)، والختامي. الحساب الأب = مجموع فروعه */
-  async statement(u: AuthUser, accountId: string, q: LedgerQuery) {
-    this.assert(u, 'gl.statements', 'view');
-    const accounts = await this.repo.accounts();
-    const a = accounts.find((x) => x.id === accountId);
-    if (!a) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'الحساب غير موجود' });
-    const ids = new Set([a.id]); let grew = true;
-    while (grew) { grew = false; for (const x of accounts) if (x.parent_id && ids.has(x.parent_id) && !ids.has(x.id)) { ids.add(x.id); grew = true; } }
-    const all = (await this.repo.postedLines({ to: q.to, costCenterId: q.costCenterId })).filter((l) => ids.has(l.account_id));
-    const side = normalSideOf(a.type, a.code), sign = (d: string, c: string) => (side === 'debit' ? Money.of(d).minus(c) : Money.of(c).minus(d));
-    let bal = Money.zero();
-    for (const l of all) if (q.from && l.date < q.from) bal = bal.plus(sign(l.debit, l.credit));
-    const opening = bal;
-    const codes = new Map(accounts.map((x) => [x.id, x.code]));
-    const rows = all.filter((l) => !q.from || l.date >= q.from).map((l) => {
-      bal = bal.plus(sign(l.debit, l.credit));
-      return { journalId: l.journal_id, number: l.number, date: l.date, description: l.description || l.journal_description, accountCode: codes.get(l.account_id), costCenter: l.cc_code || '',
-        debit: Money.of(l.debit).toFixed(2), credit: Money.of(l.credit).toFixed(2), balance: bal.toFixed(2) };
-    });
-    return {
-      account: { id: a.id, code: a.code, name: a.name, type: a.type, typeLabel: labelOf(ACCOUNT_TYPES, a.type), normalSide: side, includesChildren: ids.size > 1 },
-      filter: { from: q.from || '', to: q.to || '', costCenterId: q.costCenterId || '' }, opening: opening.toFixed(2), rows,
-      totals: { debit: Money.sum(rows.map((r) => r.debit)).toFixed(2), credit: Money.sum(rows.map((r) => r.credit)).toFixed(2) }, closing: bal.toFixed(2), shadow: await this.activation.isShadow(),
-    };
+    const zero = () => ({ openDebit: Money.zero(), openCredit: Money.zero(), debit: Money.zero(), credit: Money.zero(), closeDebit: Money.zero(), closeCredit: Money.zero() });
+    const tot = zero(), shown = zero(), text = (q.q || '').trim();
+    const rows: { accountId: string; code: string; name: string; type: string; typeLabel: string; level: number; openDebit: string; openCredit: string; debit: string; credit: string; closeDebit: string; closeCredit: string }[] = [];
+    for (const a of accounts) {
+      const x = acc.get(a.id); if (!x) continue;
+      const close = x.open.plus(x.debit).minus(x.credit), o = split(x.open), c = split(close);
+      const add = (t: typeof tot) => {
+        t.openDebit = t.openDebit.plus(o.debit); t.openCredit = t.openCredit.plus(o.credit); t.debit = t.debit.plus(x.debit); t.credit = t.credit.plus(x.credit);
+        t.closeDebit = t.closeDebit.plus(c.debit); t.closeCredit = t.closeCredit.plus(c.credit);
+      };
+      add(tot);
+      if (text && !a.code.startsWith(text) && !a.name.includes(text)) continue;
+      add(shown);
+      rows.push({ accountId: a.id, code: a.code, name: a.name, type: a.type, typeLabel: labelOf(ACCOUNT_TYPES, a.type), level: a.level, openDebit: o.debit, openCredit: o.credit,
+        debit: x.debit.toFixed(2), credit: x.credit.toFixed(2), closeDebit: c.debit, closeCredit: c.credit });
+    }
+    const fixed = (t: typeof tot) => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, v.toFixed(2)]));
+    return { filter: { from: q.from || '', to: q.to || '', costCenterId: q.costCenterId || '', level: q.level || '', q: text }, rows, totals: fixed(tot), shownTotals: text ? fixed(shown) : null,
+      balanced: tot.closeDebit.eq(tot.closeCredit) && tot.debit.eq(tot.credit), shadow: await this.activation.isShadow() };
   }
 
   // ======================= 10.7 القوائم المالية وقيد إقفال السنة
   /**
-   * قايمة الدخل (للفترة، والإقفال مش داخل فيها) والميزانية (لحد آخر الفترة، وفيها ربح السنة اللي لسه ماتقفلش) وربحية كل مركز تكلفة.
-   * فلتر مركز التكلفة بيطلع قايمة دخل المشروع بس (الميزانية للشركة). وضع ظل.
+   * قايمة الدخل (للفترة، والإقفال مش داخل فيها): الإيرادات − تكاليف المشروعات (5) = مجمل ربح المشروعات، ثم − المصروفات (6) = صافي الربح.
+   * والميزانية (لحد آخر الفترة، وفيها ربح السنة اللي لسه ماتقفلش)، وربحية كل مركز تكلفة. وفترة تانية للمقارنة (`previous` على كل بند) لو مطلوبة.
+   * فلتر مركز التكلفة بيطلع قايمة دخل المشروع بس (الميزانية للشركة).
    */
-  async statements(u: AuthUser, q: LedgerQuery) {
+  async statements(u: AuthUser, q: StatementsQuery) {
     this.assert(u, 'gl.reports', 'view');
-    const to = q.to || cairoTodayIso(); const from = q.from || `${to.slice(0, 4)}-01-01`;
+    const { from, to, compare } = comparePeriods(q);
     const [accounts, centers] = await Promise.all([this.repo.accounts(), this.repo.costCenters()]);
-    const byId = new Map(accounts.map((a) => [a.id, a]));
+    const byId = new Map(accounts.map((a) => [a.id, a])), byCode = new Map(accounts.map((x) => [x.code, x]));
     const groupOf = (a: J) => { let g = a; while (g.parent_id && byId.get(g.parent_id)?.level >= 2) g = byId.get(g.parent_id)!; return g.level >= 2 ? g : a; };
+    const figures = async (a: string, b: string) => {
+      const [income, bs] = await Promise.all([this.incomeFigures(byId, a, b, q.costCenterId), q.costCenterId ? null : this.balanceFigures(byId, b)]);
+      return { ...income, bs };
+    };
+    const [cur, prev] = await Promise.all([figures(from, to), compare ? figures(compare.from, compare.to) : null]);
+    const val = (m: Map<string, Money> | undefined, id: string) => m?.get(id) ?? Money.zero();
+    /** بنود مجمّعة: كل مجموعة بإجماليها وحساباتها، وقيمة فترة المقارنة لو فيه */
+    const section = (now: Map<string, Money>, old: Map<string, Money> | undefined, pick: (a: J) => boolean, groupBy: (a: J) => J = groupOf) => {
+      const groups = new Map<string, { code: string; name: string; total: Money; previous: Money; accounts: SectionAccount[] }>();
+      let total = Money.zero(), before = Money.zero();
+      for (const id of new Set([...now.keys(), ...(old?.keys() ?? [])])) {
+        const a = byId.get(id)!, v = val(now, id), p = val(old, id);
+        if (!pick(a) || (v.isZero() && p.isZero())) continue;
+        const g = groupBy(a), x = groups.get(g.code) ?? { code: g.code, name: g.name, total: Money.zero(), previous: Money.zero(), accounts: [] as SectionAccount[] };
+        x.total = x.total.plus(v); x.previous = x.previous.plus(p); total = total.plus(v); before = before.plus(p);
+        x.accounts.push({ code: a.code, name: a.name, amount: v.toFixed(2), ...(old ? { previous: p.toFixed(2) } : {}) }); groups.set(g.code, x);
+      }
+      const list = [...groups.values()].sort((a, b) => a.code.localeCompare(b.code)).map(({ previous, ...g }) => ({ ...g, total: g.total.toFixed(2), ...(old ? { previous: previous.toFixed(2) } : {}), accounts: g.accounts.sort((a, b) => a.code.localeCompare(b.code)) }));
+      return { groups: list, total: total.toFixed(2), ...(old ? { previous: before.toFixed(2) } : {}) };
+    };
     // ---- قايمة الدخل
-    const isLines = await this.repo.postedLines({ from, to, costCenterId: q.costCenterId, excludeClosing: true });
-    const amt = new Map<string, Money>(); const ccAmt = new Map<string, { rev: Money; exp: Money }>();
-    for (const l of isLines) {
-      const a = byId.get(l.account_id); if (!a || (a.type !== 'revenue' && a.type !== 'expense')) continue;
-      const v = a.type === 'revenue' ? Money.of(l.credit).minus(l.debit) : Money.of(l.debit).minus(l.credit);
-      amt.set(a.id, (amt.get(a.id) ?? Money.zero()).plus(v));
-      const k = l.cost_center_id || '';
-      const c = ccAmt.get(k) ?? { rev: Money.zero(), exp: Money.zero() };
-      if (a.type === 'revenue') c.rev = c.rev.plus(v); else c.exp = c.exp.plus(v);
-      ccAmt.set(k, c);
-    }
-    const section = (type: string) => {
-      const groups = new Map<string, { code: string; name: string; total: Money; accounts: { code: string; name: string; amount: string }[] }>();
-      for (const [id, v] of amt) {
-        const a = byId.get(id)!; if (a.type !== type || v.isZero()) continue;
-        const g = groupOf(a);
-        const x = groups.get(g.id) ?? { code: g.code, name: g.name, total: Money.zero(), accounts: [] as { code: string; name: string; amount: string }[] };
-        x.total = x.total.plus(v); x.accounts.push({ code: a.code, name: a.name, amount: v.toFixed(2) }); groups.set(g.id, x);
-      }
-      const list = [...groups.values()].sort((a, b) => a.code.localeCompare(b.code)).map((g) => ({ ...g, total: g.total.toFixed(2), accounts: g.accounts.sort((a, b) => a.code.localeCompare(b.code)) }));
-      return { groups: list, total: Money.sum(list.map((g) => g.total)).toFixed(2) };
-    };
-    const revenue = section('revenue'), expenses = section('expense');
-    const net = Money.of(revenue.total).minus(expenses.total);
+    const pnl = (pick: (a: J) => boolean, groupBy?: (a: J) => J) => section(cur.amt, prev?.amt, pick, groupBy);
+    const isCost = (a: J) => a.type === 'expense' && a.code.startsWith('5');
+    const revenue = pnl((a) => a.type === 'revenue'), expenses = pnl((a) => a.type === 'expense'), costs = pnl(isCost), overhead = pnl((a) => a.type === 'expense' && !isCost(a));
+    const minus = (x: string | undefined, y: string | undefined) => Money.of(x ?? '0').minus(y ?? '0').toFixed(2);
+    const net = minus(revenue.total, expenses.total), projectsGross = minus(revenue.total, costs.total);
+    const companyLayout = { revenue, costs, grossProfit: projectsGross, expenses: overhead, netProfit: net,
+      ...(prev ? { previous: { grossProfit: minus(revenue.previous, costs.previous), netProfit: minus(revenue.previous, expenses.previous) } } : {}) };
     // تبويب «قائمة دخل المشروع» زي H@rdsoft: إجمالي الربح = الإيراد − التكاليف المباشرة (المواد والعمالة والمعدات ومقاولي الباطن: 511 إلى 514)، وصافي الربح بعد الاستقطاعات والمصروفات غير المباشرة
-    const DIRECT = ['511', '512', '513', '514', '517'];
-    const byCode = new Map(accounts.map((x) => [x.code, x]));
-    const split = (direct: boolean) => {
-      const groups = new Map<string, { code: string; name: string; total: Money }>();
-      for (const [id, v] of amt) {
-        const a = byId.get(id)!; if (a.type !== 'expense' || v.isZero() || DIRECT.includes(a.code.slice(0, 3)) !== direct) continue;
-        const key = a.code.slice(0, 3);
-        const g = groups.get(key) ?? { code: key, name: byCode.get(key)?.name ?? key, total: Money.zero() };
-        g.total = g.total.plus(v); groups.set(key, g);
-      }
-      const list = [...groups.values()].sort((x, y) => x.code.localeCompare(y.code)).map((g) => ({ ...g, total: g.total.toFixed(2) }));
-      return { groups: list, total: Money.sum(list.map((g) => g.total)).toFixed(2) };
-    };
-    const direct = split(true), indirect = split(false);
+    const DIRECT = ['511', '512', '513', '514', '517'], third = (a: J) => byCode.get(a.code.slice(0, 3)) ?? { code: a.code.slice(0, 3), name: a.code.slice(0, 3) };
+    const isDirect = (a: J) => DIRECT.includes(a.code.slice(0, 3));
+    const direct = pnl((a) => a.type === 'expense' && isDirect(a), third), indirect = pnl((a) => a.type === 'expense' && !isDirect(a), third);
     const grossProfit = Money.of(revenue.total).minus(direct.total);
     const projectLayout = { revenue: revenue.total, direct, grossProfit: grossProfit.toFixed(2), indirect, netProfit: grossProfit.minus(indirect.total).toFixed(2) };
     // ---- الميزانية (للشركة)
     let balanceSheet = null;
-    if (!q.costCenterId) {
-      const bsLines = await this.repo.postedLines({ to });
-      const bal = new Map<string, Money>(); let unclosed = Money.zero();
-      for (const l of bsLines) {
-        const a = byId.get(l.account_id); if (!a) continue;
-        if (a.type === 'revenue' || a.type === 'expense') { unclosed = unclosed.plus(l.credit).minus(l.debit); continue; }
-        const v = a.type === 'asset' ? Money.of(l.debit).minus(l.credit) : Money.of(l.credit).minus(l.debit);
-        bal.set(a.id, (bal.get(a.id) ?? Money.zero()).plus(v));
-      }
-      const side = (type: string) => {
-        const groups = new Map<string, { code: string; name: string; total: Money; accounts: { code: string; name: string; amount: string }[] }>();
-        for (const [id, v] of bal) {
-          const a = byId.get(id)!; if (a.type !== type || v.isZero()) continue;
-          const g = groupOf(a);
-          const x = groups.get(g.id) ?? { code: g.code, name: g.name, total: Money.zero(), accounts: [] as { code: string; name: string; amount: string }[] };
-          x.total = x.total.plus(v); x.accounts.push({ code: a.code, name: a.name, amount: v.toFixed(2) }); groups.set(g.id, x);
-        }
-        const list = [...groups.values()].sort((a, b) => a.code.localeCompare(b.code)).map((g) => ({ ...g, total: g.total.toFixed(2), accounts: g.accounts.sort((a, b) => a.code.localeCompare(b.code)) }));
-        return { groups: list, total: Money.sum(list.map((g) => g.total)).toFixed(2) };
-      };
+    if (cur.bs) {
+      const now = cur.bs, old = prev?.bs ?? undefined;
+      const side = (type: string) => section(now.bal, old?.bal, (a) => a.type === type);
       const assets = side('asset'), liabilities = side('liability'), equity = side('equity');
-      const right = Money.of(liabilities.total).plus(equity.total).plus(unclosed);
-      balanceSheet = { asOf: to, assets, liabilities, equity, unclosedProfit: unclosed.toFixed(2), totalLiabilitiesAndEquity: right.toFixed(2), balanced: Money.of(assets.total).eq(right) };
+      const right = Money.of(liabilities.total).plus(equity.total).plus(now.unclosed);
+      const before = old ? Money.of(liabilities.previous ?? '0').plus(equity.previous ?? '0').plus(old.unclosed) : null;
+      balanceSheet = { asOf: to, assets, liabilities, equity, unclosedProfit: now.unclosed.toFixed(2), totalLiabilitiesAndEquity: right.toFixed(2), balanced: Money.of(assets.total).eq(right),
+        ...(old && before && compare ? { previous: { asOf: compare.to, unclosedProfit: old.unclosed.toFixed(2), totalLiabilitiesAndEquity: before.toFixed(2), balanced: Money.of(assets.previous ?? '0').eq(before) } } : {}) };
     }
     const ccName = new Map(centers.map((c) => [c.id, c]));
-    const byCostCenter = [...ccAmt.entries()].map(([id, v]) => ({ costCenterId: id || null, code: ccName.get(id)?.code || '—', name: ccName.get(id)?.name || 'من غير مركز تكلفة', kind: ccName.get(id)?.kind || '',
+    const byCostCenter = [...cur.ccAmt.entries()].map(([id, v]) => ({ costCenterId: id || null, code: ccName.get(id)?.code || '—', name: ccName.get(id)?.name || 'من غير مركز تكلفة', kind: ccName.get(id)?.kind || '',
       revenue: v.rev.toFixed(2), expenses: v.exp.toFixed(2), profit: v.rev.minus(v.exp).toFixed(2) })).sort((a, b) => a.code.localeCompare(b.code));
-    return { from, to, costCenterId: q.costCenterId || '', shadow: await this.activation.isShadow(), income: { revenue, expenses, netProfit: net.toFixed(2), projectLayout }, balanceSheet, byCostCenter };
+    return { from, to, compare, costCenterId: q.costCenterId || '', shadow: await this.activation.isShadow(), income: { revenue, expenses, netProfit: net, companyLayout, projectLayout }, balanceSheet, byCostCenter };
+  }
+  /** الإيرادات والمصروفات في الفترة لكل حساب، ولكل مركز تكلفة (من غير قيد الإقفال) */
+  private async incomeFigures(byId: Map<string, J>, from: string, to: string, costCenterId?: string) {
+    const amt = new Map<string, Money>(), ccAmt = new Map<string, { rev: Money; exp: Money }>();
+    for (const l of await this.repo.postedLines({ from, to, costCenterId, excludeClosing: true })) {
+      const a = byId.get(l.account_id); if (!a || (a.type !== 'revenue' && a.type !== 'expense')) continue;
+      const v = a.type === 'revenue' ? Money.of(l.credit).minus(l.debit) : Money.of(l.debit).minus(l.credit);
+      amt.set(a.id, (amt.get(a.id) ?? Money.zero()).plus(v));
+      const c = ccAmt.get(l.cost_center_id || '') ?? { rev: Money.zero(), exp: Money.zero() };
+      if (a.type === 'revenue') c.rev = c.rev.plus(v); else c.exp = c.exp.plus(v);
+      ccAmt.set(l.cost_center_id || '', c);
+    }
+    return { amt, ccAmt };
+  }
+  /** أرصدة الأصول والخصوم وحقوق الملكية لحد تاريخ، والربح اللي لسه ماتقفلش */
+  private async balanceFigures(byId: Map<string, J>, to: string) {
+    const bal = new Map<string, Money>(); let unclosed = Money.zero();
+    for (const l of await this.repo.postedLines({ to })) {
+      const a = byId.get(l.account_id); if (!a) continue;
+      if (a.type === 'revenue' || a.type === 'expense') { unclosed = unclosed.plus(l.credit).minus(l.debit); continue; }
+      bal.set(a.id, (bal.get(a.id) ?? Money.zero()).plus(a.type === 'asset' ? Money.of(l.debit).minus(l.credit) : Money.of(l.credit).minus(l.debit)));
+    }
+    return { bal, unclosed };
   }
 
   /** قيد إقفال السنة: الإيرادات والمصروفات (بمراكز تكلفتها) ← الأرباح المرحّلة. مسودة بتمشي نفس الدورة، وواحد لكل سنة */

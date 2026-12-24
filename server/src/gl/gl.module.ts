@@ -31,13 +31,20 @@ import { GlService } from './gl.service';
 import { JournalsController } from './journals.controller';
 import { JournalsRepository } from './journals.repository';
 import { JournalsService } from './journals.service';
+import { LedgerController } from './ledger.controller';
+import { LedgerRepository } from './ledger.repository';
+import { LedgerService } from './ledger.service';
+import { PartiesRepository } from './parties.repository';
 import { OpeningController } from './opening.controller';
 import { OpeningRepository } from './opening.repository';
 import { OpeningService } from './opening.service';
 import { PostingController } from './posting.controller';
 import { PostingRepository } from './posting.repository';
 import { PostingService } from './posting.service';
+import { AutoPostingService } from './auto-posting.service';
+import { SubledgerRepository } from './subledger.repository';
+import { SubledgerService } from './subledger.service';
 
-/** المحاسبة العامة (DEC-0148): 10.1 الدليل ومراكز التكلفة والسنة المالية، و10.2–10.7 القيود والترحيل والقوائم (وضع ظل)، و10.8 بوابة التفعيل */
-@Module({ imports: [ApprovalsModule], controllers: [OpenItemsController, GlController, ExpenseItemsController, JournalsController, PostingController, OpeningController, ActivationController, CostLedgerController, RevenueController, SpendController, PositionController, AccountsHomeController], providers: [OpenItemsService, OpenItemsRepository, FundsService, FundsRepository, AccountsHomeService, PositionService, PositionRepository, SpendService, SpendRepository, RevenueService, RevenueRepository, CostLedgerService, CostLedgerRepository, ExpenseItemsService, ExpenseItemsRepository, ActivationService, ActivationRepository, GlService, GlRepository, JournalsService, JournalsRepository, PostingService, PostingRepository, OpeningService, OpeningRepository], exports: [FundsService, GlService, JournalsService, PostingService] })
+/** المحاسبة العامة (DEC-0148): 10.1 الدليل ومراكز التكلفة والسنة المالية، و10.2–10.7 القيود والترحيل والقوائم */
+@Module({ imports: [ApprovalsModule], controllers: [OpenItemsController, GlController, ExpenseItemsController, JournalsController, LedgerController, PostingController, OpeningController, ActivationController, CostLedgerController, RevenueController, SpendController, PositionController, AccountsHomeController], providers: [AutoPostingService, OpenItemsService, OpenItemsRepository, FundsService, FundsRepository, AccountsHomeService, PositionService, PositionRepository, SpendService, SpendRepository, RevenueService, RevenueRepository, CostLedgerService, CostLedgerRepository, ExpenseItemsService, ExpenseItemsRepository, ActivationService, ActivationRepository, GlService, GlRepository, JournalsService, JournalsRepository, LedgerService, LedgerRepository, PartiesRepository, SubledgerRepository, SubledgerService, PostingService, PostingRepository, OpeningService, OpeningRepository], exports: [AutoPostingService, FundsService, GlService, JournalsService, PostingService, SubledgerService] })
 export class GlModule {}

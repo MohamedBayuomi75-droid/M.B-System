@@ -52,7 +52,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   const F = (await api('GET', '/api/v1/reports/finance')).body;
   const K = Object.fromEntries((await api('GET', '/api/v1/kpis')).body.kpis.map((x) => [x.kpiId, x]));
   eq({ revenue: F.income.revenue, expenses: F.income.expenses, profit: F.income.netProfit }, K['K-08'].values, 'قائمة الدخل = K-08');
-  eq([F.shadow, await page.isVisible('#dashFinance .fin-shadow')], [K['K-08'].shadow, !!K['K-08'].shadow], 'علامة الظل = المؤشر');
+  eq([F.shadow, await page.isVisible('#dashFinance .fin-shadow')], [K['K-08'].shadow, false], 'مفيش علامة ظل في الشاشة');
   eq([await txt('#dashFinance [data-fin="revenue"] .num'), await txt('#dashFinance [data-fin="netProfit"] .num')], [await money(F.income.revenue), await money(F.income.netProfit)], 'الكروت = السيرفر');
   if (F.balanceSheet) eq(await txt('#dashFinance [data-fin="assets"] .num'), await money(F.balanceSheet.assets), 'الأصول = الميزانية');
   if (F.checks) eq([F.checks.trialBalanced, F.checks.reconciled], [K['K-19'].values.balanced, K['K-19'].values.reconciled], 'المراجعة = K-19');

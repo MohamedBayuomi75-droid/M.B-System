@@ -4,10 +4,10 @@ import type { Request } from 'express';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser, RequirePerms } from '../authz/decorators';
 import { Idempotent } from '../common/idempotency';
-import { JournalActionDto, JournalsQuery, LedgerQuery, ReverseJournalDto, SaveJournalDto, UpdateJournalDto, VoucherDto } from './gl.dto';
+import { JournalActionDto, JournalsQuery, ReverseJournalDto, SaveJournalDto, StatementsQuery, TrialBalanceQuery, UpdateJournalDto, VoucherDto } from './gl.dto';
 import { JournalsService } from './journals.service';
 
-/** القيود اليومية (10.2، DEC-0148): مسودة ← اعتماد ← ترحيل، والقيد العكسي، وميزان المراجعة وكشف الحساب (وضع ظل) */
+/** القيود اليومية (10.2، DEC-0148): مسودة ← اعتماد ← ترحيل، والقيد العكسي، وميزان المراجعة وكشف الحساب */
 @ApiTags('v1 gl')
 @ApiBearerAuth()
 @Controller('v1/gl')
@@ -24,8 +24,7 @@ export class JournalsController {
   @Post('journals/:id/cancel') @ApiOperation({ summary: 'إلغاء مسودة بسبب (من غير رقم)' }) cancel(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: JournalActionDto) { return this.svc.cancel(u, id, dto); }
   @Post('journals/:id/post') @ApiOperation({ summary: 'ترحيل قيد معتمد — المدير المالي، ومن غير اللي عمله، والرقم JV- وقته' }) post(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: JournalActionDto) { return this.svc.post(u, id, dto); }
   @Post('journals/:id/reverse') @Idempotent() @ApiOperation({ summary: 'قيد عكسي لقيد مرحّل (مسودة مربوطة بالأصل)' }) reverse(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: ReverseJournalDto) { return this.svc.reverse(u, id, dto); }
-  @Get('reports/trial-balance') @ApiOperation({ summary: 'ميزان المراجعة (القيود المرحّلة بس): الافتتاحي والحركة والختامي لكل حساب' }) trialBalance(@CurrentUser() u: AuthUser, @Query() q: LedgerQuery) { return this.svc.trialBalance(u, q); }
-  @Get('reports/statements') @ApiOperation({ summary: 'القوائم المالية: قايمة الدخل (للفترة، من غير الإقفال) والميزانية (لحد آخر الفترة) وربحية كل مركز تكلفة' }) statements(@CurrentUser() u: AuthUser, @Query() q: LedgerQuery) { return this.svc.statements(u, q); }
+  @Get('reports/trial-balance') @RequirePerms({ page: 'gl.reports', action: 'view' }) @ApiOperation({ summary: 'ميزان المراجعة (القيود المرحّلة بس): الافتتاحي والحركة والختامي لكل حساب، ببحث ومستوى تجميع من 1 لـ 4' }) trialBalance(@CurrentUser() u: AuthUser, @Query() q: TrialBalanceQuery) { return this.svc.trialBalance(u, q); }
+  @Get('reports/statements') @RequirePerms({ page: 'gl.reports', action: 'view' }) @ApiOperation({ summary: 'القوائم المالية: قايمة الدخل (مجمل ربح المشروعات ثم صافي الربح) والميزانية وربحية كل مركز تكلفة، مع مقارنة بفترة تانية' }) statements(@CurrentUser() u: AuthUser, @Query() q: StatementsQuery) { return this.svc.statements(u, q); }
   @Post('fiscal-years/:year/closing-entry') @ApiOperation({ summary: 'قيد إقفال السنة (مسودة): الإيرادات والمصروفات ← الأرباح المرحّلة' }) yearClosing(@CurrentUser() u: AuthUser, @Param('year') year: string) { return this.svc.createYearClosing(u, Number(year)); }
-  @Get('reports/statement/:accountId') @ApiOperation({ summary: 'كشف حساب بالرصيد الجاري (الأب = مجموع فروعه)' }) statement(@CurrentUser() u: AuthUser, @Param('accountId') id: string, @Query() q: LedgerQuery) { return this.svc.statement(u, id, q); }
 }

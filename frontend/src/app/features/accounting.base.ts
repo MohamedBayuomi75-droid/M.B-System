@@ -2,27 +2,37 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { computed, Directive, inject, OnInit, signal } from '@angular/core';
 import { treasuryText } from '../core/treasury-options';
 import { fmtDate } from '../core/legacy-format';
-import { ActivatedRoute } from '@angular/router';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { docLink } from '../core/doc-links';
+import { micro, plain6, show6, sum6 } from '../core/money6';
+import { printReport } from '../core/print-doc';
+import { buildRows, exportReport } from '../core/report-export';
 import { errorMessage, SessionService } from '../core/session.service';
+import { AttachmentsPanelComponent } from './attachments-panel.component';
+import { PageToolsComponent } from './client-tools';
 import { LegacyToast } from './legacy-toast';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
-export type Tab = 'accounts' | 'costCenters' | 'periods' | 'journals' | 'reports' | 'statements' | 'activation' | 'treasury' | 'posting' | 'recon' | 'opening';
-const PAGE: Record<Tab, string> = { accounts: 'gl.accounts', costCenters: 'gl.costCenters', periods: 'gl.periods', journals: 'gl.journals', reports: 'gl.reports', statements: 'gl.statements', activation: 'gl.activation', treasury: 'gl.treasury', posting: 'gl.posting', recon: 'gl.reconciliation', opening: 'gl.opening' };
+export type Tab = 'accounts' | 'costCenters' | 'periods' | 'journals' | 'reports' | 'statements' | 'treasury' | 'posting' | 'recon' | 'opening';
+const PAGE: Record<Tab, string> = { accounts: 'gl.accounts', costCenters: 'gl.costCenters', periods: 'gl.periods', journals: 'gl.journals', reports: 'gl.reports', statements: 'gl.statements', treasury: 'gl.treasury', posting: 'gl.posting', recon: 'gl.reconciliation', opening: 'gl.opening' };
 /** أعمدة ملف الأرصدة الافتتاحية بالترتيب (الصف الأول عناوين) */
 const OPENING_COLS = ['accountCode', 'costCenterCode', 'partyType', 'partyRef', 'partyName', 'debit', 'credit', 'description', 'evidence'];
 const OPENING_HEAD = ['كود الحساب', 'كود مركز التكلفة', 'نوع الطرف', 'الطرف (معرّف / كود / اسم)', 'اسم الطرف', 'مدين', 'دائن', 'البيان', 'المستند المؤيد'];
 const money = (v: unknown) => { const n = Number(v || 0); return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
 const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' }); };
 
+/** مكونات قوالب المحاسبة (النوافذ المشتركة فيها المرفقات وأدوات الجداول) */
+export const GL_IMPORTS = [FormsModule, RouterLink, AttachmentsPanelComponent, PageToolsComponent] as const;
+
 /** رأس الصفحة وشريط التنقل بين صفحات المحاسبة العامة (مشترك) */
 export const GL_HEAD_START = `
     <div class="page">
       <div class="page-header" id="glHeader" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
         <div><a class="page-back" id="glBack" [routerLink]="back().path" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ {{ back().label }}</a>
-          <h2 class="page-title" style="margin:0;" id="glTitle">{{ pageTitle() }}</h2><p class="page-sub" style="margin:4px 0 0;" id="glModeSub">@if (glMode() === 'active') { مفعّلة — القوائم والأرصدة رسمية (والترحيل لسه بدفعات معتمدة، مفيش ترحيل آلي) } @else { وضع ظل — القيود والأرصدة مش رسمية لحد التفعيل بتوقيع المدير المالي }</p></div>
+          <h2 class="page-title" style="margin:0;" id="glTitle">{{ pageTitle() }}</h2><p class="page-sub" style="margin:4px 0 0;" id="glModeSub">أي مستند معتمد قيده بيترحّل لوحده، والإلغاء بيعكسه. الأرقام هنا من القيود المرحّلة بس.</p></div>
         <div class="page-header-actions btn-row" id="glHeaderActions" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">`;
 /** نهاية الهيدر الموحّد: أزرار الصفحة بتتحط بين GL_HEAD_START و GL_HEAD_END في مكان واحد ثابت */
 export const GL_HEAD_END = `
@@ -31,7 +41,7 @@ export const GL_HEAD_END = `
       @if (error() && !modal()) { <div class="err" role="alert" id="glError">{{ error() }}</div> }
 
 `;
-const GL_TITLES: Record<Tab, string> = { accounts: 'دليل الحسابات', costCenters: 'مراكز التكلفة', periods: 'السنة المالية والفترات', journals: 'القيود اليومية', reports: 'ميزان المراجعة وكشف الحساب', statements: 'القوائم المالية', activation: 'بوابة التفعيل', treasury: 'الخزاين والبنوك', posting: 'الترحيل من المستندات', recon: 'مطابقة الحسابات الفرعية', opening: 'الأرصدة الافتتاحية' };
+const GL_TITLES: Record<Tab, string> = { accounts: 'دليل الحسابات', costCenters: 'مراكز التكلفة', periods: 'السنة المالية والفترات', journals: 'القيود اليومية', reports: 'دفتر الأستاذ وميزان المراجعة', statements: 'القوائم المالية', treasury: 'الخزاين والبنوك', posting: 'قوالب الترحيل والمستندات المتخطّاة', recon: 'مطابقة الحسابات الفرعية', opening: 'الأرصدة الافتتاحية' };
 
 /** النوافذ المشتركة (دليل الحسابات، مركز تكلفة، قيد، تفاصيل القيد، خزنة، دفعة ترحيل، قفل/فتح فترة) */
 export const GL_MODALS = `
@@ -71,7 +81,7 @@ export const GL_MODALS = `
     }
     @if (modal() === 'journal' && jopts(); as o) {
       <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
-        <div class="modal" role="dialog" aria-modal="true" style="max-width:980px;">
+        <div class="modal" role="dialog" aria-modal="true" style="max-width:1160px;">
           <div class="modal-header"><h3>{{ e.id ? 'تعديل قيد (مسودة)' : 'قيد جديد' }}</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
           <div class="modal-body">
             <div class="form-grid form-grid-2">
@@ -79,11 +89,15 @@ export const GL_MODALS = `
               <label>البيان<input class="input" id="glJDesc" [(ngModel)]="e.description"></label>
             </div>
             <div class="table-wrap" style="margin-top:10px;"><table class="data-table" id="glJLines">
-              <thead><tr><th>#</th><th style="min-width:220px;">الحساب</th><th style="min-width:150px;">مركز التكلفة</th><th>مدين</th><th>دائن</th><th>بيان السطر</th><th></th></tr></thead>
+              <thead><tr><th>#</th><th style="min-width:220px;">الحساب</th><th style="min-width:180px;">الطرف</th><th style="min-width:150px;">مركز التكلفة</th><th>مدين</th><th>دائن</th><th>بيان السطر</th><th></th></tr></thead>
               <tbody>
                 @for (l of e.lines; track $index) {
                   <tr class="gl-line"><td>{{ $index + 1 }}</td>
-                    <td><select class="input gl-line-acc" [(ngModel)]="l.accountId"><option value="">— اختر —</option>@for (a of o.accounts; track a.id) { <option [value]="a.id">{{ a.code }} — {{ a.name }}</option> }</select></td>
+                    <td><select class="input gl-line-acc" [(ngModel)]="l.accountId" (ngModelChange)="pickAccount(l)"><option value="">— اختر —</option>@for (a of o.accounts; track a.id) { <option [value]="a.id">{{ a.code }} — {{ a.name }}</option> }</select></td>
+                    <td>@if (partyTypes(l.accountId); as types) {
+                      @if (types.length > 1) { <select class="input gl-line-party-type" style="margin-bottom:4px;" [(ngModel)]="l.partyType" (ngModelChange)="l.partyId = ''; loadParties(l.partyType)"><option value="">— نوع الطرف —</option>@for (t of types; track t) { <option [value]="t">{{ partyLabel(t) }}</option> }</select> }
+                      @if (l.partyType) { <select class="input gl-line-party" [(ngModel)]="l.partyId"><option value="">— اختر {{ partyLabel(l.partyType) }}{{ partyRequired(l.accountId) ? ' (إلزامي)' : '' }} —</option>@for (p of partiesOf(l.partyType); track p.id) { <option [value]="p.id">{{ (p.code ? p.code + ' — ' : '') + p.name }}</option> }</select> }
+                      } @else { <span class="muted">—</span> }</td>
                     <td><select class="input gl-line-cc" [(ngModel)]="l.costCenterId"><option value="">{{ needsCc(l.accountId) ? '— إلزامي —' : '—' }}</option>@for (c of o.costCenters; track c.id) { <option [value]="c.id">{{ c.code }} — {{ c.name }}</option> }</select></td>
                     <td><input class="input gl-line-dr" inputmode="decimal" style="width:110px;" [(ngModel)]="l.debit"></td>
                     <td><input class="input gl-line-cr" inputmode="decimal" style="width:110px;" [(ngModel)]="l.credit"></td>
@@ -91,11 +105,11 @@ export const GL_MODALS = `
                     <td>@if (e.lines.length > 2) { <button type="button" class="icon-btn icon-del" title="حذف السطر" (click)="e.lines.splice($index, 1)">🗑️</button> }</td></tr>
                 }
               </tbody>
-              <tfoot><tr style="font-weight:700;" id="glJTotals"><td colspan="3"><button type="button" class="btn btn-outline btn-sm" id="glAddLine" (click)="e.lines.push(blankLine())">+ سطر</button></td>
-                <td>{{ money(sumOf('debit')) }}</td><td>{{ money(sumOf('credit')) }}</td>
-                <td colspan="2"><span class="badge {{ diff() === 0 ? 'badge-ok' : 'badge-err' }}" id="glJDiff">{{ diff() === 0 ? 'متوازن' : 'الفرق ' + money(diff()) }}</span></td></tr></tfoot>
+              <tfoot><tr style="font-weight:700;" id="glJTotals"><td colspan="4"><button type="button" class="btn btn-outline btn-sm" id="glAddLine" (click)="e.lines.push(blankLine())">+ سطر</button></td>
+                <td id="glJDebit">{{ show6(sumOf('debit')) }}</td><td id="glJCredit">{{ show6(sumOf('credit')) }}</td>
+                <td colspan="2"><span class="badge {{ balanced() ? 'badge-ok' : 'badge-err' }}" id="glJDiff">{{ balanceText() }}</span></td></tr></tfoot>
             </table></div>
-            <p class="muted" style="font-size:12px;margin:6px 0 0;">المسودة بتتحفظ حتى لو مش متوازنة، بس الإرسال للاعتماد محتاج القيد متوازن وتاريخه في فترة مفتوحة.</p>
+            <p class="muted" style="font-size:12px;margin:6px 0 0;">المسودة بتتحفظ حتى لو مش متوازنة، بس الإرسال للاعتماد محتاج القيد متوازن (لحد 6 خانات عشرية) وتاريخه في فترة مفتوحة. حسابات العملاء والموردين ومقاولي الباطن لازم معاها الطرف.</p>
             @if (error()) { <div class="err" role="alert" id="glModalError">{{ error() }}</div> }
           </div>
           <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="modal.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveJournal" [disabled]="saving()" (click)="saveJournal()">حفظ</button></div>
@@ -104,21 +118,22 @@ export const GL_MODALS = `
     }
     @if (modal() === 'jdetail' && jd(); as x) {
       <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
-        <div class="modal" role="dialog" aria-modal="true" style="max-width:900px;">
+        <div class="modal" role="dialog" aria-modal="true" style="max-width:1040px;">
           <div class="modal-header"><h3>{{ x.voucherNo ? x.voucherNo + ' · ' : '' }}{{ x.number || 'قيد بدون رقم' }} — {{ x.statusLabel }}</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
           <div class="modal-body">
             <div class="form-grid form-grid-2" id="glJInfo" style="font-size:13.5px;">
               <div><b>التاريخ:</b> {{ fmtDate(x.date) }}</div><div><b>الحالة:</b>{{ ' ' }}<span id="glJStatusNow">{{ x.statusLabel }}</span>@if (x.approvalStatus) { <span class="muted" style="font-size:12px;"> (الاعتماد: {{ apprLabel(x.approvalStatus) }})</span> }</div>
               <div><b>عمله:</b> {{ x.createdBy }}</div>@if (x.postedBy) { <div><b>رحّله:</b> {{ x.postedBy }} — {{ fmtTime(x.postedAt) }}</div> }
               <div style="grid-column:1/-1;"><b>البيان:</b> {{ x.description || '—' }}</div>
+              @if (x.sourceLabel) { <div style="grid-column:1/-1;"><b>المستند الأصلي:</b>{{ ' ' }}@if (hasSource(x)) { <a href="#" id="glJSource" (click)="$event.preventDefault(); openSource(x)">{{ x.sourceLabel }} — افتح المستند ←</a> } @else { {{ x.sourceLabel }} }</div> }
               @if (x.reversalOfNumber) { <div style="grid-column:1/-1;"><b>عكس القيد:</b>{{ ' ' }}<a href="#" (click)="$event.preventDefault(); openJournalDetail(x.reversalOf)">{{ x.reversalOfNumber }}</a></div> }
               @if (x.reversedByNumber) { <div style="grid-column:1/-1;" id="glJReversedBy"><b>اتعكس بالقيد:</b>{{ ' ' }}<a href="#" (click)="$event.preventDefault(); openJournalDetail(x.reversedBy)">{{ x.reversedByNumber }}</a></div> }
               @if (x.cancelReason) { <div style="grid-column:1/-1;"><b>سبب الإلغاء:</b> {{ x.cancelReason }}</div> }
             </div>
             <div class="table-wrap" style="margin-top:10px;"><table class="data-table" id="glJDetailLines">
-              <thead><tr><th>#</th><th>الحساب</th><th>مركز التكلفة</th><th>مدين</th><th>دائن</th><th>البيان</th></tr></thead>
-              <tbody>@for (l of x.lines; track l.lineNo) { <tr><td>{{ l.lineNo }}</td><td>{{ l.accountCode }} — {{ l.accountName }}</td><td>{{ l.costCenterCode || '—' }}</td><td>{{ money(l.debit) }}</td><td>{{ money(l.credit) }}</td><td>{{ l.description }}</td></tr> }</tbody>
-              <tfoot><tr style="font-weight:700;"><td colspan="3">الإجمالي</td><td>{{ money(x.totals.debit) }}</td><td>{{ money(x.totals.credit) }}</td><td><span class="badge {{ x.totals.balanced ? 'badge-ok' : 'badge-err' }}">{{ x.totals.balanced ? 'متوازن' : 'الفرق ' + money(x.totals.difference) }}</span></td></tr></tfoot>
+              <thead><tr><th>#</th><th>الحساب</th><th>الطرف</th><th>مركز التكلفة</th><th>مدين</th><th>دائن</th><th>البيان</th></tr></thead>
+              <tbody>@for (l of x.lines; track l.lineNo) { <tr><td>{{ l.lineNo }}</td><td>{{ l.accountCode }} — {{ l.accountName }}</td><td>{{ l.partyName || '—' }}@if (l.partyName) { <br><small class="muted">{{ l.partyLabel }}</small> }</td><td>{{ l.costCenterCode || '—' }}</td><td>{{ money(l.debit) }}</td><td>{{ money(l.credit) }}</td><td>{{ l.description }}</td></tr> }</tbody>
+              <tfoot><tr style="font-weight:700;"><td colspan="4">الإجمالي</td><td>{{ money(x.totals.debit) }}</td><td>{{ money(x.totals.credit) }}</td><td><span class="badge {{ x.totals.balanced ? 'badge-ok' : 'badge-err' }}">{{ x.totals.balanced ? 'متوازن' : 'الفرق ' + money(x.totals.difference) }}</span></td></tr></tfoot>
             </table></div>
             @if (x.status === 'draft' && can('edit')) {
               <label style="display:block;margin-top:10px;">سبب الإلغاء (لو هتلغي)<input class="input" id="glJCancelReason" [(ngModel)]="jAction.reason"></label>
@@ -130,9 +145,12 @@ export const GL_MODALS = `
               </div>
             }
             @if (error()) { <div class="err" role="alert" id="glModalError">{{ error() }}</div> }
+            <div style="margin-top:12px;" id="glJAttachments"><app-attachments collection="gl-journals" [recordId]="x.id" [canEdit]="x.status !== 'cancelled' && session.can('gl.journals', 'edit')" /></div>
           </div>
           <div class="modal-footer" id="glJActions">
             <button type="button" class="btn btn-outline" (click)="modal.set(null)">إغلاق النافذة</button>
+            <button type="button" class="btn btn-outline" id="btnJPrint" (click)="printJournal(x)">🖨️ طباعة</button>
+            <button type="button" class="btn btn-outline" id="btnJExcel" (click)="exportJournal(x)">📊 Excel</button>
             @if (x.status === 'draft' && can('edit')) {
               <button type="button" class="btn btn-outline" id="btnJEdit" (click)="openJournal(x)">تعديل</button>
               <button type="button" class="btn btn-outline" id="btnJCancel" [disabled]="saving()" (click)="journalAction(x, 'cancel')">إلغاء القيد</button>
@@ -154,7 +172,11 @@ export const GL_MODALS = `
             @if (e.type === 'TV') {
               <label>إلى خزنة / بنك / عُهدة *<select class="input" id="vTo" [(ngModel)]="e.toTreasuryId"><option value="">— اختر —</option>@for (t of trs()?.rows ?? []; track t.id) { @if (t.id !== e.treasuryId && t.active) { <option [value]="t.id">{{ treasuryText(t) }}</option> } }</select></label>
             } @else {
-              <label>{{ e.type === 'RV' ? 'جاي من حساب' : 'رايح لحساب' }} *<select class="input" id="vAccount" [(ngModel)]="e.accountId"><option value="">— اختر —</option>@for (a of o.accounts; track a.id) { <option [value]="a.id">{{ a.code }} — {{ a.name }}</option> }</select></label>
+              <label>{{ e.type === 'RV' ? 'جاي من حساب' : 'رايح لحساب' }} *<select class="input" id="vAccount" [(ngModel)]="e.accountId" (ngModelChange)="pickAccount(e)"><option value="">— اختر —</option>@for (a of o.accounts; track a.id) { <option [value]="a.id">{{ a.code }} — {{ a.name }}</option> }</select></label>
+              @if (partyTypes(e.accountId); as types) {
+                @if (types.length > 1) { <label>نوع الطرف<select class="input" id="vPartyType" [(ngModel)]="e.partyType" (ngModelChange)="e.partyId = ''; loadParties(e.partyType)"><option value="">— اختر —</option>@for (t of types; track t) { <option [value]="t">{{ partyLabel(t) }}</option> }</select></label> }
+                @if (e.partyType) { <label>{{ partyLabel(e.partyType) }} {{ partyRequired(e.accountId) ? '*' : '' }}<select class="input" id="vParty" [(ngModel)]="e.partyId"><option value="">— اختر —</option>@for (p of partiesOf(e.partyType); track p.id) { <option [value]="p.id">{{ (p.code ? p.code + ' — ' : '') + p.name }}</option> }</select></label> }
+              }
               <label>مركز التكلفة<select class="input" id="vCc" [(ngModel)]="e.costCenterId"><option value="">{{ needsCc(e.accountId) ? '— إلزامي —' : '—' }}</option>@for (c of o.costCenters; track c.id) { <option [value]="c.id">{{ c.code }} — {{ c.name }}</option> }</select></label>
             }
             <label style="grid-column:1/-1;">البيان<input class="input" id="vDesc" [(ngModel)]="e.description"></label>
@@ -251,6 +273,7 @@ export const GL_MODALS = `
 export abstract class AccountingBase implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   readonly session = inject(SessionService);
   readonly fmtDate = fmtDate; readonly treasuryText = treasuryText;
   private readonly toast = new LegacyToast();
@@ -270,7 +293,7 @@ export abstract class AccountingBase implements OnInit {
   opAct: P = { acceptDifferences: false, reason: '' };
   hasActiveSet() { return (this.ops()?.rows || []).some((x: P) => x.status !== 'cancelled'); }
   rcf: P = { asOf: '', onlyUnexplained: '' };
-  kindLabel = (k: string) => ({ worker: 'عامل', driver: 'سواق', supervisor: 'مشرف', employee: 'موظف', equipment: 'معدة' } as Record<string, string>)[k] || k;
+  kindLabel = (k: string) => ({ customer: 'عميل', supplier: 'مورد', subcontractor: 'مقاول باطن', worker: 'عامل', driver: 'سواق', supervisor: 'مشرف', employee: 'موظف', equipment: 'معدة' } as Record<string, string>)[k] || k;
   readonly pt = signal<P | null>(null);
   readonly pb = signal<P | null>(null);
   readonly bd = signal<P | null>(null);
@@ -282,19 +305,38 @@ export abstract class AccountingBase implements OnInit {
   readonly tb = signal<P | null>(null);
   readonly st = signal<P | null>(null);
   jf: P = { status: '', from: '', to: '', q: '' };
-  rf: P = { from: '', to: '', costCenterId: '' };
+  rf: P = { from: '', to: '', costCenterId: '', level: '', q: '' };
   sf: P = { from: '', to: '', costCenterId: '' };
-  readonly act = signal<P | null>(null);
-  readonly glMode = signal<'shadow' | 'active'>('shadow');
-  actForm: P = { kind: 'rehearsal', reference: '', notes: '', reason: '' };
   readonly fs = signal<P | null>(null);
   jAction: P = { reason: '', date: '' };
   money = money;
   canPost() { return this.session.can('gl.periods', 'edit'); }
-  blankLine() { return { accountId: '', costCenterId: '', debit: '', credit: '', description: '' }; }
+  blankLine() { return { accountId: '', partyType: '', partyId: '', costCenterId: '', debit: '', credit: '', description: '' }; }
   needsCc(accountId: string) { return !!(this.jopts()?.accounts || []).find((a: P) => a.id === accountId)?.requiresCostCenter; }
-  sumOf(k: 'debit' | 'credit') { return Math.round(((this.e.lines || []) as P[]).reduce((s, l) => s + (Number(l[k]) || 0), 0) * 100) / 100; }
-  diff() { return Math.round((this.sumOf('debit') - this.sumOf('credit')) * 100) / 100; }
+  // مجموع القيد وتوازنه بنفس دقة السيرفر (6 خانات)
+  show6 = show6;
+  sumOf(k: 'debit' | 'credit') { return sum6(((this.e.lines || []) as P[]).map((l) => l[k])); }
+  balanced() { const d = this.sumOf('debit'); return d !== null && d === this.sumOf('credit'); }
+  balanceText() { const d = this.sumOf('debit'), c = this.sumOf('credit'); return d === null || c === null ? 'فيه مبلغ مكتوب غلط' : d === c ? 'متوازن' : 'الفرق ' + show6(d - c); }
+  // ---------- الطرف على حسابات المراقبة
+  readonly parties = signal<Record<string, P[]>>({});
+  private accOption(id: string): P | undefined { return (this.jopts()?.accounts || []).find((a: P) => a.id === id); }
+  /** أنواع الأطراف المسموحة على الحساب، أو null لو مش حساب مراقبة */
+  partyTypes(accountId: string): string[] | null { const t = this.accOption(accountId)?.partyTypes; return t?.length ? t : null; }
+  partyRequired(accountId: string) { return !!this.accOption(accountId)?.partyRequired; }
+  partyLabel(type: string): string { return (this.jopts()?.partyTypes || []).find((x: P) => x.code === type)?.label || type; }
+  partiesOf(type: string): P[] { return this.parties()[type] || []; }
+  /** الحساب اتغيّر: الطرف القديم بيتشال لو نوعه مش مسموح على الحساب الجديد */
+  pickAccount(l: P) {
+    const types = this.partyTypes(l.accountId) || [];
+    if (!types.includes(l.partyType)) { l.partyType = types.length === 1 ? types[0] : ''; l.partyId = ''; }
+    if (l.partyType) void this.loadParties(l.partyType);
+  }
+  async loadParties(type: string) {
+    if (!type || this.parties()[type]) return;
+    try { const d = await firstValueFrom(this.http.get<P>(`/api/v1/gl/parties${this.qs({ type })}`)); this.parties.update((x) => ({ ...x, [type]: d.rows })); }
+    catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل الأطراف')); }
+  }
   private qs(o: P) { const p = new URLSearchParams(); for (const [k, v] of Object.entries(o)) if (v) p.set(k, String(v)); const s = p.toString(); return s ? `?${s}` : ''; }
   q = ''; typeF = ''; postableOnly = false;
   newYear = 2027;
@@ -302,7 +344,7 @@ export abstract class AccountingBase implements OnInit {
   fmtTime = fmtTime;
   readonly accRows = computed<P[]>(() => this.acc()?.rows || []);
   /** رابط الرجوع: الصفحة الرئيسية اللي الصفحة جواها (الدفتر العام) أو قسم التقارير */
-  back() { return this.tab() === 'reports' || this.tab() === 'statements' ? { path: '/section/reports', label: 'التقارير' } : this.tab() === 'activation' ? { path: '/section/settings', label: 'الإعدادات' } : this.tab() === 'treasury' ? { path: '/hub/banks', label: 'الخزاين والبنوك' } : this.tab() === 'journals' ? { path: '/section/accounts', label: 'المحاسبة والحسابات' } : { path: '/hub/ledger', label: 'الدفتر العام' }; }
+  back() { return this.tab() === 'reports' || this.tab() === 'statements' ? { path: '/section/reports', label: 'التقارير' } : this.tab() === 'posting' ? { path: '/section/settings', label: 'الإعدادات' } : this.tab() === 'treasury' ? { path: '/hub/banks', label: 'الخزاين والبنوك' } : this.tab() === 'journals' ? { path: '/section/accounts', label: 'المحاسبة والحسابات' } : { path: '/hub/ledger', label: 'الدفتر العام' }; }
   pageTitle() { return GL_TITLES[this.tab()]; }
   can(action: 'add' | 'edit' | 'delete') { return this.session.can(PAGE[this.tab()], action); }
 
@@ -311,25 +353,28 @@ export abstract class AccountingBase implements OnInit {
   ngOnInit() {
     const q = this.route.snapshot.queryParamMap; // 11.2: القوائم من لوحة الإدارة بنفس الفترة
     if (q.get('from')) this.sf.from = q.get('from'); if (q.get('to')) this.sf.to = q.get('to');
+    this.readQuery(q);
     this.route.data.subscribe((d) => { this.tab.set((d['tab'] as Tab) || 'accounts'); this.modal.set(null); void this.load(); });
-    void firstValueFrom(this.http.get<P>('/api/v1/gl/activation/mode')).then((m) => this.glMode.set(m.mode)).catch(() => undefined);
   }
+  /** معامِلات الرابط الخاصة بكل صفحة (التبويب المفتوح مثلًا) */
+  protected readQuery(_q: ParamMap): void { /* الصفحات اللي ليها تبويبات بتكتبها */ }
   private headers() { return { headers: new HttpHeaders({ 'Idempotency-Key': `gl-${crypto.randomUUID()}` }) }; }
+  private seq = 0;
   async load() {
+    const my = ++this.seq, late = () => my !== this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     this.error.set('');
     try {
       if (this.tab() === 'accounts') this.acc.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/accounts')));
       else if (this.tab() === 'costCenters') this.cc.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/cost-centers')));
-      else if (this.tab() === 'periods') this.fy.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/fiscal-years')));
+      else if (this.tab() === 'periods') { this.fy.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/fiscal-years'))); await this.loadAccruals(); }
       else if (this.tab() === 'opening') {
         this.ops.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/opening')));
         if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options')));
         const cur = this.op()?.id || (this.ops()?.rows || []).find((x: P) => x.status !== 'cancelled')?.id;
         if (cur) this.op.set(await firstValueFrom(this.http.get<P>(`/api/v1/gl/opening/${cur}`)));
       }
-      else if (this.tab() === 'recon') this.rc.set(await firstValueFrom(this.http.get<P>(`/api/v1/gl/posting/reconciliation${this.qs(this.rcf)}`)));
+      else if (this.tab() === 'recon') { const d = await firstValueFrom(this.http.get<P>(`/api/v1/gl/posting/reconciliation${this.qs(this.rcf)}`)); if (late()) return; this.rc.set(d); }
       else if (this.tab() === 'posting') {
-        if (this.session.can('gl.activation', 'view')) { const a = await firstValueFrom(this.http.get<P>('/api/v1/gl/activation')); this.act.set(a); this.glMode.set(a.mode); }
         const [t, b] = await Promise.all([firstValueFrom(this.http.get<P>('/api/v1/gl/posting/templates')), firstValueFrom(this.http.get<P>('/api/v1/gl/posting/batches'))]);
         this.pt.set(t); this.pb.set(b);
         if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options')));
@@ -337,18 +382,21 @@ export abstract class AccountingBase implements OnInit {
       }
       else if (this.tab() === 'statements') {
         if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options')).catch(() => ({ costCenters: [] })));
-        this.fs.set(await firstValueFrom(this.http.get<P>(`/api/v1/gl/reports/statements${this.qs(this.sf)}`)));
+        const view = this.fsView(); if (view === 'position') return; // المركز المالي بيحمّل نفسه
+        const { from, to, costCenterId } = this.sf, period = { from, to, ...(this.cmp.on && this.cmp.from && this.cmp.to ? { compareFrom: this.cmp.from, compareTo: this.cmp.to } : {}) };
+        if (view === 'cash') { const d = await firstValueFrom(this.http.get<P>(`/api/v1/gl/reports/cash-flow${this.qs(period)}`)); if (late()) return; this.cf.set(d); }
+        else { const d = await firstValueFrom(this.http.get<P>(`/api/v1/gl/reports/statements${this.qs({ ...period, costCenterId: view === 'income' ? costCenterId : '' })}`)); if (late()) return; this.fs.set(d); }
       }
-      else if (this.tab() === 'activation') { const a = await firstValueFrom(this.http.get<P>('/api/v1/gl/activation')); this.act.set(a); this.glMode.set(a.mode); }
       else if (this.tab() === 'treasury') this.trs.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/treasuries')));
-      else if (this.tab() === 'journals') { this.jr.set(await firstValueFrom(this.http.get<P>(`/api/v1/gl/journals${this.qs(this.jf)}`))); if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options'))); }
+      else if (this.tab() === 'journals') { const d = await firstValueFrom(this.http.get<P>(`/api/v1/gl/journals${this.qs(this.jf)}`)); if (late()) return; this.jr.set(d); if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options'))); await this.openFromLink(); }
       else {
         if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options')).catch(() => ({ costCenters: [] })));
-        this.tb.set(await firstValueFrom(this.http.get<P>(`/api/v1/gl/reports/trial-balance${this.qs(this.rf)}`)));
-        const qa = this.route.snapshot.queryParamMap.get('account');
-        const cur = this.st(); if (qa && (!cur || cur.account.id !== qa)) await this.openStatement(qa); else if (cur) await this.openStatement(cur.account.id);
+        if (this.rtab() === 'ledger') { await this.loadLedger(); return; }
+        const d = await firstValueFrom(this.http.get<P>(`/api/v1/gl/reports/trial-balance${this.qs(this.rf)}`));
+        if (late()) return;
+        this.tb.set(d);
       }
-    } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); }
+    } catch (err) { if (!late()) this.error.set(errorMessage(err, 'تعذر التحميل')); }
   }
   private async run(fn: () => Promise<unknown>, ok: string) {
     this.saving.set(true); this.error.set('');
@@ -441,9 +489,11 @@ export abstract class AccountingBase implements OnInit {
       const wb = X.read(await f.arrayBuffer(), { type: 'array' });
       const aoa: unknown[][] = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
       const num = (v: unknown) => String(v ?? '').replace(/[,\s]/g, '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+      const kinds = (this.jopts()?.partyTypes || []) as P[];
       const lines = aoa.slice(1).filter((r) => r.some((c) => String(c ?? '').trim())).map((r) => {
         const o: P = {}; OPENING_COLS.forEach((k, i) => { o[k] = String(r[i] ?? '').trim(); });
         o.debit = num(o.debit); o.credit = num(o.credit); delete o.partyName;
+        o.partyType = kinds.find((k) => k.label === o.partyType)?.code || o.partyType; // «عميل» زي customer
         if (!o.partyType) { delete o.partyType; delete o.partyRef; }
         return o;
       });
@@ -478,8 +528,9 @@ export abstract class AccountingBase implements OnInit {
   async openJournal(x: P | null) {
     this.error.set('');
     if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options')));
-    this.e = x ? { id: x.id, rev: x.rev, date: x.date, description: x.description, lines: x.lines.map((l: P) => ({ accountId: l.accountId, costCenterId: l.costCenterId || '', debit: Number(l.debit) ? l.debit : '', credit: Number(l.credit) ? l.credit : '', description: l.description })) }
+    this.e = x ? { id: x.id, rev: x.rev, date: x.date, description: x.description, lines: x.lines.map((l: P) => ({ accountId: l.accountId, partyType: l.partyType || '', partyId: l.partyId || '', costCenterId: l.costCenterId || '', debit: plain6(l.debitExact), credit: plain6(l.creditExact), description: l.description })) }
       : { id: '', date: this.jopts()?.today || '', description: '', lines: [this.blankLine(), this.blankLine()] };
+    for (const l of this.e.lines) this.pickAccount(l);
     this.modal.set('journal');
   }
   /** سند قبض RV / صرف CPV / تحويل TV: السيرفر بيعمل القيد ورقم السند، وبعدها نفس مسار الإرسال والاعتماد والترحيل */
@@ -487,7 +538,7 @@ export abstract class AccountingBase implements OnInit {
     this.error.set('');
     if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options')));
     const label = { RV: 'سند قبض — ', PV: 'سند صرف — ', TV: 'تحويل من ' }[type];
-    this.e = { type, date: this.jopts()?.today || '', treasuryId: t.id, treasuryName: t.name, toTreasuryId: '', accountId: '', costCenterId: '', amount: '', description: label + t.name };
+    this.e = { type, date: this.jopts()?.today || '', treasuryId: t.id, treasuryName: t.name, toTreasuryId: '', accountId: '', partyType: '', partyId: '', costCenterId: '', amount: '', description: label + t.name };
     this.modal.set('voucher');
   }
   async saveVoucher() {
@@ -495,7 +546,7 @@ export abstract class AccountingBase implements OnInit {
     this.jd.set(null);
     await this.run(async () => {
       const r: P = await firstValueFrom(this.http.post('/api/v1/gl/vouchers', { type: e.type, date: e.date, treasuryId: e.treasuryId, toTreasuryId: e.type === 'TV' ? e.toTreasuryId || undefined : undefined,
-        accountId: e.type === 'TV' ? undefined : e.accountId || undefined, costCenterId: e.type !== 'TV' && e.costCenterId ? e.costCenterId : undefined, amount: String(e.amount || '').trim(), description: e.description }, this.headers()));
+        accountId: e.type === 'TV' ? undefined : e.accountId || undefined, ...(e.type !== 'TV' && e.partyId ? { partyType: e.partyType, partyId: e.partyId } : {}), costCenterId: e.type !== 'TV' && e.costCenterId ? e.costCenterId : undefined, amount: String(e.amount || '').trim(), description: e.description }, this.headers()));
       this.jd.set(r);
     }, 'اتحفظ السند (مسودة)');
     if (this.jd() && !this.error()) { this.jAction = { reason: '', date: this.jopts()?.today || '' }; this.modal.set('jdetail'); }
@@ -503,7 +554,7 @@ export abstract class AccountingBase implements OnInit {
   async saveJournal() {
     const e = this.e;
     this.jd.set(null);
-    const lines = (e.lines as P[]).filter((l) => l.accountId || Number(l.debit) || Number(l.credit)).map((l) => ({ accountId: l.accountId, costCenterId: l.costCenterId || undefined, debit: String(l.debit || '0').trim() || '0', credit: String(l.credit || '0').trim() || '0', description: l.description || '' }));
+    const lines = (e.lines as P[]).filter((l) => l.accountId || micro(l.debit) !== 0n || micro(l.credit) !== 0n).map((l) => ({ accountId: l.accountId, ...(l.partyId ? { partyType: l.partyType, partyId: l.partyId } : {}), costCenterId: l.costCenterId || undefined, debit: String(l.debit || '0').trim() || '0', credit: String(l.credit || '0').trim() || '0', description: l.description || '' }));
     await this.run(async () => {
       const r: P = e.id ? await firstValueFrom(this.http.patch(`/api/v1/gl/journals/${encodeURIComponent(e.id)}`, { rev: e.rev, date: e.date, description: e.description, lines }))
         : await firstValueFrom(this.http.post('/api/v1/gl/journals', { date: e.date, description: e.description, lines }, this.headers()));
@@ -531,8 +582,60 @@ export abstract class AccountingBase implements OnInit {
       await this.load();
     } catch (err) { const m = errorMessage(err, 'تعذّر التنفيذ'); this.toast.show(m); this.error.set(m); } finally { this.saving.set(false); }
   }
-  async openStatement(accountId: string) {
-    try { this.st.set(await firstValueFrom(this.http.get<P>(`/api/v1/gl/reports/statement/${encodeURIComponent(accountId)}${this.qs(this.rf)}`))); } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل الكشف')); }
+  // ---------- دفتر الأستاذ
+  readonly rtab = signal<'tb' | 'ledger'>('tb');
+  lf: P = { accountId: '', partyType: '', partyId: '', costCenterId: '' };
+  showReport(tab: 'tb' | 'ledger') { this.rtab.set(tab); void this.load(); }
+  /** من ميزان المراجعة أو رابط: كشف الحساب ده بنفس الفترة ومركز التكلفة */
+  openStatement(accountId: string) { this.lf = { accountId, partyType: '', partyId: '', costCenterId: this.rf.costCenterId || '' }; this.rtab.set('ledger'); return this.loadLedger(); }
+  pickPartyType() { this.lf.partyId = ''; void this.loadParties(this.lf.partyType); if (!this.lf.partyType) void this.loadLedger(); }
+  /** حساب مجمّع اتفتح من الميزان ومش في قايمة الحسابات التحليلية */
+  ledgerExtra() { const a = this.st()?.account; return a && a.id === this.lf.accountId && !this.accOption(a.id) ? a : null; }
+  private stSeq = 0;
+  async loadLedger() {
+    const my = ++this.stSeq, f = this.lf; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
+    this.error.set('');
+    if (!f.accountId && !f.partyId && !f.costCenterId) { this.st.set(null); return; }
+    const q = this.qs({ accountId: f.accountId, partyType: f.partyId ? f.partyType : '', partyId: f.partyId, costCenterId: f.costCenterId, from: this.rf.from, to: this.rf.to });
+    try { const d = await firstValueFrom(this.http.get<P>(`/api/v1/gl/reports/ledger${q}`)); if (my === this.stSeq) this.st.set(d); }
+    catch (err) { if (my === this.stSeq) { this.st.set(null); this.error.set(errorMessage(err, 'تعذر تحميل دفتر الأستاذ')); } }
+  }
+  /** عنوان الكشف: الحساب و/أو الطرف و/أو مركز التكلفة */
+  ledgerTitle(s: P): string { return [s.account && `${s.account.code} — ${s.account.name}`, s.party && `${s.party.typeLabel}: ${s.party.name}`, s.costCenter && `${s.costCenter.code} — ${s.costCenter.name}`].filter(Boolean).join(' · '); }
+
+  // ---------- المستند الأصلي وراء القيد
+  hasSource(x: P) { return !!docLink(x); }
+  openSource(x: P) { const l = docLink(x); if (!l) return; this.modal.set(null); void this.router.navigate([l.path], { queryParams: l.queryParams }); }
+  /** من سطر في دفتر الأستاذ: القيد بيجيب الطرف والمستند الأب، وبعدها صفحة المستند */
+  async openRowSource(r: P) {
+    try { this.openSource(await firstValueFrom(this.http.get<P>(`/api/v1/gl/journals/${encodeURIComponent(r.journalId)}`))); }
+    catch (err) { this.error.set(errorMessage(err, 'تعذر فتح المستند')); }
+  }
+  /** `/accounting/journals?open=<id>` */
+  private async openFromLink() { const id = this.route.snapshot.queryParamMap.get('open'); if (id && !this.linked) { this.linked = true; await this.openJournalDetail(id); } }
+  private linked = false;
+
+  // ---------- القوائم المالية
+  readonly fsView = signal<'income' | 'balance' | 'cash' | 'position'>('income');
+  readonly cf = signal<P | null>(null);
+  cmp: P = { on: false, from: '', to: '' };
+
+  // ---------- طباعة القيد وتصديره
+  private journalTable(x: P) {
+    return { head: ['#', 'كود الحساب', 'الحساب', 'الطرف', 'مركز التكلفة', 'مدين', 'دائن', 'البيان'],
+      rows: (x.lines as P[]).map((l) => [String(l.lineNo), l.accountCode, l.accountName, l.partyName || '', l.costCenterCode ? `${l.costCenterCode} — ${l.costCenterName || ''}` : '', l.debit, l.credit, l.description || '']),
+      foot: ['', '', 'الإجمالي', '', '', x.totals.debit, x.totals.credit, x.totals.balanced ? 'متوازن' : `الفرق ${x.totals.difference}`] };
+  }
+  private journalTitle(x: P) { return `قيد يومية ${[x.voucherNo, x.number || 'مسودة'].filter(Boolean).join(' · ')}`; }
+  printJournal(x: P) {
+    const t = this.journalTable(x), show = (r: string[]) => r.map((c, i) => (i === 5 || i === 6 ? money(c) : c));
+    printReport({ title: this.journalTitle(x), subtitle: [`التاريخ: ${fmtDate(x.date)}`, `الحالة: ${x.statusLabel}`, x.sourceLabel && `المستند: ${x.sourceLabel}`, `عمله: ${x.createdBy}`, x.postedBy && `رحّله: ${x.postedBy}`].filter(Boolean).join(' — '),
+      sections: [{ title: x.description || 'سطور القيد', head: t.head, rows: t.rows.map(show), foot: show(t.foot) }] });
+  }
+  async exportJournal(x: P) {
+    const t = this.journalTable(x), b = buildRows(t.head, t.rows, [5, 6]), title = this.journalTitle(x);
+    try { await exportReport({ title: `${title} — ${fmtDate(x.date)} — ${x.description || ''}`, sheet: 'القيد', file: `قيد-${x.number || x.voucherNo || x.date}.xlsx`, head: t.head, rows: b.rows, total: buildRows(t.head, [t.foot], [5, 6]).rows[0], decimals: b.decimals, wide: [2, 3, 4, 7] }); }
+    catch (err) { this.error.set(errorMessage(err, 'تعذّر التصدير')); }
   }
 
   // ---------- الفترات
@@ -548,12 +651,18 @@ export abstract class AccountingBase implements OnInit {
     } finally { this.saving.set(false); }
   }
   confirmCloseAccept() { const e = this.e; return this.run(() => firstValueFrom(this.http.post(`/api/v1/gl/periods/${e.id}/close`, { rev: e.rev, acceptDifferences: true, reason: e.reason })), `اتقفلت ${e.label} بقبول الفروق`); }
-  // ---------- بوابة التفعيل (10.8)
-  actRecord() { const f = this.actForm; return this.run(async () => { await firstValueFrom(this.http.post('/api/v1/gl/activation/records', { kind: f.kind, reference: f.reference, notes: f.notes })); this.actForm = { ...f, reference: '', notes: '' }; }, 'اتسجّل في سجل البوابة'); }
-  actSwitch(action: 'activate' | 'deactivate') {
-    const a = this.act(); if (!a) return Promise.resolve();
-    return this.run(async () => { await firstValueFrom(this.http.post(`/api/v1/gl/activation/${action}`, { rev: a.rev, reason: this.actForm.reason })); this.actForm.reason = ''; }, action === 'activate' ? 'اتفعّلت المحاسبة' : 'رجعت لوضع الظل');
+  // ---------- استحقاقات الشهر (أجور العمالة والموظفين، والمعدات المؤجرة)
+  /** الشهر اللي قبل الشهر الحالي (بتوقيت القاهرة): أقرب شهر خلص */
+  accMonth = (() => { const [y, m] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date()).split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; })();
+  readonly ap = signal<P | null>(null); readonly apErr = signal('');
+  private apSeq = 0;
+  async loadAccruals() {
+    const my = ++this.apSeq; this.apErr.set('');
+    if (!this.accMonth) { this.ap.set(null); return; }
+    try { const d = await firstValueFrom(this.http.get<P>(`/api/v1/gl/posting/accruals?month=${encodeURIComponent(this.accMonth)}`)); if (my === this.apSeq) this.ap.set(d); }
+    catch (err) { if (my === this.apSeq) { this.ap.set(null); this.apErr.set(errorMessage(err, 'تعذر تحميل الاستحقاقات')); } }
   }
+  approveAccruals() { const month = this.accMonth; return this.run(async () => { const r: P = await firstValueFrom(this.http.post('/api/v1/gl/posting/accruals/approve', { month }, this.headers())); this.toast.show(`اترحّل ${r.journals} قيد استحقاق`); }, `اترحّلت استحقاقات ${month}`); }
   /** قيد إقفال السنة: بيتعمل مسودة وبيفتح تفاصيله (للإرسال للاعتماد ثم الترحيل) */
   async yearClosing(year: number) {
     this.saving.set(true); this.error.set('');

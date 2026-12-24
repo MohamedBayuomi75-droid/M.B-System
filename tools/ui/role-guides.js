@@ -68,14 +68,14 @@ const GUIDES = [
       { route: '/app/field-items', wait: '#btnAddItem', click: '#btnAddItem', title: 'تسجيل بند', text: ['النوع، والمشروع، والعنوان، والأولوية، والموعد. البند بياخد رقم `OBS-<السنة>-00001`.', 'صوّر وارفع الصورة كمرفق.'] },
       { route: '/app/field-items', wait: '#fiTable', mobile: true, title: 'من الموبايل', text: ['نفس الشاشة على الموبايل. الجدول بيتسحب بالعرض لوحده.', '**الإغلاق:** لازم دليل (صورة أو ملف)، ولازم حد **تاني** غير اللي سجّل البند هو اللي يقفله.'] },
     ] },
-  { role: 'glAccountant', title: 'محاسب المحاسبة العامة', intro: ['المحاسبة شغّالة **ظل** لحد التفعيل (المرحلة 13): القيود بتتعمل وتتراجع، ومش بتأثر على الشاشات القديمة.'],
+  { role: 'glAccountant', title: 'محاسب المحاسبة العامة', intro: ['قيد المستند بيترحّل لوحده فور اعتماده، وبيتعكس لوحده لو المستند اتلغى. القيد اليدوي بس هو اللي بيتعمل ويتعتمد ويترحّل بإيدك.'],
     steps: [
       { route: '/app/accounting/accounts', wait: '.shell-body router-outlet + *', title: 'دليل الحسابات', text: ['شجرة الحسابات. الحساب اللي عليه حركة مايتمسحش.'] },
       { route: '/app/accounting/journals', wait: '.shell-body router-outlet + *', title: 'القيود اليومية', text: ['قيد يدوي: لازم مدين = دائن. القيد المرحّل مايتعدّلش: التصحيح بقيد عكسي.'] },
-      { route: '/app/accounting/posting', wait: '.shell-body router-outlet + *', title: 'الترحيل من المستندات', text: ['الفواتير والدفعات واليوميات بتتحوّل لقيود. اللي اتخطّى بيظهر بسببه.'] },
-      { route: '/app/accounting/reports', wait: '.shell-body router-outlet + *', title: 'ميزان المراجعة وكشف الحساب', text: ['الميزان لازم يكون متوازن.'] },
+      { route: '/app/accounting/posting', wait: '.shell-body router-outlet + *', title: 'قوالب الترحيل', text: ['اعتماد القوالب، ومعالجة أي مستند اتخطّى الترحيل التلقائي.'] },
+      { route: '/app/accounting/reports', wait: '.shell-body router-outlet + *', title: 'ميزان المراجعة ودفتر الأستاذ', text: ['الميزان لازم يكون متوازن.'] },
     ] },
-  { role: 'financeManager', title: 'المدير المالي', intro: ['بيراجع القوائم المالية والمطابقة، وبيوقّع على بوابة التفعيل، وبيعتمد الطلبات.'],
+  { role: 'financeManager', title: 'المدير المالي', intro: ['بيراجع القوائم المالية والمطابقة، وبيعتمد الطلبات.'],
     steps: [
       { route: '/app/accounting/statements', wait: '.shell-body router-outlet + *', title: 'القوائم المالية', text: ['الدخل، والميزانية، والربحية لكل مركز تكلفة.'] },
       { route: '/app/accounting/reconciliation', wait: '.shell-body router-outlet + *', title: 'مطابقة الحسابات الفرعية', text: ['رصيد كل مورد وعامل في الدفتر مقابل الحساب العام. أي فرق مش مفسّر بيظهر هنا.'] },

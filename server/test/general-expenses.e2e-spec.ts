@@ -163,7 +163,7 @@ describe('general expenses (item document → approval → journal)', () => {
     const j = (await get(`${G}/journals/${(await t.ds.query(`SELECT id FROM gl_journals WHERE source_type = 'expense-item'`))[0].id}`)).body;
     expect(j.lines.map((l: { accountCode: string; debit: string; credit: string }) => [l.accountCode, Number(l.debit), Number(l.credit)])).toEqual([['5151', 12500, 0], ['1211', 0, 12500]]);
     const cancel = await post(`${E}/${d.id}/cancel`, { rev: d.rev, reason: 'محاولة إلغاء بعد الترحيل' });
-    expect([cancel.status, cancel.body.code]).toEqual([409, 'POSTED']);
+    expect([cancel.status, cancel.body.code]).toEqual([409, 'HAS_JOURNAL']); // لسه جوه دفعة ترحيل مفتوحة
     expect((await patch(`${E}/${d.id}`, { ...body(), rev: d.rev })).body.code).toBe('NOT_EDITABLE');
   });
 
@@ -218,20 +218,19 @@ describe('general expenses (item document → approval → journal)', () => {
     expect((await post(`${E}/${d.id}/approve`, { rev: s.rev })).status).toBe(200);
     const P = `${G}/posting`;
     expect((await post(`${P}/templates/expense-prepaid/approve`, { note: 'مراجعة مبدئية' })).status).toBe(201);
-    const none = await post(`${P}/batches`, { docType: 'expense-prepaid', dateFrom: '2027-03-01', dateTo: '2027-05-31' });
-    expect(none.body.code).toBe('NOTHING_TO_POST'); // الأصل لسه مش مرحَّل
-    const b = await post(`${P}/batches`, { docType: 'expense-item', dateFrom: '2027-02-01', dateTo: '2027-02-28' });
-    expect(b.status).toBe(201);
-    const src = (await t.ds.query(`SELECT id FROM gl_journals WHERE source_type = 'expense-item' AND source_id = $1`, [d.id]))[0].id;
+    // الدفعة 4: قيد المصروف اترحّل مع اعتماده
+    const src = (await t.ds.query(`SELECT id FROM gl_journals WHERE source_type = 'expense-item' AND source_id = $1 AND status = 'posted'`, [d.id]))[0].id;
     const lines = await t.ds.query(`SELECT a.code, l.debit::text AS debit FROM gl_journal_lines l JOIN gl_accounts a ON a.id = l.account_id WHERE l.journal_id = $1 ORDER BY l.line_no`, [src]);
     expect(lines[0]).toEqual({ code: '1246', debit: '10000.000000' });
-    await t.ds.query(`UPDATE gl_journals SET status = 'posted', number = 'GXT-3', posted_by = gen_random_uuid(), posted_at = now() WHERE id = $1`, [src]);
     const am = await post(`${P}/batches`, { docType: 'expense-prepaid', dateFrom: '2027-03-01', dateTo: '2027-04-30' });
     expect([am.status, am.body.journalCount]).toEqual([201, 2]);
     const js = await t.ds.query(`SELECT j.date::text AS date, l.debit::text AS debit FROM gl_journals j JOIN gl_journal_lines l ON l.journal_id = j.id WHERE j.source_type = 'expense-prepaid' AND l.debit > 0 ORDER BY j.date`);
     expect(js).toEqual([{ date: '2027-03-31', debit: '3333.333333' }, { date: '2027-04-30', debit: '3333.333333' }]);
     const rest = await post(`${P}/batches`, { docType: 'expense-prepaid', dateFrom: '2027-03-01', dateTo: '2027-05-31' });
     expect([rest.status, rest.body.journalCount]).toEqual([201, 1]);
+    // المصروف المقدم مايتلغيش وله أقساط إطفاء
+    const now = (await get(`${E}/${d.id}`)).body;
+    expect((await post(`${E}/${d.id}/cancel`, { rev: now.rev, reason: 'غلط' })).body.code).toBe('HAS_AMORTIZATION');
   });
 
   it('payments: credit expense settles by partial then full payments, numbered, cancellable until posted', async () => {
@@ -262,17 +261,11 @@ describe('general expenses (item document → approval → journal)', () => {
     expect((await post(`${E}/${d.id}/payments/${first.id}/cancel`, { rev: first.rev, reason: 'تاني' })).body.code).toBe('ALREADY_CANCELLED');
     const p3 = await pay(d.id, { amount: '4000' });
     expect(p3.body.payments.rows.map((r: { code: string }) => r.code)).toEqual(['GXP-2027-00001', 'GXP-2027-00002', 'GXP-2027-00003']);
-    // الترحيل: الأصل الأول (ما بيتولّدش سداد قبله)، وبعدين السداد
+    // الترحيل: الأصل اترحّل مع اعتماده، والسداد القديم (قبل اعتماد قالبه) بدفعة
     const P = `${G}/posting`;
     expect((await post(`${P}/templates/expense-payment/approve`, { note: 'مراجعة مبدئية' })).status).toBe(201);
     const w = { docType: 'expense-payment', dateFrom: '2027-03-01', dateTo: '2027-03-31' };
-    expect((await post(`${P}/batches`, w)).body.code).toBe('NOTHING_TO_POST');
-    const src = (await t.ds.query(`SELECT id FROM gl_journals WHERE source_type = 'expense-item' AND source_id = $1`, [d.id]))[0];
-    expect(src).toBeUndefined();
-    const b = await post(`${P}/batches`, { docType: 'expense-item', dateFrom: '2027-02-01', dateTo: '2027-02-28' });
-    expect(b.status).toBe(201);
-    const jid = (await t.ds.query(`SELECT id FROM gl_journals WHERE source_type = 'expense-item' AND source_id = $1`, [d.id]))[0].id;
-    await t.ds.query(`UPDATE gl_journals SET status = 'posted', number = 'GXT-9', posted_by = gen_random_uuid(), posted_at = now() WHERE id = $1`, [jid]);
+    expect(await t.ds.query(`SELECT status FROM gl_journals WHERE source_type = 'expense-item' AND source_id = $1`, [d.id])).toEqual([{ status: 'posted' }]);
     const g = await post(`${P}/batches`, w);
     expect([g.status, g.body.journalCount]).toEqual([201, 2]);
     const rows = await t.ds.query(`SELECT a.code, l.debit::text AS debit, l.credit::text AS credit FROM gl_journals j JOIN gl_journal_lines l ON l.journal_id = j.id JOIN gl_accounts a ON a.id = l.account_id WHERE j.source_type = 'expense-payment' ORDER BY j.date, j.source_id, l.line_no`);

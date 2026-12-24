@@ -15,19 +15,19 @@ export class PostingRepository {
   private m(em?: EntityManager) { return em ?? this.ds.manager; }
 
   /** مستندات مجموعة في فترة (بتاريخ المستند)، اللي مالهاش قيد شغّال من نفس النوع */
-  documents(collection: string, sourceType: string, from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
+  documents(collection: string, sourceType: string, from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
     return this.m(em).query(`SELECT r.id, r.data FROM legacy_records r WHERE r.collection = $1 AND r.deleted_at IS NULL AND (r.data->>'date') BETWEEN $2 AND $3
-      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = $4 AND j.source_id = r.id AND j.status <> 'cancelled') ORDER BY r.data->>'date', r.id`, [collection, from, to, sourceType]);
+      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = $4 AND j.source_id = r.id AND j.status <> 'cancelled')${id ? ' AND r.id = $5' : ''} ORDER BY r.data->>'date', r.id`, [collection, from, to, sourceType, ...(id ? [id] : [])]);
   }
   /** تحصيلات العملاء كمستندات للترحيل (باك لوج #9): المسجّلة في الفترة، أو الملغية (بعد ترحيلها) بتاريخ الإلغاء — اللي مالهاش قيد شغّال من نفس النوع */
-  collectionDocs(reversal: boolean, from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
+  collectionDocs(reversal: boolean, from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
     const type = reversal ? 'client-collection-reversal' : 'client-collection';
     const dateExpr = reversal ? `to_char(c.updated_at AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD')` : `to_char(c.collection_date, 'YYYY-MM-DD')`;
     return this.m(em).query(`SELECT c.id::text AS id, jsonb_build_object('id', c.id::text, 'code', c.code, 'customerId', c.customer_id, 'amount', c.amount::text, 'method', c.method, 'treasuryId', c.treasury_id, 'status', c.status, 'date', ${dateExpr}) AS data
       FROM client_collections c WHERE c.status = $4 AND ${dateExpr} BETWEEN $1 AND $2
       AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = $3 AND j.source_id = c.id::text AND j.status <> 'cancelled')
       ${reversal ? "AND EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'client-collection' AND j.source_id = c.id::text AND j.status = 'posted')" : ''}
-      ORDER BY ${dateExpr}, c.id`, [from, to, type, reversal ? 'ملغي' : 'مسجّل']);
+      ${id ? 'AND c.id::text = $5' : ''} ORDER BY ${dateExpr}, c.id`, [from, to, type, reversal ? 'ملغي' : 'مسجّل', ...(id ? [id] : [])]);
   }
   /** مستندات اتلغت (في السلة) بعد ما قيدها اترحّل، ومعاها سطور القيد الأصلي — اللي لسه مالهاش قيد عكسي شغّال */
   cancelledDocs(type: string, collection: string, from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
@@ -43,11 +43,11 @@ export class PostingRepository {
           FROM gl_journal_lines l WHERE l.journal_id = x.jid)) AS data
       FROM (SELECT r.id, j.id AS jid, j.number, j.description, to_char(j.date, 'YYYY-MM-DD') AS jd, to_char(greatest((r.deleted_at AT TIME ZONE 'Africa/Cairo')::date, j.date), 'YYYY-MM-DD') AS d
         FROM gl_journals j JOIN legacy_records r ON r.collection = $2 AND r.id = j.source_id AND r.deleted_at IS NOT NULL
-        WHERE j.source_type = $1 AND j.status = 'posted' AND NOT EXISTS (SELECT 1 FROM gl_journals v WHERE v.reversal_of = j.id AND v.status <> 'cancelled')) x
+        WHERE j.source_type = $1 AND j.status = 'posted' AND NOT EXISTS (SELECT 1 FROM gl_journals v WHERE v.reversal_of = j.id AND v.source_type IS NULL AND v.status <> 'cancelled')) x
       WHERE ${where} ORDER BY x.d, x.id`, params);
   }
   /** مستخلصات العملاء للترحيل: المعتمدة في الفترة (أو الملغية بعد ترحيلها بتاريخ الإلغاء)، ومبالغها = الفرق عن المستخلص السابق */
-  certificateDocs(reversal: boolean, from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
+  certificateDocs(reversal: boolean, from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
     const type = reversal ? 'client-certificate-reversal' : 'client-certificate';
     const dateExpr = reversal ? `to_char(c.updated_at AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD')` : `to_char(c.cert_date, 'YYYY-MM-DD')`;
     return this.m(em).query(`SELECT c.id::text AS id, jsonb_build_object('id', c.id::text, 'code', c.code, 'customerId', c.customer_id, 'projectId', c.project_id, 'date', ${dateExpr},
@@ -59,55 +59,55 @@ export class PostingRepository {
       WHERE c.status = ANY($4) AND ${dateExpr} BETWEEN $1 AND $2
       AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = $3 AND j.source_id = c.id::text AND j.status <> 'cancelled')
       ${reversal ? "AND EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'client-certificate' AND j.source_id = c.id::text AND j.status = 'posted')" : ''}
-      ORDER BY ${dateExpr}, c.code`, [from, to, type, reversal ? ['ملغي'] : ['معتمد', 'محصّل جزئياً', 'محصّل']]);
+      ${id ? 'AND c.id::text = $5' : ''} ORDER BY ${dateExpr}, c.code`, [from, to, type, reversal ? ['ملغي'] : ['معتمد', 'محصّل جزئياً', 'محصّل'], ...(id ? [id] : [])]);
   }
   /** مستخلصات مقاولي الباطن: المعتمدة في الفترة، أو الملغية بعد ترحيلها (بتاريخ الإلغاء) */
-  subcontractDocs(reversal: boolean, from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
+  subcontractDocs(reversal: boolean, from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
     const type = reversal ? 'subcontractor-certificate-reversal' : 'subcontractor-certificate';
     const dateExpr = reversal ? `to_char(c.updated_at AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD')` : `to_char(c.cert_date, 'YYYY-MM-DD')`;
-    return this.m(em).query(`SELECT c.id::text AS id, jsonb_build_object('id', c.id::text, 'code', c.code, 'party', p.name, 'projectId', c.project_id, 'date', ${dateExpr},
+    return this.m(em).query(`SELECT c.id::text AS id, jsonb_build_object('id', c.id::text, 'code', c.code, 'party', p.name, 'partyId', p.id::text, 'projectId', c.project_id, 'date', ${dateExpr},
         'works', c.works::text, 'retention', c.retention_amount::text, 'withholding', c.withholding_amount::text, 'vat', c.vat_amount::text, 'payable', c.payable::text) AS data
       FROM subcontractor_certificates c JOIN subcontractors p ON p.id = c.subcontractor_id
       WHERE c.status = $4 AND ${dateExpr} BETWEEN $1 AND $2
       AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = $3 AND j.source_id = c.id::text AND j.status <> 'cancelled')
       ${reversal ? "AND EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'subcontractor-certificate' AND j.source_id = c.id::text AND j.status = 'posted')" : ''}
-      ORDER BY ${dateExpr}, c.code`, [from, to, type, reversal ? 'ملغي' : 'معتمد']);
+      ${id ? 'AND c.id::text = $5' : ''} ORDER BY ${dateExpr}, c.code`, [from, to, type, reversal ? 'ملغي' : 'معتمد', ...(id ? [id] : [])]);
   }
   /** دفعات مقاولي الباطن: السارية في الفترة، أو الملغاة بعد ترحيلها (بتاريخ الإلغاء) */
-  subcontractPayments(reversal: boolean, from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
+  subcontractPayments(reversal: boolean, from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
     const type = reversal ? 'subcontractor-payment-reversal' : 'subcontractor-payment';
     const dateExpr = reversal ? `to_char(c.updated_at AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD')` : `to_char(c.pay_date, 'YYYY-MM-DD')`;
-    return this.m(em).query(`SELECT c.id::text AS id, jsonb_build_object('id', c.id::text, 'code', c.code, 'party', p.name, 'kind', c.kind, 'amount', c.amount::text, 'treasuryId', c.treasury_id, 'method', c.method, 'date', ${dateExpr},
-        'origVersion', (SELECT min(b.template_version) FROM gl_journals j JOIN gl_posting_batches b ON b.id = j.batch_id WHERE j.source_type = 'subcontractor-payment' AND j.source_id = c.id::text AND j.status = 'posted')) AS data
+    return this.m(em).query(`SELECT c.id::text AS id, jsonb_build_object('id', c.id::text, 'code', c.code, 'party', p.name, 'partyId', p.id::text, 'kind', c.kind, 'amount', c.amount::text, 'treasuryId', c.treasury_id, 'method', c.method, 'date', ${dateExpr},
+        'origVersion', (SELECT min(coalesce(j.template_version, b.template_version)) FROM gl_journals j LEFT JOIN gl_posting_batches b ON b.id = j.batch_id WHERE j.source_type = 'subcontractor-payment' AND j.source_id = c.id::text AND j.status = 'posted')) AS data
       FROM subcontractor_payments c JOIN subcontractors p ON p.id = c.subcontractor_id
       WHERE c.status = $4 AND ${dateExpr} BETWEEN $1 AND $2
       AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = $3 AND j.source_id = c.id::text AND j.status <> 'cancelled')
       ${reversal ? "AND EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'subcontractor-payment' AND j.source_id = c.id::text AND j.status = 'posted')" : ''}
-      ORDER BY ${dateExpr}, c.code`, [from, to, type, reversal ? 'ملغاة' : 'سارية']);
+      ${id ? 'AND c.id::text = $5' : ''} ORDER BY ${dateExpr}, c.code`, [from, to, type, reversal ? 'ملغاة' : 'سارية', ...(id ? [id] : [])]);
   }
   /** إشعارات الشيكات للترحيل: المسجّلة في الفترة (بتاريخ الإشعار) اللي مالهاش قيد شغّال */
-  chequeDocs(from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
+  chequeDocs(from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
     return this.m(em).query(`SELECT c.id::text AS id, jsonb_build_object('id', c.id::text, 'code', c.notice_code, 'direction', c.direction, 'outcome', c.outcome, 'sourceType', c.source_type, 'sourceCode', c.source_code,
         'partyType', c.party_type, 'partyId', c.party_id, 'partyName', c.party_name, 'amount', c.amount::text, 'treasuryId', c.treasury_id, 'date', to_char(c.settle_date, 'YYYY-MM-DD'),
         'payKind', (SELECT p.kind FROM subcontractor_payments p WHERE c.source_type = 'subcontractor-payment' AND p.id::text = c.source_id)) AS data
       FROM cheque_settlements c WHERE c.status = 'مسجّل' AND c.settle_date BETWEEN $1 AND $2
-      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'cheque-settlement' AND j.source_id = c.id::text AND j.status <> 'cancelled') ORDER BY c.settle_date, c.notice_code, c.id`, [from, to]);
+      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'cheque-settlement' AND j.source_id = c.id::text AND j.status <> 'cancelled')${id ? ' AND c.id::text = $3' : ''} ORDER BY c.settle_date, c.notice_code, c.id`, [from, to, ...(id ? [id] : [])]);
   }
   /** مصروفات عامة معتمدة (مستند المصروف بالبند) اللي مالهاش قيد شغّال */
-  generalExpenseDocs(from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
+  generalExpenseDocs(from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
     return this.m(em).query(`SELECT g.id::text AS id, jsonb_build_object('id', g.id::text, 'code', g.code, 'date', to_char(g.expense_date, 'YYYY-MM-DD'), 'description', g.description, 'debitAccountId', CASE WHEN g.prepaid_months IS NOT NULL THEN (SELECT pa.id FROM gl_accounts pa WHERE pa.system_key = 'asset.prepaid') ELSE g.account_id END,
         'amount', g.total::text, 'payMethod', g.pay_method, 'payAccountId', g.pay_account_id, 'creditAccountId', g.credit_account_id, 'costCenterId', g.cost_center_id, 'projectId', g.project_id,
         'allocations', (SELECT coalesce(jsonb_agg(jsonb_build_object('costCenterId', a.cost_center_id, 'amount', a.amount::text) ORDER BY a.line_no), '[]'::jsonb) FROM general_expense_allocations a WHERE a.expense_id = g.id)) AS data
       FROM general_expenses g WHERE g.status = 'معتمد' AND g.expense_date BETWEEN $1 AND $2
-      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'expense-item' AND j.source_id = g.id::text AND j.status <> 'cancelled') ORDER BY g.expense_date, g.code, g.id`, [from, to]);
+      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'expense-item' AND j.source_id = g.id::text AND j.status <> 'cancelled')${id ? ' AND g.id::text = $3' : ''} ORDER BY g.expense_date, g.code, g.id`, [from, to, ...(id ? [id] : [])]);
   }
   /** دفعات سداد المصروف الآجل المسجّلة، على مصروف معتمد قيده الأصلي مرحَّل، ومالها قيد شغّال */
-  expensePaymentDocs(from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
+  expensePaymentDocs(from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
     return this.m(em).query(`SELECT p.id::text AS id, jsonb_build_object('id', p.id::text, 'date', to_char(p.pay_date, 'YYYY-MM-DD'), 'description', g.description, 'liabilityAccountId', g.credit_account_id, 'amount', p.amount::text, 'payMethod', p.pay_method, 'payAccountId', p.pay_account_id) AS data
       FROM general_expense_payments p JOIN general_expenses g ON g.id = p.expense_id
       WHERE p.status = 'مسجّلة' AND g.status = 'معتمد' AND g.pay_method = 'credit' AND p.pay_date BETWEEN $1 AND $2
       AND EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'expense-item' AND j.source_id = g.id::text AND j.status = 'posted')
-      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'expense-payment' AND j.source_id = p.id::text AND j.status <> 'cancelled') ORDER BY p.pay_date, p.code`, [from, to]);
+      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'expense-payment' AND j.source_id = p.id::text AND j.status <> 'cancelled')${id ? ' AND p.id::text = $3' : ''} ORDER BY p.pay_date, p.code`, [from, to, ...(id ? [id] : [])]);
   }
   /** أقساط إطفاء المصروف المدفوع مقدماً: المصروف الأصلي مرحَّل (قيده posted) والقسط تاريخه جوه الفترة ومالوش قيد شغّال */
   async prepaidAmortDocs(from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
@@ -127,18 +127,18 @@ export class PostingRepository {
     return out;
   }
   /** مستخلصات التوريد المعتمدة اللي مالهاش قيد شغّال */
-  supplyExtractDocs(from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
+  supplyExtractDocs(from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
     return this.m(em).query(`SELECT e.id::text AS id, jsonb_build_object('id', e.id::text, 'code', e.code, 'customerId', e.customer_id, 'customerName', (SELECT coalesce(l.data->>'name', '') FROM legacy_records l WHERE l.collection = 'clients.customers' AND l.id = e.customer_id),
         'projectId', e.project_id, 'revenue', e.revenue::text, 'cost', e.cost::text, 'haulFee', e.haul_fee::text, 'date', to_char(e.extract_date, 'YYYY-MM-DD')) AS data
       FROM supply_extracts e WHERE e.status = 'معتمد' AND e.extract_date BETWEEN $1 AND $2
-      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'supply-extract' AND j.source_id = e.id::text AND j.status <> 'cancelled') ORDER BY e.extract_date, e.code, e.id`, [from, to]);
+      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'supply-extract' AND j.source_id = e.id::text AND j.status <> 'cancelled')${id ? ' AND e.id::text = $3' : ''} ORDER BY e.extract_date, e.code, e.id`, [from, to, ...(id ? [id] : [])]);
   }
   /** فواتير الإيراد المعتمدة (وبيع الخامات بعد ما الصرف اتسجّل) اللي مالهاش قيد شغّال */
-  revenueInvoiceDocs(from: string, to: string, em?: EntityManager): Promise<{ id: string; data: J }[]> {
+  revenueInvoiceDocs(from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
     return this.m(em).query(`SELECT i.id::text AS id, jsonb_build_object('id', i.id::text, 'code', i.code, 'description', i.description, 'customerId', i.customer_id, 'projectId', i.project_id,
         'settlement', i.settlement, 'treasuryId', i.treasury_id, 'accountId', i.account_id, 'amount', i.amount::text, 'cost', i.cost::text, 'date', to_char(i.invoice_date, 'YYYY-MM-DD')) AS data
       FROM revenue_invoices i WHERE i.status = 'معتمد' AND (i.kind <> 'material_sale' OR i.movement_id IS NOT NULL) AND i.invoice_date BETWEEN $1 AND $2
-      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'revenue-invoice' AND j.source_id = i.id::text AND j.status <> 'cancelled') ORDER BY i.invoice_date, i.code, i.id`, [from, to]);
+      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'revenue-invoice' AND j.source_id = i.id::text AND j.status <> 'cancelled')${id ? ' AND i.id::text = $3' : ''} ORDER BY i.invoice_date, i.code, i.id`, [from, to, ...(id ? [id] : [])]);
   }
   /** قيود اتولّدت من مستندات ولسه ما اترحّلتش (مسودة أو مستنية اعتماد الدفعة) */
   waitingJournals(): Promise<{ source_type: string; n: number }[]> {
@@ -175,12 +175,39 @@ export class PostingRepository {
     await em.query(`UPDATE gl_posting_batches SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, row_version = row_version + 1, updated_at = now() WHERE id = $1`, [id, ...keys.map((k) => set[k])]);
   }
   async insertJournal(em: EntityManager, r: J, lines: J[]): Promise<void> {
-    await em.query(`INSERT INTO gl_journals (id, date, description, total, created_by, source, source_type, source_id, batch_id) VALUES ($1, $2, $3, $4, $5, 'posting', $6, $7, $8)`,
-      [r.id, r.date, r.description, r.total, r.created_by, r.source_type, r.source_id, r.batch_id]);
+    await em.query(`INSERT INTO gl_journals (id, date, description, total, created_by, source, source_type, source_id, batch_id, template_version, reversal_of) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [r.id, r.date, r.description, r.total, r.created_by, r.source ?? 'posting', r.source_type, r.source_id, r.batch_id ?? null, r.template_version ?? null, r.reversal_of ?? null]);
     for (const [i, l] of lines.entries()) {
       await em.query(`INSERT INTO gl_journal_lines (journal_id, line_no, account_id, cost_center_id, debit, credit, description, party_type, party_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
         [r.id, i + 1, l.account_id, l.cost_center_id ?? null, l.debit, l.credit, l.description ?? '', l.party_type ?? null, l.party_id ?? null]);
     }
+  }
+  // ---------- الترحيل التلقائي
+  approvedVersions(docTypes: string[], em?: EntityManager): Promise<{ doc_type: string; version: number }[]> {
+    return this.m(em).query(`SELECT doc_type, version FROM gl_posting_templates WHERE doc_type = ANY($1)`, [docTypes]);
+  }
+  /** القيد الشغّال للمستند (مقفول للعكس) */
+  async sourceJournal(type: string, id: string, em: EntityManager): Promise<J | null> {
+    return (await em.query(`SELECT id, number, to_char(date, 'YYYY-MM-DD') AS date, description, total::text AS total, status FROM gl_journals
+      WHERE source_type = $1 AND source_id = $2 AND status <> 'cancelled' FOR UPDATE`, [type, id]))[0] ?? null;
+  }
+  async hasChequeNotice(sourceType: string, sourceId: string, em: EntityManager): Promise<boolean> {
+    return (await em.query(`SELECT 1 FROM cheque_settlements WHERE source_type = $1 AND source_id = $2 AND status = 'مسجّل' LIMIT 1`, [sourceType, sourceId])).length > 0;
+  }
+  /** حالة عكس القيد: يدوي (reversal_of) أو عكس المستند نفسه */
+  async reversalStatus(journalId: string, type: string, id: string, em: EntityManager): Promise<string | null> {
+    return (await em.query(`SELECT status FROM gl_journals WHERE status <> 'cancelled' AND (reversal_of = $1 OR (source_type = $2 || '-reversal' AND source_id = $3)) ORDER BY (status = 'posted') DESC LIMIT 1`, [journalId, type, id]))[0]?.status ?? null;
+  }
+  journalLines(journalId: string, em: EntityManager): Promise<J[]> {
+    return em.query(`SELECT account_id, cost_center_id, debit::text AS debit, credit::text AS credit, description, party_type, party_id FROM gl_journal_lines WHERE journal_id = $1 ORDER BY line_no`, [journalId]);
+  }
+  async periodStatus(date: string, em?: EntityManager): Promise<string | null> {
+    return (await this.m(em).query(`SELECT status FROM fiscal_periods WHERE $1::date BETWEEN start_date AND end_date`, [date]))[0]?.status ?? null;
+  }
+  /** اعتمادين لنفس الشهر في نفس اللحظة بيتسلسلوا */
+  async lockAccruals(em: EntityManager): Promise<void> { await em.query(`SELECT pg_advisory_xact_lock(hashtext('gl.accruals'))`); }
+  invoicesByIds(ids: string[], em?: EntityManager): Promise<{ id: string; data: J }[]> {
+    return ids.length ? this.m(em).query(`SELECT id, data FROM legacy_records WHERE collection = 'ledger.invoices' AND deleted_at IS NULL AND id = ANY($1)`, [ids]) : Promise.resolve([]);
   }
   batchJournals(batchId: string, em?: EntityManager, lock = false): Promise<J[]> {
     return this.m(em).query(`SELECT id, number, to_char(date, 'YYYY-MM-DD') AS date, description, status, total::text AS total, source_type, source_id FROM gl_journals WHERE batch_id = $1 ORDER BY date, id${lock ? ' FOR UPDATE' : ''}`, [batchId]);

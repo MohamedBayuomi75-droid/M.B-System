@@ -15,10 +15,12 @@ export class JournalsRepository {
   list(em?: EntityManager): Promise<J[]> { return this.m(em).query(`SELECT ${JCOLS} FROM gl_journals ORDER BY date DESC, coalesce(number, '~'), created_at DESC`); }
   async one(id: string, em?: EntityManager, lock = false): Promise<J | null> { return (await this.m(em).query(`SELECT ${JCOLS} FROM gl_journals WHERE id = $1${lock ? ' FOR UPDATE' : ''}`, [id]))[0] ?? null; }
   lines(journalId: string, em?: EntityManager): Promise<J[]> {
-    return this.m(em).query(`SELECT l.line_no, l.account_id, a.code AS account_code, a.name AS account_name, l.cost_center_id, cc.code AS cc_code, cc.name AS cc_name,
-      l.debit::text AS debit, l.credit::text AS credit, l.description FROM gl_journal_lines l JOIN gl_accounts a ON a.id = l.account_id LEFT JOIN cost_centers cc ON cc.id = l.cost_center_id
+    return this.m(em).query(`SELECT l.line_no, l.account_id, a.code AS account_code, a.name AS account_name, a.system_key, l.cost_center_id, cc.code AS cc_code, cc.name AS cc_name,
+      l.debit::text AS debit, l.credit::text AS credit, l.description, l.party_type, l.party_id FROM gl_journal_lines l JOIN gl_accounts a ON a.id = l.account_id LEFT JOIN cost_centers cc ON cc.id = l.cost_center_id
       WHERE l.journal_id = $1 ORDER BY l.line_no`, [journalId]);
   }
+  /** المصروف اللي دفعة السداد تبعه (لفتح المستند الأصلي) */
+  async expenseOfPayment(id: string): Promise<string | null> { return (await this.ds.query(`SELECT expense_id::text AS id FROM general_expense_payments WHERE id::text = $1`, [id]))[0]?.id ?? null; }
   treasuries(em?: EntityManager): Promise<J[]> { return this.m(em).query(`SELECT id, name, account_id, active FROM treasuries`); }
   /** المستند المصدر اتلغى وله قيد عكسي من قالب العكس (مرحَّل أو في دفعة) — عشان مايتعكسش مرتين */
   async hasReversalDoc(type: string, id: string, em: EntityManager): Promise<boolean> {
@@ -31,8 +33,8 @@ export class JournalsRepository {
   async replaceLines(em: EntityManager, journalId: string, lines: J[]): Promise<void> {
     await em.query(`DELETE FROM gl_journal_lines WHERE journal_id = $1`, [journalId]);
     for (const [i, l] of lines.entries()) {
-      await em.query(`INSERT INTO gl_journal_lines (journal_id, line_no, account_id, cost_center_id, debit, credit, description) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [journalId, i + 1, l.account_id, l.cost_center_id ?? null, l.debit, l.credit, l.description ?? '']);
+      await em.query(`INSERT INTO gl_journal_lines (journal_id, line_no, account_id, cost_center_id, debit, credit, description, party_type, party_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [journalId, i + 1, l.account_id, l.cost_center_id ?? null, l.debit, l.credit, l.description ?? '', l.party_type ?? null, l.party_id ?? null]);
     }
   }
   async update(em: EntityManager, id: string, set: J): Promise<void> {
@@ -61,7 +63,7 @@ export class JournalsRepository {
       WHERE ${where.join(' AND ')} ORDER BY j.date, j.number, l.line_no`, args);
   }
   accounts(em?: EntityManager): Promise<J[]> {
-    return this.m(em).query(`SELECT a.id, a.code, a.name, a.parent_id, a.level, a.type, a.active, a.requires_cost_center, (SELECT count(*)::int FROM gl_accounts c WHERE c.parent_id = a.id) AS child_count FROM gl_accounts a ORDER BY a.code`);
+    return this.m(em).query(`SELECT a.id, a.code, a.name, a.parent_id, a.level, a.type, a.system_key, a.active, a.requires_cost_center, (SELECT count(*)::int FROM gl_accounts c WHERE c.parent_id = a.id) AS child_count FROM gl_accounts a ORDER BY a.code`);
   }
   costCenters(em?: EntityManager): Promise<J[]> { return this.m(em).query(`SELECT id, code, name, kind, active FROM cost_centers ORDER BY code`); }
   /** رصيد حسابات الإيرادات والمصروفات لكل (حساب، مركز تكلفة) في سنة — للإقفال */

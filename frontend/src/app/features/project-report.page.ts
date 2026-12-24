@@ -49,7 +49,7 @@ const BUDGET: Record<string, string> = { ok: 'في الحدود', warn: '90% أ�
           <div class="stat-card" data-k="over" [class.debt]="d.totals.over > 0"><div class="num">{{ num(d.totals.over) }}</div><div class="lbl">متجاوز الميزانية · {{ num(d.totals.warn) }} من 90%</div></div>
           <div class="stat-card" data-k="estProfit" [class.debt]="+d.totals.estProfit < 0"><div class="num">{{ money(d.totals.estProfit) }}</div><div class="lbl">الربحية التقديرية</div></div>
         }
-        @if (d.can.accounting) { <div class="stat-card" data-k="accProfit"><div class="num">{{ money(d.totals.accounting.profit) }}</div><div class="lbl">الربحية المحاسبية @if (d.shadow) { <span class="badge badge-warn">وضع ظل</span> }</div></div> }
+        @if (d.can.accounting) { <div class="stat-card" data-k="accProfit"><div class="num">{{ money(d.totals.accounting.profit) }}</div><div class="lbl">الربحية المحاسبية</div></div> }
       </div>
       <div class="table-wrap">
         <table class="data-table" id="prTable">

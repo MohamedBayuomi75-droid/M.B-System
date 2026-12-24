@@ -60,7 +60,7 @@ export const routes: Routes = [
       { path: 'accounting/transfers', canActivate: [pageGuard], data: { page: 'gl.treasury', skin: 'legacy' }, loadComponent: () => import('./features/gl-transfers.page').then((m) => m.GlTransfersPage), title: 'التحويلات البنكية' },
       { path: 'accounting/pay', canActivate: [pageGuard], data: { page: 'ledger.payments', skin: 'legacy' }, loadComponent: () => import('./features/gl-pay.page').then((m) => m.GlPayPage), title: 'دفع جديد' },
       { path: 'accounting/bank-rec', canActivate: [pageGuard], data: { page: 'gl.treasury', skin: 'legacy' }, loadComponent: () => import('./features/gl-bankrec.page').then((m) => m.GlBankrecPage), title: 'المطابقة البنكية' },
-      { path: 'accounting/posting', canActivate: [pageGuard], data: { page: 'gl.posting', skin: 'legacy', tab: 'posting' }, loadComponent: () => import('./features/gl-posting.page').then((m) => m.GlPostingPage), title: 'الترحيل من المستندات — المحاسبة العامة' },
+      { path: 'accounting/posting', canActivate: [pageGuard], data: { page: 'gl.posting', skin: 'legacy', tab: 'posting' }, loadComponent: () => import('./features/gl-posting.page').then((m) => m.GlPostingPage), title: 'قوالب الترحيل — الإعدادات' },
       { path: 'accounting/reconciliation', canActivate: [pageGuard], data: { page: 'gl.reconciliation', skin: 'legacy', tab: 'recon' }, loadComponent: () => import('./features/gl-reconciliation.page').then((m) => m.GlReconciliationPage), title: 'مطابقة الحسابات الفرعية — المحاسبة العامة' },
       { path: 'accounting/opening', canActivate: [pageGuard], data: { page: 'gl.opening', skin: 'legacy', tab: 'opening' }, loadComponent: () => import('./features/gl-opening.page').then((m) => m.GlOpeningPage), title: 'الأرصدة الافتتاحية — المحاسبة العامة' },
       { path: 'reports/projects', canActivate: [pageGuard], data: { page: 'projects', skin: 'legacy' }, loadComponent: () => import('./features/project-report.page').then((m) => m.ProjectReportPage), title: 'تقرير المشاريع' },
@@ -95,7 +95,8 @@ export const routes: Routes = [
       // اتدمج ملخص التكاليف جوه «التكاليف» (الدفعة 3): الرابط القديم بيفضل شغّال
       { path: 'costs-summary', redirectTo: 'costs', pathMatch: 'full' },
       { path: 'receivables', canActivate: [pageGuard], data: { page: 'gl.openItems', skin: 'legacy' }, loadComponent: () => import('./features/open-items.page').then((m) => m.OpenItemsPage), title: 'الذمم' },
-      { path: 'financial-position', data: { skin: 'legacy', page: 'gl.position' }, loadComponent: () => import('./features/position.page').then((m) => m.PositionPage), title: 'المركز المالي' },
+      // اتدمج «المركز المالي» جوه «القوائم المالية» (الدفعة 4): الرابط القديم بيفضل شغّال
+      { path: 'financial-position', redirectTo: () => inject(Router).createUrlTree(['/accounting/statements'], { queryParams: { view: 'position' } }) },
       { path: 'hub/:id', loadComponent: () => import('./features/hub.page').then((m) => m.HubPage), data: { skin: 'legacy' }, title: 'المحاسبة والحسابات' },
       { path: 'all-costs', data: { page: 'costs', skin: 'legacy' }, redirectTo: () => inject(Router).createUrlTree(['/costs'], { queryParams: { view: 'comprehensive' } }) },
       { path: 'account-statements', canActivate: [pageGuard], data: { page: 'reports.statements', skin: 'legacy' }, loadComponent: () => import('./features/account-statements.page').then((m) => m.AccountStatementsPage), title: 'كشوف الحسابات' },

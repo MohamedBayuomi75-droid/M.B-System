@@ -57,7 +57,7 @@ describe('supply extract + GL', () => {
     expect((await post(`${SX}/extracts/${extractId}/approve`)).status).toBe(409);
   });
 
-  it('posting: stock-issue skips the supply movement; supply-extract journals revenue, FIFO cost and haul fee; cancel blocked after journal', async () => {
+  it('posting: stock-issue skips the supply movement; supply-extract journals revenue, FIFO cost and haul fee; cancel reverses the journal and frees the supplies', async () => {
     for (const d of ['stock-issue', 'supply-extract']) expect((await post(`${P}/templates/${d}/approve`, { note: 'مراجعة' }, fm.token)).status).toBe(201);
     const si = await gen('stock-issue');
     expect(si.status).toBe(400); expect(si.body.code).toBe('NOTHING_TO_POST'); // الصرف الوحيد توريد لعميل فاتخطّى
@@ -68,6 +68,9 @@ describe('supply extract + GL', () => {
     expect(posted.status).toBeDefined();
     expect(await stored('supply-extract', extractId)).toEqual([
       '1221|155.000000|0.000000|cu1', '1231|0.000000|100.000000|', '2223|0.000000|300.000000|', '4131|0.000000|155.000000|', '5171|300.000000|0.000000|', '5171|100.000000|0.000000|']);
-    expect((await post(`${SX}/extracts/${extractId}/cancel`, { reason: 'تجربة' })).status).toBe(409);
+    expect((await post(`${SX}/extracts/${extractId}/cancel`, { reason: 'تجربة' })).status).toBe(200);
+    expect(await stored('supply-extract-reversal', extractId)).toEqual([
+      '1221|0.000000|155.000000|cu1', '1231|100.000000|0.000000|', '2223|300.000000|0.000000|', '4131|155.000000|0.000000|', '5171|0.000000|100.000000|', '5171|0.000000|300.000000|']);
+    expect((await get(`${SX}/unbilled?customerId=cu1&projectId=p1`)).rows).toHaveLength(1);
   });
 });

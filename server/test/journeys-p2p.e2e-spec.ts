@@ -105,26 +105,16 @@ describe('12.2 journey: procure to pay', () => {
     expect(K['K-11'].values).toEqual({ invoices: rep.totals.invoices, invoicesNet: rep.totals.invoicesNet, payments: 1, paid: '600.00' });
   });
 
-  it('5) shadow posting: one journal per document, the generator cannot post, approved batch posts; ledger = subledger', async () => {
-    const before = (await get(`${P}/reconciliation?asOf=${TO}`, gla.token)).suppliers.rows.find((r: { partyId: string }) => r.partyId === sid);
-    expect([before.subledger, before.ledger, before.unposted, before.ok]).toEqual(['430.00', '0.00', '430.00', true]);
+  it('5) auto-posting: every document was posted once with its save, nothing is left for a batch; ledger = subledger', async () => {
     for (const docType of ['supplier-invoice', 'supplier-return', 'supplier-payment']) {
-      const g = await post(`${P}/batches`, { docType, dateFrom: FROM, dateTo: TO }, gla.token);
-      expect([docType, g.status]).toEqual([docType, 201]);
-      if (docType !== 'supplier-payment') expect([docType, g.body.journalCount, g.body.skippedCount]).toEqual([docType, 1, 1]); // الملغاة ومرتجعها مالهمش قيد (D-0019)
-      let b = (await post(`${P}/batches/${g.body.id}/submit`, { rev: g.body.rev }, gla.token)).body;
-      // اللي ولّد مايعتمدش ومايرحّلش
-      expect((await post(`/api/v1/approvals/requests/${b.approvalRequestId}/approve`, {}, gla.token)).status).toBe(403);
-      expect((await post(`/api/v1/approvals/requests/${b.approvalRequestId}/approve`, {}, fm.token)).status).toBe(200);
-      b = await get(`${P}/batches/${g.body.id}`);
-      expect((await post(`${P}/batches/${g.body.id}/post`, { rev: b.rev }, gla.token)).status).toBe(403);
-      expect((await post(`${P}/batches/${g.body.id}/post`, { rev: b.rev }, fm.token)).body.status).toBe('posted');
-      expect((await post(`${P}/batches`, { docType, dateFrom: FROM, dateTo: TO }, gla.token)).body.code).toBe('NOTHING_TO_POST'); // مرة واحدة بس
+      const [{ n, live }] = await t.ds.query(`SELECT count(*)::int AS n, count(DISTINCT source_id)::int AS live FROM gl_journals WHERE source_type = $1 AND status = 'posted' AND source = 'auto'`, [docType]);
+      expect([docType, n, live]).toEqual([docType, docType === 'supplier-payment' ? 1 : 2, docType === 'supplier-payment' ? 1 : 2]);
+      expect((await post(`${P}/batches`, { docType, dateFrom: FROM, dateTo: TO }, gla.token)).body.code).toBe('NOTHING_TO_POST');
     }
     const r = await get(`${P}/reconciliation?asOf=${TO}`, gla.token);
     const s = r.suppliers.rows.find((x: { partyId: string }) => x.partyId === sid);
     expect([s.subledger, s.ledger, s.unposted, s.unexplained, s.ok]).toEqual(['430.00', '430.00', '0.00', '0.00', true]);
-    // D-0019: الفاتورة الملغاة مالهاش قيد ومرتجعها كمان ← حساب المورد التاني صفر في الاتنين
+    // D-0019: الفاتورة الملغاة بمرتجع كامل: القيدين موجودين وصافيهم صفر ← حساب المورد التاني صفر في الاتنين
     const s2 = r.suppliers.rows.find((x: { partyId: string }) => x.partyId === sid2);
     expect([s2.subledger, s2.ledger, s2.ok]).toEqual(['0.00', '0.00', true]);
     // ميزان المراجعة متوازن، والفاتورة على مركز تكلفة المشروع
@@ -135,19 +125,12 @@ describe('12.2 journey: procure to pay', () => {
   });
 
   it('5b) D-0019: invoice posted before its full return → the return posts too, so the ledger goes back to zero', async () => {
-    const flow = async (docType: string, from: string, to: string, expectCount: number) => {
-      const g = await post(`${P}/batches`, { docType, dateFrom: from, dateTo: to }, gla.token);
-      expect([docType, g.status, g.body.journalCount]).toEqual([docType, 201, expectCount]);
-      const b = (await post(`${P}/batches/${g.body.id}/submit`, { rev: g.body.rev }, gla.token)).body;
-      expect((await post(`/api/v1/approvals/requests/${b.approvalRequestId}/approve`, {}, fm.token)).status).toBe(200);
-      expect((await post(`${P}/batches/${g.body.id}/post`, { rev: (await get(`${P}/batches/${g.body.id}`)).rev }, fm.token)).body.status).toBe('posted');
-    };
     const sid3 = (await t.http().post('/api/v1/suppliers').set(bearer(acc)).send({ name: 'مورد الطوب', openingBalance: '0' })).body.id;
     const i3 = (await post(SI, { supplierId: sid3, invoiceNo: 'INV-3', date: '2027-02-02', isReturn: false, baseValue: '800', vat: '0', withheld: '0', project: 'مشروع الشروق' }, acc)).body;
-    await flow('supplier-invoice', '2027-02-01', '2027-02-28', 1);
     expect((await post(SI, { supplierId: sid3, invoiceNo: 'INV-3', date: '2027-02-10', isReturn: true, linkedInvoiceId: i3.id, baseValue: '800', project: 'مشروع الشروق' }, acc)).status).toBe(201);
     expect((await get(`${SI}/${i3.id}`, acc)).cancelled).toBe(true);
-    await flow('supplier-return', '2027-02-01', '2027-02-28', 1); // الفاتورة كان ليها قيد، فالمرتجع لازم يترحّل
+    const posted = await t.ds.query(`SELECT source_type FROM gl_journals WHERE status = 'posted' AND date >= '2027-02-01' ORDER BY number`);
+    expect(posted.map((r: { source_type: string }) => r.source_type)).toEqual(['supplier-invoice', 'supplier-return']); // الفاتورة كان ليها قيد، فالمرتجع لازم يترحّل
     const s3 = (await get(`${P}/reconciliation?asOf=2027-02-28`, gla.token)).suppliers.rows.find((x: { partyId: string }) => x.partyId === sid3);
     expect([s3.subledger, s3.ledger, s3.unposted, s3.ok]).toEqual(['0.00', '0.00', '0.00', true]);
   });

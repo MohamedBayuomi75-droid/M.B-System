@@ -1,17 +1,15 @@
 import { Component } from '@angular/core';
-import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
-import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_MODALS } from './accounting.base';
+import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_IMPORTS, GL_MODALS } from './accounting.base';
 
 /** المحاسبة العامة — الخزاين والبنوك (صفحة مستقلة؛ كانت تبويب جوه accounting.page.ts) */
 @Component({
   selector: 'app-gl-treasury',
-  imports: [FormsModule, RouterLink],
+  imports: [...GL_IMPORTS],
   template: GL_HEAD_START + `` + GL_HEAD_END + `
       @switch (tab()) {
         @case ('treasury') {
           @if (trs(); as d) {
-            <div class="filters-bar"><a class="btn btn-outline btn-sm" id="btnCheques" routerLink="/accounting/cheques">📄 الشيكات (تحت التحصيل / الصرف)</a> <a class="btn btn-outline btn-sm" routerLink="/accounting/transfers">🔁 التحويلات</a> <a class="btn btn-outline btn-sm" routerLink="/accounting/pay">💸 دفع جديد</a> <a class="btn btn-outline btn-sm" routerLink="/accounting/bank-rec">⚖️ المطابقة البنكية</a> @if (can('add')) { <button type="button" class="btn btn-primary btn-sm" id="btnAddTreasury" (click)="openTreasury(null)">+ خزنة / بنك / عُهدة</button> }<span class="badge badge-muted">الرصيد من القيود المرحّلة — وضع ظل</span></div>
+            <div class="filters-bar"><a class="btn btn-outline btn-sm" id="btnCheques" routerLink="/accounting/cheques">📄 الشيكات (تحت التحصيل / الصرف)</a> <a class="btn btn-outline btn-sm" routerLink="/accounting/transfers">🔁 التحويلات</a> <a class="btn btn-outline btn-sm" routerLink="/accounting/pay">💸 دفع جديد</a> <a class="btn btn-outline btn-sm" routerLink="/accounting/bank-rec">⚖️ المطابقة البنكية</a> @if (can('add')) { <button type="button" class="btn btn-primary btn-sm" id="btnAddTreasury" (click)="openTreasury(null)">+ خزنة / بنك / عُهدة</button> }<span class="badge badge-muted">الرصيد من القيود المرحّلة</span></div>
             <div class="table-wrap"><table class="data-table" id="glTrTable">
               <thead><tr><th>الكود</th><th>الاسم</th><th>النوع</th><th>الحساب في الدليل</th><th>البنك / رقم الحساب</th><th>الرصيد</th><th>المتاح</th><th>الحالة</th><th></th></tr></thead>
               <tbody>

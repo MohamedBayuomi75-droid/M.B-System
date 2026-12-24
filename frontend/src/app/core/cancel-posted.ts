@@ -2,7 +2,7 @@ import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { errorCode } from './session.service';
 
-/** إلغاء بسبب: الطريق الوحيد للمستند المرحَّل (قيده بيتعكس من «الترحيل من المستندات»). بترجع false لو المستخدم رجع في كلامه */
+/** إلغاء بسبب: الطريق الوحيد للمستند المرحَّل (قيده بيتعكس في نفس الخطوة). بترجع false لو المستخدم رجع في كلامه */
 export async function cancelWithReason(http: HttpClient, url: string, rev: number, question: string): Promise<boolean> {
   const reason = (window.prompt(question) ?? '').trim();
   if (!reason) return false;
@@ -18,6 +18,6 @@ export async function deleteOrCancel(http: HttpClient, url: string, rev: number)
   } catch (err) {
     if (errorCode(err) !== 'POSTED') throw err;
     const done = await cancelWithReason(http, url, rev, 'المستند ده مرحَّل في الدفتر، فمابيتمسحش. لو عايز تلغيه بقيد عكسي اكتب سبب الإلغاء:');
-    return done ? 'اتلغى — اعمل القيد العكسي من «الترحيل من المستندات»' : '';
+    return done ? 'اتلغى وقيده اتعكس' : '';
   }
 }

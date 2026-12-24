@@ -75,13 +75,8 @@ export class ChequesRepository {
   }
   /** أقل إصدار قالب اترحّل بيه قيد الدفعة (لو اترحّلت) — الدفعات المرحّلة قبل نظام الشيكات خرجت من البنك وقت الإصدار */
   async postedVersion(type: string, id: string, em?: Tx): Promise<number | null> {
-    const r = await this.m(em).query(`SELECT min(b.template_version)::int AS v FROM gl_journals j JOIN gl_posting_batches b ON b.id = j.batch_id WHERE j.source_type = $1 AND j.source_id = $2 AND j.status = 'posted'`, [type, id]);
+    const r = await this.m(em).query(`SELECT min(coalesce(j.template_version, b.template_version))::int AS v FROM gl_journals j LEFT JOIN gl_posting_batches b ON b.id = j.batch_id WHERE j.source_type = $1 AND j.source_id = $2 AND j.status = 'posted'`, [type, id]);
     return r[0]?.v ?? null;
-  }
-  async liveJournals(ids: string[], em?: Tx): Promise<number> {
-    if (!ids.length) return 0;
-    const r = await this.m(em).query(`SELECT count(*)::int AS n FROM gl_journals WHERE source_type = 'cheque-settlement' AND source_id = ANY($1) AND status <> 'cancelled'`, [ids]);
-    return r[0].n;
   }
   list(em?: Tx): Promise<SettlementRow[]> {
     return this.m(em).query(`SELECT *, settle_date::text AS settle_date, created_at::text AS created_at FROM cheque_settlements ORDER BY cheque_settlements.created_at DESC, notice_code DESC, id`);

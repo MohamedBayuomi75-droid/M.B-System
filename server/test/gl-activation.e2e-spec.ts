@@ -21,10 +21,13 @@ describe('10.8 activation gate', () => {
     admin = await adminToken(t);
     acc = await newUser(t, admin, 'act_acc', 'glAccountant');
     fm = await newUser(t, admin, 'act_fm', 'financeManager');
+    // الدفعة 4: الدفتر بيبدأ مفعّل. البوابة لسه موجودة للإدارة، فبنختبرها من وضع الظل
+    expect((await get(`${A}/mode`, acc.token)).mode).toBe('active');
+    await t.ds.query(`UPDATE gl_activation_state SET mode = 'shadow'`);
   });
   afterAll(async () => t?.close());
 
-  it('starts in shadow mode with the gates failing; reports say shadow', async () => {
+  it('from shadow mode the gates fail; reports say shadow', async () => {
     const s = await get(A, fm.token);
     expect([s.mode, s.shadow, s.ready, s.canActivate, s.canSign]).toEqual(['shadow', true, false, false, true]);
     expect(failed(s)).toEqual(['COA', 'TEMPLATES', 'APPROVALS', 'OPENING', 'REHEARSAL', 'PROFESSIONAL', 'CFO_SIGNOFF']);

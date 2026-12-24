@@ -14,7 +14,7 @@ export class OpenItemsRepository {
   rows(collection: string): Promise<Rec[]> { return this.ds.query(`SELECT id, data, rev FROM legacy_records WHERE collection = $1 AND deleted_at IS NULL ORDER BY created_at, id`, [collection]); }
   settingsDoc(): Promise<{ data: unknown; rev: number } | null> { return sharedDoc(this.ds, 'settings'); }
 
-  /** مستندات العملاء المفتوحة: مستخلصات (ناقص تحصيلها)، ومستخلصات توريد، وفواتير إيراد آجلة */
+  /** مستندات العملاء المفتوحة: مستخلصات (ناقص تحصيلها)، ومستخلصات توريد، وفواتير إيراد آجلة، وشيكات ارتدّت (تحصيلها اتحسب والمديونية رجعت) */
   receivables(asOf: string): Promise<J[]> {
     return this.ds.query(
       `SELECT * FROM (
@@ -27,7 +27,11 @@ export class OpenItemsRepository {
         UNION ALL
         SELECT 'revenue', i.id::text, i.code, i.customer_id, i.project_id, to_char(i.invoice_date, 'YYYY-MM-DD'), to_char(i.due_date, 'YYYY-MM-DD'),
           (i.amount - (SELECT coalesce(sum(x.amount), 0) FROM client_collections x WHERE x.revenue_invoice_id = i.id AND x.status = 'مسجّل'))::text
-        FROM revenue_invoices i WHERE i.status = 'معتمد' AND i.settlement = 'credit' AND i.invoice_date <= $1::date) r
+        FROM revenue_invoices i WHERE i.status = 'معتمد' AND i.settlement = 'credit' AND i.invoice_date <= $1::date
+        UNION ALL
+        SELECT 'bounced', q.id::text, coalesce(nullif(q.source_code, ''), q.notice_code), q.party_id, k.project_id, to_char(q.settle_date, 'YYYY-MM-DD'), NULL, q.amount::text
+        FROM cheque_settlements q LEFT JOIN client_collections k ON k.id::text = q.source_id
+        WHERE q.source_type = 'client-collection' AND q.outcome = 'bounced' AND q.status = 'مسجّل' AND q.settle_date <= $1::date) r
       WHERE r.amount::numeric > 0`,
       [asOf],
     );

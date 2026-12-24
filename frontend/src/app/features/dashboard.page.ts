@@ -14,7 +14,7 @@ import { DashProjectsComponent } from './dash-projects.component';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
-interface Kpi { kpiId: string; name: string; owner: string; status: string; note?: string; shadow?: boolean; appliesPeriod: boolean; appliesProject: boolean; filter: P; values: P }
+interface Kpi { kpiId: string; name: string; owner: string; status: string; note?: string; appliesPeriod: boolean; appliesProject: boolean; filter: P; values: P }
 interface Line { label: string; value: string; tone?: string }
 interface View { main: string; mainLabel: string; tone?: string; lines: Line[]; path: string; qp: (k: Kpi) => Record<string, string> }
 
@@ -169,8 +169,7 @@ const VIEWS: Record<string, (v: P) => View> = {
                 @let v = view(k);
                 <a class="stat-card kpi-card" [attr.data-kpi]="k.kpiId" data-status="ok" [routerLink]="v.path" [queryParams]="v.params" [title]="'افتح الشاشة: ' + k.name + ' — ' + v.main" [style.animation-delay.ms]="i * 60"
                    style="display:block;text-decoration:none;color:inherit;cursor:pointer;" [class.debt]="v.tone === 'err'">
-                  <div class="dz-head"><span>{{ icon(k) }} {{ k.name }}</span>
-                    @if (k.shadow) { <span class="badge badge-warn kpi-shadow" title="المحاسبة لسه في وضع الظل — الأرقام مش رسمية">وضع ظل</span> }</div>
+                  <div class="dz-head"><span>{{ icon(k) }} {{ k.name }}</span></div>
                   <div class="num kpi-main" [style.color]="v.tone === 'warn' ? '#b26a00' : v.tone === 'err' ? '#c62828' : v.tone === 'ok' ? '#2e7d32' : null" [dzCount]="compact(v.main)"></div>
                   <div class="lbl">{{ v.mainLabel }}</div>
                   @if (spark(k.kpiId); as sp) {
@@ -198,7 +197,7 @@ const VIEWS: Record<string, (v: P) => View> = {
       <app-dash-tables [tab]="tab()" [stamp]="d.asOf" />
       @if (tab() === 'fin' && fin(); as fz) {
         <section class="dash-section" data-section="finance" id="dashFinance" style="margin-bottom:16px;">
-          <h3 style="margin:6px 0 8px;font-size:15px;">📑 القوائم المالية <span class="badge badge-warn fin-shadow" title="المحاسبة لسه في وضع الظل — الأرقام للمتابعة لحد التفعيل">وضع ظل</span>
+          <h3 style="margin:6px 0 8px;font-size:15px;">📑 القوائم المالية
             <a id="dashFinLink" routerLink="/accounting/statements" [queryParams]="{ from: fz.filter.from, to: fz.filter.to }" style="font-size:12px;font-weight:normal;margin-inline-start:8px;">📄 فتح القوائم</a></h3>
           <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;">
             <div class="stat-card" data-fin="revenue"><div class="num">{{ money(fz.income.revenue) }}</div><div class="lbl">الإيرادات (الفترة)</div></div>

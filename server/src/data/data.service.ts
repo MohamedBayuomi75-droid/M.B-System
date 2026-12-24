@@ -63,6 +63,10 @@ interface DocRow { key: string; data: unknown; rev: number }
 /** كتابة جاية من المزامنة العامة: السجل قبل وبعد */
 export interface PublicWrite { collection: string; id: string; before: Json | null; after: Json; fields: string[] }
 
+/** كتابة اتطبّقت فعلاً (بعد القواعد والتعارضات) */
+export interface AppliedWrite { collection: string; id: string; kind: 'insert' | 'restore' | 'update' | 'delete'; fields: readonly string[] }
+export type AfterWrites = (qr: QueryRunner, user: AuthUser, writes: AppliedWrite[], posted: PostedOptions) => Promise<void>;
+
 type RecordPlan =
   | { kind: 'insert' | 'restore'; c: RecordChangeDto; data: Json; fields: string[] }
   | { kind: 'update'; c: RecordChangeDto; row: RecordRow; data: Json; fields: string[]; set: Json; unset: string[]; overwrote: string[] }
@@ -86,6 +90,9 @@ export class DataService {
   /** قواعد الدفع على مسار المزامنة العام (sync-rules) — بتتسجّل من الموديول بتاعها عشان مايبقاش فيه دايرة اعتماد */
   private publicRules: ((qr: QueryRunner, writes: PublicWrite[]) => Promise<void>) | null = null;
   registerPublicRules(rules: (qr: QueryRunner, writes: PublicWrite[]) => Promise<void>): void { this.publicRules = rules; }
+  /** بيتنادى بعد التطبيق وقبل الـ commit لكل الحفظ (الشاشات والمزامنة) — أي exception = ROLLBACK للكل */
+  private afterWrites: AfterWrites | null = null;
+  registerAfterWrites(fn: AfterWrites): void { this.afterWrites = fn; }
 
   // =============================== bootstrap ===============================
 
@@ -245,12 +252,15 @@ export class DataService {
       // ---- المرحلة 2: تطبيق ----
       const applied: AppliedRecordDto[] = [];
       const conflicts: ConflictRecordDto[] = [];
+      const written: AppliedWrite[] = [];
       for (const p of plans) {
         const r = await this.applyRecord(qr, user, p);
-        if ('reason' in r) conflicts.push(r); else applied.push(r);
+        if ('reason' in r) conflicts.push(r);
+        else { applied.push(r); if (p.kind !== 'conflict' && p.kind !== 'noop') written.push({ collection: p.c.collection, id: p.c.id, kind: p.kind, fields: p.kind === 'delete' ? [] : p.fields }); }
       }
       for (const c of auditChanges) applied.push(await this.applyAudit(qr, user, c));
       if (opts.after) await opts.after(qr, { applied, conflicts });
+      if (this.afterWrites && written.length) await this.afterWrites(qr, user, written, opts.posted ?? {});
       const docsApplied: AppliedDocDto[] = [];
       const docConflicts: ConflictDocDto[] = [];
       for (const p of docPlans) {

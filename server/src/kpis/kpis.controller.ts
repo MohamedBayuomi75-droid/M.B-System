@@ -36,7 +36,7 @@ export class ReportsController {
   labor(@CurrentUser() u: AuthUser, @Query() q: KpisQuery) { return this.svc.laborReport(u, q); }
   @Get('equipment') @ApiOperation({ summary: 'تقرير المعدات: الحالة وأيام وساعات التشغيل والوقود والتكلفة لكل معدة في الفترة (= مؤشر K-15)' })
   equipment(@CurrentUser() u: AuthUser, @Query() q: KpisQuery) { return this.svc.equipmentReport(u, q); }
-  @Get('finance') @ApiHeader(LOAD_HEADER) @ApiOperation({ summary: 'القوائم المالية للوحة (وضع ظل): ملخص قائمة الدخل والميزانية، والخزاين، وفحوص التوازن والمطابقة (= K-08 وK-18 وK-19)' })
+  @Get('finance') @ApiHeader(LOAD_HEADER) @ApiOperation({ summary: 'القوائم المالية للوحة: ملخص قائمة الدخل والميزانية، والخزاين، وفحوص التوازن والمطابقة (= K-08 وK-18 وK-19)' })
   finance(@CurrentUser() u: AuthUser, @Query() q: KpisQuery, @Headers('x-load-id') load?: string) { this.svc.bindLoad(u, load); return this.svc.financeReport(u, q); }
   @Get('approvals') @ApiOperation({ summary: 'الاعتمادات المستنية قراري: الأقدم الأول بعمر كل طلب والمتأخر (= K-20)' })
   approvals(@CurrentUser() u: AuthUser) { return this.svc.approvalsReport(u); }

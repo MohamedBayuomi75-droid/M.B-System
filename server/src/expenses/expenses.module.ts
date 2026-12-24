@@ -207,10 +207,9 @@ export class ExpensesService {
     });
     return { attachThreshold: Money.of(dto.attachThreshold).toString() };
   }
-  /** إلغاء مصروف غير مرحَّل بسبب إجباري (سلة، مش حذف نهائي). المرحَّل بيتصحّح بقيد عكسي مش بإلغاء */
+  /** إلغاء مصروف بسبب إجباري (سلة، مش حذف نهائي). المرحَّل قيده بيتعكس معاه تلقائي */
   async cancel(u: AuthUser, id: string, dto: CancelExpenseDto) {
     this.assert(u, 'delete');
-    if ((await this.postedMap([id])).has(id)) throw new ConflictException({ statusCode: 409, code: 'POSTED', message: 'المصروف مرحَّل في الدفتر — صحّحه بقيد عكسي مش بالإلغاء' });
     return this.remove(u, id, dto.reason.trim());
   }
   /** رقم القيد المرحّل لكل مصروف (سلفة أو مصروف عام) */
@@ -296,6 +295,7 @@ export class ExpensesService {
   async remove(u: AuthUser, id: string, reason?: string) {
     this.assert(u, 'delete');
     await this.data.sync(u, { changes: [] }, {
+      posted: { cancel: !!reason, reason },
       before: async (qr) => {
         const { list, rows } = await this.all(null, qr.manager);
         const e = list.find((x) => x.id === id);

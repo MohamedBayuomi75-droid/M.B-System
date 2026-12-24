@@ -34,9 +34,6 @@ export class RevenueInvoicesRepository {
     const cols = Object.keys(set);
     await em.query(`UPDATE revenue_invoices SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')}, rev = rev + 1, updated_at = now() WHERE id::text = $1`, [id, ...cols.map((c) => set[c])]);
   }
-  async hasJournal(id: string, em: Tx): Promise<boolean> {
-    return (await em.query(`SELECT 1 FROM gl_journals WHERE source_type = 'revenue-invoice' AND source_id = $1 AND status <> 'cancelled' LIMIT 1`, [id])).length > 0;
-  }
   async exists(collection: 'clients.customers' | 'projects', id: string): Promise<boolean> {
     return (await this.ds.query(`SELECT 1 FROM legacy_records WHERE collection = $1 AND id = $2 AND deleted_at IS NULL`, [collection, id])).length > 0;
   }
@@ -50,6 +47,6 @@ export class RevenueInvoicesRepository {
   }
   /** الصرف اللي اتعمل لفاتورة بيع قبل كده (لو الاعتماد اتقطع بعد الصرف) */
   async movementOf(invoiceId: string): Promise<{ id: string; unit_cost: string; qty: string } | null> {
-    return (await this.ds.query(`SELECT id, coalesce(data->>'unitCost', '0') AS unit_cost, data->>'qty' AS qty FROM legacy_records WHERE collection = 'warehouses.movements' AND deleted_at IS NULL AND data->>'revenueInvoiceId' = $1 LIMIT 1`, [invoiceId]))[0] ?? null;
+    return (await this.ds.query(`SELECT id, coalesce(data->>'unitCost', '0') AS unit_cost, data->>'qty' AS qty FROM legacy_records WHERE collection = 'warehouses.movements' AND deleted_at IS NULL AND data->>'type' = 'out' AND data->>'revenueInvoiceId' = $1 LIMIT 1`, [invoiceId]))[0] ?? null;
   }
 }

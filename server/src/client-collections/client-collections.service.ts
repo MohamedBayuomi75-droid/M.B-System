@@ -6,6 +6,7 @@ import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
 import { dateOnly } from '../common/date-only';
 import { TransactionRunner } from '../common/transaction';
+import { AutoPostingService } from '../gl/auto-posting.service';
 import { NumberingService } from '../numbering/numbering.service';
 import { GlService } from '../gl/gl.service';
 import { ADVANCE, certStatus, codeOf, remaining, year } from './client-collections-rules';
@@ -23,7 +24,7 @@ const err = (s: number, code: string, message: string) => ({ statusCode: s, code
  */
 @Injectable()
 export class ClientCollectionsService {
-  constructor(private readonly repo: ClientCollectionsRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly audit: AuditService, private readonly partyActive: PartyActiveService, private readonly gl: GlService) {}
+  constructor(private readonly repo: ClientCollectionsRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly audit: AuditService, private readonly partyActive: PartyActiveService, private readonly gl: GlService, private readonly auto: AutoPostingService) {}
 
   private assert(u: AuthUser, action: 'view' | 'add' | 'edit') {
     if (!u.permissions.manageUsers && !hasPagePermission(u.permissions, PAGE, action)) throw new ForbiddenException(err(403, 'FORBIDDEN', 'مالكش صلاحية على تحصيلات العملاء'));
@@ -109,6 +110,7 @@ export class ClientCollectionsService {
       await this.repo.insert(em, id, { code, customer_id: dto.customerId, project_id: projectId, certificate_id: dto.certificateId ?? null, revenue_invoice_id: dto.revenueInvoiceId ?? null, collection_date: dto.collectionDate, amount: amount.toFixed(),
         method: dto.method, treasury_id: treasuryId, ref_no: dto.refNo ?? null, cheque_bank: dto.method === 'شيك' ? (dto.chequeBank || null) : null, cheque_due: dto.method === 'شيك' ? (dto.chequeDue || null) : null, notes: dto.notes ?? null, created_by: u.id });
       await this.repo.addEvent(em, 'client-collection.posted', id, { code, customerId: dto.customerId, projectId, certificateId: dto.certificateId ?? null, amount: amount.toFixed(), method: dto.method, treasuryId, date: dto.collectionDate }, u.id);
+      await this.auto.post(em, 'client-collection', id, u);
       return id;
     });
     await this.audit.record({ action: 'client-collection.create', userId: u.id, username: u.username, entity: 'client_collections', entityId: id, details: { customerId: dto.customerId, certificateId: dto.certificateId, amount: amount.toFixed() }, req });
@@ -123,6 +125,7 @@ export class ClientCollectionsService {
     await this.tx.run(async (em) => {
       const c = (await this.repo.get(id, em, true))!;
       if (c.status === 'ملغي') throw new ConflictException(err(409, 'ALREADY_CANCELLED', 'التحصيل ملغي أصلاً'));
+      await this.auto.assertNoChequeNotice(em, 'client-collection', id);
       if (c.certificate_id) {
         const cert = (await this.repo.cert(c.certificate_id, em, true))!;
         const nc = Money.of(cert.collected).minus(c.amount).round();
@@ -132,6 +135,7 @@ export class ClientCollectionsService {
       await this.repo.update(em, id, { status: 'ملغي', cancel_reason: dto.reason!.trim() });
       await this.numbering.cancel(em, DOC_TYPE, id, u.id, dto.reason!);
       await this.repo.addEvent(em, 'client-collection.cancelled', id, { code: c.code, certificateId: c.certificate_id, amount: c.amount, reason: dto.reason }, u.id);
+      await this.auto.reverse(em, 'client-collection', id, u, dto.reason!.trim());
     });
     await this.audit.record({ action: 'client-collection.cancel', userId: u.id, username: u.username, entity: 'client_collections', entityId: id, details: { reason: dto.reason }, req });
     return this.dto((await this.repo.get(id))!);

@@ -23,7 +23,7 @@ export class GlController {
   @Post('cost-centers/sync-projects') @Idempotent() @ApiOperation({ summary: 'مركز لكل مشروع مالوش، ومركزين للإدارة العامة والمعدات' }) syncProjects(@CurrentUser() u: AuthUser) { return this.svc.syncProjects(u); }
   @Patch('cost-centers/:id') @ApiOperation({ summary: 'تعديل مركز تكلفة (الاسم والإيقاف)' }) updateCostCenter(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: UpdateCostCenterDto) { return this.svc.updateCostCenter(u, id, dto); }
 
-  @Get('treasuries') @ApiOperation({ summary: 'الخزاين والبنوك برصيد كل واحدة (من القيود المرحّلة — وضع ظل) والحسابات المتاحة للربط' }) treasuries(@CurrentUser() u: AuthUser) { return this.svc.treasuries(u); }
+  @Get('treasuries') @ApiOperation({ summary: 'الخزاين والبنوك برصيد كل واحدة (من القيود المرحّلة) والحسابات المتاحة للربط' }) treasuries(@CurrentUser() u: AuthUser) { return this.svc.treasuries(u); }
   @Get('treasuries/options') @ApiOperation({ summary: 'الخزاين الشغّالة للاختيار في شاشات الدفع، و«مطلوبة» لو فيه خزنة متعرّفة' }) treasuryOptions(@CurrentUser() u: AuthUser) { return this.svc.treasuryOptions(u); }
   @Post('treasuries') @Idempotent() @ApiOperation({ summary: 'خزنة / حساب بنك مربوط بحساب تحليلي (أصول) واحد' }) createTreasury(@CurrentUser() u: AuthUser, @Body() dto: CreateTreasuryDto) { return this.svc.createTreasury(u, dto); }
   @Patch('treasuries/:id') @ApiOperation({ summary: 'تعديل خزنة (الاسم، وبيانات البنك، والإيقاف)' }) updateTreasury(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: UpdateTreasuryDto) { return this.svc.updateTreasury(u, id, dto); }

@@ -205,7 +205,7 @@ export class SupplierPaymentsService {
 
   /**
    * إلغاء السند كله بسبب (كل سجلاته بنفس رقم PV): بيروح السلة ورقمه بيفضل محجوز «ملغي»، والفواتير بيرجع باقيها.
-   * ده الطريق الوحيد للدفعة المرحَّلة — وقيدها بيتعكس من «الترحيل من المستندات» بقالب «عكس دفعة مورد ملغاة».
+   * ده الطريق الوحيد للدفعة المرحَّلة — وقيدها بيتعكس معاها تلقائي.
    */
   async cancel(u: AuthUser, id: string, dto: CancelPaymentDto) {
     this.assert(u, 'delete');
@@ -213,7 +213,7 @@ export class SupplierPaymentsService {
     if (!reason) throw new BadRequestException({ statusCode: 400, code: 'REASON_REQUIRED', message: 'سبب الإلغاء إلزامي' });
     let group: Rec[] = [], batchId = '';
     await this.data.sync(u, { changes: [] }, {
-      posted: { cancel: true },
+      posted: { cancel: true, reason },
       before: async (qr) => {
         const pays = await this.all(COLL, qr);
         const cur = pays.find((p) => p.id === id);

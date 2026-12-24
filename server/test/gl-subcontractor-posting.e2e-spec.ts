@@ -65,8 +65,8 @@ describe('posting and project cost: subcontractor certificates', () => {
     expect([g.status, g.body.journalCount]).toEqual([201, 1]);
     expect(await stored('subcontractor-certificate', ids.cert)).toEqual([
       '1247|280.000000|0.000000||',
-      '2212|0.000000|2060.000000||',
-      '2213|0.000000|200.000000||',
+      `2212|0.000000|2060.000000||${ids.party}`,
+      `2213|0.000000|200.000000||${ids.party}`,
       '2232|0.000000|20.000000||',
       '5141|2000.000000|0.000000|p1|',
     ]);
@@ -78,23 +78,19 @@ describe('posting and project cost: subcontractor certificates', () => {
     for (const d of ['subcontractor-payment', 'subcontractor-payment-reversal']) expect((await post(`${P}/templates/${d}/approve`, { note: 'مراجعة' }, fm.token)).status).toBe(201);
     const pay = (await post(`${S}/payments`, { subcontractorId: ids.party, kind: 'pay', date: '2027-03-01', amount: '60', method: 'نقدي' })).body;
     const ret = (await post(`${S}/payments`, { subcontractorId: ids.party, kind: 'retention', date: '2027-03-02', amount: '50', method: 'نقدي' })).body;
-    const g = await gen('subcontractor-payment');
-    expect([g.status, g.body.journalCount]).toEqual([201, 2]);
-    expect(await stored('subcontractor-payment', pay.id)).toEqual(['1211|0.000000|60.000000||', '2212|60.000000|0.000000||']);
-    expect(await stored('subcontractor-payment', ret.id)).toEqual(['1211|0.000000|50.000000||', '2213|50.000000|0.000000||']);
-    expect((await flow(g.body.id)).status).toBe('posted');
+    expect(await stored('subcontractor-payment', pay.id)).toEqual(['1211|0.000000|60.000000||', `2212|60.000000|0.000000||${ids.party}`]);
+    expect(await stored('subcontractor-payment', ret.id)).toEqual(['1211|0.000000|50.000000||', `2213|50.000000|0.000000||${ids.party}`]);
+    expect((await gen('subcontractor-payment')).body.code).toBe('NOTHING_TO_POST'); // اترحّلوا مع الحفظ
     expect(await cost()).toBe('2000');
     for (const x of [pay, ret]) expect((await post(`${S}/payments/${x.id}/cancel`, { rev: x.rev, reason: 'تصحيح' })).body.status).toBe('ملغاة');
-    const rev = await gen('subcontractor-payment-reversal', '2020-01-01', '2099-12-31');
-    expect([rev.status, rev.body.journalCount]).toEqual([201, 2]);
-    expect(await stored('subcontractor-payment-reversal', pay.id)).toEqual(['1211|60.000000|0.000000||', '2212|0.000000|60.000000||']);
+    expect((await gen('subcontractor-payment-reversal', '2020-01-01', '2099-12-31')).body.code).toBe('NOTHING_TO_POST'); // اترحّل مع الإلغاء
+    expect(await stored('subcontractor-payment-reversal', pay.id)).toEqual(['1211|60.000000|0.000000||', `2212|0.000000|60.000000||${ids.party}`]);
   });
 
   it('cancelled after posting: reversed by a new journal and removed from project cost', async () => {
     const { rev } = await get(`${S}/certificates/${ids.cert}`);
     expect((await post(`${S}/certificates/${ids.cert}/cancel`, { rev, reason: 'تصحيح' })).body.status).toBe('ملغي');
-    const g = await gen('subcontractor-certificate-reversal', '2020-01-01', '2099-12-31');
-    expect([g.status, g.body.journalCount]).toEqual([201, 1]);
+    expect((await gen('subcontractor-certificate-reversal', '2020-01-01', '2099-12-31')).body.code).toBe('NOTHING_TO_POST'); // اترحّل مع الإلغاء
     expect((await stored('subcontractor-certificate-reversal', ids.cert)).find((l: string) => l.startsWith('5141'))).toBe('5141|0.000000|2000.000000|p1|');
     expect(await cost()).toBe('0');
   });

@@ -53,12 +53,13 @@ describe('posted documents are immutable; correction is cancel + reversal', () =
       expect((await post('/api/v1/approvals/config/document-types', { code: c, name: n, module: 'gl.journals' })).status).toBe(201);
       expect((await post('/api/v1/approvals/config/workflows', { documentType: c, levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: fm.id }] }] })).status).toBe(201);
     }
-    for (const d of ['supplier-payment', 'worker-payment', 'cost']) expect((await post(`${P}/templates/${d}/approve`, { note: 'مراجعة' }, fm.token)).status).toBe(201);
     const pay = await post('/api/v1/supplier-payments', { supplierId: 's1', date: '2027-01-08', direction: 'pay', method: 'نقدي', amount: '300.5', general: true, treasuryId: cash });
     expect(pay.status).toBe(201); ids.pay = pay.body.id;
     const due = await post('/api/v1/dues/pay', { mode: 'pay', personType: 'worker', personId: 'w1', date: '2027-01-10', payKind: 'daily', lines: [{ item: 'دفع يوميات', amount: '100' }], advance: true, treasuryId: cash });
     expect(due.status).toBe(201); ids.due = due.body.ids[0];
     ids.cost = 'c1';
+    // القوالب بتتعتمد بعد المستندات، فبتترحّل بدفعة (المستند الجديد بيترحّل لوحده: auto-posting)
+    for (const d of ['supplier-payment', 'worker-payment', 'cost']) expect((await post(`${P}/templates/${d}/approve`, { note: 'مراجعة' }, fm.token)).status).toBe(201);
   });
   afterAll(async () => t?.close());
 
@@ -70,10 +71,12 @@ describe('posted documents are immutable; correction is cancel + reversal', () =
     expect([blocked.status, blocked.body.code]).toEqual([409, 'HAS_JOURNAL']);
     expect((await post(`${P}/batches/${g.id}/cancel`, { rev: g.rev, reason: 'تعديل المستند' }, acc.token)).body.status).toBe('cancelled');
     expect((await edit(rev)).status).toBe(200);
+    // القالب معتمد ← التعديل رحّل القيد معاه
+    expect((await linesOf('supplier-payment', ids.pay)).length).toBe(2);
   });
 
   it('posted: edit and delete are refused from the screens and from the old sync path', async () => {
-    for (const d of ['supplier-payment', 'cost', 'worker-payment']) {
+    for (const d of ['cost', 'worker-payment']) {
       const g = await gen(d);
       expect([d, g.body.journalCount]).toEqual([d, 1]);
       expect((await flow(g.body.id)).status).toBe('posted');
@@ -116,7 +119,7 @@ describe('posted documents are immutable; correction is cancel + reversal', () =
     expect([boot.ledger.payments.length, boot.costs.length, boot.workerPayments.length]).toEqual([0, 0, 0]);
     const ev = await t.ds.query(`SELECT payload->>'reason' AS reason FROM integration_events WHERE event_type = 'supplier-payment.cancelled'`);
     expect(ev).toEqual([{ reason: 'مبلغ غلط' }]);
-    // المطابقة: القيد الأصلي لسه في الدفتر وعكسه لسه ماترحّلش ← فرق مفسَّر، مش غامض
+    // المطابقة: القيد الأصلي وعكسه في الدفتر ← مفيش فرق
     const recon = (await t.http().get(`${P}/reconciliation?asOf=2027-12-31`).set(bearer(admin))).body;
     expect(recon.suppliers.rows.find((r: { partyId: string }) => r.partyId === 's1')).toMatchObject({ unexplained: '0.00', ok: true });
   });
@@ -126,17 +129,9 @@ describe('posted documents are immutable; correction is cancel + reversal', () =
       const back = await sync(t, admin, { changes: [{ collection, id, op: 'upsert', baseRev: 0, set: { id, amount: 5 } }] });
       expect([collection, back.status, back.body.code]).toEqual([collection, 409, 'POSTED']);
       expect((await post(`${P}/templates/${type}-reversal/approve`, { note: 'مراجعة' }, fm.token)).status).toBe(201);
-      const g = await gen(`${type}-reversal`, '2020-01-01', '2099-12-31');
-      expect([type, g.status, g.body.journalCount]).toEqual([type, 201, 1]);
       const orig = await linesOf(type, id), rev = await linesOf(`${type}-reversal`, id);
       expect(rev).toEqual(orig.map((l: { debit: string; credit: string }) => ({ ...l, debit: l.credit, credit: l.debit })));
       expect((await gen(`${type}-reversal`, '2020-01-01', '2099-12-31')).body.code).toBe('NOTHING_TO_POST');
     }
-  });
-
-  it('a document that never reached the ledger is cancelled without any journal', async () => {
-    const p = await post('/api/v1/supplier-payments', { supplierId: 's1', date: '2027-01-20', direction: 'pay', method: 'نقدي', amount: '40', general: true, treasuryId: cash });
-    expect((await post(`/api/v1/supplier-payments/${p.body.id}/cancel`, { rev: p.body.rev, reason: 'مكرر' })).status).toBe(200);
-    expect((await gen('supplier-payment-reversal', '2020-01-01', '2099-12-31')).body.code).toBe('NOTHING_TO_POST');
   });
 });

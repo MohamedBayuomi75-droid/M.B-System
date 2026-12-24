@@ -130,19 +130,16 @@ describe('cheque cycle: notices, posting, statement', () => {
     const col = await gen('client-collection', '2027-02-01', '2027-02-28');
     expect(col.status).toBe(201);
     expect((await flow(col.body.id)).status).toBe('posted');
-    const g = await gen('cheque-settlement');
-    expect([g.status, g.body.journalCount]).toEqual([201, 2]);
     const clearedId = rows.find((r: { outcome: string }) => r.outcome === 'cleared').id;
     const bouncedId = rows.find((r: { outcome: string }) => r.outcome === 'bounced').id;
     expect(await stored('cheque-settlement', clearedId)).toEqual(['1213|500.000000|0.000000|', '1214|0.000000|500.000000|']);
     expect(await stored('cheque-settlement', bouncedId)).toEqual(['1214|0.000000|40.000000|', '1221|40.000000|0.000000|cu1']);
-    expect((await flow(g.body.id)).status).toBe('posted');
-    // مفيش قيد تاني للإشعار نفسه
+    // الإشعار اترحّل مع حفظه، ومفيش قيد تاني للإشعار نفسه
     expect((await gen('cheque-settlement')).body.code).toBe('NOTHING_TO_POST');
     ids.notice1 = a.body.noticeId;
   });
 
-  it('cancel: allowed only before a journal exists; the cheque returns to the statement', async () => {
+  it('cancel: the cheque returns to the statement, and a posted notice is reversed with its cancel', async () => {
     const n = (await notice(acc.token, { outcome: 'cleared', date: '2027-02-22', treasuryId: bank, items: [{ sourceType: 'client-collection', sourceId: ids.in3 }] })).body;
     expect((await get(`${C}/pending?direction=in`, acc.token)).rows.length).toBe(0);
     expect((await post(`${C}/notices/${n.noticeId}/cancel`, { reason: 'x' }, acc.token)).status).toBe(400); // سبب أقصر من 3
@@ -150,7 +147,10 @@ describe('cheque cycle: notices, posting, statement', () => {
     expect((await post(`${C}/notices/${n.noticeId}/cancel`, { reason: 'غلط تاريخ' }, acc.token)).status).toBe(200);
     expect((await post(`${C}/notices/${n.noticeId}/cancel`, { reason: 'تاني' }, acc.token)).body.code).toBe('NOT_CANCELLABLE');
     expect((await get(`${C}/pending?direction=in`, acc.token)).rows.map((r: { amount: string }) => r.amount)).toEqual(['25.000000']);
-    expect((await post(`${C}/notices/${ids.notice1}/cancel`, { reason: 'بعد الترحيل' }, acc.token)).body.code).toBe('HAS_JOURNAL');
+    const [{ id }] = await t.ds.query(`SELECT id FROM cheque_settlements WHERE notice_id::text = $1`, [ids.notice1]);
+    expect((await post(`${C}/notices/${ids.notice1}/cancel`, { reason: 'بعد الترحيل' }, acc.token)).status).toBe(200);
+    expect(await stored('cheque-settlement-reversal', id)).toEqual(['1213|0.000000|500.000000|', '1214|500.000000|0.000000|']);
+    expect((await notice(acc.token, { outcome: 'cleared', date: '2027-02-22', treasuryId: bank, items: [{ sourceType: 'client-collection', sourceId: ids.in1 }] })).status).toBe(201);
   });
 
   it('outgoing: cheque payments credit cheques payable until the bank pays; bounced restores the party liability', async () => {
@@ -162,29 +162,31 @@ describe('cheque cycle: notices, posting, statement', () => {
     expect(await stored('supplier-payment', ids.sup)).toEqual(['2211|300.000000|0.000000|s1', '2214|0.000000|300.000000|']);
     const sb = await gen('subcontractor-payment');
     expect([sb.status, sb.body.journalCount]).toEqual([201, 2]);
-    expect(await stored('subcontractor-payment', ids.sub1)).toEqual(['2212|60.000000|0.000000|', '2214|0.000000|60.000000|']);
+    expect(await stored('subcontractor-payment', ids.sub1)).toEqual([`2212|60.000000|0.000000|${ids.party}`, '2214|0.000000|60.000000|']);
     expect((await flow(sp.body.id)).status).toBe('posted');
     expect((await flow(sb.body.id)).status).toBe('posted');
     const a = await notice(acc.token, { outcome: 'cleared', date: '2027-03-10', treasuryId: bank, items: [{ sourceType: 'supplier-payment', sourceId: ids.sup }, { sourceType: 'subcontractor-payment', sourceId: ids.sub1 }] });
     expect([a.status, a.body.direction, a.body.total]).toEqual([201, 'out', '360.000000']);
     const b = await notice(acc.token, { outcome: 'bounced', date: '2027-03-11', items: [{ sourceType: 'subcontractor-payment', sourceId: ids.sub2 }] });
     expect(b.status).toBe(201);
-    const g = await gen('cheque-settlement');
-    expect([g.status, g.body.journalCount, g.body.message]).toEqual([201, 3, undefined]);
+    expect((await gen('cheque-settlement')).body.code).toBe('NOTHING_TO_POST');
     const rows = (await get(`${C}/notices`, acc.token)).rows;
     const by = (sourceId: string) => rows.find((r: { sourceId: string }) => r.sourceId === sourceId).id;
     expect(await stored('cheque-settlement', by(ids.sup))).toEqual(['1213|0.000000|300.000000|', '2214|300.000000|0.000000|']);
     expect(await stored('cheque-settlement', by(ids.sub1))).toEqual(['1213|0.000000|60.000000|', '2214|60.000000|0.000000|']);
-    expect(await stored('cheque-settlement', by(ids.sub2))).toEqual(['2212|0.000000|70.000000|', '2214|70.000000|0.000000|']);
+    expect(await stored('cheque-settlement', by(ids.sub2))).toEqual([`2212|0.000000|70.000000|${ids.party}`, '2214|70.000000|0.000000|']);
     expect((await get(`${C}/pending?direction=out`, acc.token)).rows.length).toBe(0);
   });
 
   it('a cheque payment cancelled after posting is reversed against cheques payable (what was actually posted)', async () => {
     const { rev } = (await get(`${S}/payments?subcontractorId=${ids.party}`)).rows?.find((r: { id: string }) => r.id === ids.sub2) ?? (await get(`${S}/payments?subcontractorId=${ids.party}`)).find((r: { id: string }) => r.id === ids.sub2);
+    // الشيك مرتد: مديونية المقاول رجعت مع الإشعار، فإلغاء الدفعة قبل الإشعار كان هيرجّعها مرتين
+    expect((await post(`${S}/payments/${ids.sub2}/cancel`, { rev, reason: 'تصحيح' })).body.code).toBe('HAS_SETTLEMENT');
+    const bounced = (await get(`${C}/notices`, acc.token)).rows.find((r: { sourceId: string }) => r.sourceId === ids.sub2);
+    expect((await post(`${C}/notices/${bounced.noticeId}/cancel`, { reason: 'الدفعة نفسها هتتلغي' }, acc.token)).status).toBe(200);
     expect((await post(`${S}/payments/${ids.sub2}/cancel`, { rev, reason: 'تصحيح' })).body.status).toBe('ملغاة');
-    const g = await gen('subcontractor-payment-reversal', '2020-01-01', '2099-12-31');
-    expect(g.status).toBe(201);
-    expect(await stored('subcontractor-payment-reversal', ids.sub2)).toEqual(['2212|0.000000|70.000000|', '2214|70.000000|0.000000|']);
+    expect((await gen('subcontractor-payment-reversal', '2020-01-01', '2099-12-31')).body.code).toBe('NOTHING_TO_POST'); // اترحّل مع الإلغاء
+    expect(await stored('subcontractor-payment-reversal', ids.sub2)).toEqual([`2212|0.000000|70.000000|${ids.party}`, '2214|70.000000|0.000000|']);
   });
   it('alerts: a cheque past its due date is a danger alert linking to the cheques page; one far in the future is not', async () => {
     expect((await post('/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-05', direction: 'pay', method: 'شيك', amount: '9', general: true, treasuryId: bank, transferRef: 'LATE-1', chequeBank: 'بنك مصر', chequeDue: '2020-01-01' })).status).toBe(201);

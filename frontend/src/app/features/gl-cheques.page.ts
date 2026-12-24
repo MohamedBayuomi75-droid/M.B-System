@@ -16,7 +16,7 @@ const OUTCOME: Record<string, string> = { cleared: 'اتحصّل / اتصرف', 
 
 /**
  * الشيكات (قسم المحاسبة): بيان الشيكات الواردة تحت التحصيل والصادرة تحت الصرف، وإشعارات البنك.
- * اختيار شيك أو أكتر ← إشعار واحد (اتحصّل/اتصرف أو ارتد)؛ القيد بيتولّد من «الترحيل من المستندات» بقالب لازم المدير المالي يعتمده.
+ * اختيار شيك أو أكتر ← إشعار واحد (اتحصّل/اتصرف أو ارتد)؛ القيد بيترحّل لوحده مع تسجيل الإشعار (بعد اعتماد القالب).
  * كل الحساب والصلاحية على السيرفر (صلاحية «الخزاين والبنوك»).
  */
 @Component({
@@ -72,7 +72,7 @@ const OUTCOME: Record<string, string> = { cleared: 'اتحصّل / اتصرف', 
                     <button type="button" class="btn btn-outline btn-sm" id="chqDeposit" [disabled]="saving() || !f.date || !f.depositBankId" (click)="deposit()">إيداع</button>
                   </div>
                 }
-                <p style="font-size:12px;color:var(--ink-soft);margin:8px 0 0;">القيد بيتولّد من «الترحيل من المستندات» (نوع «إشعار شيكات») بعد اعتماد المدير المالي للقالب.</p>
+                <p style="font-size:12px;color:var(--ink-soft);margin:8px 0 0;">قيد الإشعار بيترحّل لوحده مع التسجيل.</p>
               </div>
             }
           </div>
@@ -100,7 +100,7 @@ const OUTCOME: Record<string, string> = { cleared: 'اتحصّل / اتصرف', 
           <thead><tr><th>الإشعار</th><th>الاتجاه</th><th>النتيجة</th><th>المستند</th><th>الطرف</th><th>التاريخ</th><th>المبلغ</th><th>الحالة</th><th></th></tr></thead>
           <tbody>
             @for (r of notices(); track r.id) {
-              <tr [attr.data-notice]="r.noticeId"><td style="font-family:monospace;">{{ r.noticeCode }}</td><td>{{ r.direction === 'in' ? 'وارد' : 'صادر' }}</td><td>{{ outcome(r.outcome) }}</td><td>{{ r.sourceCode }}</td><td>{{ r.partyName }}</td><td>{{ fmtDate(r.date) }}</td><td style="text-align:left;">{{ m(r.amount) }}</td>
+              <tr [attr.data-notice]="r.noticeId" [attr.data-doc]="r.id"><td style="font-family:monospace;">{{ r.noticeCode }}</td><td>{{ r.direction === 'in' ? 'وارد' : 'صادر' }}</td><td>{{ outcome(r.outcome) }}</td><td>{{ r.sourceCode }}</td><td>{{ r.partyName }}</td><td>{{ fmtDate(r.date) }}</td><td style="text-align:left;">{{ m(r.amount) }}</td>
                 <td><span class="badge {{ r.status === 'مسجّل' ? 'badge-ok' : 'badge-muted' }}">{{ r.status }}</span></td>
                 <td>@if (can('edit') && r.status === 'مسجّل') { <button type="button" class="btn btn-outline btn-sm chq-cancel" (click)="cancel(r)">إلغاء الإشعار</button> }</td></tr>
             } @empty { <tr><td colspan="9" style="text-align:center;color:var(--ink-soft);padding:24px;">مفيش إشعارات لسه</td></tr> }

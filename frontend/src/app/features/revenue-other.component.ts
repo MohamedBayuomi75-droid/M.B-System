@@ -53,7 +53,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
         <thead><tr><th>الرقم</th><th>التاريخ</th><th>النوع / البيان</th><th>العميل</th><th>المبلغ</th><th>المتبقي</th><th>الحالة</th><th></th></tr></thead>
         <tbody>
           @for (r of rows(); track r.id) {
-            <tr><td>{{ r.code }}</td><td>{{ fmtDate(r.date) }}</td><td>{{ kindLabel(r.kind) }} — {{ r.description }}</td><td>{{ r.customerName }}</td><td>{{ money(r.amount) }}</td>
+            <tr [attr.data-doc]="r.id"><td>{{ r.code }}</td><td>{{ fmtDate(r.date) }}</td><td>{{ kindLabel(r.kind) }} — {{ r.description }}</td><td>{{ r.customerName }}</td><td>{{ money(r.amount) }}</td>
               <td>{{ r.settlement === 'cash' ? 'نقدي' : money(r.remaining) }}</td><td>{{ r.status }}{{ r.posted ? ' · مرحَّل' : '' }}</td>
               <td>@if (canEdit && r.status === 'مسودة') { <button type="button" class="btn btn-outline btn-sm ri-approve" (click)="approve(r)">اعتماد</button> }
                 @if (canEdit && r.status !== 'ملغي' && !r.posted) { <button type="button" class="btn btn-outline btn-sm ri-cancel" (click)="cancel(r)">إلغاء</button> }</td></tr>

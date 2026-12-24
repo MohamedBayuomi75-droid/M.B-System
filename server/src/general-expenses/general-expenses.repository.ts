@@ -172,6 +172,10 @@ export class GeneralExpensesRepository {
   async journalOf(id: string, em?: EntityManager): Promise<J | null> {
     return (await this.m(em).query(`SELECT id, number, status FROM gl_journals WHERE source_type = 'expense-item' AND source_id = $1 AND status <> 'cancelled' LIMIT 1`, [id]))[0] ?? null;
   }
+  /** المصروف المقدم له قسط إطفاء في الدفتر (أو في دفعة) ولسه مااتعكسش */
+  async amortized(id: string, em?: EntityManager): Promise<boolean> {
+    return (await this.m(em).query(`SELECT 1 FROM gl_journals WHERE source_type = 'expense-prepaid' AND source_id LIKE $1 || ':%' AND status <> 'cancelled' AND reversed_by IS NULL LIMIT 1`, [id])).length > 0;
+  }
   async attachmentCount(id: string, em?: EntityManager): Promise<number> {
     return (await this.m(em).query(`SELECT count(*)::int AS n FROM attachments WHERE owner_collection = 'general-expenses' AND owner_id = $1 AND deleted_at IS NULL AND superseded_at IS NULL`, [id]))[0].n;
   }

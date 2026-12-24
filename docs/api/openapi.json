@@ -1,6 +1,18 @@
 {
  "components": {
   "schemas": {
+   "AccrualMonthDto": {
+    "properties": {
+     "month": {
+      "example": "2026-11",
+      "type": "string"
+     }
+    },
+    "required": [
+     "month"
+    ],
+    "type": "object"
+   },
    "ActivationRecordDto": {
     "properties": {
      "kind": {
@@ -3959,6 +3971,23 @@
      },
      "description": {
       "type": "string"
+     },
+     "partyId": {
+      "type": "string"
+     },
+     "partyType": {
+      "description": "نوع الطرف: إلزامي على حسابات المراقبة (عملاء، موردين، مقاولي باطن، مستحقات وسلف)",
+      "enum": [
+       "customer",
+       "supplier",
+       "subcontractor",
+       "worker",
+       "driver",
+       "supervisor",
+       "employee",
+       "equipment"
+      ],
+      "type": "string"
      }
     },
     "required": [
@@ -4316,7 +4345,9 @@
      },
      "partyType": {
       "enum": [
+       "customer",
        "supplier",
+       "subcontractor",
        "worker",
        "driver",
        "supervisor",
@@ -8336,6 +8367,23 @@
       "type": "string"
      },
      "description": {
+      "type": "string"
+     },
+     "partyId": {
+      "type": "string"
+     },
+     "partyType": {
+      "description": "إلزامي لو الحساب المقابل حساب مراقبة",
+      "enum": [
+       "customer",
+       "supplier",
+       "subcontractor",
+       "worker",
+       "driver",
+       "supervisor",
+       "employee",
+       "equipment"
+      ],
       "type": "string"
      },
      "toTreasuryId": {
@@ -19206,6 +19254,45 @@
     ]
    }
   },
+  "/api/v1/gl/parties": {
+   "get": {
+    "operationId": "LedgerController_parties",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "type",
+      "required": true,
+      "schema": {
+       "enum": [
+        "customer",
+        "supplier",
+        "subcontractor",
+        "worker",
+        "driver",
+        "supervisor",
+        "employee",
+        "equipment"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "أطراف نوع معيّن (عملاء، موردين، مقاولي باطن، عمالة…) للاختيار في القيد ودفتر الأستاذ",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
   "/api/v1/gl/periods/{id}/close": {
    "post": {
     "operationId": "GlController_closePeriod",
@@ -19308,6 +19395,66 @@
      }
     ],
     "summary": "المركز المالي: معاك وليك وأصولك وعليك ورأس المال من القيود المرحّلة",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/posting/accruals": {
+   "get": {
+    "operationId": "PostingController_accruals",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "month",
+      "required": true,
+      "schema": {
+       "example": "2026-11",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "استحقاقات شهر (أجور، معدات، إطفاء مدفوع مقدماً) اللي هتترحّل لو اتعتمد — قراءة بس",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/posting/accruals/approve": {
+   "post": {
+    "operationId": "PostingController_approveAccruals",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AccrualMonthDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "اعتماد استحقاقات شهر خلص: قيودها بتترحّل في نفس المعاملة (صلاحية الفترات) — Idempotency-Key إلزامي",
     "tags": [
      "v1 gl"
     ]
@@ -19544,7 +19691,7 @@
       "bearer": []
      }
     ],
-    "summary": "مطابقة الحسابات الفرعية (الموردين والمستحقات) بالأستاذ لحد تاريخ، بالفروق المفسّرة (افتتاحي، مش مترحّل، الشهر الجاري) والمش مفسّرة",
+    "summary": "مطابقة الحسابات الفرعية (الموردين والعملاء ومقاولي الباطن والمستحقات) والمخزون بالأستاذ لحد تاريخ، بالفروق المفسّرة (افتتاحي، مش مترحّل، الشهر الجاري) والمش مفسّرة",
     "tags": [
      "v1 gl"
     ]
@@ -19646,9 +19793,144 @@
     ]
    }
   },
+  "/api/v1/gl/reports/cash-flow": {
+   "get": {
+    "operationId": "LedgerController_cashFlow",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "بداية فترة المقارنة",
+      "in": "query",
+      "name": "compareFrom",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "نهاية فترة المقارنة",
+      "in": "query",
+      "name": "compareTo",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "قائمة التدفقات النقدية (تشغيل واستثمار وتمويل) من القيود المرحّلة، مع مقارنة بفترة تانية",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/reports/ledger": {
+   "get": {
+    "operationId": "LedgerController_ledger",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "costCenterId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "حساب تحليلي أو رئيسي (بفروعه)",
+      "in": "query",
+      "name": "accountId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "partyType",
+      "required": false,
+      "schema": {
+       "enum": [
+        "customer",
+        "supplier",
+        "subcontractor",
+        "worker",
+        "driver",
+        "supervisor",
+        "employee",
+        "equipment"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "partyId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "دفتر الأستاذ: حساب أو طرف أو مركز تكلفة في فترة، بالرصيد الجاري وربط كل سطر بقيده ومستنده",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
   "/api/v1/gl/reports/statement/{accountId}": {
    "get": {
-    "operationId": "JournalsController_statement",
+    "operationId": "LedgerController_statement",
     "parameters": [
      {
       "in": "path",
@@ -19720,6 +20002,24 @@
       }
      },
      {
+      "description": "بداية فترة المقارنة",
+      "in": "query",
+      "name": "compareFrom",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "نهاية فترة المقارنة",
+      "in": "query",
+      "name": "compareTo",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
       "in": "query",
       "name": "costCenterId",
       "required": false,
@@ -19738,7 +20038,7 @@
       "bearer": []
      }
     ],
-    "summary": "القوائم المالية: قايمة الدخل (للفترة، من غير الإقفال) والميزانية (لحد آخر الفترة) وربحية كل مركز تكلفة",
+    "summary": "القوائم المالية: قايمة الدخل (مجمل ربح المشروعات ثم صافي الربح) والميزانية وربحية كل مركز تكلفة، مع مقارنة بفترة تانية",
     "tags": [
      "v1 gl"
     ]
@@ -19771,6 +20071,30 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "description": "مستوى التجميع (من غيره: الحسابات التحليلية)",
+      "in": "query",
+      "name": "level",
+      "required": false,
+      "schema": {
+       "enum": [
+        "1",
+        "2",
+        "3",
+        "4"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "description": "بحث بكود الحساب (أوله) أو جزء من اسمه",
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -19783,7 +20107,7 @@
       "bearer": []
      }
     ],
-    "summary": "ميزان المراجعة (القيود المرحّلة بس): الافتتاحي والحركة والختامي لكل حساب",
+    "summary": "ميزان المراجعة (القيود المرحّلة بس): الافتتاحي والحركة والختامي لكل حساب، ببحث ومستوى تجميع من 1 لـ 4",
     "tags": [
      "v1 gl"
     ]
@@ -19905,7 +20229,7 @@
       "bearer": []
      }
     ],
-    "summary": "الخزاين والبنوك برصيد كل واحدة (من القيود المرحّلة — وضع ظل) والحسابات المتاحة للربط",
+    "summary": "الخزاين والبنوك برصيد كل واحدة (من القيود المرحّلة) والحسابات المتاحة للربط",
     "tags": [
      "v1 gl"
     ]
@@ -23562,7 +23886,7 @@
       "bearer": []
      }
     ],
-    "summary": "القوائم المالية للوحة (وضع ظل): ملخص قائمة الدخل والميزانية، والخزاين، وفحوص التوازن والمطابقة (= K-08 وK-18 وK-19)",
+    "summary": "القوائم المالية للوحة: ملخص قائمة الدخل والميزانية، والخزاين، وفحوص التوازن والمطابقة (= K-08 وK-18 وK-19)",
     "tags": [
      "v1 reports"
     ]

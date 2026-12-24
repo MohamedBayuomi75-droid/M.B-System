@@ -1,3 +1,4 @@
+import { AutoPostingService } from '../gl/auto-posting.service';
 import { AUTO_FED_KEYS, costTypeOf, itemDefaults } from '../gl/expense-items-rules';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
@@ -32,7 +33,7 @@ const EDITABLE: string[] = [GX_STATUS.draft, GX_STATUS.rejected];
 
 /**
  * مستند المصروف العام (مرحلة ب): بند من الدليل + مركز تكلفة + بنود + طريقة دفع. الدورة: مسودة ← بانتظار الاعتماد ← معتمد/مرفوض/ملغي.
- * المعتمد هو اللي يتولّد له قيد (قالب expense-item) من «الترحيل من المستندات» بعد اعتماد القالب. المرحَّل ما بيتعدّلش ولا بيتلغيش.
+ * المعتمد قيده بيترحّل مع اعتماده (قالب expense-item بعد اعتماد القالب). المرحَّل ما بيتعدّلش ولا بيتلغيش.
  * فصل المهام: اللي أنشأ أو أرسل مايعتمدش. مفيش حذف نهائي — الإلغاء بسبب بيحفظ الرقم.
  */
 /** خصائص البند: المحفوظة، ولو لسه ماتزامنش فالافتراضية. البنود اللي بتتغذّى تلقائياً مسموح فيها الإدخال اليدوي بتنبيه */
@@ -49,7 +50,7 @@ function effectiveItem(a: Record<string, any>): Record<string, any> | null {
 
 @Injectable()
 export class GeneralExpensesService {
-  constructor(private readonly repo: GeneralExpensesRepository, private readonly extras: GeneralExpensesExtrasRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly partyActive: PartyActiveService, private readonly funds: FundsService) {}
+  constructor(private readonly repo: GeneralExpensesRepository, private readonly extras: GeneralExpensesExtrasRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly partyActive: PartyActiveService, private readonly funds: FundsService, private readonly auto: AutoPostingService) {}
 
   /** الأرصدة المتاحة بتظهر بس للي بيقدر يسجّل مصروف أو عنده صلاحية الخزاين */
   private seesBalances(u: AuthUser): boolean {
@@ -372,6 +373,7 @@ export class GeneralExpensesService {
       if (r.pay_method !== 'credit') await this.funds.assertFunds(em, await this.funds.accountIdOfPayMethod(r.pay_method, r.pay_account_id, em), money(r.total));
       await this.repo.update(em, id, { status: GX_STATUS.approved, approved_by: u.id, approved_at: new Date().toISOString() });
       await this.repo.addEvent(em, 'general-expense.approved', id, { id, code: r.code, by: u.id }, u.id);
+      await this.auto.post(em, 'expense-item', id, u);
     });
     return this.get(u, id);
   }
@@ -398,12 +400,13 @@ export class GeneralExpensesService {
       const r = await this.load(u, id, em, true);
       if (r.status === GX_STATUS.cancelled) throw bad('المصروف ملغي قبل كده', 'ALREADY_CANCELLED');
       if (r.row_version !== dto.rev) throw conflict();
-      if (await this.repo.journalOf(id, em)) throw conflict('المصروف اترحّل — صحّحه بقيد عكسي مش بالإلغاء', 'POSTED');
+      if (await this.repo.amortized(id, em)) throw conflict('المصروف المقدم اترحّل له قسط إطفاء — اعكس قيود الأقساط الأول', 'HAS_AMORTIZATION');
       if (Money.of(await this.repo.paidTotal(id, em)).cmp('0') > 0) throw conflict('على المصروف دفعات — الغي الدفعات الأول', 'HAS_PAYMENTS');
       if (r.status === GX_STATUS.approved && !u.docActions?.cancel) throw forbid('إلغاء مصروف معتمد محتاج صلاحية «إلغاء»');
       if (r.code) await this.numbering.cancel(em, GX_DOC_TYPE, id, u.id, reason);
       await this.repo.update(em, id, { status: GX_STATUS.cancelled, cancel_reason: reason, cancelled_by: u.id, cancelled_at: new Date().toISOString() });
       await this.repo.addEvent(em, 'general-expense.cancelled', id, { id, code: r.code, reason }, u.id);
+      await this.auto.reverse(em, 'expense-item', id, u, reason);
     });
     return this.get(u, id);
   }
@@ -438,11 +441,12 @@ export class GeneralExpensesService {
       await this.funds.assertFunds(em, await this.funds.accountIdOfPayMethod(dto.payMethod, dto.payAccountId, em), amount);
       await this.repo.insertPayment(em, { id: pid, code, expense_id: id, pay_date: dto.payDate, amount: amount.toFixed(), pay_method: dto.payMethod, pay_account_id: dto.payAccountId || null, reference: (dto.reference || '').trim(), notes: (dto.notes || '').trim(), created_by: u.id });
       await this.repo.addEvent(em, 'general-expense.paid', id, { id, payment: code, amount: amount.toFixed() }, u.id);
+      await this.auto.post(em, 'expense-payment', pid, u);
     });
     return this.get(u, id);
   }
 
-  /** إلغاء دفعة بسبب (الرقم بيفضل محجوز) — المرحَّلة مابتتلغيش */
+  /** إلغاء دفعة بسبب (الرقم بيفضل محجوز) — والمرحَّلة قيدها بيتعكس معاها */
   async cancelPay(u: AuthUser, id: string, pid: string, dto: GxPayCancelDto) {
     if (!u.docActions?.pay) throw forbid('مالكش صلاحية دفع');
     await this.tx.run(async (em) => {
@@ -451,11 +455,10 @@ export class GeneralExpensesService {
       if (!p || p.expense_id !== id) throw notFound();
       if (p.status === 'ملغية') throw bad('الدفعة ملغية قبل كده', 'ALREADY_CANCELLED');
       if (p.row_version !== dto.rev) throw conflict();
-      const j = (await this.repo.payments(id, em)).find((x) => x.id === pid)?.journal;
-      if (j) throw conflict('الدفعة اترحّلت — صحّحها بقيد عكسي مش بالإلغاء', 'POSTED');
       await this.numbering.cancel(em, GX_PAY_DOC_TYPE, pid, u.id, dto.reason.trim());
       await this.repo.cancelPayment(em, pid, u.id, dto.reason.trim());
       await this.repo.addEvent(em, 'general-expense.payment-cancelled', id, { id, payment: p.code, reason: dto.reason.trim() }, u.id);
+      await this.auto.reverse(em, 'expense-payment', pid, u, dto.reason.trim());
     });
     return this.get(u, id);
   }

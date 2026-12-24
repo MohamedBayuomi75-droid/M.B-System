@@ -201,6 +201,7 @@ export class ProjectsService {
     if (dto.extraFields !== undefined) await this.cf.validate('projects', dto.extraFields);
     let saved: J = {}, renamed = 0, moved = false;
     await this.data.sync(u, { changes: [] }, {
+      posted: { relabel: true }, // اسم المشروع بيتنشر على المستندات المرحّلة كمان: نفس المشروع ونفس مركز التكلفة
       before: async (qr) => {
         const [all, custs, wfRaw, links, clients] = await Promise.all([this.all(COLL, qr), this.all('clients.customers', qr), this.settingsWorkflow(qr), this.many(LINK_COLLS, qr), this.many(CLIENT_COLLS, qr)]);
         const cur = all.find((r) => r.id === id);

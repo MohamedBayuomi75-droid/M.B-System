@@ -25,10 +25,13 @@ describe('web section order', () => {
   it('merges accounting and accounts in one section, with financial reports under reports', () => {
     expect(NAV_SECTIONS.some((s) => s.id === 'gl')).toBe(false);
     expect(NAV_SECTIONS.find((s) => s.id === 'accounts')!.label).toBe('المحاسبة والحسابات');
-    expect(keys('accounts')).toEqual(['expenses', 'costs', 'hub.revenue', 'hub.payments', 'hub.banks', 'gl.position', 'gl.journals', 'hub.ledger']);
+    expect(keys('accounts')).toEqual(['expenses', 'costs', 'hub.revenue', 'hub.payments', 'hub.banks', 'gl.journals', 'hub.ledger']);
     expect(keys('accounts')).not.toContain('gl.reports');
     expect(keys('accounts')).not.toContain('gl.activation');
-    expect(keys('settings')).not.toContain('gl.activation'); // اندمجت مع «الترحيل من المستندات»
+    expect(WEB_ONLY_PAGES.map(([k]) => k)).not.toContain('gl.activation'); // الدفتر مفعّل دايماً: مفيش بوابة تفعيل في القايمة
+    expect(keys('settings')).toContain('gl.posting'); // القوالب والمستندات المتخطّاة في الإعدادات بس
+    expect(HUB_MOVED_KEYS).not.toContain('gl.posting');
+    expect(keys('reports').slice(0, 2)).toEqual(['gl.statements', 'gl.reports']); // القوائم المالية أول حاجة في التقارير (والمركز المالي جواها)
     expect(keys('reports')).toEqual(expect.arrayContaining(['gl.reports', 'gl.statements', 'reports.statements', 'costs.all']));
   });
   it('splits equipment from HR and projects from clients, safety before accounts', () => {

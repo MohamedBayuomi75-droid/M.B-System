@@ -49,7 +49,7 @@ const KINDS: KindDef[] = [
     options: async (h) => rowsOf(await firstValueFrom(h.get<R>('/api/v1/gl/accounts'))).map((a: R) => ({ id: a.id, name: `${a.code} — ${a.name}` })),
     fetch: async (h, id, f, t) => { const s = await firstValueFrom(h.get<R>(`/api/v1/gl/reports/statement/${encodeURIComponent(id)}`, { params: range(f, t) }));
       return { title: `كشف حساب ${s.account?.code ?? ''} — ${s.account?.name ?? ''}`, head: ['التاريخ', 'القيد', 'البيان', 'الحساب', 'مركز التكلفة', 'مدين', 'دائن', 'الرصيد'], numCols: [5, 6, 7], opening: s.opening, closing: s.closing,
-        foot: 'من القيود المرحّلة بس (وضع ظل لحد التفعيل)', rows: (s.rows ?? []).map((r: R) => [fmtDate(r.date), r.number, r.description, r.accountCode, r.costCenter, r.debit, r.credit, r.balance]) }; } },
+        foot: 'من القيود المرحّلة بس', rows: (s.rows ?? []).map((r: R) => [fmtDate(r.date), r.number, r.description, r.accountCode, r.costCenter, r.debit, r.credit, r.balance]) }; } },
   { id: 'supervisor', label: 'مشرف (وعماله ومعداته)', icon: '👷', perm: 'workerDues', options: list('/api/v1/supervisors'), link: (id) => ({ path: `/supervisor-statement/${id}`, label: 'فتح كشف المشرف الكامل' }) },
   { id: 'worker', label: 'عامل', icon: '🧑‍🔧', perm: 'workers', options: list('/api/v1/workers'), link: (id) => ({ path: `/person/worker/${id}`, fragment: 'personFin', label: 'فتح الحساب المالي للعامل' }) },
   { id: 'driver', label: 'سائق', icon: '🧑‍🚒', perm: 'drivers', options: list('/api/v1/drivers'), link: (id) => ({ path: `/person/driver/${id}`, fragment: 'personFin', label: 'فتح الحساب المالي للسائق' }) },

@@ -4,6 +4,7 @@ import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { Money } from '../common/money';
 import { TransactionRunner } from '../common/transaction';
+import { AutoPostingService } from '../gl/auto-posting.service';
 import { FundsService } from '../gl/funds.service';
 import { GlService } from '../gl/gl.service';
 import { NumberingService } from '../numbering/numbering.service';
@@ -21,11 +22,11 @@ const TYPE_LABEL: Record<string, string> = { 'client-collection': 'تحصيل ع
 /**
  * دورة الشيكات: الشيك الوارد (تحصيل عميل بطريقة «شيك») بيقعد على «شيكات تحت التحصيل» لحد إشعار البنك (اتحصّل ← مدين البنك، أو ارتد ← مدين العميل).
  * الشيك الصادر (دفعة مورد/مقاول بطريقة «شيك») بيقعد على «أوراق الدفع» لحد ما البنك يصرفه (أو يرتد فيرجع التزام الطرف).
- * الإشعار مصدر لقيد بيتولّد من «الترحيل من المستندات» بقالب لازم المدير المالي يعتمده؛ والمرحَّل مابيتلغيش (تصحيحه بقيد عكسي).
+ * الإشعار بيترحّل قيده معاه لما قالبه يبقى معتمد، وإلغاء الإشعار بيعكس القيد.
  */
 @Injectable()
 export class ChequesService {
-  constructor(private readonly repo: ChequesRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly audit: AuditService, private readonly gl: GlService, private readonly funds: FundsService) {}
+  constructor(private readonly repo: ChequesRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly audit: AuditService, private readonly gl: GlService, private readonly funds: FundsService, private readonly auto: AutoPostingService) {}
 
   private dto(r: SettlementRow) {
     return { id: r.id, noticeId: r.notice_id, noticeCode: r.notice_code, direction: r.direction, outcome: r.outcome, sourceType: r.source_type, sourceTypeLabel: TYPE_LABEL[r.source_type] ?? r.source_type, sourceId: r.source_id, sourceCode: r.source_code,
@@ -80,11 +81,14 @@ export class ChequesService {
       const noticeId = await this.repo.newId(em); const y = year();
       const n = await this.numbering.issue(em, `${CHEQUE_DOC_TYPE}:${y}`, CHEQUE_DOC_TYPE, noticeId, u.id);
       const code = `CHQ-${y}-${pad(n)}`;
+      const ids: string[] = [];
       for (const s of srcs) {
-        await this.repo.insert(em, { id: await this.repo.newId(em), notice_id: noticeId, notice_code: code, direction, outcome: dto.outcome, source_type: s.sourceType, source_id: s.sourceId, source_code: s.code,
+        const id = await this.repo.newId(em); ids.push(id);
+        await this.repo.insert(em, { id, notice_id: noticeId, notice_code: code, direction, outcome: dto.outcome, source_type: s.sourceType, source_id: s.sourceId, source_code: s.code,
           party_type: s.partyType, party_id: s.partyId, party_name: s.partyName, amount: Money.of(s.amount).toFixed(), settle_date: D,
           treasury_id: cleared ? (given ?? s.depositTreasuryId ?? (s.treasuryId || null)) : null, notes: dto.notes?.trim() || null, created_by: u.id });
       }
+      await this.auto.postMany(em, ids.map((docId) => ({ docType: 'cheque-settlement', docId })), u);
       return { noticeId, code, count: srcs.length, total: Money.sum(srcs.map((s) => s.amount)).round().toFixed() };
     });
     await this.audit.record({ action: 'cheque-notice.create', userId: u.id, username: u.username, entity: 'cheque_settlements', entityId: out.noticeId, details: { code: out.code, outcome: dto.outcome, direction, count: out.count, total: out.total }, req });
@@ -114,15 +118,15 @@ export class ChequesService {
     return { cancelled: true };
   }
 
-  /** إلغاء إشعار كامل: بس لو مالوش أي قيد شغّال (متولّد أو مرحَّل) — بعد كده التصحيح بقيد عكسي */
+  /** إلغاء إشعار كامل بسبب: قيوده بتتعكس معاه */
   async cancel(u: AuthUser, noticeId: string, dto: CancelChequeNoticeDto, req: Request) {
     await this.tx.run(async (em) => {
       const rows = await this.repo.byNotice(noticeId, em, true);
       if (!rows.length) throw new NotFoundException(err(404, 'NOT_FOUND', 'الإشعار غير موجود'));
       if (rows[0].status === 'ملغي') throw new ConflictException(err(409, 'NOT_CANCELLABLE', 'الإشعار ملغي'));
-      if (await this.repo.liveJournals(rows.map((r) => r.id), em)) throw new ConflictException(err(409, 'HAS_JOURNAL', 'للإشعار قيد (متولّد أو مرحَّل) — الغي دفعة الترحيل لو لسه ما اترحّلتش، أو صحّح بقيد عكسي'));
       await this.repo.cancelNotice(em, noticeId, dto.reason.trim());
       await this.numbering.cancel(em, CHEQUE_DOC_TYPE, noticeId, u.id, dto.reason);
+      for (const r of rows) await this.auto.reverse(em, 'cheque-settlement', r.id, u, dto.reason.trim());
     });
     await this.audit.record({ action: 'cheque-notice.cancel', userId: u.id, username: u.username, entity: 'cheque_settlements', entityId: noticeId, details: { reason: dto.reason }, req });
     return { rows: (await this.repo.byNotice(noticeId)).map((r) => this.dto(r)) };

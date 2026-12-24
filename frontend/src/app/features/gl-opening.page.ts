@@ -1,12 +1,10 @@
 import { Component } from '@angular/core';
-import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
-import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_MODALS } from './accounting.base';
+import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_IMPORTS, GL_MODALS } from './accounting.base';
 
 /** المحاسبة العامة — الأرصدة الافتتاحية (صفحة مستقلة؛ كانت تبويب جوه accounting.page.ts) */
 @Component({
   selector: 'app-gl-opening',
-  imports: [FormsModule, RouterLink],
+  imports: [...GL_IMPORTS],
   template: GL_HEAD_START + `@if (ops(); as o) { @if (can('add') && !hasActiveSet()) { <button type="button" class="btn btn-primary btn-sm" id="btnNewOpening" [disabled]="saving()" (click)="newOpening()">+ أرصدة افتتاحية {{ o.defaultDate }}</button> } }` + GL_HEAD_END + `
       @switch (tab()) {
         @case ('opening') {
@@ -27,13 +25,13 @@ import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_MODALS } from './account
               <div class="filters-bar" id="glOpFile">
                 <button type="button" class="btn btn-outline btn-sm" id="btnOpTemplate" [disabled]="saving()" (click)="downloadTemplate(s)">⬇️ تحميل النموذج (Excel) بأرصدة البرنامج</button>
                 <label class="btn btn-primary btn-sm" style="cursor:pointer;">⬆️ رفع الملف<input type="file" hidden id="glOpUpload" accept=".xlsx,.xls,.csv" (change)="uploadOpening(s, $event)"></label>
-                <span class="muted" style="font-size:12px;">الملف: كود الحساب، ومركز التكلفة، ونوع الطرف والطرف (على حسابات المراقبة)، ومدين أو دائن، والبيان، والمستند المؤيد.</span>
+                <span class="muted" style="font-size:12px;">الملف: كود الحساب، ومركز التكلفة، ونوع الطرف والطرف (على حسابات المراقبة: عميل، مورد، مقاول باطن، عامل…)، ومدين أو دائن، والبيان، والمستند المؤيد.</span>
               </div>
             }
             @if (s.lines.length) {
               <div class="table-wrap"><table class="data-table" id="glOpLines">
                 <thead><tr><th>#</th><th>الحساب</th><th>مركز التكلفة</th><th>الطرف</th><th>مدين</th><th>دائن</th><th>البيان</th><th>المستند</th></tr></thead>
-                <tbody>@for (l of s.lines; track l.lineNo) { <tr><td>{{ l.lineNo }}</td><td>{{ l.accountCode }} — {{ l.accountName }}</td><td>{{ l.costCenterCode || '—' }}</td><td>{{ l.partyType ? kindLabel(l.partyType) + ': ' + l.partyId : '—' }}</td><td>{{ money(l.debit) }}</td><td>{{ money(l.credit) }}</td><td>{{ l.description }}</td><td>{{ l.evidence }}</td></tr> }</tbody>
+                <tbody>@for (l of s.lines; track l.lineNo) { <tr><td>{{ l.lineNo }}</td><td>{{ l.accountCode }} — {{ l.accountName }}</td><td>{{ l.costCenterCode || '—' }}</td><td>{{ l.partyType ? l.partyLabel + ': ' + l.partyName : '—' }}</td><td>{{ money(l.debit) }}</td><td>{{ money(l.credit) }}</td><td>{{ l.description }}</td><td>{{ l.evidence }}</td></tr> }</tbody>
               </table></div>
             }
             @if (s.check; as c) {

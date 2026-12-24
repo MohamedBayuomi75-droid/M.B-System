@@ -1,4 +1,6 @@
-import { Component, HostListener, computed, inject, signal } from '@angular/core';
+import { Component, HostListener, computed, inject, signal, effect } from '@angular/core';
+import { focusRow } from '../core/doc-links';
+import { LegacyToast } from './legacy-toast';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -84,7 +86,15 @@ export class ShellComponent {
   installIcon() { downloadShortcutInstaller(); }
   readonly menuOpen = signal(false);
   @HostListener('document:click') closeMenu() { if (this.menuOpen()) this.menuOpen.set(false); }
-  constructor() { this.ui.start(); void this.brand.refresh(); }
+  constructor() {
+    this.ui.start(); void this.brand.refresh();
+    // «المستند الأصلي» من القيد: ?focus=<id> بيعلّم على صف المستند في صفحته
+    effect(() => { this.leaf(); const id = this.route.snapshot.queryParamMap.get('focus'); if (id) void this.focus(id); });
+  }
+  private async focus(id: string) {
+    const url = this.router.url;
+    if (!(await focusRow(id, () => this.router.url === url))) new LegacyToast().show('المستند مش ظاهر في أول القايمة. دوّر عليه بالبحث أو التاريخ', 5000);
+  }
   private readonly session = inject(SessionService);
   readonly ui = inject(UiEnhancer);
   private readonly router = inject(Router);

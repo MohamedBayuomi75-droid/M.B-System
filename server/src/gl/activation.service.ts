@@ -7,7 +7,7 @@ import { ActivationRepository } from './activation.repository';
 import type { J } from './gl-rules';
 import { ActivationRecordDto, ActivationSwitchDto } from './gl.dto';
 import { JournalsService } from './journals.service';
-import { PostingService } from './posting.service';
+import { PostingService, reconciliationGaps } from './posting.service';
 
 const bad = (message: string, code = 'VALIDATION', extra: Record<string, unknown> = {}) => new BadRequestException({ statusCode: 400, code, message, ...extra });
 const forbidden = (message = '🔒 ماعندكش صلاحية') => new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message });
@@ -25,7 +25,7 @@ type Gate = { code: string; label: string; ok: boolean; detail: string };
 /**
  * بوابة التفعيل (10.8، DEC-0148 د-1 ود-14): فحوصات الجاهزية بتتحسب وقت الطلب من البيانات نفسها، وسجل للبروفة والموافقة المهنية
  * وتوقيع المدير المالي، ومفتاح التفعيل للأدمن بس (بعد ما كل الفحوصات تعدّي، وبسبب). الرجوع للظل للأدمن بسبب.
- * التفعيل بيشيل علامة «وضع ظل» من التقارير بس: **مفيش ترحيل آلي حي** — الترحيل لسه بدفعات معتمدة.
+ * الدفتر مفعّل دايماً (الدفعة 4) والشاشات ما بتعرضش البوابة؛ الـ endpoints فاضلة للسجل وبروفات النقل بس.
  */
 @Injectable()
 export class ActivationService {
@@ -63,7 +63,7 @@ export class ActivationService {
       { code: 'APPROVALS', label: 'أنواع مستندات الاعتماد ومساراتها متعرّفة', ok: !setupBad.length, detail: setupBad.length ? `ناقص: ${setupBad.map((t) => `${t.label} (${t.code})`).join('، ')}` : 'القيود، ودفعات الترحيل، والأرصدة الافتتاحية' },
       { code: 'OPENING', label: 'الأرصدة الافتتاحية معتمدة ومترحّلة', ok: !!opening, detail: opening ? `بتاريخ ${opening.as_of}${opening.number ? ` (${opening.number})` : ''}` : 'لسه ماترحّلتش' },
       { code: 'TRIAL_BALANCE', label: 'ميزان المراجعة متوازن', ok: !!tb.balanced, detail: tb.balanced ? `لحد ${today}` : `مش متوازن لحد ${today}` },
-      { code: 'RECON', label: 'الحسابات الفرعية مطابقة للأستاذ (من غير فروق مش مفسّرة)', ok: !!rc.reconciled, detail: rc.reconciled ? `متطابق في ${today}` : `فروق مش مفسّرة: ${rc.suppliers.summary.unexplainedCount} مورد، و${rc.people.summary.unexplainedCount} شخص / معدة` },
+      { code: 'RECON', label: 'الحسابات الفرعية مطابقة للأستاذ (من غير فروق مش مفسّرة)', ok: !!rc.reconciled, detail: rc.reconciled ? `متطابق في ${today}` : `فروق مش مفسّرة: ${reconciliationGaps(rc)}` },
       { code: 'PENDING', label: 'مفيش مستندات في الاعتماد أو مستنية ترحيل', ok: !pendParts.length, detail: pendParts.length ? pendParts.join('، ') : 'مفيش' },
       { code: 'REHEARSAL', label: 'البروفة على نسخة من البيانات الحقيقية متسجّلة', ok: !!rehearsal, detail: when(rehearsal) || 'لسه' },
       { code: 'PROFESSIONAL', label: 'الموافقة المهنية (الضريبية والقانونية) متسجّلة', ok: !!professional, detail: when(professional) || 'لسه' },

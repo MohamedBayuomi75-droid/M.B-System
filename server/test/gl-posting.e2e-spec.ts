@@ -44,6 +44,7 @@ describe('10.4 posting templates and shadow posting', () => {
       up('workerPayments', 'wp2', { personType: 'worker', personId: 'w1', workerId: 'w1', type: 'pay', date: '2027-01-11', amount: 100, payKind: 'daily', payCategory: 'سلفة', isAdvance: true }),
       up('workerPayments', 'wp3', { personType: 'worker', personId: 'w1', workerId: 'w1', type: 'penalty', date: '2027-01-11', amount: 20, payKind: 'penalty' }),
       up('costs', 'c1', { personKind: 'worker', personId: 'w1', date: '2027-01-12', projectId: 'p1', project: 'مشروع الشروق', amount: 0, lines: [{ item: 'وقود', amount: 200 }, { item: 'نقل', amount: 50 }] }),
+      up('costs', 'c2', { date: '2027-02-03', projectId: 'p1', amount: 75, item: 'نثريات' }),
     ] })).status).toBe(200);
     acc = await newUser(t, admin, 'pst_acc', 'glAccountant');
     fm = await newUser(t, admin, 'pst_fm', 'financeManager');
@@ -131,7 +132,6 @@ describe('10.4 posting templates and shadow posting', () => {
   });
 
   it('closed period: posting the batch fails as a whole', async () => {
-    await t.http().post('/api/sync').set(bearer(admin)).send({ changes: [{ collection: 'costs', id: 'c2', op: 'upsert', baseRev: 0, set: { id: 'c2', date: '2027-02-03', projectId: 'p1', amount: 75, item: 'نثريات' } }] });
     const b = (await gen('cost', acc.token, '2027-02-01', '2027-02-28')).body;
     let cur = (await post(`${P}/batches/${b.id}/submit`, { rev: b.rev }, acc.token)).body;
     await post(`/api/v1/approvals/requests/${cur.approvalRequestId}/approve`, {}, fm.token);

@@ -151,7 +151,7 @@ const micro = (v: unknown): bigint => { const [i, d = ''] = String(v || '0').spl
               <div class="table-wrap"><table class="data-table" id="ptPayments">
                 <thead><tr><th>الرقم</th><th>النوع</th><th>المشروع</th><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th><th>المرجع</th><th>الحالة</th>@if (hasJournals()) { <th>القيد</th> }<th></th></tr></thead>
                 <tbody>@for (x of payments(); track x.id) {
-                  <tr><td>{{ x.code }}</td><td>{{ kind(x.kind) }}</td><td>{{ x.projectId ? projectName(x.projectId) : '—' }}</td><td>{{ fmtDate(x.date) }}</td><td>{{ m(x.amount) }}</td><td>{{ x.method }}</td><td>{{ x.transferRef }}</td>
+                  <tr [attr.data-doc]="x.id"><td>{{ x.code }}</td><td>{{ kind(x.kind) }}</td><td>{{ x.projectId ? projectName(x.projectId) : '—' }}</td><td>{{ fmtDate(x.date) }}</td><td>{{ m(x.amount) }}</td><td>{{ x.method }}</td><td>{{ x.transferRef }}</td>
                     <td>{{ x.status }}@if (x.cancelReason) { <small> — {{ x.cancelReason }}</small> }</td>
                     @if (hasJournals()) { <td><a routerLink="/accounting/journals" class="jr-link" [attr.data-jr]="x.id" style="font-size:12px;">{{ jlabel(x.id) }}</a></td> }
                     <td>@if (can().edit && x.status === 'سارية') { <button type="button" class="btn btn-outline btn-sm py-cancel" (click)="cancelling.set(x.id); reason = ''">إلغاء</button> }</td></tr>
@@ -193,7 +193,7 @@ const micro = (v: unknown): bigint => { const [i, d = ''] = String(v || '0').spl
                 </div>
                 <div class="table-wrap"><table class="data-table" id="ptStatement">
                   <thead><tr><th>التاريخ</th><th>الحركة</th><th>الرقم</th><th>المبلغ</th><th>محتجز المستخلص</th><th>المستحق الباقي</th><th>المحتجز الباقي</th></tr></thead>
-                  <tbody>@for (r of st.rows; track r.code) { <tr><td>{{ fmtDate(r.date) }}</td><td>{{ r.type }}</td><td>{{ r.code }}</td><td>{{ m(r.amount) }}</td><td>{{ r.type === 'مستخلص' ? m(r.retention) : '' }}</td><td>{{ m(r.due) }}</td><td>{{ m(r.retentionDue) }}</td></tr> }
+                  <tbody>@for (r of st.rows; track r.code) { <tr><td>{{ r.date ? fmtDate(r.date) : '—' }}</td><td>{{ r.type }}</td><td>{{ r.code }}</td><td>{{ m(r.amount) }}</td><td>{{ r.type === 'مستخلص' || r.type === 'رصيد افتتاحي' ? m(r.retention) : '' }}</td><td>{{ m(r.due) }}</td><td>{{ m(r.retentionDue) }}</td></tr> }
                     @empty { <tr><td colspan="7">مفيش حركات لسه</td></tr> }</tbody></table></div>
               }
             }

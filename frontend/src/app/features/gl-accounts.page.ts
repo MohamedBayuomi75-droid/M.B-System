@@ -1,12 +1,10 @@
 import { Component } from '@angular/core';
-import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
-import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_MODALS } from './accounting.base';
+import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_IMPORTS, GL_MODALS } from './accounting.base';
 
 /** المحاسبة العامة — دليل الحسابات (صفحة مستقلة؛ كانت تبويب جوه accounting.page.ts) */
 @Component({
   selector: 'app-gl-accounts',
-  imports: [FormsModule, RouterLink],
+  imports: [...GL_IMPORTS],
   template: GL_HEAD_START + `@if (acc(); as a) { @if (can('add')) { @if (a.empty) { <button type="button" class="btn btn-primary btn-sm" id="btnLoadTemplate" [disabled]="saving()" (click)="loadTemplate()">تحميل الدليل المقترح</button> } <button type="button" class="btn btn-outline btn-sm" id="btnAddRootAcc" (click)="openAccount(null, null)">+ حساب رئيسي</button> } }` + GL_HEAD_END + `
       @switch (tab()) {
         @case ('accounts') {

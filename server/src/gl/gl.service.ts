@@ -11,7 +11,7 @@ import { ACCOUNT_TYPES, accountCodeError, closeError, isTreasuryAccount, COST_CE
 import { GlRepository } from './gl.repository';
 import { FundsService } from './funds.service';
 import { JournalsService } from './journals.service';
-import { PostingService } from './posting.service';
+import { PostingService, reconciliationGaps } from './posting.service';
 
 type Action = 'view' | 'add' | 'edit' | 'delete';
 const bad = (message: string, code = 'VALIDATION') => new BadRequestException({ statusCode: 400, code, message });
@@ -19,7 +19,7 @@ const conflict = () => new ConflictException({ statusCode: 409, code: 'CONFLICT'
 
 /**
  * المحاسبة العامة — الأساس (10.1، DEC-0148): دليل الحسابات (والدليل المقترح)، ومراكز التكلفة، والسنة المالية وفتراتها.
- * كل تغيير حدث في integration_events (gl-account.* / cost-center.* / fiscal-period.*). القيود والترحيل في 10.2+ (وضع ظل).
+ * كل تغيير حدث في integration_events (gl-account.* / cost-center.* / fiscal-period.*). القيود والترحيل في 10.2+.
  */
 @Injectable()
 export class GlService {
@@ -316,7 +316,7 @@ export class GlService {
     if (p.period_no === 12) { const ye = await this.journals.yearClosingError(Number(p.id.slice(0, 4))); if (ye) throw bad(ye, 'YEAR_CLOSING'); }
     const rc = await this.posting.reconciliation(u, { asOf: p.end_date });
     if (!rc.reconciled) {
-      const msg = `المطابقة في ${p.end_date} فيها فروق مش مفسّرة (${rc.suppliers.summary.unexplainedCount} مورد، و${rc.people.summary.unexplainedCount} شخص / معدة)`;
+      const msg = `المطابقة في ${p.end_date} فيها فروق مش مفسّرة (${reconciliationGaps(rc)})`;
       if (!dto.acceptDifferences) throw bad(`${msg} — راجعها، أو اقفل بقبول الفروق بسبب مكتوب`, 'RECON');
       if (!(dto.reason || '').trim()) throw bad('اكتب سبب قبول الفروق', 'RECON');
       return msg;

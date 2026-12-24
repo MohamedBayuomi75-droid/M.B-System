@@ -12,7 +12,7 @@ const money = (v: unknown) => Number(v || 0).toLocaleString('en-US', { minimumFr
 
 /**
  * توريد الخامات لعميل (G8، قسم المخازن): أسعار التوريد للعملاء، والصرفات «توريد لعميل» غير المفوترة، ومستخلصات التوريد (مسودة ← معتمد ← ملغي).
- * الصرف نفسه من شاشة الصرف المخزني (نوع «توريد لعميل»)؛ القيد بيتولّد من «الترحيل من المستندات» بقالب لازم المدير المالي يعتمده.
+ * الصرف نفسه من شاشة الصرف المخزني (نوع «توريد لعميل»)؛ القيد بيترحّل لوحده مع اعتماد المستخلص (بعد اعتماد القالب).
  * لوحات متتالية (مش تبويبات). كل الحساب والصلاحية على السيرفر (صلاحية «المخازن»).
  */
 @Component({
@@ -90,7 +90,7 @@ const money = (v: unknown) => Number(v || 0).toLocaleString('en-US', { minimumFr
           <thead><tr><th>الرقم</th><th>العميل</th><th>التاريخ</th><th>صرفات</th><th>الإيراد</th><th>التكلفة</th><th>أجرة النقل</th><th>الهامش</th><th>الحالة</th><th></th></tr></thead>
           <tbody>
             @for (x of extracts(); track x.id) {
-              <tr [attr.data-code]="x.code"><td style="font-family:monospace;">{{ x.code }}</td><td>{{ name(customers(), x.customerId) }}</td><td>{{ x.date }}</td><td>{{ x.count }}</td>
+              <tr [attr.data-code]="x.code" [attr.data-doc]="x.id"><td style="font-family:monospace;">{{ x.code }}</td><td>{{ name(customers(), x.customerId) }}</td><td>{{ x.date }}</td><td>{{ x.count }}</td>
                 <td style="text-align:left;">{{ m(x.revenue) }}</td><td style="text-align:left;">{{ m(x.cost) }}</td><td style="text-align:left;">{{ m(x.haulFee) }}</td><td style="text-align:left;">{{ m(x.margin) }}</td><td>{{ x.status }}</td>
                 <td>@if (can('edit') && x.status === 'مسودة') { <button type="button" class="btn btn-primary btn-sm sx-approve" (click)="approve(x)">اعتماد</button> }
                   @if (can('edit') && x.status !== 'ملغي') { <button type="button" class="btn btn-outline btn-sm sx-cancel" (click)="cancel(x)">إلغاء</button> }</td></tr>

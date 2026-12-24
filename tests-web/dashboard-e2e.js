@@ -52,7 +52,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   const NO_CARD = ['K-05', 'K-06', 'K-07', 'K-08', 'K-21', 'K-22'];
   eq(c.map((x) => x.id), k.kpis.map((x) => x.kpiId).filter((id) => !NO_CARD.includes(id)).sort(), 'المؤشرات موزّعة على التبويبات من غير تكرار');
   eq(c.filter((x) => x.status === 'deferred').map((x) => x.id), [], 'مفيش كروت «مستني موديول»');
-  eq(c.filter((x) => x.shadow).map((x) => x.id), ['K-18', 'K-19'], 'علامة «وضع ظل» على المحاسبة بس');
+  eq(c.filter((x) => x.shadow).map((x) => x.id), [], 'الدفتر مفعّل: مفيش علامة «وضع ظل»');
   const V = Object.fromEntries(k.kpis.map((x) => [x.kpiId, x.values]));
   const M = Object.fromEntries(c.map((x) => [x.id, x.main]));
   eq([M['K-01'], M['K-04'], M['K-11'], M['K-13']], [await ar(V['K-01'].active), await ar(V['K-04'].lateProjects), await arMoney(V['K-11'].invoicesNet), await ar(V['K-13'].attendanceDays, 2)],

@@ -55,7 +55,7 @@ interface Summary {
         </div>
         <h3 class="sp-sub">الفروع</h3>
         <div class="sp-grid">
-          <button type="button" class="stat-card sp-card" data-fam="" [class.on]="!family()" [attr.aria-pressed]="!family()" (click)="family.set('')"><div class="lbl">الكل</div><div class="num">{{ money(d.totals.due) }}</div></button>
+          <button type="button" class="stat-card sp-card" data-fam="" [class.on]="!family()" [attr.aria-pressed]="!family()" (click)="family.set('')"><div class="lbl">كل الفروع</div>@if (!embedded) { <div class="num">{{ money(d.totals.due) }}</div> }</button>
           @for (c of d.cards; track c.code) {
             <button type="button" class="stat-card sp-card" [attr.data-fam]="c.code" [class.on]="family() === c.code" [attr.aria-pressed]="family() === c.code" (click)="family.set(c.code)"><div class="lbl">{{ c.name }}</div><div class="num">{{ money(c.due) }}</div></button>
           }

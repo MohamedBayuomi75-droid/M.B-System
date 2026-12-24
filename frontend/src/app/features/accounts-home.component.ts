@@ -26,9 +26,9 @@ const ROWS: Screen[][] = [
     { id: 'assets', icon: '🛡️', title: 'الأصول الثابتة وخطابات الضمان', sub: 'خطابات الضمان وتأمينات العقود', links: [['/client-guarantees', 'clients.guarantees', 'خطابات الضمان']], note: 'سجل الأصول الثابتة والإهلاك لسه ما اتبناش' },
   ],
   [
-    { id: 'journals', icon: '✍️', title: 'القيود اليومية', sub: 'القيود اليدوية والترحيل من المستندات', links: [['/accounting/journals', 'gl.journals', 'القيود'], ['/accounting/posting', 'gl.posting', 'الترحيل']] },
-    { id: 'ledger', icon: '📚', title: 'الدفتر وميزان المراجعة', sub: 'كشف الحساب والميزان والمطابقة', links: [['/hub/ledger', 'hub.ledger', 'الدفتر العام'], ['/accounting/reports', 'gl.reports', 'ميزان المراجعة']] },
-    { id: 'statements', icon: '📑', title: 'القوائم المالية والمركز المالي', sub: 'الدخل والميزانية والمركز المالي', links: [['/accounting/statements', 'gl.statements', 'القوائم المالية'], ['/financial-position', 'gl.position', 'المركز المالي']] },
+    { id: 'journals', icon: '✍️', title: 'القيود اليومية', sub: 'القيود اليدوية وقيود المستندات', links: [['/accounting/journals', 'gl.journals', 'القيود']] },
+    { id: 'ledger', icon: '📚', title: 'الدفتر وميزان المراجعة', sub: 'كشف الحساب والميزان والمطابقة', links: [['/hub/ledger', 'hub.ledger', 'الدفتر العام'], ['/accounting/reports', 'gl.reports', 'دفتر الأستاذ والميزان']] },
+    { id: 'statements', icon: '📑', title: 'القوائم المالية والمركز المالي', sub: 'الدخل والميزانية والتدفقات النقدية والمركز المالي', links: [['/accounting/statements', 'gl.statements', 'القوائم المالية']] },
   ],
 ];
 
@@ -62,8 +62,8 @@ const ROWS: Screen[][] = [
       <p class="page-sub" style="margin:0 0 10px;">الأرقام من القيود المرحَّلة بس. صافي الشهر = إيراد {{ money(d.month.revenue) }} − تكلفة {{ money(d.month.cost) }} − مصروف {{ money(d.month.expense) }}</p>
       @if (d.unposted.count) {
         <div class="alert alert-danger ah-alert" id="ahUnposted">
-          <span><strong>{{ d.unposted.count }} مستند معتمد لسه مش مرحَّل</strong> — الأرقام فوق ناقصاهم ({{ unpostedText() }})</span>
-          @if (canPost) { <a class="btn btn-primary btn-sm" id="ahPostLink" routerLink="/accounting/posting">ترحيل المستندات ←</a> }
+          <span><strong>{{ d.unposted.count }} مستند معتمد من غير قيد مرحَّل</strong> — الأرقام فوق ناقصاهم ({{ unpostedText() }})</span>
+          @if (canPost) { <a class="btn btn-primary btn-sm" id="ahPostLink" routerLink="/accounting/posting">راجع المستندات المتخطّاة ←</a> }
         </div>
       }
     }

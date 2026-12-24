@@ -15,15 +15,13 @@ export const WEB_ONLY_PAGES: readonly [string, string][] = [
   ['subcontractors.home', 'مقاولي الباطن'],
   ['subcontractors.certificates', 'مستخلصات مقاولي الباطن'],
   // المحاسبة: كل تبويب بقى صفحة بمفتاحها
-  ['gl.posting', 'الترحيل من المستندات'],
+  ['gl.posting', 'قوالب الترحيل'],
   ['gl.opening', 'الأرصدة الافتتاحية'],
-  ['gl.statements', 'القوائم المالية'],
+  ['gl.statements', 'القوائم المالية والمركز المالي'],
   ['gl.reconciliation', 'مطابقة الحسابات الفرعية'],
-  ['gl.activation', 'بوابة التفعيل'],
   ['reports.statements', 'كشوف الحسابات'],
   ['costs.all', 'التكاليف الشاملة'],
   // صفحات رئيسية (hubs) في المحاسبة والحسابات
-  ['gl.position', 'المركز المالي'],
   ['hub.revenue', 'الإيرادات'],
   ['hub.payments', 'المستحقات'],
   ['hub.banks', 'الخزاين والبنوك'],
@@ -36,7 +34,7 @@ export const WEB_ONLY_PAGES: readonly [string, string][] = [
 /** «المخازن والموردين» (طلب المستخدم 2026-12-22): بترتيب خط سير الشغل — المورد ثم الفاتورة ثم المخزن ثم المرتجع */
 const SUPPLY_PAGES = ['ledger.suppliers', 'ledger.invoices', 'warehouses.home', 'ledger.returns', 'ledger.quarterly'];
 /** قسم «المحاسبة والحسابات»: الدفتر العام ثم الحسابات الفرعية (المستحقات والدفعات والمصاريف والتكاليف والإيرادات). التقارير المالية في قسم التقارير */
-const ACCOUNTING_PAGES = ['expenses', 'costs', 'hub.revenue', 'hub.payments', 'hub.banks', 'gl.position', 'gl.journals', 'hub.ledger'];
+const ACCOUNTING_PAGES = ['expenses', 'costs', 'hub.revenue', 'hub.payments', 'hub.banks', 'gl.journals', 'hub.ledger'];
 const made = (id: string, label: string, keys: readonly string[]): LegacyNavSection => ({ id, label, pages: keys.map(page) });
 
 export const NAV_SECTIONS: readonly LegacyNavSection[] = [
@@ -50,7 +48,8 @@ export const NAV_SECTIONS: readonly LegacyNavSection[] = [
   made('subcontractors', 'مقاولي الباطن', ['subcontractors.home', 'subcontractors.certificates']),
   keep('safety'),
   { ...made('accounts', 'المحاسبة والحسابات', ACCOUNTING_PAGES), pages: ACCOUNTING_PAGES.map((k) => (k === 'expenses' ? ['expenses', 'المصاريف'] : k === 'costs' ? ['costs', 'التكاليف'] : page(k)) as [string, string]) },
-  { ...keep('reports'), pages: [...keep('reports').pages, ['gl.reports', 'ميزان المراجعة وكشف الحساب'], page('gl.statements'), page('reports.statements'), page('costs.all'), page('warehouses.reports')] },
+  { ...keep('reports'), pages: [page('gl.statements'), ['gl.reports', 'دفتر الأستاذ وميزان المراجعة'], ...keep('reports').pages, page('reports.statements'), page('costs.all'), page('warehouses.reports')] },
   keep('archive'),
-  keep('settings'),
+  // قوالب الترحيل ومعالجة المستندات المتخطّاة: إعدادات متقدمة، مش شغل يومي
+  { ...keep('settings'), pages: [...keep('settings').pages, page('gl.posting')] },
 ];

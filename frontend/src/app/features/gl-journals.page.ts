@@ -1,12 +1,10 @@
 import { Component } from '@angular/core';
-import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
-import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_MODALS } from './accounting.base';
+import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_IMPORTS, GL_MODALS } from './accounting.base';
 
 /** المحاسبة العامة — القيود اليومية (صفحة مستقلة؛ كانت تبويب جوه accounting.page.ts) */
 @Component({
   selector: 'app-gl-journals',
-  imports: [FormsModule, RouterLink],
+  imports: [...GL_IMPORTS],
   template: GL_HEAD_START + `@if (can('add')) { <button type="button" class="btn btn-primary btn-sm" id="btnAddJournal" (click)="openJournal(null)">+ قيد جديد</button> }` + GL_HEAD_END + `
       @switch (tab()) {
         @case ('journals') {
@@ -23,6 +21,7 @@ import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_MODALS } from './account
               <label style="font-size:13px;">من <input type="date" class="input" [(ngModel)]="jf.from" (ngModelChange)="load()"></label>
               <label style="font-size:13px;">لحد <input type="date" class="input" [(ngModel)]="jf.to" (ngModelChange)="load()"></label>
             </div>
+            <div style="margin-bottom:8px;"><app-page-tools table="#glJTable" title="القيود اليومية" file="القيود-اليومية.xlsx" /></div>
             <div class="table-wrap"><table class="data-table" id="glJTable">
               <thead><tr><th>الرقم</th><th>التاريخ</th><th>البيان</th><th>الإجمالي</th><th>الحالة</th><th>عمله</th><th></th></tr></thead>
               <tbody>

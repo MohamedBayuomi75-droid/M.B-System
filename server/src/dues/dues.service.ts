@@ -350,7 +350,7 @@ export class DuesService {
 
   /** الحذف من السجل (btn-del-pay): الصرف من workerPayments، وخصم الموظف من employeePenalties */
   async remove(u: AuthUser, src: string, id: string, rev: number) { this.assert(u, 'delete'); await this.drop(u, src, id, rev); return { id, deleted: true }; }
-  /** إلغاء بسبب (سلة، مش حذف نهائي): الطريق الوحيد للصرف المرحَّل — وقيده بيتعكس من «الترحيل من المستندات» */
+  /** إلغاء بسبب (سلة، مش حذف نهائي): الطريق الوحيد للصرف المرحَّل — وقيده بيتعكس معاه تلقائي */
   async cancel(u: AuthUser, src: string, id: string, dto: CancelDuesDto) {
     this.assert(u, 'delete');
     const reason = (dto.reason ?? '').trim();
@@ -361,7 +361,7 @@ export class DuesService {
   private async drop(u: AuthUser, src: string, id: string, rev: number, reason?: string): Promise<void> {
     const coll = src === 'empPen' ? PENS : PAYS;
     await this.data.sync(u, { changes: [] }, {
-      posted: { cancel: !!reason },
+      posted: { cancel: !!reason, reason },
       before: async (qr) => {
         const rows = await this.repo.rows(coll, qr.manager), cur = rows.find((r) => r.id === id);
         if (!cur) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'السجل غير موجود' });

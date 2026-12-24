@@ -6,6 +6,8 @@ import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
 import { TransactionRunner } from '../common/transaction';
+import { AutoPostingService } from '../gl/auto-posting.service';
+import { SubledgerService } from '../gl/subledger.service';
 import { FundsService } from '../gl/funds.service';
 import { GlService } from '../gl/gl.service';
 import { TaxesService } from '../finance-rules/taxes.service';
@@ -24,15 +26,17 @@ const err = (s: number, code: string, message: string) => ({ statusCode: s, code
 const pct = (v: string | undefined, d = '0') => Money.of(v ?? d).round().toFixed();
 const year = () => new Date().getUTCFullYear();
 const pad = (n: number) => String(n).padStart(5, '0');
-/** أرصدة مقاول من مستخلصاته المعتمدة ودفعاته السارية */
-function balances(certs: CertRow[], payments: PaymentRow[], materialValues: string[] = []) {
+interface SubOpening { due: Money; retention: Money }
+const NO_OPENING: SubOpening = { due: Money.zero(), retention: Money.zero() };
+/** أرصدة مقاول من مستخلصاته المعتمدة ودفعاته السارية، ورصيده الافتتاحي المرحَّل (اللي مالوش مستند) */
+function balances(certs: CertRow[], payments: PaymentRow[], materialValues: string[] = [], opening: SubOpening = NO_OPENING) {
   const ok = certs.filter((c) => c.status === 'معتمد');
   const live = payments.filter((p) => p.status === 'سارية');
   const total = (xs: string[]) => Money.sum(xs);
   const payable = total(ok.map((c) => c.payable)), retention = total(ok.map((c) => c.retention_amount));
   const paid = total(live.filter((p) => p.kind === 'pay').map((p) => p.amount)), returned = total(live.filter((p) => p.kind === 'retention').map((p) => p.amount));
   const materials = total(materialValues);
-  return { payable, paid, materials, due: payable.minus(paid).minus(materials), retention, returned, retentionDue: retention.minus(returned) };
+  return { payable, paid, materials, due: payable.plus(opening.due).minus(paid).minus(materials), retention, returned, retentionDue: retention.plus(opening.retention).minus(returned) };
 }
 const fixed = (b: ReturnType<typeof balances>) => Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v.toFixed()])) as Record<keyof ReturnType<typeof balances>, string>;
 
@@ -41,7 +45,13 @@ const fixed = (b: ReturnType<typeof balances>) => Object.fromEntries(Object.entr
 export class SubcontractorsService implements OnModuleInit {
   constructor(private readonly repo: SubcontractorsRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService,
     private readonly approvals: ApprovalsService, private readonly audit: AuditService,
-    private readonly gl: GlService, private readonly taxes: TaxesService, private readonly funds: FundsService) {}
+    private readonly gl: GlService, private readonly taxes: TaxesService, private readonly funds: FundsService, private readonly auto: AutoPostingService, private readonly subledger: SubledgerService) {}
+
+  /** الرصيد الافتتاحي لكل مقاول من القيد الافتتاحي المرحَّل */
+  private async openings(): Promise<Map<string, SubOpening>> {
+    const rows = await this.subledger.postedOpenings('subcontractor');
+    return new Map(rows.map((r) => [r.partyId, { due: r.keys.get('ap.subcontractors') ?? Money.zero(), retention: r.keys.get('ap.retention') ?? Money.zero() }]));
+  }
 
   private static readonly VAT_CODES = ['VAT-CONSTR-NEW', 'VAT-CONSTR-TRANS', 'SCH-CONSTR'];
   /** النسب المعتمدة السارية على تاريخ المستخلص (ق.م حسب تاريخ العقد، والخصم تحت الحساب) — null لو مفيش */
@@ -60,6 +70,7 @@ export class SubcontractorsService implements OnModuleInit {
   }
 
   onModuleInit() {
+    this.approvals.beforeFinalApprove(SUB_CERT_DOC_TYPE, async (em, id) => { const c = await this.repo.get<CertRow>('subcontractor_certificates', id, em); if (c) await this.auto.assertPeriodOpen(em!, 'subcontractor-certificate', String(c.cert_date).slice(0, 10)); });
     this.approvals.onFinalStatus(SUB_CERT_DOC_TYPE, async (e) => {
       const to = FINAL[e.status]; if (!to) return;
       await this.tx.run(async (em) => {
@@ -71,6 +82,7 @@ export class SubcontractorsService implements OnModuleInit {
           ...(to === 'ملغي' ? { cancel_reason: 'ألغي من مسار الاعتماد' } : {}),
         });
         if (to === 'معتمد') await this.audit.record({ action: 'subcontractor-certificate.approved', userId: e.actor.id, username: e.actor.username, entity: 'subcontractor_certificates', entityId: c.id, details: { payable: c.payable } });
+        if (to === 'معتمد') await this.auto.post(em, 'subcontractor-certificate', c.id, e.actor);
         if (to === 'ملغي') await this.numbering.cancel(em, SUB_CERT_DOC_TYPE, c.id, e.actor.id, 'ألغي من مسار الاعتماد');
       });
     });
@@ -90,11 +102,11 @@ export class SubcontractorsService implements OnModuleInit {
   // ---------- السجل
   private partyDto(p: PartyRow) { return { id: p.id, code: p.code, name: p.name, specialty: p.specialty, phone: p.phone, address: p.address, taxId: p.tax_id, notes: p.notes, active: p.active, rev: p.rev }; }
   async parties(u: AuthUser) {
-    const [parties, contracts, certs, payments, mats] = await Promise.all([this.repo.parties(), this.repo.contracts(), this.repo.certificates(), this.repo.payments(), this.repo.materials()]);
+    const [parties, contracts, certs, payments, mats, openings] = await Promise.all([this.repo.parties(), this.repo.contracts(), this.repo.certificates(), this.repo.payments(), this.repo.materials(), this.openings()]);
     return parties.map((p) => {
       const all = certs.filter((c) => c.subcontractor_id === p.id);
       const mine = all.filter((c) => this.inScope(u, c.project_id));
-      const b = fixed(balances(mine, payments.filter((x) => x.subcontractor_id === p.id), mats.filter((m) => m.subcontractor_id === p.id).map((m) => m.value)));
+      const b = fixed(balances(mine, payments.filter((x) => x.subcontractor_id === p.id), mats.filter((m) => m.subcontractor_id === p.id).map((m) => m.value), openings.get(p.id)));
       const works = Money.sum(mine.filter((c) => c.status === 'معتمد').map((c) => c.works)).toFixed();
       const value = contracts.filter((c) => c.subcontractor_id === p.id && ['ساري', 'منتهي'].includes(c.status) && this.inScope(u, c.project_id)).map((c) => c.total_value);
       // الدفعات على مستوى المقاول — اللي مش شايف كل مشروعاته مايشوفش أرصدة السداد
@@ -297,13 +309,14 @@ export class SubcontractorsService implements OnModuleInit {
       const cur = await this.mustCert(u, id, em, true);
       if (cur.status === 'معتمد') {
         const rest = (await this.repo.partyCerts(cur.subcontractor_id, em)).filter((x) => x.id !== id);
-        const b = balances(rest, await this.repo.payments(cur.subcontractor_id, em), (await this.repo.materials(cur.subcontractor_id, em)).map((m) => m.value));
+        const b = balances(rest, await this.repo.payments(cur.subcontractor_id, em), (await this.repo.materials(cur.subcontractor_id, em)).map((m) => m.value), (await this.openings()).get(cur.subcontractor_id));
         if (b.due.isNegative() || b.retentionDue.isNegative()) throw new ConflictException(err(409, 'PAID_EXCEEDS', 'اتدفع من المستخلص ده — ألغ الدفعة الأول'));
       }
       if (cur.status === 'معتمد' && await this.repo.laterLive(cur.contract_id, cur.cert_no, em)) throw new ConflictException(err(409, 'NOT_LATEST', 'فيه مستخلص أحدث — الغي الأحدث الأول'));
       if (cur.status !== 'ملغي') {
         await this.repo.update(em, 'subcontractor_certificates', id, { status: 'ملغي', cancel_reason: dto.reason!.trim() });
         await this.numbering.cancel(em, SUB_CERT_DOC_TYPE, id, u.id, dto.reason!);
+        await this.auto.reverse(em, 'subcontractor-certificate', id, u, dto.reason!.trim());
       }
     });
     await this.log(u, 'subcontractor-certificate.cancel', 'subcontractor_certificates', id, { from: c.status, reason: dto.reason }, req);
@@ -335,7 +348,7 @@ export class SubcontractorsService implements OnModuleInit {
       const certs = await this.fullView(u, dto.subcontractorId, em);
       const projectId = dto.projectId?.trim() || null;
       if (projectId && !(await this.repo.contracts(dto.subcontractorId)).some((c) => c.project_id === projectId)) throw new UnprocessableEntityException(err(422, 'PROJECT_NOT_IN_CONTRACTS', 'المشروع ده مالوش عقد مع المقاول'));
-      const b = balances(certs, await this.repo.payments(dto.subcontractorId, em), (await this.repo.materials(dto.subcontractorId, em)).map((m) => m.value));
+      const b = balances(certs, await this.repo.payments(dto.subcontractorId, em), (await this.repo.materials(dto.subcontractorId, em)).map((m) => m.value), (await this.openings()).get(dto.subcontractorId));
       const left = dto.kind === 'pay' ? b.due : b.retentionDue;
       if (amount.cmp(left.toFixed()) > 0) throw new UnprocessableEntityException(err(422, 'OVER_BALANCE', `المبلغ أكبر من ${dto.kind === 'pay' ? 'المستحق الباقي' : 'المحتجز الباقي'} (${left.toFixed()})`));
       if (dto.method === 'شيك') {
@@ -349,6 +362,7 @@ export class SubcontractorsService implements OnModuleInit {
       const n = await this.numbering.issue(em, `${SUB_PAY_DOC_TYPE}:${y}`, SUB_PAY_DOC_TYPE, id, u.id);
       await this.repo.insert(em, 'subcontractor_payments', { id, code: `SCP-${y}-${pad(n)}`, subcontractor_id: dto.subcontractorId, kind: dto.kind, pay_date: dto.date, amount: amount.toFixed(),
         method: dto.method ?? null, treasury_id: treasuryId, project_id: projectId, transfer_ref: dto.transferRef ?? null, cheque_bank: dto.method === 'شيك' ? (dto.chequeBank || null) : null, cheque_due: dto.method === 'شيك' ? (dto.chequeDue || null) : null, notes: dto.notes ?? null, created_by: u.id });
+      await this.auto.post(em, 'subcontractor-payment', id, u);
       return id;
     });
     await this.log(u, 'subcontractor-payment.create', 'subcontractor_payments', id, { subcontractorId: dto.subcontractorId, kind: dto.kind, amount: amount.toFixed() }, req);
@@ -362,8 +376,10 @@ export class SubcontractorsService implements OnModuleInit {
       await this.fullView(u, p.subcontractor_id, em);
       this.stale(dto.rev, p.rev);
       if (p.status !== 'سارية') throw new ConflictException(err(409, 'NOT_CANCELLABLE', 'الدفعة ملغاة'));
+      await this.auto.assertNoChequeNotice(em, 'subcontractor-payment', id);
       await this.repo.update(em, 'subcontractor_payments', id, { status: 'ملغاة', cancel_reason: dto.reason!.trim() });
       await this.numbering.cancel(em, SUB_PAY_DOC_TYPE, id, u.id, dto.reason!);
+      await this.auto.reverse(em, 'subcontractor-payment', id, u, dto.reason!.trim());
     });
     await this.log(u, 'subcontractor-payment.cancel', 'subcontractor_payments', id, { reason: dto.reason }, req);
     return this.paymentDto((await this.repo.get<PaymentRow>('subcontractor_payments', id))!);
@@ -375,18 +391,20 @@ export class SubcontractorsService implements OnModuleInit {
     const payments = await this.repo.payments(partyId);
     const mats = await this.repo.materials(partyId);
     const zero = '0.000000';
+    const opening = (await this.openings()).get(partyId);
     const lines = [
+      ...(opening && !(opening.due.isZero() && opening.retention.isZero()) ? [{ date: '', order: 0, code: '—', type: 'رصيد افتتاحي', amount: opening.due.toFixed(), retention: opening.retention.toFixed() }] : []),
       ...certs.filter((c) => c.status === 'معتمد').map((c) => ({ date: c.cert_date, order: 0, code: c.code, type: 'مستخلص', amount: c.payable, retention: c.retention_amount })),
       ...mats.map((m) => ({ date: m.date, order: 1, code: m.id, type: 'خامات مصروفة', amount: m.value, retention: zero, note: `${m.item} × ${m.qty}` })),
       ...payments.filter((p) => p.status === 'سارية').map((p) => ({ date: p.pay_date, order: 1, code: p.code, type: p.kind === 'pay' ? 'سداد' : 'رد محتجز', amount: p.amount, retention: zero })),
     ].sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order || a.code.localeCompare(b.code));
     let due = Money.zero(), held = Money.zero();
     const rows = lines.map(({ order: _order, retention, amount, ...l }) => {
-      if (l.type === 'مستخلص') { due = due.plus(amount); held = held.plus(retention); }
+      if (l.type === 'مستخلص' || l.type === 'رصيد افتتاحي') { due = due.plus(amount); held = held.plus(retention); }
       else if (l.type === 'سداد' || l.type === 'خامات مصروفة') due = due.minus(amount);
       else held = held.minus(amount);
       return { ...l, amount, retention, due: due.toFixed(), retentionDue: held.toFixed() };
     });
-    return { party: this.partyDto(party), rows, ...fixed(balances(certs, payments, mats.map((m) => m.value))) };
+    return { party: this.partyDto(party), rows, ...fixed(balances(certs, payments, mats.map((m) => m.value), opening)) };
   }
 }

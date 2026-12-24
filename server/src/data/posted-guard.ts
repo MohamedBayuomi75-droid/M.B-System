@@ -3,7 +3,7 @@ import type { QueryRunner } from 'typeorm';
 
 /**
  * المستند اللي له قيد في الدفتر ثابت (الدفعة 3.7): مايتعدّلش ومايتمسحش ومايرجعش من السلة — من أي مسار (الشاشات أو المزامنة).
- * التصحيح بالإلغاء بسبب ثم القيد العكسي. `free`: حقول مالهاش أثر محاسبي، و`system`: حقول السيرفر بيحسبها بنفسه.
+ * التصحيح بالإلغاء بسبب، والقيد العكسي بيترحّل معاه تلقائي. `free`: حقول مالهاش أثر محاسبي، و`system`: حقول السيرفر بيحسبها بنفسه.
  */
 interface Lock { types: readonly string[]; free: readonly string[]; system?: readonly string[] }
 const LOCKS: Record<string, Lock> = {
@@ -11,12 +11,24 @@ const LOCKS: Record<string, Lock> = {
   costs: { types: ['cost'], free: ['attachments'] },
   workerPayments: { types: ['worker-payment'], free: ['attachments'] },
   expenses: { types: ['expense-advance', 'expense-general'], free: ['attachments'] },
+  'warehouses.movements': { types: ['stock-receipt', 'stock-issue', 'stock-adjustment'], free: ['attachments', 'notes'] },
   'ledger.invoices': { types: ['supplier-invoice', 'supplier-return'], free: ['attachments', 'withheldStatus'], system: ['cancelled', 'postReturnWht', 'linkedReturnIds'] },
 };
 
 export interface PlannedWrite { collection: string; id: string; kind: 'restore' | 'update' | 'delete'; fields: readonly string[]; system: boolean }
-/** cancel: إلغاء بسبب (مسموح للمرحَّل)، relabel: تغيير اسم قسم أو بند من شاشة إدارتهم (مفيش أثر على القيد) */
-export interface PostedOptions { cancel?: boolean; relabel?: boolean }
+/** cancel: إلغاء بسبب (مسموح للمرحَّل)، relabel: تغيير اسم قسم أو بند أو مشروع من شاشة إدارتهم (مفيش أثر على القيد) */
+export interface PostedOptions { cancel?: boolean; relabel?: boolean; reason?: string }
+/** التعديل ده بيغيّر حاجة ليها أثر محاسبي (مش مرفق أو ملاحظة أو حقل السيرفر بيحسبه)؟ */
+export function touchesJournal(collection: string, fields: readonly string[]): boolean {
+  const lock = LOCKS[collection];
+  return !!lock && fields.some((f) => !lock.free.includes(f) && !lock.system?.includes(f));
+}
+
+/** طريقة التصحيح المتاحة فعلاً لكل نوع */
+const fixOf = (type: string) => type === 'supplier-invoice' ? 'التصحيح: سجّل مرتجع كامل للفاتورة (قيده بيترحّل لوحده) وبعده الفاتورة الصح'
+  : type === 'supplier-return' ? 'التصحيح: سجّل فاتورة بنفس قيمة المرتجع'
+    : type.startsWith('stock-') ? 'التصحيح بحركة مخزن أو تسوية جرد جديدة'
+      : 'التصحيح: الغِه بسبب (وقيده بيتعكس لوحده) وسجّل واحد جديد';
 
 export async function assertNotPosted(qr: QueryRunner, writes: readonly PlannedWrite[], opts: PostedOptions = {}): Promise<void> {
   const touched = writes.filter((w) => {
@@ -34,7 +46,7 @@ export async function assertNotPosted(qr: QueryRunner, writes: readonly PlannedW
       if (j.source_id !== w.id || !LOCKS[w.collection].types.includes(j.source_type)) continue;
       if (j.status !== 'posted') throw new ConflictException({ statusCode: 409, code: 'HAS_JOURNAL', message: 'المستند ده جوه دفعة ترحيل لسه مفتوحة — الغِ دفعة الترحيل الأول' });
       if (opts.cancel && w.kind === 'delete') continue;
-      throw new ConflictException({ statusCode: 409, code: 'POSTED', message: `المستند ده مرحَّل في الدفتر${j.number ? ` (قيد ${j.number})` : ''} — مايتعدّلش ومايتمسحش. التصحيح: الغِه بسبب، وقيده بيتعكس من «الترحيل من المستندات»` });
+      throw new ConflictException({ statusCode: 409, code: 'POSTED', message: `المستند ده مرحَّل في الدفتر${j.number ? ` (قيد ${j.number})` : ''} — مايتعدّلش ومايتمسحش. ${fixOf(j.source_type)}` });
     }
   }
 }

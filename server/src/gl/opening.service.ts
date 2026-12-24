@@ -14,19 +14,13 @@ import { OpeningActionDto, OpeningLinesDto } from './gl.dto';
 import { J, labelOf } from './gl-rules';
 import { JOURNAL_STATUSES } from './journals.service';
 import { OpeningRepository } from './opening.repository';
+import { CONTROL_PARTIES, PARTY_LABELS, PARTY_TYPES, partySide } from './parties';
+import { PartiesRepository, PartyRow } from './parties.repository';
 import { PostingRepository } from './posting.repository';
+import { positionBalance, SubledgerService } from './subledger.service';
 
 export const OPENING_DOC_TYPE = 'gl-opening';
 export const DEFAULT_OPENING_DATE = '2027-01-01'; // DEC-0148 د-10
-/** حسابات المراقبة: الطرف إلزامي عليها، ورصيد كل طرف بيتطابق برصيده في البرنامج */
-export const PARTY_KEYS: Record<string, string[]> = {
-  supplier: ['ap.control'],
-  worker: ['payroll.workers_payable', 'advances.workers'], driver: ['payroll.workers_payable', 'advances.workers'], supervisor: ['payroll.workers_payable', 'advances.workers'],
-  employee: ['payroll.employees_payable', 'advances.employees'], equipment: ['payroll.equipment_payable'],
-};
-const REQUIRE_PARTY = new Set(Object.values(PARTY_KEYS).flat().concat(['ar.control']));
-const PARTY_COLL: Record<string, string> = { supplier: 'ledger.suppliers', worker: 'workers', driver: 'drivers', supervisor: 'supervisors', employee: 'employees', equipment: 'equipment' };
-const PARTY_LABEL: Record<string, string> = { supplier: 'مورد', worker: 'عامل', driver: 'سواق', supervisor: 'مشرف', employee: 'موظف', equipment: 'معدة' };
 const PAYABLE_KEY: Record<string, string> = { worker: 'payroll.workers_payable', driver: 'payroll.workers_payable', supervisor: 'payroll.workers_payable', employee: 'payroll.employees_payable', equipment: 'payroll.equipment_payable' };
 const bad = (message: string, code = 'VALIDATION') => new BadRequestException({ statusCode: 400, code, message });
 const conflict = () => new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'المجموعة اتعدّلت من مستخدم تاني — حدّث الصفحة' });
@@ -34,15 +28,16 @@ const dayBefore = (d: string) => { const x = new Date(`${d}T00:00:00Z`); x.setUT
 
 /**
  * الأرصدة الافتتاحية (10.6، DEC-0148 د-10، Policy F):
- *  - مجموعة لتاريخ (2027-01-01) بسطور من ملف Excel (الكود بدل المعرّف)؛ الطرف إلزامي على حسابات المراقبة.
- *  - **المطابقة**: رصيد كل طرف في الافتتاحي ↔ رصيده في البرنامج يوم قبل التاريخ (الموردين بـ F-05، والمستحقات بالحساب الجديد)،
+ *  - مجموعة لتاريخ (2027-01-01) بسطور من ملف Excel (الكود بدل المعرّف)؛ الطرف إلزامي على حسابات المراقبة (parties.ts).
+ *  - **المطابقة**: رصيد كل طرف في الافتتاحي ↔ رصيده في البرنامج يوم قبل التاريخ (الموردين بـ F-05، والعملاء ومقاولي الباطن من مستنداتهم، والمستحقات بالحساب الجديد)،
  *    والأطراف اللي ليها رصيد في البرنامج ومش في الافتتاحي. الإرسال بفروق محتاج قبول صريح بسبب مكتوب.
  *  - متوازنة، ← اعتماد (محرك الاعتمادات، فصل المهام إلزامي) ← ترحيل قيد افتتاحي واحد (المدير المالي، غير اللي جهّزها).
  *  - بعد الترحيل: المستندات قبل التاريخ مغطّاة بالافتتاحي (مابتتولّدش، والمطابقة مابتعدّهاش «مش مترحّلة»).
  */
 @Injectable()
 export class OpeningService implements OnModuleInit {
-  constructor(private readonly repo: OpeningRepository, private readonly src: PostingRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly approvals: ApprovalsService) {}
+  constructor(private readonly repo: OpeningRepository, private readonly src: PostingRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly approvals: ApprovalsService,
+    private readonly parties: PartiesRepository, private readonly subledger: SubledgerService) {}
 
   onModuleInit() {
     this.approvals.onFinalStatus(OPENING_DOC_TYPE, async (e) => {
@@ -80,7 +75,7 @@ export class OpeningService implements OnModuleInit {
     return this.get(u, id);
   }
 
-  /** أرصدة البرنامج يوم قبل التاريخ — للنموذج وللمطابقة */
+  /** أرصدة البرنامج يوم قبل التاريخ (دائن موجب، ومدين سالب) — للنموذج وللمطابقة. العميل والمقاول سطر لكل حساب (المستحق، والمحتجز، والدفعة المقدمة) */
   private async systemBalances(asOf: string) {
     const prev = dayBefore(asOf);
     const out: { partyType: string; partyId: string; name: string; code: string; key: string; balance: Money }[] = [];
@@ -88,6 +83,12 @@ export class OpeningService implements OnModuleInit {
     for (const sp of sups) {
       const st = statementF05({ ...sp.data, id: sp.id }, invs.map((x) => ({ ...x.data, id: x.id }) as J).filter((x) => x.supplierId === sp.id), pays.map((x) => ({ ...x.data, id: x.id }) as J).filter((x) => x.supplierId === sp.id), '', prev);
       out.push({ partyType: 'supplier', partyId: sp.id, name: String(sp.data.name || sp.id), code: String(sp.data.code || ''), key: 'ap.control', balance: Money.of(st.closing) });
+    }
+    for (const type of ['customer', 'subcontractor'] as const) {
+      for (const p of await this.subledger.positions(type, prev)) for (const [key, x] of p.keys) {
+        const v = positionBalance(x);
+        out.push({ partyType: type, partyId: p.partyId, name: p.name, code: p.code, key, balance: partySide(type) === 'debit' ? v.neg() : v });
+      }
     }
     const rows = Object.fromEntries(await Promise.all(DUES_COLLECTIONS.map(async (n) => [n, await this.src.rows(n)] as const)));
     const c = duesCtx(rows, await this.src.settings());
@@ -108,7 +109,7 @@ export class OpeningService implements OnModuleInit {
     const byId = new Map(accounts.map((a) => [a.id, a]));
     const rows: J[] = bal.filter((b) => !b.balance.isZero()).map((b) => ({
       accountCode: byKey.get(b.key)?.code || '', costCenterCode: '', partyType: b.partyType, partyRef: b.partyId, partyName: b.name,
-      debit: b.balance.isNegative() ? b.balance.neg().toFixed(2) : '', credit: b.balance.isNegative() ? '' : b.balance.toFixed(2), description: `رصيد ${PARTY_LABEL[b.partyType]} في البرنامج`, evidence: '',
+      debit: b.balance.isNegative() ? b.balance.neg().toFixed(2) : '', credit: b.balance.isNegative() ? '' : b.balance.toFixed(2), description: `رصيد ${PARTY_LABELS[b.partyType]} في البرنامج`, evidence: '',
     }));
     for (const t of treasuries) rows.push({ accountCode: byId.get(t.account_id)?.code || '', costCenterCode: '', partyType: '', partyRef: '', partyName: '', debit: '', credit: '', description: 'رصيد الخزنة / البنك (من الجرد أو كشف البنك)', evidence: '' });
     return { asOf: s.as_of, columns: ['accountCode', 'costCenterCode', 'partyType', 'partyRef', 'partyName', 'debit', 'credit', 'description', 'evidence'], rows };
@@ -119,11 +120,11 @@ export class OpeningService implements OnModuleInit {
     this.assert(u, 'gl.opening', 'edit');
     const [accounts, centers] = await Promise.all([this.src.accounts(), this.src.costCenters()]);
     const accByCode = new Map(accounts.map((a) => [a.code, a])), ccByCode = new Map(centers.map((c) => [c.code, c]));
-    const people = new Map<string, { id: string; data: J }[]>();
+    const people = new Map<string, PartyRow[]>();
     const findParty = async (type: string, ref: string) => {
-      if (!people.has(type)) people.set(type, await this.src.rows(PARTY_COLL[type]));
+      if (!people.has(type)) people.set(type, await this.parties.list(type));
       const r = ref.trim();
-      return people.get(type)!.find((x) => x.id === r || String(x.data.code || '') === r || String(x.data.name || '') === r) || null;
+      return people.get(type)!.find((x) => x.id === r || x.code === r || x.name === r) || null;
     };
     const lines: J[] = [];
     for (const [i, l] of dto.lines.entries()) {
@@ -140,12 +141,12 @@ export class OpeningService implements OnModuleInit {
       let partyType: string | null = null, partyId: string | null = null;
       if (l.partyType) {
         partyType = String(l.partyType).trim();
-        if (!PARTY_COLL[partyType]) throw bad(`الصف ${n}: نوع الطرف «${partyType}» غير معروف`);
+        if (!PARTY_TYPES.includes(partyType)) throw bad(`الصف ${n}: نوع الطرف «${partyType}» غير معروف`);
         const p = await findParty(partyType, String(l.partyRef || ''));
-        if (!p) throw bad(`الصف ${n}: ${PARTY_LABEL[partyType]} «${l.partyRef}» مش موجود`);
+        if (!p) throw bad(`الصف ${n}: ${PARTY_LABELS[partyType]} «${l.partyRef}» مش موجود`);
         partyId = p.id;
-        if (!PARTY_KEYS[partyType].includes(a.system_key)) throw bad(`الصف ${n}: الحساب ${a.code} مش حساب مراقبة لـ ${PARTY_LABEL[partyType]}`);
-      } else if (REQUIRE_PARTY.has(a.system_key)) throw bad(`الصف ${n}: الحساب ${a.code} حساب مراقبة — اكتب الطرف`);
+        if (!CONTROL_PARTIES[a.system_key]?.types.includes(partyType)) throw bad(`الصف ${n}: الحساب ${a.code} مش حساب مراقبة لـ ${PARTY_LABELS[partyType]}`);
+      } else if (CONTROL_PARTIES[a.system_key]) throw bad(`الصف ${n}: الحساب ${a.code} حساب مراقبة — اكتب الطرف`);
       lines.push({ account_id: a.id, cost_center_id: cc?.id ?? null, party_type: partyType, party_id: partyId, debit: d.toFixed(), credit: c.toFixed(), description: String(l.description || '').trim().slice(0, 500), evidence: String(l.evidence || '').trim().slice(0, 500) });
     }
     if (!lines.length) throw bad('الملف مافيهوش ولا سطر بمبلغ');
@@ -165,10 +166,17 @@ export class OpeningService implements OnModuleInit {
     const sys = await this.systemBalances(s.as_of);
     const open = new Map<string, Money>();
     for (const l of lines) if (l.party_type) { const k = `${l.party_type}:${l.party_id}`; open.set(k, (open.get(k) ?? Money.zero()).plus(l.credit).minus(l.debit)); }
-    const rows = sys.map((b) => {
-      const k = `${b.partyType}:${b.partyId}`, o = open.get(k) ?? Money.zero(), diff = o.minus(b.balance);
-      open.delete(k);
-      return { partyType: b.partyType, partyLabel: PARTY_LABEL[b.partyType], partyId: b.partyId, name: b.name, system: b.balance.toFixed(2), opening: o.toFixed(2), difference: diff.toFixed(2), ok: diff.abs().round(2).isZero() };
+    const totals = new Map<string, (typeof sys)[number]>(); // الطرف اللي عنده أكتر من حساب (مستحق ومحتجز) بيتطابق بمجموعه
+    for (const b of sys) { const k = `${b.partyType}:${b.partyId}`, x = totals.get(k); totals.set(k, x ? { ...x, balance: x.balance.plus(b.balance) } : b); }
+    // طرف في الملف ومالوش أي رصيد في البرنامج
+    const extra = lines.filter((l) => l.party_type && !totals.has(`${l.party_type}:${l.party_id}`)).map((l) => ({ type: l.party_type as string, id: l.party_id as string }));
+    const names = await this.parties.names(extra);
+    for (const x of extra) { const k = `${x.type}:${x.id}`; totals.set(k, { partyType: x.type, partyId: x.id, name: names.get(k) ?? x.id, code: '', key: '', balance: Money.zero() }); }
+    // العميل رصيده الطبيعي مدين فبيتعرض موجب لما يكون لينا
+    const rows = [...totals].map(([k, b]) => {
+      const side = (m: Money) => (partySide(b.partyType) === 'debit' ? m.neg() : m).toFixed(2);
+      const o = open.get(k) ?? Money.zero(), diff = o.minus(b.balance);
+      return { partyType: b.partyType, partyLabel: PARTY_LABELS[b.partyType], partyId: b.partyId, name: b.name, system: side(b.balance), opening: side(o), difference: side(diff), ok: diff.abs().round(2).isZero() };
     }).filter((r) => r.system !== '0.00' || r.opening !== '0.00');
     const differences = rows.filter((r) => !r.ok);
     return { prevDate: dayBefore(s.as_of), rows, differences: differences.length, differencesTotal: Money.sum(differences.map((r) => r.difference)).toFixed(2) };
@@ -179,10 +187,11 @@ export class OpeningService implements OnModuleInit {
     const lines = await this.repo.lines(id);
     const d = Money.sum(lines.map((l) => l.debit)), c = Money.sum(lines.map((l) => l.credit));
     const users = new Map((await this.src.users()).map((x) => [x.id, x.name]));
+    const partyNames = await this.parties.names(lines.map((l) => ({ type: l.party_type, id: l.party_id })));
     return {
       id: s.id, asOf: s.as_of, status: s.status, statusLabel: labelOf(JOURNAL_STATUSES, s.status), journalId: s.journal_id, approvalRequestId: s.approval_request_id,
       acceptedDifferences: s.accepted_differences, differencesReason: s.differences_reason, createdBy: users.get(s.created_by) || '', postedBy: s.posted_by ? users.get(s.posted_by) || '' : '', postedAt: s.posted_at, cancelReason: s.cancel_reason, rev: s.row_version,
-      lines: lines.map((l) => ({ lineNo: l.line_no, accountCode: l.account_code, accountName: l.account_name, costCenterCode: l.cc_code, partyType: l.party_type, partyId: l.party_id, debit: Money.of(l.debit).toFixed(2), credit: Money.of(l.credit).toFixed(2), description: l.description, evidence: l.evidence })),
+      lines: lines.map((l) => ({ lineNo: l.line_no, accountCode: l.account_code, accountName: l.account_name, costCenterCode: l.cc_code, partyType: l.party_type, partyId: l.party_id, partyLabel: l.party_type ? PARTY_LABELS[l.party_type] ?? '' : '', partyName: l.party_id ? partyNames.get(`${l.party_type}:${l.party_id}`) ?? l.party_id : '', debit: Money.of(l.debit).toFixed(2), credit: Money.of(l.credit).toFixed(2), description: l.description, evidence: l.evidence })),
       totals: { debit: d.toFixed(2), credit: c.toFixed(2), difference: d.minus(c).toFixed(2), balanced: d.eq(c) && !d.isZero() },
       check: lines.length ? await this.check(s, lines) : null,
     };

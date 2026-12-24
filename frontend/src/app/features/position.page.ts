@@ -1,5 +1,5 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -12,14 +12,14 @@ interface Line { code: string; name: string; party: string | null; amount: strin
 interface Card { key: string; name: string; path: string; amount: string; lines: Line[] }
 interface Summary { groups: { side: string; name: string; total: string; cards: Card[] }[]; net: string; balanced: boolean }
 
-/** المركز المالي: معاك وليك وأصولك وعليك ورأس المال، من القيود المرحّلة لحد تاريخ. قراءة بس. */
+/** المركز المالي: معاك وليك وأصولك وعليك ورأس المال، من القيود المرحّلة لحد تاريخ. قراءة بس. تبويب جوه «القوائم المالية». */
 @Component({
   selector: 'app-position',
   imports: [FormsModule, RouterLink],
   template: `
-    <div class="page">
+    <div [class.page]="!embedded()">
       <div class="fp-head">
-        <div><h2 class="page-title" style="margin:0;">المركز المالي</h2><p class="page-sub" style="margin:4px 0 0;">معاك إيه، ليك إيه، وعليك إيه</p></div>
+        <div>@if (!embedded()) { <h2 class="page-title" style="margin:0;">المركز المالي</h2> }<p class="page-sub" style="margin:4px 0 0;">معاك إيه، ليك إيه، وعليك إيه</p></div>
         <div class="fp-actions">
           <label>لحد تاريخ <input class="input" type="date" id="fpAsOf" [(ngModel)]="asOf" (ngModelChange)="load()"></label>
           @if (data()) { <button type="button" class="btn btn-outline btn-sm" id="fpExport" (click)="exportXlsx()">تصدير Excel</button> }
@@ -67,6 +67,8 @@ interface Summary { groups: { side: string; name: string; total: string; cards: 
 })
 export class PositionPage implements OnInit {
   private readonly http = inject(HttpClient);
+  /** جوه «القوائم المالية»: من غير عنوان الصفحة */
+  readonly embedded = input(false);
   readonly data = signal<Summary | null>(null);
   readonly error = signal('');
   readonly selected = signal('cash');

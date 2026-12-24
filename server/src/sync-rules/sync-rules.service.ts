@@ -1,8 +1,11 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { Money } from '../common/money';
-import { DataService, PublicWrite } from '../data/data.service';
+import { AfterWrites, DataService, PublicWrite } from '../data/data.service';
+import { touchesJournal } from '../data/posted-guard';
+import { AutoPostingService } from '../gl/auto-posting.service';
 import { FundsService } from '../gl/funds.service';
 import { GlService } from '../gl/gl.service';
+import { SOURCE_COLLECTION } from '../gl/posting-templates';
 import { PartyActiveService } from '../party-status/party-active.service';
 import type { PartyKind } from '../party-status/party-status.rules';
 
@@ -26,11 +29,29 @@ const RULES: Record<string, { cash: (d: Data) => boolean; out: (d: Data) => bool
   },
 };
 
+/** المجموعة ← أنواع القيود اللي مستنداتها بتولّدها */
+const DOC_TYPES = new Map<string, string[]>();
+for (const [docType, collection] of Object.entries(SOURCE_COLLECTION)) DOC_TYPES.set(collection, [...(DOC_TYPES.get(collection) ?? []), docType]);
+
 /** الدفعات الجاية من المزامنة القديمة بتمشي على نفس قواعد شاشاتها: الخزنة إلزامية، والرصيد يكفي، والطرف مش موقوف */
 @Injectable()
 export class SyncRulesService implements OnModuleInit {
-  constructor(private readonly data: DataService, private readonly gl: GlService, private readonly funds: FundsService, private readonly party: PartyActiveService) {}
-  onModuleInit(): void { this.data.registerPublicRules((qr, writes) => this.check(qr, writes)); }
+  constructor(private readonly data: DataService, private readonly gl: GlService, private readonly funds: FundsService, private readonly party: PartyActiveService, private readonly auto: AutoPostingService) {}
+  onModuleInit(): void {
+    this.data.registerPublicRules((qr, writes) => this.check(qr, writes));
+    this.data.registerAfterWrites((...a) => this.postJournals(...a));
+  }
+
+  /** المستندات المحفوظة في المجموعات القديمة: الحفظ بيرحّل القيد، والإلغاء بيرحّل عكسه — في نفس المعاملة */
+  private async postJournals(...[qr, user, writes, posted]: Parameters<AfterWrites>): Promise<void> {
+    if (posted.relabel) return;
+    const items: { docType: string; docId: string }[] = [];
+    for (const w of writes) for (const docType of DOC_TYPES.get(w.collection) ?? []) {
+      if (w.kind === 'delete') await this.auto.reverse(qr.manager, docType, w.id, user, posted.reason ?? '');
+      else if (w.kind !== 'update' || touchesJournal(w.collection, w.fields)) items.push({ docType, docId: w.id });
+    }
+    if (items.length) await this.auto.postMany(qr.manager, items, user);
+  }
 
   private async check(qr: Runner, writes: PublicWrite[]): Promise<void> {
     /** اللي هيخرج من كل خزنة في الطلب كله — دفعتين مع بعض مايعدّوش الرصيد */

@@ -1,22 +1,26 @@
-import { Body, Controller, Get, Param, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import type { AuthUser } from '../auth/auth.types';
-import { CurrentUser } from '../authz/decorators';
+import { CurrentUser, RequirePerms } from '../authz/decorators';
 import { Idempotent } from '../common/idempotency';
-import { ApproveTemplateDto, BatchActionDto, GenerateBatchDto, ReconciliationQuery } from './gl.dto';
+import { AutoPostingService } from './auto-posting.service';
+import { AccrualMonthDto, ApproveTemplateDto, BatchActionDto, GenerateBatchDto, ReconciliationQuery } from './gl.dto';
 import { PostingService } from './posting.service';
 
-/** الترحيل «الظل» من المستندات (10.4، DEC-0148 د-7): القوالب واعتمادها، ودفعات الترحيل (توليد ← اعتماد ← ترحيل) */
+/** الترحيل من المستندات: القوالب واعتمادها، واستحقاقات الشهر، ودفعات الترحيل للمستندات المتخطّاة (المستند العادي قيده بيترحّل مع اعتماده) */
 @ApiTags('v1 gl')
 @ApiBearerAuth()
 @Controller('v1/gl/posting')
 export class PostingController {
-  constructor(private readonly svc: PostingService) {}
+  constructor(private readonly svc: PostingService, private readonly auto: AutoPostingService) {}
+  @Get('accruals') @RequirePerms({ page: 'gl.periods', action: 'view' }) @ApiOperation({ summary: 'استحقاقات شهر (أجور، معدات، إطفاء مدفوع مقدماً) اللي هتترحّل لو اتعتمد — قراءة بس' }) accruals(@CurrentUser() u: AuthUser, @Query() q: AccrualMonthDto) { return this.auto.accrualPreview(u, q.month); }
+  @Post('accruals/approve') @RequirePerms({ page: 'gl.periods', action: 'edit' }) @Idempotent() @HttpCode(200) @ApiOperation({ summary: 'اعتماد استحقاقات شهر خلص: قيودها بتترحّل في نفس المعاملة (صلاحية الفترات) — Idempotency-Key إلزامي' })
+  approveAccruals(@CurrentUser() u: AuthUser, @Body() dto: AccrualMonthDto) { return this.auto.approveAccruals(u, dto.month); }
   @Get('templates') @ApiOperation({ summary: 'قوالب الترحيل بسطورها وحساباتها وحالة اعتماد نسختها' }) templates(@CurrentUser() u: AuthUser) { return this.svc.templates(u); }
   @Post('templates/:docType/approve') @ApiOperation({ summary: 'اعتماد نسخة القالب (المدير المالي)' }) approve(@CurrentUser() u: AuthUser, @Param('docType') docType: string, @Body() dto: ApproveTemplateDto) { return this.svc.approveTemplate(u, docType, dto.note); }
-  @Get('reconciliation') @ApiOperation({ summary: 'مطابقة الحسابات الفرعية (الموردين والمستحقات) بالأستاذ لحد تاريخ، بالفروق المفسّرة (افتتاحي، مش مترحّل، الشهر الجاري) والمش مفسّرة' })
-  reconciliation(@CurrentUser() u: AuthUser, @Query() q: ReconciliationQuery) { return this.svc.reconciliation(u, q); }
+  @Get('reconciliation') @ApiOperation({ summary: 'مطابقة الحسابات الفرعية (الموردين والعملاء ومقاولي الباطن والمستحقات) والمخزون بالأستاذ لحد تاريخ، بالفروق المفسّرة (افتتاحي، مش مترحّل، الشهر الجاري) والمش مفسّرة' })
+  reconciliation(@CurrentUser() u: AuthUser, @Query() q: ReconciliationQuery) { return this.svc.reconciliationPage(u, q); }
   @Get('status') @ApiOperation({ summary: 'حالة القيد لمستندات من نوع واحد (docType + ids مفصولة بفاصلة): القيد الأصلي وقيد العكس' })
   status(@CurrentUser() u: AuthUser, @Query('docType') docType: string, @Query('ids') ids: string) { return this.svc.statusOf(u, docType, ids); }
   @Get('batches') @ApiOperation({ summary: 'دفعات الترحيل' }) list(@CurrentUser() u: AuthUser) { return this.svc.list(u); }
