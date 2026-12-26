@@ -101,6 +101,29 @@ export class PostingRepository {
       FROM general_expenses g WHERE g.status = 'معتمد' AND g.expense_date BETWEEN $1 AND $2
       AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'expense-item' AND j.source_id = g.id::text AND j.status <> 'cancelled')${id ? ' AND g.id::text = $3' : ''} ORDER BY g.expense_date, g.code, g.id`, [from, to, ...(id ? [id] : [])]);
   }
+  /** الأصول المعتمدة (من غير الافتتاحي) اللي مالهاش قيد شغّال */
+  assetDocs(from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
+    return this.m(em).query(`SELECT a.id::text AS id, jsonb_build_object('id', a.id::text, 'code', a.code, 'name', a.name, 'category', a.category, 'date', to_char(a.acquire_date, 'YYYY-MM-DD'), 'cost', a.cost::text, 'fund', a.fund, 'treasuryId', a.treasury_id, 'supplierId', a.supplier_id) AS data
+      FROM fixed_assets a WHERE a.fund <> 'opening' AND a.status IN ('نشط', 'مستبعد', 'مباع') AND a.acquire_date BETWEEN $1 AND $2
+      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'asset-acquisition' AND j.source_id = a.id::text AND j.status <> 'cancelled')${id ? ' AND a.id::text = $3' : ''} ORDER BY a.acquire_date, a.code`, [from, to, ...(id ? [id] : [])]);
+  }
+  depreciationDocs(from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
+    return this.m(em).query(`SELECT r.id::text AS id, jsonb_build_object('id', r.id::text, 'code', r.code, 'month', r.month, 'date', to_char(r.run_date, 'YYYY-MM-DD'),
+        'lines', (SELECT coalesce(jsonb_agg(x ORDER BY x.side DESC, x."costCenterId", x.category), '[]'::jsonb) FROM (SELECT l.side, l.cost_center_id AS "costCenterId", l.category, sum(l.amount)::text AS amount FROM depreciation_lines l WHERE l.run_id = r.id GROUP BY 1, 2, 3) x)) AS data
+      FROM depreciation_runs r WHERE r.status = 'معتمد' AND r.run_date BETWEEN $1 AND $2
+      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'asset-depreciation' AND j.source_id = r.id::text AND j.status <> 'cancelled')${id ? ' AND r.id::text = $3' : ''} ORDER BY r.run_date, r.code`, [from, to, ...(id ? [id] : [])]);
+  }
+  disposalDocs(from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
+    return this.m(em).query(`SELECT d.id::text AS id, jsonb_build_object('id', d.id::text, 'kind', d.kind, 'date', to_char(d.disposal_date, 'YYYY-MM-DD'), 'assetCode', a.code, 'name', a.name, 'category', a.category, 'cost', d.cost::text, 'accumulated', d.accumulated::text, 'proceeds', d.proceeds::text, 'treasuryId', d.treasury_id, 'costCenterId', a.cost_center_id) AS data
+      FROM fixed_asset_disposals d JOIN fixed_assets a ON a.id = d.asset_id WHERE d.status = 'معتمد' AND d.disposal_date BETWEEN $1 AND $2
+      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'asset-disposal' AND j.source_id = d.id::text AND j.status <> 'cancelled')${id ? ' AND d.id::text = $3' : ''} ORDER BY d.disposal_date, d.code`, [from, to, ...(id ? [id] : [])]);
+  }
+  guaranteeEventDocs(from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
+    return this.m(em).query(`SELECT e.id::text AS id, jsonb_build_object('id', e.id::text, 'kind', e.kind, 'date', to_char(e.event_date, 'YYYY-MM-DD'), 'guaranteeCode', coalesce(g.code, r.code), 'letterNo', coalesce(g.letter_no, r.letter_no), 'tender', e.tender, 'projectId', e.project_id, 'accountKey', e.account_key,
+        'cover', e.cover::text, 'commission', e.commission::text, 'extra', e.extra::text, 'treasuryId', e.treasury_id) AS data
+      FROM guarantee_events e LEFT JOIN client_guarantees g ON g.id = e.guarantee_id LEFT JOIN received_guarantees r ON r.id = e.received_id WHERE e.status = 'معتمد' AND e.event_date BETWEEN $1 AND $2
+      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'guarantee-event' AND j.source_id = e.id::text AND j.status <> 'cancelled')${id ? ' AND e.id::text = $3' : ''} ORDER BY e.event_date, e.code`, [from, to, ...(id ? [id] : [])]);
+  }
   /** دفعات سداد المصروف الآجل المسجّلة، على مصروف معتمد قيده الأصلي مرحَّل، ومالها قيد شغّال */
   expensePaymentDocs(from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
     return this.m(em).query(`SELECT p.id::text AS id, jsonb_build_object('id', p.id::text, 'date', to_char(p.pay_date, 'YYYY-MM-DD'), 'description', g.description, 'liabilityAccountId', g.credit_account_id, 'amount', p.amount::text, 'payMethod', p.pay_method, 'payAccountId', p.pay_account_id) AS data

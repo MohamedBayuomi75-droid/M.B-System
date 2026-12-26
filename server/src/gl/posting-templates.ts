@@ -1,6 +1,7 @@
 import { Money } from '../common/money';
 import { expenseAmount } from '../dues/dues-rules';
 import { EXPENSE_ITEM_TEMPLATE, EXPENSE_PAYMENT_TEMPLATE, EXPENSE_PREPAID_TEMPLATE } from './expense-item-template';
+import { ASSET_TEMPLATES } from './asset-templates';
 import type { J } from './gl-rules';
 
 /**
@@ -481,6 +482,7 @@ export const POSTING_TEMPLATES: Template[] = [
   EXPENSE_ITEM_TEMPLATE,
   EXPENSE_PREPAID_TEMPLATE,
   EXPENSE_PAYMENT_TEMPLATE,
+  ...ASSET_TEMPLATES,
 ];
 /** سطور الاستحقاق من مستند الاستحقاق (accruals.ts) */
 function accrualLines(d: J, ctx: PostCtx): Built | { skip: string } {
@@ -543,7 +545,7 @@ export function sourceLabel(sourceType?: string | null): string {
 /** مصادر علائقية (مش legacy_records): جدولا client_collections و client_certificates */
 /** قالب العكس ← المستند الأصلي (السجلات اللي اتلغت بعد ما اترحّلت) */
 export const CANCELLED_TYPES: Record<string, string> = { 'supplier-payment-reversal': 'supplier-payment', 'worker-payment-reversal': 'worker-payment', 'cost-reversal': 'cost' };
-export const RELATIONAL_TYPES: readonly string[] = [...Object.keys(CANCELLED_TYPES), 'expense-item', 'expense-prepaid', 'expense-payment', 'cheque-settlement', 'supply-extract', 'revenue-invoice', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal'];
+export const RELATIONAL_TYPES: readonly string[] = [...Object.keys(CANCELLED_TYPES), 'asset-acquisition', 'asset-depreciation', 'asset-disposal', 'guarantee-event', 'expense-item', 'expense-prepaid', 'expense-payment', 'cheque-settlement', 'supply-extract', 'revenue-invoice', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal'];
 export const SOURCE_COLLECTION: Record<string, string> = { 'supplier-invoice': 'ledger.invoices', 'supplier-return': 'ledger.invoices', 'supplier-payment': 'ledger.payments', 'worker-payment': 'workerPayments', cost: 'costs', 'expense-advance': 'expenses', 'expense-general': 'expenses', 'stock-receipt': 'warehouses.movements', 'stock-issue': 'warehouses.movements', 'stock-adjustment': 'warehouses.movements' };
 /** قوالب الاستحقاق: مستنداتها افتراضية (شخص × شهر) من محرك المستحقات */
 export const ACCRUAL_TYPES: Record<string, readonly string[]> = { 'labor-accrual': ['worker', 'driver', 'supervisor', 'employee'], 'equipment-accrual': ['equipment'] };

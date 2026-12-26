@@ -191,6 +191,21 @@
     ],
     "type": "object"
    },
+   "AssetActionDto": {
+    "properties": {
+     "reason": {
+      "description": "إلزامي للرفض والإلغاء",
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
    "AttachmentDto": {
     "properties": {
      "collection": {
@@ -808,7 +823,18 @@
    },
    "CloseDto": {
     "properties": {
+     "accountKey": {
+      "enum": [
+       "expense.penalties",
+       "cost.guarantee_fees"
+      ],
+      "type": "string"
+     },
      "date": {
+      "type": "string"
+     },
+     "extra": {
+      "description": "المصادرة: المبلغ الإضافي المخصوم من البنك فوق الغطاء",
       "type": "string"
      },
      "note": {
@@ -817,6 +843,10 @@
      },
      "rev": {
       "type": "number"
+     },
+     "treasuryId": {
+      "description": "الخزنة أو البنك اللي الغطاء رجع له، أو اللي الجزء الإضافي اتخصم منه",
+      "type": "string"
      }
     },
     "required": [
@@ -1334,6 +1364,84 @@
      "locationId",
      "qty",
      "reason"
+    ],
+    "type": "object"
+   },
+   "CreateAssetDto": {
+    "properties": {
+     "acquireDate": {
+      "type": "string"
+     },
+     "annualRate": {
+      "description": "نسبة الإهلاك السنوية اللي المستخدم بيحددها (مفيش نسبة جاهزة)",
+      "type": "object"
+     },
+     "category": {
+      "enum": [
+       "buildings",
+       "equipment",
+       "vehicles",
+       "furniture",
+       "tools"
+      ],
+      "type": "string"
+     },
+     "cost": {
+      "example": "250000",
+      "type": "string"
+     },
+     "costCenterId": {
+      "type": "string"
+     },
+     "depreciationFrom": {
+      "description": "أول شهر إهلاك YYYY-MM (افتراضي شهر الشراء)",
+      "type": "string"
+     },
+     "equipmentId": {
+      "type": "object"
+     },
+     "fund": {
+      "enum": [
+       "treasury",
+       "credit",
+       "opening"
+      ],
+      "type": "string"
+     },
+     "lifeMonths": {
+      "description": "العمر الإنتاجي بالشهور — أو النسبة السنوية، مش الاتنين",
+      "type": "object"
+     },
+     "name": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "openingAccumulated": {
+      "description": "مجمع الإهلاك لحد الأرصدة الافتتاحية (للأصل الافتتاحي بس)",
+      "type": "string"
+     },
+     "reference": {
+      "type": "string"
+     },
+     "salvage": {
+      "type": "string"
+     },
+     "supplierId": {
+      "type": "object"
+     },
+     "treasuryId": {
+      "type": "object"
+     }
+    },
+    "required": [
+     "name",
+     "category",
+     "acquireDate",
+     "cost",
+     "costCenterId",
+     "fund"
     ],
     "type": "object"
    },
@@ -1915,14 +2023,33 @@
       "example": "50000",
       "type": "string"
      },
+     "commission": {
+      "description": "عمولة ومصاريف البنك",
+      "type": "string"
+     },
      "contractId": {
       "description": "عقد العميل (اختياري) — المشروع بيتاخد منه",
+      "type": "string"
+     },
+     "coverAmount": {
+      "description": "الغطاء النقدي (مبلغ)، أو نسبته من مبلغ الخطاب في coverPct",
+      "type": "string"
+     },
+     "coverPct": {
       "type": "string"
      },
      "customerId": {
       "type": "string"
      },
      "expiryDate": {
+      "type": "string"
+     },
+     "fund": {
+      "description": "opening: الغطاء داخل في الأرصدة الافتتاحية (من غير حركة نقدية)",
+      "enum": [
+       "treasury",
+       "opening"
+      ],
       "type": "string"
      },
      "issueDate": {
@@ -1941,6 +2068,13 @@
       "type": "string"
      },
      "projectId": {
+      "type": "string"
+     },
+     "tenderName": {
+      "description": "اسم المناقصة",
+      "type": "string"
+     },
+     "treasuryId": {
       "type": "string"
      },
      "type": {
@@ -2225,6 +2359,59 @@
      "quality",
      "managerScore",
      "violations"
+    ],
+    "type": "object"
+   },
+   "CreateReceivedDto": {
+    "properties": {
+     "amount": {
+      "type": "string"
+     },
+     "bank": {
+      "type": "string"
+     },
+     "expiryDate": {
+      "type": "string"
+     },
+     "issueDate": {
+      "type": "string"
+     },
+     "letterNo": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "partyId": {
+      "type": "string"
+     },
+     "partyType": {
+      "enum": [
+       "subcontractor",
+       "supplier"
+      ],
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "type": {
+      "enum": [
+       "ضمان نهائي / حسن تنفيذ",
+       "ضمان دفعة مقدمة",
+       "ضمان ابتدائي",
+       "ضمان أعمال صيانة",
+       "أخرى"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "partyType",
+     "partyId",
+     "type",
+     "amount",
+     "issueDate"
     ],
     "type": "object"
    },
@@ -3002,6 +3189,60 @@
     },
     "type": "object"
    },
+   "DepreciationRunDto": {
+    "properties": {
+     "expectedTotal": {
+      "description": "مجموع المعاينة اللي المستخدم شافها — لو اتغيّر بيترفض",
+      "type": "string"
+     },
+     "month": {
+      "example": "2027-01",
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "month"
+    ],
+    "type": "object"
+   },
+   "DisposalDto": {
+    "properties": {
+     "buyer": {
+      "type": "string"
+     },
+     "date": {
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "بيع",
+       "استبعاد"
+      ],
+      "type": "string"
+     },
+     "proceeds": {
+      "type": "string"
+     },
+     "reason": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     },
+     "treasuryId": {
+      "type": "object"
+     }
+    },
+    "required": [
+     "rev",
+     "kind",
+     "date"
+    ],
+    "type": "object"
+   },
    "DocActionsDto": {
     "properties": {
      "approve": {
@@ -3138,6 +3379,21 @@
     "required": [
      "date",
      "inputs"
+    ],
+    "type": "object"
+   },
+   "EventActionDto": {
+    "properties": {
+     "reason": {
+      "description": "إلزامي للرفض والإلغاء",
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev"
     ],
     "type": "object"
    },
@@ -4063,6 +4319,40 @@
     ],
     "type": "object"
    },
+   "LiquidateDto": {
+    "properties": {
+     "accountKey": {
+      "enum": [
+       "income.compensation",
+       "income.misc"
+      ],
+      "type": "string"
+     },
+     "amount": {
+      "description": "المبلغ المحصّل من البنك (لحد مبلغ الخطاب)",
+      "type": "string"
+     },
+     "date": {
+      "type": "string"
+     },
+     "note": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     },
+     "treasuryId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "rev",
+     "date",
+     "amount",
+     "treasuryId"
+    ],
+    "type": "object"
+   },
    "LoginDto": {
     "properties": {
      "otp": {
@@ -4190,6 +4480,7 @@
         "gl.statements",
         "gl.reconciliation",
         "gl.activation",
+        "gl.assets",
         "reports.statements"
        ],
        "type": "string"
@@ -4459,6 +4750,7 @@
        "gl.statements",
        "gl.reconciliation",
        "gl.activation",
+       "gl.assets",
        "reports.statements"
       ],
       "example": "payroll",
@@ -4894,11 +5186,40 @@
    },
    "RenewDto": {
     "properties": {
+     "commission": {
+      "description": "عمولة التمديد",
+      "type": "string"
+     },
+     "date": {
+      "description": "تاريخ خصم العمولة",
+      "type": "string"
+     },
      "letterNo": {
       "type": "string"
      },
      "newExpiry": {
       "description": "تاريخ الانتهاء الجديد (لازم بعد الحالي)",
+      "type": "string"
+     },
+     "note": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     },
+     "treasuryId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "rev",
+     "newExpiry"
+    ],
+    "type": "object"
+   },
+   "RenewReceivedDto": {
+    "properties": {
+     "newExpiry": {
       "type": "string"
      },
      "note": {
@@ -4958,6 +5279,23 @@
     },
     "required": [
      "newPassword"
+    ],
+    "type": "object"
+   },
+   "ReturnReceivedDto": {
+    "properties": {
+     "date": {
+      "type": "string"
+     },
+     "note": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev"
     ],
     "type": "object"
    },
@@ -6515,6 +6853,77 @@
     ],
     "type": "object"
    },
+   "UpdateAssetDto": {
+    "properties": {
+     "acquireDate": {
+      "type": "string"
+     },
+     "annualRate": {
+      "type": "object"
+     },
+     "category": {
+      "enum": [
+       "buildings",
+       "equipment",
+       "vehicles",
+       "furniture",
+       "tools"
+      ],
+      "type": "string"
+     },
+     "cost": {
+      "type": "string"
+     },
+     "costCenterId": {
+      "type": "string"
+     },
+     "depreciationFrom": {
+      "type": "string"
+     },
+     "equipmentId": {
+      "type": "object"
+     },
+     "fund": {
+      "enum": [
+       "treasury",
+       "credit",
+       "opening"
+      ],
+      "type": "string"
+     },
+     "lifeMonths": {
+      "type": "object"
+     },
+     "name": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "openingAccumulated": {
+      "type": "string"
+     },
+     "reference": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     },
+     "salvage": {
+      "type": "string"
+     },
+     "supplierId": {
+      "type": "object"
+     },
+     "treasuryId": {
+      "type": "object"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
    "UpdateAttDto": {
     "properties": {
      "checkIn": {
@@ -7202,7 +7611,26 @@
      "amount": {
       "type": "string"
      },
+     "commission": {
+      "description": "عمولة ومصاريف البنك",
+      "type": "string"
+     },
+     "coverAmount": {
+      "description": "الغطاء النقدي (مبلغ)، أو نسبته من مبلغ الخطاب في coverPct",
+      "type": "string"
+     },
+     "coverPct": {
+      "type": "string"
+     },
      "expiryDate": {
+      "type": "string"
+     },
+     "fund": {
+      "description": "opening: الغطاء داخل في الأرصدة الافتتاحية (من غير حركة نقدية)",
+      "enum": [
+       "treasury",
+       "opening"
+      ],
       "type": "string"
      },
      "issueDate": {
@@ -7222,6 +7650,13 @@
      },
      "rev": {
       "type": "number"
+     },
+     "tenderName": {
+      "description": "اسم المناقصة",
+      "type": "string"
+     },
+     "treasuryId": {
+      "type": "string"
      },
      "type": {
       "enum": [
@@ -7875,6 +8310,48 @@
     },
     "required": [
      "name",
+     "rev"
+    ],
+    "type": "object"
+   },
+   "UpdateReceivedDto": {
+    "properties": {
+     "amount": {
+      "type": "string"
+     },
+     "bank": {
+      "type": "string"
+     },
+     "expiryDate": {
+      "type": "string"
+     },
+     "issueDate": {
+      "type": "string"
+     },
+     "letterNo": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     },
+     "type": {
+      "enum": [
+       "ضمان نهائي / حسن تنفيذ",
+       "ضمان دفعة مقدمة",
+       "ضمان ابتدائي",
+       "ضمان أعمال صيانة",
+       "أخرى"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
      "rev"
     ],
     "type": "object"
@@ -17002,6 +17479,702 @@
     ]
    }
   },
+  "/api/v1/fixed-assets": {
+   "get": {
+    "operationId": "FixedAssetsController_list",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "category",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "سجل الأصول: التكلفة ومجمع الإهلاك وصافي القيمة الدفترية والحالة",
+    "tags": [
+     "v1 fixed assets"
+    ]
+   },
+   "post": {
+    "operationId": "FixedAssetsController_create",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateAssetDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "أصل جديد بانتظار الاعتماد (FA-nnnnn بدون فجوات)",
+    "tags": [
+     "v1 fixed assets"
+    ]
+   }
+  },
+  "/api/v1/fixed-assets/depreciation/preview": {
+   "get": {
+    "operationId": "FixedAssetsController_preview",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "month",
+      "required": true,
+      "schema": {
+       "example": "2027-01",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "معاينة إهلاك شهر: قسط كل أصل والمجموع (من غير حفظ)",
+    "tags": [
+     "v1 fixed assets"
+    ]
+   }
+  },
+  "/api/v1/fixed-assets/depreciation/runs": {
+   "get": {
+    "operationId": "FixedAssetsController_runs",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تشغيلات الإهلاك وقيودها",
+    "tags": [
+     "v1 fixed assets"
+    ]
+   },
+   "post": {
+    "operationId": "FixedAssetsController_createRun",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DepreciationRunDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تشغيل إهلاك الشهر بانتظار الاعتماد (الشهر لنفس الأصل مرة واحدة)",
+    "tags": [
+     "v1 fixed assets"
+    ]
+   }
+  },
+  "/api/v1/fixed-assets/depreciation/runs/{id}": {
+   "get": {
+    "operationId": "FixedAssetsController_run",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 fixed assets"
+    ]
+   }
+  },
+  "/api/v1/fixed-assets/depreciation/runs/{id}/approve": {
+   "post": {
+    "operationId": "FixedAssetsController_approveRun",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AssetActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "اعتماد التشغيل: بيرحّل قيد الإهلاك (فصل المهام)",
+    "tags": [
+     "v1 fixed assets"
+    ]
+   }
+  },
+  "/api/v1/fixed-assets/depreciation/runs/{id}/cancel": {
+   "post": {
+    "operationId": "FixedAssetsController_cancelRun",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AssetActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إلغاء آخر تشغيل بسبب (المعتمد بقيد عكسي)",
+    "tags": [
+     "v1 fixed assets"
+    ]
+   }
+  },
+  "/api/v1/fixed-assets/depreciation/runs/{id}/reject": {
+   "post": {
+    "operationId": "FixedAssetsController_rejectRun",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AssetActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 fixed assets"
+    ]
+   }
+  },
+  "/api/v1/fixed-assets/disposals/{id}/approve": {
+   "post": {
+    "operationId": "FixedAssetsController_approveDisposal",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AssetActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "اعتماد البيع/الاستبعاد: بيقفل التكلفة والمجمع ويرحّل الربح أو الخسارة",
+    "tags": [
+     "v1 fixed assets"
+    ]
+   }
+  },
+  "/api/v1/fixed-assets/disposals/{id}/cancel": {
+   "post": {
+    "operationId": "FixedAssetsController_cancelDisposal",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AssetActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 fixed assets"
+    ]
+   }
+  },
+  "/api/v1/fixed-assets/disposals/{id}/reject": {
+   "post": {
+    "operationId": "FixedAssetsController_rejectDisposal",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AssetActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 fixed assets"
+    ]
+   }
+  },
+  "/api/v1/fixed-assets/options": {
+   "get": {
+    "operationId": "FixedAssetsController_options",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "الفئات ومراكز التكلفة والمعدات والموردين",
+    "tags": [
+     "v1 fixed assets"
+    ]
+   }
+  },
+  "/api/v1/fixed-assets/{id}": {
+   "get": {
+    "operationId": "FixedAssetsController_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "بطاقة الأصل بأقساطه وقيوده وحركة استبعاده",
+    "tags": [
+     "v1 fixed assets"
+    ]
+   },
+   "patch": {
+    "operationId": "FixedAssetsController_update",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateAssetDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تعديل البطاقة (rev إلزامي؛ بعد الاعتماد: العمر والنسبة والتخريدية والمركز والمعدة والاسم بس)",
+    "tags": [
+     "v1 fixed assets"
+    ]
+   }
+  },
+  "/api/v1/fixed-assets/{id}/approve": {
+   "post": {
+    "operationId": "FixedAssetsController_approve",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AssetActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "اعتماد الأصل: بيرحّل قيد الشراء (فصل المهام)",
+    "tags": [
+     "v1 fixed assets"
+    ]
+   }
+  },
+  "/api/v1/fixed-assets/{id}/cancel": {
+   "post": {
+    "operationId": "FixedAssetsController_cancel",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AssetActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إلغاء بسبب (الرقم بيفضل، والمعتمد بقيد عكسي)",
+    "tags": [
+     "v1 fixed assets"
+    ]
+   }
+  },
+  "/api/v1/fixed-assets/{id}/disposal-preview": {
+   "get": {
+    "operationId": "FixedAssetsController_disposalPreview",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "date",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "proceeds",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "صافي القيمة الدفترية والربح أو الخسارة لو الأصل خرج في التاريخ ده",
+    "tags": [
+     "v1 fixed assets"
+    ]
+   }
+  },
+  "/api/v1/fixed-assets/{id}/disposals": {
+   "post": {
+    "operationId": "FixedAssetsController_dispose",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DisposalDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "بيع أو استبعاد أصل — بانتظار الاعتماد",
+    "tags": [
+     "v1 fixed assets"
+    ]
+   }
+  },
+  "/api/v1/fixed-assets/{id}/reject": {
+   "post": {
+    "operationId": "FixedAssetsController_reject",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AssetActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 fixed assets"
+    ]
+   }
+  },
   "/api/v1/follow-ups": {
    "get": {
     "operationId": "FollowUpsController_list",
@@ -20354,6 +21527,122 @@
     ]
    }
   },
+  "/api/v1/guarantee-events/{id}/approve": {
+   "post": {
+    "operationId": "GuaranteeEventsController_approve",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EventActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "اعتماد الحركة: بتتطبّق على الخطاب ويترحّل قيدها (فصل المهام)",
+    "tags": [
+     "v1 guarantee events"
+    ]
+   }
+  },
+  "/api/v1/guarantee-events/{id}/cancel": {
+   "post": {
+    "operationId": "GuaranteeEventsController_cancel",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EventActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إلغاء حركة منتظرة، أو آخر حركة معتمدة بقيد عكسي",
+    "tags": [
+     "v1 guarantee events"
+    ]
+   }
+  },
+  "/api/v1/guarantee-events/{id}/reject": {
+   "post": {
+    "operationId": "GuaranteeEventsController_reject",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EventActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 guarantee events"
+    ]
+   }
+  },
   "/api/v1/history/{collection}/{id}": {
    "get": {
     "operationId": "HistoryController_get",
@@ -23591,6 +24880,292 @@
     "summary": "إجراء على مسار المشروع (بدء/إتمام/تخطي/قبول/رفض/إعادة فتح/بيانات خطوة) — rev إلزامي",
     "tags": [
      "v1 projects"
+    ]
+   }
+  },
+  "/api/v1/received-guarantees": {
+   "get": {
+    "operationId": "ReceivedGuaranteesController_list",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "الخطابات الواردة + تنبيهات الانتهاء",
+    "tags": [
+     "v1 received guarantees"
+    ]
+   },
+   "post": {
+    "operationId": "ReceivedGuaranteesController_create",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateReceivedDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "خطاب وارد جديد — RG-سنة-nnnnn بدون فجوات",
+    "tags": [
+     "v1 received guarantees"
+    ]
+   }
+  },
+  "/api/v1/received-guarantees/options": {
+   "get": {
+    "operationId": "ReceivedGuaranteesController_options",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "الموردين ومقاولي الباطن والمشاريع",
+    "tags": [
+     "v1 received guarantees"
+    ]
+   }
+  },
+  "/api/v1/received-guarantees/{id}": {
+   "get": {
+    "operationId": "ReceivedGuaranteesController_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 received guarantees"
+    ]
+   },
+   "patch": {
+    "operationId": "ReceivedGuaranteesController_update",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateReceivedDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 received guarantees"
+    ]
+   }
+  },
+  "/api/v1/received-guarantees/{id}/cancel": {
+   "post": {
+    "operationId": "ReceivedGuaranteesController_cancel",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CancelGuaranteeDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 received guarantees"
+    ]
+   }
+  },
+  "/api/v1/received-guarantees/{id}/liquidate": {
+   "post": {
+    "operationId": "ReceivedGuaranteesController_liquidate",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LiquidateDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تسييل لصالح الشركة — بانتظار الاعتماد، والاعتماد بيرحّل المتحصل",
+    "tags": [
+     "v1 received guarantees"
+    ]
+   }
+  },
+  "/api/v1/received-guarantees/{id}/renew": {
+   "post": {
+    "operationId": "ReceivedGuaranteesController_renew",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RenewReceivedDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "tags": [
+     "v1 received guarantees"
+    ]
+   }
+  },
+  "/api/v1/received-guarantees/{id}/return": {
+   "post": {
+    "operationId": "ReceivedGuaranteesController_giveBack",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReturnReceivedDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "رد الخطاب لصاحبه (حالة نهائية)",
+    "tags": [
+     "v1 received guarantees"
     ]
    }
   },

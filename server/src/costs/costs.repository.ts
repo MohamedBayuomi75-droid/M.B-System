@@ -5,6 +5,9 @@ import { sharedRows } from '../common/coalesce';
 
 export interface Row { id: string; data: Record<string, any>; rev: number } // eslint-disable-line @typescript-eslint/no-explicit-any
 
+/** حركات الضمان اللي على 5161: عمولة غير المناقصات على مشروع، والمصادرة المسجّلة كمصاريف خطابات ضمان */
+const GUARANTEE_COST = `e.status = 'معتمد' AND e.project_id IS NOT NULL AND ((e.kind IN ('issue', 'renew') AND NOT e.tender AND e.commission > 0) OR (e.kind = 'seize' AND e.account_key = 'cost.guarantee_fees'))`;
+
 /** طبقة الوصول للبيانات (8.8.3): التكاليف ومدخلات تكلفة المشروع — القراية من legacy_records (قبل النقل وبعده بنفس الشكل) والمستندات من docs */
 @Injectable()
 export class CostsRepository {
@@ -23,13 +26,19 @@ export class CostsRepository {
     return this.subcontract.rows;
   }
   private general: { sig: string; rows: Record<string, unknown>[] } = { sig: '[]', rows: [] };
-  /** المصروفات المعتمدة المخصّصة لمشروع (من غير توزيع = على مشروعها؛ الموزّعة = نصيب كل مشروع). المسودة وبانتظار الاعتماد مش تكلفة */
+  /** المصروفات المعتمدة المخصّصة لمشروع (من غير توزيع = على مشروعها؛ الموزّعة = نصيب كل مشروع)، ومعاها إهلاك أصول المشروع وعمولات ومصادرات خطابات ضمانه. المسودة وبانتظار الاعتماد مش تكلفة */
   async generalRows(em: EntityManager = this.ds.manager): Promise<Record<string, unknown>[]> {
     const rows = await em.query(`SELECT x.id, coalesce(r.data->>'name', '') AS project, to_char(g.expense_date, 'YYYY-MM-DD') AS date, x.amount::text AS amount, g.description AS note, g.party_name AS party, g.code, g.boq_item_id::text AS "boqItemId"
       FROM (SELECT g.id::text AS id, g.id AS expense_id, g.project_id, g.total AS amount FROM general_expenses g WHERE g.project_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM general_expense_allocations a WHERE a.expense_id = g.id)
         UNION ALL SELECT a.expense_id::text || ':' || a.line_no, a.expense_id, a.project_id, a.amount FROM general_expense_allocations a) x
       JOIN general_expenses g ON g.id = x.expense_id AND g.status = 'معتمد'
-      JOIN legacy_records r ON r.collection = 'projects' AND r.id = x.project_id ORDER BY x.id`);
+      JOIN legacy_records r ON r.collection = 'projects' AND r.id = x.project_id
+      UNION ALL SELECT 'dep:' || r.id || ':' || l.project_id, coalesce(p.data->>'name', ''), to_char(r.run_date, 'YYYY-MM-DD'), sum(l.amount)::text, 'إهلاك أصول شهر ' || r.month, '', r.code, NULL
+      FROM depreciation_lines l JOIN depreciation_runs r ON r.id = l.run_id AND r.status = 'معتمد' JOIN legacy_records p ON p.collection = 'projects' AND p.id = l.project_id WHERE l.side = 'ops' GROUP BY r.id, l.project_id, p.data
+      UNION ALL SELECT 'gar:' || e.id, coalesce(p.data->>'name', ''), to_char(e.event_date, 'YYYY-MM-DD'), (e.commission + CASE WHEN e.kind = 'seize' THEN e.cover + e.extra ELSE 0 END)::text,
+        CASE WHEN e.kind = 'seize' THEN 'مصادرة خطاب ضمان ' ELSE 'عمولة خطاب ضمان ' END || g.code, coalesce(g.issuer, ''), e.code, NULL
+      FROM guarantee_events e JOIN client_guarantees g ON g.id = e.guarantee_id JOIN legacy_records p ON p.collection = 'projects' AND p.id = e.project_id
+      WHERE ${GUARANTEE_COST} ORDER BY 1`);
     const sig = JSON.stringify(rows);
     if (sig !== this.general.sig) this.general = { sig, rows };
     return this.general.rows;
@@ -50,7 +59,10 @@ export class CostsRepository {
   }
   /** مجمع المصاريف الإدارية: المصروفات المعتمدة على حسابات 6 اللي مش على مشروع */
   async adminPool(from: string, to: string): Promise<string> {
-    return (await this.ds.query(`SELECT coalesce(sum(g.total), 0)::text AS s FROM general_expenses g JOIN gl_accounts a ON a.id = g.account_id
+    return (await this.ds.query(`SELECT (coalesce((SELECT sum(l.amount) FROM depreciation_lines l JOIN depreciation_runs r ON r.id = l.run_id WHERE r.status = 'معتمد' AND l.side = 'admin' AND r.run_date BETWEEN $1::date AND $2::date), 0)
+        + coalesce((SELECT sum(e.commission + CASE WHEN e.kind = 'seize' THEN e.cover + e.extra ELSE 0 END) FROM guarantee_events e WHERE e.status = 'معتمد' AND e.event_date BETWEEN $1::date AND $2::date
+            AND ((e.kind IN ('issue', 'renew') AND (e.tender OR e.project_id IS NULL)) OR (e.kind = 'seize' AND e.account_key = 'expense.penalties' AND e.project_id IS NULL))), 0)
+        + coalesce(sum(g.total), 0))::text AS s FROM general_expenses g JOIN gl_accounts a ON a.id = g.account_id
       WHERE g.status = 'معتمد' AND g.project_id IS NULL AND a.code LIKE '6%' AND NOT EXISTS (SELECT 1 FROM general_expense_allocations x WHERE x.expense_id = g.id)
         AND g.expense_date BETWEEN $1::date AND $2::date`, [from, to]))[0].s;
   }
@@ -60,9 +72,10 @@ export class CostsRepository {
   }
   /** تكلفة مراكز التشغيل: سندات المجموعة 5 المعتمدة اللي مركزها مش مشروع (المخصّصة لمشروع محسوبة على مشروعها) */
   costByCenter(from: string, to: string): Promise<{ center: string | null; amount: string }[]> {
-    return this.ds.query(`SELECT g.cost_center_id AS center, sum(g.total)::text AS amount FROM general_expenses g JOIN gl_accounts a ON a.id = g.account_id
+    return this.ds.query(`SELECT center, sum(amount)::text AS amount FROM (SELECT g.cost_center_id AS center, g.total AS amount FROM general_expenses g JOIN gl_accounts a ON a.id = g.account_id
       WHERE g.status = 'معتمد' AND g.project_id IS NULL AND a.code LIKE '5%' AND NOT EXISTS (SELECT 1 FROM general_expense_allocations x WHERE x.expense_id = g.id)
-        AND g.expense_date BETWEEN $1::date AND $2::date GROUP BY 1`, [from, to]);
+        AND g.expense_date BETWEEN $1::date AND $2::date
+      UNION ALL SELECT l.cost_center_id, l.amount FROM depreciation_lines l JOIN depreciation_runs r ON r.id = l.run_id WHERE r.status = 'معتمد' AND l.side = 'ops' AND l.project_id IS NULL AND r.run_date BETWEEN $1::date AND $2::date) x GROUP BY 1`, [from, to]);
   }
   /** المرحّل في الأستاذ على المجموعة 5 لكل مركز تكلفة (من غير إقفال السنة وعكسه) — للمطابقة مع التكلفة الفعلية */
   ledgerByCenter(from: string, to: string): Promise<{ center: string | null; project_id: string | null; net: string }[]> {

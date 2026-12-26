@@ -255,13 +255,13 @@ export class GlService {
   }
   /** للاختيار في شاشات الدفع (الدفعات والمستحقات): الخزاين الشغّالة بس — لأي حد بيشوف الدفعات أو المستحقات أو الخزاين */
   async treasuryOptions(u: AuthUser) {
-    if (!['gl.treasury', 'ledger.payments', 'workerDues', 'clients.collections', 'subcontractors.home', 'expenses', 'gl.journals'].some((p) => hasPagePermission(u.permissions, p, 'view'))) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية' });
+    if (!['gl.treasury', 'ledger.payments', 'workerDues', 'clients.collections', 'subcontractors.home', 'expenses', 'gl.journals', 'gl.assets', 'clients.guarantees'].some((p) => hasPagePermission(u.permissions, p, 'view'))) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية' });
     return this.treasuryChoices(u);
   }
   /** الخزاين الشغّالة، ومعاها «المتاح» للي بيسجّل حركة فلوس (أو بيشوف الخزاين) بس */
   async treasuryChoices(u: AuthUser) {
     const rows = (await this.repo.treasuries()).filter((t) => t.active);
-    const see = hasPagePermission(u.permissions, 'gl.treasury', 'view') || ['ledger.payments', 'workerDues', 'clients.collections', 'subcontractors.home', 'expenses', 'gl.journals'].some((p) => hasPagePermission(u.permissions, p, 'add'));
+    const see = hasPagePermission(u.permissions, 'gl.treasury', 'view') || ['ledger.payments', 'workerDues', 'clients.collections', 'subcontractors.home', 'expenses', 'gl.journals', 'gl.assets', 'clients.guarantees'].some((p) => hasPagePermission(u.permissions, p, 'add'));
     return { required: rows.length > 0, rows: await Promise.all(rows.map(async (t) => ({ id: t.id as string, code: t.code as string, name: t.name as string, kind: t.kind as string, kindLabel: labelOf(TREASURY_KINDS, t.kind),
       available: see ? (await this.funds.available(t.account_id)).available.toFixed() : null }))) };
   }

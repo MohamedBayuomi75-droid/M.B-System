@@ -25,7 +25,7 @@ describe('web section order', () => {
   it('merges accounting and accounts in one section, with financial reports under reports', () => {
     expect(NAV_SECTIONS.some((s) => s.id === 'gl')).toBe(false);
     expect(NAV_SECTIONS.find((s) => s.id === 'accounts')!.label).toBe('المحاسبة والحسابات');
-    expect(keys('accounts')).toEqual(['expenses', 'costs', 'hub.revenue', 'hub.payments', 'hub.banks', 'gl.journals', 'hub.ledger']);
+    expect(keys('accounts')).toEqual(['expenses', 'costs', 'hub.revenue', 'hub.payments', 'hub.banks', 'hub.assets', 'gl.journals', 'hub.ledger']);
     expect(keys('accounts')).not.toContain('gl.reports');
     expect(keys('accounts')).not.toContain('gl.activation');
     expect(WEB_ONLY_PAGES.map(([k]) => k)).not.toContain('gl.activation'); // الدفتر مفعّل دايماً: مفيش بوابة تفعيل في القايمة

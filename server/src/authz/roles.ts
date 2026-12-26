@@ -23,12 +23,12 @@ export const PAGES = [
   // المحاسبة العامة (المرحلة 10، DEC-0148) — شاشات جديدة بس
   'gl.accounts', 'gl.costCenters', 'gl.periods', 'gl.journals', 'gl.treasury', 'gl.reports',
   // المحاسبة 1: كل تبويب بقى صفحة بمفتاحها؛ بيورث صلاحية الصفحة الأم لحد ما المدير يخصّصه (GL_PAGE_PARENT)
-  'gl.posting', 'gl.opening', 'gl.statements', 'gl.reconciliation', 'gl.activation',
+  'gl.posting', 'gl.opening', 'gl.statements', 'gl.reconciliation', 'gl.activation', 'gl.assets',
   // كشوف الحسابات الموحّدة (صفحة قراءة بس؛ كل endpoint بيفرض صلاحيته)
   'reports.statements',
 ] as const;
 /** مفتاح الصفحة الجديدة ← الصفحة الأم اللي بيورث منها لو مفيش تخصيص للمستخدم (يعني محدش بيفقد وصول ولا بياخد زيادة) */
-export const GL_PAGE_PARENT: Record<string, string> = { 'gl.posting': 'gl.journals', 'gl.opening': 'gl.journals', 'gl.statements': 'gl.reports', 'gl.reconciliation': 'gl.reports', 'reports.statements': 'accounts.reports' };
+export const GL_PAGE_PARENT: Record<string, string> = { 'gl.posting': 'gl.journals', 'gl.opening': 'gl.journals', 'gl.assets': 'gl.journals', 'gl.statements': 'gl.reports', 'gl.reconciliation': 'gl.reports', 'reports.statements': 'accounts.reports' };
 
 export type PageKey = (typeof PAGES)[number];
 export const PAGE_ACTIONS = ['view', 'add', 'edit', 'delete'] as const;

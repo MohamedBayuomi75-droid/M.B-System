@@ -15,11 +15,12 @@ export const maxUploadBytes = () => Math.round(Number(process.env.ATTACH_MAX_MB 
 interface Row { id: string; owner_collection: string; owner_id: string; filename: string; kind: string; mime: string; size_bytes: string; sha256: string; created_at: Date; version: number; version_of: string | null; superseded_at: Date | null }
 const toDto = (r: Row): AttachmentDto => ({ id: r.id, collection: r.owner_collection, recordId: r.owner_id, filename: r.filename, kind: r.kind, mime: r.mime, size: Number(r.size_bytes), sha256: r.sha256, createdAt: new Date(r.created_at).toISOString(), version: r.version ?? 1, versionOf: r.version_of ?? null, supersededAt: r.superseded_at ? new Date(r.superseded_at).toISOString() : null });
 /** مستندات العملاء الجديدة اللي تقبل مرفقات: اسم المجموعة (زي مسار الـ API) ← جدولها وصفحة صلاحيتها */
-export const CLIENT_DOC_OWNERS: Record<string, { table: string; page: string }> = {
+export const CLIENT_DOC_OWNERS: Record<string, { table: string; page: string; noArchive?: boolean }> = {
   'client-contracts': { table: 'client_contracts', page: 'clients.contracts' }, 'client-certificates': { table: 'client_certificates', page: 'clients.invoices' },
   'client-collections': { table: 'client_collections', page: 'clients.collections' }, 'client-guarantees': { table: 'client_guarantees', page: 'clients.guarantees' },
   'client-boqs': { table: 'client_boqs', page: 'clients.boqs' }, 'client-surveys': { table: 'client_surveys', page: 'clients.workSurveys' },
   'general-expenses': { table: 'general_expenses', page: 'expenses' },
+  'fixed-assets': { table: 'fixed_assets', page: 'gl.assets', noArchive: true }, 'received-guarantees': { table: 'received_guarantees', page: 'clients.guarantees' },
 };
 const COLS = 'id, owner_collection, owner_id, filename, kind, mime, size_bytes, sha256, created_at, version, version_of, superseded_at';
 
@@ -82,7 +83,7 @@ export class AttachmentsService {
     const pages = user.permissions.pages;
     const all = user.permissions.manageUsers;
     const scoped = user.role === 'admin' || !user.projectScope || (!!r?.project_id && user.projectScope.includes(r.project_id));
-    if (!r || !scoped || !(all || pages[o.page]?.view || pages['clients.archive']?.view)) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'السجل غير موجود' });
+    if (!r || !scoped || !(all || pages[o.page]?.view || (!o.noArchive && pages['clients.archive']?.view))) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'السجل غير موجود' });
     if (mode === 'write') {
       if (!all && !pages[o.page]?.edit) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'ليس لديك صلاحية تعديل هذه البيانات' });
       if (r.status === 'ملغي') throw new BadRequestException({ statusCode: 400, code: 'CANCELLED', message: 'المستند ملغي — مفيش إضافة مرفقات' });

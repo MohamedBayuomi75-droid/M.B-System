@@ -23,7 +23,7 @@ const ROWS: Screen[][] = [
   [
     { id: 'costs', icon: '🧮', title: 'تكاليف المشاريع والعُهد', sub: 'تكاليف المواقع والمعدات وعُهد المشرفين', links: [['/costs', 'costs', 'التكاليف والعُهد']] },
     { id: 'revenue', icon: '📥', title: 'الإيرادات والفوترة', sub: 'المستخلصات والتحصيل', links: [['/revenue', 'hub.revenue', 'الإيرادات']] },
-    { id: 'assets', icon: '🛡️', title: 'الأصول الثابتة وخطابات الضمان', sub: 'خطابات الضمان وتأمينات العقود', links: [['/client-guarantees', 'clients.guarantees', 'خطابات الضمان']], note: 'سجل الأصول الثابتة والإهلاك لسه ما اتبناش' },
+    { id: 'assets', icon: '🛡️', title: 'الأصول الثابتة وخطابات الضمان', sub: 'سجل الأصول والإهلاك الشهري، وخطابات الضمان الصادرة والواردة', links: [['/accounting/assets', 'hub.assets', 'الأصول وخطابات الضمان']] },
   ],
   [
     { id: 'journals', icon: '✍️', title: 'القيود اليومية', sub: 'القيود اليدوية وقيود المستندات', links: [['/accounting/journals', 'gl.journals', 'القيود']] },

@@ -20,7 +20,7 @@ const BRANCHES: Record<string, string> = { '511': 'material', '512': 'labor', '5
 /** حسابات بتتغذّى تلقائياً من مصدر تاني (مستحقات، مخزن، وقود، فواتير…) — الإدخال اليدوي عليها يعمل عدّ مزدوج */
 export const AUTO_FED_KEYS: readonly string[] = [
   'cost.materials', 'cost.direct_purchases', 'cost.labor', 'cost.site_staff', 'cost.equipment', 'cost.fuel', 'cost.maintenance', 'cost.supply',
-  'cost.subcontractors', 'cost.labor_office', 'cost.contracting_insurance', 'cost.inventory_variance',
+  'cost.subcontractors', 'cost.depreciation', 'cost.labor_office', 'cost.contracting_insurance', 'cost.inventory_variance',
   'expense.admin_salaries', 'expense.social_insurance', 'expense.discount_allowed',
 ];
 

@@ -6,7 +6,7 @@ import { CostLedgerRepository } from './cost-ledger.repository';
 import { COST_CENTER_KINDS } from './gl-rules';
 import { CostLedgerLinesQuery, CostLedgerQuery } from './gl.dto';
 
-const SOURCE_LABELS: Record<string, string> = { 'expense-item': 'مصروف عام ببند', 'expense-prepaid': 'إهلاك مدفوع مقدماً', manual: 'قيد يدوي' };
+const SOURCE_LABELS: Record<string, string> = { 'expense-item': 'مصروف عام ببند', 'expense-prepaid': 'إهلاك مدفوع مقدماً', manual: 'قيد يدوي', 'asset-depreciation': 'إهلاك الأصول الشهري', 'asset-disposal': 'بيع / استبعاد أصل', 'guarantee-event': 'خطابات الضمان' };
 const KIND_LABELS: Record<string, string> = { ...Object.fromEntries(COST_CENTER_KINDS.map((k) => [k.code, k.label])), none: 'بدون مركز تكلفة' };
 const m = (v: unknown) => Money.of(String(v ?? '0')).toFixed();
 

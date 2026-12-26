@@ -16,6 +16,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   }, [m, u, body || null, tok || adminTok]);
   const up = (collection, id, set) => ({ collection, id, op: 'upsert', baseRev: 0, set: { id, ...set } });
   const texts = (sel) => page.evaluate((sel) => [...document.querySelectorAll(sel)].map((x) => x.textContent.trim()), sel);
+  const pick = async (id, text) => { const box = page.locator(`mb-select:has(#${id})`); await box.locator('.mbs-tr').click(); await box.locator('.mbs-sb input').fill(text); await box.locator('.mbs-opt', { hasText: text }).first().click(); };
   const day = (o) => new Date(Date.now() + o * 86400000).toISOString().slice(0, 10);
 
   eq((await api('POST', '/api/sync', { changes: [up('clients.customers', 'cu1', { name: 'عميل تجريبي' }), up('projects', 'pA', { name: 'مشروع ألف', status: 'active' })] })).status, 200, 'بيانات مصطنعة');
@@ -27,7 +28,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   await page.goto(url + '/app/client-guarantees'); await page.waitForSelector('#gaTable', { timeout: 20000 }); await settle(300);
   eq(await texts('.ga-eff'), ['منتهي'], '«منتهي» محسوبة من التاريخ');
   await page.click('#btnNewGar'); await page.waitForSelector('#gaModal');
-  await page.selectOption('#gafCust', 'cu1'); await page.selectOption('#gafProj', 'pA');
+  await pick('gafCust', 'عميل تجريبي'); await pick('gafProj', 'مشروع ألف');
   await page.fill('#gafLetter', 'LG-77'); await page.fill('#gafIssuer', 'بنك تجريبي'); await page.fill('#gafAmount', '50000.5'); await page.fill('#gafExpiry', day(20));
   await page.click('#btnSaveGar'); await settle(900);
   const codes = await texts('#gaTable tbody tr td:first-child');

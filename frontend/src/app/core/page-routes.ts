@@ -87,6 +87,7 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'hub.revenue', label: 'الإيرادات', icon: 'trending_up', target: 'angular', path: '/revenue', anyOf: RECEIVABLE_PAGES },
   { key: 'hub.payments', label: 'المستحقات', icon: 'payments', target: 'angular', path: '/hub/payments', anyOf: ['workerDues', 'subcontractors.home'] },
   { key: 'hub.banks', label: 'الخزاين والبنوك', icon: 'account_balance', target: 'angular', path: '/hub/banks', anyOf: ['gl.treasury', 'ledger.payments'] },
+  { key: 'hub.assets', label: 'الأصول الثابتة وخطابات الضمان', icon: 'domain', target: 'angular', path: '/accounting/assets', anyOf: ['gl.assets', 'clients.guarantees'] },
   { key: 'gl.cheques', label: 'الشيكات', icon: 'request_quote', target: 'angular', path: '/accounting/cheques', permission: 'gl.treasury' },
   { key: 'gl.transfers', label: 'التحويلات البنكية', icon: 'swap_horiz', target: 'angular', path: '/accounting/transfers', permission: 'gl.treasury' },
   { key: 'gl.pay', label: 'دفع جديد', icon: 'payments', target: 'angular', path: '/accounting/pay', permission: 'ledger.payments' },

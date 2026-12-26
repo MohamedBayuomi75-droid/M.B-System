@@ -44,6 +44,10 @@ export class FundsRepository {
       + ${legacy('workerPayments', 'worker-payment', "r.data->>'type' = 'pay'")}
       + coalesce((SELECT sum(s.amount) FROM subcontractor_payments s, o WHERE s.status = 'سارية' AND coalesce(s.method, '') <> 'شيك' AND ${mine('s.treasury_id')}
           AND to_char(s.pay_date, 'YYYY-MM-DD') >= o.d AND NOT ${posted('subcontractor-payment', 's.id::text')}), 0)
+      + coalesce((SELECT sum(a.cost) FROM fixed_assets a, o WHERE a.fund = 'treasury' AND a.status IN ('نشط', 'مستبعد', 'مباع') AND ${mine('a.treasury_id')}
+          AND to_char(a.acquire_date, 'YYYY-MM-DD') >= o.d AND NOT ${posted('asset-acquisition', 'a.id::text')}), 0)
+      + coalesce((SELECT sum(CASE WHEN e.kind = 'seize' THEN e.extra ELSE e.cover + e.commission END) FROM guarantee_events e, o WHERE e.status = 'معتمد' AND e.kind IN ('issue', 'renew', 'seize') AND ${mine('e.treasury_id')}
+          AND to_char(e.event_date, 'YYYY-MM-DD') >= o.d AND NOT ${posted('guarantee-event', 'e.id::text')}), 0)
       + coalesce((SELECT sum(c.amount) FROM cheque_settlements c WHERE c.status = 'مسجّل' AND c.direction = 'out' AND c.outcome = 'cleared' AND ${mine('c.treasury_id')}
           AND NOT ${posted('cheque-settlement', 'c.id::text')}), 0))::text AS s`, [accountId]))[0].s;
   }

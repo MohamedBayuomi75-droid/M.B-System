@@ -15,7 +15,7 @@ export const ENTITY_LABEL: Record<string, string> = {
   attachments: 'المرفقات', dailyTasks: 'المهام اليومية', followUps: 'متابعة المواعيد', followDepts: 'أقسام المتابعة', delegations: 'التفويضات', $doc: 'الإعدادات والقوائم',
   // أحداث الموديولات (aggregate_type)
   project: 'المشاريع', worker: 'العمال', leave: 'الإجازات', cost: 'التكاليف', payment: 'صرف العمالة', daily: 'اليوميات', 'field-item': 'بنود السلامة والجودة',
-  'supplier-invoice': 'فواتير الموردين', 'supplier-payment': 'مدفوعات الموردين', 'gl-journal': 'قيود المحاسبة', 'gl-opening': 'الأرصدة الافتتاحية', 'gl-posting-batch': 'الترحيل للمحاسبة',
+  'supplier-invoice': 'فواتير الموردين', 'supplier-payment': 'مدفوعات الموردين', 'gl-journal': 'قيود المحاسبة', 'fixed-asset': 'الأصول الثابتة', client_guarantees: 'خطابات الضمان', received_guarantees: 'خطابات الضمان الواردة', 'gl-opening': 'الأرصدة الافتتاحية', 'gl-posting-batch': 'الترحيل للمحاسبة',
   // أحداث الأمان والإدارة (entity)
   users: 'المستخدمين', auth: 'الدخول', approvals: 'الاعتمادات', tax: 'الضرايب', formula: 'المعادلات', stock: 'المخزون',
 };
@@ -24,6 +24,7 @@ const OP: Record<string, string> = { insert: 'إضافة', update: 'تعديل',
 const VERB: Record<string, string> = {
   created: 'إنشاء', updated: 'تعديل', deleted: 'حذف', posted: 'ترحيل', cancelled: 'إلغاء', canceled: 'إلغاء', closed: 'قفل', reopened: 'إعادة فتح', submitted: 'إرسال للاعتماد',
   approved: 'اعتماد', rejected: 'رفض', reversed: 'عكس', voided: 'إلغاء', paid: 'صرف', allocated: 'ربط', transferred: 'نقل', imported: 'استيراد', synced: 'مزامنة',
+  'disposal-created': 'تسجيل بيع / استبعاد', 'disposal-approved': 'اعتماد بيع / استبعاد', 'disposal-rejected': 'رفض بيع / استبعاد', 'disposal-cancelled': 'إلغاء بيع / استبعاد',
 };
 const ACTION: Record<string, string> = {
   'auth.login': 'تسجيل دخول', 'auth.login_failed': 'محاولة دخول فاشلة', 'auth.logout': 'تسجيل خروج', 'auth.logout_all': 'خروج من كل الأجهزة', 'auth.account_locked': 'قفل الحساب',

@@ -25,6 +25,7 @@ export const WEB_ONLY_PAGES: readonly [string, string][] = [
   ['hub.revenue', 'الإيرادات'],
   ['hub.payments', 'المستحقات'],
   ['hub.banks', 'الخزاين والبنوك'],
+  ['hub.assets', 'الأصول الثابتة وخطابات الضمان'],
   ['gl.cheques', 'الشيكات'],
   ['gl.transfers', 'التحويلات البنكية'],
   ['gl.pay', 'دفع جديد'],
@@ -34,7 +35,7 @@ export const WEB_ONLY_PAGES: readonly [string, string][] = [
 /** «المخازن والموردين» (طلب المستخدم 2026-12-22): بترتيب خط سير الشغل — المورد ثم الفاتورة ثم المخزن ثم المرتجع */
 const SUPPLY_PAGES = ['ledger.suppliers', 'ledger.invoices', 'warehouses.home', 'ledger.returns', 'ledger.quarterly'];
 /** قسم «المحاسبة والحسابات»: الدفتر العام ثم الحسابات الفرعية (المستحقات والدفعات والمصاريف والتكاليف والإيرادات). التقارير المالية في قسم التقارير */
-const ACCOUNTING_PAGES = ['expenses', 'costs', 'hub.revenue', 'hub.payments', 'hub.banks', 'gl.journals', 'hub.ledger'];
+const ACCOUNTING_PAGES = ['expenses', 'costs', 'hub.revenue', 'hub.payments', 'hub.banks', 'hub.assets', 'gl.journals', 'hub.ledger'];
 const made = (id: string, label: string, keys: readonly string[]): LegacyNavSection => ({ id, label, pages: keys.map(page) });
 
 export const NAV_SECTIONS: readonly LegacyNavSection[] = [

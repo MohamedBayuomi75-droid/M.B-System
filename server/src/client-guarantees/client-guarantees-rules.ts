@@ -1,6 +1,13 @@
 import { Money } from '../common/money';
 
 export const TYPES = ['ضمان ابتدائي (مناقصة)', 'ضمان دفعة مقدمة', 'ضمان حسن تنفيذ', 'ضمان أعمال صيانة', 'ضمان نهائي', 'ضمان احتجاز', 'خطاب ضمان بنكي', 'أخرى'] as const;
+export const TENDER_TYPE = TYPES[0];
+export const PENDING = 'بانتظار الاعتماد';
+/** حسابات المصادرة وتسييل الخطاب الوارد اللي المستخدم بيختار منها */
+export const SEIZE_ACCOUNTS = [{ key: 'expense.penalties', label: '6512 غرامات وجزاءات' }, { key: 'cost.guarantee_fees', label: '5161 مصاريف خطابات الضمان (على المشروع)' }] as const;
+export const INCOME_ACCOUNTS = [{ key: 'income.compensation', label: '4216 تعويضات محصّلة' }, { key: 'income.misc', label: '4213 إيرادات متنوعة' }] as const;
+export const RECEIVED_TYPES = ['ضمان نهائي / حسن تنفيذ', 'ضمان دفعة مقدمة', 'ضمان ابتدائي', 'ضمان أعمال صيانة', 'أخرى'] as const;
+export const isDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d;
 export const ALERT_DAYS = 30;
 export const codeOf = (y: number, n: number) => `GR-${y}-${String(n).padStart(5, '0')}`;
 export const year = (d: Date = new Date()) => d.getUTCFullYear();

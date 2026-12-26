@@ -17,7 +17,7 @@ const BUCKETS: [string, string, Side, string[], string][] = [
   ['prepayments', 'دفعات مقدمة', 'receivable', ['1243', '1249'], '/accounting/reports'],
   ['inventory', 'المخزون', 'asset', ['123'], '/warehouses'],
   ['otherReceivable', 'مدينون وتأمينات', 'receivable', ['12'], '/accounting/reports'],
-  ['fixed', 'الأصول الثابتة (بالصافي)', 'asset', ['111', '112'], '/accounting/reports'],
+  ['fixed', 'الأصول الثابتة (بالصافي)', 'asset', ['111', '112'], '/accounting/assets'],
   ['wip', 'مشروعات تحت التنفيذ وأصول أخرى', 'asset', ['1'], '/accounting/reports'],
   ['suppliers', 'الموردين', 'payable', ['2211', '2214'], '/accounting/reports'],
   ['subcontractors', 'مقاولي الباطن', 'payable', ['2212', '2213'], '/subcontractors'],
