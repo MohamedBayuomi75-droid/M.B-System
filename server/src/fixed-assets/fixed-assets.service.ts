@@ -2,11 +2,13 @@ import { Injectable } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth.types';
 import { Money } from '../common/money';
 import { TransactionRunner } from '../common/transaction';
+import { AssetPayable, AssetPayablesService } from '../gl/asset-payables.service';
 import { AutoPostingService } from '../gl/auto-posting.service';
 import { FundsService } from '../gl/funds.service';
 import { GlService } from '../gl/gl.service';
 import { NumberingService } from '../numbering/numbering.service';
 import { PartyActiveService } from '../party-status/party-active.service';
+import { AssetPaymentsService } from './asset-payments.service';
 import { assertDecider, bad, can, conflict, depOf, forbid, notFound, reasonOf, scoped, statusOf } from './fixed-assets.common';
 import type { AssetActionDto, AssetListQuery, CreateAssetDto, DisposalDto, DisposalQuery, UpdateAssetDto } from './fixed-assets.dto';
 import { AssetRow, DisposalRow, FixedAssetsRepository, Tx } from './fixed-assets.repository';
@@ -21,9 +23,9 @@ const OPEN_FIELDS = ['rev', 'name', 'salvage', 'lifeMonths', 'annualRate', 'cost
 @Injectable()
 export class FixedAssetsService {
   constructor(private readonly repo: FixedAssetsRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly auto: AutoPostingService, private readonly funds: FundsService,
-    private readonly gl: GlService, private readonly partyActive: PartyActiveService) {}
+    private readonly gl: GlService, private readonly partyActive: PartyActiveService, private readonly payables: AssetPayablesService, private readonly pays: AssetPaymentsService) {}
 
-  private view(u: AuthUser, a: AssetRow) {
+  private view(u: AuthUser, a: AssetRow, open?: AssetPayable) {
     const cat = CATEGORIES.find((c) => c.code === a.category)!, d = depOf(a), accumulated = Money.of(a.opening_accumulated).plus(a.depreciated), side = sideOf(a.cc_kind), out = a.status === SOLD || a.status === SCRAPPED;
     const decide = a.status === PENDING && a.created_by !== u.id && a.updated_by !== u.id;
     return { id: a.id, code: a.code, name: a.name, category: a.category, categoryLabel: cat.label, account: cat.account, accumulatedAccount: cat.accumulated, expenseAccount: SIDE_ACCOUNT[side], acquireDate: a.acquire_date, cost: a.cost, salvage: a.salvage,
@@ -31,7 +33,9 @@ export class FixedAssetsService {
       nbv: (out ? Money.zero() : Money.of(a.cost).minus(accumulated)).toFixed(), lastMonth: a.last_month, costCenterId: a.cost_center_id, costCenterName: a.cc_name, equipmentId: a.equipment_id, equipmentName: a.equipment_name,
       fund: a.fund, fundLabel: FUNDS.find((f) => f.code === a.fund)!.label, treasuryId: a.treasury_id, treasuryName: a.treasury_name, supplierId: a.supplier_id, supplierName: a.supplier_name, reference: a.reference, notes: a.notes,
       status: a.status, displayStatus: statusOf(a), rejectReason: a.reject_reason, cancelReason: a.cancel_reason, rev: a.rev, disposal: a.disposal,
-      can: { edit: can(u, 'edit') && [PENDING, REJECTED, ACTIVE].includes(a.status), approve: decide && !!u.docActions?.approve, reject: decide && !!u.docActions?.reject, dispose: can(u, 'edit') && a.status === ACTIVE && !a.disposal,
+      /** المتبقي للمورد على 2216، والمنتظر الاعتماد منه */
+      payable: a.fund === 'credit' && [ACTIVE, SOLD, SCRAPPED].includes(a.status) ? { remaining: open?.remaining ?? '0.000000', pending: open?.pending ?? '0.000000', available: open?.available ?? '0.000000' } : null,
+      can: { edit: can(u, 'edit') && [PENDING, REJECTED, ACTIVE].includes(a.status), approve: decide && !!u.docActions?.approve, reject: decide && !!u.docActions?.reject, pay: can(u, 'add') && !!open && !Money.of(open.available).isZero(), dispose: can(u, 'edit') && a.status === ACTIVE && !a.disposal,
         cancel: can(u, 'edit') && ([PENDING, REJECTED].includes(a.status) || (a.status === ACTIVE && !!u.docActions?.cancel)) } };
   }
   /** لازم خزنة فعلية: من غيرها الحركة هتتسجّل ومش هتلاقي حساب تترحّل عليه */
@@ -43,7 +47,8 @@ export class FixedAssetsService {
   }
 
   async list(u: AuthUser, q: AssetListQuery) {
-    const all = (await this.repo.assets()).filter((a) => scoped(u, a.project_id)).map((a) => this.view(u, a));
+    const [assets, open] = await Promise.all([this.repo.assets(), this.payables.open()]), openOf = new Map(open.filter((o) => o.assetId).map((o) => [o.assetId!, o]));
+    const all = assets.filter((a) => scoped(u, a.project_id)).map((a) => this.view(u, a, openOf.get(a.id)));
     const live = all.filter((a) => a.status === ACTIVE), sum = (k: 'cost' | 'accumulated' | 'nbv') => Money.sum(live.map((a) => a[k])).toFixed();
     const s = (q.q || '').trim().toLowerCase();
     const rows = all.filter((a) => (!q.category || a.category === q.category) && (!q.status || a.displayStatus === q.status) && (!s || [a.code, a.name, a.equipmentName, a.costCenterName, a.supplierName, a.reference].some((x) => String(x ?? '').toLowerCase().includes(s))));
@@ -57,9 +62,10 @@ export class FixedAssetsService {
   }
   async get(u: AuthUser, id: string) {
     const a = await this.must(u, id);
-    const [lines, disposals, journal] = await Promise.all([this.repo.assetLines(id), this.repo.disposals(id), this.repo.acquisitionJournal(id)]);
+    const credit = a.fund === 'credit';
+    const [lines, disposals, journal, open, payments] = await Promise.all([this.repo.assetLines(id), this.repo.disposals(id), this.repo.acquisitionJournal(id), credit ? this.payables.one(a.supplier_id!, id) : null, credit ? this.pays.ofAsset(u, id) : []]);
     const names = await this.repo.userNames([a.created_by, a.approved_by, ...disposals.flatMap((d) => [d.created_by, d.approved_by])]);
-    return { ...this.view(u, a), journal, createdBy: names.get(a.created_by) ?? '', approvedBy: names.get(a.approved_by ?? '') ?? '', lines, disposals: disposals.map((d) => this.disposalView(u, d, names)) };
+    return { ...this.view(u, a, open ?? undefined), payments, journal, createdBy: names.get(a.created_by) ?? '', approvedBy: names.get(a.approved_by ?? '') ?? '', lines, disposals: disposals.map((d) => this.disposalView(u, d, names)) };
   }
 
   // ---------- البطاقة
@@ -159,6 +165,7 @@ export class FixedAssetsService {
       if (a.status === ACTIVE && !u.docActions?.cancel) throw forbid('إلغاء أصل معتمد محتاج صلاحية «إلغاء»');
       if (a.last_month) throw conflict('الأصل اتشغّل له إهلاك — الغِ تشغيلات الإهلاك الأول، أو سجّل بيع/استبعاد', 'HAS_DEPRECIATION');
       if (a.disposal) throw conflict('الأصل عليه بيع أو استبعاد — الغِه الأول', 'HAS_DISPOSAL');
+      if (await this.repo.hasPayments(id, em)) throw conflict('الأصل عليه سداد للمورد — الغِ السداد الأول', 'HAS_PAYMENTS');
       await this.repo.update(em, 'fixed_assets', id, { status: CANCELLED, cancel_reason: reason });
       await this.numbering.cancel(em, ASSET_DOC, id, u.id, reason);
       await this.repo.addEvent(em, 'fixed-asset.cancelled', id, { id, code: a.code, reason }, u.id);

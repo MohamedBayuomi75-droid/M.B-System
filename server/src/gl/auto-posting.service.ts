@@ -6,6 +6,7 @@ import { Money } from '../common/money';
 import { TransactionRunner } from '../common/transaction';
 import { NumberingService } from '../numbering/numbering.service';
 import { cairoTodayIso } from '../parties/parties.service';
+import { beforeOpening, insideOpening } from '../data/opening-lock';
 import { monthEnd } from './accruals';
 import type { Tx } from './funds.repository';
 import { FundsService } from './funds.service';
@@ -47,11 +48,21 @@ export class AutoPostingService {
     return this.postEntries(em, (await this.build(em, docs)).entries, u);
   }
 
+  /** بعد ترحيل الافتتاحي: مفيش مستند جديد أو متعدّل بتاريخ قبل تاريخ القطع */
+  async assertAfterOpening(em: Tx | undefined, date: string): Promise<void> {
+    const od = await this.repo.openingDate(em);
+    if (od && date < od) throw beforeOpening(od);
+  }
+  /** المستند الساري اللي قبل تاريخ القطع محسوب في الافتتاحي — إلغاؤه بيكسر المطابقة */
+  async assertNotInOpening(em: Tx, date: string): Promise<void> {
+    const od = await this.repo.openingDate(em);
+    if (od && date < od) throw insideOpening(od);
+  }
+
   /** قبل الاعتماد النهائي: لو قيد المستند هيقع في فترة مقفولة، الاعتماد نفسه مايتمّش */
   async assertPeriodOpen(em: Tx, docType: string, date: string): Promise<void> {
+    await this.assertAfterOpening(em, date);
     if (!(await this.approved(em, [docType])).has(docType)) return;
-    const od = await this.repo.openingDate(em);
-    if (od && date < od) return;
     if ((await this.repo.periodStatus(date, em)) === 'closed') throw this.closed(date);
   }
 

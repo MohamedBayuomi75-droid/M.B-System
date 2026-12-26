@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsInt, IsOptional, IsString, Length, Matches, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, Min } from 'class-validator';
 import { IsMoneyString } from '../common/money.validators';
 import { CATEGORIES, DISPOSAL_KINDS, FUNDS } from './fixed-assets-rules';
 
@@ -60,6 +60,15 @@ export class DisposalDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 100) treasuryId?: string | null;
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 200) buyer?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 2000) reason?: string;
+}
+export class AssetPaymentDto {
+  @ApiPropertyOptional({ description: 'الأصل اللي بيتسدد (أو supplierId للرصيد الافتتاحي على 2216)' }) @IsOptional() @IsUUID() assetId?: string;
+  @ApiPropertyOptional({ description: 'السداد من الرصيد الافتتاحي للمورد على 2216' }) @IsOptional() @IsString() @Length(1, 100) supplierId?: string;
+  @ApiProperty() @Matches(DATE) date: string;
+  @ApiProperty({ example: '25000' }) @IsMoneyString() amount: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 100) treasuryId?: string | null;
+  @ApiPropertyOptional({ description: 'رقم التحويل أو الإيصال' }) @IsOptional() @IsString() @Length(0, 200) reference?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 2000) notes?: string;
 }
 export class AssetListQuery {
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 100) q?: string;

@@ -10,7 +10,7 @@ const LABOR = ['worker', 'driver', 'supervisor'];
  */
 export const CONTROL_PARTIES: Record<string, { types: string[]; required: boolean }> = {
   'ar.control': { types: ['customer'], required: true }, 'ar.retention': { types: ['customer'], required: true }, 'ar.advances': { types: ['customer'], required: true },
-  'ap.control': { types: ['supplier'], required: true }, 'advances.suppliers': { types: ['supplier'], required: true },
+  'ap.control': { types: ['supplier'], required: true }, 'advances.suppliers': { types: ['supplier'], required: true }, 'ap.assets': { types: ['supplier'], required: true },
   'ap.subcontractors': { types: ['subcontractor'], required: true }, 'ap.retention': { types: ['subcontractor'], required: true },
   'payroll.workers_payable': { types: LABOR, required: true }, 'advances.workers': { types: LABOR, required: true },
   'payroll.employees_payable': { types: ['employee'], required: true }, 'advances.employees': { types: ['employee'], required: true },

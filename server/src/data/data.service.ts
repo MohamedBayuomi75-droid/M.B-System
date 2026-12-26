@@ -13,6 +13,7 @@ import {
   DocChangeDto, FIELD_RE, RecordChangeDto, SyncRequestDto, SyncResponseDto, WriteAccessDto,
 } from './data.dto';
 import { isFinancialField } from './financial-fields';
+import { assertOpeningLock, OpeningWrite } from './opening-lock';
 import { assertNotPosted, PlannedWrite, PostedOptions } from './posted-guard';
 import { canRead, canWrite, hiddenFields, inProjectScope, isAnyEditor, projectIdsOf, stripHidden, WriteAction } from './policy';
 
@@ -244,6 +245,11 @@ export class DataService {
       }
       await assertNotPosted(qr, plans.flatMap((p): PlannedWrite[] => (p.kind === 'restore' || p.kind === 'update' || p.kind === 'delete'
         ? [{ collection: p.c.collection, id: p.c.id, kind: p.kind, fields: p.kind === 'update' ? p.fields : [], system: system.has(`${p.c.collection}\u0000${p.c.id}`) }] : [])), opts.posted);
+      await assertOpeningLock(qr, plans.flatMap((p): OpeningWrite[] => {
+        if (p.kind === 'noop' || p.kind === 'conflict') return [];
+        const k = `${p.c.collection}\u0000${p.c.id}`;
+        return [{ collection: p.c.collection, before: rows.get(k)?.data ?? null, after: p.kind === 'delete' ? null : p.data, fields: p.kind === 'update' ? p.fields : [], system: system.has(k) }];
+      }), !!opts.posted?.relabel);
       if (opts.public && this.publicRules) {
         await this.publicRules(qr, plans.flatMap((p): PublicWrite[] => (p.kind === 'insert' || p.kind === 'restore' || p.kind === 'update'
           ? [{ collection: p.c.collection, id: p.c.id, before: p.kind === 'update' ? p.row.data : null, after: p.data, fields: p.fields }] : [])));

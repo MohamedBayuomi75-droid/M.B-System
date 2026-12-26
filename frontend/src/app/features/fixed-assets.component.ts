@@ -1,6 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { fmtDate } from '../core/legacy-format';
 import { formatCost } from '../core/money';
@@ -51,6 +52,7 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
                 <button type="button" class="btn btn-outline btn-sm fa-open" (click)="show(a.id)">التفاصيل</button>
                 @if (a.can.approve) { <button type="button" class="btn btn-primary btn-sm fa-approve" [disabled]="busy()" (click)="decide(API + '/' + a.id, a, 'approve')">اعتماد</button> }
                 @if (a.can.reject) { <button type="button" class="btn btn-outline btn-sm fa-reject" [disabled]="busy()" (click)="decide(API + '/' + a.id, a, 'reject')">رفض</button> }
+                @if (a.can.pay) { <button type="button" class="btn btn-outline btn-sm fa-pay" (click)="openPay(payOf(a))">سداد المورد</button> }
                 @if (a.can.edit) { <button type="button" class="btn btn-outline btn-sm fa-edit" (click)="openEdit(a)">تعديل</button> }
                 @if (a.can.dispose) { <button type="button" class="btn btn-outline btn-sm fa-dispose" (click)="openDispose(a)">بيع / استبعاد</button> }
                 @if (a.can.cancel) { <button type="button" class="btn btn-outline btn-sm fa-cancel" [disabled]="busy()" (click)="decide(API + '/' + a.id, a, 'cancel')">إلغاء</button> }
@@ -59,6 +61,25 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
           } @empty { <tr><td colspan="11" style="text-align:center;color:var(--ink-soft);padding:24px;">لا توجد أصول مسجّلة</td></tr> }
         </tbody>
       </table></div>
+
+      <div class="card" id="payBox" style="margin-top:18px;padding:14px;">
+        <h3 class="section-title" style="margin-top:0;">المستحق لموردي الأصول (2216)</h3>
+        <div class="table-wrap"><table class="data-table" id="dueTable">
+          <thead><tr><th>المورد</th><th>الأصل</th><th>تاريخ الشراء</th><th>الإجمالي</th><th>المتبقي</th><th>منه بانتظار الاعتماد</th><th></th></tr></thead>
+          <tbody>@for (r of due(); track r.supplierId + r.assetId) { <tr><td>{{ r.supplierName }}</td><td>{{ r.assetId ? r.assetCode + ' ' : '' }}{{ r.assetName }}</td><td>{{ r.assetId ? fmtDate(r.date) : '—' }}</td><td>{{ money(r.total) }}</td><td class="due-left"><b>{{ money(r.remaining) }}</b></td><td>{{ zero(r.pending) ? '—' : money(r.pending) }}</td>
+            <td>@if (canPay() && !zero(r.available)) { <button type="button" class="btn btn-primary btn-sm due-pay" (click)="openPay(r)">سداد</button> }</td></tr> } @empty { <tr><td colspan="7" style="text-align:center;color:var(--ink-soft);padding:18px;">مفيش مستحق لموردين عن شراء أصول</td></tr> }</tbody>
+        </table></div>
+        <h3 class="section-title">السدادات</h3>
+        <div class="table-wrap"><table class="data-table" id="payTable">
+          <thead><tr><th>الرقم</th><th>المورد</th><th>الأصل</th><th>التاريخ</th><th>المبلغ</th><th>الخزنة / البنك</th><th>الحالة</th><th>القيد</th><th>سجّله / اعتمده</th><th></th></tr></thead>
+          <tbody>@for (r of pays(); track r.id) { <tr [attr.data-ap]="r.id"><td>{{ r.code }}</td><td>{{ r.supplierName }}</td><td>{{ r.assetCode ? r.assetCode + ' ' : '' }}{{ r.assetName }}</td><td>{{ fmtDate(r.date) }}</td><td><b>{{ money(r.amount) }}</b></td><td>{{ r.treasuryName }}{{ r.reference ? ' — ' + r.reference : '' }}</td><td class="ap-st">{{ r.status }}@if (r.rejectReason || r.cancelReason) { <div style="font-size:.8em;">{{ r.rejectReason || r.cancelReason }}</div> }</td><td>{{ r.journal || '—' }}</td><td>{{ r.createdBy }}{{ r.approvedBy ? ' / ' + r.approvedBy : '' }}</td>
+            <td><div class="fa-acts">
+              @if (r.can.approve) { <button type="button" class="btn btn-primary btn-sm ap-approve" [disabled]="busy()" (click)="decide(API + '/payments/' + r.id, r, 'approve')">اعتماد</button> }
+              @if (r.can.reject) { <button type="button" class="btn btn-outline btn-sm ap-reject" [disabled]="busy()" (click)="decide(API + '/payments/' + r.id, r, 'reject')">رفض</button> }
+              @if (r.can.cancel) { <button type="button" class="btn btn-outline btn-sm ap-cancel" [disabled]="busy()" (click)="decide(API + '/payments/' + r.id, r, 'cancel')">إلغاء</button> }
+            </div></td></tr> } @empty { <tr><td colspan="10" style="text-align:center;color:var(--ink-soft);padding:18px;">لسه مفيش سدادات</td></tr> }</tbody>
+        </table></div>
+      </div>
 
       <div class="card" id="depBox" style="margin-top:18px;padding:14px;">
         <h3 class="section-title" style="margin-top:0;">تشغيل إهلاك الشهر</h3>
@@ -164,6 +185,19 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
               <div><b>سجّله</b>{{ x.createdBy }}</div><div><b>اعتمده</b>{{ x.approvedBy || '—' }}</div><div><b>ملاحظات</b>{{ x.notes || '—' }}</div>
               @if (x.rejectReason || x.cancelReason) { <div><b>السبب</b>{{ x.rejectReason || x.cancelReason }}</div> }
             </div>
+            @if (x.payable; as due) {
+              <h4 class="section-title">سداد المورد — المتبقي <span id="faDue">{{ money(due.remaining) }}</span></h4>
+              @if (x.can.pay) { <button type="button" class="btn btn-primary btn-sm" id="btnPayAsset" style="margin-bottom:8px;" (click)="openPay(payOf(x))">سداد</button> }
+              <div class="table-wrap"><table class="data-table" id="faPays">
+          <thead><tr><th>الرقم</th><th>المورد</th><th>الأصل</th><th>التاريخ</th><th>المبلغ</th><th>الخزنة / البنك</th><th>الحالة</th><th>القيد</th><th>سجّله / اعتمده</th><th></th></tr></thead>
+          <tbody>@for (r of x.payments; track r.id) { <tr [attr.data-ap]="r.id"><td>{{ r.code }}</td><td>{{ r.supplierName }}</td><td>{{ r.assetCode ? r.assetCode + ' ' : '' }}{{ r.assetName }}</td><td>{{ fmtDate(r.date) }}</td><td><b>{{ money(r.amount) }}</b></td><td>{{ r.treasuryName }}{{ r.reference ? ' — ' + r.reference : '' }}</td><td class="ap-st">{{ r.status }}@if (r.rejectReason || r.cancelReason) { <div style="font-size:.8em;">{{ r.rejectReason || r.cancelReason }}</div> }</td><td>{{ r.journal || '—' }}</td><td>{{ r.createdBy }}{{ r.approvedBy ? ' / ' + r.approvedBy : '' }}</td>
+            <td><div class="fa-acts">
+              @if (r.can.approve) { <button type="button" class="btn btn-primary btn-sm ap-approve" [disabled]="busy()" (click)="decide(API + '/payments/' + r.id, r, 'approve')">اعتماد</button> }
+              @if (r.can.reject) { <button type="button" class="btn btn-outline btn-sm ap-reject" [disabled]="busy()" (click)="decide(API + '/payments/' + r.id, r, 'reject')">رفض</button> }
+              @if (r.can.cancel) { <button type="button" class="btn btn-outline btn-sm ap-cancel" [disabled]="busy()" (click)="decide(API + '/payments/' + r.id, r, 'cancel')">إلغاء</button> }
+            </div></td></tr> } @empty { <tr><td colspan="10" style="text-align:center;color:var(--ink-soft);padding:18px;">لسه مفيش سدادات</td></tr> }</tbody>
+        </table></div>
+            }
             @if (x.disposals.length) {
               <h4 class="section-title">البيع والاستبعاد</h4>
               <div class="table-wrap"><table class="data-table" id="dsTable"><thead><tr><th>الرقم</th><th>النوع</th><th>التاريخ</th><th>صافي القيمة</th><th>المتحصل</th><th>ربح / خسارة</th><th>الحالة</th><th>القيد</th><th></th></tr></thead><tbody>
@@ -181,13 +215,36 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
           </div>
         </div>
       </div>
+    }
+
+    @if (pf(); as pm) {
+      <div class="modal-overlay" id="apModal" (click)="pf.set(null)">
+        <div class="modal" style="max-width:760px;" (click)="$event.stopPropagation()">
+          <div class="modal-header"><h3>سداد {{ pm.r.supplierName }} — {{ pm.r.assetId ? pm.r.assetCode + ' ' : '' }}{{ pm.r.assetName }}</h3><button type="button" class="modal-close" (click)="pf.set(null)">×</button></div>
+          <div class="modal-body">
+            <div class="alert gx-hint">المتاح للسداد {{ money(pm.r.available) }}. القيد: مدين 2216 باسم المورد، دائن الخزنة أو البنك — بيترحّل بعد اعتماد مستخدم تاني.</div>
+            <div class="form-grid gx-row">
+              <label class="gx-f">المبلغ *<input class="input" type="number" min="0" step="any" id="apAmount" [(ngModel)]="pm.amount" /></label>
+              <label class="gx-f">التاريخ *<input class="input gx-date" type="date" id="apDate" [attr.data-text]="dateText(pm.date)" [(ngModel)]="pm.date" /></label>
+              <div class="gx-f"><span>الخزنة / البنك (المتاح) *</span><mb-select inputId="apTr" [search]="true" ariaLabel="الخزنة أو البنك" placeholder="اختر الخزنة أو البنك" [options]="treasuries()" [(ngModel)]="pm.treasuryId" /></div>
+            </div>
+            <div class="form-grid gx-row">
+              <label class="gx-f">رقم التحويل / الإيصال<input class="input" id="apRef" [(ngModel)]="pm.reference" /></label>
+              <label class="gx-f">ملاحظات<input class="input" id="apNotes" [(ngModel)]="pm.notes" /></label>
+            </div>
+          </div>
+          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="pf.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveAp" [disabled]="busy()" (click)="savePay()">حفظ وإرسال للاعتماد</button></div>
+        </div>
+      </div>
     }`,
 })
 export class FixedAssetsComponent implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly route = inject(ActivatedRoute);
   private readonly toast = new LegacyToast();
   readonly API = API;
   readonly d = signal<R>(null); readonly o = signal<R>(null); readonly p = signal<R>(null); readonly runs = signal<R[]>([]); readonly tr = signal<TreasuryOption[]>([]);
+  readonly due = signal<R[]>([]); readonly pays = signal<R[]>([]); readonly canPay = signal(false); readonly pf = signal<R>(null);
   readonly f = signal<R>(null); readonly s = signal<R>(null); readonly x = signal<R>(null);
   readonly error = signal(''); readonly pErr = signal(''); readonly busy = signal(false);
   q = ''; category = ''; status = '';
@@ -209,6 +266,7 @@ export class FixedAssetsComponent implements OnInit {
     const od: string | null = this.o().openingDate; // الشهر المقترح مايبقاش قبل الأرصدة الافتتاحية
     if (od && `${this.year}-${String(this.month).padStart(2, '0')}` < od.slice(0, 7)) { this.year = +od.slice(0, 4); this.month = +od.slice(5, 7); }
     await this.reload();
+    const open = this.route.snapshot.queryParamMap.get('open'); if (open) await this.show(open);
   }
   private get(url: string, params?: HttpParams) { return firstValueFrom(this.http.get<R>(url, { params })); }
   private seq = 0; private pSeq = 0; private cSeq = 0;
@@ -223,7 +281,8 @@ export class FixedAssetsComponent implements OnInit {
     catch (err) { if (my === this.pSeq) { this.p.set(null); this.pErr.set(errorMessage(err, 'تعذر حساب الإهلاك')); } }
   }
   private async reload() {
-    await Promise.all([this.load(), this.preview(), this.get(`${API}/depreciation/runs`).then((r) => this.runs.set(r.rows)).catch(() => this.runs.set([])), loadTreasuryOptions(this.http).then((r) => this.tr.set(r))]);
+    await Promise.all([this.load(), this.preview(), this.get(`${API}/depreciation/runs`).then((r) => this.runs.set(r.rows)).catch(() => this.runs.set([])), loadTreasuryOptions(this.http).then((r) => this.tr.set(r)),
+      this.get(`${API}/payments`).then((r) => { this.due.set(r.open); this.pays.set(r.rows); this.canPay.set(r.can.add); }).catch(() => undefined)]);
     const x = this.x(); if (x) await this.show(x.id);
   }
   /** تنفيذ حركة وتحديث الشاشة؛ true = نجحت */
@@ -274,6 +333,15 @@ export class FixedAssetsComponent implements OnInit {
   async saveDispose() {
     const m = this.s();
     if (await this.act(() => firstValueFrom(this.http.post(`${API}/${m.a.id}/disposals`, { rev: m.a.rev, kind: m.kind, date: m.date, proceeds: String(m.proceeds || '0'), treasuryId: m.treasuryId || undefined, buyer: m.buyer || undefined, reason: m.reason || undefined }, idem())), 'اتسجّلت الحركة وبانتظار الاعتماد', 'تعذر الحفظ')) this.s.set(null);
+  }
+  payOf = (a: R): R => ({ assetId: a.id, assetCode: a.code, assetName: a.name, supplierId: a.supplierId, supplierName: a.supplierName, available: a.payable.available });
+  openPay(r: R) { this.pf.set({ r, amount: String(r.available).replace(/\.?0+$/, ''), date: todayIso(), treasuryId: this.tr().length === 1 ? this.tr()[0].id : '', reference: '', notes: '' }); }
+  async savePay() {
+    const m = this.pf(), str = (v: unknown) => String(v ?? '').trim();
+    if (!str(m.amount)) { this.toast.show('اكتب المبلغ'); return; }
+    if (!m.treasuryId) { this.toast.show('اختر الخزنة أو البنك'); return; }
+    const body = { ...(m.r.assetId ? { assetId: m.r.assetId } : { supplierId: m.r.supplierId }), date: m.date, amount: str(m.amount), treasuryId: m.treasuryId, reference: str(m.reference), notes: str(m.notes) };
+    if (await this.act(() => firstValueFrom(this.http.post(`${API}/payments`, body, idem())), 'اتسجّل السداد وبانتظار الاعتماد', 'تعذر حفظ السداد')) this.pf.set(null);
   }
   tools = (): ToolsSpec => ({ title: 'سجل الأصول الثابتة', file: 'الأصول-الثابتة.xlsx', head: ['الكود', 'الأصل', 'الفئة', 'تاريخ الشراء', 'مركز التكلفة', 'التكلفة', 'مجمع الإهلاك', 'صافي القيمة', 'القسط الشهري', 'الحالة'], numCols: [5, 6, 7, 8],
     rows: (this.d()?.rows ?? []).map((a: R) => [a.code, a.name, a.categoryLabel, a.acquireDate, a.costCenterName, a.cost, a.accumulated, a.nbv, a.monthly, a.displayStatus]) });

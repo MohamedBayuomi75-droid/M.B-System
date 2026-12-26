@@ -7,32 +7,33 @@ import { employeeRow, equipmentRow, laborRow, supervisorStatement } from '../due
 import { statementF05 } from '../supplier-payments/payment-rules';
 import { DUES_COLLECTIONS, sharedDuesCtx } from './accruals';
 import type { J } from './gl-rules';
+import { AssetPayablesService, OPENING_PAYABLE_DATE } from './asset-payables.service';
 import { bucketOf, fifo, summarize, type Bucket } from './open-items-rules';
 import { OpenItemsRepository, Rec } from './open-items.repository';
 import { SubledgerService, SubledgerType } from './subledger.service';
 
 export type Side = 'receivable' | 'payable';
 export interface Action { type: string; [k: string]: string | null }
-interface Doc { kind: string; kindLabel: string; partyId: string; partyName: string; projectId: string | null; ref: string; date: string; dueDate: string | null; amount: string; action: Action }
+interface Doc { kind: string; kindLabel: string; partyId: string; partyName: string; projectId: string | null; ref: string; date: string; dueDate: string | null; amount: string; action: Action; pending?: string; available?: string }
 export interface OpenRow extends Doc { age: number; bucket: Bucket; overdue: boolean }
 
 const LABELS: Record<string, string> = { certificate: 'مستخلص عميل', supply: 'مستخلص توريد', revenue: 'فاتورة إيراد', bounced: 'شيك مرتد', supplier: 'فاتورة مورد', opening: 'رصيد افتتاحي', sub: 'مستخلص مقاول باطن',
-  expense: 'مصروف آجل', worker: 'مستحقات عامل', driver: 'مستحقات سواق', supervisor: 'مستحقات مشرف', employee: 'مرتب موظف', equipment: 'إيجار معدة' };
+  expense: 'مصروف آجل', asset: 'شراء أصل ثابت', worker: 'مستحقات عامل', driver: 'مستحقات سواق', supervisor: 'مستحقات مشرف', employee: 'مرتب موظف', equipment: 'إيجار معدة' };
 /** تقارير المحاسبة بتشوف كل الذمم؛ وغيرها كل واحد بيشوف الجزء اللي صفحته عنده */
 const RECEIVABLE_PAGES = ['gl.reports', 'clients.collections', 'clients.accounts'];
-const PAYABLE_PAGES = { suppliers: ['ledger.payments', 'ledger.suppliers'], subs: ['subcontractors.home'], expenses: ['expenses'], dues: ['workerDues'] };
+const PAYABLE_PAGES = { suppliers: ['ledger.payments', 'ledger.suppliers'], subs: ['subcontractors.home'], expenses: ['expenses'], assets: ['gl.assets'], dues: ['workerDues'] };
 export const OPEN_ITEMS_PAGES = [...RECEIVABLE_PAGES, ...Object.values(PAYABLE_PAGES).flat()];
 type PayablePart = keyof typeof PAYABLE_PAGES;
 const s = (v: unknown) => (v == null ? '' : String(v));
 
 /**
  * الذمم الموحّدة: قراءة وتجميع من نفس أرصدة الأقسام (من غير دفتر موازي).
- * «لينا»: مستخلصات العملاء والتوريد وفواتير الإيراد الآجلة. «علينا»: الموردين ومقاولي الباطن والمصاريف الآجلة والمستحقات.
+ * «لينا»: مستخلصات العملاء والتوريد وفواتير الإيراد الآجلة. «علينا»: الموردين ومقاولي الباطن والمصاريف الآجلة والتزامات شراء الأصول والمستحقات.
  * الدفعات اللي على الحساب (من غير مستند) بتقفل الأقدم الأول.
  */
 @Injectable()
 export class OpenItemsService {
-  constructor(private readonly repo: OpenItemsRepository, private readonly subledger: SubledgerService) {}
+  constructor(private readonly repo: OpenItemsRepository, private readonly subledger: SubledgerService, private readonly assetPayables: AssetPayablesService) {}
 
   async summary(u: AuthUser, side: Side, asOfQ?: string) {
     const can = (pages: string[]) => pages.some((p) => hasPagePermission(u.permissions, p, 'view')), all = can(['gl.reports']);
@@ -77,10 +78,13 @@ export class OpenItemsService {
   }
 
   private async payable(parts: Set<PayablePart>, upTo: string, asOf?: string) {
-    const [suppliers, subs, expenses] = await Promise.all([parts.has('suppliers') ? this.suppliers(upTo) : [], parts.has('subs') ? this.subcontractors(upTo) : { docs: [], held: [] }, parts.has('expenses') ? this.repo.creditExpenses(upTo) : []]);
+    const [suppliers, subs, expenses, assets] = await Promise.all([parts.has('suppliers') ? this.suppliers(upTo) : [], parts.has('subs') ? this.subcontractors(upTo) : { docs: [], held: [] }, parts.has('expenses') ? this.repo.creditExpenses(upTo) : [], parts.has('assets') ? this.assetPayables.open(upTo) : []]);
     const exp: Doc[] = expenses.map((r) => ({ kind: 'expense', kindLabel: LABELS.expense, partyId: s(r.doc_id), partyName: s(r.party_name) || s(r.description), projectId: (r.project_id as string | null) ?? null,
       ref: s(r.code), date: s(r.date), dueDate: (r.due_date as string | null) ?? null, amount: Money.of(s(r.amount)).toFixed(), action: { type: 'expense-payment', expenseId: s(r.doc_id), rev: s(r.rev) } }));
-    return { docs: [...suppliers, ...subs.docs, ...exp, ...(parts.has('dues') ? await this.dues(asOf) : [])], held: subs.held };
+    // التزام شراء الأصل (2216) باسم المورد والأصل؛ السداد المنتظر الاعتماد مش مخصوم من المتبقي وبيظهر جنبه
+    const ast: Doc[] = assets.map((a) => ({ kind: 'asset', kindLabel: a.assetId ? LABELS.asset : 'شراء أصول — رصيد افتتاحي', partyId: a.supplierId, partyName: a.supplierName, projectId: a.projectId, ref: a.assetId ? `${a.assetCode} ${a.assetName}` : '—', date: a.assetId ? a.date : OPENING_PAYABLE_DATE,
+      dueDate: null, amount: a.remaining, pending: a.pending, available: a.available, action: { type: 'asset-payment', assetId: a.assetId, supplierId: a.assetId ? null : a.supplierId } }));
+    return { docs: [...suppliers, ...subs.docs, ...exp, ...ast, ...(parts.has('dues') ? await this.dues(asOf) : [])], held: subs.held };
   }
 
   /** المورد: الإجمالي = رصيد كشف الحساب (F-05) بالظبط؛ المدفوع على فاتورة بيقفلها، والباقي (على الحساب ومرتجعات) الأقدم الأول */

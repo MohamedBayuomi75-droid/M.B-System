@@ -98,6 +98,17 @@ describe('12.4 SoD matrix across document types', () => {
     expect((await post(`${G}/posting/batches/${b.id}/post`, { rev: b.rev }, fm1.token)).body.status).toBe('posted');
   });
 
+  it('stock-adjustment: the keeper does not approve own adjustment; one person one level; posted only after final approval', async () => {
+    await configure('stock-adjustment', 'تسوية مخزنية', 'warehouses.home', keeper, whMgr, cfo);
+    const a = (await post('/api/v1/stock/adjustments', { kind: 'increase', itemId: 'it1', locationId: 'L1', qty: '4', reason: 'اختبار فصل المهام' }, keeper.token)).body;
+    const s = (await post(`/api/v1/stock/adjustments/${a.id}/submit`, { rev: a.rowVersion ?? a.rev }, keeper.token)).body;
+    const reqId = s.approvalRequestId ?? (await get(`/api/v1/stock/adjustments/${a.id}`)).approvalRequestId;
+    expect((await get(`/api/v1/stock/adjustments/${a.id}`)).movementId ?? null).toBeNull();
+    await decide('stock-adjustment', reqId, keeper, whMgr, cfo);
+    const done = await get(`/api/v1/stock/adjustments/${a.id}`);
+    expect(done.movementId).toBe(`adj-${a.id}`); // الترحيل الآلي بعد الاعتماد النهائي بس (B-51 §2.6)
+  });
+
   it('gl-opening: the preparer neither approves nor posts', async () => {
     await configure('gl-opening', 'الأرصدة الافتتاحية', 'gl.journals', acc, fm1, fm2);
     const O = `${G}/opening`;
@@ -112,17 +123,6 @@ describe('12.4 SoD matrix across document types', () => {
     expect(cur.status).toBe('approved');
     expect((await post(`${O}/${s.id}/post`, { rev: cur.rev }, acc.token)).status).toBeGreaterThanOrEqual(400);
     expect((await post(`${O}/${s.id}/post`, { rev: cur.rev }, fm1.token)).body.status).toBe('posted');
-  });
-
-  it('stock-adjustment: the keeper does not approve own adjustment; one person one level; posted only after final approval', async () => {
-    await configure('stock-adjustment', 'تسوية مخزنية', 'warehouses.home', keeper, whMgr, cfo);
-    const a = (await post('/api/v1/stock/adjustments', { kind: 'increase', itemId: 'it1', locationId: 'L1', qty: '4', reason: 'اختبار فصل المهام' }, keeper.token)).body;
-    const s = (await post(`/api/v1/stock/adjustments/${a.id}/submit`, { rev: a.rowVersion ?? a.rev }, keeper.token)).body;
-    const reqId = s.approvalRequestId ?? (await get(`/api/v1/stock/adjustments/${a.id}`)).approvalRequestId;
-    expect((await get(`/api/v1/stock/adjustments/${a.id}`)).movementId ?? null).toBeNull();
-    await decide('stock-adjustment', reqId, keeper, whMgr, cfo);
-    const done = await get(`/api/v1/stock/adjustments/${a.id}`);
-    expect(done.movementId).toBe(`adj-${a.id}`); // الترحيل الآلي بعد الاعتماد النهائي بس (B-51 §2.6)
   });
 
   it('field items: whoever opened an item cannot close it', async () => {

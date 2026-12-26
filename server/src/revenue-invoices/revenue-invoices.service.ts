@@ -61,6 +61,7 @@ export class RevenueInvoicesService {
     const treasuryId = d.settlement === 'cash' ? await this.gl.resolveTreasury(d.treasuryId) : null;
     if (d.settlement === 'cash' && !treasuryId) throw bad('TREASURY_REQUIRED', 'اختار الخزنة أو البنك اللي استلم الفلوس');
     const id = await this.tx.run(async (em) => {
+      await this.auto.assertAfterOpening(em, date);
       const id = await this.repo.newId(em), y = date.slice(0, 4);
       const n = await this.numbering.issue(em, `${REVENUE_DOC_TYPE}:${y}`, REVENUE_DOC_TYPE, id, u.id);
       await this.repo.insert(em, { id, code: `RI-${y}-${String(n).padStart(5, '0')}`, kind: d.kind, customer_id: d.customerId, project_id: d.projectId ?? null, invoice_date: date, due_date: dueDate,
@@ -117,6 +118,7 @@ export class RevenueInvoicesService {
       const r = await this.locked(u, id, d.rev, em);
       if (r.status === 'ملغي') throw new ConflictException(err(409, 'NOT_CANCELLABLE', 'الفاتورة ملغاة'));
       if (Money.of(r.collected ?? '0').cmp('0') > 0) throw new ConflictException(err(409, 'HAS_COLLECTIONS', 'الفاتورة عليها تحصيل — ألغي التحصيل الأول'));
+      if (r.status === 'معتمد') await this.auto.assertNotInOpening(em, r.invoice_date);
       await this.repo.update(em, id, { status: 'ملغي', cancel_reason: reason });
       await this.numbering.cancel(em, REVENUE_DOC_TYPE, id, u.id, reason);
       await this.auto.reverse(em, 'revenue-invoice', id, u, reason);

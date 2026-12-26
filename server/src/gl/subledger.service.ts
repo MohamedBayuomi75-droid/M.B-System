@@ -10,12 +10,15 @@ export type { SubledgerType } from './subledger.repository';
 /**
  * رصيد طرف على حساب مراقبة واحد (العميل موجب = لينا، والمقاول موجب = علينا):
  *  - `docs`: مستنداته. `opening`: الباقي من الافتتاحي اللي مالوش مستند (رصيد بطاقة العميل، أو القيد الافتتاحي المرحَّل ناقص المستندات القديمة اللي هو مغطّيها).
+ *    لو الافتتاحي المرحَّل مش مغطّي المستندات القديمة، المستندات بتفضل بقيمتها كاملة، فالفرق بيظهر «مش مفسّر» في المطابقة وما بيتغطّاش.
  *  - `card`: رصيد البطاقة اللي لسه مش في الدفتر. `unposted`: مستندات لسه مش في الدفتر.
  */
 export interface Position { docs: Money; opening: Money; card: Money; unposted: Money }
 export interface PartyPositions { partyId: string; name: string; code: string; keys: Map<string, Position> }
 export const SUBLEDGER_KEYS: Record<SubledgerType, string[]> = { customer: ['ar.control', 'ar.retention', 'ar.advances'], subcontractor: ['ap.subcontractors', 'ap.retention'] };
 export const positionBalance = (p: Position) => p.docs.plus(p.opening);
+/** الافتتاحي مغطّي المستندات القديمة: في نفس اتجاهها ومش أقل منها */
+const covers = (opening: Money, old: Money) => old.isZero() || (opening.isNegative() === old.isNegative() && opening.abs().cmp(old.abs()) >= 0);
 const s = (v: unknown) => String(v ?? '').trim();
 const amount = (v: unknown) => { const x = s(v); return /^-?\d+(\.\d+)?$/.test(x) ? Money.of(x) : Money.zero(); };
 
@@ -27,15 +30,24 @@ export class SubledgerService {
   async positions(type: SubledgerType, asOf: string): Promise<PartyPositions[]> {
     const posted = await this.src.openingDate();
     const from = posted && posted <= asOf ? posted : null;
-    const [effects, openings, list, cards] = await Promise.all([this.repo.effects(type, asOf, from), from ? this.repo.openings(type, asOf) : [], this.parties.list(type), type === 'customer' && !from ? this.src.rows('clients.customers') : []]);
+    const [effects, openings, list, cards] = await Promise.all([this.repo.effects(type, asOf, from), from ? this.repo.openings(type, asOf) : [], this.parties.list(type), type === 'customer' ? this.src.rows('clients.customers') : []]);
     const out = new Map<string, PartyPositions>(list.map((p) => [p.id, { partyId: p.id, name: p.name, code: p.code, keys: new Map() }]));
     const at = (id: string, key: string): Position => {
       const p = out.get(id) ?? out.set(id, { partyId: id, name: id, code: '', keys: new Map() }).get(id)!;
       return p.keys.get(key) ?? p.keys.set(key, { docs: Money.zero(), opening: Money.zero(), card: Money.zero(), unposted: Money.zero() }).get(key)!;
     };
-    for (const e of effects) { const p = at(e.party_id, e.key); p.docs = Money.of(e.docs); p.unposted = Money.of(e.unposted); p.opening = p.opening.minus(e.before_opening); }
-    for (const o of openings) { const p = at(o.party_id, o.key); p.opening = p.opening.plus(type === 'customer' ? o.balance : Money.of(o.balance).neg()); }
-    for (const c of cards) { const v = amount(c.data.openingBalance); if (!v.isZero()) { const p = at(c.id, 'ar.control'); p.opening = v; p.card = v; } }
+    for (const e of effects) { const p = at(e.party_id, e.key); p.docs = Money.of(e.docs); p.unposted = Money.of(e.unposted); }
+    // رصيد البطاقة: قبل الترحيل لسه برّه الدفتر، وبعده جزء من القديم اللي الافتتاحي المفروض يغطيه
+    for (const c of cards) { const v = amount(c.data.openingBalance); if (!v.isZero()) { const p = at(c.id, 'ar.control'); p.opening = v; if (!from) p.card = v; } }
+    if (from) {
+      const k = (id: string, key: string) => `${id}\u0000${key}`;
+      const docsBefore = new Map(effects.map((e) => [k(e.party_id, e.key), Money.of(e.before_opening)])), inLedger = new Map(openings.map((o) => [k(o.party_id, o.key), type === 'customer' ? Money.of(o.balance) : Money.of(o.balance).neg()]));
+      for (const o of openings) at(o.party_id, o.key);
+      for (const [id, party] of out) for (const [key, p] of party.keys) {
+        const old = docsBefore.get(k(id, key)) ?? Money.zero(), opening = inLedger.get(k(id, key)) ?? Money.zero();
+        if (covers(opening, old.plus(p.opening))) p.opening = opening.minus(old);
+      }
+    }
     return [...out.values()].filter((p) => p.keys.size);
   }
 

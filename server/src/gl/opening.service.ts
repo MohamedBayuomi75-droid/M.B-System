@@ -14,6 +14,7 @@ import { OpeningActionDto, OpeningLinesDto } from './gl.dto';
 import { J, labelOf } from './gl-rules';
 import { JOURNAL_STATUSES } from './journals.service';
 import { OpeningRepository } from './opening.repository';
+import { AssetPayablesService } from './asset-payables.service';
 import { CONTROL_PARTIES, PARTY_LABELS, PARTY_TYPES, partySide } from './parties';
 import { PartiesRepository, PartyRow } from './parties.repository';
 import { PostingRepository } from './posting.repository';
@@ -37,7 +38,7 @@ const dayBefore = (d: string) => { const x = new Date(`${d}T00:00:00Z`); x.setUT
 @Injectable()
 export class OpeningService implements OnModuleInit {
   constructor(private readonly repo: OpeningRepository, private readonly src: PostingRepository, private readonly tx: TransactionRunner, private readonly numbering: NumberingService, private readonly approvals: ApprovalsService,
-    private readonly parties: PartiesRepository, private readonly subledger: SubledgerService) {}
+    private readonly parties: PartiesRepository, private readonly subledger: SubledgerService, private readonly assetPayables: AssetPayablesService) {}
 
   onModuleInit() {
     this.approvals.onFinalStatus(OPENING_DOC_TYPE, async (e) => {
@@ -90,6 +91,10 @@ export class OpeningService implements OnModuleInit {
         out.push({ partyType: type, partyId: p.partyId, name: p.name, code: p.code, key, balance: partySide(type) === 'debit' ? v.neg() : v });
       }
     }
+    // أصول آجلة اتسجّلت قبل تاريخ القطع: التزامها على 2216 باسم المورد
+    const credit = new Map<string, { name: string; sum: Money }>();
+    for (const a of await this.assetPayables.open(prev)) { const x = credit.get(a.supplierId) ?? { name: a.supplierName, sum: Money.zero() }; credit.set(a.supplierId, { ...x, sum: x.sum.plus(a.remaining) }); }
+    for (const [id, x] of credit) out.push({ partyType: 'supplier', partyId: id, name: x.name, code: '', key: 'ap.assets', balance: x.sum });
     const rows = Object.fromEntries(await Promise.all(DUES_COLLECTIONS.map(async (n) => [n, await this.src.rows(n)] as const)));
     const c = duesCtx(rows, await this.src.settings());
     const add = (t: string, p: J, bal: string) => out.push({ partyType: t, partyId: p.id, name: String(p.name || p.code || p.id), code: String(p.code || ''), key: PAYABLE_KEY[t], balance: Money.of(bal) });
@@ -163,13 +168,16 @@ export class OpeningService implements OnModuleInit {
 
   /** المطابقة: رصيد كل طرف في الافتتاحي ↔ البرنامج يوم قبل التاريخ */
   private async check(s: J, lines: J[]) {
-    const sys = await this.systemBalances(s.as_of);
+    const all = await this.systemBalances(s.as_of);
+    // 2216 (شراء أصول) بيتطابق لوحده مع الأصول الآجلة المسجّلة؛ التزام مالوش أصل آجل في البرنامج مالوش رصيد يتقارن بيه
+    const assetKey = (type: string, id: string) => `${type}:${id}:assets`, sys = all.filter((b) => b.key !== 'ap.assets'), assetDocs = all.filter((b) => b.key === 'ap.assets');
     const open = new Map<string, Money>();
-    for (const l of lines) if (l.party_type) { const k = `${l.party_type}:${l.party_id}`; open.set(k, (open.get(k) ?? Money.zero()).plus(l.credit).minus(l.debit)); }
+    for (const l of lines) if (l.party_type) { const k = l.system_key === 'ap.assets' ? assetKey(l.party_type, l.party_id) : `${l.party_type}:${l.party_id}`; open.set(k, (open.get(k) ?? Money.zero()).plus(l.credit).minus(l.debit)); }
     const totals = new Map<string, (typeof sys)[number]>(); // الطرف اللي عنده أكتر من حساب (مستحق ومحتجز) بيتطابق بمجموعه
     for (const b of sys) { const k = `${b.partyType}:${b.partyId}`, x = totals.get(k); totals.set(k, x ? { ...x, balance: x.balance.plus(b.balance) } : b); }
     // طرف في الملف ومالوش أي رصيد في البرنامج
-    const extra = lines.filter((l) => l.party_type && !totals.has(`${l.party_type}:${l.party_id}`)).map((l) => ({ type: l.party_type as string, id: l.party_id as string }));
+    for (const b of assetDocs) totals.set(assetKey(b.partyType, b.partyId), { ...b, name: `${b.name} — شراء أصول (2216)` });
+    const extra = lines.filter((l) => l.party_type && l.system_key !== 'ap.assets' && !totals.has(`${l.party_type}:${l.party_id}`)).map((l) => ({ type: l.party_type as string, id: l.party_id as string }));
     const names = await this.parties.names(extra);
     for (const x of extra) { const k = `${x.type}:${x.id}`; totals.set(k, { partyType: x.type, partyId: x.id, name: names.get(k) ?? x.id, code: '', key: '', balance: Money.zero() }); }
     // العميل رصيده الطبيعي مدين فبيتعرض موجب لما يكون لينا

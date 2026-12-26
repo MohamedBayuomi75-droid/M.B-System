@@ -177,6 +177,7 @@ export class PostingService implements OnModuleInit {
     if (docType === 'asset-acquisition') return this.repo.assetDocs(from, to, em, id);
     if (docType === 'asset-depreciation') return this.repo.depreciationDocs(from, to, em, id);
     if (docType === 'asset-disposal') return this.repo.disposalDocs(from, to, em, id);
+    if (docType === 'asset-payment') return this.repo.assetPaymentDocs(from, to, em, id);
     if (docType === 'guarantee-event') return this.repo.guaranteeEventDocs(from, to, em, id);
     if (docType === 'expense-payment') return this.repo.expensePaymentDocs(from, to, em, id);
     if (docType === 'expense-prepaid') return this.repo.prepaidAmortDocs(from, to, em);

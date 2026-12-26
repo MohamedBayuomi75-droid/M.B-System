@@ -2,10 +2,13 @@ import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 
+/** اعتماد ورفض حركات الخطابات: للمدير المالي بحكم دوره، ولغيره بمنح الفعل للمستخدم. واللي سجّل الحركة مايعتمدهاش (في الخدمة) */
+export const mayDecide = (u: AuthUser, doc: 'approve' | 'reject'): boolean => u.role === 'financeManager' || !!u.docActions?.[doc];
+
 /** الصلاحية قبل فحص الجسم: من غير صلاحية = 403 مش 400 */
 function check(ctx: ExecutionContext, action: 'view' | 'add' | 'edit', doc?: 'approve' | 'reject'): boolean {
   const u: AuthUser | undefined = ctx.switchToHttp().getRequest().user;
-  if (!u || !(u.permissions.manageUsers || hasPagePermission(u.permissions, 'clients.guarantees', action)) || (doc && !u.docActions?.[doc]))
+  if (!u || !(u.permissions.manageUsers || hasPagePermission(u.permissions, 'clients.guarantees', action)) || (doc && !mayDecide(u, doc)))
     throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'مالكش صلاحية على خطابات الضمان' });
   return true;
 }

@@ -10,8 +10,8 @@ import { PAYABLE_PAGES, RECEIVABLE_PAGES } from '../core/page-routes';
 import { errorMessage, SessionService } from '../core/session.service';
 
 type Side = 'receivable' | 'payable';
-interface Action { type: string; customerId?: string; certificateId?: string | null; revenueInvoiceId?: string | null; supplierId?: string; invoiceId?: string | null; subcontractorId?: string; projectId?: string | null; expenseId?: string; personType?: string; personId?: string }
-interface Row { kind: string; kindLabel: string; partyName: string; ref: string; date: string; dueDate: string | null; amount: string; age: number; bucket: string; overdue: boolean; action: Action }
+interface Action { type: string; customerId?: string; certificateId?: string | null; revenueInvoiceId?: string | null; supplierId?: string; invoiceId?: string | null; subcontractorId?: string; projectId?: string | null; expenseId?: string; assetId?: string | null; personType?: string; personId?: string }
+interface Row { kind: string; kindLabel: string; partyName: string; ref: string; date: string; dueDate: string | null; amount: string; age: number; bucket: string; overdue: boolean; action: Action; /** سداد مسجّل وبانتظار الاعتماد (شراء الأصول) */ pending?: string; /** المتبقي ناقص المنتظر */ available?: string }
 interface Buckets { total: string; d30: string; d60: string; d90: string; over: string }
 interface Data { asOf: string; rows: Row[]; totals: Buckets; overdue: string; held: { partyName: string; amount: string }[]; heldTotal: string }
 type Treasury = Pick<TreasuryOption, 'id' | 'name' | 'kind' | 'available'>;
@@ -48,7 +48,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
               @for (r of rows(); track $index) {
                 <tr [class.oi-overdue]="r.overdue">
                   <td>{{ r.partyName }}</td><td>{{ r.kindLabel }}</td><td>{{ r.ref }}</td><td>{{ r.date === '1900-01-01' ? '—' : fmtDate(r.date) }}</td><td>{{ fmtDate(r.dueDate || '') || '—' }}</td>
-                  <td>{{ r.date === '1900-01-01' ? '—' : r.age }}</td><td>{{ money(r.amount) }}</td>
+                  <td>{{ r.date === '1900-01-01' ? '—' : r.age }}</td><td>{{ money(r.amount) }}@if (waiting(r)) { <div class="oi-wait">منه {{ money(r.pending!) }} بانتظار الاعتماد</div> }</td>
                   <td>@if (canPay(r)) { <button type="button" class="btn btn-outline btn-sm oi-pay" (click)="open(r)">{{ side() === 'receivable' ? 'تحصيل الآن' : 'سداد الآن' }}</button> }</td>
                 </tr>
               } @empty { <tr><td colspan="8" style="text-align:center;padding:24px;">مفيش مبالغ مفتوحة.</td></tr> }
@@ -68,13 +68,15 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
             <label>التاريخ <input class="input" type="date" id="oiDate" name="date" [(ngModel)]="f.date" required></label>
             @if (r.action.type === 'expense-payment') {
               <label>طريقة الدفع <select class="input" id="oiMethod" name="method" [(ngModel)]="f.method" (ngModelChange)="f.treasuryId = ''"><option value="cash">نقدي</option><option value="sites">عهدة موقع</option><option value="bank">بنك</option></select></label>
+            } @else if (r.action.type === 'asset-payment') {
+              <label>رقم التحويل / الإيصال <input class="input" id="oiRef" name="ref" [(ngModel)]="f.reference"></label>
             } @else if (r.action.type !== 'dues') {
               <label>طريقة الدفع <select class="input" id="oiMethod" name="method" [(ngModel)]="f.method"><option>نقدي</option><option>تحويل بنكي</option>@if (r.action.type !== 'client-collection') { <option>أخرى</option> }</select></label>
             }
             @if (choices().length) {
               <label>الخزنة / البنك <select class="input" id="oiTreasury" name="treasury" [(ngModel)]="f.treasuryId"><option value="">اختار…</option>@for (t of choices(); track t.id) { <option [value]="t.id">{{ treasuryText(t) }}</option> }</select></label>
             }
-            <p class="page-sub" style="margin:0;">الشيكات تتسجل من شاشة المستند نفسه.</p>
+            <p class="page-sub" style="margin:0;">{{ r.action.type === 'asset-payment' ? 'السداد بيتسجّل بانتظار الاعتماد من مستخدم تاني، وبعد الاعتماد بيترحّل القيد (2216).' : 'الشيكات تتسجل من شاشة المستند نفسه.' }}</p>
             @if (formError()) { <div class="alert alert-error" role="alert">{{ formError() }}</div> }
             <div class="oi-row"><button type="submit" class="btn btn-primary" id="oiSave" [disabled]="busy()">حفظ</button><button type="button" class="btn btn-outline" (click)="row.set(null)">إلغاء</button></div>
           </form>
@@ -90,6 +92,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
     .oi-card.on { outline:2px solid var(--accent, #2563eb); }
     .oi-late .num { color:var(--debt, #b42318); }
     .oi-overdue td { background:rgba(180,35,24,.07); }
+    .oi-wait { font-size:12px; color:#8f5b00; }
     .oi-back { position:fixed; inset:0; background:rgba(0,0,0,.35); display:flex; align-items:center; justify-content:center; z-index:50; padding:16px; }
     .oi-modal { background:#fffdf8; border-radius:12px; padding:18px; width:min(420px,100%); display:flex; flex-direction:column; gap:10px; }
     .oi-modal label { display:flex; flex-direction:column; gap:4px; }
@@ -114,7 +117,7 @@ export class OpenItemsPage implements OnInit {
   private readonly treasuries = signal<Treasury[]>([]);
   private readonly expenseAccounts = signal<Treasury[]>([]);
   asOf = today();
-  f = { amount: '', date: today(), method: 'نقدي', treasuryId: '' };
+  f = { amount: '', date: today(), method: 'نقدي', treasuryId: '', reference: '' };
 
   readonly rows = computed(() => (this.data()?.rows ?? []).filter((r) => !this.bucket() || r.bucket === this.bucket()));
 
@@ -138,9 +141,11 @@ export class OpenItemsPage implements OnInit {
   }
 
   canPay(r: Row): boolean {
-    const page: Record<string, string> = { 'client-collection': 'clients.collections', 'supplier-payment': 'ledger.payments', 'sub-payment': 'subcontractors.home', 'expense-payment': 'expenses', dues: 'workerDues' };
-    return this.session.can(page[r.action.type] ?? '', 'add');
+    const page: Record<string, string> = { 'client-collection': 'clients.collections', 'supplier-payment': 'ledger.payments', 'sub-payment': 'subcontractors.home', 'expense-payment': 'expenses', 'asset-payment': 'gl.assets', dues: 'workerDues' };
+    return this.session.can(page[r.action.type] ?? '', 'add') && !/^0*(\.0*)?$/.test(this.left(r));
   }
+  waiting(r: Row): boolean { return !!r.pending && !/^0*(\.0*)?$/.test(r.pending); }
+  private left(r: Row): string { return r.available ?? r.amount; }
 
   choices(): Treasury[] {
     if (this.row()?.action.type !== 'expense-payment') return this.treasuries();
@@ -150,7 +155,7 @@ export class OpenItemsPage implements OnInit {
 
   async open(r: Row): Promise<void> {
     this.done.set(''); this.formError.set('');
-    this.f = { amount: r.amount.replace(/\.?0+$/, ''), date: today(), method: r.action.type === 'expense-payment' ? 'cash' : 'نقدي', treasuryId: '' };
+    this.f = { amount: this.left(r).replace(/\.?0+$/, ''), date: today(), method: r.action.type === 'expense-payment' ? 'cash' : 'نقدي', treasuryId: '', reference: '' };
     this.row.set(r);
     // لو الصلاحية مش مسموحة القايمة بتفضل فاضية، والسيرفر هو اللي بيقرر
     try {
@@ -181,6 +186,9 @@ export class OpenItemsPage implements OnInit {
     } else if (a.type === 'expense-payment') {
       url = `/api/v1/general-expenses/${encodeURIComponent(a.expenseId ?? '')}/payments`;
       body = { payDate: date, amount, payMethod: method, payAccountId: treasuryId };
+    } else if (a.type === 'asset-payment') {
+      url = '/api/v1/fixed-assets/payments';
+      body = { ...(a.assetId ? { assetId: a.assetId } : { supplierId: a.supplierId }), date, amount, treasuryId, reference: this.f.reference.trim() || undefined };
     } else {
       url = '/api/v1/dues/pay';
       body = { mode: 'pay', personType: a.personType, personId: a.personId, payKind: 'daily', date, lines: [{ amount }], treasuryId };
@@ -189,7 +197,7 @@ export class OpenItemsPage implements OnInit {
     try {
       await firstValueFrom(this.http.post(url, body, this.idem()));
       this.row.set(null);
-      this.done.set(this.side() === 'receivable' ? 'اتسجّل التحصيل' : 'اتسجّل السداد');
+      this.done.set(this.side() === 'receivable' ? 'اتسجّل التحصيل' : a.type === 'asset-payment' ? 'اتسجّل السداد وبانتظار الاعتماد من مستخدم تاني' : 'اتسجّل السداد');
       await this.load();
     } catch (err) { this.formError.set(errorMessage(err, 'تعذّر الحفظ')); }
     finally { this.busy.set(false); }

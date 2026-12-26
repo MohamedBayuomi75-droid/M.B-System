@@ -110,7 +110,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   const p2 = await ctx2.newPage();
   await p2.goto(url + '/app/login'); await p2.waitForSelector('input[type="password"]');
   await p2.fill('#username', 'sx_v'); await p2.fill('#password', 'Data#User#2026'); await p2.click('#loginBtn');
-  await p2.waitForTimeout(1500);
+  await p2.waitForURL((u) => !/login/.test(u.pathname), { timeout: 20000 });
   await p2.goto(url + '/app/suggestions'); await p2.waitForSelector('#sgCats', { timeout: 15000 });
   ok(!(await p2.$('#sgAddCat')) && !(await p2.$('.cat-del')), 'مفيش إضافة ولا حذف');
   await p2.goto(url + '/app/withholding-notices'); await p2.waitForSelector('#rpStats', { timeout: 15000 });

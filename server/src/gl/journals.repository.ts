@@ -21,6 +21,8 @@ export class JournalsRepository {
   }
   /** المصروف اللي دفعة السداد تبعه (لفتح المستند الأصلي) */
   async expenseOfPayment(id: string): Promise<string | null> { return (await this.ds.query(`SELECT expense_id::text AS id FROM general_expense_payments WHERE id::text = $1`, [id]))[0]?.id ?? null; }
+  async assetOfPayment(id: string): Promise<string | null> { return (await this.ds.query(`SELECT asset_id::text AS id FROM asset_payments WHERE id::text = $1`, [id]))[0]?.id ?? null; }
+  async openingDate(em?: EntityManager): Promise<string | null> { return (await this.m(em).query(`SELECT to_char(min(as_of), 'YYYY-MM-DD') AS d FROM gl_opening_sets WHERE status = 'posted'`))[0]?.d ?? null; }
   treasuries(em?: EntityManager): Promise<J[]> { return this.m(em).query(`SELECT id, name, account_id, active FROM treasuries`); }
   /** المستند المصدر اتلغى وله قيد عكسي من قالب العكس (مرحَّل أو في دفعة) — عشان مايتعكسش مرتين */
   async hasReversalDoc(type: string, id: string, em: EntityManager): Promise<boolean> {

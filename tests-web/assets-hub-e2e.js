@@ -29,7 +29,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   const { request } = require('playwright');
   const ctx2 = await request.newContext({ baseURL: url }), login = await (await ctx2.post('/api/auth/login', { data: { username: 'as_admin2', password: 'Data#User#2026' } })).json();
   const as2 = async (u, data) => { const r = await ctx2.post(u, { headers: { Authorization: 'Bearer ' + login.accessToken, 'Idempotency-Key': 'a2-' + Math.random().toString(36).slice(2) + Date.now() }, data }); return { status: r.status(), body: await r.json() }; };
-  for (const t of ['asset-acquisition', 'asset-depreciation', 'asset-disposal', 'guarantee-event']) eq((await as2(`/api/v1/gl/posting/templates/${t}/approve`, { note: 'مراجعة' })).status, 201, 'اعتماد قالب ' + t);
+  for (const t of ['asset-acquisition', 'asset-depreciation', 'asset-disposal', 'asset-payment', 'guarantee-event']) eq((await as2(`/api/v1/gl/posting/templates/${t}/approve`, { note: 'مراجعة' })).status, 201, 'اعتماد قالب ' + t);
 
   console.log('[الشاشة] 3 تبويبات مفتوحة من كارت لوحة المحاسبة، من غير أقسام مطوية');
   await page.goto(url + '/app/section/accounts'); await page.waitForSelector('[data-screen="assets"] h3 a'); await page.click('[data-screen="assets"] h3 a');
@@ -80,6 +80,19 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.click('#assetsTab-received'); await page.waitForSelector('#rgTable'); await page.click('#btnNewRg'); await page.waitForSelector('#rgModal');
   await page.selectOption('#rgfKind', 'supplier'); await pick('rgfParty', 'مورد معدات'); await page.fill('#rgfAmount', '5000'); await page.fill('#rgfIssue', day); await page.click('#btnSaveRg'); await page.waitForSelector('#rgModal', { state: 'detached' });
   await has('#rgTable', 'RG-'); await has('.rg-st', 'ساري'); await page.click('.rg-return'); await page.waitForSelector('#rgActModal'); await page.click('#btnRgAct'); await has('.rg-st', 'مردود');
+  console.log('[سداد المورد] من الذمم «علينا»، واعتماد من مستخدم تاني، والمتبقي بيقل');
+  await page.goto(url + '/app/receivables'); await page.waitForSelector('#oiOut'); await page.click('#oiOut'); await has('#oiTable', 'حفار 220'); ok((await page.innerText('#oiTable')).includes('مورد معدات تجريبي'), 'المورد والأصل في علينا');
+  // المبلغ أكبر من المتاح في البنك: السداد بيترفض برسالة، والنافذة بتفضل مفتوحة
+  await page.click('.oi-pay'); await page.waitForSelector('#oiForm'); await page.fill('#oiAmount', '4000'); await page.selectOption('#oiTreasury', { index: 1 }); await page.click('#oiSave'); await page.waitForSelector('#oiForm .alert-error');
+  await page.fill('#oiAmount', '2000'); await page.click('#oiSave'); await page.waitForSelector('#oiForm', { state: 'detached' }); await has('.oi-wait', 'بانتظار الاعتماد'); await has('.oi-done', 'بانتظار الاعتماد');
+  const ap1 = (await api('GET', '/api/v1/fixed-assets/payments')).body.rows[0]; eq((await as2(`/api/v1/fixed-assets/payments/${ap1.id}/approve`, { rev: ap1.rev })).status, 200, 'اعتماد السداد');
+  await page.goto(url + '/app/accounting/assets?open=' + a.id); await page.waitForSelector('#faView'); await has('#faDue', '10,000.00'); await has('#faPays', 'AP-');
+  await page.click('#btnPayAsset'); await page.waitForSelector('#apModal'); await page.fill('#apAmount', '99999'); await pick('apTr', 'بنك تجريبي'); await page.click('#btnSaveAp'); await page.waitForFunction(() => /أكبر من المتبقي/.test(document.body.innerText)); ok(await page.isVisible('#apModal'), 'تجاوز المتبقي مرفوض');
+  { const i = errors.findIndex((e) => /status of 400/.test(e)); if (i >= 0) errors.splice(i, 1); } // الرفض المقصود فوق
+  await page.fill('#apAmount', '500'); await page.click('#btnSaveAp'); await page.waitForSelector('#apModal', { state: 'detached' }); await has('#faPays', 'بانتظار الاعتماد');
+  page.once('dialog', (d) => d.accept('تجربة إلغاء')); await page.click('#faPays .ap-cancel'); await has('#faPays', 'ملغي'); await page.click('#faView .modal-close');
+  await has('#dueTable', '10,000.00'); await has('#payTable', 'معتمد');
+
   if (process.env.OUT) for (const t of ['assets', 'issued', 'received']) { await page.click('#assetsTab-' + t); await page.waitForTimeout(1200); await page.screenshot({ path: path.join(process.env.OUT, `hub-${t}.png`), fullPage: true }); }
   if (process.env.OUT) { await page.click('#assetsTab-assets'); await page.waitForSelector('#btnNewAsset'); await page.click('#btnNewAsset'); await page.waitForTimeout(800); await page.screenshot({ path: path.join(process.env.OUT, 'hub-asset-form.png') }); await page.click('#faModal .modal-close'); await page.click('#assetsTab-issued'); await page.waitForSelector('#gaTable'); await page.click('#btnNewGar'); await page.waitForTimeout(800); await page.screenshot({ path: path.join(process.env.OUT, 'hub-gar-form.png') }); }
   await browser.close();

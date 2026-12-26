@@ -8,6 +8,7 @@ import { Money } from '../common/money';
 import { TransactionRunner } from '../common/transaction';
 import { ActivationRepository } from './activation.repository';
 import { NumberingService } from '../numbering/numbering.service';
+import { beforeOpening } from '../data/opening-lock';
 import { cairoTodayIso } from '../parties/parties.service';
 import { JournalActionDto, JournalsQuery, ReverseJournalDto, SaveJournalDto, StatementsQuery, TrialBalanceQuery, UpdateJournalDto, VoucherDto } from './gl.dto';
 import { ACCOUNT_TYPES, accountTypeLabel, J, labelOf } from './gl-rules';
@@ -82,6 +83,11 @@ export class JournalsService implements OnModuleInit {
     if (!(await this.parties.exists(type, id))) throw bad(`السطر ${n}: ${PARTY_LABELS[type]} غير موجود`);
     return { party_type: type, party_id: id };
   }
+  /** اليومية اليدوية والسندات والعكس: مفيش قيد بتاريخ قبل الأرصدة الافتتاحية المرحَّلة */
+  private async assertAfterOpening(date: string, em?: Tx): Promise<void> {
+    const od = await this.repo.openingDate(em);
+    if (od && date < od) throw beforeOpening(od);
+  }
   /** السطور بعد التحقق: حساب تحليلي شغّال، ومركز تكلفة شغّال (وإلزامي لو الحساب بيطلبه)، وكل سطر مدين أو دائن بس */
   private async normalize(dto: SaveJournalDto) {
     const [accounts, centers] = await Promise.all([this.repo.accounts(), this.repo.costCenters()]);
@@ -134,7 +140,7 @@ export class JournalsService implements OnModuleInit {
     const related = await Promise.all([j.reversal_of, j.reversed_by].map(async (x) => (x ? (await this.repo.one(x))?.number || 'مسودة' : null)));
     return {
       ...this.view(j, names), reversalOfNumber: related[0], reversedByNumber: related[1],
-      sourceParentId: /^expense-payment(-reversal)?$/.test(j.source_type ?? '') ? await this.repo.expenseOfPayment(j.source_id) : null,
+      sourceParentId: /^expense-payment(-reversal)?$/.test(j.source_type ?? '') ? await this.repo.expenseOfPayment(j.source_id) : /^asset-payment(-reversal)?$/.test(j.source_type ?? '') ? await this.repo.assetOfPayment(j.source_id) : null,
       approvalStatus: j.approval_request_id ? await this.repo.approvalStatus(j.approval_request_id) : null,
       lines: lines.map((l) => ({ lineNo: l.line_no, accountId: l.account_id, accountCode: l.account_code, accountName: l.account_name, costCenterId: l.cost_center_id, costCenterCode: l.cc_code, costCenterName: l.cc_name,
         partyType: l.party_type, partyId: l.party_id, partyLabel: l.party_type ? PARTY_LABELS[l.party_type] || '' : '', partyName: l.party_id ? parties.get(partyKey(l.party_type, l.party_id)) || l.party_id : '',
@@ -158,6 +164,7 @@ export class JournalsService implements OnModuleInit {
   async create(u: AuthUser, dto: SaveJournalDto) {
     this.assert(u, 'gl.journals', 'add');
     const n = await this.normalize(dto);
+    await this.assertAfterOpening(dto.date);
     const id = randomUUID();
     await this.tx.run(async (em) => {
       await this.repo.insert(em, { id, date: dto.date, description: (dto.description || '').trim(), total: n.debit.toFixed(), created_by: u.id });
@@ -197,6 +204,7 @@ export class JournalsService implements OnModuleInit {
       { accountId: debitId, costCenterId: debitId === other ? dto.costCenterId : undefined, ...(debitId === other ? party : {}), debit: money, credit: '0', description: note },
       { accountId: creditId, costCenterId: creditId === other ? dto.costCenterId : undefined, ...(creditId === other ? party : {}), debit: '0', credit: money, description: note },
     ] });
+    await this.assertAfterOpening(dto.date);
     const id = randomUUID();
     await this.tx.run(async (em) => {
       if (dto.type !== 'RV') await this.funds.assertFunds(em, main.account_id, amount);
@@ -213,6 +221,7 @@ export class JournalsService implements OnModuleInit {
   async update(u: AuthUser, id: string, dto: UpdateJournalDto) {
     this.assert(u, 'gl.journals', 'edit');
     const n = await this.normalize(dto);
+    await this.assertAfterOpening(dto.date);
     await this.tx.run(async (em) => {
       const j = await this.must(id, em, true);
       if (j.row_version !== dto.rev) throw conflict();
@@ -286,6 +295,7 @@ export class JournalsService implements OnModuleInit {
   }
   /** الفترة مفتوحة، والقيد (سند أو يدوي أو عكسي) اللي صافيه دائن على خزنة/بنك/عُهدة رصيدها المرحَّل يكفيه */
   private async assertPostable(em: Tx, j: J): Promise<void> {
+    await this.assertAfterOpening(j.date, em);
     const per = await this.repo.periodStatus(j.date, em);
     if (per !== 'open') throw bad(per ? 'الفترة المالية لتاريخ القيد مقفولة' : 'مفيش فترة مالية لتاريخ القيد', 'PERIOD_CLOSED');
     const out = new Map<string, Money>();
@@ -315,6 +325,7 @@ export class JournalsService implements OnModuleInit {
       if (j.reversal_of) throw bad('مينفعش تعكس قيد عكسي — اعمل قيد جديد');
       if (j.source_id && (await this.repo.hasReversalDoc(j.source_type, j.source_id, em))) throw bad('المستند ده اتلغى وله قيد عكسي بالفعل');
       if (dto.date < j.date) throw bad('تاريخ القيد العكسي مايبقاش قبل تاريخ القيد الأصلي');
+      await this.assertAfterOpening(dto.date, em);
       const lines = await this.repo.lines(id, em);
       await this.repo.insert(em, { id: rid, date: dto.date, description: `عكس ${j.number}: ${reason}`, reversal_of: id, total: j.total, created_by: u.id, source: 'reversal' });
       await this.repo.replaceLines(em, rid, lines.map((l) => ({ account_id: l.account_id, cost_center_id: l.cost_center_id, debit: l.credit, credit: l.debit, description: l.description, party_type: l.party_type, party_id: l.party_id })));

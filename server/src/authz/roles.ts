@@ -122,6 +122,8 @@ function glRole(manager: boolean): Permissions {
   for (const k of ['gl.accounts', 'gl.costCenters', 'gl.journals', 'gl.treasury']) p[k] = perm(true, true, true, manager);
   for (const k of ['gl.periods', 'gl.reports']) p[k] = manager ? perm(true, true, true, false) : perm(true);
   for (const [k, parent] of Object.entries(GL_PAGE_PARENT)) p[k] = { ...p[parent] };
+  // خطابات الضمان (الدفعة 5.1): الاتنين بيسجّلوا ويعدّلوا؛ والمدير المالي بيعتمد كمان (client-guarantees.guards)، واللي سجّل الحركة مايعتمدهاش
+  p['clients.guarantees'] = perm(true, true, true, false);
   // بوابة التفعيل (في الإعدادات): المدير المالي بس (والأدمن) — مش بتتوارث من الفترات
   p['gl.activation'] = manager ? perm(true, true, true, false) : perm(false);
   return { editData: true, deleteData: manager, manageUsers: false, pages: p };

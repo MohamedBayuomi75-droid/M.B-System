@@ -163,4 +163,21 @@ describe('guarantee letters: cash cover, bank fees, renewal, release, seizure, r
     expect(d).toBe(c);
     expect(Number(held)).toBe(Number((await t.ds.query(`SELECT coalesce(sum(cover_held), 0) AS s FROM client_guarantees WHERE fund = 'treasury'`))[0].s));
   });
+  it('ready-made roles: the accountant records, the finance manager approves, never their own; the accountant cannot approve', async () => {
+    const accountant = (await newUser(t, admin, 'ge_acc', 'glAccountant')).token, manager = (await newUser(t, admin, 'ge_fm', 'financeManager')).token;
+    const bal = await available();
+    const r = await post(G, body({ letterNo: 'LG-R1', commission: '10', coverPct: '1' }), accountant); expect([r.status, r.body.message]).toEqual([201, undefined]);
+    expect((await patch(`${G}/${r.body.id}`, { rev: r.body.rev, notes: 'تعديل المحاسب' }, accountant)).status).toBe(200);
+    const e = (await get(`${G}/${r.body.id}`)).pendingEvent;
+    expect([(await act(e, 'approve', accountant)).status, (await act(e, 'reject', accountant, { reason: 'سبب' })).status]).toEqual([403, 403]);
+    const seen = (await get(`${G}/${r.body.id}`, manager)).pendingEvent; expect([seen.can.approve, seen.can.reject]).toEqual([true, true]);
+    expect((await act(e, 'approve', manager)).status).toBe(200);
+    expect(await lines(e.id)).toEqual(['1245|100.000000|0.000000|', '5161|10.000000|0.000000|PRJ-001', '1213|0.000000|110.000000|']);
+    const own = await post(G, body({ letterNo: 'LG-R2', commission: '10', coverPct: '1' }), manager); expect(own.status).toBe(201);
+    const mine = await act(own.body.pendingEvent, 'approve', manager); expect([mine.status, mine.body.code]).toEqual([403, 'SEPARATION_OF_DUTIES']);
+    expect((await act(own.body.pendingEvent, 'reject', admin, { reason: 'تجربة' })).status).toBe(200);
+    // تنظيف: الخطاب بيتلغي بقيد عكسي، فأرصدة باقي الاختبارات مابتتغيرش
+    const g = await get(`${G}/${r.body.id}`); expect((await post(`${G}/${g.id}/cancel`, { rev: g.rev, reason: 'تجربة' }, admin)).status).toBeLessThan(300);
+    expect(await available()).toBe(bal);
+  });
 });

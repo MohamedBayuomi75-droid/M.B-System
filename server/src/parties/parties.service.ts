@@ -114,10 +114,10 @@ export class PartiesService {
 
   async listSuppliers(user: AuthUser, q?: string) {
     this.assertRead(user, SUPPLIERS);
-    const [rows, counts] = await Promise.all([this.repo.all(SUPPLIERS), this.repo.supplierDocCounts()]);
+    const [rows, counts, openingLocked] = await Promise.all([this.repo.all(SUPPLIERS), this.repo.supplierDocCounts(), this.repo.openingDate()]);
     const items = rows.filter((r) => PartiesService.match(q, [r.data.name, r.data.taxId, r.data.commercialReg, r.data.phone, r.data.email, r.data.businessNature]))
       .map((r) => this.supplierDto(r, counts.get(r.id))).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
-    return { items, total: items.length, all: rows.length };
+    return { items, total: items.length, all: rows.length, openingLocked };
   }
   async getSupplier(user: AuthUser, id: string) {
     this.assertRead(user, SUPPLIERS);
@@ -127,11 +127,11 @@ export class PartiesService {
   }
   async listCustomers(user: AuthUser, q?: string) {
     this.assertRead(user, CUSTOMERS);
-    const [rows, projects] = await Promise.all([this.repo.all(CUSTOMERS), this.visibleProjects(user)]);
+    const [rows, projects, openingLocked] = await Promise.all([this.repo.all(CUSTOMERS), this.visibleProjects(user), this.repo.openingDate()]);
     const today = cairoTodayIso();
     const items = rows.filter((r) => PartiesService.match(q, [r.data.name, r.data.code, r.data.phone, r.data.email, r.data.city, r.data.taxId]))
       .map((r) => this.customerDto(user, r, projects, today)).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
-    return { items, total: items.length, all: rows.length };
+    return { items, total: items.length, all: rows.length, openingLocked };
   }
   async getCustomer(user: AuthUser, id: string) {
     this.assertRead(user, CUSTOMERS);

@@ -38,6 +38,8 @@ export class PartiesRepository {
     const [r] = await this.ds.query(`SELECT data FROM docs WHERE key = 'clients.settings'`);
     return (r?.data && typeof r.data === 'object') ? r.data : {};
   }
+  /** تاريخ الأرصدة الافتتاحية المرحَّلة — بعده خانة «الرصيد الافتتاحي» مقفولة (data/opening-lock.ts) */
+  async openingDate(): Promise<string | null> { return (await this.ds.query(`SELECT to_char(min(as_of), 'YYYY-MM-DD') AS d FROM gl_opening_sets WHERE status = 'posted'`))[0]?.d ?? null; }
   async cutoverDone(): Promise<boolean> {
     return (await this.ds.query(`SELECT count(*)::int AS n FROM module_cutover WHERE collection IN ('ledger.suppliers', 'clients.customers')`))[0].n > 0;
   }

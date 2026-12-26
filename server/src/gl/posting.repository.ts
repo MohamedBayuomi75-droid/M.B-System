@@ -118,6 +118,12 @@ export class PostingRepository {
       FROM fixed_asset_disposals d JOIN fixed_assets a ON a.id = d.asset_id WHERE d.status = 'معتمد' AND d.disposal_date BETWEEN $1 AND $2
       AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'asset-disposal' AND j.source_id = d.id::text AND j.status <> 'cancelled')${id ? ' AND d.id::text = $3' : ''} ORDER BY d.disposal_date, d.code`, [from, to, ...(id ? [id] : [])]);
   }
+  assetPaymentDocs(from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
+    return this.m(em).query(`SELECT p.id::text AS id, jsonb_build_object('id', p.id::text, 'code', p.code, 'date', to_char(p.pay_date, 'YYYY-MM-DD'), 'amount', p.amount::text, 'treasuryId', p.treasury_id, 'supplierId', p.supplier_id,
+        'supplierName', (SELECT s.data->>'name' FROM legacy_records s WHERE s.collection = 'ledger.suppliers' AND s.id = p.supplier_id), 'assetCode', a.code, 'assetName', a.name) AS data
+      FROM asset_payments p LEFT JOIN fixed_assets a ON a.id = p.asset_id WHERE p.status = 'معتمد' AND p.pay_date BETWEEN $1 AND $2
+      AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'asset-payment' AND j.source_id = p.id::text AND j.status <> 'cancelled')${id ? ' AND p.id::text = $3' : ''} ORDER BY p.pay_date, p.code`, [from, to, ...(id ? [id] : [])]);
+  }
   guaranteeEventDocs(from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
     return this.m(em).query(`SELECT e.id::text AS id, jsonb_build_object('id', e.id::text, 'kind', e.kind, 'date', to_char(e.event_date, 'YYYY-MM-DD'), 'guaranteeCode', coalesce(g.code, r.code), 'letterNo', coalesce(g.letter_no, r.letter_no), 'tender', e.tender, 'projectId', e.project_id, 'accountKey', e.account_key,
         'cover', e.cover::text, 'commission', e.commission::text, 'extra', e.extra::text, 'treasuryId', e.treasury_id) AS data

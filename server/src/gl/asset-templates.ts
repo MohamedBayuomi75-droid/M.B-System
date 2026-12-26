@@ -54,6 +54,16 @@ export const ASSET_DISPOSAL_TEMPLATE: Template = {
   },
 };
 
+export const ASSET_PAYMENT_TEMPLATE: Template = {
+  docType: 'asset-payment', version: 1, label: 'سداد مورد أصل ثابت', source: 'سداد التزامات شراء الأصول',
+  spec: ['مدين: 2216 دائنو شراء أصول ثابتة (بالمورد)', 'دائن: الخزنة أو البنك المختار'],
+  keys: ['ap.assets'],
+  build: (d, ctx): Built | { skip: string } => {
+    const amount = m(d.amount), text = `سداد ${s(d.code)} — ${s(d.supplierName)}${s(d.assetCode) ? ` عن أصل ${s(d.assetCode)} ${s(d.assetName)}` : ' من الرصيد الافتتاحي'}`;
+    return { date: s(d.date), description: text, lines: [{ key: 'ap.assets', debit: amount, description: text, party: { type: 'supplier', id: s(d.supplierId) } }, ...cash(ctx, d.treasuryId, 'credit', amount, text)] };
+  },
+};
+
 /** حساب الغطاء والعمولة لخطاب الضمان: المناقصة 1251 و6124، وغيرها 1245 و5161 (والعمولة من غير مشروع = 6124 على الإدارة) */
 export const coverKey = (tender: unknown) => (tender ? 'guarantees.tender' : 'guarantees.cash_cover');
 export const feesKey = (tender: unknown, projectId: unknown) => (!tender && s(projectId) ? 'cost.guarantee_fees' : 'expense.bank_charges');
@@ -77,4 +87,4 @@ export const GUARANTEE_EVENT_TEMPLATE: Template = {
     return { skip: 'حركة غير معروفة' };
   },
 };
-export const ASSET_TEMPLATES: Template[] = [ASSET_ACQUISITION_TEMPLATE, ASSET_DEPRECIATION_TEMPLATE, ASSET_DISPOSAL_TEMPLATE, GUARANTEE_EVENT_TEMPLATE];
+export const ASSET_TEMPLATES: Template[] = [ASSET_ACQUISITION_TEMPLATE, ASSET_DEPRECIATION_TEMPLATE, ASSET_DISPOSAL_TEMPLATE, ASSET_PAYMENT_TEMPLATE, GUARANTEE_EVENT_TEMPLATE];

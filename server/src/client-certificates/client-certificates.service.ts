@@ -116,6 +116,7 @@ export class ClientCertificatesService implements OnModuleInit {
     await this.partyActive.assertActive('customer', contract.customer_id);
     if (!['ساري', 'موقوف'].includes(contract.status)) throw new ConflictException(err(409, 'CONTRACT_CLOSED', `العقد حالته «${contract.status}»`));
     const id = await this.tx.run(async (em) => {
+      await this.auto.assertAfterOpening(em, dto.certDate);
       await this.mustContract(u, dto.contractId, em, true); // قفل العقد لتسلسل رقم المستخلص
       const prev = await this.repo.lastApproved(dto.contractId, em);
       const eng = await this.engineVat(contract, dto.certDate);
@@ -149,6 +150,7 @@ export class ClientCertificatesService implements OnModuleInit {
       if (c.status !== 'مسودة') throw new ConflictException(err(409, 'IMMUTABLE', 'المستخلص مابيتعدّلش بعد الإرسال'));
       const prev = await this.repo.lastApproved(c.contract_id, em); // نحدّث «السابق» لو اتغير
       const upDate = dto.certDate ?? dateOnly(c.cert_date) ?? '';
+      await this.auto.assertAfterOpening(em, upDate);
       const eng = await this.engineVat(await this.mustContract(u, c.contract_id, em), upDate);
       const wht = await this.engineWht(upDate);
       const inp = { engineVatPct: eng?.pct ?? null, engineWhtPct: wht?.pct ?? null, currentWorks: this.nz(dto.currentWorks, c.current_works), extras: this.nz(dto.extras, c.extras), excluded: this.nz(dto.excluded, c.excluded), deductions: this.nz(dto.deductions, c.deductions), laborOfficeDeduction: this.nz(dto.laborOfficeDeduction, c.labor_office_deduction), insuranceDeduction: this.nz(dto.insuranceDeduction, c.insurance_deduction),
@@ -171,6 +173,7 @@ export class ClientCertificatesService implements OnModuleInit {
     if (c.created_by !== u.id) throw new ForbiddenException(err(403, 'FORBIDDEN', 'الإرسال لمنشئ المستخلص'));
     if (c.status !== 'مسودة') throw new ConflictException(err(409, 'NOT_DRAFT', `المستخلص حالته «${c.status}»`));
     await this.partyActive.assertActive('customer', c.customer_id);
+    await this.auto.assertAfterOpening(undefined, dateOnly(c.cert_date)!);
     const prev = await this.repo.lastApproved(c.contract_id);
     if ((prev?.id ?? null) !== c.prev_cert_id) throw new ConflictException(err(409, 'STALE_PREVIOUS', 'المستخلص السابق اتغير — احفظ المسودة تاني لتحديث الحساب'));
     if (await this.tx.run((em) => this.repo.inReview(c.contract_id, id, em))) throw new ConflictException(err(409, 'ALREADY_IN_REVIEW', 'فيه مستخلص تاني للعقد ده قيد الاعتماد'));
@@ -192,6 +195,7 @@ export class ClientCertificatesService implements OnModuleInit {
       const cur = await this.repo.get(id, em, true);
       if (dto.rev !== cur!.rev && c.status !== 'قيد الاعتماد') throw new ConflictException(err(409, 'CONFLICT', 'المستخلص اتعدّل من حد تاني — حدّث الصفحة'));
       if (cur!.status === 'معتمد') {
+        await this.auto.assertNotInOpening(em, dateOnly(cur!.cert_date)!);
         if (await this.repo.laterLive(cur!.contract_id, cur!.cert_no, em)) throw new ConflictException(err(409, 'NOT_LATEST', 'فيه مستخلص أحدث — الغي الأحدث الأول'));
         await this.repo.addEvent(em, 'client-certificate.cancelled', id, { code: cur!.code, contractId: cur!.contract_id, payable: cur!.payable, reason: dto.reason }, u.id);
       }

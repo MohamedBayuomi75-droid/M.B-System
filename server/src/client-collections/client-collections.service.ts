@@ -84,6 +84,7 @@ export class ClientCollectionsService {
     // الشيك بيدخل البنك وقت إشعار التحصيل؛ غير كده لازم نعرف الفلوس دخلت فين
     const treasuryId = dto.method === 'شيك' ? null : await this.gl.resolveTreasury(dto.treasuryId);
     const id = await this.tx.run(async (em) => {
+      await this.auto.assertAfterOpening(em, dto.collectionDate);
       if (dto.revenueInvoiceId) {
         const inv = (await this.repo.revenueInvoice(dto.revenueInvoiceId, em, true))!;
         if (inv.status !== 'معتمد' || inv.settlement !== 'credit') throw new ConflictException(err(409, 'INVOICE_NOT_OPEN', 'الفاتورة مش آجلة معتمدة'));
@@ -125,6 +126,7 @@ export class ClientCollectionsService {
     await this.tx.run(async (em) => {
       const c = (await this.repo.get(id, em, true))!;
       if (c.status === 'ملغي') throw new ConflictException(err(409, 'ALREADY_CANCELLED', 'التحصيل ملغي أصلاً'));
+      await this.auto.assertNotInOpening(em, dateOnly(c.collection_date)!);
       await this.auto.assertNoChequeNotice(em, 'client-collection', id);
       if (c.certificate_id) {
         const cert = (await this.repo.cert(c.certificate_id, em, true))!;

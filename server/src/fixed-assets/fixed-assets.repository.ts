@@ -17,7 +17,11 @@ export interface DisposalRow {
   id: string; code: string; asset_id: string; kind: string; disposal_date: string; proceeds: string; treasury_id: string | null; treasury_name: string | null; buyer: string | null; reason: string | null; cost: string; accumulated: string; status: string; rev: number;
   created_by: string; approved_by: string | null; reject_reason: string | null; cancel_reason: string | null; journal: string | null;
 }
-export type Table = 'fixed_assets' | 'depreciation_runs' | 'fixed_asset_disposals';
+export interface PaymentRow {
+  id: string; code: string; asset_id: string | null; supplier_id: string; pay_date: string; amount: string; treasury_id: string; reference: string | null; notes: string | null; status: string; rev: number; created_by: string; approved_by: string | null;
+  reject_reason: string | null; cancel_reason: string | null; asset_code: string | null; asset_name: string | null; project_id: string | null; supplier_name: string | null; treasury_name: string | null; journal: string | null;
+}
+export type Table = 'fixed_assets' | 'depreciation_runs' | 'fixed_asset_disposals' | 'asset_payments';
 const JOURNAL = (type: string, id: string) => `(SELECT j.number FROM gl_journals j WHERE j.source_type = '${type}' AND j.source_id = ${id}::text AND j.status = 'posted')`;
 const ASSET = `SELECT a.*, a.acquire_date::text AS acquire_date, c.code AS cc_code, c.name AS cc_name, c.kind AS cc_kind, coalesce(d.done, 0)::text AS depreciated, coalesce(d.waiting, 0)::text AS dep_pending, d.last_month,
     coalesce(q.data->>'name', q.data->>'typeLabel', q.data->>'code') AS equipment_name, s.data->>'name' AS supplier_name, t.name AS treasury_name,
@@ -28,6 +32,8 @@ const ASSET = `SELECT a.*, a.acquire_date::text AS acquire_date, c.code AS cc_co
     FROM depreciation_lines l JOIN depreciation_runs r ON r.id = l.run_id WHERE l.asset_id = a.id AND l.live) d ON true`;
 const RUN = `SELECT r.*, r.run_date::text AS run_date, (SELECT count(DISTINCT l.asset_id)::int FROM depreciation_lines l WHERE l.run_id = r.id) AS assets, ${JOURNAL('asset-depreciation', 'r.id')} AS journal FROM depreciation_runs r`;
 const DISPOSAL = `SELECT x.*, x.disposal_date::text AS disposal_date, t.name AS treasury_name, ${JOURNAL('asset-disposal', 'x.id')} AS journal FROM fixed_asset_disposals x LEFT JOIN treasuries t ON t.id::text = x.treasury_id`;
+const PAYMENT = `SELECT p.*, p.pay_date::text AS pay_date, p.amount::text AS amount, a.code AS asset_code, a.name AS asset_name, a.project_id, s.data->>'name' AS supplier_name, t.name AS treasury_name, ${JOURNAL('asset-payment', 'p.id')} AS journal
+  FROM asset_payments p LEFT JOIN fixed_assets a ON a.id = p.asset_id LEFT JOIN legacy_records s ON s.collection = 'ledger.suppliers' AND s.id = p.supplier_id LEFT JOIN treasuries t ON t.id::text = p.treasury_id`;
 
 /** طبقة الوصول للأصول الثابتة — SQL بس */
 @Injectable()
@@ -101,6 +107,14 @@ export class FixedAssetsRepository {
     if (em) await em.query(`SELECT 1 FROM fixed_asset_disposals WHERE id::text = $1 FOR UPDATE`, [id]);
     return (await this.m(em).query(`${DISPOSAL} WHERE x.id::text = $1`, [id]))[0] ?? null;
   }
+
+  // ---------- سداد التزامات الشراء بالآجل (2216)
+  payments(assetId?: string): Promise<PaymentRow[]> { return this.ds.query(`${PAYMENT}${assetId ? ' WHERE p.asset_id::text = $1' : ''} ORDER BY p.created_at DESC LIMIT 2000`, assetId ? [assetId] : []); }
+  async payment(id: string, em?: Tx): Promise<PaymentRow | null> {
+    if (em) await em.query(`SELECT 1 FROM asset_payments WHERE id::text = $1 FOR UPDATE`, [id]);
+    return (await this.m(em).query(`${PAYMENT} WHERE p.id::text = $1`, [id]))[0] ?? null;
+  }
+  async hasPayments(assetId: string, em: Tx): Promise<boolean> { return (await em.query(`SELECT 1 FROM asset_payments WHERE asset_id::text = $1 AND status IN ('بانتظار الاعتماد', 'معتمد') LIMIT 1`, [assetId])).length > 0; }
 
   newId(em: Tx): Promise<string> { return em.query(`SELECT gen_random_uuid() AS id`).then((r) => r[0].id); }
   async insert(em: Tx, table: Table, c: Record<string, unknown>): Promise<void> {

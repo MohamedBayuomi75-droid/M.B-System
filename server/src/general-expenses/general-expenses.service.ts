@@ -317,6 +317,7 @@ export class GeneralExpensesService {
   async createIn(em: EntityManager, u: AuthUser, dto: GxBaseDto): Promise<string> {
     const id = randomUUID();
     const n = await this.normalize(em, u, dto, false);
+    await this.auto.assertAfterOpening(em, dto.expenseDate);
     await this.repo.insert(em, { id, ...this.row(dto, n), created_by: u.id });
     await this.repo.replaceLines(em, id, n.lines);
     await this.repo.replaceAllocations(em, id, n.allocs);
@@ -337,6 +338,7 @@ export class GeneralExpensesService {
       if (!EDITABLE.includes(r.status)) throw bad('المصروف مش قابل للتعديل في حالته الحالية', 'NOT_EDITABLE');
       if (r.row_version !== dto.rev) throw conflict();
       const n = await this.normalize(em, u, dto, false);
+      await this.auto.assertAfterOpening(em, dto.expenseDate);
       await this.repo.update(em, id, { ...this.row(dto, n), status: GX_STATUS.draft, reject_reason: null });
       await this.repo.replaceLines(em, id, n.lines);
       await this.repo.replaceAllocations(em, id, n.allocs);
@@ -356,6 +358,7 @@ export class GeneralExpensesService {
         partyName: r.party_name, docType: r.doc_type, externalRef: r.external_ref, payMethod: r.pay_method, payAccountId: r.pay_account_id ?? undefined, creditAccountId: r.credit_account_id ?? undefined, notes: r.notes,
         lines: lines.map((l) => ({ description: l.description, quantity: money(l.quantity), unit: l.unit, unitPrice: money(l.unit_price), discount: money(l.discount) })) };
       const n = await this.normalize(em, u, base, true);
+      await this.auto.assertAfterOpening(em, r.expense_date_s);
       const th = await this.repo.attachThreshold(em);
       const needFile = n.item.requires_attachment || (!Money.of(th).isZero() && n.total.cmp(th) >= 0);
       if (needFile && (await this.repo.attachmentCount(id, em)) < 1) throw bad('المصروف محتاج مرفق (إيصال أو فاتورة) قبل الإرسال', 'ATTACHMENT_REQUIRED');
@@ -376,6 +379,7 @@ export class GeneralExpensesService {
       if (r.row_version !== dto.rev) throw conflict();
       if (r.created_by === u.id || r.submitted_by === u.id) throw forbid('اللي أنشأ المصروف أو أرسله مايعتمدوش (فصل المهام)', 'SEPARATION_OF_DUTIES');
       await this.partyActive.assertActive('project', r.project_id);
+      await this.auto.assertAfterOpening(em, r.expense_date_s);
       if (r.pay_method !== 'credit') await this.funds.assertFunds(em, await this.funds.accountIdOfPayMethod(r.pay_method, r.pay_account_id, em), money(r.total));
       await this.repo.update(em, id, { status: GX_STATUS.approved, approved_by: u.id, approved_at: new Date().toISOString() });
       await this.repo.addEvent(em, 'general-expense.approved', id, { id, code: r.code, by: u.id }, u.id);
@@ -409,6 +413,7 @@ export class GeneralExpensesService {
       if (await this.repo.amortized(id, em)) throw conflict('المصروف المقدم اترحّل له قسط إطفاء — اعكس قيود الأقساط الأول', 'HAS_AMORTIZATION');
       if (Money.of(await this.repo.paidTotal(id, em)).cmp('0') > 0) throw conflict('على المصروف دفعات — الغي الدفعات الأول', 'HAS_PAYMENTS');
       if (r.status === GX_STATUS.approved && !u.docActions?.cancel) throw forbid('إلغاء مصروف معتمد محتاج صلاحية «إلغاء»');
+      if (r.status === GX_STATUS.approved) await this.auto.assertNotInOpening(em, r.expense_date_s);
       if (r.code) await this.numbering.cancel(em, GX_DOC_TYPE, id, u.id, reason);
       await this.repo.update(em, id, { status: GX_STATUS.cancelled, cancel_reason: reason, cancelled_by: u.id, cancelled_at: new Date().toISOString() });
       await this.repo.addEvent(em, 'general-expense.cancelled', id, { id, code: r.code, reason }, u.id);
@@ -437,6 +442,7 @@ export class GeneralExpensesService {
       if (r.pay_method !== 'credit') throw bad('السداد للمصروف الآجل بس', 'NOT_CREDIT');
       if (r.status !== GX_STATUS.approved) throw bad('المصروف لازم يتعتمد الأول', 'NOT_APPROVED');
       if (dto.payDate < r.expense_date_s) throw bad('تاريخ السداد قبل تاريخ المصروف', 'BEFORE_EXPENSE');
+      await this.auto.assertAfterOpening(em, dto.payDate);
       const amount = Money.of(dto.amount);
       if (amount.cmp('0') <= 0) throw bad('مبلغ السداد لازم يبقى أكبر من صفر');
       const remaining = Money.of(r.total).minus(await this.repo.paidTotal(id, em));
@@ -461,6 +467,7 @@ export class GeneralExpensesService {
       if (!p || p.expense_id !== id) throw notFound();
       if (p.status === 'ملغية') throw bad('الدفعة ملغية قبل كده', 'ALREADY_CANCELLED');
       if (p.row_version !== dto.rev) throw conflict();
+      await this.auto.assertNotInOpening(em, p.pay_date_s);
       await this.numbering.cancel(em, GX_PAY_DOC_TYPE, pid, u.id, dto.reason.trim());
       await this.repo.cancelPayment(em, pid, u.id, dto.reason.trim());
       await this.repo.addEvent(em, 'general-expense.payment-cancelled', id, { id, payment: p.code, reason: dto.reason.trim() }, u.id);

@@ -117,7 +117,7 @@ const copy = (c: Customer): Form => ({ ...c, openingBalance: c.openingBalance ==
                   @if (newDept()) { <input class="input" name="department" data-field="department" placeholder="اكتب اسم القسم الجديد" [(ngModel)]="f.department" /> }
                   @else { <select class="input" name="department" data-field="department" [ngModel]="f.department" (ngModelChange)="pickDept(f, $event)" [disabled]="!canSave()"><option value="">— اختر القسم —</option>@for (d of deptOpts(f); track d) { <option [value]="d">{{ d }}</option> }<option value="__new__">➕ قسم جديد…</option></select> }
                 </label>
-                @if (f.openingBalance !== null) { <label>رصيد افتتاحي (ج.م)<input class="input" name="openingBalance" data-field="openingBalance" dir="ltr" inputmode="decimal" [(ngModel)]="f.openingBalance" [readonly]="!canSave()" /></label> }
+                @if (f.openingBalance !== null) { <label>رصيد افتتاحي (ج.م){{ obLock() ? ' — مقفول' : '' }}<input class="input" name="openingBalance" data-field="openingBalance" dir="ltr" inputmode="decimal" [(ngModel)]="f.openingBalance" [readonly]="!canSave() || !!obLock()" [title]="obLock() ? 'الأرصدة الافتتاحية اترحّلت — التصحيح بقيد تسوية' : ''" /></label> }
                 <label style="grid-column:1/-1;">العنوان<input class="input" name="address" data-field="address" [(ngModel)]="f.address" [readonly]="!canSave()" /></label>
                 <div id="cuContactsWrap" style="grid-column:1/-1;order:8800;">
                   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
@@ -159,6 +159,8 @@ export class CustomersPage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly session = inject(SessionService);
   private readonly toast = new LegacyToast();
+  /** تاريخ الأرصدة الافتتاحية المرحَّلة: بعدها خانة الرصيد الافتتاحي مقفولة */
+  readonly obLock = signal<string | null>(null);
   readonly items = signal<Row[]>([]); readonly form = signal<Form | null>(null);
   readonly busy = signal(false); readonly error = signal(''); readonly newDept = signal(false);
   readonly page = signal(1); readonly pageSize = PAGE_SIZE;
@@ -191,7 +193,8 @@ export class CustomersPage implements OnInit {
   canSave() { return this.form()?.id ? this.canEdit : this.canAdd; }
   async load() {
     try {
-      const r = await firstValueFrom(this.http.get<{ items: Customer[] }>('/api/v1/customers'));
+      const r = await firstValueFrom(this.http.get<{ items: Customer[]; openingLocked: string | null }>('/api/v1/customers'));
+      this.obLock.set(r.openingLocked ?? null);
       this.items.set(r.items.map((c) => ({ ...c, issues: c.issues ?? [], counts: c.counts ?? { projects: 0, contracts: 0, invoices: 0, workSurveys: 0, boqs: 0 } })));
       this.tick.update((n) => n + 1);
     } catch (e) { this.error.set(errorMessage(e, 'تعذر تحميل العملاء')); }

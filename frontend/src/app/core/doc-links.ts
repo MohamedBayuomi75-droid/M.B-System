@@ -20,6 +20,8 @@ export function docLink(j: JournalSource): DocLink | null {
     case 'expense-item': return open('/expenses');
     case 'expense-prepaid': return open('/expenses', id.split(':')[0]);
     case 'expense-payment': return j.sourceParentId ? open('/expenses', j.sourceParentId) : { path: '/expenses' };
+    case 'asset-acquisition': return open('/accounting/assets');
+    case 'asset-payment': return j.sourceParentId ? open('/accounting/assets', j.sourceParentId) : { path: '/accounting/assets' };
     case 'expense-general': case 'expense-advance': return focus('/expenses');
     case 'cost': return open('/costs');
     case 'cheque-settlement': return focus('/accounting/cheques');

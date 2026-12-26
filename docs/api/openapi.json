@@ -206,6 +206,40 @@
     ],
     "type": "object"
    },
+   "AssetPaymentDto": {
+    "properties": {
+     "amount": {
+      "example": "25000",
+      "type": "string"
+     },
+     "assetId": {
+      "description": "الأصل اللي بيتسدد (أو supplierId للرصيد الافتتاحي على 2216)",
+      "type": "string"
+     },
+     "date": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "reference": {
+      "description": "رقم التحويل أو الإيصال",
+      "type": "string"
+     },
+     "supplierId": {
+      "description": "السداد من الرصيد الافتتاحي للمورد على 2216",
+      "type": "string"
+     },
+     "treasuryId": {
+      "type": "object"
+     }
+    },
+    "required": [
+     "date",
+     "amount"
+    ],
+    "type": "object"
+   },
    "AttachmentDto": {
     "properties": {
      "collection": {
@@ -17904,6 +17938,170 @@
      }
     ],
     "summary": "الفئات ومراكز التكلفة والمعدات والموردين",
+    "tags": [
+     "v1 fixed assets"
+    ]
+   }
+  },
+  "/api/v1/fixed-assets/payments": {
+   "get": {
+    "operationId": "FixedAssetsController_payments",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "سدادات موردي الأصول (2216) والمتبقي لكل مورد وأصل",
+    "tags": [
+     "v1 fixed assets"
+    ]
+   },
+   "post": {
+    "operationId": "FixedAssetsController_createPayment",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AssetPaymentDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "سداد التزام شراء أصل بالآجل — بانتظار الاعتماد (AP بدون فجوات، ومن غير تجاوز المتبقي)",
+    "tags": [
+     "v1 fixed assets"
+    ]
+   }
+  },
+  "/api/v1/fixed-assets/payments/{id}/approve": {
+   "post": {
+    "operationId": "FixedAssetsController_approvePayment",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AssetActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "اعتماد السداد: مدين 2216 / دائن الخزنة أو البنك (فصل المهام)",
+    "tags": [
+     "v1 fixed assets"
+    ]
+   }
+  },
+  "/api/v1/fixed-assets/payments/{id}/cancel": {
+   "post": {
+    "operationId": "FixedAssetsController_cancelPayment",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AssetActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إلغاء السداد بسبب (المعتمد بقيد عكسي)",
+    "tags": [
+     "v1 fixed assets"
+    ]
+   }
+  },
+  "/api/v1/fixed-assets/payments/{id}/reject": {
+   "post": {
+    "operationId": "FixedAssetsController_rejectPayment",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AssetActionDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
     "tags": [
      "v1 fixed assets"
     ]

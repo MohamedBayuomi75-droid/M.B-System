@@ -59,6 +59,7 @@ export class ChequesService {
     const cleared = dto.outcome === 'cleared';
     const given = dto.treasuryId ? await this.gl.resolveTreasury(dto.treasuryId) : null;
     const out = await this.tx.run(async (em) => {
+      await this.auto.assertAfterOpening(em, D);
       const srcs: ChequeSource[] = [];
       for (const [i, it] of dto.items.entries()) {
         const s = await this.repo.source(it.sourceType, it.sourceId, em);
@@ -99,6 +100,7 @@ export class ChequesService {
   async deposit(u: AuthUser, dto: CreateChequeDepositDto, req: Request) {
     if (Number.isNaN(Date.parse(dto.date))) throw new BadRequestException(err(400, 'BAD_DATE', 'التاريخ غير صالح'));
     await this.tx.run(async (em) => {
+      await this.auto.assertAfterOpening(em, dto.date);
       if ((await this.repo.treasuryKind(dto.treasuryId, em)) !== 'bank') throw new BadRequestException(err(400, 'BANK_REQUIRED', 'الإيداع في حساب بنك'));
       for (const [i, it] of dto.items.entries()) {
         const s = await this.repo.source('client-collection', it.sourceId, em);
@@ -124,6 +126,7 @@ export class ChequesService {
       const rows = await this.repo.byNotice(noticeId, em, true);
       if (!rows.length) throw new NotFoundException(err(404, 'NOT_FOUND', 'الإشعار غير موجود'));
       if (rows[0].status === 'ملغي') throw new ConflictException(err(409, 'NOT_CANCELLABLE', 'الإشعار ملغي'));
+      await this.auto.assertNotInOpening(em, rows[0].settle_date);
       await this.repo.cancelNotice(em, noticeId, dto.reason.trim());
       await this.numbering.cancel(em, CHEQUE_DOC_TYPE, noticeId, u.id, dto.reason);
       for (const r of rows) await this.auto.reverse(em, 'cheque-settlement', r.id, u, dto.reason.trim());

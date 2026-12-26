@@ -255,6 +255,7 @@ export class SubcontractorsService implements OnModuleInit {
       const contract = await this.mustContract(u, dto.contractId, em, true);
       if (contract.status !== 'ساري') throw new ConflictException(err(409, 'CONTRACT_CLOSED', `العقد حالته «${contract.status}»`));
       if (await this.repo.countCerts(contract.id, OPEN, em)) throw new ConflictException(err(409, 'OPEN_CERTIFICATE', 'فيه مستخلص مفتوح للعقد ده — اعتمده أو ألغه الأول'));
+      await this.auto.assertAfterOpening(em, dto.certDate);
       const eng = await this.engine(contract, dto.certDate);
       const wht = pct(dto.withholdingPct), vat = pct(dto.vatPct, eng.vat?.pct ?? '0');
       const { out, rows } = await this.build(em, contract, dto.lines, wht, vat, { vat: eng.vat?.pct, wht: eng.wht?.pct });
@@ -276,6 +277,7 @@ export class SubcontractorsService implements OnModuleInit {
       this.stale(dto.rev, c.rev);
       if (c.status !== 'مسودة') throw new ConflictException(err(409, 'IMMUTABLE', 'المستخلص مابيتعدّلش بعد الإرسال'));
       const contract = await this.mustContract(u, c.contract_id, em, true);
+      await this.auto.assertAfterOpening(em, dto.certDate ?? String(c.cert_date).slice(0, 10));
       const eng = await this.engine(contract, dto.certDate ?? String(c.cert_date).slice(0, 10));
       const wht = pct(dto.withholdingPct, c.withholding_pct), vat = pct(dto.vatPct, c.vat_pct);
       const input = dto.lines ?? before.lines.map((l) => ({ itemId: l.itemId, qty: l.qty }));
@@ -291,6 +293,7 @@ export class SubcontractorsService implements OnModuleInit {
     const c = await this.mustCert(u, id);
     if (c.created_by !== u.id) throw new ForbiddenException(err(403, 'FORBIDDEN', 'الإرسال لمنشئ المستخلص'));
     if (c.status !== 'مسودة') throw new ConflictException(err(409, 'NOT_DRAFT', `المستخلص حالته «${c.status}»`));
+    await this.auto.assertAfterOpening(undefined, String(c.cert_date).slice(0, 10));
     const r = await this.approvals.submit({ documentType: SUB_CERT_DOC_TYPE, documentId: id, amount: c.works }, u, req);
     await this.tx.run((em) => this.repo.update(em, 'subcontractor_certificates', id, { status: 'قيد الاعتماد', approval_request_id: r.id }));
     await this.log(u, 'subcontractor-certificate.submit', 'subcontractor_certificates', id, { requestId: r.id }, req);
@@ -308,6 +311,7 @@ export class SubcontractorsService implements OnModuleInit {
       await this.mustParty(c.subcontractor_id, em, true);
       const cur = await this.mustCert(u, id, em, true);
       if (cur.status === 'معتمد') {
+        await this.auto.assertNotInOpening(em, cur.cert_date);
         const rest = (await this.repo.partyCerts(cur.subcontractor_id, em)).filter((x) => x.id !== id);
         const b = balances(rest, await this.repo.payments(cur.subcontractor_id, em), (await this.repo.materials(cur.subcontractor_id, em)).map((m) => m.value), (await this.openings()).get(cur.subcontractor_id));
         if (b.due.isNegative() || b.retentionDue.isNegative()) throw new ConflictException(err(409, 'PAID_EXCEEDS', 'اتدفع من المستخلص ده — ألغ الدفعة الأول'));
@@ -346,6 +350,7 @@ export class SubcontractorsService implements OnModuleInit {
     const id = await this.tx.run(async (em) => {
       if (!(await this.mustParty(dto.subcontractorId, em, true)).active) throw new ConflictException(err(409, 'PARTY_INACTIVE', 'المقاول موقوف — أعد تفعيله الأول'));
       const certs = await this.fullView(u, dto.subcontractorId, em);
+      await this.auto.assertAfterOpening(em, dto.date);
       const projectId = dto.projectId?.trim() || null;
       if (projectId && !(await this.repo.contracts(dto.subcontractorId)).some((c) => c.project_id === projectId)) throw new UnprocessableEntityException(err(422, 'PROJECT_NOT_IN_CONTRACTS', 'المشروع ده مالوش عقد مع المقاول'));
       const b = balances(certs, await this.repo.payments(dto.subcontractorId, em), (await this.repo.materials(dto.subcontractorId, em)).map((m) => m.value), (await this.openings()).get(dto.subcontractorId));
@@ -376,6 +381,7 @@ export class SubcontractorsService implements OnModuleInit {
       await this.fullView(u, p.subcontractor_id, em);
       this.stale(dto.rev, p.rev);
       if (p.status !== 'سارية') throw new ConflictException(err(409, 'NOT_CANCELLABLE', 'الدفعة ملغاة'));
+      await this.auto.assertNotInOpening(em, p.pay_date);
       await this.auto.assertNoChequeNotice(em, 'subcontractor-payment', id);
       await this.repo.update(em, 'subcontractor_payments', id, { status: 'ملغاة', cancel_reason: dto.reason!.trim() });
       await this.numbering.cancel(em, SUB_PAY_DOC_TYPE, id, u.id, dto.reason!);

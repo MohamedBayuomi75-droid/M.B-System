@@ -95,7 +95,7 @@ const copy = (s: Supplier): Form => ({ ...s, openingBalance: moneyInput(s.openin
               <div class="info-field"><label>الرقم الضريبي</label><input name="taxId" data-field="taxId" [(ngModel)]="f.taxId" [readonly]="!canEdit" /></div>
               <div class="info-field"><label>السجل التجاري</label><input name="commercialReg" data-field="commercialReg" [(ngModel)]="f.commercialReg" [readonly]="!canEdit" /></div>
               <div class="info-field"><label>طبيعة نشاط المورد</label><input name="businessNature" data-field="businessNature" [(ngModel)]="f.businessNature" placeholder="مثال: حديد، دهانات..." [readonly]="!canEdit" /></div>
-              <div class="info-field"><label>الرصيد الافتتاحي</label><input name="openingBalance" data-field="openingBalance" inputmode="decimal" dir="ltr" autocomplete="off" style="text-align:right;" placeholder="٠" [(ngModel)]="f.openingBalance" [readonly]="!canEdit" /></div>
+              <div class="info-field"><label>الرصيد الافتتاحي{{ obLock() ? ' (مقفول)' : '' }}</label><input name="openingBalance" data-field="openingBalance" inputmode="decimal" dir="ltr" autocomplete="off" style="text-align:right;" placeholder="٠" [(ngModel)]="f.openingBalance" [readonly]="!canEdit || !!obLock()" [title]="obLock() ? 'الأرصدة الافتتاحية اترحّلت — التصحيح بقيد تسوية' : ''" /></div>
               <div class="info-field"><label>تاريخ الرصيد الافتتاحي</label><input name="openingBalanceDate" data-field="openingBalanceDate" type="date" [(ngModel)]="f.openingBalanceDate" [readonly]="!canEdit" /></div>
               <div class="info-field"><label>رقم الهاتف</label><input name="phone" data-field="phone" [(ngModel)]="f.phone" [readonly]="!canEdit" /></div>
               <div class="info-field"><label>البريد الإلكتروني</label><input name="email" data-field="email" type="email" [(ngModel)]="f.email" [readonly]="!canEdit" /></div>
@@ -141,7 +141,7 @@ const copy = (s: Supplier): Form => ({ ...s, openingBalance: moneyInput(s.openin
             <div class="field"><label>السجل التجاري</label><input name="m_commreg" data-field="commercialReg" [(ngModel)]="m.commercialReg" /></div>
             <div class="field"><label>طبيعة نشاط المورد</label><div class="ss-cell"><input name="m_businessNature" data-field="businessNature" placeholder="اكتب أو اختر طبيعة النشاط..." autocomplete="off" [(ngModel)]="m.businessNature" /></div></div>
             <div class="form-grid">
-              <div class="field"><label>الرصيد الافتتاحي</label><input name="m_openingBalance" data-field="openingBalance" inputmode="decimal" dir="ltr" autocomplete="off" style="text-align:right;" placeholder="٠" [(ngModel)]="m.openingBalance" /></div>
+              <div class="field"><label>الرصيد الافتتاحي{{ obLock() ? ' (مقفول)' : '' }}</label><input name="m_openingBalance" data-field="openingBalance" inputmode="decimal" dir="ltr" autocomplete="off" style="text-align:right;" placeholder="٠" [(ngModel)]="m.openingBalance" [readonly]="!!obLock()" [title]="obLock() ? 'الأرصدة الافتتاحية اترحّلت — التصحيح بقيد تسوية' : ''" /></div>
               <div class="field"><label>تاريخ الرصيد الافتتاحي</label><input name="m_openingBalanceDate" data-field="openingBalanceDate" type="date" [(ngModel)]="m.openingBalanceDate" /></div>
             </div>
             @if (showExtra()) {
@@ -198,6 +198,8 @@ export class SuppliersPage implements OnInit {
   private readonly session = inject(SessionService);
   private readonly toast = new LegacyToast();
   readonly items = signal<Supplier[]>([]); readonly all = signal(0);
+  /** تاريخ الأرصدة الافتتاحية المرحَّلة: بعدها خانة الرصيد الافتتاحي مقفولة */
+  readonly obLock = signal<string | null>(null);
   readonly form = signal<Form | null>(null); readonly adding = signal<Form | null>(null);
   readonly showExtra = signal(false); readonly prompt = signal<{ target: Form; label: string } | null>(null);
   readonly busy = signal(false); readonly error = signal('');
@@ -249,9 +251,9 @@ export class SuppliersPage implements OnInit {
   async load() {
     const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     try {
-      const r = await firstValueFrom(this.http.get<{ items: Supplier[]; all: number }>('/api/v1/suppliers', { params: new HttpParams().set('q', this.q.trim()) }));
+      const r = await firstValueFrom(this.http.get<{ items: Supplier[]; all: number; openingLocked: string | null }>('/api/v1/suppliers', { params: new HttpParams().set('q', this.q.trim()) }));
       if (my !== this.seq) return;
-      this.items.set(r.items); this.all.set(r.all);
+      this.items.set(r.items); this.all.set(r.all); this.obLock.set(r.openingLocked ?? null);
     } catch (e) { if (my === this.seq) this.error.set(errorMessage(e, 'تعذر تحميل الموردين')); }
   }
   /** إغلاق النافذة بالضغط على الخلفية بس (زي القديمة). مابيرجّعش قيمة: Angular بيلغي الحدث (preventDefault) لو المعالج رجّع false */

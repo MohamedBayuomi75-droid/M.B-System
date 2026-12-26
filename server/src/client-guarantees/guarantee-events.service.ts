@@ -10,6 +10,7 @@ import { FundsService } from '../gl/funds.service';
 import { GlService } from '../gl/gl.service';
 import { NumberingService } from '../numbering/numbering.service';
 import { PartyActiveService } from '../party-status/party-active.service';
+import { mayDecide } from './client-guarantees.guards';
 import type { EventActionDto } from './client-guarantees.dto';
 import { EventRow, GuaranteeEventsRepository, OwnerTable, Tx } from './guarantee-events.repository';
 import { isDate, PENDING } from './client-guarantees-rules';
@@ -80,7 +81,7 @@ export class GuaranteeEventsService {
     const mine = e.created_by === u.id || e.updated_by === u.id, edit = hasPagePermission(u.permissions, 'clients.guarantees', 'edit');
     return { id: e.id, code: e.code, kind: e.kind, kindLabel: KIND_LABEL[e.kind], date: e.event_date, cover: e.cover, commission: e.commission, extra: e.extra, treasuryId: e.treasury_id, treasuryName: e.treasury_name, accountKey: e.account_key, newExpiry: e.new_expiry, note: e.note,
       status: e.status, rev: e.rev, journal: e.journal, createdBy: e.created_by_name ?? '', approvedBy: e.approved_by_name ?? '', rejectReason: e.reject_reason, cancelReason: e.cancel_reason,
-      can: { approve: e.status === PENDING && !mine && !!u.docActions?.approve, reject: e.status === PENDING && !mine && !!u.docActions?.reject, cancel: e.kind !== 'issue' && edit && (e.status === PENDING || (e.status === APPROVED && !!u.docActions?.cancel)) } };
+      can: { approve: e.status === PENDING && !mine && mayDecide(u, 'approve'), reject: e.status === PENDING && !mine && mayDecide(u, 'reject'), cancel: e.kind !== 'issue' && edit && (e.status === PENDING || (e.status === APPROVED && !!u.docActions?.cancel)) } };
   }
 
   // ---------- الاعتماد والرفض والإلغاء

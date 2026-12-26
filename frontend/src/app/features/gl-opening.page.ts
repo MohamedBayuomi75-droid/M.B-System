@@ -38,7 +38,7 @@ import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_IMPORTS, GL_MODALS } fro
               <div class="section-title" style="margin-top:12px;">المطابقة بأرصدة البرنامج في {{ fmtDate(c.prevDate) }}</div>
               <div class="table-wrap"><table class="data-table" id="glOpCheck">
                 <thead><tr><th>الطرف</th><th>رصيده في البرنامج</th><th>الافتتاحي</th><th>الفرق</th></tr></thead>
-                <tbody>@for (r of c.rows; track r.partyType + r.partyId) { <tr [attr.data-id]="r.partyId" [style.background]="r.ok ? null : 'rgba(220,38,38,.07)'"><td>{{ r.name }} <span class="muted" style="font-size:11px;">({{ r.partyLabel }})</span></td><td>{{ money(r.system) }}</td><td>{{ money(r.opening) }}</td><td><span class="badge {{ r.ok ? 'badge-ok' : 'badge-err' }}">{{ money(r.difference) }}</span></td></tr> }</tbody>
+                <tbody>@for (r of c.rows; track r.partyType + r.partyId + r.name) { <tr [attr.data-id]="r.partyId" [style.background]="r.ok ? null : 'rgba(220,38,38,.07)'"><td>{{ r.name }} <span class="muted" style="font-size:11px;">({{ r.partyLabel }})</span></td><td>{{ money(r.system) }}</td><td>{{ money(r.opening) }}</td><td><span class="badge {{ r.ok ? 'badge-ok' : 'badge-err' }}">{{ money(r.difference) }}</span></td></tr> }</tbody>
               </table></div>
             }
             @if (s.status === 'draft' && can('edit')) {

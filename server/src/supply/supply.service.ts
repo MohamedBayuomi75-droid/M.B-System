@@ -38,6 +38,7 @@ export class SupplyService {
     if (!(await this.repo.customerExists(dto.customerId))) throw new BadRequestException(err(400, 'UNKNOWN_CUSTOMER', 'العميل غير موجود'));
     if (!(await this.repo.projectExists(dto.projectId))) throw new BadRequestException(err(400, 'UNKNOWN_PROJECT', 'المشروع غير موجود'));
     const out = await this.tx.run(async (em) => {
+      await this.auto.assertAfterOpening(em, dto.date);
       let moves = await this.repo.unbilled(dto.customerId, dto.projectId, dto.date, em);
       if (dto.movementIds?.length) {
         const want = new Set(dto.movementIds);
@@ -100,6 +101,7 @@ export class SupplyService {
       if (!x) throw new NotFoundException(err(404, 'NOT_FOUND', 'المستخلص غير موجود'));
       if (!inScope(u, x.project_id)) throw new ForbiddenException(err(403, 'OUT_OF_PROJECT_SCOPE', 'المشروع خارج نطاق مشروعاتك'));
       if (x.status !== 'مسودة') throw new ConflictException(err(409, 'NOT_DRAFT', 'المستخلص مش مسودة'));
+      await this.auto.assertAfterOpening(em, x.extract_date);
       await this.repo.setStatus(em, id, 'معتمد');
       await this.auto.post(em, 'supply-extract', id, u);
       return x;
@@ -115,6 +117,7 @@ export class SupplyService {
       if (!x) throw new NotFoundException(err(404, 'NOT_FOUND', 'المستخلص غير موجود'));
       if (!inScope(u, x.project_id)) throw new ForbiddenException(err(403, 'OUT_OF_PROJECT_SCOPE', 'المشروع خارج نطاق مشروعاتك'));
       if (x.status === 'ملغي') throw new ConflictException(err(409, 'NOT_CANCELLABLE', 'المستخلص ملغي'));
+      if (x.status === 'معتمد') await this.auto.assertNotInOpening(em, x.extract_date);
       await this.repo.setStatus(em, id, 'ملغي', dto.reason.trim());
       await this.numbering.cancel(em, EXTRACT_DOC_TYPE, id, u.id, dto.reason);
       await this.auto.reverse(em, 'supply-extract', id, u, dto.reason.trim());
