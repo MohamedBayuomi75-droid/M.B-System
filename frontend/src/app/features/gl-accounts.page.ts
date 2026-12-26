@@ -5,7 +5,7 @@ import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_IMPORTS, GL_MODALS } fro
 @Component({
   selector: 'app-gl-accounts',
   imports: [...GL_IMPORTS],
-  template: GL_HEAD_START + `@if (acc(); as a) { @if (can('add')) { @if (a.empty) { <button type="button" class="btn btn-primary btn-sm" id="btnLoadTemplate" [disabled]="saving()" (click)="loadTemplate()">تحميل الدليل المقترح</button> } <button type="button" class="btn btn-outline btn-sm" id="btnAddRootAcc" (click)="openAccount(null, null)">+ حساب رئيسي</button> } }` + GL_HEAD_END + `
+  template: GL_HEAD_START + `@if (acc(); as a) { @if (!a.empty) { <button type="button" class="btn btn-outline btn-sm" id="btnExportChart" (click)="exportChart()">تصدير Excel</button> } @if (can('add')) { @if (a.empty) { <button type="button" class="btn btn-primary btn-sm" id="btnLoadTemplate" [disabled]="saving()" (click)="loadTemplate()">تحميل الدليل المقترح</button> } <button type="button" class="btn btn-outline btn-sm" id="btnAddRootAcc" (click)="openAccount(null, null)">+ حساب رئيسي</button> } }` + GL_HEAD_END + `
       @switch (tab()) {
         @case ('accounts') {
           @if (acc(); as a) {
@@ -23,7 +23,7 @@ import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_IMPORTS, GL_MODALS } fro
               </div>
               <div class="filters-bar">
                 <input type="search" id="glAccSearch" class="input" placeholder="بحث بالكود أو الاسم..." style="min-width:200px;" [(ngModel)]="q">
-                <select id="glAccType" class="input" [(ngModel)]="typeF"><option value="">كل الأنواع</option>@for (t of a.types; track t.code) { @if (t.code === 'expense') { <option value="cost">تكاليف المشروعات</option> } <option [value]="t.code">{{ t.label }}</option> }</select>
+                <select id="glAccType" class="input" [(ngModel)]="typeF"><option value="">كل الأنواع</option>@for (t of a.types; track t.code) { @if (t.code === 'expense') { <option value="cost">تكاليف المشروعات والتشغيل</option> } <option [value]="t.code">{{ t.label }}</option> }</select>
                 <label style="font-size:13px;"><input type="checkbox" id="glPostableOnly" [(ngModel)]="postableOnly"> التحليلي بس</label>
               </div>
               <div class="table-wrap"><table class="data-table" id="glAccTable">

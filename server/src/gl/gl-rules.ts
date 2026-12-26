@@ -12,7 +12,10 @@ export const ACCOUNT_TYPES = [
 ] as const;
 export type AccountType = (typeof ACCOUNT_TYPES)[number]['code'];
 export const SIDES = [{ code: 'debit', label: 'مدين' }, { code: 'credit', label: 'دائن' }] as const;
-export const COST_CENTER_KINDS = [{ code: 'project', label: 'مشروع' }, { code: 'admin', label: 'إدارة عامة' }, { code: 'equipment', label: 'معدات' }, { code: 'other', label: 'أخرى' }] as const;
+export const COST_CENTER_KINDS = [
+  { code: 'project', label: 'مشروع مقاولة' }, { code: 'supply', label: 'عقد توريد / توريدات' }, { code: 'equipment', label: 'أسطول المعدات والورشة' },
+  { code: 'shared', label: 'التشغيل المشترك' }, { code: 'admin', label: 'الإدارة العامة' }, { code: 'other', label: 'أخرى' },
+] as const;
 export const PERIOD_STATUSES = [{ code: 'open', label: 'مفتوحة' }, { code: 'closed', label: 'مقفولة' }] as const;
 export const MAX_LEVEL = 4;
 export const labelOf = (list: readonly { code: string; label: string }[], code: string) => (list.find((x) => x.code === code) || { label: code }).label;
@@ -66,5 +69,8 @@ export const normalSideOf = (type: string, code: string): 'debit' | 'credit' => 
   const side = sideOf(type);
   return CONTRA_PREFIXES.some((p) => code.startsWith(p)) ? (side === 'debit' ? 'credit' : 'debit') : side;
 };
+
+/** تصنيف الحساب للعرض والتصدير: المجموعة 5 «تكاليف» والمجموعة 6 «مصروفات» (النوع المحاسبي واحد) */
+export const accountTypeLabel = (type: string, code: string) => (type === 'expense' && code.startsWith('5') ? 'تكاليف' : labelOf(ACCOUNT_TYPES, type));
 
 export const isTreasuryAccount = (a: J) => a.code.startsWith('121') && a.code.length > 3 && a.system_key !== 'cheques.receivable';

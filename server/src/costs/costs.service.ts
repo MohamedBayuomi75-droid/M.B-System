@@ -7,6 +7,7 @@ import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
 import { smartMatch } from '../common/smart-search';
+import { COST_CENTER_KINDS, labelOf } from '../gl/gl-rules';
 import { flagsOf } from '../dailies/dailies-rules';
 import type { DocChangeDto, RecordChangeDto } from '../data/data.dto';
 import { DataService } from '../data/data.service';
@@ -89,31 +90,56 @@ export class CostsService {
   }
 
   /**
-   * تحليل بس (من غير أي قيد): المصاريف الإدارية المعتمدة غير المخصّصة لمشروع، موزّعة على المشاريع بنسبة تكلفة كل واحد.
-   * ومعاها تكلفة كل مشروع في الأستاذ للمطابقة.
+   * تكلفة المشاريع ومراكز التشغيل (صفحة التكاليف): **الإجمالي الواحد** = المشاريع (نفس رقم لوحة الإدارة) + سندات المجموعة 5 على مراكز التشغيل،
+   * وجنبه المرحّل في الأستاذ والفرق والموازنة والمحصّل. وتوزيع الإداري والمشترك على المشاريع بنسبة تكلفتها للعرض بس (من غير أي قيد).
    */
   async analysis(u: AuthUser, from?: string, to?: string) {
     this.assertCostView(u);
-    const c = await this.costCtx();
-    const scoped = u.role !== 'admin' && u.projectScope;
-    const list = c.projects.filter((p) => p && p.name && (!scoped || u.projectScope!.includes(p.id)))
-      .map((p) => ({ id: String(p.id), name: String(p.name), cost: Money.of(newSummary(c, p.name, from, to).total) }));
-    const pool = Money.of(await this.repo.adminPool(from || '1900-01-01', to || '9999-12-31'));
-    const ledger = new Map((await this.repo.ledgerByProject()).map((x) => [x.project_id, x.net]));
-    const all = Money.sum(list.map((x) => x.cost.toFixed()));
-    const base = list.filter((x) => x.cost.cmp('0') > 0);
-    let left = pool;
-    const share = new Map<string, Money>();
-    base.forEach((x, i) => {
-      const v = i === base.length - 1 ? left : pool.times(x.cost.toFixed()).div(all.toFixed()).round();
-      left = left.minus(v); share.set(x.id, v);
+    const f = from || '1900-01-01', t = to || '9999-12-31';
+    const [c, comp, centers, onCenter, posted, admin, got] = await Promise.all([this.costCtx(), this.comprehensiveNew(u, { from, to } as ProjectCostQuery), this.repo.operatingCenters(),
+      this.repo.costByCenter(f, t), this.repo.ledgerByCenter(f, t), this.repo.adminPool(f, t), this.clients.projectCollections()]);
+    const sum = (xs: (string | number | null | undefined)[]) => Money.sum(xs.map((x) => String(x ?? 0)).concat(['0']));
+    const ids = new Map<string, string>();
+    for (const p of c.projects) if (p?.name && !ids.has(String(p.name).trim())) ids.set(String(p.name).trim(), String(p.id));
+    const seen = new Set(comp.rows.map((r) => r.name));
+    const base = [...comp.rows.map((r) => ({ name: r.name, registered: r.registered, s: r.new })), ...[...ids.keys()].filter((n) => !seen.has(n)).map((name) => ({ name, registered: true, s: newSummary(c, name, from, to) }))];
+    const shared = new Set(centers.filter((x) => x.kind === 'shared').map((x) => x.id));
+    const sharedCost = sum(onCenter.filter((x) => x.center && shared.has(x.center)).map((x) => x.amount));
+    const pool = sharedCost.plus(admin);
+    // التوزيع بنسبة التكلفة، وآخر مشروع بياخد باقي التقريب فالمجموع بيتطابق بالظبط
+    const paying = base.filter((x) => Money.of(x.s.total).cmp('0') > 0), all = sum(paying.map((x) => x.s.total));
+    const share = new Map<string, Money>(); let left = pool;
+    paying.forEach((x, i) => { const v = i === paying.length - 1 ? left : pool.times(x.s.total).div(all.toFixed()).round(); left = left.minus(v); share.set(x.name, v); });
+    const projects = base.map((x) => {
+      const id = ids.get(x.name) ?? null, cost = Money.of(x.s.total), sh = share.get(x.name) ?? Money.zero(), led = sum(id ? posted.filter((l) => l.project_id === id).map((l) => l.net) : []);
+      const collected = sum(id ? got.filter((g) => g.project_id === id).map((g) => String(g.amount)) : []);
+      return { id, name: x.name, registered: x.registered, cost: cost.toFixed(), ledger: led.toFixed(), difference: cost.minus(led).toFixed(), budget: Money.of(String(x.s.budget || 0)).toFixed(), budgetStatus: x.s.budgetStatus,
+        share: sh.toFixed(), withShare: cost.plus(sh).toFixed(), collected: collected.toFixed(), net: collected.minus(cost).toFixed() };
     });
+    const centerRow = (id: string | null, code: string, name: string, kind: string) => {
+      const cost = sum(onCenter.filter((x) => x.center === id).map((x) => x.amount)), led = sum(posted.filter((x) => x.center === id).map((x) => x.net));
+      // المشترك اتوزّع على المشاريع، فنصيبه بالسالب عشان الإجمالي مايتعدّش مرتين
+      const sh = id && shared.has(id) && paying.length ? cost.neg() : Money.zero();
+      return { id, code, name, kind, kindLabel: labelOf(COST_CENTER_KINDS, kind), cost: cost.toFixed(), ledger: led.toFixed(), difference: cost.minus(led).toFixed(), share: sh.toFixed(), withShare: cost.plus(sh).toFixed() };
+    };
+    // اللي نطاقه مشاريع معيّنة بيشوف مشاريعه بس
+    const scope = u.role === 'admin' ? null : u.projectScope;
+    const rows = scope ? projects.filter((x) => x.id && scope.includes(x.id)) : projects;
+    const none = centerRow(null, '', 'بدون مركز تكلفة', '');
+    const ops = scope ? [] : [...centers.map((x) => ({ x, r: centerRow(x.id, x.code, x.name, x.kind) })).filter(({ x, r }) => (x.active && x.kind !== 'admin' && x.kind !== 'other') || !Money.of(r.cost).isZero() || !Money.of(r.ledger).isZero()).map(({ r }) => r),
+      ...(Money.of(none.cost).isZero() && Money.of(none.ledger).isZero() ? [] : [none])];
+    const both = [...rows, ...ops], tot = (k: 'cost' | 'ledger' | 'difference' | 'share' | 'withShare') => sum(both.map((x) => x[k]));
+    const total = tot('cost'), onProjects = sum(rows.map((x) => x.cost)), budget = sum(rows.map((x) => x.budget)), collected = sum(rows.map((x) => x.collected));
+    const inScope = base.filter((x) => rows.some((r) => r.name === x.name));
+    const cats = [...COMP_COST_COLS.map(([key, label]) => { const xs = inScope.map((x) => (x.s as unknown as Record<string, string>)[key]); return { key, label, count: xs.filter((v) => Number(v)).length, amount: sum(xs) }; }),
+      { key: 'operating', label: 'مراكز التشغيل', count: ops.filter((x) => Number(x.cost)).length, amount: total.minus(onProjects) }];
     return {
-      pool: pool.toFixed(), note: 'توزيع تحليلي للعرض بس — مفيش قيود محاسبية بتتعمل',
-      rows: list.map((x) => {
-        const sh = share.get(x.id) ?? Money.zero(), posted = Money.of(ledger.get(x.id) ?? '0');
-        return { id: x.id, name: x.name, cost: x.cost.toFixed(), share: sh.toFixed(), withShare: x.cost.plus(sh).toFixed(), ledger: posted.toFixed(), difference: x.cost.minus(posted).toFixed() };
-      }),
+      from: from ?? null, to: to ?? null, pool: pool.toFixed(), poolAdmin: Money.of(admin).toFixed(), poolShared: sharedCost.toFixed(), note: 'توزيع تحليلي للعرض بس — مفيش قيود محاسبية بتتعمل',
+      rows, centers: ops,
+      categories: cats.map((x) => ({ key: x.key, label: x.label, count: x.count, amount: x.amount.toFixed(), pct: total.isZero() ? '0' : x.amount.times('100').div(total).round(1).toFixed().replace(/\.?0+$/, '') || '0' })),
+      totals: { cost: total.toFixed(), projects: onProjects.toFixed(), centers: total.minus(onProjects).toFixed(), ledger: tot('ledger').toFixed(), difference: tot('difference').toFixed(), budget: budget.toFixed(),
+        remaining: budget.minus(sum(rows.filter((x) => !Money.of(x.budget).isZero()).map((x) => x.cost))).toFixed(), share: tot('share').toFixed(), withShare: tot('withShare').toFixed(), collected: collected.toFixed(), net: collected.minus(onProjects).toFixed() },
+      unregistered: rows.filter((x) => !x.registered).map((x) => x.name), pendingDailies: comp.pendingDailies,
     };
   }
 

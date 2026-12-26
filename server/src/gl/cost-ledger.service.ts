@@ -3,10 +3,11 @@ import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
 import { CostLedgerRepository } from './cost-ledger.repository';
+import { COST_CENTER_KINDS } from './gl-rules';
 import { CostLedgerLinesQuery, CostLedgerQuery } from './gl.dto';
 
 const SOURCE_LABELS: Record<string, string> = { 'expense-item': 'مصروف عام ببند', 'expense-prepaid': 'إهلاك مدفوع مقدماً', manual: 'قيد يدوي' };
-const KIND_LABELS: Record<string, string> = { project: 'مشروع', admin: 'إدارة عامة', equipment: 'معدات', other: 'أخرى', none: 'بدون مركز تكلفة' };
+const KIND_LABELS: Record<string, string> = { ...Object.fromEntries(COST_CENTER_KINDS.map((k) => [k.code, k.label])), none: 'بدون مركز تكلفة' };
 const m = (v: unknown) => Money.of(String(v ?? '0')).toFixed();
 
 /**

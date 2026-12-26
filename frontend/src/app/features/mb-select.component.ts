@@ -1,7 +1,8 @@
 import { Component, computed, ElementRef, forwardRef, HostListener, inject, input, signal, viewChild } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
+import { searchKey } from '../core/search-key';
 
-export interface MbOption { value: string; label: string; count?: number | string; sub?: string; avatar?: string; dot?: string }
+export interface MbOption { value: string; label: string; count?: number | string; sub?: string; avatar?: string; dot?: string; group?: string }
 
 /**
  * قائمة منسدلة موحّدة (شكل بس): بتشتغل مع [(ngModel)] زي الـ select، وبتدّي بحث لو الخيارات أكتر من 5،
@@ -26,6 +27,7 @@ export interface MbOption { value: string; label: string; count?: number | strin
           @if (searchable()) { <div class="mbs-sb"><input #q type="text" autocomplete="off" placeholder="بحث..." [value]="query()" (input)="onQuery($event)" aria-label="بحث في الخيارات"></div> }
           <div class="mbs-lst" role="listbox">
             @for (o of shown(); track o.value; let i = $index) {
+              @if (o.group && o.group !== shown()[i - 1]?.group) { <div class="mbs-grp" role="presentation">{{ o.group }}</div> }
               <div class="mbs-opt" role="option" [attr.aria-selected]="isOn(o)" [class.hi]="i === hi()" [class.so]="isOn(o)" (mousemove)="hi.set(i)" (click)="choose(o)">
                 @if (o.avatar) { <span class="mbs-av">{{ o.avatar }}</span> } @else if (o.dot) { <span class="mbs-dot" [style.background]="o.dot"></span> }
                 <span class="mbs-ot">{{ o.label }}@if (o.sub) { <small>{{ o.sub }}</small> }</span>
@@ -55,6 +57,7 @@ export interface MbOption { value: string; label: string; count?: number | strin
     .mbs-sb input:focus { outline: 0; border-color: #b08a2e; }
     .mbs-lst { max-height: 220px; overflow: auto; }
     .mbs-opt { display: flex; align-items: center; gap: 9px; padding: 8px 16px; border-radius: 999px; cursor: pointer; font-size: 13px; font-weight: 600; transition: background .35s cubic-bezier(.4, 0, .2, 1); }
+    .mbs-grp { padding: 8px 14px 2px; font-size: 11.5px; font-weight: 700; color: #8f6d12; }
     .mbs-opt.hi { background: #f3ecd8; }
     .mbs-opt.so { background: #f5ebc8; font-weight: 700; }
     .mbs-ot { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -77,6 +80,8 @@ export class MbSelectComponent implements ControlValueAccessor {
   readonly inputId = input('');
   readonly ariaLabel = input<string | null>(null);
   readonly multiple = input(false);
+  /** البحث يظهر مهما كان عدد الخيارات */
+  readonly search = input(false);
   readonly value = signal('');
   /** الاختيار المتعدد: القيم المختارة (الـ ngModel بيستلم/بيرجّع مصفوفة نصوص) */
   readonly values = signal<string[]>([]);
@@ -89,9 +94,9 @@ export class MbSelectComponent implements ControlValueAccessor {
   readonly hi = signal(0);
   private readonly q = viewChild<ElementRef<HTMLInputElement>>('q');
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  readonly searchable = computed(() => this.options().length > 5);
+  readonly searchable = computed(() => this.search() || this.options().length > 5);
   readonly current = computed(() => this.options().find((o) => o.value === this.value()) ?? null);
-  readonly shown = computed(() => { const q = this.query().trim(); return q ? this.options().filter((o) => (o.label + (o.sub ?? '')).includes(q)) : this.options(); });
+  readonly shown = computed(() => { const q = searchKey(this.query()); return q ? this.options().filter((o) => searchKey(`${o.label} ${o.sub ?? ''}`).includes(q)) : this.options(); });
   private onChange: (v: string | string[]) => void = () => {};
   private onTouched: () => void = () => {};
 

@@ -1635,8 +1635,10 @@
      "kind": {
       "enum": [
        "project",
-       "admin",
+       "supply",
        "equipment",
+       "shared",
+       "admin",
        "other"
       ],
       "type": "string"

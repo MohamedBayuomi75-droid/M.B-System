@@ -5,7 +5,7 @@ import { Money } from '../common/money';
 import { cairoTodayIso } from '../parties/parties.service';
 import { allocateCash, CASH_LINES, CASH_SECTIONS } from './cash-flow-rules';
 import type { CompareQuery, LedgerQuery, LedgerReportQuery } from './gl.dto';
-import { ACCOUNT_TYPES, J, labelOf, normalSideOf } from './gl-rules';
+import { ACCOUNT_TYPES, accountTypeLabel, J, labelOf, normalSideOf } from './gl-rules';
 import { JournalsRepository } from './journals.repository';
 import { LedgerRepository } from './ledger.repository';
 import { PARTY_LABELS, partyKey, partySide } from './parties';
@@ -61,7 +61,7 @@ export class LedgerService {
         debit: Money.of(l.debit).toFixed(2), credit: Money.of(l.credit).toFixed(2), balance: bal.toFixed(2) };
     });
     return {
-      account: a ? { id: a.id, code: a.code, name: a.name, type: a.type, typeLabel: labelOf(ACCOUNT_TYPES, a.type), normalSide: side, includesChildren: a.child_count > 0 } : null,
+      account: a ? { id: a.id, code: a.code, name: a.name, type: a.type, typeLabel: accountTypeLabel(a.type, a.code), normalSide: side, includesChildren: a.child_count > 0 } : null,
       party: q.partyType && q.partyId ? { type: q.partyType, typeLabel: PARTY_LABELS[q.partyType], id: q.partyId, name: nameOf(q.partyType, q.partyId) } : null,
       costCenter: cc ? { id: cc.id, code: cc.code, name: cc.name } : null,
       filter: { from: q.from || '', to: q.to || '', costCenterId: q.costCenterId || '' }, normalSide: side, opening: opening.toFixed(2), rows,

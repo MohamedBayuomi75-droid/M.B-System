@@ -60,20 +60,38 @@ const eq = (a, b, name) => { if (b === ANY) return lib.ok(a !== undefined && a !
   const VIEWS = [['workers', '', true, {}], ['workers', 'مواقع', false, {}], ['workers', '', true, { item: 'مواصلات' }], ['workers', '', true, { q: 'خامات' }], ['supervisors', '', true, {}], ['equipment', '', true, {}]];
   // ---------- الجديدة
   const tableResp = () => page.waitForResponse((r) => /\/api\/v1\/costs\/table/.test(r.url()));
-  const openTab = async (tab) => { await page.goto(url + '/app/costs'); await page.waitForSelector('#costKinds .board-card'); const r = tableResp(); await page.click(`[data-cost-tab="${tab}"]`); await r; await page.waitForSelector('#costSecs .board-card'); await settle(200); };
+  const openTab = async (tab) => { await page.goto(url + '/app/costs?view=dues'); await page.waitForSelector('#costKinds .board-card'); const r = tableResp(); await page.click(`[data-cost-tab="${tab}"]`); await r; await page.waitForSelector('#costSecs .board-card'); await settle(200); };
   const openView = async (tab, sec, all, f) => {
     await openTab(tab); let r = tableResp(); await page.click(all ? '[data-show-all="1"]' : `[data-cost-sec="${sec}"]`); await r; await settle(200);
     if (f.q) { r = tableResp(); await page.fill('#cstSearch', f.q); await page.click('#cstApply'); await r; await settle(200); }
     if (f.item) { r = tableResp(); await page.selectOption('#cstItem', f.item); await r; await settle(200); }
   };
   console.log('[اللوحات والجدول والشاملة]');
-  await page.goto(url + '/app/costs'); await page.waitForSelector('#costKinds .board-card'); await settle(300);
+  await page.goto(url + '/app/costs?view=dues'); await page.waitForSelector('#costKinds .board-card'); await settle(300);
   eq(await page.evaluate(grab), L.kinds, 'لوحات الفئات (والشاملة)');
   await openTab('workers'); eq(await page.evaluate(grab), L.secs, 'لوحات أقسام العمال');
   for (const [i, [tab, sec, all, f]] of VIEWS.entries()) { await openView(tab, sec, all, f); eq(await page.evaluate(grab), L.views[i], `الجدول ${tab} ${sec || 'الكل'} ${JSON.stringify(f)}`); }
-  await page.goto(url + '/app/costs'); await page.waitForSelector('#costKinds .board-card'); await page.click('[data-cost-tab="__all"]'); await page.waitForSelector('#ccTable'); await settle(500);
+  await page.goto(url + '/app/costs'); await page.click('#btnCostDetail'); await page.waitForSelector('#ccTable'); await settle(500);
   const nComp = await page.evaluate(grab);
   eq(nComp, L.comp, 'التكلفة الشاملة (الكروت والأعمدة والصفوف والإجمالي)');
+
+  console.log('[الصفحة الرئيسية] إجمالي واحد وتبويبات من غير أقسام مطوية');
+  await page.goto(url + '/app/costs'); await page.waitForSelector('#costGrand');
+  eq(await page.$$eval('app-costs [role="tab"]', (x) => x.map((t) => t.id)), ['expTab-projects', 'expTab-budget', 'expTab-gx', 'expTab-custody'], 'أربع تبويبات');
+  eq(await page.$$eval('app-costs details, #costKinds, #costSummary', (x) => x.length), 0, 'مفيش قسم مطوي ولا كروت قديمة');
+  const num = async (sel) => (await page.innerText(sel)).replace(/[^0-9.\-]/g, '').replace(/\.$/, '');
+  const grand = await num('#costGrand');
+  eq([await num('#costTotalRow'), await num('#costSplit tfoot th:nth-child(3)')], [grand, grand], 'الكارت = إجمالي الجدول = إجمالي الفئات');
+  const catSum = await page.$$eval('#costSplit tbody tr', (x) => x.reduce((n, r) => n + Number(r.cells[2].textContent.replace(/[^0-9.]/g, '').replace(/\.$/, '')), 0));
+  eq(catSum.toFixed(2), grand, 'مجموع الفئات = الإجمالي');
+  ok(Number(grand) > 0 && !(await page.innerText('#costSplit')).includes('سلف'), 'السلف مش فئة تكلفة', grand);
+  await page.click('#btnCostDetail'); await page.waitForSelector('#ccTable'); await settle(400);
+  eq(await num('app-costs .stats-row .stat-card .num'), grand, 'صفحة التفصيل بنفس الرقم');
+  await page.goto(url + '/app/costs'); await page.click('#caProjects .co-link >> nth=0'); await page.waitForSelector('#caBoq');
+  eq(await page.getAttribute('#expTab-budget', 'aria-selected'), 'true', 'اسم المشروع بيفتح الموازنة مقابل الفعلي');
+  ok(await page.inputValue('#caProject'), 'المشروع متختار لوحده');
+  await page.click('#expTab-projects'); await page.waitForSelector('#costGrand');
+  await staleReply(page, { name: 'تكلفة المشاريع: رد فترة قديمة مايكتبش فوق الأحدث', match: '/api/v1/project-cost/analysis', read: '#costCards', older: () => page.fill('#coFrom', '2099-01-01'), newer: () => page.fill('#coFrom', '') });
 
   console.log('[النافذة] نفس الخانات والخيارات والقيم');
   await openView('workers', 'مواقع', false, {}); await page.click('#btnAddCost'); await page.waitForSelector('#appModal #btnSaveCost'); await settle(300);
@@ -126,7 +144,7 @@ const eq = (a, b, name) => { if (b === ANY) return lib.ok(a !== undefined && a !
   ok(await page.evaluate(() => !document.querySelector('.btn-del-cst[data-id="c2"]')), 'الجدول اتحدّث');
   const search = async (q) => { await page.fill('#cstSearch', q); await page.click('#cstApply'); };
   await staleReply(page, { name: 'جدول التكاليف: رد بحث قديم مايكتبش فوق الأحدث', match: '/api/v1/costs/table', read: '#cstTable', older: () => search('مفيش كده'), newer: () => search('') });
-  await page.goto(url + '/app/costs'); await page.click('[data-cost-tab="__all"]'); await page.waitForSelector('#ccTable'); await settle(400);
+  await page.goto(url + '/app/costs'); await page.click('#btnCostDetail'); await page.waitForSelector('#ccTable'); await settle(400);
   await staleReply(page, { name: 'التكلفة الشاملة: رد فترة قديمة مايكتبش فوق الأحدث', match: '/api/v1/project-cost', read: '#ccTable', older: () => page.fill('#ccFrom', '2099-01-01'), newer: () => page.fill('#ccFrom', '') });
   eq(errors, [], 'من غير أخطاء');
   await browser.close();

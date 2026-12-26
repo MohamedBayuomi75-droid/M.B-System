@@ -24,7 +24,7 @@ describe('chart of accounts: costs (5) and expenses (6)', () => {
       expect([r.code, accountCodeError(r.code, { code: parent, level: parent.length })]).toEqual([r.code, null]);
     }
     const name = (c: string) => COA_TEMPLATE.find((r) => r.code === c)?.name;
-    expect([name('5'), name('52'), name('6'), name('62')]).toEqual(['تكاليف المشروعات', 'تكاليف المشروعات غير المباشرة', 'المصروفات', 'المناقصات والتسويق']);
+    expect([name('5'), name('52'), name('6'), name('62')]).toEqual(['تكاليف المشروعات والتشغيل', 'تكاليف المشروعات غير المباشرة', 'المصروفات', 'المناقصات والتسويق']);
     expect(COA_TEMPLATE.find((r) => r.key === 'expense.admin_salaries')!.code).toBe('6111');
     expect(codes.some((c) => c.startsWith('53') || c.startsWith('54'))).toBe(false);
   });

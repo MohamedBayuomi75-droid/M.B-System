@@ -55,7 +55,7 @@ describe('gl expense items (account properties)', () => {
     expect([by('6411').costType, by('6411').manualEntry]).toEqual(['finance', true]);
     for (const c of ['5121', '5122', '5131', '5132', '5133', '5111', '5112', '5141', '6111', '6112']) expect([c, by(c).manualEntry]).toEqual([c, false]);
     expect(by('5151').configured).toBe(true);
-    expect(by('5151').path).toBe('تكاليف المشروعات › تكاليف المشروعات المباشرة › مصروفات مواقع أخرى › نقل ومشال');
+    expect(by('5151').path).toBe('تكاليف المشروعات والتشغيل › تكاليف المشروعات المباشرة › مصروفات مواقع أخرى › نقل ومشال');
   });
 
   it('edit properties with rev, validate, 409 on stale rev, 404 for non-expense account', async () => {

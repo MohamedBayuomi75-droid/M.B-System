@@ -1,4 +1,6 @@
 import { AutoPostingService } from '../gl/auto-posting.service';
+import { centerRuleOf } from '../gl/cost-center-rules';
+import { COST_CENTER_KINDS, labelOf } from '../gl/gl-rules';
 import { AUTO_FED_KEYS, costTypeOf, itemDefaults } from '../gl/expense-items-rules';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
@@ -92,9 +94,11 @@ export class GeneralExpensesService {
     const items = accounts.map(effectiveItem).filter((i): i is Record<string, any> => !!i && !!i.manual_entry);
     return {
       equipment,
-      items: items.map((i) => ({ autoFed: i.autoFed, accountId: i.id, code: i.code, name: i.name, group: i.group_name ?? '', costType: i.cost_type, requiresProject: i.requires_project, requiresAttachment: i.requires_attachment, splittable: i.splittable, maxAmount: i.max_amount == null ? null : money(i.max_amount) })),
+      items: items.map((i) => ({ autoFed: i.autoFed, accountId: i.id, code: i.code, name: i.name, group: i.group_name ?? '', costType: i.cost_type, requiresProject: i.requires_project, requiresAttachment: i.requires_attachment, splittable: i.splittable, maxAmount: i.max_amount == null ? null : money(i.max_amount),
+        // المركز حسب البند: الأنواع المسموحة (null = أي مركز)، والنوع اللي بيتختار لوحده
+        centerKinds: i.requires_project ? centerRuleOf(i.code).kinds : null, centerAuto: centerRuleOf(i.code).auto })),
       treasuries: await this.treasuryOptions(u, treasuries), defaults: await this.defaultBalances(u),
-      creditAccounts: credit.map((a) => ({ id: a.id, code: a.code, name: a.name })), costCenters: centers.map((c) => ({ id: c.id, code: c.code, name: c.name, kind: c.kind, projectId: c.project_id })),
+      creditAccounts: credit.map((a) => ({ id: a.id, code: a.code, name: a.name })), costCenters: centers.map((c) => ({ id: c.id, code: c.code, name: c.name, kind: c.kind, kindLabel: labelOf(COST_CENTER_KINDS, c.kind), projectId: c.project_id })),
       people: hasPagePermission(u.permissions, 'expenses', 'add') ? await this.repo.peopleNames() : [], payMethods: PAY_METHODS, docTypes: DOC_TYPES, attachThreshold: money(threshold), approvalLimit: money(await this.repo.approvalLimit()), canSetLimit: isFinanceApprover(u),
     };
   }
@@ -241,16 +245,18 @@ export class GeneralExpensesService {
     for (const pid of [dto.projectId, ...(dto.allocations ?? []).map((a) => a.projectId)]) await this.partyActive.assertActive('project', pid);
     if (dto.equipmentId && !(await this.repo.equipment(em)).some((e) => e.id === dto.equipmentId)) throw bad('المعدة غير موجودة');
     let costCenterId = dto.costCenterId || null;
+    const rule = centerRuleOf(String(item.code));
     if (costCenterId) {
       const cc = await this.repo.costCenter(costCenterId, em);
       if (!cc || !cc.active) throw bad('مركز التكلفة غير موجود أو موقوف');
       // مشروع مركز التكلفة بيعدّي على نفس فحوص المشروع المباشر: النطاق وإنه شغّال
       if (cc.project_id && !inScope(u, cc.project_id)) throw forbid('المشروع خارج نطاق مشروعاتك', 'OUT_OF_PROJECT_SCOPE');
       if (cc.project_id && dto.projectId && cc.project_id !== dto.projectId) throw bad('مركز التكلفة تابع لمشروع تاني');
+      if (item.requires_project && rule.kinds && !rule.kinds.includes(cc.kind)) throw bad(`البند ${item.code} مركزه لازم يكون ${rule.kinds.map((x) => `«${labelOf(COST_CENTER_KINDS, x)}»`).join(' أو ')}`, 'CENTER_NOT_ALLOWED');
       if (cc.project_id && !dto.projectId) { dto.projectId = cc.project_id; await this.partyActive.assertActive('project', cc.project_id); }
     } else if (dto.projectId) costCenterId = await this.repo.costCenterOfProject(dto.projectId, em);
-    // مصروفات الإدارة (المجموعة 6) مركزها «الإدارة العامة» من أول المسودة؛ وتكاليف المواقع بتستنى مشروعها لحد الإرسال
-    else if (!split && !item.requires_project && (strict || String(item.code).startsWith('6'))) costCenterId = await this.repo.adminCostCenter(em);
+    // المصروفات (6) مركزها «الإدارة العامة» والتكاليف المشتركة (52) «التشغيل المشترك» من أول المسودة؛ وتكاليف المواقع بتستنى مركزها لحد الإرسال
+    else if (!split && !item.requires_project && (strict || !String(item.code).startsWith('51'))) costCenterId = await this.repo.centerOfKind(rule.auto ?? 'admin', em) ?? await this.repo.centerOfKind('admin', em);
     if (dto.payMethod === 'credit') {
       if (!dto.creditAccountId) throw bad('الدفع الآجل محتاج حساب الالتزام');
       if (!(await this.repo.creditAccount(dto.creditAccountId, em))) throw bad('حساب الالتزام لازم يكون حساب خصوم تحليلي شغّال، ومش من حسابات الموردين أو المقاولين أو العملاء أو الأجور (دي أرصدتها من مستنداتها)');
@@ -289,7 +295,7 @@ export class GeneralExpensesService {
       if (strict && !sum.eq(total)) throw bad(`لسه ${total.minus(sum).toFixed()} مش موزَّع على مشروعات — وزّعه كله قبل الإرسال`, 'ALLOCATION_MISMATCH');
     }
     if (strict) {
-      if (item.requires_project && !dto.projectId && !split) throw bad(`البند ${item.code} محتاج مشروع`, 'PROJECT_REQUIRED');
+      if (item.requires_project && !dto.projectId && !costCenterId && !split) throw bad(`البند ${item.code} محتاج ${rule.kinds && rule.kinds.length > 1 ? 'مشروع أو مركز تكلفة' : 'مشروع'}`, 'PROJECT_REQUIRED');
       if (!costCenterId && !split) throw bad('اختار مركز التكلفة', 'COST_CENTER_REQUIRED');
     }
     return { item, costCenterId, lines, total, allocs };
@@ -466,7 +472,7 @@ export class GeneralExpensesService {
   /** معاينة القيد اللي هيتولّد (نفس القالب) — من غير ما تكتب حاجة */
   async preview(u: AuthUser, id: string) {
     const r = await this.load(u, id);
-    const [byKey, admin] = await Promise.all([this.repo.accountsByKey(), this.repo.adminCostCenter()]);
+    const [byKey, admin] = await Promise.all([this.repo.accountsByKey(), this.repo.centerOfKind('admin')]);
     const keyId = new Map(byKey.map((a) => [a.system_key as string, a]));
     const ctx = { adminCc: admin, ccByProjectId: () => null, ccByProjectName: () => null } as unknown as PostCtx;
     const al = await this.repo.allocations(id);

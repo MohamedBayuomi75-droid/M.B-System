@@ -30,7 +30,7 @@ export class GlRepository {
   async deleteAccount(em: EntityManager, id: string): Promise<void> { await em.query(`DELETE FROM gl_accounts WHERE id = $1`, [id]); }
 
   // ---------- مراكز التكلفة
-  costCenters(em?: EntityManager): Promise<J[]> { return this.m(em).query(`SELECT * FROM cost_centers ORDER BY kind <> 'admin', kind <> 'equipment', code`); }
+  costCenters(em?: EntityManager): Promise<J[]> { return this.m(em).query(`SELECT * FROM cost_centers ORDER BY kind = 'project', array_position(ARRAY['admin', 'equipment', 'shared', 'supply', 'other'], kind), code`); }
   async costCenter(id: string, em?: EntityManager, lock = false): Promise<J | null> { return (await this.m(em).query(`SELECT * FROM cost_centers WHERE id = $1${lock ? ' FOR UPDATE' : ''}`, [id]))[0] ?? null; }
   async costCenterByCode(code: string, em?: EntityManager): Promise<J | null> { return (await this.m(em).query(`SELECT * FROM cost_centers WHERE code = $1`, [code]))[0] ?? null; }
   async insertCostCenter(em: EntityManager, r: J): Promise<void> {

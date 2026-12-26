@@ -8,3 +8,10 @@ export function formatMoney(v: string | null | undefined): string {
   if (!/^-?\d+(\.\d+)?$/.test(v)) return v;
   return (fmt as unknown as { format(x: string): string }).format(v);
 }
+/** أرقام صفحة التكاليف: أرقام إنجليزي بخانتين (٢ و٣ العربي بيتقروا مكان بعض في المبالغ الكبيرة). عرض بس، والتخزين 6 خانات */
+const costFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export function formatCost(v: string | number | null | undefined): string {
+  const s = String(v ?? '');
+  if (!/^-?\d+(\.\d+)?$/.test(s)) return s || '—';
+  return `\u2066${(costFmt as unknown as { format(x: string): string }).format(s)}\u2069 ج.م`;
+}

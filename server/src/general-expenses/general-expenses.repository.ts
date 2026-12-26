@@ -210,7 +210,7 @@ export class GeneralExpensesRepository {
   async costCenterOfProject(projectId: string, em?: EntityManager): Promise<string | null> {
     return (await this.m(em).query(`SELECT id FROM cost_centers WHERE project_id = $1 AND active`, [projectId]))[0]?.id ?? null;
   }
-  async adminCostCenter(em?: EntityManager): Promise<string | null> { return (await this.m(em).query(`SELECT id FROM cost_centers WHERE kind = 'admin' AND active LIMIT 1`))[0]?.id ?? null; }
+  async centerOfKind(kind: string, em?: EntityManager): Promise<string | null> { return (await this.m(em).query(`SELECT id FROM cost_centers WHERE kind = $1 AND active ORDER BY created_at, code LIMIT 1`, [kind]))[0]?.id ?? null; }
   async projectExists(id: string, em?: EntityManager): Promise<boolean> {
     return (await this.m(em).query(`SELECT 1 FROM legacy_records WHERE collection = 'projects' AND id = $1 AND deleted_at IS NULL`, [id])).length > 0;
   }

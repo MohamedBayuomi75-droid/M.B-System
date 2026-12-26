@@ -70,7 +70,7 @@ export const GL_MODALS = `
             <label>الكود *<input class="input" id="glCcCode" [(ngModel)]="e.code" [disabled]="!!e.id"></label>
             <label>الاسم *<input class="input" id="glCcName" [(ngModel)]="e.name"></label>
             @if (!e.id) {
-              <label>النوع *<select class="input" id="glCcKind" [(ngModel)]="e.kind">@for (k of cc()?.kinds || []; track k.code) { <option [value]="k.code">{{ k.label }}</option> }</select></label>
+              <label>النوع *<select class="input" id="glCcKind" [(ngModel)]="e.kind">@for (k of ccKinds(); track k.code) { <option [value]="k.code">{{ k.label }}</option> }</select></label>
               @if (e.kind === 'project') { <label>المشروع *<select class="input" id="glCcProject" [(ngModel)]="e.projectId"><option value="">— اختر —</option>@for (p of cc()?.projectsWithout || []; track p.id) { <option [value]="p.id">{{ (p.code ? p.code + ' — ' : '') + p.name }}</option> }</select></label> }
             } @else { <label style="align-self:end;"><input type="checkbox" id="glCcActive" [(ngModel)]="e.active"> شغّال</label> }
           </div>
@@ -433,7 +433,9 @@ export abstract class AccountingBase implements OnInit {
 
   // ---------- مراكز التكلفة
   syncProjects() { return this.run(async () => { const r: P = await firstValueFrom(this.http.post('/api/v1/gl/cost-centers/sync-projects', {}, this.headers())); this.toast.show(`اتعمل ${r.created} مركز`); }, 'تمت المزامنة'); }
-  openCc(r: P | null) { this.error.set(''); this.e = r ? { id: r.id, code: r.code, name: r.name, active: r.active, rev: r.rev } : { id: '', code: '', name: '', kind: 'other', projectId: '' }; this.modal.set('cc'); }
+  /** أنواع المركز الجديد (النوع العام «أخرى» للمراكز القديمة بس) */
+  readonly ccKinds = computed<P[]>(() => ((this.cc()?.kinds || []) as P[]).filter((k) => k.code !== 'other'));
+  openCc(r: P | null) { this.error.set(''); this.e = r ? { id: r.id, code: r.code, name: r.name, active: r.active, rev: r.rev } : { id: '', code: '', name: '', kind: 'supply', projectId: '' }; this.modal.set('cc'); }
   saveCc() {
     const e = this.e;
     return this.run(() => e.id ? firstValueFrom(this.http.patch(`/api/v1/gl/cost-centers/${encodeURIComponent(e.id)}`, { rev: e.rev, name: e.name, active: e.active }))
@@ -631,6 +633,15 @@ export abstract class AccountingBase implements OnInit {
     const t = this.journalTable(x), show = (r: string[]) => r.map((c, i) => (i === 5 || i === 6 ? money(c) : c));
     printReport({ title: this.journalTitle(x), subtitle: [`التاريخ: ${fmtDate(x.date)}`, `الحالة: ${x.statusLabel}`, x.sourceLabel && `المستند: ${x.sourceLabel}`, `عمله: ${x.createdBy}`, x.postedBy && `رحّله: ${x.postedBy}`].filter(Boolean).join(' — '),
       sections: [{ title: x.description || 'سطور القيد', head: t.head, rows: t.rows.map(show), foot: show(t.foot) }] });
+  }
+  /** تصدير الدليل كله بنفس التصنيف والطبيعة اللي في الشاشة (من السيرفر) */
+  async exportChart() {
+    const all = this.accRows(), byId = new Map(all.map((r) => [r.id, r]));
+    const rows = all.map((r) => { const p = r.parentId ? byId.get(r.parentId) : null;
+      return [r.code, r.name, r.level, r.typeLabel, r.postable ? 'تحليلي' : 'رئيسي', r.normalSideLabel, p?.code ?? '', p?.name ?? '', r.requiresCostCenter ? 'نعم' : 'لا', r.systemKey ? 'نعم' : 'لا', r.active ? 'شغّال' : 'موقوف', r.description || '']; });
+    try { await exportReport({ title: 'دليل الحسابات', sheet: 'دليل الحسابات', file: 'دليل-الحسابات.xlsx', rows, wide: [1, 7, 11],
+      head: ['كود الحساب', 'اسم الحساب', 'المستوى', 'التصنيف', 'رئيسي / تحليلي', 'طبيعة الرصيد', 'كود الأب', 'اسم الأب', 'مركز تكلفة إلزامي', 'حساب نظام', 'الحالة', 'الوصف'] }); }
+    catch (err) { this.error.set(errorMessage(err, 'تعذّر التصدير')); }
   }
   async exportJournal(x: P) {
     const t = this.journalTable(x), b = buildRows(t.head, t.rows, [5, 6]), title = this.journalTitle(x);

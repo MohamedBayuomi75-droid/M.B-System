@@ -7,7 +7,8 @@ import { ActivationRepository } from './activation.repository';
 import { COA_TEMPLATE, TYPE_OF_ROOT } from './coa-template';
 import { CreateAccountDto, CreateCostCenterDto, CreateTreasuryDto, CreateYearDto, PeriodActionDto, UpdateAccountDto, UpdateCostCenterDto, UpdateTreasuryDto } from './gl.dto';
 import { Money } from '../common/money';
-import { ACCOUNT_TYPES, accountCodeError, closeError, isTreasuryAccount, COST_CENTER_KINDS, defaultRequiresCostCenter, J, labelOf, MONTHS, monthlyPeriods, PERIOD_STATUSES, reopenError, normalSideOf, SIDES, TREASURY_KINDS } from './gl-rules';
+import { BASE_CENTERS } from './cost-center-rules';
+import { ACCOUNT_TYPES, accountCodeError, accountTypeLabel, closeError, isTreasuryAccount, COST_CENTER_KINDS, defaultRequiresCostCenter, J, labelOf, MONTHS, monthlyPeriods, PERIOD_STATUSES, reopenError, normalSideOf, SIDES, TREASURY_KINDS } from './gl-rules';
 import { GlRepository } from './gl.repository';
 import { FundsService } from './funds.service';
 import { JournalsService } from './journals.service';
@@ -31,7 +32,7 @@ export class GlService {
   // ======================= دليل الحسابات
   private accountView(a: J) {
     return {
-      id: a.id, code: a.code, name: a.name, parentId: a.parent_id, level: a.level, type: a.type, typeLabel: a.type === 'expense' && String(a.code).startsWith('5') ? 'تكاليف' : labelOf(ACCOUNT_TYPES, a.type),
+      id: a.id, code: a.code, name: a.name, parentId: a.parent_id, level: a.level, type: a.type, typeLabel: accountTypeLabel(a.type, String(a.code)),
       normalSide: normalSideOf(a.type, a.code), normalSideLabel: labelOf(SIDES, normalSideOf(a.type, a.code)), childCount: a.child_count, postable: a.child_count === 0,
       requiresCostCenter: a.requires_cost_center, systemKey: a.system_key, active: a.active, description: a.description, rev: a.row_version,
     };
@@ -172,7 +173,7 @@ export class GlService {
     });
     return this.ccView((await this.repo.costCenter(id))!);
   }
-  /** مركز لكل مشروع مالوش (الكود = كود المشروع)، ومركزين للإدارة العامة والمعدات لو مش موجودين (د-3) */
+  /** مركز لكل مشروع مالوش (الكود = كود المشروع)، والمراكز التشغيلية الأساسية لو نوعها مش موجود (د-3) */
   async syncProjects(u: AuthUser) {
     this.assert(u, 'gl.costCenters', 'add');
     return this.tx.run(async (em) => {
@@ -187,8 +188,7 @@ export class GlService {
         await this.repo.addEvent(em, 'cost-center.created', 'cost-center', id, { id, code: c, kind, projectId }, u.id);
         codes.add(c); created += 1;
       };
-      if (!rows.some((r) => r.kind === 'admin')) await add('ADM', 'الإدارة العامة', 'admin', null);
-      if (!rows.some((r) => r.kind === 'equipment')) await add('EQP', 'المعدات والسيارات', 'equipment', null);
+      for (const [code, name, kind] of BASE_CENTERS) if (!rows.some((r) => r.kind === kind)) await add(code, name, kind, null);
       for (const p of await this.repo.projects(em)) if (!linked.has(p.id)) await add(p.code || `PRJ-${p.id.slice(0, 6)}`, p.name || p.code || p.id, 'project', p.id);
       return { created };
     });

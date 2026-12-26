@@ -24,7 +24,7 @@ const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
     ['/app/dashboard'], ['/app/projects', '#btnAddProject'], ['/app/workers', '#btnAddWorker', ['#wkBoards .entity-dept-board']],
     ['/app/employees', '#btnAddEmployee', ['.entity-dept-board']], ['/app/worker-attendance', '#btnAddWatt', ['[data-dailies-tab="workers"]', '#dlDepts .board-card']],
     ['/app/worker-dues', '#btnAddWPay', ['[data-dues-tab="workers"]', '#duesDepts .board-card']], ['/app/equipment', '#btnAddEquip', ['#eqBoards .board-card']],
-    ['/app/costs', '#btnAddCost', ['[data-cost-tab="workers"]', '[data-show-all="1"]']],
+    ['/app/costs?view=dues', '#btnAddCost', ['[data-cost-tab="workers"]', '[data-show-all="1"]']],
     ['/app/suppliers', '#supNew'], ['/app/supplier-invoices', '#openAddInvoiceModalBtnGlobal'], ['/app/supplier-payments', '#openAddPaymentPageBtn'],
     ['/app/warehouses?tab=items', '#btnWhAddItem'], ['/app/field-items', '#btnAddItem'], ['/app/approvals'], ['/app/alerts'], ['/app/reports/projects'],
   ];

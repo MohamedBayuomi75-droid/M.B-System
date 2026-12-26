@@ -26,7 +26,8 @@ export const COST_TABS: { id: string; label: string; kind: CKind; icon: string }
 ];
 export const KIND_LABEL: Record<string, string> = { worker: 'عامل', supervisor: 'مشرف', driver: 'سائق', employee: 'موظف', equipment: 'معدة / مركبة' };
 export const COST_ITEM_DEFAULTS = ['مواصلات', 'خامات', 'أدوات ومعدات صغيرة', 'إصلاح وصيانة', 'وقود', 'إقامة وإعاشة', 'اتصالات', 'شحن ونقل', 'مصاريف نثرية'];
-export const COMP_COST_COLS: [string, string][] = [['labor', 'عمالة'], ['equip', 'معدات'], ['fuel', 'وقود'], ['maint', 'صيانة'], ['expenses', 'مصروفات'], ['costs', 'تكاليف'], ['advances', 'سلف'], ['suppliers', 'موردون'], ['warehouse', 'مخازن']];
+/** فئات التكلفة. السلف ذمم على أصحابها ومش تكلفة، فمالهاش عمود هنا */
+export const COMP_COST_COLS: [string, string][] = [['labor', 'عمالة'], ['equip', 'معدات'], ['fuel', 'وقود'], ['maint', 'صيانة'], ['expenses', 'مصروفات'], ['costs', 'تكاليف'], ['suppliers', 'موردون'], ['warehouse', 'مخازن']];
 const m = (v: Money) => v.toFixed().replace(/\.?0+$/, '') || '0';
 const s = (v: unknown) => String(v ?? '').trim();
 const arAr = (a: string, b: string) => a.localeCompare(b, 'ar');

@@ -1,11 +1,11 @@
 import { backStep } from '../core/back-step';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { PageToolsComponent } from './client-tools';
-import { CostSummaryComponent } from './cost-summary.component';
+import { CostOverviewComponent } from './cost-overview.component';
 import { CostAnalysisComponent } from './cost-analysis.component';
-import { SpendPage } from './spend.page';
-import { ExpensesPage } from './expenses.page';
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { COST_TABS, ExpensesPage } from './expenses.page';
+import { Component, computed, inject, OnInit, signal, viewChild } from '@angular/core';
+import { formatCost } from '../core/money';
 import { deleteOrCancel } from '../core/cancel-posted';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -23,7 +23,6 @@ const KIND_LAB: Record<string, string> = { worker: 'العامل', supervisor: '
 const TAB_OF: Record<string, string> = { worker: 'workers', supervisor: 'supervisors', driver: 'drivers', employee: 'employees', equipment: 'equipment' };
 const fmtNum = (n: unknown) => (Math.round((Number(n) || 0) * 100) / 100).toLocaleString('ar-EG', { maximumFractionDigits: 2 });
 const fmtMoney = (n: unknown) => `${fmtNum(n)} ج.م`;
-const fmtNew = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 6 })} ج.م`;
 const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${Number(m[3])}/${Number(m[2])}/${m[1]}` : v ? String(v) : '—'; };
 const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[^\d.-]/g, '')); return Number.isFinite(x) ? Math.round(x * 100) / 100 : 0; };
 
@@ -35,18 +34,18 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
  */
 @Component({
   selector: 'app-costs',
-  imports: [FormsModule, PageToolsComponent, CostSummaryComponent, CostAnalysisComponent, SpendPage, ExpensesPage],
+  imports: [FormsModule, PageToolsComponent, CostOverviewComponent, CostAnalysisComponent, ExpensesPage],
   template: `
     @if (tab() === '__all') {
       <div class="page comp-costs" data-owner="costs">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-          <div><h2 class="page-title" style="margin:0;">🏗️ التكاليف الشاملة — كل المشاريع</h2>
-          <p class="page-sub" style="margin:4px 0 0;">عمالة + معدات + وقود + صيانة + مصروفات + تكاليف + سلف + فواتير موردين + صرف مخازن (بدون حساب مزدوج)</p></div>
+          <div><h2 class="page-title" style="margin:0;">تفصيل تكلفة المشاريع بالفئات وقيود الأستاذ</h2>
+          <p class="page-sub" style="margin:4px 0 0;">المشاريع بس، من غير مراكز التشغيل. عمالة ومعدات ووقود وصيانة ومصروفات وتكاليف وفواتير موردين وصرف مخازن، من غير حساب مزدوج</p></div>
         </div>
         <div class="filters-bar" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
           <input class="input" id="ccQ" type="search" placeholder="بحث باسم المشروع…" [(ngModel)]="cc.q" (ngModelChange)="loadComp(true)">
-          <label>من <input class="input" type="date" id="ccFrom" [(ngModel)]="cc.from" (ngModelChange)="loadComp()"></label>
-          <label>إلى <input class="input" type="date" id="ccTo" [(ngModel)]="cc.to" (ngModelChange)="loadComp()"></label>
+          <label>من <input class="input gx-date" type="date" id="ccFrom" [attr.data-text]="dateText(cc.from)" [(ngModel)]="cc.from" (ngModelChange)="loadComp()"></label>
+          <label>إلى <input class="input gx-date" type="date" id="ccTo" [attr.data-text]="dateText(cc.to)" [(ngModel)]="cc.to" (ngModelChange)="loadComp()"></label>
           <button type="button" class="btn btn-outline btn-sm" id="ccClear" (click)="cc = { q: '', from: '', to: '' }; loadComp()">مسح</button>
           <button type="button" class="btn btn-outline btn-sm" id="btnLedger" (click)="toggleLedger()">{{ ledgerOn() ? 'إخفاء تكاليف الأستاذ' : '📒 تكاليف الأستاذ (مجموعة 5)' }}</button>
         </div>
@@ -54,24 +53,24 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
           <div id="ledgerPanel" style="border:1px solid var(--line,#ddd);border-radius:10px;padding:12px;margin-bottom:14px;">
             @if (ledger(); as L) {
               <div class="stats-row" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:10px;">
-                @for (c of L.cards; track c.code) { <div class="stat-card" [attr.data-fam]="c.code" style="cursor:pointer;" (click)="ledgerFam(c.code)"><div class="num">{{ ledgerMoney(c.net) }}</div><div class="lbl">{{ c.code }} — {{ c.name }}</div>@if (c.pendingCount) { <div style="font-size:11px;color:var(--ink-soft);">ملتزم لسه ماترحّلش: {{ ledgerMoney(c.pendingSum) }}</div> }</div> }
-                <div class="stat-card"><div class="num" id="ledgerTotal">{{ ledgerMoney(L.total) }}</div><div class="lbl">إجمالي التكاليف (مرحَّل)</div></div>
+                @for (c of L.cards; track c.code) { <div class="stat-card" [attr.data-fam]="c.code" style="cursor:pointer;" (click)="ledgerFam(c.code)"><div class="num">{{ cost(c.net) }}</div><div class="lbl">{{ c.code }} — {{ c.name }}</div>@if (c.pendingCount) { <div style="font-size:11px;color:var(--ink-soft);">ملتزم لسه ماترحّلش: {{ cost(c.pendingSum) }}</div> }</div> }
+                <div class="stat-card"><div class="num" id="ledgerTotal">{{ cost(L.total) }}</div><div class="lbl">إجمالي التكاليف (مرحَّل)</div></div>
               </div>
               <div id="ledgerRecon" style="font-size:12.5px;margin-bottom:8px;" [style.color]="L.reconciliation.balanced ? 'inherit' : 'var(--debt)'">
-                التسوية: الأستاذ {{ ledgerMoney(L.reconciliation.ledger) }} — مجموع الفروع {{ ledgerMoney(L.reconciliation.byFamilies) }} — مجموع المراكز {{ ledgerMoney(L.reconciliation.byCenters) }} — مجموع المصادر {{ ledgerMoney(L.reconciliation.bySources) }}
+                التسوية: الأستاذ {{ cost(L.reconciliation.ledger) }} — مجموع الفروع {{ cost(L.reconciliation.byFamilies) }} — مجموع المراكز {{ cost(L.reconciliation.byCenters) }} — مجموع المصادر {{ cost(L.reconciliation.bySources) }}
                 <span class="badge" [class.badge-ok]="L.reconciliation.balanced">{{ L.reconciliation.balanced ? 'متطابقة' : 'فيه فرق' }}</span>
               </div>
               <div id="ledgerExc" style="font-size:12.5px;display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-                <button type="button" class="btn btn-outline btn-sm" id="exNoCenter" (click)="ledgerExc('no-center')">بدون مركز تكلفة: {{ L.exceptions.noCenter.lines }} ({{ ledgerMoney(L.exceptions.noCenter.net) }})</button>
-                <button type="button" class="btn btn-outline btn-sm" id="exUnalloc" (click)="ledgerExc('unallocated')">غير موزَّع على مشروع: {{ L.exceptions.unallocated.lines }} ({{ ledgerMoney(L.exceptions.unallocated.net) }})</button>
-                <span class="badge" id="exCommit" [title]="L.commitments.note">ملتزم ولسه ماترحّلش (خارج الأرقام): {{ L.commitments.count }} ({{ ledgerMoney(L.commitments.sum) }})</span>
+                <button type="button" class="btn btn-outline btn-sm" id="exNoCenter" (click)="ledgerExc('no-center')">بدون مركز تكلفة: {{ L.exceptions.noCenter.lines }} ({{ cost(L.exceptions.noCenter.net) }})</button>
+                <button type="button" class="btn btn-outline btn-sm" id="exUnalloc" (click)="ledgerExc('unallocated')">غير موزَّع على مشروع: {{ L.exceptions.unallocated.lines }} ({{ cost(L.exceptions.unallocated.net) }})</button>
+                <span class="badge" id="exCommit" [title]="L.commitments.note">ملتزم ولسه ماترحّلش (خارج الأرقام): {{ L.commitments.count }} ({{ cost(L.commitments.sum) }})</span>
                 @if (lf.family || lf.exception) { <button type="button" class="btn btn-outline btn-sm" id="exClear" (click)="ledgerExc(''); ledgerFam('')">مسح الفلتر</button> }
               </div>
               @if (ledgerLines(); as LL) {
                 <div class="table-wrap"><table class="data-table" id="ledgerTable">
                   <thead><tr><th>القيد</th><th>التاريخ</th><th>المصدر</th><th>الحساب</th><th>مركز التكلفة</th><th>الصافي</th><th>البيان</th></tr></thead>
                   <tbody>
-                    @for (x of LL.rows; track $index) { <tr><td>{{ x.journalNumber }}</td><td>{{ x.date }}</td><td>{{ x.sourceLabel }}@if (x.docCode) { <div style="font-size:11px;color:var(--ink-soft);">{{ x.docCode }}</div> }</td><td>{{ x.accountCode }} — {{ x.accountName }}</td><td>{{ x.costCenter || '— (بدون)' }}</td><td>{{ ledgerMoney(x.net) }}</td><td>{{ x.description }}</td></tr> }
+                    @for (x of LL.rows; track $index) { <tr><td>{{ x.journalNumber }}</td><td>{{ x.date }}</td><td>{{ x.sourceLabel }}@if (x.docCode) { <div style="font-size:11px;color:var(--ink-soft);">{{ x.docCode }}</div> }</td><td>{{ x.accountCode }} — {{ x.accountName }}</td><td>{{ x.costCenter || '— (بدون)' }}</td><td>{{ cost(x.net) }}</td><td>{{ x.description }}</td></tr> }
                     @empty { <tr><td colspan="7" style="text-align:center;color:var(--ink-soft);">مفيش سطور تكلفة مرحَّلة في الفترة دي</td></tr> }
                   </tbody>
                 </table></div>
@@ -82,27 +81,26 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
         }
         @if (comp(); as c) {
           <div class="stats-row" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:14px;">
-            <div class="stat-card"><div class="num">{{ fmtNew(c.totals.new.total) }}</div><div class="lbl">إجمالي التكلفة</div></div>
-            <div class="stat-card"><div class="num">{{ fmtNew(+c.totals.new.suppliers + +c.totals.new.warehouse) }}</div><div class="lbl">موردون + مخازن</div></div>
-            <div class="stat-card"><div class="num">{{ fmtNew(+c.totals.new.labor + +c.totals.new.equip + +c.totals.new.fuel + +c.totals.new.maint) }}</div><div class="lbl">عمالة ومعدات</div></div>
-            <div class="stat-card"><div class="num">{{ fmtMoney(c.totals.new.collected) }}</div><div class="lbl">المحصّل من العملاء</div></div>
-            <div class="stat-card" [class.debt]="+c.totals.new.collected - +c.totals.new.total < 0"><div class="num">{{ fmtNew(+c.totals.new.collected - +c.totals.new.total) }}</div><div class="lbl">المحصّل − التكلفة</div></div>
+            <div class="stat-card"><div class="num" data-cu="1">{{ cost(c.totals.new.total) }}</div><div class="lbl">إجمالي تكلفة المشاريع</div></div>
+            <div class="stat-card"><div class="num" data-cu="1">{{ cost(+c.totals.new.suppliers + +c.totals.new.warehouse) }}</div><div class="lbl">موردون + مخازن</div></div>
+            <div class="stat-card"><div class="num" data-cu="1">{{ cost(+c.totals.new.labor + +c.totals.new.equip + +c.totals.new.fuel + +c.totals.new.maint) }}</div><div class="lbl">عمالة ومعدات</div></div>
+            <div class="stat-card"><div class="num" data-cu="1">{{ cost(c.totals.new.collected) }}</div><div class="lbl">المحصّل من العملاء</div></div>
+            <div class="stat-card" [class.debt]="+c.totals.new.collected - +c.totals.new.total < 0"><div class="num" data-cu="1">{{ cost(+c.totals.new.collected - +c.totals.new.total) }}</div><div class="lbl">المحصّل − التكلفة</div></div>
           </div>
-          @if (c.totals.legacy.total !== +c.totals.new.total) { <div id="ccDiff" style="margin:-4px 0 12px;font-size:12.5px;color:var(--ink-soft);">الإجمالي بالحساب الجديد (TR-10: المصروف بكل سطوره، والفاتورة بالصافي، والعمالة والمعدات بالحساب الجديد) — بالحساب القديم: {{ fmtMoney(c.totals.legacy.total) }}</div> }
           @if (c.unregistered.length) { <div id="ccUnreg" style="margin:0 0 12px;font-size:12.5px;color:var(--ink-soft);">أسماء مشاريع مش مسجّلة (للمراجعة): {{ c.unregistered.join('، ') }}</div> }
           <div class="table-wrap"><table class="data-table" id="ccTable"><thead><tr><th>المشروع</th>@for (k of c.cols; track k.key) { <th>{{ k.label }}</th> }<th>الإجمالي</th><th>الميزانية</th><th>المحصّل</th><th>المحصّل − التكلفة</th></tr></thead>
             <tbody>
               @for (r of c.rows; track r.name) {
                 <tr [class.cc-row]="r.registered" [attr.data-name]="r.name" [style.cursor]="r.registered ? 'pointer' : null">
                   <td><strong>{{ r.name }}</strong>@if (!r.registered) { <div style="font-size:11px;color:var(--ink-soft);">اسم غير مسجّل كمشروع</div> }</td>
-                  @for (k of c.cols; track k.key) { <td [title]="+r.new[k.key] !== r.legacy[k.key] ? 'بالحساب القديم: ' + fmtMoney(r.legacy[k.key]) : ''">{{ +r.new[k.key] ? fmtNew(r.new[k.key]) : '—' }}</td> }
-                  <td><strong>{{ fmtNew(r.new.total) }}</strong></td>
-                  <td>{{ r.new.budget ? fmtMoney(r.new.budget) : '—' }}<div>@switch (r.new.budgetStatus) { @case ('ok') { <span class="badge badge-ok">ضمن الميزانية</span> } @case ('warn') { <span class="badge badge-warn">قارب الميزانية</span> } @case ('over') { <span class="badge badge-danger">تجاوز</span> } @default { <span class="badge badge-muted">بدون ميزانية</span> } }</div></td>
-                  <td>{{ fmtMoney(r.collected) }}</td><td [style.color]="+r.net < 0 ? 'var(--danger,#b3261e)' : 'inherit'">{{ fmtNew(r.net) }}</td>
+                  @for (k of c.cols; track k.key) { <td>{{ +r.new[k.key] ? cost(r.new[k.key]) : '—' }}</td> }
+                  <td><strong>{{ cost(r.new.total) }}</strong></td>
+                  <td>{{ r.new.budget ? cost(r.new.budget) : '—' }}<div>@switch (r.new.budgetStatus) { @case ('ok') { <span class="badge badge-ok">ضمن الميزانية</span> } @case ('warn') { <span class="badge badge-warn">قارب الميزانية</span> } @case ('over') { <span class="badge badge-danger">تجاوز</span> } @default { <span class="badge badge-muted">بدون ميزانية</span> } }</div></td>
+                  <td>{{ cost(r.collected) }}</td><td [style.color]="+r.net < 0 ? 'var(--danger,#b3261e)' : 'inherit'">{{ cost(r.net) }}</td>
                 </tr>
               } @empty { <tr><td [attr.colspan]="c.cols.length + 5" style="text-align:center;padding:24px;color:var(--ink-soft);">لا تكاليف مربوطة بمشاريع</td></tr> }
             </tbody>
-            @if (c.rows.length) { <tfoot><tr><th>الإجمالي</th>@for (k of c.cols; track k.key) { <th>{{ fmtNew(c.totals.new[k.key]) }}</th> }<th>{{ fmtNew(c.totals.new.total) }}</th><th></th><th>{{ fmtMoney(c.totals.new.collected) }}</th><th>{{ fmtNew(+c.totals.new.collected - +c.totals.new.total) }}</th></tr></tfoot> }
+            @if (c.rows.length) { <tfoot><tr><th>الإجمالي</th>@for (k of c.cols; track k.key) { <th>{{ cost(c.totals.new[k.key]) }}</th> }<th>{{ cost(c.totals.new.total) }}</th><th></th><th>{{ cost(c.totals.new.collected) }}</th><th>{{ cost(+c.totals.new.collected - +c.totals.new.total) }}</th></tr></tfoot> }
           </table></div>
           <p style="font-size:12px;color:var(--ink-soft);margin-top:10px;">قواعد الحساب: فاتورة مورد مربوطة بالمخزن تُحسب وقت الصرف للمشروع بتكلفة الصنف (مش وقت الفاتورة) · فاتورة مورد مباشرة على مشروع تُحسب بصافيها بعد المرتجعات · دفعات الموردين تسوية وليست تكلفة.</p>
         }
@@ -111,35 +109,24 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
       <div class="page">
         <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:18px;">
           <div><h2 class="page-title" style="margin:0;">التكاليف</h2><p class="page-sub" style="margin:4px 0 0;">تكاليف المشروعات والمواقع والمعدات (المجموعة 5) وعُهد المواقع</p></div>
-          <div class="btn-row page-header-actions"><span class="page-export-bar" style="display:inline-flex;flex-wrap:nowrap;gap:6px;align-items:center;"></span></div>
+          <div class="btn-row page-header-actions"><button type="button" class="btn btn-outline btn-sm" id="btnCostDues" (click)="step.push(() => openDues())">مستحقات الأشخاص والمعدات</button></div>
         </div>
-        @if (canGx) { <app-expenses side="cost" (tabChange)="costTab.set($event)" /> }
-        @if (costTab() === 'projects') {
-        @if (landing(); as l) { <app-cost-summary idPrefix="cost" countLabel="مشاريع عليها تكلفة" [total]="l.projects" grandLabel="إجمالي تكلفة المشاريع (كل المصادر)" [items]="l.items" [grand]="l.grand" (pick)="step.push(() => openComp())">
-          <p class="page-sub" id="costOneTotal" style="margin:10px 0 0;">ده الرقم الوحيد لإجمالي تكلفة المشاريع. كل اللي تحته تفصيل منه أو زاوية تانية ليه، ومابيتجمعش عليه.</p>
-        </app-cost-summary> }
-        @if (canSummary) {
-          <details id="costSummary" style="margin-bottom:12px;" (toggle)="summaryOpen.set($any($event.target).open)">
-            <summary style="cursor:pointer;font-weight:600;">المدفوع واللي لسه عليك (المعتمد ببند من مجموعة 5 بس)</summary>
-            @if (summaryOpen()) { <app-spend [embedded]="true" side="cost" /> }
-          </details>
-        }
-        <details id="costAnalysis" style="margin-bottom:12px;" (toggle)="analysisOpen.set($any($event.target).open)">
-          <summary style="cursor:pointer;font-weight:600;">ربحية وتحليل: الموازنة مقابل الفعلي والمصاريف الإدارية</summary>
-          @if (analysisOpen()) { <app-cost-analysis /> }
-        </details>
-        <h3 style="margin:14px 0 8px;font-size:15px;">السجلات <span style="font-weight:400;font-size:12.5px;color:var(--ink-soft);">(مستحقات الأشخاص والمعدات داخلة في الإجمالي فوق تحت «التكاليف»)</span></h3>
+        @if (canGx) { <app-expenses side="cost" [startTab]="costTab()" (tabChange)="costTab.set($event)" /> }
+        @else { <div class="gx-tabs" role="tablist" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+          @for (x of costTabs; track x.id) { <button type="button" role="tab" class="btn btn-sm" [id]="'expTab-' + x.id" [attr.aria-selected]="costTab() === x.id" [class.btn-primary]="costTab() === x.id" [class.btn-outline]="costTab() !== x.id" (click)="costTab.set(x.id)">{{ x.label }}</button> }
+        </div> }
+        @if (costTab() === 'projects') { <app-cost-overview (pick)="openBudget($event)" (detail)="step.push(() => openComp())" /> }
+        @if (costTab() === 'budget') { <app-cost-analysis [projectId]="budgetProject()" /> }
+      </div>
+    } @else if (tab() === '__dues') {
+      <div class="page">
+        <h2 class="page-title" style="margin:0;">مستحقات الأشخاص والمعدات</h2><p class="page-sub" style="margin:4px 0 14px;">مبالغ بتتضاف لحساب عامل أو مشرف أو سائق أو موظف أو معدة، وداخلة في إجمالي التكاليف تحت «تكاليف»</p>
         <div class="board-grid exp-kind-boards" id="costKinds">
-          @if (boards(); as b) {
-            <button type="button" class="board-card cost-kind-board" data-cost-tab="__all" (click)="step.push(() => openComp())"><div class="board-card-icon">🏗️</div><div class="board-card-title">تكلفة كل مشروع بالتفصيل</div>
-              <div class="board-card-meta"><span>كل المصادر، مشروع مشروع</span></div></button>
-            @for (t of b.kinds; track t.id) {
-              <button type="button" class="board-card cost-kind-board" [attr.data-cost-tab]="t.id" (click)="step.push(() => enterTab(t.id))"><div class="board-card-icon">{{ t.icon }}</div><div class="board-card-title">{{ t.label }}</div>
-                <div class="board-card-meta"><span>{{ t.count }} سجل</span><span class="board-card-amt">{{ fmtMoney(t.total) }}</span></div></button>
-            }
+          @for (k of boards()?.kinds || []; track k.id) {
+            <button type="button" class="board-card cost-kind-board" [attr.data-cost-tab]="k.id" (click)="step.push(() => enterTab(k.id))"><div class="board-card-icon">{{ k.icon }}</div><div class="board-card-title">{{ k.label }}</div>
+              <div class="board-card-meta"><span>{{ k.count }} سجل</span><span class="board-card-amt">{{ cost(k.total) }}</span></div></button>
           }
         </div>
-        }
       </div>
     } @else if (section() === null) {
       <div class="page">
@@ -179,8 +166,8 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
           <input type="search" id="cstSearch" class="input" placeholder="بحث: اسم، بند..." [(ngModel)]="fq.q" (keydown.enter)="apply()">
           <select id="cstItem" class="input" [(ngModel)]="fq.item" (ngModelChange)="apply()"><option value="">البند: الكل</option>@for (i of t()?.items || []; track i) { <option [value]="i">{{ i }}</option> }</select>
           <input type="search" id="cstProject" class="input" placeholder="المشروع..." [(ngModel)]="fq.project">
-          <label>من <input type="date" id="cstFrom" class="input" [(ngModel)]="fq.from"></label>
-          <label>إلى <input type="date" id="cstTo" class="input" [(ngModel)]="fq.to"></label>
+          <label>من <input type="date" id="cstFrom" class="input gx-date" [attr.data-text]="dateText(fq.from)" [(ngModel)]="fq.from"></label>
+          <label>إلى <input type="date" id="cstTo" class="input gx-date" [attr.data-text]="dateText(fq.to)" [(ngModel)]="fq.to"></label>
           <button class="btn btn-outline btn-sm" id="cstApply" (click)="apply()">تطبيق</button>
           <button class="btn btn-outline btn-sm" id="cstClear" (click)="fq = { ...empty }; apply()">مسح</button>
         </div>
@@ -307,7 +294,7 @@ export class CostsPage implements OnInit {
   readonly section = signal<string | null>(null);
   readonly step = backStep(() => ({ tab: this.tab(), section: this.section() }), (s) => {
     this.tab.set(s.tab); this.section.set(s.section); this.page.set(1);
-    if (!s.tab) void this.loadBoards(); else if (s.tab === '__all') void this.loadComp(); else void this.loadTable();
+    if (!s.tab) return; if (s.tab === '__dues') void this.loadBoards(); else if (s.tab === '__all') void this.loadComp(); else void this.loadTable();
   });
   readonly boards = signal<P | null>(null);
   readonly t = signal<P | null>(null);
@@ -327,10 +314,15 @@ export class CostsPage implements OnInit {
   readonly secList = computed<string[]>(() => (this.t()?.sections || []).filter((s: P) => !s.all).map((s: P) => s.name));
   f: P = { ...EMPTY }; fq: P = { ...EMPTY };
   cc = { q: '', from: '', to: '' };
-  readonly summaryOpen = signal(false);
-  readonly analysisOpen = signal(false);
+  readonly cost = formatCost;
+  readonly costTabs = COST_TABS;
+  readonly budgetProject = signal('');
+  private readonly gxPage = viewChild(ExpensesPage);
+  dateText(v: string): string { return fmtDate(v) === '—' ? 'يوم/شهر/سنة' : fmtDate(v); }
+  openDues() { this.tab.set('__dues'); void this.loadBoards(); }
+  /** اسم المشروع في الجدول بيفتح بنود موازنته في التبويب التاني */
+  openBudget(id: string) { this.budgetProject.set(id); const p = this.gxPage(); if (p) p.showTab('budget'); else this.costTab.set('budget'); }
   readonly costBoq = signal<P[]>([]);
-  get canSummary(): boolean { return this.session.can('gl.reports'); }
   /** بنود مقايسة المشروع المكتوب في نافذة التكلفة (بالاسم) */
   async loadCostBoq(project: string): Promise<void> {
     this.costBoq.set([]);
@@ -345,21 +337,15 @@ export class CostsPage implements OnInit {
   e: P = {}; lines: Line[] = [];
   newItem = ''; secName = ''; secOld = '';
   private qTimer?: ReturnType<typeof setTimeout>;
-  fmtNum = fmtNum; fmtMoney = fmtMoney; fmtNew = fmtNew; fmtDate = fmtDate; min = Math.min;
+  fmtNum = fmtNum; fmtMoney = fmtMoney; fmtDate = fmtDate; min = Math.min;
   tabOf = (k: string) => TAB_OF[k] || 'workers';
   total() { return this.lines.reduce((s, l) => s + toInt(l.amount), 0); }
 
   private readonly route = inject(ActivatedRoute);
-  /** ملخص الصفحة الرئيسية: توزيع التكلفة الشاملة على المصادر التسعة (نفس أرقام «تكلفة المشاريع الشاملة») */
-  readonly landing = computed(() => {
-    const c = this.comp(); if (!c) return null;
-    return { projects: c.rows.length, grand: c.totals.new.total, items: c.cols.map((k: P) => ({ id: k.key, label: k.label, count: c.rows.filter((r: P) => +r.new[k.key] > 0).length, total: c.totals.new[k.key] })) };
-  });
   ngOnInit() {
-    void this.loadBoards();
-    void this.loadComp();
     const q = this.route.snapshot.queryParamMap; // 11.2: من لوحة الإدارة بنفس الفترة
     if (q.get('open')) void this.openEditById(q.get('open')!); // من القيد: المستند الأصلي
+    if (q.get('view') === 'dues') this.openDues();
     if (q.get('view') === 'comprehensive') { this.cc = { q: '', from: q.get('from') || '', to: q.get('to') || '' }; this.openComp(); }
   }
   async loadBoards() { try { this.boards.set(await firstValueFrom(this.http.get<P>('/api/v1/costs/boards'))); } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); } }
@@ -378,7 +364,6 @@ export class CostsPage implements OnInit {
   }
   openComp() { this.tab.set('__all'); void this.loadComp(); }
   async toggleLedger() { this.ledgerOn.set(!this.ledgerOn()); if (this.ledgerOn()) await this.loadLedger(); }
-  ledgerMoney(v: unknown) { const [i, d = ''] = String(v ?? '0').split('.'); const neg = i.startsWith('-'); const g = i.replace('-', '').replace(/\B(?=(\d{3})+(?!\d))/g, ','); return `${neg ? '-' : ''}${g}.${d.slice(0, 2).padEnd(2, '0')} ج.م`; }
   ledgerEnd(l: P) { return Math.min(l.offset + l.limit, l.total); }
   ledgerFam(f: string) { this.lf = { ...this.lf, family: f, offset: 0 }; void this.loadLedger(); }
   ledgerExc(e: string) { this.lf = { ...this.lf, exception: e, offset: 0 }; void this.loadLedger(); }
@@ -463,7 +448,7 @@ export class CostsPage implements OnInit {
       if (op === 'add') this.newItem = '';
       if (op !== 'add' || to) this.toast.show('تم الحفظ');
       await this.loadOpts();
-      if (op === 'rename') { this.lines.forEach((l) => { if (String(l.item).trim() === label.trim()) l.item = to.trim(); }); if (this.tab() && this.tab() !== '__all') void this.loadTable(); }
+      if (op === 'rename') { this.lines.forEach((l) => { if (String(l.item).trim() === label.trim()) l.item = to.trim(); }); if (this.tab() && !this.tab().startsWith('__')) void this.loadTable(); }
     } catch (err) { this.toast.show(errorMessage(err, 'تعذّر الحفظ')); }
   }
 }

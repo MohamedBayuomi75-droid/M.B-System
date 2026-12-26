@@ -10,7 +10,7 @@ import { ActivationRepository } from './activation.repository';
 import { NumberingService } from '../numbering/numbering.service';
 import { cairoTodayIso } from '../parties/parties.service';
 import { JournalActionDto, JournalsQuery, ReverseJournalDto, SaveJournalDto, StatementsQuery, TrialBalanceQuery, UpdateJournalDto, VoucherDto } from './gl.dto';
-import { ACCOUNT_TYPES, J, labelOf } from './gl-rules';
+import { ACCOUNT_TYPES, accountTypeLabel, J, labelOf } from './gl-rules';
 import { JournalsRepository } from './journals.repository';
 import type { Tx } from './funds.repository';
 import { FundsService } from './funds.service';
@@ -352,7 +352,7 @@ export class JournalsService implements OnModuleInit {
       add(tot);
       if (text && !a.code.startsWith(text) && !a.name.includes(text)) continue;
       add(shown);
-      rows.push({ accountId: a.id, code: a.code, name: a.name, type: a.type, typeLabel: labelOf(ACCOUNT_TYPES, a.type), level: a.level, openDebit: o.debit, openCredit: o.credit,
+      rows.push({ accountId: a.id, code: a.code, name: a.name, type: a.type, typeLabel: accountTypeLabel(a.type, a.code), level: a.level, openDebit: o.debit, openCredit: o.credit,
         debit: x.debit.toFixed(2), credit: x.credit.toFixed(2), closeDebit: c.debit, closeCredit: c.credit });
     }
     const fixed = (t: typeof tot) => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, v.toFixed(2)]));

@@ -764,3 +764,13 @@ html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }
 .wh-menu button { all: unset; cursor: pointer; padding: 9px 12px; border-radius: 8px; font-size: 13px; font-weight: 700; color: #2b2620; }
 .wh-menu button:hover, .wh-menu button:focus-visible { background: #f3ecdd; }
 .wh-badge { display: inline-block; min-width: 18px; margin-inline-start: 6px; padding: 0 5px; border-radius: 9px; background: #fff; color: #b0512f; font-size: 11px; line-height: 18px; }
+
+/* خانة التاريخ بتتعرض يوم/شهر/سنة زي الجداول مهما كانت لغة المتصفح؛ وقت الكتابة بترجع خانة المتصفح */
+.gx-date { position: relative; }
+.gx-date:not(:focus)::-webkit-datetime-edit { opacity: 0; }
+.gx-date:not(:focus)::before { content: attr(data-text); position: absolute; inset-inline-start: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; }
+
+/* نافذة سندات التكاليف والمصروفات: قايمة البند بنفس ارتفاع وسهم باقي الخانات */
+#gxModal .mbs-tr { min-height: 44px; border-radius: 12px; }
+#gxModal .mbs-chv { border-inline-end: 0; border-right: 2px solid #8f6d12; }
+#gxModal div.gx-f > span { color: var(--ink-soft); font-weight: 500; }

@@ -8,7 +8,7 @@ const { baseUser, ok, summary, staleReply } = require(path.join(__dirname, 'lib/
 (async () => {
   const seed = {
     users: [baseUser], schemaVersion: 9,
-    projects: [{ id: 'pA', code: 'PRJ-001', name: 'مشروع الشروق', status: 'active' }],
+    projects: [{ id: 'pA', code: 'PRJ-001', name: 'مشروع الشروق', status: 'active' }, { id: 'pB', code: 'PRJ-002', name: 'برج النيل', status: 'active' }],
     clients: { customers: [{ id: 'cu1', name: 'عميل تجريبي' }] },
     ledger: { suppliers: [{ id: 's1', name: 'مورد تجريبي' }], invoices: [{ id: 'i1', supplierId: 's1', invoiceNo: 'F-1', date: '2026-01-05', netInvoice: 750, totalInvoice: 750 }] },
   };
@@ -54,13 +54,12 @@ const { baseUser, ok, summary, staleReply } = require(path.join(__dirname, 'lib/
 
     console.log('[تحليل التكاليف]');
     await page.goto(url + '/app/costs');
-    await page.click('#costAnalysis > summary');
-    await page.waitForSelector('#caProject option[value="pA"]', { state: 'attached' });
-    await page.selectOption('#caProject', 'pA');
+    await page.click('#expTab-budget');
+    await page.waitForSelector('#caProject option[value="pB"]', { state: 'attached' });
     await page.waitForSelector('#caBoq');
-    ok((await page.locator('#caShare').count()) === 1, 'زرار توزيع الإدارية');
-    await staleReply(page, { name: 'تحليل التكاليف: رد المشروع القديم مايرجعش بعد مسح الاختيار', match: '/api/v1/project-cost/boq', read: () => page.locator('#caBoq').count(), quiet: true,
-      older: async () => { await page.selectOption('#caProject', ''); await page.selectOption('#caProject', 'pA'); }, newer: () => page.selectOption('#caProject', '') });
+    ok(!!(await page.inputValue('#caProject')), 'أول مشروع مفتوح على طول');
+    await staleReply(page, { name: 'الموازنة مقابل الفعلي: رد المشروع القديم مايكتبش فوق الأحدث', match: '/api/v1/project-cost/boq', read: '#caUnlinked', tamper: (b) => ({ ...b, totals: { ...b.totals, actual: '777.000000' } }),
+      older: () => page.selectOption('#caProject', 'pB'), newer: () => page.selectOption('#caProject', 'pA') });
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + 'cost-analysis.png', fullPage: true });
   } finally { await browser.close(); }
   summary(errors);

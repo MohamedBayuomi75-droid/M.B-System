@@ -50,6 +50,11 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   await page.fill('#glAccSearch', ''); await page.check('#glPostableOnly'); await settle(200);
   ok(await page.evaluate(() => [...document.querySelectorAll('#glAccTable tbody tr[data-code]')].every((tr) => tr.getAttribute('data-code').length === 4)), 'فلتر التحليلي بس');
   await page.uncheck('#glPostableOnly'); await settle(200);
+  ok(/تكاليف المشروعات والتشغيل تكاليف مدين/.test(await rowText('5')) && /أصول دائن/.test(await rowText('1121')) && /أصول دائن/.test(await rowText('1229')), 'المجموعة 5 تكاليف، والحسابات المقابلة للأصول دائنة');
+  const [xl] = await Promise.all([page.waitForEvent('download'), page.click('#btnExportChart')]);
+  const sheet = await page.evaluate(async (b64) => { const w = window.XLSX.read(b64, { type: 'base64' }); return window.XLSX.utils.sheet_to_json(w.Sheets[w.SheetNames[0]], { header: 1 }); }, require('fs').readFileSync(await xl.path()).toString('base64'));
+  const xr = (code) => { const r = sheet.find((x) => String(x[0]) === code); return [r[3], r[5], r[8]]; };
+  eq([xr('5'), xr('1121'), xr('1229'), xr('4214')], [['تكاليف', 'مدين', 'لا'], ['أصول', 'دائن', 'لا'], ['أصول', 'دائن', 'لا'], ['إيرادات', 'دائن', 'لا']], 'التصدير بنفس التصنيف والطبيعة');
 
   console.log('[إضافة وتعديل]');
   await page.click('.btn-add-child[data-code="121"]'); await page.waitForSelector('#appModal #btnSaveAcc');
@@ -71,7 +76,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   await page.goto(url + '/app/accounting/cost-centers'); await page.waitForSelector('#btnSyncProjects'); await settle(300);
   ok(/2 من غير مركز/.test(await page.innerText('#btnSyncProjects')), 'المشاريع اللي مالهاش مركز');
   await Promise.all([waitRes((x) => /sync-projects$/.test(x.url())), page.click('#btnSyncProjects')]); await settle(500);
-  eq(await page.evaluate(() => [...document.querySelectorAll('#glCcTable tbody tr[data-code]')].map((tr) => tr.getAttribute('data-code'))), ['ADM', 'EQP', 'PRJ-001', 'PRJ-002'], 'مركز لكل مشروع + الإدارة العامة والمعدات');
+  eq(await page.evaluate(() => [...document.querySelectorAll('#glCcTable tbody tr[data-code]')].map((tr) => tr.getAttribute('data-code'))), ['ADM', 'EQP', 'OPS', 'TRD', 'PRJ-001', 'PRJ-002'], 'مركز لكل مشروع + الإدارة العامة والمعدات');
 
   console.log('[السنة المالية والفترات]');
   await page.goto(url + '/app/accounting/periods'); await page.waitForSelector('#glNoYears'); await settle(300);

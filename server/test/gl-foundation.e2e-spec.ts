@@ -74,10 +74,10 @@ describe('10.1 gl foundation', () => {
 
   it('cost centers: sync projects + admin and equipment once, manual, project rules', async () => {
     const s = await post(`${G}/cost-centers/sync-projects`, {}, accountant);
-    expect([s.status, s.body.created]).toEqual([201, 4]);
+    expect([s.status, s.body.created]).toEqual([201, 6]);
     expect((await post(`${G}/cost-centers/sync-projects`, {}, accountant)).body.created).toBe(0);
     const cc = await get(`${G}/cost-centers`, accountant);
-    expect(cc.rows.map((r: { code: string; kind: string }) => [r.code, r.kind])).toEqual([['ADM', 'admin'], ['EQP', 'equipment'], ['PRJ-001', 'project'], ['PRJ-002', 'project']]);
+    expect(cc.rows.map((r: { code: string; kind: string }) => [r.code, r.kind])).toEqual([['ADM', 'admin'], ['EQP', 'equipment'], ['OPS', 'shared'], ['TRD', 'supply'], ['PRJ-001', 'project'], ['PRJ-002', 'project']]);
     expect(cc.projectsWithout).toEqual([]);
     expect((await post(`${G}/cost-centers`, { code: 'X1', name: 'ن', kind: 'project', projectId: 'p1' }, accountant)).body.message).toBe('المشروع ده ليه مركز تكلفة بالفعل');
     expect((await post(`${G}/cost-centers`, { code: 'X1', name: 'ن', kind: 'other', projectId: 'p1' }, accountant)).body.message).toBe('المشروع لمراكز التكلفة من نوع «مشروع» بس');

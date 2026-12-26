@@ -54,10 +54,21 @@ export class CostsRepository {
       WHERE g.status = 'معتمد' AND g.project_id IS NULL AND a.code LIKE '6%' AND NOT EXISTS (SELECT 1 FROM general_expense_allocations x WHERE x.expense_id = g.id)
         AND g.expense_date BETWEEN $1::date AND $2::date`, [from, to]))[0].s;
   }
-  /** تكلفة كل مشروع في الأستاذ (قيود مرحّلة على الفرع 5) — للمطابقة مع التكلفة التشغيلية */
-  ledgerByProject(): Promise<{ project_id: string; net: string }[]> {
-    return this.ds.query(`SELECT cc.project_id, sum(l.debit - l.credit)::text AS net FROM gl_journal_lines l JOIN gl_journals j ON j.id = l.journal_id JOIN gl_accounts a ON a.id = l.account_id
-      JOIN cost_centers cc ON cc.id = l.cost_center_id WHERE j.status = 'posted' AND a.code LIKE '5%' AND coalesce(j.source_type, '') <> 'year-closing' AND cc.project_id IS NOT NULL GROUP BY 1`);
+  /** مراكز التكلفة التشغيلية (اللي مش مشروع) */
+  operatingCenters(): Promise<{ id: string; code: string; name: string; kind: string; active: boolean }[]> {
+    return this.ds.query(`SELECT id, code, name, kind, active FROM cost_centers WHERE project_id IS NULL ORDER BY array_position(ARRAY['equipment', 'shared', 'supply', 'admin', 'other'], kind), code`);
+  }
+  /** تكلفة مراكز التشغيل: سندات المجموعة 5 المعتمدة اللي مركزها مش مشروع (المخصّصة لمشروع محسوبة على مشروعها) */
+  costByCenter(from: string, to: string): Promise<{ center: string | null; amount: string }[]> {
+    return this.ds.query(`SELECT g.cost_center_id AS center, sum(g.total)::text AS amount FROM general_expenses g JOIN gl_accounts a ON a.id = g.account_id
+      WHERE g.status = 'معتمد' AND g.project_id IS NULL AND a.code LIKE '5%' AND NOT EXISTS (SELECT 1 FROM general_expense_allocations x WHERE x.expense_id = g.id)
+        AND g.expense_date BETWEEN $1::date AND $2::date GROUP BY 1`, [from, to]);
+  }
+  /** المرحّل في الأستاذ على المجموعة 5 لكل مركز تكلفة (من غير إقفال السنة وعكسه) — للمطابقة مع التكلفة الفعلية */
+  ledgerByCenter(from: string, to: string): Promise<{ center: string | null; project_id: string | null; net: string }[]> {
+    return this.ds.query(`SELECT l.cost_center_id AS center, cc.project_id, sum(l.debit - l.credit)::text AS net FROM gl_journal_lines l JOIN gl_journals j ON j.id = l.journal_id JOIN gl_accounts a ON a.id = l.account_id
+      LEFT JOIN cost_centers cc ON cc.id = l.cost_center_id WHERE j.status = 'posted' AND a.code LIKE '5%' AND coalesce(j.source_type, '') <> 'year-closing'
+        AND NOT EXISTS (SELECT 1 FROM gl_journals o WHERE o.id = j.reversal_of AND o.source_type = 'year-closing') AND j.date BETWEEN $1::date AND $2::date GROUP BY 1, 2`, [from, to]);
   }
   async doc(key: string, em: EntityManager = this.ds.manager): Promise<{ data: unknown; rev: number } | null> {
     const [r] = await em.query(`SELECT data, rev FROM docs WHERE key = $1`, [key]);
