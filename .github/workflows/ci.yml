@@ -217,6 +217,9 @@ jobs:
       - name: Client guarantees — 13M.6e (GR numbering, renew history, release/seize/cancel final, effective expiry, view-only)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/client-guarantees-e2e.js
+      - name: Assets and guarantee letters — register, monthly depreciation, cash cover journals, received letters (accounting rebuild batch 5)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/assets-hub-e2e.js
       - name: Client accounts and reports — 13M.6f (statement with Money, retention separate, scope isolation, read-only)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/client-accounts-e2e.js
