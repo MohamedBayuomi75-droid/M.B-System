@@ -54,14 +54,14 @@ import { AttachmentsPanelComponent } from './attachments-panel.component';
             }
           </div>
           @if (manage() && depts() && follow().admin) {
-            <details class="dz-depts"><summary>🏢 أقسام المتابعة: مين في أنهي قسم، ومين رئيسه</summary>
+            <div class="dz-depts"><strong>🏢 أقسام المتابعة: مين في أنهي قسم، ومين رئيسه</strong>
               @for (u of follow().users; track u.id) {
                 <div class="dz-member" [attr.data-user]="u.id"><b>{{ u.name }}</b>
                   <select class="input" #d [value]="memberOf(u.id).dept" (change)="saveMember(u.id, d.value, h.checked)" [attr.aria-label]="'قسم ' + u.name"><option value="">من غير قسم</option>@for (x of follow().departments; track x.id) { <option [value]="x.id" [selected]="x.id === memberOf(u.id).dept">{{ x.name }}</option> }</select>
                   <label><input type="checkbox" #h [checked]="memberOf(u.id).head" [disabled]="!memberOf(u.id).dept" (change)="saveMember(u.id, d.value, h.checked)"> رئيس القسم</label></div>
               }
               @if (error() && !openKey()) { <div class="alert alert-danger">{{ error() }}</div> }
-            </details>
+            </div>
           }
           <div class="dz-rows">
             @if (visibleDates().length) { <div class="dz-head" aria-hidden="true"><span>الموعد</span><span>المطلوب</span><span>المسؤول</span><span>الحالة</span><span></span></div> }
@@ -146,7 +146,6 @@ import { AttachmentsPanelComponent } from './attachments-panel.component';
     .dz .dz-row .dz-bad { color: #8e2626; }
     .dz .dz-who { color: #8f6d12; }
     .dz .dz-depts { border: 1px solid #e6dfd3; border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; background: #fbf8f3; }
-    .dz .dz-depts summary { cursor: pointer; font-weight: 600; }
     .dz .dz-member { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 6px 0; }
     .dz .dz-member b { min-width: 160px; }
     .dz .dz-member .input { width: auto; margin: 0; }

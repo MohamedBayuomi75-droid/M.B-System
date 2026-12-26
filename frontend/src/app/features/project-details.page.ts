@@ -151,12 +151,12 @@ function sectionsOf(d: Details, ledger: Row[]): ReportSection[] {
         <div class="stats-row" id="pdCards" style="margin-bottom:12px;">
           @for (c of cards(); track c[1]) { <div class="stat-card"><div class="num">{{ c[0] }}</div><div class="lbl">{{ c[1] }}</div></div> }
         </div>
-        <details id="pdTimeline" class="ppt2-detail project-timeline card" style="margin-bottom:12px;padding:6px 14px;">
-          <summary>🕘 الجدول الزمني للمشروع ({{ history().length }})</summary>
+        <div id="pdTimeline" class="project-timeline card" style="margin-bottom:12px;padding:6px 14px;">
+          <strong>🕘 الجدول الزمني للمشروع ({{ history().length }})</strong>
           <ul style="margin:4px 0;padding-inline-start:18px;max-height:240px;overflow:auto;font-size:12.5px;">
             @for (h of history(); track h.id) { <li>{{ h.at.slice(0, 10) }} — {{ h.action }} — {{ h.label }}@if (h.note) { ({{ h.note }}) } <small>{{ h.user }}</small></li> } @empty { <li>لا توجد أحداث بعد</li> }
           </ul>
-        </details>
+        </div>
         @for (x of sections(); track x.title) {
           <div class="section-title" style="margin-top:18px;">{{ x.title }}</div>
           <div class="table-wrap" style="overflow:auto;max-height:460px;"><table class="data-table" [attr.data-sec]="x.title">

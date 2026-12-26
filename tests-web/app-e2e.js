@@ -491,7 +491,7 @@ const withBody = async (r) => {
     eq([tr.status, tr.body.code], [409, 'NEGATIVE_STOCK'], 'transfer above availability refused by the server (B-50)');
     // النقل من الشاشة (قايمة زرار «نقل أصناف»): الأكبر من المتاح بيترفض، والصحيح بيتنفّذ
     await A.page.goto(srv.base + '/app/warehouses'); await A.page.waitForSelector(`#whItems tr[data-id="${it.id}"]`);
-    await A.page.click('#btnWhMore'); await A.page.click('#btnWhTransferMany'); await A.page.waitForSelector('#whPanel #trSave');
+    await A.page.click('#btnWhTransferMany'); await A.page.waitForSelector('#whPanel #trSave');
     await A.page.waitForSelector(`#trFrom option[value="${L1}"]`, { state: 'attached' });
     await A.page.selectOption('#trFrom', L1); await A.page.selectOption('#trTo', L2);
     await A.page.selectOption('#trLines .tr-item', it.id); await A.page.fill('#trLines .tr-qty', '6'); await A.page.click('#trSave');
@@ -505,7 +505,7 @@ const withBody = async (r) => {
     await A.page.click('#whTabs [data-tab="stock"]');
     eq(await A.page.getAttribute(`#whItems tr[data-id="${it.id}"] td[data-total]`, 'data-total'), '5', 'total unchanged by a transfer');
     // تعديل المخزن من نافذته: الاسم يتغيّر والكود ثابت
-    await A.page.click('#btnWhMore'); await A.page.click('#btnWhLocs');
+    await A.page.click('#btnWhLocs');
     await A.page.click(`#whLocations .btn-edit-loc[data-id="${L2}"]`); await A.page.waitForSelector('#appModal');
     ok(await A.page.$eval('#whModalForm [data-field="code"]', (i) => i.readOnly), 'warehouse code read-only on edit (legacy)');
     await A.page.fill('#whModalForm [data-field="name"]', 'مخزن واجهة معدّل'); await A.page.click('#whModalSave');

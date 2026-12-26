@@ -224,8 +224,8 @@ export const GL_MODALS = `
               <tbody>@for (j of x.journals; track j.id) { <tr><td style="font-family:monospace;">@if (j.number) { <a href="#" (click)="$event.preventDefault(); openJournalDetail(j.id)">{{ j.number }}</a> } @else { <a href="#" (click)="$event.preventDefault(); openJournalDetail(j.id)">مسودة</a> }</td><td>{{ fmtDate(j.date) }}</td><td>{{ j.description }}</td><td>{{ money(j.total) }}</td><td>{{ statusLabel(j.status) }}</td></tr> }</tbody>
             </table></div>
             @if (x.skipped.length) {
-              <details style="margin-top:8px;" id="glBSkipped"><summary style="cursor:pointer;font-size:13px;">مستندات متخطّاة ({{ x.skipped.length }})</summary>
-                <ul style="margin:6px 0 0;padding-inline-start:18px;font-size:12.5px;">@for (s of x.skipped; track s.id) { <li>{{ s.id }} — {{ s.reason }}</li> }</ul></details>
+              <div style="margin-top:8px;" id="glBSkipped"><strong style="font-size:13px;">مستندات متخطّاة ({{ x.skipped.length }})</strong>
+                <ul style="margin:6px 0 0;padding-inline-start:18px;font-size:12.5px;">@for (s of x.skipped; track s.id) { <li>{{ s.id }} — {{ s.reason }}</li> }</ul></div>
             }
             @if (x.status === 'draft' && can('edit')) { <label style="display:block;margin-top:10px;">سبب الإلغاء (لو هتلغي)<input class="input" id="glBCancelReason" [(ngModel)]="jAction.reason"></label> }
             @if (error()) { <div class="err" role="alert" id="glModalError">{{ error() }}</div> }

@@ -53,17 +53,12 @@ const matches = (q: string, fields: unknown[]) => { const t = norm(q).split(/\s+
               <span class="btn-row" style="gap:6px;flex-wrap:wrap;align-items:center;" id="whActions">
                 <button type="button" class="btn btn-sm btn-primary" id="btnWhIn" (click)="openPanel('receive')">⬇️ استلام@if (awaiting()) { <span class="wh-badge" id="whAwaiting">{{ awaiting() }}</span> }</button>
                 <button type="button" class="btn btn-sm btn-outline" id="btnWhOut" (click)="openPanel('issue')">⬆️ صرف</button>
-                <details class="wh-more" #more>
-                  <summary class="btn btn-sm btn-outline" id="btnWhMore">المزيد ▾</summary>
-                  <div class="wh-menu" (click)="more.open = false">
-                    <button type="button" id="btnWhTransferMany" (click)="openPanel('transfer')">↔️ نقل أصناف بين المخازن</button>
-                    <button type="button" id="btnWhConvert" (click)="openPanel('convert')">🔁 تحويل خامات لصنف جديد</button>
-                    <button type="button" id="btnWhCount" (click)="openPanel('count')">📋 جرد مخزن</button>
-                    @if (current(); as w) { @if (canEdit) { <button type="button" id="btnWhEditLoc" (click)="openLoc(w)">✏️ تعديل المخزن</button> }
-                    @if (canDelete) { <button type="button" id="btnWhDelLoc" (click)="askDelete(w)">🗑️ حذف المخزن</button> } }
-                    @else { <button type="button" id="btnWhLocs" (click)="setTab('locations')">🏬 المخازن</button> }
-                  </div>
-                </details>
+                <button type="button" class="btn btn-sm btn-outline" id="btnWhTransferMany" (click)="openPanel('transfer')">↔️ نقل أصناف بين المخازن</button>
+                <button type="button" class="btn btn-sm btn-outline" id="btnWhConvert" (click)="openPanel('convert')">🔁 تحويل خامات لصنف جديد</button>
+                <button type="button" class="btn btn-sm btn-outline" id="btnWhCount" (click)="openPanel('count')">📋 جرد مخزن</button>
+                @if (current(); as w) { @if (canEdit) { <button type="button" class="btn btn-sm btn-outline" id="btnWhEditLoc" (click)="openLoc(w)">✏️ تعديل المخزن</button> }
+                @if (canDelete) { <button type="button" class="btn btn-sm btn-outline" id="btnWhDelLoc" (click)="askDelete(w)">🗑️ حذف المخزن</button> } }
+                @else { <button type="button" class="btn btn-sm btn-outline" id="btnWhLocs" (click)="setTab('locations')">🏬 المخازن</button> }
               </span>
             }
           }

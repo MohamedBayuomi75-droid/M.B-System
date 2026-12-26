@@ -52,7 +52,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   if (process.env.SHOT_DIR) await page.screenshot({ path: process.env.SHOT_DIR + '/wh-items.png' });
   await page.goto(url + '/app/warehouses'); await page.waitForSelector('#whAwaiting', { timeout: 20000 });
   eq((await page.innerText('#whAwaiting')).trim(), '1', 'فاتورة واحدة في الانتظار (القديمة مش داخلة)');
-  if (process.env.SHOT_DIR) { await page.click('#btnWhMore'); await page.screenshot({ path: process.env.SHOT_DIR + '/wh-header.png' }); await page.click('#btnWhMore'); }
+  if (process.env.SHOT_DIR) { await page.screenshot({ path: process.env.SHOT_DIR + '/wh-header.png' }); }
   await page.click('#btnWhIn'); await page.click('#awTable .aw-open'); await page.waitForSelector('#ivTable tbody tr', { timeout: 20000 }); await settle(400);
   await page.selectOption('#ivLoc', 'wl1');
   await page.fill('#ivTable tr[data-line="0"] .iv-qty', '8'); await page.fill('#ivNotes', '2 متر ناقصين');

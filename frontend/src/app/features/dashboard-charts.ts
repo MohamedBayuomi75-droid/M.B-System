@@ -48,7 +48,7 @@ const PAST = new Map<string, { t: number; v: P }>();
               </a>
             }
           </div>
-          <details><summary>الأرقام في جدول</summary><table class="data-table"><tbody>@for (b of monthBars(); track b.id) { <tr><td>{{ b.label }}</td><td>{{ b.text }} ج.م</td></tr> }</tbody></table></details>
+          <div class="ch-nums"><table class="data-table"><tbody>@for (b of monthBars(); track b.id) { <tr><td>{{ b.label }}</td><td>{{ b.text }} ج.م</td></tr> }</tbody></table></div>
         </section>
       }
       @if (show('proj') && stageBars().length) { <section class="ch" data-chart="stages"><h3>🧭 المشاريع في أنهي مرحلة</h3>
@@ -78,7 +78,7 @@ const PAST = new Map<string, { t: number; v: P }>();
     .ch-track { height: 8px; border-radius: 4px; background: #f1ebe2; overflow: hidden; }
     .ch-track i { display: block; height: 100%; border-radius: 4px; background: #d97757; transform-origin: right; animation: chGrow .7s ease-out 0s both !important; }
     .ch-track i.over { background: #8e2626; } .ch-track i.warn { background: #c9952b; }
-    details { margin-top: 8px; font-size: 12px; color: #7a6f62; }
+    .ch-nums { margin-top: 8px; font-size: 12px; color: #7a6f62; }
     @keyframes chIn { from { transform: translateY(12px); } }
     @keyframes chRise { from { transform: translateY(16px); } }
     @keyframes chGrow { from { transform: scaleX(0); } }

@@ -63,7 +63,6 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.click('.pd-step[data-step="survey_works"] .pd-complete');
   await page.waitForSelector('.pd-step[data-step="survey_works"][data-status="done"]');
   ok(/[1-9]/.test(await page.innerText('#pdProgress')), 'نسبة التقدم');
-  await page.click('#pdTimeline summary');
   ok(/إتمام خطوة/.test(await text('#pdTimeline')), 'الجدول الزمني');
   await page.click('#pdHistoryBtn'); ok(/تعديل بيانات خطوة/.test(await text('#pdHistory')), 'السجل');
   await page.click('.pd-stage[data-stage="docs"]'); ok((await page.$$('#pdSteps .pd-step')).length > 0 && !(await page.$('.pd-step[data-step="survey_works"]')), 'اختيار مرحلة بيعرض خطواتها');

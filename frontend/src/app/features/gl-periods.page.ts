@@ -35,10 +35,10 @@ import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_IMPORTS, GL_MODALS } fro
                 </tbody>
               </table></div>
               @if (y.history.length) {
-                <details style="margin-top:6px;"><summary style="cursor:pointer;font-size:13px;">سجل القفل والفتح ({{ y.history.length }})</summary>
+                <div style="margin-top:6px;"><strong style="font-size:13px;">سجل القفل والفتح ({{ y.history.length }})</strong>
                   <table class="data-table glHistory"><thead><tr><th>الوقت</th><th>بواسطة</th><th>الفترة</th><th>الحدث</th><th>السبب</th></tr></thead><tbody>
                     @for (h of y.history; track $index) { <tr><td>{{ fmtTime(h.at) }}</td><td>{{ h.by }}</td><td>{{ h.period }}</td><td>{{ h.action === 'closed' ? 'اتقفلت' : 'اتفتحت تاني' }}</td><td>{{ h.reason || '' }}</td></tr> }
-                  </tbody></table></details>
+                  </tbody></table></div>
               }
             } @empty { <p class="muted" id="glNoYears" style="padding:18px;text-align:center;">لا سنين مالية — أنشئ سنة {{ newYear }} (تاريخ الأرصدة الافتتاحية 1/1/2027)</p> }
           }

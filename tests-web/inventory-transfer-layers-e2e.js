@@ -25,8 +25,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await rc({ itemId: 'sb', qty: '5', unitCost: '3', date: '2026-12-03' });
 
   console.log('[تحويل أصناف] من زرار المخازن');
-  await page.goto(url + '/app/warehouses'); await page.waitForSelector('#btnWhMore', { timeout: 20000 });
-  await page.click('#btnWhMore'); await page.click('#btnWhTransferMany'); await page.waitForSelector('#trSave', { timeout: 20000 }); await settle(400);
+  await page.goto(url + '/app/warehouses'); await page.waitForSelector('#btnWhConvert', { timeout: 20000 });
+  await page.click('#btnWhTransferMany'); await page.waitForSelector('#trSave', { timeout: 20000 }); await settle(400);
   await page.selectOption('#trFrom', 'sl1'); await page.selectOption('#trTo', 'sl2');
   await page.selectOption('#trLines tbody tr:nth-child(1) .tr-item', 'sa'); await page.fill('#trLines tbody tr:nth-child(1) .tr-qty', '5');
   await page.click('#trAdd');

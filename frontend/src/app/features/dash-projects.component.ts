@@ -59,9 +59,9 @@ interface FlowStage { id: string; label: string; count: number; buckets: { name:
         @for (s of flow(); track s.id) {
           @if (stage() === s.id) {
             @for (b of s.buckets; track b.name) {
-              <details [open]="b.hot && b.items.length > 0"><summary [class.bad]="b.hot && b.items.length">{{ b.name }} ({{ num(b.items.length) }})</summary>
+              <div class="bucket"><div class="b-h" [class.bad]="b.hot && b.items.length">{{ b.name }} ({{ num(b.items.length) }})</div>
                 @for (x of b.items; track $index) { <a class="item" [class.bad]="b.hot" [routerLink]="x.path" [queryParams]="x.qp"><b>{{ x.name }}</b><small>{{ x.note }}</small><span>{{ money(x.value) }}</span></a> }
-              </details>
+              </div>
             }
           }
         }
@@ -101,7 +101,7 @@ interface FlowStage { id: string; label: string; count: number; buckets: { name:
     .stages { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 10px; }
     .stages button { font: inherit; cursor: pointer; border: 1px solid #e6dfd3; background: #fbf8f3; color: #2b2620; border-radius: 12px; padding: 8px 12px; display: grid; text-align: start; font-size: 12px; }
     .stages button b { font-size: 22px; } .stages button.on { border-color: #d97757; background: #fbeade; }
-    details { border-top: 1px solid #f1ebe2; padding: 6px 0; } summary { cursor: pointer; font-size: 13px; font-weight: 600; } summary.bad { color: #8e2626; }
+    .bucket { border-top: 1px solid #f1ebe2; padding: 6px 0; } .b-h { font-size: 13px; font-weight: 600; } .b-h.bad { color: #8e2626; }
     .item { display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: space-between; padding: 6px 10px; margin-top: 4px; border-inline-start: 3px solid #e6dfd3; background: #fbf8f3; border-radius: 6px; color: inherit; text-decoration: none; font-size: 13px; }
     .item.bad { border-inline-start-color: #8e2626; } .item:hover { background: #fbeade; } .item small { color: #7a6f62; flex: 1; }
     @keyframes pjIn { from { opacity: 0; transform: translateY(10px); } } @keyframes pjGrow { from { transform: scaleX(0); } }

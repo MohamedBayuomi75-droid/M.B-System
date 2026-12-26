@@ -185,7 +185,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.click('#pdHistoryBtn'); await settle(300); ok((await page.$$eval('#pdHistory li', (x) => x.length)) > 20, 'السجل فيه الأحداث');
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
 
-  await page.click('#pdDocs summary'); await settle(300);
+  await settle(300);
   ok((await page.$$eval('#pdDocs .pd-doc', (x) => x.length)) > 20, 'مستندات المسار كلها في مكان واحد');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#pdDocs .pd-doc button >> nth=0')]);
   ok(/\.png$/.test(dl.suggestedFilename()), 'تنزيل المستند');

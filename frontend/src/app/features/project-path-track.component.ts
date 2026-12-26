@@ -143,15 +143,15 @@ const settled = (s: PathStep) => s.status === 'done' || s.status === 'skipped';
             }
           </div>
         </div>
-        <details id="pdDocs" style="margin-top:10px;">
-          <summary style="cursor:pointer;font-weight:700;">📁 مستندات المسار ({{ pt.documents.length }})</summary>
+        <div id="pdDocs" style="margin-top:10px;">
+          <strong>📁 مستندات المسار ({{ pt.documents.length }})</strong>
           <ul style="margin:6px 0 0;padding-inline-start:18px;font-size:13px;">
             @for (d of pt.documents; track d.id) {
               <li class="pd-doc">{{ d.stepLabel }} — {{ d.filename }} <small>({{ day(d.createdAt.slice(0, 10)) }})</small>
                 <button type="button" class="btn btn-outline btn-sm" (click)="download(d)">تنزيل</button></li>
             } @empty { <li>لسه مفيش مستندات مرفوعة</li> }
           </ul>
-        </details>
+        </div>
       </div>
     }
     @if (settings(); as sv) {

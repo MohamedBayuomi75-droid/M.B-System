@@ -61,8 +61,8 @@ const TH = [
           <tfoot><tr><th colspan="6">المعروض {{ num(d.rows.length) }} من {{ num(d.totals.total) }}</th></tr></tfoot>
         </table>
       </div>
-      <details class="no-print" id="alThresholds" style="margin-top:14px;" [open]="d.canEditThresholds">
-        <summary style="cursor:pointer;font-weight:bold;">⚙️ حدود التنبيهات</summary>
+      <div class="no-print" id="alThresholds" style="margin-top:14px;">
+        <strong>⚙️ حدود التنبيهات</strong>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:8px;">
           @for (t of th; track t.k) {
             <label style="font-size:13px;">{{ t.label }} <input class="input" type="number" [id]="'alTh_' + t.k" [min]="t.min" [max]="t.max" style="width:90px;" [(ngModel)]="edit[t.k]" [disabled]="!d.canEditThresholds"></label>
@@ -71,7 +71,7 @@ const TH = [
         </div>
         @if (saved()) { <p style="color:#2e7d32;font-size:12px;" id="alThSaved">✓ الحدود اتحفظت، والتنبيهات اتحسبت من جديد</p> }
         <p style="font-size:11px;color:#999;">الحدود بتتحفظ في الإعدادات، وبتتطبق على التنبيهات وعلى مؤشرات اللوحة (الميزانية والاعتمادات).@if (!d.canEditThresholds) { التعديل للمدير أو المدير المالي. }</p>
-      </details>
+      </div>
     } @else if (!error()) { <p>جاري التحميل…</p> }`,
 })
 export class AlertsPage implements OnInit {

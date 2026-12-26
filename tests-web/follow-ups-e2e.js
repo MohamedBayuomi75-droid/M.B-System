@@ -20,7 +20,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   eq((await api('POST', '/api/users', { username: 'fu_v', password: 'Data#User#2026', name: 'سائق تجريبي', role: 'viewer' })).status, 201, 'مستخدم «عرض فقط»');
 
   console.log('أقسام المتابعة');
-  await page.goto(url + '/app/section/tasks'); await page.waitForSelector('.dz-depts summary', { timeout: 20000 }); await page.click('.dz-depts summary');
+  await page.goto(url + '/app/section/tasks'); await page.waitForSelector('.dz-depts', { timeout: 20000 });
   const member = '.dz-member:has-text("سائق تجريبي")';
   await page.selectOption(member + ' select', 'fleet'); await page.waitForSelector(member + ' input:not([disabled])');
   await page.check(member + ' input'); await settle();

@@ -756,13 +756,7 @@ html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }
 #whPanel #rcNewForm { padding: 10px; border: 1px dashed var(--line, #cbd5e1); border-radius: 8px; }
 @media (max-width: 700px) { #whPanel app-inventory .form-grid { grid-template-columns: 1fr !important; } }
 
-/* قايمة «المزيد» في هيدر المخزن، وعدّاد الفواتير المنتظرة */
-.wh-more { position: relative; }
-.wh-more > summary { list-style: none; cursor: pointer; }
-.wh-more > summary::-webkit-details-marker { display: none; }
-.wh-menu { position: absolute; inset-inline-end: 0; top: calc(100% + 6px); z-index: 30; min-width: 230px; display: flex; flex-direction: column; padding: 6px; background: #fffdf8; border: 1px solid #d8cdb4; border-radius: 12px; box-shadow: 0 10px 28px rgba(0,0,0,.18); }
-.wh-menu button { all: unset; cursor: pointer; padding: 9px 12px; border-radius: 8px; font-size: 13px; font-weight: 700; color: #2b2620; }
-.wh-menu button:hover, .wh-menu button:focus-visible { background: #f3ecdd; }
+/* عدّاد الفواتير المنتظرة في هيدر المخزن */
 .wh-badge { display: inline-block; min-width: 18px; margin-inline-start: 6px; padding: 0 5px; border-radius: 9px; background: #fff; color: #b0512f; font-size: 11px; line-height: 18px; }
 
 /* خانة التاريخ بتتعرض يوم/شهر/سنة زي الجداول مهما كانت لغة المتصفح؛ وقت الكتابة بترجع خانة المتصفح */
