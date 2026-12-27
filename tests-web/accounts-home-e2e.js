@@ -13,6 +13,8 @@ const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
     await page.waitForSelector('#ahNumbers');
     ok((await page.locator('#ahSettings a').count()) === 3, 'شريط الإعدادات: 3 روابط');
     ok((await page.locator('#ahNumbers [data-num]').count()) === 4, '4 أرقام');
+    ok(!/[٠-٩]/.test(await page.innerText('app-accounts-home')) && /ج\.م/.test(await page.innerText('#ahNumbers')), 'أرقام اللوحة إنجليزي');
+    if (process.env.OUT) { await page.waitForTimeout(900); await page.screenshot({ path: path.join(process.env.OUT, 'home.png'), fullPage: true }); }
     ok((await page.locator('#sectionBoards [data-screen]').count()) === 9, '9 شاشات');
     for (const s of ['expenses', 'banks', 'parties', 'costs', 'revenue', 'assets', 'journals', 'ledger', 'statements']) {
       const href = await page.getAttribute(`[data-screen="${s}"] h3 a`, 'href');

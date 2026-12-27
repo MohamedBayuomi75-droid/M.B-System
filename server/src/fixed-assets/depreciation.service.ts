@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth.types';
+import { dmy } from '../common/date-only';
 import { Money } from '../common/money';
 import { TransactionRunner } from '../common/transaction';
 import { AutoPostingService } from '../gl/auto-posting.service';
@@ -19,7 +20,7 @@ export class DepreciationService {
 
   private async plan(month: string, em?: Tx) {
     const [assets, live, disposals, opening] = [await this.repo.assets(em), await this.repo.liveMonths(em), await this.repo.disposalDates(em), await this.repo.openingDate(em)];
-    if (opening && month < monthOf(opening)) throw bad(`شهر ${month} قبل الأرصدة الافتتاحية (${opening}) — إهلاكه داخل في مجمع الإهلاك الافتتاحي`, 'BEFORE_OPENING');
+    if (opening && month < monthOf(opening)) throw bad(`شهر ${month} قبل الأرصدة الافتتاحية (${dmy(opening)}) — إهلاكه داخل في مجمع الإهلاك الافتتاحي`, 'BEFORE_OPENING');
     const rows: { a: AssetRow; parts: { month: string; amount: Money }[] }[] = [];
     for (const a of assets) {
       if (a.status !== ACTIVE) continue;

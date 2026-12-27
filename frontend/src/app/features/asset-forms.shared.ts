@@ -11,8 +11,7 @@ export const ASSET_FORM_STYLES = `
   .gx-f { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; color: var(--ink); min-width: 0; }
   .gx-amt { display: flex; gap: 6px; align-items: center; } .gx-amt .input { flex: 1; min-width: 0; } .gx-amt select.input { flex: 0 0 45%; }
   .gx-hint { margin: 0 0 12px; font-size: 12.5px; }
-  .fa-acts { display: flex; flex-wrap: wrap; gap: 6px; min-width: 190px; }
-  .filters-bar > .btn { flex: 0 0 auto !important; padding-inline: 18px !important; white-space: nowrap; }
+  .fa-acts { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; }
   .fa-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px 16px; margin-bottom: 14px; font-size: 13px; }
   .fa-info b { display: block; color: var(--ink-soft); font-size: 12px; font-weight: 600; }
   .fa-wait { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; font-size: 12.5px; }
@@ -29,5 +28,9 @@ export async function uploadFor(http: HttpClient, collection: string, recordId: 
   const data = new FormData(); data.append('file', file, file.name);
   await firstValueFrom(http.post('/api/attachments', data, { params: new HttpParams().set('collection', collection).set('recordId', recordId) }));
 }
+/** تنبيه التاريخ اللي قبل الأرصدة الافتتاحية المرحَّلة؛ فاضي = التاريخ تمام. السيرفر بيرفضه برضه */
+export const beforeOpeningText = (opening: string | null | undefined, date: string, hint = ''): string => (opening && date && date < opening ? `التاريخ قبل الأرصدة الافتتاحية (${fmtDate(opening)}) — اختار تاريخ من ${fmtDate(opening)} أو بعده${hint}` : '');
+/** العدد مع «أصل» بصيغته الصح */
+export const assetsText = (n: number): string => (n === 1 ? 'أصل واحد' : n === 2 ? 'أصلين' : n % 100 >= 3 && n % 100 <= 10 ? `${n} أصول` : `${n} أصل`);
 /** سبب إلزامي (رفض أو إلغاء)؛ null = المستخدم رجع */
 export const askReason = (what: string): string | null => { const r = prompt(what); return r === null ? null : r.trim(); };

@@ -7,9 +7,9 @@ import { fmtDate } from '../core/legacy-format';
 import { formatCost } from '../core/money';
 import { errorMessage } from '../core/session.service';
 import { loadTreasuryOptions, TreasuryOption } from '../core/treasury-options';
-import { ASSET_FORM_STYLES, askReason, dateText, idem, nameChoices, pickFile, todayIso, treasuryChoices, uploadFor } from './asset-forms.shared';
+import { ASSET_FORM_STYLES, askReason, assetsText, beforeOpeningText, dateText, idem, nameChoices, pickFile, todayIso, treasuryChoices, uploadFor } from './asset-forms.shared';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
-import { PageToolsComponent, ToolsSpec } from './client-tools';
+import { ToolsSpec } from './client-tools';
 import { LegacyToast } from './legacy-toast';
 import { MbOption, MbSelectComponent } from './mb-select.component';
 
@@ -21,27 +21,25 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
 /** سجل الأصول الثابتة، وتشغيل إهلاك الشهر، والبيع والاستبعاد. كل الحسابات من السيرفر (/api/v1/fixed-assets) */
 @Component({
   selector: 'app-fixed-assets',
-  imports: [FormsModule, MbSelectComponent, AttachmentsPanelComponent, PageToolsComponent],
+  imports: [FormsModule, MbSelectComponent, AttachmentsPanelComponent],
   styles: [ASSET_FORM_STYLES],
   template: `
     @if (error()) { <div class="alert alert-danger" id="faError">{{ error() }}</div> }
     @if (d(); as d) {
       <div class="stats-row" id="faStats" data-cu="1">
         <div class="stat-card"><div class="num" id="faCount">{{ d.cards.count }}</div><div class="lbl">أصول نشطة</div></div>
-        <div class="stat-card"><div class="num" id="faCost">{{ money(d.cards.cost) }}</div><div class="lbl">إجمالي التكلفة</div></div>
+        <div class="stat-card stat-key"><div class="num" id="faCost">{{ money(d.cards.cost) }}</div><div class="lbl">إجمالي التكلفة</div></div>
         <div class="stat-card"><div class="num" id="faAcc">{{ money(d.cards.accumulated) }}</div><div class="lbl">مجمع الإهلاك</div></div>
         <div class="stat-card"><div class="num" id="faNbv">{{ money(d.cards.nbv) }}</div><div class="lbl">صافي القيمة الدفترية (NBV)</div></div>
-        <div class="stat-card"><div class="num" id="faPending">{{ d.cards.pending }}</div><div class="lbl">بانتظار الاعتماد</div></div>
+        <div class="stat-card"><div class="num" id="faPending">{{ d.cards.pending }}</div><div class="lbl">بانتظار الاعتماد</div>@if (pendingText(); as t) { <small class="stat-note" id="faPendingBy">{{ t }}</small> }</div>
       </div>
       <div class="filters-bar" style="margin-bottom:10px;">
         <input type="search" class="input" id="faQ" placeholder="بحث بالكود أو الاسم أو المعدة…" [(ngModel)]="q" (keydown.enter)="load()" />
         <select class="input" id="faCat" [(ngModel)]="category" (ngModelChange)="load()"><option value="">كل الفئات</option>@for (c of o()?.categories ?? []; track c.code) { <option [value]="c.code">{{ c.label }}</option> }</select>
         <select class="input" id="faStatus" [(ngModel)]="status" (ngModelChange)="load()"><option value="">كل الحالات</option>@for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }</select>
-        <app-page-tools [spec]="tools()" />
-        <button type="button" class="btn btn-primary" id="btnNewAsset" [disabled]="!d.can.add" (click)="openNew()">+ أصل ثابت</button>
       </div>
       <div class="table-wrap"><table class="data-table" id="faTable">
-        <thead><tr><th>الكود</th><th>الأصل</th><th>الفئة</th><th>تاريخ الشراء</th><th>مركز التكلفة</th><th>التكلفة</th><th>مجمع الإهلاك</th><th>صافي القيمة (NBV)</th><th>القسط الشهري</th><th>الحالة</th><th></th></tr></thead>
+        <thead><tr><th>الكود</th><th>الأصل</th><th>الفئة</th><th>تاريخ الشراء</th><th>مركز التكلفة</th><th>التكلفة</th><th>مجمع الإهلاك</th><th>صافي القيمة (NBV)</th><th>القسط الشهري</th><th>الحالة</th><th>إجراءات</th></tr></thead>
         <tbody>
           @for (a of d.rows; track a.id) {
             <tr [attr.data-fa]="a.id">
@@ -53,7 +51,7 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
                 @if (a.can.approve) { <button type="button" class="btn btn-primary btn-sm fa-approve" [disabled]="busy()" (click)="decide(API + '/' + a.id, a, 'approve')">اعتماد</button> }
                 @if (a.can.reject) { <button type="button" class="btn btn-outline btn-sm fa-reject" [disabled]="busy()" (click)="decide(API + '/' + a.id, a, 'reject')">رفض</button> }
                 @if (a.can.pay) { <button type="button" class="btn btn-outline btn-sm fa-pay" (click)="openPay(payOf(a))">سداد المورد</button> }
-                @if (a.can.edit) { <button type="button" class="btn btn-outline btn-sm fa-edit" (click)="openEdit(a)">تعديل</button> }
+                @if (a.can.edit && a.status !== 'نشط') { <button type="button" class="btn btn-outline btn-sm fa-edit" (click)="openEdit(a)">تعديل</button> }
                 @if (a.can.dispose) { <button type="button" class="btn btn-outline btn-sm fa-dispose" (click)="openDispose(a)">بيع / استبعاد</button> }
                 @if (a.can.cancel) { <button type="button" class="btn btn-outline btn-sm fa-cancel" [disabled]="busy()" (click)="decide(API + '/' + a.id, a, 'cancel')">إلغاء</button> }
               </div></td>
@@ -65,13 +63,13 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
       <div class="card" id="payBox" style="margin-top:18px;padding:14px;">
         <h3 class="section-title" style="margin-top:0;">المستحق لموردي الأصول (2216)</h3>
         <div class="table-wrap"><table class="data-table" id="dueTable">
-          <thead><tr><th>المورد</th><th>الأصل</th><th>تاريخ الشراء</th><th>الإجمالي</th><th>المتبقي</th><th>منه بانتظار الاعتماد</th><th></th></tr></thead>
+          <thead><tr><th>المورد</th><th>الأصل</th><th>تاريخ الشراء</th><th>الإجمالي</th><th>المتبقي</th><th>منه بانتظار الاعتماد</th><th>إجراءات</th></tr></thead>
           <tbody>@for (r of due(); track r.supplierId + r.assetId) { <tr><td>{{ r.supplierName }}</td><td>{{ r.assetId ? r.assetCode + ' ' : '' }}{{ r.assetName }}</td><td>{{ r.assetId ? fmtDate(r.date) : '—' }}</td><td>{{ money(r.total) }}</td><td class="due-left"><b>{{ money(r.remaining) }}</b></td><td>{{ zero(r.pending) ? '—' : money(r.pending) }}</td>
             <td>@if (canPay() && !zero(r.available)) { <button type="button" class="btn btn-primary btn-sm due-pay" (click)="openPay(r)">سداد</button> }</td></tr> } @empty { <tr><td colspan="7" style="text-align:center;color:var(--ink-soft);padding:18px;">مفيش مستحق لموردين عن شراء أصول</td></tr> }</tbody>
         </table></div>
         <h3 class="section-title">السدادات</h3>
         <div class="table-wrap"><table class="data-table" id="payTable">
-          <thead><tr><th>الرقم</th><th>المورد</th><th>الأصل</th><th>التاريخ</th><th>المبلغ</th><th>الخزنة / البنك</th><th>الحالة</th><th>القيد</th><th>سجّله / اعتمده</th><th></th></tr></thead>
+          <thead><tr><th>الرقم</th><th>المورد</th><th>الأصل</th><th>التاريخ</th><th>المبلغ</th><th>الخزنة / البنك</th><th>الحالة</th><th>القيد</th><th>سجّله / اعتمده</th><th>إجراءات</th></tr></thead>
           <tbody>@for (r of pays(); track r.id) { <tr [attr.data-ap]="r.id"><td>{{ r.code }}</td><td>{{ r.supplierName }}</td><td>{{ r.assetCode ? r.assetCode + ' ' : '' }}{{ r.assetName }}</td><td>{{ fmtDate(r.date) }}</td><td><b>{{ money(r.amount) }}</b></td><td>{{ r.treasuryName }}{{ r.reference ? ' — ' + r.reference : '' }}</td><td class="ap-st">{{ r.status }}@if (r.rejectReason || r.cancelReason) { <div style="font-size:.8em;">{{ r.rejectReason || r.cancelReason }}</div> }</td><td>{{ r.journal || '—' }}</td><td>{{ r.createdBy }}{{ r.approvedBy ? ' / ' + r.approvedBy : '' }}</td>
             <td><div class="fa-acts">
               @if (r.can.approve) { <button type="button" class="btn btn-primary btn-sm ap-approve" [disabled]="busy()" (click)="decide(API + '/payments/' + r.id, r, 'approve')">اعتماد</button> }
@@ -83,7 +81,7 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
 
       <div class="card" id="depBox" style="margin-top:18px;padding:14px;">
         <h3 class="section-title" style="margin-top:0;">تشغيل إهلاك الشهر</h3>
-        <div class="filters-bar" style="margin-bottom:10px;">
+        <div class="filters-bar dep-bar" style="margin-bottom:10px;">
           <select class="input" id="depMonth" aria-label="الشهر" [(ngModel)]="month" (ngModelChange)="preview()">@for (m of months; track m; let i = $index) { <option [ngValue]="i + 1">{{ m }}</option> }</select>
           <select class="input" id="depYear" aria-label="السنة" [(ngModel)]="year" (ngModelChange)="preview()">@for (y of years; track y) { <option [ngValue]="y">{{ y }}</option> }</select>
           <button type="button" class="btn btn-primary" id="btnRunDep" [disabled]="busy() || !p()?.can?.run || !p()?.rows?.length" (click)="runDep()">تسجيل الإهلاك وإرساله للاعتماد</button>
@@ -91,17 +89,17 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
         @if (pErr()) { <div class="alert alert-danger" id="depErr">{{ pErr() }}</div> }
         @if (p(); as p) {
           @if (p.rows.length && !p.ended) { <div class="alert gx-hint" id="depFuture">الشهر لسه ماخلصش — القيد هيبقى بتاريخ {{ fmtDate(p.date) }}.</div> }
-          @if (p.late) { <div class="alert gx-hint" id="depLate">{{ p.late }} أصل عليه شهور ماتشغّلتش قبل كده، وهتتلحق في نفس القيد.</div> }
+          @if (p.late) { <div class="alert gx-hint" id="depLate">فيه شهور ماتشغّلتش قبل كده لـ {{ assetsText(p.late) }}، وهتتلحق في نفس القيد.</div> }
           <div class="table-wrap"><table class="data-table" id="depTable">
             <thead><tr><th>الكود</th><th>الأصل</th><th>مركز التكلفة</th><th>الحساب</th><th>الشهور</th><th>الإهلاك</th><th>المجمع بعده</th><th>صافي القيمة بعده</th></tr></thead>
             <tbody>@for (r of p.rows; track r.assetId) { <tr><td>{{ r.code }}</td><td>{{ r.name }}@if (r.final) { <small> (آخر قسط)</small> }</td><td>{{ r.costCenter }}</td><td>{{ r.account }}</td><td>{{ monthsText(r.months) }}</td><td><b>{{ money(r.amount) }}</b></td><td>{{ money(r.accumulatedAfter) }}</td><td>{{ money(r.nbvAfter) }}</td></tr> }
-              @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:18px;">{{ p.alreadyRun ? 'إهلاك الشهر ده متسجّل قبل كده لـ ' + p.alreadyRun + ' أصل' : 'مفيش أصول ليها قسط في الشهر ده' }}</td></tr> }</tbody>
+              @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:18px;">{{ p.alreadyRun ? 'إهلاك الشهر ده متسجّل قبل كده لـ ' + assetsText(p.alreadyRun) : 'مفيش أصول ليها قسط في الشهر ده' }}</td></tr> }</tbody>
             @if (p.rows.length) { <tfoot><tr><td colspan="5"><b>المجموع</b></td><td id="depTotal"><b>{{ money(p.total) }}</b></td><td colspan="2"></td></tr></tfoot> }
           </table></div>
         }
         <h3 class="section-title">تشغيلات الإهلاك السابقة</h3>
         <div class="table-wrap"><table class="data-table" id="runsTable">
-          <thead><tr><th>الرقم</th><th>الشهر</th><th>عدد الأصول</th><th>المجموع</th><th>الحالة</th><th>القيد</th><th>سجّله / اعتمده</th><th></th></tr></thead>
+          <thead><tr><th>الرقم</th><th>الشهر</th><th>عدد الأصول</th><th>المجموع</th><th>الحالة</th><th>القيد</th><th>سجّله / اعتمده</th><th>إجراءات</th></tr></thead>
           <tbody>@for (r of runs(); track r.id) { <tr [attr.data-run]="r.id"><td>{{ r.code }}</td><td>{{ monthsText([r.month]) }}</td><td>{{ r.assets }}</td><td>{{ money(r.total) }}</td><td class="run-st">{{ r.status }}@if (r.rejectReason || r.cancelReason) { <div style="font-size:.8em;">{{ r.rejectReason || r.cancelReason }}</div> }</td><td>{{ r.journal || '—' }}</td><td>{{ r.createdBy }}{{ r.approvedBy ? ' / ' + r.approvedBy : '' }}</td>
             <td><div class="fa-acts">
               @if (r.can.approve) { <button type="button" class="btn btn-primary btn-sm run-approve" [disabled]="busy()" (click)="decide(API + '/depreciation/runs/' + r.id, r, 'approve')">اعتماد</button> }
@@ -127,7 +125,7 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
               <label class="gx-f">تكلفة الاقتناء *<input class="input" type="number" min="0" step="any" id="fafCost" [(ngModel)]="fm.cost" [disabled]="fm.locked" /></label>
               <label class="gx-f">القيمة التخريدية<input class="input" type="number" min="0" step="any" id="fafSalvage" [(ngModel)]="fm.salvage" /></label>
               <div class="gx-f"><span>الإهلاك *</span><div class="gx-amt"><select class="input" id="fafMethod" aria-label="طريقة الإهلاك" [(ngModel)]="fm.method"><option value="life">العمر بالشهور</option><option value="rate">نسبة سنوية %</option><option value="none">لا يُهلك (أراضي)</option></select>
-                <input class="input" type="number" min="0" step="any" id="fafMethodV" aria-label="العمر أو النسبة" [(ngModel)]="fm.methodValue" [disabled]="fm.method === 'none'" /></div></div>
+                <input class="input" type="number" min="0" step="any" id="fafMethodV" aria-label="العمر أو النسبة" [placeholder]="methodHint[fm.method]" [(ngModel)]="fm.methodValue" [disabled]="fm.method === 'none'" /></div></div>
             </div>
             <div class="form-grid gx-row">
               <div class="gx-f"><span>مركز التكلفة *</span><mb-select inputId="fafCc" [search]="true" ariaLabel="مركز التكلفة" placeholder="اختر المركز" [options]="centers()" [(ngModel)]="fm.costCenterId" /></div>
@@ -141,9 +139,10 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
               @if (fm.fund === 'opening') { <label class="gx-f">مجمع الإهلاك السابق<input class="input" type="number" min="0" step="any" id="fafOpen" [(ngModel)]="fm.openingAccumulated" [disabled]="fm.locked" /></label> }
               @if (!fm.id) { <div class="gx-f"><span>المرفق</span><div class="gx-amt"><label class="btn btn-outline btn-sm" style="margin:0;display:inline-flex;flex-direction:row;">📎 اختيار ملف<input type="file" id="fafFile" hidden accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" (change)="pickFile(fm, $event)" /></label><small>{{ fm.file?.name || 'لم يتم اختيار ملف' }}</small></div></div> }
             </div>
+            @if (assetEarly(fm); as t) { <div class="alert alert-danger gx-hint" role="alert" id="fafEarly">{{ t }}</div> }
             <label class="gx-f">ملاحظات<input class="input" id="fafNotes" [(ngModel)]="fm.notes" /></label>
           </div>
-          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="f.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveAsset" [disabled]="busy()" (click)="save()">{{ fm.locked ? 'حفظ' : 'حفظ وإرسال للاعتماد' }}</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="f.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveAsset" [disabled]="busy() || !!assetEarly(fm)" (click)="save()">{{ fm.locked ? 'حفظ' : 'حفظ وإرسال للاعتماد' }}</button></div>
         </div>
       </div>
     }
@@ -163,11 +162,12 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
               <label class="gx-f">المشتري<input class="input" id="dsBuyer" [(ngModel)]="sm.buyer" /></label>
               <label class="gx-f">السبب{{ sm.kind === 'استبعاد' ? ' *' : '' }}<input class="input" id="dsReason" [(ngModel)]="sm.reason" /></label>
             </div>
+            @if (early(sm.date); as t) { <div class="alert alert-danger gx-hint" role="alert" id="dsEarly">{{ t }}</div> }
             @if (sm.error) { <div class="alert alert-danger" id="dsErr">{{ sm.error }}</div> }
             @if (sm.calc; as c) { <div class="fa-info" id="dsCalc"><div><b>التكلفة</b>{{ money(c.cost) }}</div><div><b>مجمع الإهلاك</b>{{ money(c.accumulated) }}</div><div><b>صافي القيمة الدفترية</b>{{ money(c.nbv) }}</div>
               <div id="dsResult"><b>{{ zero(c.loss) ? 'ربح (4211)' : 'خسارة (6511)' }}</b>{{ money(zero(c.loss) ? c.gain : c.loss) }}</div></div> }
           </div>
-          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="s.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveDs" [disabled]="busy() || !sm.calc" (click)="saveDispose()">حفظ وإرسال للاعتماد</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="s.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveDs" [disabled]="busy() || !sm.calc || !!early(sm.date)" (click)="saveDispose()">حفظ وإرسال للاعتماد</button></div>
         </div>
       </div>
     }
@@ -189,7 +189,7 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
               <h4 class="section-title">سداد المورد — المتبقي <span id="faDue">{{ money(due.remaining) }}</span></h4>
               @if (x.can.pay) { <button type="button" class="btn btn-primary btn-sm" id="btnPayAsset" style="margin-bottom:8px;" (click)="openPay(payOf(x))">سداد</button> }
               <div class="table-wrap"><table class="data-table" id="faPays">
-          <thead><tr><th>الرقم</th><th>المورد</th><th>الأصل</th><th>التاريخ</th><th>المبلغ</th><th>الخزنة / البنك</th><th>الحالة</th><th>القيد</th><th>سجّله / اعتمده</th><th></th></tr></thead>
+          <thead><tr><th>الرقم</th><th>المورد</th><th>الأصل</th><th>التاريخ</th><th>المبلغ</th><th>الخزنة / البنك</th><th>الحالة</th><th>القيد</th><th>سجّله / اعتمده</th><th>إجراءات</th></tr></thead>
           <tbody>@for (r of x.payments; track r.id) { <tr [attr.data-ap]="r.id"><td>{{ r.code }}</td><td>{{ r.supplierName }}</td><td>{{ r.assetCode ? r.assetCode + ' ' : '' }}{{ r.assetName }}</td><td>{{ fmtDate(r.date) }}</td><td><b>{{ money(r.amount) }}</b></td><td>{{ r.treasuryName }}{{ r.reference ? ' — ' + r.reference : '' }}</td><td class="ap-st">{{ r.status }}@if (r.rejectReason || r.cancelReason) { <div style="font-size:.8em;">{{ r.rejectReason || r.cancelReason }}</div> }</td><td>{{ r.journal || '—' }}</td><td>{{ r.createdBy }}{{ r.approvedBy ? ' / ' + r.approvedBy : '' }}</td>
             <td><div class="fa-acts">
               @if (r.can.approve) { <button type="button" class="btn btn-primary btn-sm ap-approve" [disabled]="busy()" (click)="decide(API + '/payments/' + r.id, r, 'approve')">اعتماد</button> }
@@ -200,7 +200,7 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
             }
             @if (x.disposals.length) {
               <h4 class="section-title">البيع والاستبعاد</h4>
-              <div class="table-wrap"><table class="data-table" id="dsTable"><thead><tr><th>الرقم</th><th>النوع</th><th>التاريخ</th><th>صافي القيمة</th><th>المتحصل</th><th>ربح / خسارة</th><th>الحالة</th><th>القيد</th><th></th></tr></thead><tbody>
+              <div class="table-wrap"><table class="data-table" id="dsTable"><thead><tr><th>الرقم</th><th>النوع</th><th>التاريخ</th><th>صافي القيمة</th><th>المتحصل</th><th>ربح / خسارة</th><th>الحالة</th><th>القيد</th><th>إجراءات</th></tr></thead><tbody>
                 @for (d of x.disposals; track d.id) { <tr [attr.data-ds]="d.id"><td>{{ d.code }}</td><td>{{ d.kind }}</td><td>{{ fmtDate(d.date) }}</td><td>{{ money(d.nbv) }}</td><td>{{ money(d.proceeds) }}</td><td>{{ zero(d.loss) ? 'ربح ' + money(d.gain) : 'خسارة ' + money(d.loss) }}</td><td>{{ d.status }}</td><td>{{ d.journal || '—' }}</td>
                   <td><div class="fa-acts">
                     @if (d.can.approve) { <button type="button" class="btn btn-primary btn-sm ds-approve" [disabled]="busy()" (click)="decide(API + '/disposals/' + d.id, d, 'approve')">اعتماد</button> }
@@ -232,8 +232,9 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
               <label class="gx-f">رقم التحويل / الإيصال<input class="input" id="apRef" [(ngModel)]="pm.reference" /></label>
               <label class="gx-f">ملاحظات<input class="input" id="apNotes" [(ngModel)]="pm.notes" /></label>
             </div>
+            @if (early(pm.date); as t) { <div class="alert alert-danger gx-hint" role="alert" id="apEarly">{{ t }}</div> }
           </div>
-          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="pf.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveAp" [disabled]="busy()" (click)="savePay()">حفظ وإرسال للاعتماد</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="pf.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveAp" [disabled]="busy() || !!early(pm.date)" (click)="savePay()">حفظ وإرسال للاعتماد</button></div>
         </div>
       </div>
     }`,
@@ -252,6 +253,12 @@ export class FixedAssetsComponent implements OnInit {
   readonly months = MONTHS; readonly years = Array.from({ length: 7 }, (_, i) => new Date().getFullYear() - 2 + i);
   month = new Date().getMonth() + 1; year = new Date().getFullYear();
   money = formatCost; fmtDate = fmtDate; dateText = dateText; pickFile = pickFile;
+  assetsText = assetsText; readonly methodHint: Record<string, string> = { life: 'مثال: 60 شهر', rate: 'مثال: 20', none: 'من غير إهلاك' };
+  readonly canAdd = computed(() => !!this.d()?.can.add);
+  /** تفصيل العدّاد: اللي ليه عدد بس */
+  readonly pendingText = computed(() => { const b = this.d()?.cards.pendingBy; return b ? [['أصول', b.assets], ['إهلاك', b.depreciation], ['بيع / استبعاد', b.disposals], ['سداد مورد', b.payments]].filter((x) => x[1]).map((x) => `${x[0]}: ${x[1]}`).join(' · ') : ''; });
+  early = (date: string) => beforeOpeningText(this.o()?.openingDate, date);
+  assetEarly = (m: R) => (m.locked || m.fund === 'opening' ? '' : beforeOpeningText(this.o()?.openingDate, m.acquireDate, '، أو طريقة السداد «رصيد افتتاحي» لو الأصل متشتري قبلها'));
   zero = (v: string) => /^0(\.0+)?$/.test(v);
   pct = (v: string) => String(v).replace(/\.?0+$/, '');
   monthsText = (ms: string[]) => { const t = (m: string) => `${MONTHS[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`; return ms.length > 2 ? `${t(ms[0])} ← ${t(ms[ms.length - 1])} (${ms.length} شهور)` : ms.map(t).join('، '); };
@@ -327,6 +334,7 @@ export class FixedAssetsComponent implements OnInit {
   openDispose(a: R) { this.s.set({ a, kind: 'بيع', date: todayIso(), proceeds: '', treasuryId: '', buyer: '', reason: '', calc: null, error: '' }); void this.disposeCalc(); }
   async disposeCalc() {
     const m = this.s(), my = ++this.cSeq; if (!m) return;
+    if (this.early(m.date)) { this.s.set({ ...m, calc: null, error: '' }); return; }
     try { const calc = await this.get(`${API}/${m.a.id}/disposal-preview`, new HttpParams().set('date', m.date).set('proceeds', String(m.proceeds || '0'))); if (my === this.cSeq) this.s.update((c) => c && { ...c, calc, error: '' }); }
     catch (err) { if (my === this.cSeq) this.s.update((c) => c && { ...c, calc: null, error: errorMessage(err, 'تعذر الحساب') }); }
   }
@@ -343,6 +351,6 @@ export class FixedAssetsComponent implements OnInit {
     const body = { ...(m.r.assetId ? { assetId: m.r.assetId } : { supplierId: m.r.supplierId }), date: m.date, amount: str(m.amount), treasuryId: m.treasuryId, reference: str(m.reference), notes: str(m.notes) };
     if (await this.act(() => firstValueFrom(this.http.post(`${API}/payments`, body, idem())), 'اتسجّل السداد وبانتظار الاعتماد', 'تعذر حفظ السداد')) this.pf.set(null);
   }
-  tools = (): ToolsSpec => ({ title: 'سجل الأصول الثابتة', file: 'الأصول-الثابتة.xlsx', head: ['الكود', 'الأصل', 'الفئة', 'تاريخ الشراء', 'مركز التكلفة', 'التكلفة', 'مجمع الإهلاك', 'صافي القيمة', 'القسط الشهري', 'الحالة'], numCols: [5, 6, 7, 8],
+  toolsSpec = (): ToolsSpec => ({ title: 'سجل الأصول الثابتة', file: 'الأصول-الثابتة.xlsx', head: ['الكود', 'الأصل', 'الفئة', 'تاريخ الشراء', 'مركز التكلفة', 'التكلفة', 'مجمع الإهلاك', 'صافي القيمة', 'القسط الشهري', 'الحالة'], numCols: [5, 6, 7, 8],
     rows: (this.d()?.rows ?? []).map((a: R) => [a.code, a.name, a.categoryLabel, a.acquireDate, a.costCenterName, a.cost, a.accumulated, a.nbv, a.monthly, a.displayStatus]) });
 }

@@ -15,3 +15,5 @@ export function formatCost(v: string | number | null | undefined): string {
   if (!/^-?\d+(\.\d+)?$/.test(s)) return s || '—';
   return `\u2066${(costFmt as unknown as { format(x: string): string }).format(s)}\u2069 ج.م`;
 }
+/** زي formatCost، ومن غير «.00» للمبلغ الصحيح (كروت لوحة القسم) */
+export const formatCostShort = (v: string | number | null | undefined): string => formatCost(v).replace(/\.00(?=\D*$)/, "");

@@ -7,8 +7,8 @@ import { fmtDate } from '../core/legacy-format';
 import { formatCost } from '../core/money';
 import { errorMessage } from '../core/session.service';
 import { loadTreasuryOptions, TreasuryOption } from '../core/treasury-options';
-import { ASSET_FORM_STYLES, askReason, dateText, idem, nameChoices, pickFile, todayIso, treasuryChoices, uploadFor } from './asset-forms.shared';
-import { DocAttachComponent, PageToolsComponent, ToolsSpec } from './client-tools';
+import { ASSET_FORM_STYLES, askReason, beforeOpeningText, dateText, idem, nameChoices, pickFile, todayIso, treasuryChoices, uploadFor } from './asset-forms.shared';
+import { DocAttachComponent, ToolsSpec } from './client-tools';
 import { LegacyToast } from './legacy-toast';
 import { MbSelectComponent } from './mb-select.component';
 
@@ -25,13 +25,13 @@ const OTHER_TYPES = ['ضمان أعمال صيانة', 'ضمان نهائي', '�
  */
 @Component({
   selector: 'app-client-guarantees',
-  imports: [FormsModule, DocAttachComponent, PageToolsComponent, MbSelectComponent],
+  imports: [FormsModule, DocAttachComponent, MbSelectComponent],
   styles: [ASSET_FORM_STYLES],
   template: `
     <div id="gaPage">
       @if (data(); as d) {
         <div class="stats-row" style="margin-bottom:12px;" data-cu="1">
-          <div class="stat-card"><div class="num" id="gaLive">{{ money(d.totals.live) }}</div><div class="lbl">سارية ({{ d.totals.liveCount }})</div></div>
+          <div class="stat-card stat-key"><div class="num" id="gaLive">{{ money(d.totals.live) }}</div><div class="lbl">سارية ({{ d.totals.liveCount }})</div></div>
           <div class="stat-card"><div class="num" id="gaSoon">{{ d.totals.soon }}</div><div class="lbl">تنتهي خلال 30 يوم</div></div>
           <div class="stat-card debt"><div class="num" id="gaExpired">{{ money(d.totals.expired) }}</div><div class="lbl">منتهية ({{ d.totals.expiredCount }})</div></div>
           <div class="stat-card"><div class="num" id="gaHeld">{{ money(d.totals.coverHeld) }}</div><div class="lbl">غطاء نقدي محجوز</div></div>
@@ -42,13 +42,11 @@ const OTHER_TYPES = ['ضمان أعمال صيانة', 'ضمان نهائي', '�
         <mb-select inputId="gaCust" [search]="true" ariaLabel="العميل" [options]="custFilter()" [(ngModel)]="customerId" (ngModelChange)="load()" />
         <select id="gaStatus" class="input" [(ngModel)]="status" (ngModelChange)="load()"><option value="">كل الحالات</option>@for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }</select>
         <select id="gaType" class="input" [(ngModel)]="type" (ngModelChange)="load()"><option value="">كل الأنواع</option>@for (t of mainTypes; track t.value) { <option [value]="t.value">{{ t.label }}</option> }@for (t of otherTypes; track t) { <option [value]="t">{{ t }}</option> }</select>
-        <app-page-tools [spec]="toolsSpec()" />
-        <button type="button" class="btn btn-primary" id="btnNewGar" [disabled]="!o()?.can?.add" (click)="openNew()">+ خطاب ضمان</button>
       </div>
       @if (error()) { <div class="alert alert-danger" id="gaError">{{ error() }}</div> }
       @if (data(); as d) {
         <div class="table-wrap"><table class="data-table" id="gaTable">
-          <thead><tr><th>الكود</th><th>النوع</th><th>العميل</th><th>رقم الخطاب / البنك</th><th>المبلغ</th><th>الغطاء النقدي</th><th>الانتهاء</th><th>الحالة</th><th></th></tr></thead>
+          <thead><tr><th>الكود</th><th>النوع</th><th>العميل</th><th>رقم الخطاب / البنك</th><th>المبلغ</th><th>الغطاء النقدي</th><th>الانتهاء</th><th>الحالة</th><th>إجراءات</th></tr></thead>
           <tbody>
             @for (g of d.items; track g.id) {
               <tr [attr.data-ga]="g.id">
@@ -63,7 +61,7 @@ const OTHER_TYPES = ['ضمان أعمال صيانة', 'ضمان نهائي', '�
                     @if (g.status === 'بانتظار الاعتماد') { <button type="button" class="btn btn-outline btn-sm ga-edit" [disabled]="!o()?.can?.edit" (click)="openEdit(g)">تعديل</button> }
                     @if ((g.status === 'ساري' || g.status === 'قيد التجديد') && !g.pendingEvent) {
                       <button type="button" class="btn btn-outline btn-sm btn-ga-renew" [attr.data-id]="g.id" [disabled]="!o()?.can?.edit || busy()" (click)="openAction(g, 'renew')">تمديد</button>
-                      <button type="button" class="btn btn-outline btn-sm btn-ga-release" [attr.data-id]="g.id" [disabled]="!o()?.can?.edit || busy()" (click)="openAction(g, 'release')">تحرير / استرداد</button>
+                      <button type="button" class="btn btn-outline btn-sm btn-ga-release" [attr.data-id]="g.id" [disabled]="!o()?.can?.edit || busy()" title="تحرير الخطاب واسترداد الغطاء" (click)="openAction(g, 'release')">تحرير</button>
                       <button type="button" class="btn btn-outline btn-sm btn-ga-seize" [attr.data-id]="g.id" [disabled]="!o()?.can?.edit || busy()" (click)="openAction(g, 'seize')">مصادرة</button>
                     }
                     @if (['ساري', 'قيد التجديد', 'بانتظار الاعتماد'].includes(g.status) && (!g.pendingEvent || g.pendingEvent.kind === 'issue')) { <button type="button" class="btn btn-outline btn-sm btn-ga-cancel" [attr.data-id]="g.id" [disabled]="!o()?.can?.edit || busy()" (click)="cancel(g)">إلغاء</button> }
@@ -115,11 +113,12 @@ const OTHER_TYPES = ['ضمان أعمال صيانة', 'ضمان نهائي', '�
               <label class="gx-f">ملاحظات<input class="input" id="gafNotes" [(ngModel)]="fm.notes" /></label>
               @if (!fm.id) { <div class="gx-f"><span>صورة الخطاب</span><div class="gx-amt"><label class="btn btn-outline btn-sm" style="margin:0;display:inline-flex;flex-direction:row;">📎 اختيار ملف<input type="file" id="gafFile" hidden accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" (change)="pickFile(fm, $event)" /></label><small>{{ fm.file?.name || 'لم يتم اختيار ملف' }}</small></div></div> }
             </div>
+            @if (early(fm); as t) { <div class="alert alert-danger gx-hint" role="alert" id="gafEarly">{{ t }}</div> }
             <p class="page-sub gx-hint">لو فيه غطاء أو عمولة: الخطاب بيستنى اعتماد مستخدم تاني، والقيد بيترحّل مع الاعتماد. من غيرهم بيتسجّل ساري على طول.</p>
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-outline" (click)="f.set(null)">إلغاء</button>
-            <button type="button" class="btn btn-primary" id="btnSaveGar" [disabled]="busy()" (click)="save()">حفظ</button>
+            <button type="button" class="btn btn-primary" id="btnSaveGar" [disabled]="busy() || !!early(fm)" (click)="save()">حفظ</button>
           </div>
         </div>
       </div>
@@ -162,7 +161,7 @@ const OTHER_TYPES = ['ضمان أعمال صيانة', 'ضمان نهائي', '�
             <div class="fa-info"><div><b>العميل</b>{{ nameOf(x.customerId) }}</div><div><b>رقم الخطاب</b>{{ x.letterNo || '—' }}</div><div><b>البنك المصدر</b>{{ x.issuer || '—' }}</div><div><b>مبلغ الخطاب</b>{{ money(x.amount) }}</div><div><b>الغطاء المحجوز</b>{{ money(x.coverHeld) }}</div><div><b>العمولة</b>{{ money(x.commission) }}</div>
               <div><b>الإصدار</b>{{ fmtDate(x.issueDate) }}</div><div><b>الانتهاء</b>{{ x.expiryDate ? fmtDate(x.expiryDate) : '—' }}</div><div><b>المناقصة</b>{{ x.tenderName || '—' }}</div><div><b>ملاحظات</b>{{ x.notes || '—' }}</div>@if (x.cancelReason) { <div><b>سبب الإلغاء</b>{{ x.cancelReason }}</div> }</div>
             <h4 class="section-title">الحركات المالية</h4>
-            <div class="table-wrap"><table class="data-table" id="geTable"><thead><tr><th>الرقم</th><th>الحركة</th><th>التاريخ</th><th>الغطاء</th><th>العمولة</th><th>إضافي</th><th>الخزنة / البنك</th><th>الحالة</th><th>القيد</th><th></th></tr></thead><tbody>
+            <div class="table-wrap"><table class="data-table" id="geTable"><thead><tr><th>الرقم</th><th>الحركة</th><th>التاريخ</th><th>الغطاء</th><th>العمولة</th><th>إضافي</th><th>الخزنة / البنك</th><th>الحالة</th><th>القيد</th><th>إجراءات</th></tr></thead><tbody>
               @for (e of x.events; track e.id) { <tr [attr.data-ge]="e.id"><td>{{ e.code }}</td><td>{{ e.kindLabel }}</td><td>{{ fmtDate(e.date) }}</td><td>{{ money(e.cover) }}</td><td>{{ money(e.commission) }}</td><td>{{ money(e.extra) }}</td><td>{{ e.treasuryName || '—' }}</td><td>{{ e.status }}</td><td>{{ e.journal || '—' }}</td>
                 <td>@if (e.can.cancel) { <button type="button" class="btn btn-outline btn-sm ge-undo" [disabled]="busy()" (click)="decide(e, 'cancel')">إلغاء الحركة</button> }</td></tr> } @empty { <tr><td colspan="10" style="text-align:center;color:var(--ink-soft);">مفيش حركات مالية على الخطاب</td></tr> }</tbody></table></div>
             <h4 class="section-title">سجل التمديد</h4>
@@ -182,6 +181,9 @@ export class ClientGuaranteesComponent implements OnInit {
   readonly statuses = ['بانتظار الاعتماد', 'ساري', 'قرب الانتهاء', 'قيد التجديد', 'منتهي', 'محرَّر', 'مصادَر', 'ملغي'];
   readonly mainTypes = MAIN_TYPES; readonly otherTypes = OTHER_TYPES;
   fmtDate = fmtDate; money = formatCost; dateText = dateText; pickFile = pickFile;
+  readonly canAdd = computed(() => !!this.o()?.can?.add);
+  /** الغطاء أو العمولة من الخزنة حركة مالية، فتاريخها مايبقاش قبل الأرصدة الافتتاحية */
+  early = (f: R) => { const has = (v: unknown) => !/^0*(\.0*)?$/.test(String(v ?? '').trim()); return f.fund !== 'opening' && (has(f.cover) || has(f.commission)) ? beforeOpeningText(this.o()?.openingDate, f.issueDate, '، أو «ضمن الأرصدة الافتتاحية» لو الغطاء داخل فيها') : ''; };
   typeText = (t: string) => MAIN_TYPES.find((x) => x.value === t)?.label.replace(/ \(\d+\)$/, '') ?? t;
   nameOf = (id: string) => (this.o()?.customers ?? []).find((c: R) => c.id === id)?.name ?? id;
   readonly customers = computed(() => nameChoices(this.o()?.customers)); readonly custFilter = computed(() => nameChoices(this.o()?.customers, 'كل العملاء'));

@@ -30,7 +30,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   await page.click('#btnNewGar'); await page.waitForSelector('#gaModal');
   await pick('gafCust', 'عميل تجريبي'); await pick('gafProj', 'مشروع ألف');
   await page.fill('#gafLetter', 'LG-77'); await page.fill('#gafIssuer', 'بنك تجريبي'); await page.fill('#gafAmount', '50000.5'); await page.fill('#gafExpiry', day(20));
-  await page.click('#btnSaveGar'); await settle(900);
+  await page.click('#btnSaveGar'); await page.waitForSelector('#gaTable tbody tr:nth-child(2)'); await page.waitForFunction(() => document.querySelector('#gaSoon')?.textContent.trim() === '1', null, { timeout: 15000 }).catch(() => undefined);
   const codes = await texts('#gaTable tbody tr td:first-child');
   eq(codes.length, 2, 'ضمانين'); ok(codes.some((c) => /^GR-\d{4}-00002$/.test(c)), 'رقم GR بدون فجوات: ' + codes.join(','));
   ok(/\(باقي \d+ يوم\)/.test(await page.innerText('#gaTable')), 'تنبيه قرب الانتهاء');

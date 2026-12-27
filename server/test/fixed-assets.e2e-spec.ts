@@ -112,8 +112,11 @@ describe('fixed assets: register, monthly depreciation, disposal', () => {
     expect([x.status, y.status].sort()).toEqual([201, 409]);
     const r = x.status === 201 ? x.body : y.body;
     expect([r.code, r.status, r.total]).toEqual(['DP-2027-00001', 'بانتظار الاعتماد', '138.571429']);
+    const waiting = async () => { const c = (await get(F)).cards; return [c.pending, c.pendingBy.depreciation]; };
+    expect(await waiting()).toEqual([1, 1]);
     expect((await post(`${F}/depreciation/runs/${r.id}/approve`, { rev: 1 }, maker)).body.code).toBe('SEPARATION_OF_DUTIES');
     run1 = (await post(`${F}/depreciation/runs/${r.id}/approve`, { rev: 1 }, admin)).body;
+    expect(await waiting()).toEqual([0, 0]);
     const l = await lines('asset-depreciation', r.id);
     expect(l.map((i) => i.x).sort()).toEqual(['1122|0.000000|128.571429||', '1124|0.000000|10.000000||', '5136|128.571429|0.000000|EQP|', '6311|10.000000|0.000000|ADM|']);
     expect([...new Set(l.map((i) => i.date))]).toEqual(['2027-01-31']);
@@ -201,7 +204,7 @@ describe('fixed assets: register, monthly depreciation, disposal', () => {
 
   it('opening asset: no journal, old accumulated counted, and nothing before the opening date', async () => {
     await t.ds.query(`INSERT INTO gl_opening_sets (id, as_of, status, created_by) VALUES ('fa-os', '2027-01-01', 'posted', gen_random_uuid())`).catch(async () => { throw new Error((await t.ds.query(`SELECT column_name, is_nullable, column_default FROM information_schema.columns WHERE table_name = 'gl_opening_sets'`)).map((c: Record<string, string>) => JSON.stringify(c)).join()); });
-    expect((await post(F, base({ acquireDate: '2026-06-01' }))).body.code).toBe('BEFORE_OPENING');
+    expect((await post(F, base({ acquireDate: '2026-06-01' }))).body).toMatchObject({ code: 'BEFORE_OPENING', message: expect.stringContaining('(1/1/2027)') });
     expect((await post(F, base({ fund: 'opening', acquireDate: '2027-02-01' }))).body.code).toBe('AFTER_OPENING');
     const a = await asset({ name: 'سيارة', category: 'vehicles', fund: 'opening', treasuryId: undefined, acquireDate: '2025-01-01', openingAccumulated: '850', costCenterId: cc['ADM'] });
     expect([a.depreciationFrom, a.nbv, a.journal, a.fund]).toEqual(['2027-01', '150.000000', null, 'opening']);

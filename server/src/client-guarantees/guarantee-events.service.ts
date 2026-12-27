@@ -3,6 +3,7 @@ import type { Request } from 'express';
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
+import { dmy } from '../common/date-only';
 import { Money } from '../common/money';
 import { TransactionRunner } from '../common/transaction';
 import { AutoPostingService } from '../gl/auto-posting.service';
@@ -43,10 +44,10 @@ export class GuaranteeEventsService {
   private async clean(em: Tx, e: NewEvent) {
     const cover = (e.cover ?? Money.zero()).round(), commission = (e.commission ?? Money.zero()).round(), extra = (e.extra ?? Money.zero()).round(), od = await this.repo.openingDate(em);
     if (!isDate(e.date)) throw bad('التاريخ غير صالح', 'BAD_DATES');
-    if (od && e.date < od) throw bad(`تاريخ الحركة قبل الأرصدة الافتتاحية (${od}) — لو الغطاء داخل في الافتتاحي اختار «ضمن الأرصدة الافتتاحية»`, 'BEFORE_OPENING');
+    if (od && e.date < od) throw bad(`تاريخ الحركة قبل الأرصدة الافتتاحية (${dmy(od)}) — لو الغطاء داخل في الافتتاحي اختار «ضمن الأرصدة الافتتاحية»`, 'BEFORE_OPENING');
     const cash = e.kind === 'seize' ? extra : cover.plus(commission).plus(extra);
     const treasury = cash.isZero() ? null : await this.gl.resolveTreasury(e.treasuryId);
-    if (!cash.isZero() && !treasury) throw bad('+M+', 'TREASURY_REQUIRED');
+    if (!cash.isZero() && !treasury) throw bad('عرّف خزنة أو بنك الأول من شاشة الخزنة والبنوك', 'TREASURY_REQUIRED');
     await this.auto.assertPeriodOpen(em, EVENT_DOC, e.date);
     const out = this.outflow({ kind: e.kind, cover, commission, extra });
     if (!out.isZero()) await this.funds.assertTreasury(em, treasury, out);

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth.types';
+import { dmy } from '../common/date-only';
 import { Money } from '../common/money';
 import { TransactionRunner } from '../common/transaction';
 import { AssetPayable, AssetPayablesService } from '../gl/asset-payables.service';
@@ -52,7 +53,10 @@ export class FixedAssetsService {
     const live = all.filter((a) => a.status === ACTIVE), sum = (k: 'cost' | 'accumulated' | 'nbv') => Money.sum(live.map((a) => a[k])).toFixed();
     const s = (q.q || '').trim().toLowerCase();
     const rows = all.filter((a) => (!q.category || a.category === q.category) && (!q.status || a.displayStatus === q.status) && (!s || [a.code, a.name, a.equipmentName, a.costCenterName, a.supplierName, a.reference].some((x) => String(x ?? '').toLowerCase().includes(s))));
-    return { rows, cards: { count: live.length, cost: sum('cost'), accumulated: sum('accumulated'), nbv: sum('nbv'), pending: all.filter((a) => a.status === PENDING || a.disposal?.status === PENDING).length }, can: { add: can(u, 'add'), edit: can(u, 'edit') } };
+    // كل اللي مستني اعتماد في التبويب: أصول جديدة، وبيع أو استبعاد، وتشغيلات إهلاك (لكل الأصول، فمش لصاحب النطاق المحدود)، وسدادات الموردين
+    const docs = await this.repo.pendingDocs();
+    const pendingBy = { assets: all.filter((a) => a.status === PENDING).length, depreciation: scoped(u, null) ? docs.runs : 0, disposals: all.filter((a) => a.disposal?.status === PENDING).length, payments: docs.payments.filter((p) => scoped(u, p)).length };
+    return { rows, cards: { count: live.length, cost: sum('cost'), accumulated: sum('accumulated'), nbv: sum('nbv'), pending: Object.values(pendingBy).reduce((n, x) => n + x, 0), pendingBy }, can: { add: can(u, 'add'), edit: can(u, 'edit') } };
   }
   async options(u: AuthUser) {
     const [centers, equipment, suppliers, linked, opening] = await Promise.all([this.repo.centers(), this.repo.names('equipment'), this.repo.names('ledger.suppliers'), this.repo.linkedEquipment(), this.repo.openingDate()]);
@@ -77,8 +81,8 @@ export class FixedAssetsService {
     const life = c.lifeMonths ?? null, rate = c.annualRate && !Money.of(c.annualRate).isZero() ? c.annualRate : null;
     if (life != null && rate != null) throw bad('حدد العمر الإنتاجي أو النسبة السنوية — واحدة منهم بس', 'ONE_METHOD');
     if (life == null && rate == null && c.category !== 'buildings') throw bad('حدد العمر الإنتاجي بالشهور أو نسبة الإهلاك السنوية', 'METHOD_REQUIRED');
-    if (fresh && od && c.fund !== 'opening' && c.acquireDate < od) throw bad(`تاريخ الشراء قبل الأرصدة الافتتاحية (${od}) — سجّله «رصيد افتتاحي»`, 'BEFORE_OPENING');
-    if (fresh && od && c.fund === 'opening' && c.acquireDate > od) throw bad(`الأصل اتشترى بعد الأرصدة الافتتاحية (${od}) — اختار طريقة السداد`, 'AFTER_OPENING');
+    if (fresh && od && c.fund !== 'opening' && c.acquireDate < od) throw bad(`تاريخ الشراء قبل الأرصدة الافتتاحية (${dmy(od)}) — سجّله «رصيد افتتاحي»`, 'BEFORE_OPENING');
+    if (fresh && od && c.fund === 'opening' && c.acquireDate > od) throw bad(`الأصل اتشترى بعد الأرصدة الافتتاحية (${dmy(od)}) — اختار طريقة السداد`, 'AFTER_OPENING');
     const first = c.fund === 'opening' && od ? monthOf(od) : monthOf(c.acquireDate), from = c.depreciationFrom || first;
     if (from < first) throw bad(`أول شهر إهلاك مايبقاش قبل ${first}`, 'BAD_DATES');
     const center = await this.repo.center(c.costCenterId, em);
@@ -180,7 +184,7 @@ export class FixedAssetsService {
     if (!isDate(date)) throw bad('التاريخ غير صالح', 'BAD_DATES');
     const od = await this.repo.openingDate(em), month = monthOf(date);
     if (date < a.acquire_date) throw bad('تاريخ الخروج قبل تاريخ الشراء', 'BAD_DATES');
-    if (od && date < od) throw bad(`التاريخ قبل الأرصدة الافتتاحية (${od})`, 'BEFORE_OPENING');
+    if (od && date < od) throw bad(`التاريخ قبل الأرصدة الافتتاحية (${dmy(od)})`, 'BEFORE_OPENING');
     if (!Money.of(a.dep_pending).isZero()) throw conflict('للأصل إهلاك بانتظار الاعتماد — اعتمده أو ارفضه الأول', 'DEPRECIATION_PENDING');
     if (a.last_month && a.last_month >= month) throw conflict(`إهلاك ${a.last_month} متشغّل للأصل — تاريخ الخروج لازم يكون بعده`, 'DEPRECIATION_AHEAD');
     const due = installments(depOf(a), (await this.repo.liveMonths(em, a.id)).get(a.id) ?? new Map(), addMonths(month, -1), od ? monthOf(od) : null);

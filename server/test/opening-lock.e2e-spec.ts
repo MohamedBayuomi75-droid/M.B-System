@@ -60,7 +60,7 @@ describe('opening cut-off lock', () => {
     for (const [c, set] of rows) {
       const old = await sync(t, admin, { changes: [up(c, `x-${c}`, { ...set, date: '2026-12-31' })] });
       expect([c, ...codeOf(old)]).toEqual([c, ...LOCKED]);
-      expect(old.body.message).toContain('التاريخ قبل تاريخ الأرصدة الافتتاحية (2027-01-01)');
+      expect(old.body.message).toContain('التاريخ قبل تاريخ الأرصدة الافتتاحية (1/1/2027)');
     }
     expect(codeOf(await sync(t, admin, { changes: [up('payroll', 'pr1', { employeeId: 'em1', year: 2026, month: 12, net: 5 })] }))).toEqual(LOCKED);
     const ok = await sync(t, admin, { changes: [up('costs', 'newcost', { date: OD, amount: 5, projectId: 'p1' }), up('workerAttendance', 'newatt', { workerId: 'w1', status: 'present', date: NEW })] });

@@ -284,10 +284,10 @@ body { color-scheme: light; background: var(--mat-sys-surface); color: var(--mat
   .lx table thead input[type='checkbox']:checked { background: #e4c95c; border-color: #e4c95c; }
 
   /* الكارت الداكن: التاني في صف الكروت (حبر متدرج، رقم ذهبي، من غير إضاءة) */
-  .lx-root .lx .stats-row > .stat-card:nth-child(2) { background: linear-gradient(135deg, #2b2620, #4a3f33) !important; border-color: #2b2620 !important; }
-  .lx-root .lx .stats-row > .stat-card:nth-child(2):hover { box-shadow: none !important; }
-  .lx-root .lx .stats-row > .stat-card:nth-child(2) .num { color: #e4c95c !important; }
-  .lx-root .lx .stats-row > .stat-card:nth-child(2) .lbl { color: rgba(255, 255, 255, .75) !important; }
+  .lx-root .lx .stats-row:where(:not(:has(> .stat-key))) > .stat-card:nth-child(2), .lx-root .lx .stats-row > .stat-card.stat-key { background: linear-gradient(135deg, #2b2620, #4a3f33) !important; border-color: #2b2620 !important; }
+  .lx-root .lx .stats-row:where(:not(:has(> .stat-key))) > .stat-card:nth-child(2):hover, .lx-root .lx .stats-row > .stat-card.stat-key:hover { box-shadow: none !important; }
+  .lx-root .lx .stats-row:where(:not(:has(> .stat-key))) > .stat-card:nth-child(2) .num, .lx-root .lx .stats-row > .stat-card.stat-key .num { color: #e4c95c !important; }
+  .lx-root .lx .stats-row:where(:not(:has(> .stat-key))) > .stat-card:nth-child(2) .lbl, .lx-root .lx .stats-row > .stat-card.stat-key .lbl { color: rgba(255, 255, 255, .75) !important; }
 }
 
 /* المؤشر المنزلق: الكبسولة الداكنة بترسم على الحاوية (::before) وبتتحرك بمتغيرات --ix/--iy/--iw/--ih اللي بيحسبها UiEnhancer */
@@ -420,7 +420,7 @@ html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }
   .lx-root .lx .stats-row > .stat-card { display: flex; flex-direction: column; }
   .lx-root .lx .stats-row > .stat-card > .lbl { order: -1; display: flex; align-items: center; gap: 7px; margin: 0 0 6px; font-size: 11.5px !important; }
   .lx-root .lx .stats-row > .stat-card > .lbl[data-ic]::before { content: attr(data-ic); flex: none; width: 26px; height: 26px; border-radius: 50%; background: #e9ddb8; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; line-height: 1; }
-  .lx-root .lx .stats-row > .stat-card:nth-child(2) > .lbl[data-ic]::before { background: rgba(255, 255, 255, .14); }
+  .lx-root .lx .stats-row:where(:not(:has(> .stat-key))) > .stat-card:nth-child(2) > .lbl[data-ic]::before, .lx-root .lx .stats-row > .stat-card.stat-key > .lbl[data-ic]::before { background: rgba(255, 255, 255, .14); }
 }
 
 /* حركة الانتقال بين الصفحات: View Transitions (تلاشي ناعم للقديمة والجديدة). المتصفح اللي مابيدعمهاش بياخد تلاشي الدخول بس */
@@ -768,3 +768,25 @@ html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }
 #gxModal .mbs-tr { min-height: 44px; border-radius: 12px; }
 #gxModal .mbs-chv { border-inline-end: 0; border-right: 2px solid #8f6d12; }
 #gxModal div.gx-f > span { color: var(--ink-soft); font-weight: 500; }
+
+/* شاشة الأصول الثابتة وخطابات الضمان: محاذاة الكروت، وأزرار الصف في سطر واحد، وقوايم النوافذ بشكل واحد */
+@media screen {
+  .lx-root .lx #assetsHub .stats-row > .stat-card > :is(.num, .lbl, .stat-note) { width: 100%; text-align: right; }
+  .lx-root .lx #assetsHub .stat-note { color: #6b6555; font-size: 11px; line-height: 1.4; }
+  .lx-root .lx #ahNumbers .stat-card > :is(.num, .lbl) { text-align: right; }
+  .lx #assetsHub .table-wrap { min-height: 0; }
+  .lx-root .lx #assetsHub .fa-acts .btn { min-height: 30px; padding: 3px 11px; font-size: 12px; white-space: nowrap; flex: none; }
+  .lx #assetsHub .dep-bar > :is(select, .mbx) { flex: 0 0 150px !important; }
+  .lx-root .lx #assetsHub .dep-bar > .btn { padding-inline: 24px !important; }
+  .lx-root .lx #assetsHub .modal .mbs-tr { min-height: 44px; }
+  .lx-root .lx #assetsHub .modal .modal-body select.input:not([multiple]) { height: 44px; border: 1px solid #c4b58d !important; border-radius: 999px !important; }
+  .lx #assetsHub .alert-danger { padding: 10px 16px; border: 1px solid #d98a8a; border-inline-start: 5px solid #8e2626; border-radius: 12px; background: #fbeaea; color: #8e2626; font-size: 13px; font-weight: 700; }
+  .lx-root .lx #assetsHub .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .lx-root .lx #assetsHub .modal .gx-f { gap: 4px; }
+  .lx-root .lx #assetsHub .modal .gx-f, .lx-root .lx #assetsHub .modal .gx-f > span { color: var(--ink-soft); font-size: 13px; font-weight: 600; line-height: 20px; }
+  .lx #assetsHub .page-back { color: #e6dfd3 !important; }
+  .lx-root .lx #assetsHub :is(.mbs-chv, .mbx-chv) { width: 12px; height: 8px; border: 0; transform: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238f6d12' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center; }
+  .lx-root .lx #assetsHub .mbs.open .mbs-chv { transform: rotate(180deg); }
+}
+#assetsHub input[type='number'] { appearance: textfield; -moz-appearance: textfield; }
+#assetsHub input[type='number']::-webkit-inner-spin-button, #assetsHub input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }

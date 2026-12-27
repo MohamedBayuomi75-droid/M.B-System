@@ -7,7 +7,7 @@ import { formatCost } from '../core/money';
 import { errorMessage } from '../core/session.service';
 import { loadTreasuryOptions, TreasuryOption } from '../core/treasury-options';
 import { ASSET_FORM_STYLES, askReason, dateText, idem, nameChoices, pickFile, todayIso, treasuryChoices, uploadFor } from './asset-forms.shared';
-import { DocAttachComponent, PageToolsComponent, ToolsSpec } from './client-tools';
+import { DocAttachComponent, ToolsSpec } from './client-tools';
 import { LegacyToast } from './legacy-toast';
 import { MbSelectComponent } from './mb-select.component';
 
@@ -18,26 +18,24 @@ const API = '/api/v1/received-guarantees';
 /** خطابات الضمان الواردة من مقاولي الباطن والموردين: متابعة وتنبيهات من غير قيود، إلا لو الخطاب اتسيّل لصالحنا */
 @Component({
   selector: 'app-received-guarantees',
-  imports: [FormsModule, DocAttachComponent, PageToolsComponent, MbSelectComponent],
+  imports: [FormsModule, DocAttachComponent, MbSelectComponent],
   styles: [ASSET_FORM_STYLES],
   template: `
     <div id="rgPage">
       @if (error()) { <div class="alert alert-danger" id="rgError">{{ error() }}</div> }
       @if (data(); as d) {
         <div class="stats-row" style="margin-bottom:12px;" data-cu="1">
-          <div class="stat-card"><div class="num" id="rgLive">{{ money(d.totals.live) }}</div><div class="lbl">سارية ({{ d.totals.liveCount }})</div></div>
+          <div class="stat-card stat-key"><div class="num" id="rgLive">{{ money(d.totals.live) }}</div><div class="lbl">سارية ({{ d.totals.liveCount }})</div></div>
           <div class="stat-card"><div class="num" id="rgSoon">{{ d.totals.soon }}</div><div class="lbl">تنتهي خلال 30 يوم</div></div>
           <div class="stat-card debt"><div class="num" id="rgExpired">{{ money(d.totals.expired) }}</div><div class="lbl">منتهية ({{ d.totals.expiredCount }})</div></div>
-          <div class="stat-card"><div class="num" id="rgLiq">{{ money(d.totals.liquidated) }}</div><div class="lbl">اتسيّلت لصالحنا</div></div>
+          <div class="stat-card"><div class="num" id="rgLiq">{{ money(d.totals.liquidated) }}</div><div class="lbl">مسيّلة لصالحنا</div></div>
         </div>
         <div class="filters-bar">
           <input type="search" class="input" id="rgQ" placeholder="بحث بالكود أو الطرف أو رقم الخطاب…" [ngModel]="q()" (ngModelChange)="q.set($event)" />
           <select class="input" id="rgStatus" [ngModel]="status()" (ngModelChange)="status.set($event)"><option value="">كل الحالات</option>@for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }</select>
-          <app-page-tools [spec]="toolsSpec()" />
-          <button type="button" class="btn btn-primary" id="btnNewRg" [disabled]="!o()?.can?.add" (click)="openNew()">+ خطاب وارد</button>
         </div>
         <div class="table-wrap"><table class="data-table" id="rgTable">
-          <thead><tr><th>الكود</th><th>من</th><th>النوع</th><th>المشروع</th><th>رقم الخطاب / البنك</th><th>المبلغ</th><th>الإصدار</th><th>الانتهاء</th><th>الحالة</th><th></th></tr></thead>
+          <thead><tr><th>الكود</th><th>من</th><th>النوع</th><th>المشروع</th><th>رقم الخطاب / البنك</th><th>المبلغ</th><th>الإصدار</th><th>الانتهاء</th><th>الحالة</th><th>إجراءات</th></tr></thead>
           <tbody>
             @for (g of rows(); track g.id) {
               <tr [attr.data-rg]="g.id"><td>{{ g.code }}</td><td>{{ g.partyName || '—' }}<div style="font-size:.8em;color:var(--ink-soft);">{{ g.partyTypeLabel }}</div></td><td>{{ g.type }}</td><td>{{ g.projectName || '—' }}</td><td>{{ g.letterNo || '—' }}<div style="font-size:.8em;color:var(--ink-soft);">{{ g.bank }}</div></td>
@@ -122,6 +120,7 @@ export class ReceivedGuaranteesComponent implements OnInit {
   readonly error = signal(''); readonly busy = signal(false); readonly q = signal(''); readonly status = signal('');
   readonly statuses = ['ساري', 'قرب الانتهاء', 'منتهي', 'مردود', 'مسيَّل', 'ملغي'];
   money = formatCost; fmtDate = fmtDate; dateText = dateText; pickFile = pickFile;
+  readonly canAdd = computed(() => !!this.o()?.can?.add);
   readonly suppliers = computed(() => nameChoices(this.o()?.suppliers)); readonly subs = computed(() => nameChoices(this.o()?.subcontractors)); readonly projects = computed(() => nameChoices(this.o()?.projects, '— بدون —')); readonly treasuries = computed(() => treasuryChoices(this.tr()));
   readonly rows = computed<R[]>(() => {
     const q = this.q().trim().toLowerCase(), s = this.status();

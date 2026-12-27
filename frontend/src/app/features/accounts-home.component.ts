@@ -2,9 +2,9 @@ import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { formatCostShort } from '../core/money';
 import { NavService } from '../core/nav.service';
 import { SessionService } from '../core/session.service';
-import { money } from './supplier-extras.shared';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type R = any;
@@ -21,7 +21,7 @@ const ROWS: Screen[][] = [
     { id: 'parties', icon: '⚖️', title: 'الذمم (لنا وعلينا)', sub: 'حسابات العملاء والموردين والمستحقات', links: [['/receivables', 'gl.openItems', 'الذمم وأعمارها'], ['/client-accounts', 'clients.accounts', 'حسابات العملاء'], ['/suppliers', 'ledger.suppliers', 'الموردين'], ['/hub/payments', 'hub.payments', 'المستحقات']] },
   ],
   [
-    { id: 'costs', icon: '🧮', title: 'تكاليف المشاريع والعُهد', sub: 'تكاليف المواقع والمعدات وعُهد المشرفين', links: [['/costs', 'costs', 'التكاليف والعُهد']] },
+    { id: 'costs', icon: '🧮', title: 'تكاليف المشروعات والتشغيل والعُهد', sub: 'تكاليف المواقع والمعدات وعُهد المشرفين', links: [['/costs', 'costs', 'التكاليف والعُهد']] },
     { id: 'revenue', icon: '📥', title: 'الإيرادات والفوترة', sub: 'المستخلصات والتحصيل', links: [['/revenue', 'hub.revenue', 'الإيرادات']] },
     { id: 'assets', icon: '🛡️', title: 'الأصول الثابتة وخطابات الضمان', sub: 'سجل الأصول والإهلاك الشهري، وخطابات الضمان الصادرة والواردة', links: [['/accounting/assets', 'hub.assets', 'الأصول وخطابات الضمان']] },
   ],
@@ -87,7 +87,7 @@ export class AccountsHomeComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly session = inject(SessionService);
   private readonly nav = inject(NavService);
-  readonly money = money;
+  readonly money = formatCostShort;
   readonly d = signal<R>(null);
   readonly error = signal('');
   readonly settings = SETTINGS.filter((l) => this.session.can(l[1], 'view'));

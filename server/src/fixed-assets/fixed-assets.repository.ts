@@ -77,6 +77,12 @@ export class FixedAssetsRepository {
   }
   async acquisitionJournal(id: string): Promise<string | null> { return (await this.ds.query(`SELECT ${JOURNAL('asset-acquisition', '$1')} AS n`, [id]))[0].n; }
 
+  /** تشغيلات الإهلاك وسدادات الموردين المنتظرة الاعتماد: عدد التشغيلات، ومشروع كل سداد (للنطاق) */
+  async pendingDocs(): Promise<{ runs: number; payments: (string | null)[] }> {
+    const [r] = await this.ds.query(`SELECT (SELECT count(*)::int FROM depreciation_runs WHERE status = 'بانتظار الاعتماد') AS runs, (SELECT coalesce(json_agg(a.project_id), '[]') FROM asset_payments p LEFT JOIN fixed_assets a ON a.id = p.asset_id WHERE p.status = 'بانتظار الاعتماد') AS payments`);
+    return r;
+  }
+
   // ---------- تشغيلات الإهلاك
   runs(): Promise<RunRow[]> { return this.ds.query(`${RUN} ORDER BY r.month DESC, r.code DESC LIMIT 500`); }
   async run(id: string, em?: Tx): Promise<RunRow | null> {

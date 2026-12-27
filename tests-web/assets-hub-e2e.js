@@ -38,6 +38,11 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   eq(await page.$$eval('#assetsHub [role="tab"]', (x) => x.map((t) => t.id)), ['assetsTab-assets', 'assetsTab-issued', 'assetsTab-received'], 'التبويبات');
   eq(await page.$$eval('#assetsHub details', (x) => x.length), 0, 'مفيش أقسام مطوية'); ok(await page.isVisible('#depBox') && await page.isVisible('#runsTable'), 'تشغيل الإهلاك ظاهر');
 
+  ok(await page.isVisible('#assetsHeader .page-header-actions #btnNewAsset') && await page.isVisible('#assetsHeader .pt-xlsx'), 'أزرار الإضافة والتصدير في الهيدر');
+  const dark = () => page.$$eval('#assetsHub .stats-row > .stat-card', (x) => x.filter((c) => getComputedStyle(c).backgroundImage.includes('gradient')).map((c) => c.querySelector('.num').id));
+  eq(await dark(), ['faCost'], 'الكارت الداكن على إجمالي التكلفة');
+  if (process.env.OUT) { await page.click('#assetsTab-received'); await page.waitForSelector('#rgTable'); await page.waitForTimeout(900); await page.screenshot({ path: path.join(process.env.OUT, 'hub-received-empty.png'), fullPage: true }); await page.click('#assetsTab-assets'); await page.waitForSelector('#faTable'); }
+
   console.log('[الأصول] تسجيل آجل على مورد، واعتماد من مستخدم تاني، وإهلاك الشهر');
   await page.click('#btnNewAsset'); await page.waitForSelector('#faModal');
   await page.fill('#fafName', 'حفار 220'); await page.fill('#fafDate', day); await page.fill('#fafCost', '12000'); await page.fill('#fafSalvage', '0'); await page.fill('#fafMethodV', '12');
@@ -48,7 +53,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   const a = (await api('GET', '/api/v1/fixed-assets')).body.rows[0];
   eq((await as2(`/api/v1/fixed-assets/${a.id}/approve`, { rev: a.rev })).status, 200, 'اعتماد الأصل');
   await page.reload(); await has('.fa-st', 'نشط'); await has('#depTotal', '1,000.00');
-  await page.click('#btnRunDep'); await has('#runsTable', 'DP-'); await has('.run-st', 'بانتظار الاعتماد');
+  await page.click('#btnRunDep'); await has('#runsTable', 'DP-'); await has('.run-st', 'بانتظار الاعتماد'); await has('#faPending', '1'); await has('#faPendingBy', 'إهلاك: 1');
+  eq(await page.$$eval('.fa-edit', (x) => x.length), 0, 'الأصل المرحّل مالوش زرار تعديل'); eq(await page.$eval('#faTable thead th:last-child', (x) => x.textContent), 'إجراءات', 'عنوان عمود الإجراءات');
   const run = (await api('GET', '/api/v1/fixed-assets/depreciation/runs')).body.rows[0];
   eq((await as2(`/api/v1/fixed-assets/depreciation/runs/${run.id}/approve`, { rev: run.rev })).status, 200, 'اعتماد الإهلاك');
   await page.reload(); await has('.fa-nbv', '11,000.00'); await has('#faNbv', '11,000.00'); ok(/^[^٠-٩]*$/.test(await page.innerText('#faStats')), 'أرقام إنجليزي في الكروت');
@@ -60,11 +66,21 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.click('#dsModal .modal-close');
   await page.click('.fa-open'); await page.waitForSelector('#faView'); ok((await page.innerText('#faView')).includes('5136'), 'تفاصيل الأصل'); await page.click('#faView .modal-close');
 
+  console.log('[تاريخ القطع] تنبيه أحمر بالتاريخ الموحّد، والحفظ مقفول لحد ما التاريخ يتصلّح');
+  const cut = (r) => r.fetch().then(async (x) => r.fulfill({ json: { ...(await x.json()), openingDate: `${y + 1}-01-01` } }));
+  await page.evaluate(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); }); // الـ service worker بيعدّي الطلبات من ورا page.route
+  await page.route('**/api/v1/fixed-assets/options', cut); await page.reload(); await page.waitForSelector('.fa-dispose');
+  await page.click('.fa-dispose'); await has('#dsEarly', `(1/1/${y + 1})`); ok(await page.isDisabled('#btnSaveDs'), 'حفظ البيع مقفول'); if (process.env.OUT) await page.waitForTimeout(900); if (process.env.OUT) await page.screenshot({ path: path.join(process.env.OUT, 'hub-early.png') }); await page.click('#dsModal .modal-close');
+  await page.click('#btnNewAsset'); await has('#fafEarly', `(1/1/${y + 1})`); ok(await page.isDisabled('#btnSaveAsset'), 'حفظ الأصل مقفول');
+  await page.fill('#fafDate', `${y + 1}-01-01`); await page.waitForSelector('#fafEarly', { state: 'detached' }); ok(await page.isEnabled('#btnSaveAsset'), 'تاريخ القطع نفسه مقبول'); await page.click('#faModal .modal-close');
+  await page.unroute('**/api/v1/fixed-assets/options', cut); await page.reload(); await page.waitForSelector('.fa-dispose');
+
   console.log('[خطابات صادرة] غطاء ضمن الافتتاحي ثم تحرير بقيد');
-  await page.click('#assetsTab-issued'); await page.waitForSelector('#gaTable');
+  await page.click('#assetsTab-issued'); await page.waitForSelector('#gaTable'); await page.waitForSelector('#gaLive'); eq(await dark(), ['gaLive'], 'الكارت الداكن على السارية');
   await page.click('#btnNewGar'); await page.waitForSelector('#gaModal'); await pick('gafCust', 'هيئة'); await page.fill('#gafTender', 'مناقصة كوبري'); await page.selectOption('#gafType', 'ضمان ابتدائي (مناقصة)');
   await page.fill('#gafAmount', '10000'); await page.fill('#gafCover', '30'); await page.selectOption('#gafFund', 'opening'); await page.click('#btnSaveGar'); await page.waitForSelector('#gaModal', { state: 'detached' });
-  await has('.ga-cover', '3,000.00'); await has('#gaHeld', '3,000.00');
+  await has('.ga-cover', '3,000.00'); await has('#gaHeld', '3,000.00'); ok(await page.$eval('#gaTable tbody .fa-acts', (x) => x.getBoundingClientRect().height < 45), 'أزرار الصف في سطر واحد');
+  if (process.env.OUT) { await page.waitForTimeout(700); await page.screenshot({ path: path.join(process.env.OUT, 'hub-issued-live.png') }); }
   await page.click('.btn-ga-release'); await page.waitForSelector('#gaActModal'); await pick('gaaTr', 'بنك تجريبي'); await page.click('#btnGaAct'); await page.waitForSelector('.fa-wait');
   const g = (await api('GET', '/api/v1/client-guarantees')).body.items[0];
   const ap = await as2(`/api/v1/guarantee-events/${g.pendingEvent.id}/approve`, { rev: g.pendingEvent.rev }); eq([ap.status, ap.body.message], [200, undefined], 'اعتماد الاسترداد');

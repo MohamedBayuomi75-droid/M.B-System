@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { dmy } from '../common/date-only';
 import { Money } from '../common/money';
 
 /**
@@ -27,8 +28,8 @@ const before = (collection: string, d: Json | null, od: string): boolean => {
   return !!month && month < od.slice(0, 7);
 };
 const err = (code: string, message: string) => new BadRequestException({ statusCode: 400, code, message });
-export const beforeOpening = (od: string) => err('BEFORE_OPENING', `التاريخ قبل تاريخ الأرصدة الافتتاحية (${od}) — الأرصدة اتقفلت واترحّلت، فأي مستند جديد أو متعدّل لازم يكون بتاريخ ${od} أو بعده`);
-export const insideOpening = (od: string) => err('BEFORE_OPENING', `المستند ده قبل تاريخ الأرصدة الافتتاحية (${od}) ومحسوب جواها — مايتعدّلش ومايتلغيش. التصحيح بمستند أو قيد تسوية بتاريخ ${od} أو بعده`);
+export const beforeOpening = (od: string) => err('BEFORE_OPENING', `التاريخ قبل تاريخ الأرصدة الافتتاحية (${dmy(od)}) — الأرصدة اتقفلت واترحّلت، فأي مستند جديد أو متعدّل لازم يكون بتاريخ ${dmy(od)} أو بعده`);
+export const insideOpening = (od: string) => err('BEFORE_OPENING', `المستند ده قبل تاريخ الأرصدة الافتتاحية (${dmy(od)}) ومحسوب جواها — مايتعدّلش ومايتلغيش. التصحيح بمستند أو قيد تسوية بتاريخ ${dmy(od)} أو بعده`);
 
 export async function assertOpeningLock(q: { query(sql: string): Promise<{ d: string | null }[]> }, writes: readonly OpeningWrite[], relabel = false): Promise<void> {
   const touched = writes.filter((w) => CARDS.has(w.collection) || (DATED.has(w.collection) && !(w.before && w.after && (relabel || w.fields.every((f) => FREE.has(f) || (w.system && !!DERIVED[w.collection]?.includes(f)))))));
@@ -38,7 +39,7 @@ export async function assertOpeningLock(q: { query(sql: string): Promise<{ d: st
   for (const w of touched) {
     if (CARDS.has(w.collection)) {
       if (w.after && !money(w.after.openingBalance).eq(money(w.before?.openingBalance)))
-        throw err('OPENING_BALANCE_LOCKED', `الأرصدة الافتتاحية اترحّلت (${od}) — خانة «الرصيد الافتتاحي» في البطاقة مقفولة. التصحيح بقيد تسوية`);
+        throw err('OPENING_BALANCE_LOCKED', `الأرصدة الافتتاحية اترحّلت (${dmy(od)}) — خانة «الرصيد الافتتاحي» في البطاقة مقفولة. التصحيح بقيد تسوية`);
       continue;
     }
     if (before(w.collection, w.before, od)) throw insideOpening(od);
