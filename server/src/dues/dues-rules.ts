@@ -8,6 +8,7 @@ import { arBase } from '../common/collate';
  */
 import { deepFreeze } from '../common/coalesce';
 import { bucket } from '../common/indexed';
+import type { PersonOpening } from '../common/person-opening';
 import { Money } from '../common/money';
 import { attPersonId, attType, daysCredit, DKind, Flag, legacyNet, newNet, round2, toInt } from '../dailies/dailies-rules';
 import { newCost } from '../equipment/equipment-rules';
@@ -18,11 +19,24 @@ export interface Ctx {
   people: { worker: J[]; supervisor: J[]; driver: J[]; employee: J[]; equipment: J[] };
   att: J[]; empAtt: J[]; pays: J[]; empPens: J[]; costs: J[]; expenses: J[]; supExpenses: J[]; eqDaily: J[]; payroll: J[];
   settings: J; flags: Map<string, Flag[]>; departments: J[]; idlePercent?: number;
+  /** رصيد أول المدة من القيد الافتتاحي المرحَّل (null / مش موجود = لسه مفيش افتتاحي، والحساب من أول البيانات) */
+  opening?: PersonOpening | null;
 }
 const m = (v: Money) => v.toFixed().replace(/\.?0+$/, '') || '0';
 const inRange = (d: unknown, F?: string, T?: string) => !(F && String(d || '') < F) && !(T && String(d || '') > T);
 const sumInt = (xs: J[], f: (x: J) => unknown) => toInt(xs.reduce((s, x) => s + toInt(f(x)), 0));
 const getP = (c: Ctx, k: PKind, id: string) => c.people[k].find((x) => x.id === id);
+/**
+ * الرصيد التراكمي (من غير «من») بعد ترحيل الافتتاحي = رصيد أول المدة + حركة الشخص من تاريخ القطع؛ اللي قبله مغطّى بالافتتاحي ومابيتعدّش.
+ * الفترة اللي ليها بداية بتفضل حركة الفترة بس، ولحد تاريخ قبل القطع بتفضل من السجلات القديمة.
+ */
+export const isOpened = (c: Ctx, F?: string, T?: string): boolean => !!c.opening && !F && (!T || T >= c.opening.date);
+export const openingOf = (c: Ctx, kind: PKind, id: string): Money => Money.of(c.opening?.balances.get(`${kind}:${id}`) ?? '0');
+/** الصف بعد رصيد أول المدة: عمود لوحده، والمتبقي شامله */
+function withOpening(c: Ctx, kind: PKind, r: DuesRow): DuesRow {
+  const o = openingOf(c, kind, r.id), bal = Money.of(String(r.bal)).plus(o);
+  return { ...r, opening: m(o), bal: m(bal), legacyBal: toInt(r.legacyBal + Number(m(o))), paidBadge: badge(m(Money.of(String(r.due)).plus(o)), r.paid, m(bal)) };
+}
 // 11.8: سجلات الشخص من فهرس (مرة واحدة لكل سياق) — وبعدها نفس الشرط الأصلي بالظبط، فالنتيجة زي المسح الكامل
 const attFor = (c: Ctx, id: string) => bucket(c.att, 'person', (a: J) => (a ? [a.workerId || a.personId, attPersonId(a)] : []), id);
 const paysFor = (c: Ctx, id: string) => bucket(c.pays, 'person', (p: J) => (p ? [p.workerId, p.personId] : []), id);
@@ -251,8 +265,8 @@ function laborRowCalc(c: Ctx, kind: 'worker' | 'driver', p: J, F?: string, T?: s
     extras, penalty, expenses, paid, baseDue: m(base.next), due: m(due), bal: m(bal), legacyBaseDue: base.legacy, legacyDue, legacyBal, paidBadge: badge(m(due), paid, m(bal)) };
 }
 /** صف موظف (renderDuesEmployees): الخصم = employeePenalties + خصومات workerPayments للموظف */
-function employeeRowCalc(c: Ctx, e: J, F?: string, T?: string, deptName = ''): DuesRow {
-  const base = employeeDue(c, e, F, T);
+function employeeRowCalc(c: Ctx, e: J, F?: string, T?: string, deptName = '', salaryTo = T): DuesRow {
+  const base = F && salaryTo && salaryTo < F ? 0 : employeeDue(c, e, F, salaryTo);
   const paid = paidTotal(c, 'employee', e.id, F, T);
   const penalty = toInt(employeePenaltyTotal(c, e.id, F, T) + penaltyTotal(c, 'employee', e.id, F, T));
   const extras = extrasTotal(c, 'employee', e.id, F, T), expenses = expensesTotal(c, 'employee', e.id, F, T);
@@ -261,15 +275,17 @@ function employeeRowCalc(c: Ctx, e: J, F?: string, T?: string, deptName = ''): D
     extras, penalty, expenses, paid, baseDue: String(base), due: String(due), bal: String(bal), legacyBaseDue: base, legacyDue: due, legacyBal: bal, paidBadge: badge(due, paid, bal) };
 }
 /** كشف المشرف من غير مشروع (supervisorWageStatement، helpers.js:2119) — بالحساب القديم والجديد */
-function supervisorStatementCalc(c: Ctx, s: J, F?: string, T?: string, ownOnly = false) {
+function supervisorStatementCalc(c: Ctx, s: J, from?: string, T?: string, ownOnly = false) {
+  const opened = isOpened(c, from, T), F = opened ? c.opening!.date : from, whole = !(from || T);
+  const openOf = (kind: PKind, id: string) => (opened ? openingOf(c, kind, id) : Money.zero());
   // ownOnly (11.8): أرقام المشرف نفسه بس (own*) — مابتعتمدش على عماله، فبنتخطّى حساب العمال (الاستحقاق والمطابقة)
   const workers = ownOnly ? [] : c.people.worker.filter((w) => w.supervisorId === s.id).sort((a, b) => arBase(a.name || '', b.name || ''));
   const rows = workers.map((w) => {
     const { list, base } = attDue(c, 'worker', w, F, T);
     const extras = extrasTotal(c, 'worker', w.id, F, T), costs = costsTotal(c, 'worker', w.id, F, T);
     const paid = paidTotal(c, 'worker', w.id, F, T), penalty = penaltyTotal(c, 'worker', w.id, F, T), expenses = expensesTotal(c, 'worker', w.id, F, T);
-    return { id: w.id, days: daysOf(list), base, extras, costs, paid, penalty, expenses };
-  }).filter((r) => !(F || T) || r.days > 0 || r.base.legacy > 0);
+    return { id: w.id, days: daysOf(list), base, extras, costs, paid, penalty, expenses, open: openOf('worker', w.id) };
+  }).filter((r) => whole || r.days > 0 || r.base.legacy > 0 || !r.open.isZero());
   const sum = (f: (r: (typeof rows)[number]) => number) => toInt(rows.reduce((a, r) => a + (Number(f(r)) || 0), 0));
   const wBaseL = sum((r) => r.base.legacy), wBaseN = Money.sum(rows.map((r) => r.base.next.toFixed()));
   const wExtras = sum((r) => r.extras), wCosts = sum((r) => r.costs), wPaid = sum((r) => r.paid), wPen = sum((r) => r.penalty), wExp = sum((r) => r.expenses);
@@ -287,24 +303,27 @@ function supervisorStatementCalc(c: Ctx, s: J, F?: string, T?: string, ownOnly =
   const equipPaid = sumInt(c.pays.filter((p) => p.personType === 'equipment' && eqIds.has(p.personId) && isActualPayment(p) && inRange(p.date, F, T)), (p) => p.amount);
   const totalPenalty = toInt(wPen + ownPen), totalExpenses = toInt(wExp + ownExp), totalPaid = toInt(wPaid + ownPaid + equipPaid);
   const totalDueL = toInt(wDueL + ownDueL + equipCost), totalDueN = wDueN.plus(ownDueN).plus(String(equipCost));
-  const workersBalN = wDueN.minus(String(wPen)).minus(String(wExp)).minus(String(wPaid));
-  const ownBalN = ownDueN.minus(String(ownPen)).minus(String(ownExp)).minus(String(ownPaid));
+  const wOpen = Money.sum(rows.map((r) => r.open.toFixed()).concat(['0'])), ownOpen = openOf('supervisor', s.id), eqOpen = ownOnly ? Money.zero() : Money.sum([...eqIds].map((id) => openOf('equipment', id).toFixed()).concat(['0']));
+  const totalOpen = wOpen.plus(ownOpen).plus(eqOpen), num = (v: Money) => Number(m(v));
+  const workersBalN = wOpen.plus(wDueN).minus(String(wPen)).minus(String(wExp)).minus(String(wPaid));
+  const ownBalN = ownOpen.plus(ownDueN).minus(String(ownPen)).minus(String(ownExp)).minus(String(ownPaid));
   return {
     workersBaseDue: m(wBaseN), workersExtras: wExtras, workersCosts: wCosts, workersDue: m(wDueN), workersPenalty: wPen, workersExpenses: wExp, workersPaid: wPaid, workersBal: m(workersBalN),
     ownDays: daysOf(own), ownBaseDue: m(ownBase.next), ownExtras, ownCosts, ownDue: m(ownDueN), ownPenalty: ownPen, ownExpenses: ownExp, ownPaid, ownBal: m(ownBalN),
-    equipCost, equipPaid, equipBal: toInt(equipCost - equipPaid),
-    totalDue: m(totalDueN), totalPenalty, totalExpenses, totalPaid, totalBal: m(totalDueN.minus(String(totalPenalty)).minus(String(totalExpenses)).minus(String(totalPaid))),
+    equipCost, equipPaid, equipBal: toInt(equipCost - equipPaid + num(eqOpen)),
+    workersOpening: m(wOpen), ownOpening: m(ownOpen), equipOpening: m(eqOpen), totalOpening: m(totalOpen),
+    totalDue: m(totalDueN), totalPenalty, totalExpenses, totalPaid, totalBal: m(totalOpen.plus(totalDueN).minus(String(totalPenalty)).minus(String(totalExpenses)).minus(String(totalPaid))),
     totalDays: Math.round((rows.reduce((a, r) => a + (Number(r.days) || 0), 0) + daysOf(own)) * 100) / 100,
-    legacy: { workersBaseDue: wBaseL, workersDue: wDueL, workersBal: toInt(wDueL - wPen - wExp - wPaid), ownBaseDue: ownBase.legacy, ownDue: ownDueL, ownBal: toInt(ownDueL - ownPen - ownExp - ownPaid),
-      totalDue: totalDueL, totalBal: toInt(totalDueL - totalPenalty - totalExpenses - totalPaid) },
-    workers: rows.map((r) => ({ id: r.id, bal: m(r.base.next.plus(String(r.extras)).minus(String(r.penalty)).minus(String(r.expenses)).minus(String(r.paid))), legacyBal: toInt(toInt(r.base.legacy + r.extras) - r.penalty - r.expenses - r.paid) })),
+    legacy: { workersBaseDue: wBaseL, workersDue: wDueL, workersBal: toInt(wDueL - wPen - wExp - wPaid + num(wOpen)), ownBaseDue: ownBase.legacy, ownDue: ownDueL, ownBal: toInt(ownDueL - ownPen - ownExp - ownPaid + num(ownOpen)),
+      totalDue: totalDueL, totalBal: toInt(totalDueL - totalPenalty - totalExpenses - totalPaid + num(totalOpen)) },
+    workers: rows.map((r) => ({ id: r.id, bal: m(r.open.plus(r.base.next).plus(String(r.extras)).minus(String(r.penalty)).minus(String(r.expenses)).minus(String(r.paid))), legacyBal: toInt(toInt(r.base.legacy + r.extras) - r.penalty - r.expenses - r.paid + num(r.open)) })),
   };
 }
 export function supervisorRow(c: Ctx, s: J, F?: string, T?: string): DuesRow {
   const st = supervisorStatement(c, s, F, T);
   return { id: s.id, code: s.code || '', name: s.name || '', dailyWage: s.dailyWage ?? null, days: st.ownDays, extras: st.ownExtras, due: st.ownDue, workersDue: st.workersDue,
-    expenses: st.totalExpenses, equipCost: st.equipCost, penalty: st.totalPenalty, paid: st.totalPaid, bal: st.totalBal, totalDue: st.totalDue,
-    legacyDue: st.legacy.ownDue, legacyWorkersDue: st.legacy.workersDue, legacyBal: st.legacy.totalBal, legacyTotalDue: st.legacy.totalDue, paidBadge: badge(st.totalDue, st.totalPaid, st.totalBal) };
+    expenses: st.totalExpenses, equipCost: st.equipCost, penalty: st.totalPenalty, paid: st.totalPaid, bal: st.totalBal, totalDue: st.totalDue, ...(isOpened(c, F, T) ? { opening: st.totalOpening } : {}),
+    legacyDue: st.legacy.ownDue, legacyWorkersDue: st.legacy.workersDue, legacyBal: st.legacy.totalBal, legacyTotalDue: st.legacy.totalDue, paidBadge: badge(m(Money.of(st.totalDue).plus(st.totalOpening)), st.totalPaid, st.totalBal) };
 }
 
 /**
@@ -368,7 +387,7 @@ function personSig(c: Ctx, kind: PKind, p: J): unknown[] {
   if (hit && hit[0] === p) return hit;
   const id = p.id, pp = { worker: c.people.worker, supervisor: c.people.supervisor, driver: c.people.driver };
   // الإعدادات: الحقلين اللي employeeDue بيقراهم بس (مش كائن الإعدادات كله، عشان أي حفظ لمستند تاني مايلغيش المحفوظ)
-  const d: unknown[] = [p, String(c.settings.employeeSalaryMode || 'fixed'), String(c.settings.workDaysPerMonth), c.idlePercent, '|a'];
+  const d: unknown[] = [p, String(c.settings.employeeSalaryMode || 'fixed'), String(c.settings.workDaysPerMonth), c.idlePercent, c.opening?.date, c.opening?.today, c.opening?.balances.get(`${kind}:${id}`), '|a'];
   for (const a of attFor(c, id)) d.push(a, a && attType(a, pp), a ? (c.flags.get(a.id) || []).join(',') : '');
   const add = (tag: string, xs: J[]) => { d.push(tag); for (const x of xs) d.push(x); };
   add('|p', paysFor(c, id)); add('|c', costsFor(c, id)); add('|e', expensesFor(c, id)); add('|q', eqDailyFor(c, id));
@@ -394,18 +413,28 @@ export function acrossPerson<T>(c: Ctx, fn: string, kind: PKind, p: J, F: string
 }
 const frozen = <T>(v: T): T => deepFreeze(v);
 export function laborRow(c: Ctx, kind: 'worker' | 'driver', p: J, F?: string, T?: string, supName = ''): DuesRow {
-  return acrossPerson(c, 'labor', kind, p, F, T, supName, () => frozen(laborRowCalc(c, kind, p, F, T, supName)));
+  return acrossPerson(c, 'labor', kind, p, F, T, supName, () => frozen(isOpened(c, F, T) ? withOpening(c, kind, laborRowCalc(c, kind, p, c.opening!.date, T, supName)) : laborRowCalc(c, kind, p, F, T, supName)));
 }
 export function employeeRow(c: Ctx, e: J, F?: string, T?: string, deptName = ''): DuesRow {
-  return acrossPerson(c, 'employee', 'employee', e, F, T, deptName, () => frozen(employeeRowCalc(c, e, F, T, deptName)));
+  return acrossPerson(c, 'employee', 'employee', e, F, T, deptName, () => frozen(isOpened(c, F, T) ? withOpening(c, 'employee', employeeRowCalc(c, e, c.opening!.date, T, deptName, T ?? c.opening!.today)) : employeeRowCalc(c, e, F, T, deptName)));
 }
 export function equipmentRow(c: Ctx, eq: J, F?: string, T?: string, supName = ''): DuesRow {
-  return acrossPerson(c, 'equipment', 'equipment', eq, F, T, supName, () => frozen(equipmentRowCalc(c, eq, F, T, supName)));
+  return acrossPerson(c, 'equipment', 'equipment', eq, F, T, supName, () => frozen(isOpened(c, F, T) ? withOpening(c, 'equipment', equipmentRowCalc(c, eq, c.opening!.date, T, supName)) : equipmentRowCalc(c, eq, F, T, supName)));
 }
 /** أرقام المشرف نفسه (ownOnly) بتتحفظ بين النسخ؛ والكشف الكامل (معاه عماله) بيتحسب كل مرة (وأجر أيام العمال محفوظ في attDue) */
 export function supervisorStatement(c: Ctx, s: J, F?: string, T?: string, ownOnly = false): ReturnType<typeof supervisorStatementCalc> {
   if (!ownOnly) return supervisorStatementCalc(c, s, F, T, false);
   return acrossPerson(c, 'supOwn', 'supervisor', s, F, T, '', () => frozen(supervisorStatementCalc(c, s, F, T, true)));
+}
+/**
+ * رصيد الموظف من سجلاته لحد تاريخ (قبل الافتتاحي): المرتب بيتحسب للشهور اللي ليه فيها سجل فعلي بس (حضور، أو صرف، أو خصم، أو مرتب متسجّل، …) —
+ * الشهر اللي مالوش أي سجل مابيتفترضش عليه مرتب.
+ */
+export function employeeBalance(c: Ctx, e: J, to: string): string {
+  const months = new Set<string>();
+  for (const x of [...paysFor(c, e.id), ...costsFor(c, e.id), ...expensesFor(c, e.id), ...byEmployee(c.empPens, e.id), ...byEmployee(c.empAtt, e.id)]) if (/^\d{4}-\d{2}-/.test(String(x?.date || '')) && x.date <= to) months.add(String(x.date).slice(0, 7));
+  for (const x of byEmployee(c.payroll, e.id)) { const ym = `${x.year}-${String(x.month).padStart(2, '0')}`; if (/^\d{4}-\d{2}$/.test(ym) && ym <= to.slice(0, 7)) months.add(ym); }
+  return m(Money.sum(['0', ...[...months].map((ym) => String(employeeRow(c, e, `${ym}-01`, `${ym}-31` < to ? `${ym}-31` : to).bal))]));
 }
 /** للاختبار بس: الحساب المباشر من غير حفظ بين النسخ */
 export const duesDirect = { laborRow: laborRowCalc, employeeRow: employeeRowCalc, equipmentRow: equipmentRowCalc, supervisorStatement: supervisorStatementCalc };

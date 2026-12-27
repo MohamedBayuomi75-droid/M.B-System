@@ -15,7 +15,7 @@ import { toInt } from '../dailies/dailies-rules';
 import { cairoTodayIso } from '../parties/parties.service';
 import { CORE_DEPTS_OF, J } from '../workers/worker-rules';
 import {
-  configuredSalary, costsOf, Ctx, employeePenaltyTotal, employeeRow, equipmentRow, expensesOf, expensesTotal, isActualPayment, paymentsOf, laborRow, logTotals, logView, paymentsLog, PKind, smartMatch, supervisorRow, supervisorStatement, unpaidBonuses,
+  configuredSalary, costsOf, Ctx, employeePenaltyTotal, employeeRow, equipmentRow, expensesOf, expensesTotal, isActualPayment, isOpened, openingOf, paymentsOf, laborRow, logTotals, logView, paymentsLog, PKind, smartMatch, supervisorRow, supervisorStatement, unpaidBonuses,
 } from './dues-rules';
 import { CancelDuesDto, DuesQuery, ItemsDto, PayDto, StatementQuery } from './dues.dto';
 import { supervisorFullStatement } from './supervisor-statement';
@@ -60,9 +60,9 @@ export class DuesService {
   /** 11.8: القراية اللي شغّالة في نفس اللحظة بتشارك سياق واحد (coalesce) — جوه transaction بيتحمّل لوحده */
   private ctx(em?: Em): Promise<Ctx & { rows: { pays: Row[]; pens: Row[] } }> { return em ? this.buildCtx(em) : coalesce('dues:ctx', () => this.buildCtx()); }
   private async buildCtx(em?: Em): Promise<Ctx & { rows: { pays: Row[]; pens: Row[] } }> {
-    const [r, doc] = await Promise.all([Promise.all(DUES_COLLECTIONS.map((n) => this.repo.rows(n, em))), this.repo.doc('settings', em)]);
+    const [r, doc, opening] = await Promise.all([Promise.all(DUES_COLLECTIONS.map((n) => this.repo.rows(n, em))), this.repo.doc('settings', em), this.repo.personOpening(em)]);
     // 11.8: نفس كائن السياق اللي المطابقة والاستحقاق بيستخدموه (sharedDuesCtx) — الفهارس والحسابات المحفوظة بتتعمل مرة
-    const c = sharedDuesCtx(Object.fromEntries(DUES_COLLECTIONS.map((n, i) => [n, r[i]])), doc);
+    const c = sharedDuesCtx(Object.fromEntries(DUES_COLLECTIONS.map((n, i) => [n, r[i]])), doc, opening);
     return Object.assign(c, { rows: { pays: r[DUES_COLLECTIONS.indexOf(PAYS)], pens: r[DUES_COLLECTIONS.indexOf(PENS)] } });
   }
   private assert(u: AuthUser, action: 'view' | 'add' | 'edit' | 'delete') {
@@ -102,6 +102,8 @@ export class DuesService {
     const c = await this.ctx();
     const p = c.people[kind].find((x) => x.id === id);
     if (!p) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'السجل غير موجود' });
+    // «كل المدة» بعد الافتتاحي: رصيد أول المدة + الحركة من تاريخ القطع (والسجلات المعروضة من نفس التاريخ)
+    const opened = isOpened(c, F, T), from = opened ? c.opening!.date : F, open = opened ? openingOf(c, kind, id) : null;
     let base: string, extras: number, pen: number, exp: number, paid: number, bal: string;
     if (kind === 'supervisor') {
       const st = supervisorStatement(c, p, F, T, true);
@@ -110,21 +112,22 @@ export class DuesService {
       const r = kind === 'employee' ? employeeRow(c, p, F, T) : laborRow(c, kind, p, F, T);
       base = String(r.baseDue); extras = r.extras; pen = r.penalty; exp = r.expenses; paid = r.paid; bal = String(r.bal);
     }
-    const costs = costsOf(c, kind, id, F, T);
+    const costs = costsOf(c, kind, id, from, T);
     const costsSum = toInt(costs.reduce((a, x) => a + toInt(x.amount), 0));
     const gross = Money.of(base).plus(String(extras));
-    const net = gross.minus(String(pen)).minus(String(exp));
+    const net = gross.plus(open ?? '0').minus(String(pen)).minus(String(exp));
     const remaining = Number(bal);
     const status = paid > 0 && remaining <= 0 ? { cls: 'ok', ico: '✅', txt: 'استلم القبض كاملاً' }
       : paid > 0 ? { cls: 'part', ico: '◐', txt: 'استلم جزءاً من القبض' }
       : net.cmp('0') > 0 ? { cls: 'no', ico: '⏳', txt: 'لم يستلم القبض بعد' } : { cls: 'none', ico: '—', txt: 'لا مستحقات في الفترة' };
     const netN = Number(net.toFixed());
     const pct = netN > 0 ? Math.min(100, Math.round((paid / netN) * 100)) : paid > 0 ? 100 : 0;
-    const pays = paymentsOf(c, kind, id, F, T);
+    const pays = paymentsOf(c, kind, id, from, T);
     return {
+      ...(open ? { opening: open.toFixed().replace(/\.?0+$/, '') || '0', openingDate: from } : {}),
       due: base, extras, costs: costsSum, bonus: Math.max(0, extras - costsSum), expenses: exp, penalty: pen, paid, gross: gross.toFixed(), remaining: bal, status, pct,
       // السجلات زي ما هي (الشكل بيتعمل في صفحة الشخص): المصاريف الأحدث الأول، والتكاليف، والصرف الفعلي الأحدث الأول
-      expenses_: expensesOf(c, kind, id, F, T).sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))), costs_: costs, payments_: pays,
+      expenses_: expensesOf(c, kind, id, from, T).sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))), costs_: costs, payments_: pays,
       lastPayment: pays[0] ? { date: pays[0].date || '', amount: toInt(pays[0].amount) } : null,
     };
   }
@@ -183,15 +186,17 @@ export class DuesService {
       : kind === 'supervisor' ? list.map((s) => supervisorRow(c, s, F, T))
       : kind === 'employee' ? list.map((e) => employeeRow(c, e, F, T, depName(e.departmentId)))
       : list.map((p) => laborRow(c, kind as 'worker' | 'driver', p, F, T, kind === 'worker' ? supName(p.supervisorId) : ''));
+    const opened = isOpened(c, F, T);
     const cards = kind === 'employee' ? null : kind === 'equipment' ? { due: sumMoney(rows.map((r) => r.due)), legacyDue: Math.round(rows.reduce((s, r) => s + r.legacyDue, 0) * 100) / 100, equipment: true } : {
       due: sumMoney(rows.map((r) => (kind === 'supervisor' ? r.totalDue : r.due))), paid: Math.round(rows.reduce((s, r) => s + r.paid, 0) * 100) / 100, bal: sumMoney(rows.map((r) => r.bal)),
+      ...(opened ? { opening: sumMoney(rows.map((r) => r.opening)) } : {}),
       legacyDue: Math.round(rows.reduce((s, r) => s + (kind === 'supervisor' ? r.legacyTotalDue : r.legacyDue), 0) * 100) / 100, legacyBal: Math.round(rows.reduce((s, r) => s + r.legacyBal, 0) * 100) / 100,
     };
     let log = noLog ? [] : paymentsLog(c, kind, F, T, this.nameOf(c));
     if (query) log = log.filter((p) => smartMatch(p._name, query) || smartMatch(p.payCategory, query) || smartMatch(p.notes, query) || smartMatch(p.reason, query));
     const dn = dept === undefined ? '' : dept === '' ? 'الكل' : dept === '__none__' ? 'بدون قسم' : depName(dept) || dept;
     return {
-      tab, kind, from: q.from || '', to: q.to || '', deptName: dn, label: BOARDS.find((b) => b.id === tab)?.label || tab, rows, cards,
+      tab, kind, from: q.from || '', to: q.to || '', deptName: dn, label: BOARDS.find((b) => b.id === tab)?.label || tab, rows, cards, openingDate: opened ? c.opening!.date : '',
       log: { totals: logTotals(log), rows: log.map((p) => ({ id: p.id, rev: p.rev, src: p._src, date: p.date || '', name: p._name || '', amount: toInt(p.amount), notes: p.notes || '', type: p.type || 'pay', isAdvance: !!p.isAdvance, ...logView(p) })) },
     };
   }
@@ -218,7 +223,8 @@ export class DuesService {
       let paidAll = 0, penAll = 0;
       c.pays.forEach((x) => { const match = (x.personType === k && x.personId === id) || (k === 'worker' && (x.workerId === id || (x.personType === 'worker' && x.personId === id))); if (!match) return; if (isActualPayment(x)) paidAll += toInt(x.amount); if (x.type === 'penalty' || x.type === 'deduction') penAll += toInt(x.amount); });
       if (k === 'employee') penAll = Math.max(penAll, employeePenaltyTotal(c, id));
-      const salaryRemaining = cap > 0 ? Math.max(0, toInt(cap - paidAll - penAll - expensesTotal(c, k, id))) : 0;
+      // بعد الافتتاحي: المتبقي من رصيد الشخص نفسه (أول المدة + المرتبات من تاريخ القطع)، والدفعة بالكتير الراتب المسجّل
+      const salaryRemaining = cap > 0 && c.opening ? toInt(Math.min(cap, Math.max(0, Number(this.balanceOf(c, k, id, 'self'))))) : cap > 0 ? Math.max(0, toInt(cap - paidAll - penAll - expensesTotal(c, k, id))) : 0;
       const dep = c.departments.find((d) => d.id === deptOf(p));
       out.person = { id, kind: k, salary: cap, salaryRemaining, departmentId: deptOf(p), departmentName: deptOf(p) ? dep?.name || deptOf(p) : '', balance: this.balanceOf(c, k, id, 'self'),
         unpaidBonuses: unpaidBonuses(c, k, id).map((b) => ({ id: b.id, date: b.date || '', item: b.payCategory || 'مكافأة', amount: toInt(b.amount || b.extrasAmount) })) };

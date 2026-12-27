@@ -350,15 +350,17 @@ export class JournalsService implements OnModuleInit {
       acc.set(id, a);
     }
     const split = (m: Money) => ({ debit: m.isNegative() ? '0.00' : m.toFixed(2), credit: m.isNegative() ? m.neg().toFixed(2) : '0.00' });
+    const dr = (m: Money) => (m.isNegative() ? Money.zero() : m), cr = (m: Money) => (m.isNegative() ? m.neg() : Money.zero());
     const zero = () => ({ openDebit: Money.zero(), openCredit: Money.zero(), debit: Money.zero(), credit: Money.zero(), closeDebit: Money.zero(), closeCredit: Money.zero() });
     const tot = zero(), shown = zero(), text = (q.q || '').trim();
     const rows: { accountId: string; code: string; name: string; type: string; typeLabel: string; level: number; openDebit: string; openCredit: string; debit: string; credit: string; closeDebit: string; closeCredit: string }[] = [];
     for (const a of accounts) {
       const x = acc.get(a.id); if (!x) continue;
       const close = x.open.plus(x.debit).minus(x.credit), o = split(x.open), c = split(close);
+      // الإجمالي والتوازن من المبالغ كاملة (6 خانات): جمع سطور متقرّبة لخانتين كان بيطلّع ميزان متوازن «مش متوازن» بقرش
       const add = (t: typeof tot) => {
-        t.openDebit = t.openDebit.plus(o.debit); t.openCredit = t.openCredit.plus(o.credit); t.debit = t.debit.plus(x.debit); t.credit = t.credit.plus(x.credit);
-        t.closeDebit = t.closeDebit.plus(c.debit); t.closeCredit = t.closeCredit.plus(c.credit);
+        t.openDebit = t.openDebit.plus(dr(x.open)); t.openCredit = t.openCredit.plus(cr(x.open)); t.debit = t.debit.plus(x.debit); t.credit = t.credit.plus(x.credit);
+        t.closeDebit = t.closeDebit.plus(dr(close)); t.closeCredit = t.closeCredit.plus(cr(close));
       };
       add(tot);
       if (text && !a.code.startsWith(text) && !a.name.includes(text)) continue;
@@ -423,10 +425,12 @@ export class JournalsService implements OnModuleInit {
       const now = cur.bs, old = prev?.bs ?? undefined;
       const side = (type: string) => section(now.bal, old?.bal, (a) => a.type === type);
       const assets = side('asset'), liabilities = side('liability'), equity = side('equity');
-      const right = Money.of(liabilities.total).plus(equity.total).plus(now.unclosed);
-      const before = old ? Money.of(liabilities.previous ?? '0').plus(equity.previous ?? '0').plus(old.unclosed) : null;
-      balanceSheet = { asOf: to, assets, liabilities, equity, unclosedProfit: now.unclosed.toFixed(2), totalLiabilitiesAndEquity: right.toFixed(2), balanced: Money.of(assets.total).eq(right),
-        ...(old && before && compare ? { previous: { asOf: compare.to, unclosedProfit: old.unclosed.toFixed(2), totalLiabilitiesAndEquity: before.toFixed(2), balanced: Money.of(assets.previous ?? '0').eq(before) } } : {}) };
+      // الإجمالي والتوازن من الأرصدة كاملة، مش من بنود متقرّبة لخانتين
+      const exact = (m: Map<string, Money>, type: string) => [...m].reduce((t, [id, v]) => (byId.get(id)?.type === type ? t.plus(v) : t), Money.zero());
+      const right = exact(now.bal, 'liability').plus(exact(now.bal, 'equity')).plus(now.unclosed);
+      const before = old ? exact(old.bal, 'liability').plus(exact(old.bal, 'equity')).plus(old.unclosed) : null;
+      balanceSheet = { asOf: to, assets, liabilities, equity, unclosedProfit: now.unclosed.toFixed(2), totalLiabilitiesAndEquity: right.toFixed(2), balanced: exact(now.bal, 'asset').eq(right),
+        ...(old && before && compare ? { previous: { asOf: compare.to, unclosedProfit: old.unclosed.toFixed(2), totalLiabilitiesAndEquity: before.toFixed(2), balanced: exact(old.bal, 'asset').eq(before) } } : {}) };
     }
     const ccName = new Map(centers.map((c) => [c.id, c]));
     const byCostCenter = [...cur.ccAmt.entries()].map(([id, v]) => ({ costCenterId: id || null, code: ccName.get(id)?.code || '—', name: ccName.get(id)?.name || 'من غير مركز تكلفة', kind: ccName.get(id)?.kind || '',

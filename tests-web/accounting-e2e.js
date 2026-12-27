@@ -321,10 +321,12 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   eq(tplRows[0], ['كود الحساب', 'كود مركز التكلفة', 'نوع الطرف', 'الطرف (معرّف / كود / اسم)', 'اسم الطرف', 'مدين', 'دائن', 'البيان', 'المستند المؤيد'], 'النموذج Excel بعناوين الأعمدة');
   ok(tplRows.some((r) => String(r[0]) === '1211'), 'النموذج فيه سطر الخزنة للجرد');
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([tplRows[0], ['1211', '', '', '', '', '1,000', '', 'جرد الخزينة', 'محضر جرد 1'], ['3151', '', '', '', '', '', '1000', 'وسيط', '']]), 'x');
+  const opSheet = XLSX.utils.aoa_to_sheet([tplRows[0], ['1211', '', '', '', '', '1,000', '', 'جرد الخزينة', 'محضر جرد 1'], ['3151', '', '', '', '', '', 999.875, 'وسيط', ''], ['3151', '', '', '', '', '', 0.125, 'وسيط', '']]);
+  opSheet.G3.z = opSheet.G4.z = '#,##0.00'; // خلايا متنسّقة بخانتين: القيمة بتتقري كاملة
+  XLSX.utils.book_append_sheet(wb, opSheet, 'x');
   await page.setInputFiles('#glOpUpload', { name: 'opening.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(XLSX.write(wb, { type: 'array', bookType: 'xlsx' })) });
   await page.waitForSelector('#glOpLines'); await settle(400);
-  eq([await page.evaluate(() => document.querySelectorAll('#glOpLines tbody tr').length), await page.innerText('#glOpBalanced')], [2, 'متوازن'], 'الملف اترفع (سطرين، متوازن، والفاصلة في المبلغ اتقرت)');
+  eq([await page.evaluate(() => document.querySelectorAll('#glOpLines tbody tr').length), await page.innerText('#glOpBalanced')], [3, 'متوازن'], 'الملف اترفع (3 سطور، متوازن، والفاصلة في المبلغ اتقرت، والكسور من غير تقريب)');
   await Promise.all([waitRes((x) => /\/opening\/[^/]+\/submit$/.test(x.url())), page.click('#btnOpSubmit')]); await settle(400);
   ok(/في الاعتماد/.test(await page.innerText('#glOpStatus')), 'اتبعتت للاعتماد');
   const opSet = (await api('GET', '/api/v1/gl/opening')).body.rows[0];

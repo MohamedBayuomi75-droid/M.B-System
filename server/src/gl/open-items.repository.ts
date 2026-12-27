@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { sharedDoc, sharedRows } from '../common/coalesce';
+import { loadPersonOpening, PersonOpening } from '../common/person-opening';
 import type { J } from './gl-rules';
 
 export type Rec = { id: string; data: J; rev: number };
@@ -12,6 +13,7 @@ export class OpenItemsRepository {
   constructor(@InjectDataSource() private readonly ds: DataSource) {}
 
   rows(collection: string): Promise<Rec[]> { return this.ds.query(`SELECT id, data, rev FROM legacy_records WHERE collection = $1 AND deleted_at IS NULL ORDER BY created_at, id`, [collection]); }
+  personOpening(): Promise<PersonOpening | null> { return loadPersonOpening(this.ds.manager); }
   settingsDoc(): Promise<{ data: unknown; rev: number } | null> { return sharedDoc(this.ds, 'settings'); }
 
   /** مستندات العملاء المفتوحة: مستخلصات (ناقص تحصيلها)، ومستخلصات توريد، وفواتير إيراد آجلة، وشيكات ارتدّت (تحصيلها اتحسب والمديونية رجعت) */

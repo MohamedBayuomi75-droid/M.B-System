@@ -3,7 +3,7 @@ import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { cairoTodayIso } from '../parties/parties.service';
 import { Money } from '../common/money';
-import { employeeRow, equipmentRow, laborRow, supervisorStatement } from '../dues/dues-rules';
+import { employeeRow, equipmentRow, isOpened, laborRow, supervisorStatement } from '../dues/dues-rules';
 import { statementF05 } from '../supplier-payments/payment-rules';
 import { DUES_COLLECTIONS, sharedDuesCtx } from './accruals';
 import type { J } from './gl-rules';
@@ -136,17 +136,19 @@ export class OpenItemsService {
    * (المدفوع بيقفل الأقدم الأول)، فالشخص الواحد ممكن يطلع في أكتر من شريحة.
    */
   private async dues(asOf?: string): Promise<Doc[]> {
-    const [rows, settings] = await Promise.all([Promise.all(DUES_COLLECTIONS.map(async (n) => [n, await this.repo.rows(n)] as const)).then((x) => Object.fromEntries(x)), this.repo.settingsDoc()]);
-    const c = sharedDuesCtx(rows, settings);
+    const [rows, settings, opening] = await Promise.all([Promise.all(DUES_COLLECTIONS.map(async (n) => [n, await this.repo.rows(n)] as const)).then((x) => Object.fromEntries(x)), this.repo.settingsDoc(), this.repo.personOpening()]);
+    const c = sharedDuesCtx(rows, settings, opening);
     const today = asOf || cairoTodayIso();
     const back = (days: number) => new Date(Date.parse(today) - days * 86_400_000).toISOString().slice(0, 10);
     const out: Doc[] = [];
     for (const kind of ['worker', 'driver', 'supervisor', 'employee', 'equipment'] as const) {
       for (const p of c.people[kind]) {
         const figures = (to?: string) => {
-          if (kind === 'supervisor') { const st = supervisorStatement(c, p, undefined, to, true); return { earned: Money.of(st.ownDue), bal: Money.of(st.ownBal) }; }
+          // رصيد أول المدة عمره من تاريخ القطع: قبله مابيتعدّش (السجلات القديمة مغطّاة بيه)
+          if (to && isOpened(c, undefined, asOf) && !isOpened(c, undefined, to)) return { earned: Money.zero(), bal: Money.zero() };
+          if (kind === 'supervisor') { const st = supervisorStatement(c, p, undefined, to, true); return { earned: Money.of(st.ownDue).plus(st.ownOpening), bal: Money.of(st.ownBal) }; }
           const r = kind === 'employee' ? employeeRow(c, p, undefined, to) : kind === 'equipment' ? equipmentRow(c, p, undefined, to) : laborRow(c, kind, p, undefined, to);
-          return { earned: Money.of(String(r.baseDue)).plus(String(r.extras)), bal: Money.of(String(r.bal)) };
+          return { earned: Money.of(String(r.baseDue)).plus(String(r.extras)).plus(String(r.opening ?? '0')), bal: Money.of(String(r.bal)) };
         };
         const now = figures(asOf);
         if (now.bal.cmp('0') <= 0) continue;

@@ -489,11 +489,14 @@ export abstract class AccountingBase implements OnInit {
     try {
       const X = await this.xlsx();
       const wb = X.read(await f.arrayBuffer(), { type: 'array' });
-      const aoa: unknown[][] = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const aoa: unknown[][] = X.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: '' });
+      // المبلغ من قيمة الخلية نفسها (6 خانات) مش من شكلها: خلية متنسّقة بخانتين كانت بتقرّب 1000.125 لـ 1000.13
+      const exact: unknown[][] = X.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: '' });
       const num = (v: unknown) => String(v ?? '').replace(/[,\s]/g, '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
       const kinds = (this.jopts()?.partyTypes || []) as P[];
-      const lines = aoa.slice(1).filter((r) => r.some((c) => String(c ?? '').trim())).map((r) => {
-        const o: P = {}; OPENING_COLS.forEach((k, i) => { o[k] = String(r[i] ?? '').trim(); });
+      const lines = aoa.slice(1).map((r, i) => ({ r, raw: exact[i + 1] || [] })).filter(({ r }) => r.some((c) => String(c ?? '').trim())).map(({ r, raw }) => {
+        const o: P = {}; OPENING_COLS.forEach((k, i) => { const v = raw[i]; o[k] = (k === 'debit' || k === 'credit') && typeof v === 'number' ? v.toFixed(6) : String(r[i] ?? '').trim(); });
         o.debit = num(o.debit); o.credit = num(o.credit); delete o.partyName;
         o.partyType = kinds.find((k) => k.label === o.partyType)?.code || o.partyType; // «عميل» زي customer
         if (!o.partyType) { delete o.partyType; delete o.partyRef; }

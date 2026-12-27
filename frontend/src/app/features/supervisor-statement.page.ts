@@ -13,12 +13,12 @@ const money = (v: unknown) => `${(Number(v) || 0).toLocaleString('ar-EG', { maxi
 const n = (v: unknown) => (Number(v) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 2 });
 const STATUS: Record<string, string> = { present: 'حاضر', absent: 'غائب', late: 'متأخر', half: 'نصف يوم', leave: 'إجازة', holiday: 'عطلة' };
 
-interface Totals { baseDue: string; extras: string; bonus: string; costs: string; due: string; penalty: string; expenses: string; paid: string; bal: string }
+interface Totals { baseDue: string; extras: string; bonus: string; costs: string; due: string; penalty: string; expenses: string; paid: string; opening: string; bal: string }
 interface WorkerRow extends Totals { id: string; code: string; name: string; dailyWage: string; days: number; absent: number }
 interface Statement {
   supervisor: { id: string; code: string; name: string; dailyWage: string };
   projects: string[]; workerCount: number; days: number;
-  workers: Totals; own: Totals & { days: number }; equipment: { cost: string; paid: string; bal: string }; total: Omit<Totals, 'extras'>;
+  workers: Totals; own: Totals & { days: number }; equipment: { cost: string; paid: string; opening: string; bal: string }; openingDate: string; total: Omit<Totals, 'extras'>;
   groups: { project: string; days: number; rows: WorkerRow[]; totals: Totals }[];
   ownLogs: { date: string; status: string; days: number; wage: string; deduction: string; net: string; project: string }[];
   equipmentLogs: { date: string; name: string; code: string; project: string; days: number; hours: number; fuel: number; cost: string }[];
@@ -30,7 +30,9 @@ type View = '' | 'workers' | 'own' | 'equipment' | 'expenses' | 'costs';
 type Section = ReportSection & { key: View | 'summary' | 'multiSite' };
 
 const WORKER_HEAD = ['العامل', 'الكود', 'اليومية', 'أيام العمل', 'غياب', 'الأجر', 'تكاليف وإضافات', 'خصم', 'مصاريف', 'المدفوع', 'المتبقي'];
-const workerCells = (t: Totals) => [money(t.baseDue), money(t.extras), money(t.penalty), money(t.expenses), money(t.paid), money(t.bal)];
+/** عمود «أول المدة» بيظهر في «كل المدة» بعد ترحيل الافتتاحي بس */
+const withOpen = (head: string[], s: Statement) => (s.openingDate ? [...head.slice(0, -1), 'أول المدة', head[head.length - 1]] : head);
+const workerCells = (t: Totals, s: Statement) => [money(t.baseDue), money(t.extras), money(t.penalty), money(t.expenses), money(t.paid), ...(s.openingDate ? [money(t.opening)] : []), money(t.bal)];
 
 /** كل أقسام الكشف (للشاشة والطباعة) حسب «عرض في الكشف» */
 function sectionsOf(s: Statement, view: View): Section[] {
@@ -40,6 +42,7 @@ function sectionsOf(s: Statement, view: View): Section[] {
   if (!view) out.push({
     key: 'summary', title: 'ملخص الحساب', head: ['البند', 'العمال', 'المشرف نفسه', 'المعدات', 'الإجمالي'],
     rows: [
+      ...(s.openingDate ? [[`رصيد أول المدة (${fmtDate(s.openingDate)})`, money(w.opening), money(o.opening), money(e.opening), money(t.opening)]] : []),
       ['الأجور (اليوميات / تكلفة التشغيل)', money(w.baseDue), money(o.baseDue), money(e.cost), money(t.baseDue)],
       ['بدلات ومكافآت', money(w.bonus), money(o.bonus), '—', money(t.bonus)],
       ['التكاليف (مستحقة لهم)', money(w.costs), money(o.costs), '—', money(t.costs)],
@@ -66,16 +69,16 @@ function sectionsOf(s: Statement, view: View): Section[] {
     foot: ['إجمالي تكلفة المعدات', '', '', '', '', '', '', money(e.cost)],
   });
   if (has('own')) out.push({
-    key: 'own', title: 'حساب المشرف نفسه', head: ['المشرف', 'الكود', 'اليومية', 'أيام العمل', 'الأجر', 'تكاليف وإضافات', 'خصم', 'مصاريف', 'المدفوع', 'المتبقي'],
-    rows: [[s.supervisor.name, s.supervisor.code, money(s.supervisor.dailyWage), n(o.days), ...workerCells(o)]],
+    key: 'own', title: 'حساب المشرف نفسه', head: withOpen(['المشرف', 'الكود', 'اليومية', 'أيام العمل', 'الأجر', 'تكاليف وإضافات', 'خصم', 'مصاريف', 'المدفوع', 'المتبقي'], s),
+    rows: [[s.supervisor.name, s.supervisor.code, money(s.supervisor.dailyWage), n(o.days), ...workerCells(o, s)]],
   });
   if (has('workers')) {
     for (const g of s.groups) out.push({
-      key: 'workers', title: `📍 عمال ${g.project} — ${n(g.days)} يوم · ${n(g.rows.length)} عامل`, head: WORKER_HEAD,
-      rows: g.rows.map((r) => [r.name, r.code, money(r.dailyWage), n(r.days), n(r.absent), ...workerCells(r)]),
-      foot: [`إجمالي ${g.project}`, '', '', '', '', ...workerCells(g.totals)],
+      key: 'workers', title: `📍 عمال ${g.project} — ${n(g.days)} يوم · ${n(g.rows.length)} عامل`, head: withOpen(WORKER_HEAD, s),
+      rows: g.rows.map((r) => [r.name, r.code, money(r.dailyWage), n(r.days), n(r.absent), ...workerCells(r, s)]),
+      foot: [`إجمالي ${g.project}`, '', '', '', '', ...workerCells(g.totals, s)],
     });
-    out.push({ key: 'workers', title: 'الإجمالي العام للعمال', head: ['', 'الأجر', 'تكاليف وإضافات', 'خصم', 'مصاريف', 'المدفوع', 'المتبقي'], rows: [['كل العمال', ...workerCells(w)]] });
+    out.push({ key: 'workers', title: 'الإجمالي العام للعمال', head: withOpen(['', 'الأجر', 'تكاليف وإضافات', 'خصم', 'مصاريف', 'المدفوع', 'المتبقي'], s), rows: [['كل العمال', ...workerCells(w, s)]] });
   }
   // زي القديمة: التنبيه آخر الكشف، في عرض «الكل» بس
   if (!view && s.multiSite?.length) out.push({
@@ -88,12 +91,13 @@ function sectionsOf(s: Statement, view: View): Section[] {
 /** كروت الكشف — تتغير مع نوع العرض */
 function cardsOf(s: Statement, view: View): [string, string][] {
   const { workers: w, own: o, equipment: e, total: t } = s;
-  if (view === 'workers') return [[n(s.workerCount), 'عمال تابعين'], [money(w.due), 'مستحق العمال'], [money(w.penalty), 'خصومات وجزاءات'], [money(w.expenses), 'مصاريف'], [money(w.paid), 'المدفوع'], [money(w.bal), 'المتبقي']];
-  if (view === 'own') return [[n(o.days), 'أيام عمل المشرف'], [money(o.due), 'مستحق المشرف'], [money(o.penalty), 'خصومات وجزاءات'], [money(o.expenses), 'مصاريف'], [money(o.paid), 'المدفوع'], [money(o.bal), 'المتبقي']];
-  if (view === 'equipment') return [[n(s.equipmentLogs.length), 'يوميات المعدات'], [money(e.cost), 'تكلفة المعدات'], [money(e.paid), 'المدفوع للمعدات'], [money(e.bal), 'المتبقي']];
+  const openCard = (v: string): [string, string][] => (s.openingDate ? [[money(v), 'رصيد أول المدة']] : []);
+  if (view === 'workers') return [[n(s.workerCount), 'عمال تابعين'], [money(w.due), 'مستحق العمال'], [money(w.penalty), 'خصومات وجزاءات'], [money(w.expenses), 'مصاريف'], [money(w.paid), 'المدفوع'], ...openCard(w.opening), [money(w.bal), 'المتبقي']];
+  if (view === 'own') return [[n(o.days), 'أيام عمل المشرف'], [money(o.due), 'مستحق المشرف'], [money(o.penalty), 'خصومات وجزاءات'], [money(o.expenses), 'مصاريف'], [money(o.paid), 'المدفوع'], ...openCard(o.opening), [money(o.bal), 'المتبقي']];
+  if (view === 'equipment') return [[n(s.equipmentLogs.length), 'يوميات المعدات'], [money(e.cost), 'تكلفة المعدات'], [money(e.paid), 'المدفوع للمعدات'], ...openCard(e.opening), [money(e.bal), 'المتبقي']];
   if (view === 'expenses') return [[n(s.expenses.length), 'عدد المصاريف'], [money(o.expenses), 'مصاريف المشرف'], [money(w.expenses), 'مصاريف العمال'], [money(t.expenses), 'إجمالي المصاريف']];
   if (view === 'costs') return [[n(s.costs.length), 'عدد التكاليف'], [money(t.costs), 'إجمالي التكاليف']];
-  return [[n(s.workerCount), 'عمال تابعين'], [n(s.days), 'أيام العمل (عمال + مشرف)'], [money(t.due), 'إجمالي المستحق'], [money(t.penalty), 'خصومات وجزاءات'], [money(t.expenses), 'مصاريف'], [money(t.paid), 'المدفوع'], [money(t.bal), 'المتبقي']];
+  return [[n(s.workerCount), 'عمال تابعين'], [n(s.days), 'أيام العمل (عمال + مشرف)'], [money(t.due), 'إجمالي المستحق'], [money(t.penalty), 'خصومات وجزاءات'], [money(t.expenses), 'مصاريف'], [money(t.paid), 'المدفوع'], ...openCard(t.opening), [money(t.bal), 'المتبقي']];
 }
 
 /** كشف حساب مشرف (renderSupervisorStatementPage): الأرقام كلها من GET /v1/dues/supervisor-statement */

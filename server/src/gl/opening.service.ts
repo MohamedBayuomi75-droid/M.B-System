@@ -6,7 +6,7 @@ import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
 import { TransactionRunner } from '../common/transaction';
-import { employeeRow, equipmentRow, laborRow, supervisorStatement } from '../dues/dues-rules';
+import { employeeBalance, equipmentRow, laborRow, supervisorStatement } from '../dues/dues-rules';
 import { NumberingService } from '../numbering/numbering.service';
 import { statementF05 } from '../supplier-payments/payment-rules';
 import { DUES_COLLECTIONS, duesCtx } from './accruals';
@@ -25,6 +25,8 @@ export const DEFAULT_OPENING_DATE = '2027-01-01'; // DEC-0148 د-10
 const PAYABLE_KEY: Record<string, string> = { worker: 'payroll.workers_payable', driver: 'payroll.workers_payable', supervisor: 'payroll.workers_payable', employee: 'payroll.employees_payable', equipment: 'payroll.equipment_payable' };
 const bad = (message: string, code = 'VALIDATION') => new BadRequestException({ statusCode: 400, code, message });
 const conflict = () => new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'المجموعة اتعدّلت من مستخدم تاني — حدّث الصفحة' });
+/** المبلغ كامل من غير تقريب: خانتين على الأقل وست خانات بالكتير (100.00 / 1000.125) */
+const exact = (m: Money) => m.toFixed().replace(/(\.\d{2}\d*?)0+$/, '$1');
 const dayBefore = (d: string) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() - 1); return x.toISOString().slice(0, 10); };
 
 /**
@@ -32,6 +34,7 @@ const dayBefore = (d: string) => { const x = new Date(`${d}T00:00:00Z`); x.setUT
  *  - مجموعة لتاريخ (2027-01-01) بسطور من ملف Excel (الكود بدل المعرّف)؛ الطرف إلزامي على حسابات المراقبة (parties.ts).
  *  - **المطابقة**: رصيد كل طرف في الافتتاحي ↔ رصيده في البرنامج يوم قبل التاريخ (الموردين بـ F-05، والعملاء ومقاولي الباطن من مستنداتهم، والمستحقات بالحساب الجديد)،
  *    والأطراف اللي ليها رصيد في البرنامج ومش في الافتتاحي. الإرسال بفروق محتاج قبول صريح بسبب مكتوب.
+ *  - **الأشخاص:** رقم الملف هو رصيد أول المدة اللي بيظهر في المستحقات ويتصرف منه بعد الترحيل؛ ومرتب الموظف مابيتفترضش لشهر مالوش فيه سجلات.
  *  - متوازنة، ← اعتماد (محرك الاعتمادات، فصل المهام إلزامي) ← ترحيل قيد افتتاحي واحد (المدير المالي، غير اللي جهّزها).
  *  - بعد الترحيل: المستندات قبل التاريخ مغطّاة بالافتتاحي (مابتتولّدش، والمطابقة مابتعدّهاش «مش مترحّلة»).
  */
@@ -101,7 +104,7 @@ export class OpeningService implements OnModuleInit {
     for (const p of c.people.worker) add('worker', p, laborRow(c, 'worker', p, undefined, prev).bal);
     for (const p of c.people.driver) add('driver', p, laborRow(c, 'driver', p, undefined, prev).bal);
     for (const p of c.people.supervisor) add('supervisor', p, supervisorStatement(c, p, undefined, prev, true).ownBal);
-    for (const p of c.people.employee) add('employee', p, employeeRow(c, p, undefined, prev).bal);
+    for (const p of c.people.employee) add('employee', p, employeeBalance(c, p, prev));
     for (const p of c.people.equipment) add('equipment', p, equipmentRow(c, p, undefined, prev).bal);
     return out;
   }
@@ -114,7 +117,7 @@ export class OpeningService implements OnModuleInit {
     const byId = new Map(accounts.map((a) => [a.id, a]));
     const rows: J[] = bal.filter((b) => !b.balance.isZero()).map((b) => ({
       accountCode: byKey.get(b.key)?.code || '', costCenterCode: '', partyType: b.partyType, partyRef: b.partyId, partyName: b.name,
-      debit: b.balance.isNegative() ? b.balance.neg().toFixed(2) : '', credit: b.balance.isNegative() ? '' : b.balance.toFixed(2), description: `رصيد ${PARTY_LABELS[b.partyType]} في البرنامج`, evidence: '',
+      debit: b.balance.isNegative() ? exact(b.balance.neg()) : '', credit: b.balance.isNegative() ? '' : exact(b.balance), description: `رصيد ${PARTY_LABELS[b.partyType]} في البرنامج`, evidence: '',
     }));
     for (const t of treasuries) rows.push({ accountCode: byId.get(t.account_id)?.code || '', costCenterCode: '', partyType: '', partyRef: '', partyName: '', debit: '', credit: '', description: 'رصيد الخزنة / البنك (من الجرد أو كشف البنك)', evidence: '' });
     return { asOf: s.as_of, columns: ['accountCode', 'costCenterCode', 'partyType', 'partyRef', 'partyName', 'debit', 'credit', 'description', 'evidence'], rows };
@@ -182,7 +185,7 @@ export class OpeningService implements OnModuleInit {
     for (const x of extra) { const k = `${x.type}:${x.id}`; totals.set(k, { partyType: x.type, partyId: x.id, name: names.get(k) ?? x.id, code: '', key: '', balance: Money.zero() }); }
     // العميل رصيده الطبيعي مدين فبيتعرض موجب لما يكون لينا
     const rows = [...totals].map(([k, b]) => {
-      const side = (m: Money) => (partySide(b.partyType) === 'debit' ? m.neg() : m).toFixed(2);
+      const side = (m: Money) => exact(partySide(b.partyType) === 'debit' ? m.neg() : m);
       const o = open.get(k) ?? Money.zero(), diff = o.minus(b.balance);
       return { partyType: b.partyType, partyLabel: PARTY_LABELS[b.partyType], partyId: b.partyId, name: b.name, system: side(b.balance), opening: side(o), difference: side(diff), ok: diff.abs().round(2).isZero() };
     }).filter((r) => r.system !== '0.00' || r.opening !== '0.00');
@@ -199,8 +202,8 @@ export class OpeningService implements OnModuleInit {
     return {
       id: s.id, asOf: s.as_of, status: s.status, statusLabel: labelOf(JOURNAL_STATUSES, s.status), journalId: s.journal_id, approvalRequestId: s.approval_request_id,
       acceptedDifferences: s.accepted_differences, differencesReason: s.differences_reason, createdBy: users.get(s.created_by) || '', postedBy: s.posted_by ? users.get(s.posted_by) || '' : '', postedAt: s.posted_at, cancelReason: s.cancel_reason, rev: s.row_version,
-      lines: lines.map((l) => ({ lineNo: l.line_no, accountCode: l.account_code, accountName: l.account_name, costCenterCode: l.cc_code, partyType: l.party_type, partyId: l.party_id, partyLabel: l.party_type ? PARTY_LABELS[l.party_type] ?? '' : '', partyName: l.party_id ? partyNames.get(`${l.party_type}:${l.party_id}`) ?? l.party_id : '', debit: Money.of(l.debit).toFixed(2), credit: Money.of(l.credit).toFixed(2), description: l.description, evidence: l.evidence })),
-      totals: { debit: d.toFixed(2), credit: c.toFixed(2), difference: d.minus(c).toFixed(2), balanced: d.eq(c) && !d.isZero() },
+      lines: lines.map((l) => ({ lineNo: l.line_no, accountCode: l.account_code, accountName: l.account_name, costCenterCode: l.cc_code, partyType: l.party_type, partyId: l.party_id, partyLabel: l.party_type ? PARTY_LABELS[l.party_type] ?? '' : '', partyName: l.party_id ? partyNames.get(`${l.party_type}:${l.party_id}`) ?? l.party_id : '', debit: exact(Money.of(l.debit)), credit: exact(Money.of(l.credit)), description: l.description, evidence: l.evidence })),
+      totals: { debit: exact(d), credit: exact(c), difference: exact(d.minus(c)), balanced: d.eq(c) && !d.isZero() },
       check: lines.length ? await this.check(s, lines) : null,
     };
   }

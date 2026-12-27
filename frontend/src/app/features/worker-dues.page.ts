@@ -105,6 +105,7 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
             @if (c.legacyDue !== +c.due) { <div id="duesDiff" style="margin:-4px 0 12px;font-size:12.5px;color:var(--ink-soft);">التكلفة بالحساب الجديد للمعدات (DEC-0140) — بالحساب القديم: {{ fmtMoney(c.legacyDue) }}</div> }
           } @else {
           <div class="stats-row" style="margin-bottom:12px;" id="duesCards">
+            @if (t().openingDate) { <div class="stat-card" id="duesOpening"><div class="num">{{ fmtNew(c.opening) }}</div><div class="lbl">رصيد أول المدة ({{ fmtDate(t().openingDate) }})</div></div> }
             <div class="stat-card"><div class="num">{{ fmtNew(c.due) }}</div><div class="lbl">{{ tab() === 'supervisors' ? 'إجمالي المستحقات' : 'المستحق' }}</div></div>
             <div class="stat-card"><div class="num">{{ fmtMoney(c.paid) }}</div><div class="lbl">المدفوع</div></div>
             <div class="stat-card" [class.debt]="+c.bal > 0"><div class="num">{{ fmtNew(c.bal) }}</div><div class="lbl">المتبقي</div></div>
@@ -116,11 +117,11 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
         <div class="table-wrap" [style.overflow]="tab() === 'supervisors' ? 'auto' : null"><table class="data-table" id="duesTable">
           <thead><tr>
             @switch (tab()) {
-              @case ('workers') { <th>الكود</th><th>الاسم</th><th>المشرف</th><th>اليومية</th><th>أيام العمل</th><th>غياب</th><th>بدلات ومكافآت</th><th>المستحق</th><th>خصم / جزاء</th><th>المصاريف</th><th>المدفوع</th><th>المتبقي</th><th>حالة</th><th></th> }
-              @case ('supervisors') { <th>الكود</th><th>الاسم</th><th>اليومية</th><th>أيام</th><th>بدلات ومكافآت</th><th>مستحق المشرف</th><th>مستحق العمال</th><th>مصاريف</th><th>معدات</th><th>خصم / جزاء</th><th>المدفوع</th><th>المتبقي</th><th>حالة</th><th></th> }
-              @case ('drivers') { <th>الكود</th><th>الاسم</th><th>اليومية</th><th>أيام العمل</th><th>غياب</th><th>بدلات ومكافآت</th><th>المستحق</th><th>خصم / جزاء</th><th>المصاريف</th><th>المدفوع</th><th>المتبقي</th><th>حالة</th><th></th> }
-              @case ('equipment') { <th>الكود</th><th>الاسم</th><th>المشرف</th><th>تكلفة/س</th><th>أيام التشغيل</th><th>ساعات</th><th>بدلات ومكافآت</th><th>المستحق (تكلفة)</th><th>خصم / جزاء</th><th>المصاريف</th><th>المدفوع</th><th>المتبقي</th><th>حالة</th><th></th> }
-              @case ('employees') { <th>الكود</th><th>الاسم</th><th>القسم</th><th>الراتب</th><th>أيام العمل</th><th>غياب</th><th>بدلات ومكافآت</th><th>المستحق</th><th>خصم / جزاء</th><th>المصاريف</th><th>المدفوع</th><th>المتبقي</th><th>حالة</th><th></th> }
+              @case ('workers') { <th>الكود</th><th>الاسم</th><th>المشرف</th><th>اليومية</th><th>أيام العمل</th><th>غياب</th><th>بدلات ومكافآت</th><th>المستحق</th><th>خصم / جزاء</th><th>المصاريف</th><th>المدفوع</th>@if (t().openingDate) { <th>رصيد أول المدة</th> }<th>المتبقي</th><th>حالة</th><th></th> }
+              @case ('supervisors') { <th>الكود</th><th>الاسم</th><th>اليومية</th><th>أيام</th><th>بدلات ومكافآت</th><th>مستحق المشرف</th><th>مستحق العمال</th><th>مصاريف</th><th>معدات</th><th>خصم / جزاء</th><th>المدفوع</th>@if (t().openingDate) { <th>رصيد أول المدة</th> }<th>المتبقي</th><th>حالة</th><th></th> }
+              @case ('drivers') { <th>الكود</th><th>الاسم</th><th>اليومية</th><th>أيام العمل</th><th>غياب</th><th>بدلات ومكافآت</th><th>المستحق</th><th>خصم / جزاء</th><th>المصاريف</th><th>المدفوع</th>@if (t().openingDate) { <th>رصيد أول المدة</th> }<th>المتبقي</th><th>حالة</th><th></th> }
+              @case ('equipment') { <th>الكود</th><th>الاسم</th><th>المشرف</th><th>تكلفة/س</th><th>أيام التشغيل</th><th>ساعات</th><th>بدلات ومكافآت</th><th>المستحق (تكلفة)</th><th>خصم / جزاء</th><th>المصاريف</th><th>المدفوع</th>@if (t().openingDate) { <th>رصيد أول المدة</th> }<th>المتبقي</th><th>حالة</th><th></th> }
+              @case ('employees') { <th>الكود</th><th>الاسم</th><th>القسم</th><th>الراتب</th><th>أيام العمل</th><th>غياب</th><th>بدلات ومكافآت</th><th>المستحق</th><th>خصم / جزاء</th><th>المصاريف</th><th>المدفوع</th>@if (t().openingDate) { <th>رصيد أول المدة</th> }<th>المتبقي</th><th>حالة</th><th></th> }
             }
           </tr></thead>
           <tbody>
@@ -135,12 +136,13 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
                   @case ('equipment') { <td>{{ r.supervisorName }}</td><td>{{ fmtMoney(r.hourlyCost) }}</td><td>{{ fmtNum(r.days) }}</td><td>{{ fmtNum(r.hours) }}</td><td>{{ fmtMoney(r.extras) }}</td><td>{{ fmtNew(r.due) }}</td><td>{{ fmtMoney(r.penalty) }}</td><td>{{ fmtMoney(r.expenses) }}</td><td>{{ fmtMoney(r.paid) }}</td> }
                   @case ('employees') { <td>{{ r.departmentName }}</td><td>{{ fmtMoney(r.salary) }}</td><td>{{ fmtDays(r.days) }}</td><td>{{ fmtNum(r.absent) }}</td><td>{{ fmtMoney(r.extras) }}</td><td>{{ fmtNew(r.due) }}</td><td>{{ fmtMoney(r.penalty) }}</td><td>{{ fmtMoney(r.expenses) }}</td><td>{{ fmtMoney(r.paid) }}</td> }
                 }
+                @if (t().openingDate) { <td>{{ fmtNew(r.opening) }}</td> }
                 <td [style.color]="+r.bal > 0 ? 'var(--debt)' : ''"><strong>{{ fmtNew(r.bal) }}</strong></td>
                 <td>@if (r.paid > 0 && +r.bal <= 0) { <span class="dues-paid-badge">✓ تم الدفع</span> } @else { — }</td>
                 <td style="white-space:nowrap;">
                   <button type="button" class="btn btn-outline btn-sm btn-pay-row" [attr.data-id]="r.id" [disabled]="!canAdd" (click)="openPay('pay', r.id)">💵 دفع مستحق</button>{{ ' ' }}<button type="button" class="btn btn-outline btn-sm btn-pen-row" [attr.data-id]="r.id" [disabled]="!canAdd" (click)="openPay('penalty', r.id)">⚠️ خصم</button>{{ ' ' }}@if (tab() === 'supervisors') {{{ ' ' }}}                </td>
               </tr>
-            } @empty { <tr><td [attr.colspan]="tab() === 'drivers' ? 13 : 14" style="text-align:center;color:var(--ink-soft);padding:24px;">{{ tab() === 'employees' ? 'لا موظفين' : 'لا بيانات' }}</td></tr> }
+            } @empty { <tr><td [attr.colspan]="(tab() === 'drivers' ? 13 : 14) + (t().openingDate ? 1 : 0)" style="text-align:center;color:var(--ink-soft);padding:24px;">{{ tab() === 'employees' ? 'لا موظفين' : 'لا بيانات' }}</td></tr> }
           </tbody>
         </table></div>
         <div class="btn-row table-pager" [attr.data-pager]="pagerKey()" style="justify-content:space-between;align-items:center;margin-top:10px;flex-wrap:wrap;gap:8px;">

@@ -214,6 +214,7 @@ export class PersonPage implements OnInit {
   icon(n: string) { return /pdf/i.test(n) ? '📕' : /\.(png|jpe?g|gif|webp)$/i.test(n) ? '🖼️' : /\.(docx?|rtf)$/i.test(n) ? '📘' : /\.(xlsx?|csv)$/i.test(n) ? '📗' : '📄'; }
   tiles(f: R) {
     return [
+      ...(f.opening !== undefined ? [{ k: 'opening', i: '📂', l: `رصيد أول المدة (${fmtDate(f.openingDate)})`, v: f.opening, cls: '' }] : []),
       { k: 'due', i: '📅', l: 'المستحق الأساسي', v: f.due, cls: '' }, { k: 'bonus', i: '➕', l: 'بدلات ومكافآت', v: f.bonus, cls: 'plus' },
       { k: 'costs', i: '🧾', l: 'التكاليف (مستحقة له)', v: f.costs, cls: 'plus' }, { k: 'expenses', i: '🧮', l: 'المصاريف (تُخصم)', v: f.expenses, cls: 'minus' },
       { k: 'penalty', i: '⚠️', l: 'الخصومات والجزاءات', v: f.penalty, cls: 'minus' }, { k: 'paid', i: '💵', l: 'المدفوع / المستلم', v: f.paid, cls: 'ok' },

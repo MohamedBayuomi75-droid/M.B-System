@@ -4,6 +4,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
 import type { J } from './gl-rules';
 import { sharedDoc, sharedRows } from '../common/coalesce';
+import { loadPersonOpening, PersonOpening } from '../common/person-opening';
 
 const BCOLS = `id, doc_type, template_version, to_char(date_from, 'YYYY-MM-DD') AS date_from, to_char(date_to, 'YYYY-MM-DD') AS date_to, status, journal_count, total::text AS total,
   skipped, approval_request_id, created_by, posted_by, posted_at, cancel_reason, row_version, created_at`;
@@ -257,6 +258,9 @@ export class PostingRepository {
 
   /** تاريخ الأرصدة الافتتاحية المرحّلة (لو فيه) — المستندات قبله مغطّاة بالافتتاحي */
   async openingDate(em?: EntityManager): Promise<string | null> { return (await this.m(em).query(`SELECT to_char(min(as_of), 'YYYY-MM-DD') AS d FROM gl_opening_sets WHERE status = 'posted'`))[0]?.d ?? null; }
+
+  /** رصيد أول المدة للأشخاص من نفس القيد (المستحقات والمطابقة) */
+  personOpening(em?: EntityManager): Promise<PersonOpening | null> { return loadPersonOpening(em ?? this.ds.manager); }
 
   // ---------- 10.5 الاستحقاق والمطابقة
   /** 11.8: بترتيب الإنشاء زي شاشة المستحقات (المكررة = التانية وبعدها بترتيب الإنشاء)، وبرا الـ transaction القراية المتزامنة بتشارك استعلام واحد */

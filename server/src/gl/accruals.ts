@@ -1,5 +1,6 @@
 import { memoOn, stableMap } from '../common/coalesce';
 import { Money } from '../common/money';
+import type { PersonOpening } from '../common/person-opening';
 import { flagsOf, newNet } from '../dailies/dailies-rules';
 import { acrossPerson, attOf, Ctx, employeeRow, equipmentRow, laborRow, supervisorStatement, expenseAmount, costsOf } from '../dues/dues-rules';
 import { toInt } from '../dailies/dailies-rules';
@@ -31,12 +32,13 @@ export function duesCtx(rows: Record<string, { id: string; data: J; rev: number 
     flags: memoOn('flags', [rows.workerAttendance || [], rows.workers || [], rows.supervisors || [], rows.drivers || []], () => flagsOf(att, { worker: people.worker, supervisor: people.supervisor, driver: people.driver })),
   };
 }
+const NO_OPENING = {};
 /**
  * 11.8: سياق المستحقات واحد للمصفوفات المشتركة (sharedRows) — شاشة المستحقات (والمؤشرات) والمطابقة والاستحقاق بيستخدموا نفس الكائن،
  * فالفهارس والحسابات المحفوظة عليه (attDue …) بتتعمل مرة. لو المصفوفات اتحمّلت لوحدها (جوه transaction) بيتبني سياق جديد.
  */
-export function sharedDuesCtx(rows: Record<string, { id: string; data: J; rev: number }[]>, settingsDoc: { data: unknown } | null): Ctx {
-  return memoOn('duesCtx', [...DUES_COLLECTIONS.map((n) => rows[n] || []), settingsDoc ?? {}], () => duesCtx(rows, ((settingsDoc?.data as J) || {}) as J));
+export function sharedDuesCtx(rows: Record<string, { id: string; data: J; rev: number }[]>, settingsDoc: { data: unknown } | null, opening: PersonOpening | null = null): Ctx {
+  return memoOn('duesCtx', [...DUES_COLLECTIONS.map((n) => rows[n] || []), settingsDoc ?? {}, opening ?? NO_OPENING], () => ({ ...duesCtx(rows, ((settingsDoc?.data as J) || {}) as J), opening }));
 }
 export const DUES_COLLECTIONS = ['workers', 'supervisors', 'drivers', 'employees', 'equipment', 'workerAttendance', 'attendance', 'workerPayments', 'employeePenalties', 'costs', 'expenses', 'supervisorExpenses', 'equipmentDaily', 'payroll', 'departments'];
 
@@ -48,9 +50,9 @@ export function monthsBetween(fromYm: string, toYm: string): string[] {
   while (y < ty || (y === ty && m <= tm)) { out.push(`${y}-${pad(m)}`); m += 1; if (m > 12) { m = 1; y += 1; } }
   return out;
 }
-/** أول شهر فيه بيانات مستحقات (أيام، أو صرف، أو خصم، …) */
+/** أول شهر فيه بيانات مستحقات (أيام، أو صرف، أو خصم، أو تكلفة على شخص، …) */
 export function firstMonth(c: Ctx): string | null {
-  const dates = [...c.att, ...c.empAtt, ...c.pays, ...c.empPens, ...c.expenses, ...c.supExpenses, ...c.eqDaily].map((x) => String(x?.date || '')).filter((d) => /^\d{4}-\d{2}/.test(d)).sort();
+  const dates = [...c.att, ...c.empAtt, ...c.pays, ...c.empPens, ...c.costs.filter((x) => x?.personId), ...c.expenses, ...c.supExpenses, ...c.eqDaily].map((x) => String(x?.date || '')).filter((d) => /^\d{4}-\d{2}/.test(d)).sort();
   return dates.length ? dates[0].slice(0, 7) : null;
 }
 
@@ -62,7 +64,7 @@ export function accrualOf(c: Ctx, kind: AccKind, p: J, month: string, to: string
 /** للاختبار بس: الحساب المباشر من غير حفظ بين النسخ */
 export const accrualDirect = (c: Ctx, kind: AccKind, p: J, month: string, to: string) => accrualCalc(c, kind, p, month, to);
 function accrualCalc(c: Ctx, kind: AccKind, p: J, month: string, to: string): AccrualDoc | null {
-  const from = `${month}-01`;
+  const from = c.opening?.date.startsWith(month) ? c.opening.date : `${month}-01`; // شهر القطع بيبدأ من تاريخ القطع نفسه
   let base = Money.zero(), extras = Money.zero(), deductions = Money.zero(), advances = Money.zero();
   const byProject = new Map<string, Money>();
   const days = (k: 'worker' | 'driver' | 'supervisor') => {

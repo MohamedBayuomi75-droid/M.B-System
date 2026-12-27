@@ -163,7 +163,7 @@ export class PostingService implements OnModuleInit {
   }
 
   async assertAccrualStart(month: string, em?: Parameters<PostingRepository['rows']>[1]): Promise<void> {
-    const fm = firstMonth(await this.duesContext(em));
+    const c = await this.duesContext(em), fm = c.opening ? c.opening.date.slice(0, 7) : firstMonth(c); // بعد الافتتاحي: من شهر القطع حتى لو الشهر لسه من غير حركة (مرتبات)
     if (fm && month < fm) throw bad(`الاستحقاق مايبدأش قبل أول شهر فيه بيانات مستحقات (${fm}) — ابدأ الفترة من ${fm}-01`, 'BEFORE_FIRST_DATA');
   }
   /** مستندات النوع في الفترة اللي مالهاش قيد شغّال — كلها، أو مستند واحد بمعرّفه */
@@ -206,8 +206,8 @@ export class PostingService implements OnModuleInit {
   /** 11.8: القراية اللي شغّالة في نفس اللحظة بتشارك سياق واحد (coalesce) — جوه transaction بيتحمّل لوحده */
   private duesContext(em?: Parameters<PostingRepository['rows']>[1]) { return em ? this.buildDuesContext(em) : coalesce('posting:dues-ctx', () => this.buildDuesContext()); }
   private async buildDuesContext(em?: Parameters<PostingRepository['rows']>[1]) {
-    const [rows, doc] = await Promise.all([Promise.all(DUES_COLLECTIONS.map(async (n) => [n, await this.repo.rows(n, em)] as const)).then(Object.fromEntries), this.repo.settingsDoc(em)]);
-    return sharedDuesCtx(rows, doc);
+    const [rows, doc, opening] = await Promise.all([Promise.all(DUES_COLLECTIONS.map(async (n) => [n, await this.repo.rows(n, em)] as const)).then(Object.fromEntries), this.repo.settingsDoc(em), this.repo.personOpening(em)]);
+    return sharedDuesCtx(rows, doc, opening);
   }
 
   /**
@@ -314,8 +314,7 @@ export class PostingService implements OnModuleInit {
     simulate('worker-payment', upTo(wp), await this.repo.sourceIds('worker-payment', true), payKeys, prUnposted);
     simulate('worker-payment-reversal', await this.repo.unreversedDocs('worker-payment', 'workerPayments', asOf), new Set(), payKeys, prUnposted);
     simulate('expense-advance', upTo(await this.repo.rows('expenses')), await this.repo.sourceIds('expense-advance', true), payKeys, prUnposted);
-    const fm0 = firstMonth(c);
-    const start = od && fm0 && fm0 < od.slice(0, 7) ? od.slice(0, 7) : fm0;
+    const start = od ? od.slice(0, 7) : firstMonth(c);
     if (start && start <= asOf.slice(0, 7)) {
       for (const [docType, kinds] of Object.entries(ACCRUAL_TYPES)) {
         const posted = await this.repo.sourceIds(docType, true);
@@ -344,7 +343,8 @@ export class PostingService implements OnModuleInit {
     };
     // 12.5ب: أرصدة شاشة المستحقات لحد التاريخ (من غير الأستاذ) — مرة لكل نسخة بيانات
     // الموظف والمعدة مستحقهم بالشهور: من غير بداية الدالة بتحسب شهر واحد، فبنبدأ من نفس أول شهر بيستخدمه محرك الاستحقاق (غير كده يحصل فرق مش مفسّر)
-    const from0 = start ? `${start}-01` : undefined;
+    // بعد الافتتاحي: رصيد أول المدة + الحركة من تاريخ القطع (نفس رقم شاشة المستحقات) — dues-rules بتعملها لما مفيش بداية
+    const from0 = start && !(od && od <= asOf) ? `${start}-01` : undefined;
     const subBalances = memoResult(c, JSON.stringify(['rcBalances', asOf, from0]), () => [
       ...c.people.worker.map((p) => ['worker', p, laborRow(c, 'worker', p, undefined, asOf).bal] as const),
       ...c.people.driver.map((p) => ['driver', p, laborRow(c, 'driver', p, undefined, asOf).bal] as const),
