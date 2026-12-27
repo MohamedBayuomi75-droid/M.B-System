@@ -4,7 +4,7 @@ import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOkResponse, ApiOperation, ApiTa
 import type { Request, Response } from 'express';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../authz/decorators';
-import { AttachmentDto, AttachmentOwnerQueryDto } from './attachments.dto';
+import { AttachmentContentQueryDto, AttachmentDto, AttachmentOwnerQueryDto } from './attachments.dto';
 import { AttachmentsService, maxUploadBytes } from './attachments.service';
 
 @ApiTags('attachments')
@@ -38,9 +38,9 @@ export class AttachmentsController {
   }
 
   @Get(':id/content')
-  @ApiOperation({ summary: 'تنزيل مرفق', description: 'دايمًا كتنزيل (attachment) بنوعه الفعلي ومن غير تنفيذ في المتصفح.' })
-  async download(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request, @Res() res: Response): Promise<void> {
-    const { meta, content } = await this.svc.content(user, id, req);
+  @ApiOperation({ summary: 'تنزيل مرفق', description: 'دايمًا كتنزيل (attachment) بنوعه الفعلي ومن غير تنفيذ في المتصفح. preview=1 لنافذة المعاينة: نفس الملف ونفس الصلاحية، وبيتسجّل «معاينة» مش «تنزيل».' })
+  async download(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Query() q: AttachmentContentQueryDto, @Req() req: Request, @Res() res: Response): Promise<void> {
+    const { meta, content } = await this.svc.content(user, id, req, q.preview === '1');
     res.setHeader('Content-Type', meta.mime);
     res.setHeader('Content-Length', String(content.length));
     res.setHeader('Content-Disposition', `attachment; filename="${meta.filename.replace(/[^\x20-\x7e]|"/g, '_')}"; filename*=UTF-8''${encodeURIComponent(meta.filename)}`);

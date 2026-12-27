@@ -31,7 +31,7 @@ const ACTION: Record<string, string> = {
   'auth.password_changed': 'تغيير كلمة السر', 'auth.otp_required': 'طلب رمز التحقق', 'auth.recovery_code_used': 'استخدام رمز استرجاع', 'auth.refresh_reuse_detected': 'إعادة استخدام جلسة (مشبوه)',
   'auth.password_rehashed': 'تحديث تشفير كلمة السر',
   'users.create': 'إضافة مستخدم', 'users.reset_password': 'إعادة تعيين كلمة سر', 'users.doc_actions': 'تعديل صلاحيات المستندات', 'users.update': 'تعديل مستخدم', 'users.deactivate': 'إيقاف مستخدم',
-  'attachment.upload': 'رفع مرفق', 'attachment.download': 'تنزيل مرفق', 'attachment.rejected': 'رفض مرفق',
+  'attachment.upload': 'رفع مرفق', 'attachment.download': 'تنزيل مرفق', 'attachment.preview': 'معاينة مرفق', 'document.update': 'تعديل بيانات مستند', 'document.trash': 'نقل مستند للسلة', 'document.restore': 'استرجاع مستند من السلة', 'attachment.rejected': 'رفض مرفق',
   'module.cutover': 'نقل موديول للجداول', 'module.cutover.rollback': 'رجوع عن نقل موديول',
   'stock.issue_rejected': 'رفض صرف (رصيد سالب)', 'stock.item_delete_rejected': 'رفض حذف صنف عليه حركات', 'stock.movement_rejected': 'رفض حركة مخزن',
 };

@@ -15,4 +15,4 @@ export type DocAction = 'approve' | 'reject' | 'print' | 'export' | 'pay' | 'can
 export interface InboxItem { id: string; documentType: string; documentName: string; documentId: string; cycle: number; amount: string | null; status: string; currentLevel: number; submittedAt: string }
 export interface AppNotification { id: string; kind: string; title: string; body: string | null; entity: string | null; entityId: string | null; createdAt: string; readAt: string | null }
 export interface NotificationList { items: AppNotification[]; unread: number }
-export interface Attachment { id: string; filename: string; kind: string; size: number; createdAt: string; version: number; versionOf: string | null; supersededAt: string | null }
+export interface Attachment { id: string; filename: string; kind: string; size: number; createdAt: string; version: number; versionOf: string | null; supersededAt: string | null; docNo: string | null }

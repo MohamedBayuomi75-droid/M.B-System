@@ -1,3 +1,4 @@
+import { ARCHIVE_SECTIONS } from './archive-sections';
 import { LEGACY_NAV, LegacyNavSection } from './legacy-nav';
 
 /**
@@ -7,7 +8,7 @@ import { LEGACY_NAV, LegacyNavSection } from './legacy-nav';
 /** أسماء معتمدة بدل أسماء القايمة المولَّدة (2026-12-27): الكارت والشاشة وتبويب المتصفح بنفس الاسم */
 const RENAMED: Record<string, string> = {
   employees: 'الموظفون', equipment: 'المعدات والمركبات', transfers: 'حركة ونقل الموارد', expenses: 'المصروفات', workerDues: 'مستحقات الأفراد والمعدات',
-  'ledger.suppliers': 'الموردون', 'ledger.invoices': 'فواتير الموردين', 'clients.guarantees': 'خطابات الضمان', 'clients.comparison': 'مقارنة المقايسة بالمنفّذ', 'clients.crm': 'متابعة فرص العملاء',
+  'ledger.suppliers': 'الموردون', 'ledger.invoices': 'فواتير الموردين', 'clients.guarantees': 'خطابات الضمان', 'clients.comparison': 'مقارنة المقايسة بالمنفّذ', 'clients.crm': 'متابعة فرص العملاء', 'clients.archive': 'أرشيف العملاء',
   'gl.periods': 'الفترات المالية والإقفال', 'gl.treasury': 'أرصدة الخزائن والبنوك',
 };
 const NAMED: readonly LegacyNavSection[] = LEGACY_NAV.map((s) => ({ ...s, pages: s.pages.map(([k, l]) => [k, RENAMED[k] ?? l] as const) }));
@@ -38,6 +39,8 @@ export const WEB_ONLY_PAGES: readonly [string, string][] = [
   ['gl.pay', 'دفع جديد'],
   ['gl.bankrec', 'المطابقة البنكية'],
   ['hub.ledger', 'الدفتر العام'],
+  // الأرشيف المركزي: صفحة مجلدات لكل قسم
+  ...ARCHIVE_SECTIONS.map((s) => [s.key, s.label] as [string, string]),
 ];
 /** «المخازن والموردين» (طلب المستخدم 2026-12-22): بترتيب خط سير الشغل — المورد ثم الفاتورة ثم المخزن ثم المرتجع */
 const SUPPLY_PAGES = ['ledger.suppliers', 'ledger.invoices', 'warehouses.home', 'ledger.returns', 'ledger.quarterly'];
@@ -57,7 +60,8 @@ export const NAV_SECTIONS: readonly LegacyNavSection[] = [
   keep('safety'),
   { ...made('accounts', 'المحاسبة والحسابات', ACCOUNTING_PAGES), pages: ACCOUNTING_PAGES.map((k) => (k === 'costs' ? ['costs', 'التكاليف'] : page(k)) as [string, string]) },
   { ...keep('reports'), pages: [page('gl.statements'), ['gl.reports', 'دفتر الأستاذ وميزان المراجعة'], ...keep('reports').pages, page('reports.statements'), page('costs.all'), page('warehouses.reports')] },
-  keep('archive'),
+  // مجلدات الأقسام الأول، وبعدها صفحات الأرشيف اللي ليها شاشتها
+  { ...keep('archive'), pages: [...ARCHIVE_SECTIONS.map((s) => page(s.key)), ...['clients.archive', 'archive', 'accounts.archive', 'ledger.archive', 'warehouses.archive'].map(page)] },
   // قوالب الترحيل ومعالجة المستندات المتخطّاة: إعدادات متقدمة، مش شغل يومي
   { ...keep('settings'), pages: [...keep('settings').pages, page('gl.posting')] },
 ];

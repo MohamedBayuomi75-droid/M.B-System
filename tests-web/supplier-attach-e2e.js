@@ -31,6 +31,7 @@ function png() {
   eq(await page.locator('#attList li[data-id]').count(), 1, 'المرفق ظهر في القايمة');
   await page.click('.att-view'); await page.waitForSelector('#attPreview img'); ok(true, 'معاينة الصورة');
   ok(/^blob:/.test(await page.getAttribute('#attPreview img', 'src')), 'المعاينة من blob (من غير تنفيذ)');
+  await page.click('#docClose'); await page.waitForSelector('#attPreview', { state: 'detached' });
   await page.setInputFiles('#attCapture', { name: 'مسح.png', mimeType: 'image/png', buffer: png() }); await settle(800);
   eq(await page.locator('#attList li[data-id]').count(), 2, 'رفع من الكاميرا/المسح');
   await page.setInputFiles('#attUpload', { name: 'x.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('MZ....') }); await settle(400);

@@ -191,6 +191,70 @@
     ],
     "type": "object"
    },
+   "ArchiveOverviewDto": {
+    "properties": {
+     "sections": {
+      "items": {
+       "$ref": "#/components/schemas/ArchiveSectionDto"
+      },
+      "type": "array"
+     },
+     "total": {
+      "type": "number"
+     },
+     "trash": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "sections",
+     "total",
+     "trash"
+    ],
+    "type": "object"
+   },
+   "ArchiveSectionDto": {
+    "properties": {
+     "docs": {
+      "description": "المستندات اللي المستخدم يقدر يفتحها في القسم",
+      "type": "number"
+     },
+     "id": {
+      "enum": [
+       "company",
+       "projects",
+       "supply",
+       "equipment",
+       "subcontractors",
+       "safety",
+       "clients",
+       "hr",
+       "accounts"
+      ],
+      "type": "string"
+     },
+     "prefix": {
+      "enum": [
+       "CO",
+       "PRJ",
+       "ACC",
+       "SUP",
+       "SUB",
+       "EQP",
+       "HR",
+       "CLI",
+       "HSE"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "prefix",
+     "docs"
+    ],
+    "type": "object"
+   },
    "AssetActionDto": {
     "properties": {
      "reason": {
@@ -3367,13 +3431,45 @@
     ],
     "type": "object"
    },
+   "DocumentCanDto": {
+    "properties": {
+     "edit": {
+      "description": "بيانات المستند وإصدار أحدث",
+      "type": "boolean"
+     },
+     "trash": {
+      "description": "نقل للسلة واسترجاع",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "edit",
+     "trash"
+    ],
+    "type": "object"
+   },
    "DocumentDto": {
     "properties": {
+     "can": {
+      "$ref": "#/components/schemas/DocumentCanDto"
+     },
      "collection": {
       "type": "string"
      },
      "createdAt": {
       "type": "string"
+     },
+     "date": {
+      "description": "تاريخ الإصدار، وإلا تاريخ الرفع",
+      "type": "string"
+     },
+     "deletedAt": {
+      "nullable": true,
+      "type": "object"
+     },
+     "deletedBy": {
+      "nullable": true,
+      "type": "object"
      },
      "docNo": {
       "example": "SUP-2027-000001",
@@ -3391,6 +3487,16 @@
      "filename": {
       "type": "string"
      },
+     "folders": {
+      "example": [
+       "supplier:s1",
+       "project:p1"
+      ],
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
      "id": {
       "type": "string"
      },
@@ -3399,6 +3505,10 @@
       "type": "object"
      },
      "kind": {
+      "type": "string"
+     },
+     "owner": {
+      "description": "اسم السجل الأصلي",
       "type": "string"
      },
      "prefix": {
@@ -3421,11 +3531,19 @@
       },
       "type": "array"
      },
+     "protected": {
+      "description": "مربوط بسجل محاسبي معتمد أو مرحَّل: ممنوع من السلة، وإصدار أحدث بس",
+      "type": "boolean"
+     },
      "recordId": {
       "type": "string"
      },
      "size": {
       "type": "number"
+     },
+     "source": {
+      "description": "نوع السجل الأصلي بالعربي",
+      "type": "string"
      },
      "title": {
       "nullable": true,
@@ -3447,15 +3565,30 @@
      "docType",
      "issueDate",
      "expiryDate",
+     "date",
      "collection",
      "recordId",
+     "source",
+     "owner",
      "projectIds",
-     "createdAt"
+     "folders",
+     "protected",
+     "can",
+     "createdAt",
+     "deletedAt",
+     "deletedBy"
     ],
     "type": "object"
    },
    "DocumentListDto": {
     "properties": {
+     "docTypes": {
+      "description": "أنواع المستندات الموجودة (لفلتر النوع)",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
      "items": {
       "items": {
        "$ref": "#/components/schemas/DocumentDto"
@@ -3476,7 +3609,66 @@
      "total",
      "page",
      "pageSize",
+     "docTypes",
      "items"
+    ],
+    "type": "object"
+   },
+   "DocumentTrashDto": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/DocumentDto"
+      },
+      "type": "array"
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "total",
+     "items"
+    ],
+    "type": "object"
+   },
+   "DocumentVersionDto": {
+    "properties": {
+     "createdAt": {
+      "type": "string"
+     },
+     "createdBy": {
+      "nullable": true,
+      "type": "object"
+     },
+     "current": {
+      "type": "boolean"
+     },
+     "filename": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "size": {
+      "type": "number"
+     },
+     "version": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "id",
+     "version",
+     "filename",
+     "kind",
+     "size",
+     "createdAt",
+     "createdBy",
+     "current"
     ],
     "type": "object"
    },
@@ -3675,6 +3867,166 @@
     "required": [
      "itemId",
      "qty"
+    ],
+    "type": "object"
+   },
+   "FolderDetailDto": {
+    "properties": {
+     "code": {
+      "type": "string"
+     },
+     "docs": {
+      "type": "number"
+     },
+     "key": {
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "company",
+       "project",
+       "supplier",
+       "warehouse",
+       "equipment",
+       "driver",
+       "subcontractor",
+       "safety"
+      ],
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "subs": {
+      "items": {
+       "$ref": "#/components/schemas/FolderSubDto"
+      },
+      "type": "array"
+     },
+     "targets": {
+      "description": "أماكن الرفع المتاحة لصلاحية المستخدم (فاضية = عرض بس)",
+      "items": {
+       "$ref": "#/components/schemas/FolderTargetDto"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "key",
+     "kind",
+     "name",
+     "code",
+     "docs",
+     "subs",
+     "targets"
+    ],
+    "type": "object"
+   },
+   "FolderDto": {
+    "properties": {
+     "code": {
+      "type": "string"
+     },
+     "docs": {
+      "type": "number"
+     },
+     "key": {
+      "example": "supplier:s1",
+      "type": "string"
+     },
+     "lastDate": {
+      "description": "تاريخ آخر مستند",
+      "nullable": true,
+      "type": "object"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "key",
+     "name",
+     "code",
+     "docs",
+     "lastDate"
+    ],
+    "type": "object"
+   },
+   "FolderListDto": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/FolderDto"
+      },
+      "type": "array"
+     },
+     "kind": {
+      "enum": [
+       "company",
+       "project",
+       "supplier",
+       "warehouse",
+       "equipment",
+       "driver",
+       "subcontractor",
+       "safety"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "items"
+    ],
+    "type": "object"
+   },
+   "FolderSubDto": {
+    "properties": {
+     "docs": {
+      "type": "number"
+     },
+     "id": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "label",
+     "docs"
+    ],
+    "type": "object"
+   },
+   "FolderTargetDto": {
+    "properties": {
+     "autoKey": {
+      "example": "loc:main",
+      "nullable": true,
+      "type": "object"
+     },
+     "collection": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "recordId": {
+      "description": "null = مجلد المخزن لسه متفعّلش (بيتفعّل من archive-hub بالـ autoKey)",
+      "nullable": true,
+      "type": "object"
+     },
+     "sub": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "collection",
+     "recordId",
+     "label",
+     "sub",
+     "autoKey"
     ],
     "type": "object"
    },
@@ -4635,7 +4987,8 @@
         "gl.reconciliation",
         "gl.activation",
         "gl.assets",
-        "reports.statements"
+        "reports.statements",
+        "company.docs"
        ],
        "type": "string"
       },
@@ -4905,7 +5258,8 @@
        "gl.reconciliation",
        "gl.activation",
        "gl.assets",
-       "reports.statements"
+       "reports.statements",
+       "company.docs"
       ],
       "example": "payroll",
       "type": "string"
@@ -9302,7 +9656,7 @@
   },
   "/api/attachments/{id}/content": {
    "get": {
-    "description": "دايمًا كتنزيل (attachment) بنوعه الفعلي ومن غير تنفيذ في المتصفح.",
+    "description": "دايمًا كتنزيل (attachment) بنوعه الفعلي ومن غير تنفيذ في المتصفح. preview=1 لنافذة المعاينة: نفس الملف ونفس الصلاحية، وبيتسجّل «معاينة» مش «تنزيل».",
     "operationId": "AttachmentsController_download",
     "parameters": [
      {
@@ -9310,6 +9664,18 @@
       "name": "id",
       "required": true,
       "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "1 = فتح في نافذة المعاينة (للتسجيل في المراجعة)",
+      "in": "query",
+      "name": "preview",
+      "required": false,
+      "schema": {
+       "enum": [
+        "1"
+       ],
        "type": "string"
       }
      }
@@ -14810,6 +15176,45 @@
       }
      },
      {
+      "description": "قسم الأرشيف: مستندات بادئته ومعاها اللي في مجلداته",
+      "in": "query",
+      "name": "section",
+      "required": false,
+      "schema": {
+       "enum": [
+        "company",
+        "projects",
+        "supply",
+        "equipment",
+        "subcontractors",
+        "safety",
+        "clients",
+        "hr",
+        "accounts"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "description": "مجلد: النوع والمعرّف",
+      "in": "query",
+      "name": "folder",
+      "required": false,
+      "schema": {
+       "example": "supplier:s1",
+       "type": "string"
+      }
+     },
+     {
+      "description": "تقسيم جوه المجلد (من تفاصيل المجلد)",
+      "in": "query",
+      "name": "sub",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
       "description": "مستندات مشروع من كل الأقسام (بعد فلتر الصلاحيات)",
       "in": "query",
       "name": "projectId",
@@ -14835,11 +15240,39 @@
       }
      },
      {
-      "description": "بحث في الرقم والعنوان والنوع واسم الملف",
+      "description": "بحث في الرقم والعنوان والنوع واسم الملف واسم السجل الأصلي",
       "in": "query",
       "name": "q",
       "required": false,
       "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "نوع المستند بالظبط",
+      "in": "query",
+      "name": "docType",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "من تاريخ المستند (تاريخ الإصدار، وإلا تاريخ الرفع)",
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "example": "2027-01-01",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "example": "2027-12-31",
        "type": "string"
       }
      },
@@ -14880,13 +15313,195 @@
       "bearer": []
      }
     ],
-    "summary": "السجل المركزي للمستندات (بصلاحية السجل الأصلي لكل مستند)",
+    "summary": "السجل المركزي للمستندات والبحث الموحّد (بصلاحية السجل الأصلي لكل مستند)",
+    "tags": [
+     "v1 documents"
+    ]
+   }
+  },
+  "/api/v1/documents/folders": {
+   "get": {
+    "operationId": "DocumentsController_folders",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "enum": [
+        "company",
+        "project",
+        "supplier",
+        "warehouse",
+        "equipment",
+        "driver",
+        "subcontractor",
+        "safety"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "description": "بحث بالاسم أو الكود",
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FolderListDto"
+        }
+       }
+      },
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "المجلدات التلقائية لنوع (الشركة، المشروعات، الموردون، المخازن، المعدات، السائقون، مقاولو الباطن، السلامة)",
+    "tags": [
+     "v1 documents"
+    ]
+   }
+  },
+  "/api/v1/documents/folders/{key}": {
+   "get": {
+    "operationId": "DocumentsController_folder",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "example": "supplier:s1",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FolderDetailDto"
+        }
+       }
+      },
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مجلد واحد: التقسيم جواه وأماكن الرفع المتاحة (المستندات من القايمة بفلتر folder)",
+    "tags": [
+     "v1 documents"
+    ]
+   }
+  },
+  "/api/v1/documents/overview": {
+   "get": {
+    "operationId": "DocumentsController_overview",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ArchiveOverviewDto"
+        }
+       }
+      },
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "لوحة الأرشيف: الأقسام المتاحة بعدد المستندات، وعدد السلة",
+    "tags": [
+     "v1 documents"
+    ]
+   }
+  },
+  "/api/v1/documents/trash": {
+   "get": {
+    "operationId": "DocumentsController_trash",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DocumentTrashDto"
+        }
+       }
+      },
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "سلة المستندات (استرجاع بس، من غير حذف نهائي)",
     "tags": [
      "v1 documents"
     ]
    }
   },
   "/api/v1/documents/{id}": {
+   "delete": {
+    "operationId": "DocumentsController_moveToTrash",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "نقل المستند بكل إصداراته للسلة (مش حذف). مستندات السجلات المحاسبية المعتمدة أو المرحَّلة ممنوعة: 409 PROTECTED",
+    "tags": [
+     "v1 documents"
+    ]
+   },
    "patch": {
     "operationId": "DocumentsController_update",
     "parameters": [
@@ -14927,6 +15542,74 @@
      }
     ],
     "summary": "بيانات المستند: العنوان والنوع وتاريخ الإصدار والانتهاء (صلاحية تعديل السجل الأصلي)",
+    "tags": [
+     "v1 documents"
+    ]
+   }
+  },
+  "/api/v1/documents/{id}/restore": {
+   "post": {
+    "operationId": "DocumentsController_restore",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "استرجاع مستند من السلة بكل إصداراته وبنفس رقمه",
+    "tags": [
+     "v1 documents"
+    ]
+   }
+  },
+  "/api/v1/documents/{id}/versions": {
+   "get": {
+    "operationId": "DocumentsController_versions",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/DocumentVersionDto"
+         },
+         "type": "array"
+        }
+       }
+      },
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "كل إصدارات المستند (الأحدث الأول)",
     "tags": [
      "v1 documents"
     ]

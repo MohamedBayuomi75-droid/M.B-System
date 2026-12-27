@@ -1,5 +1,6 @@
 import { inject } from '@angular/core';
 import { Router, Routes } from '@angular/router';
+import { ARCHIVE_SECTIONS } from './core/archive-sections';
 import { authGuard, financeRulesGuard, manageUsersGuard, pageGuard } from './core/guards';
 import { ChangePasswordPage } from './features/change-password.page';
 import { ForbiddenPage, NotFoundPage } from './features/home.page';
@@ -87,6 +88,11 @@ export const routes: Routes = [
       { path: 'sites', canActivate: [pageGuard], data: { page: 'projects', skin: 'legacy' }, loadComponent: () => import('./features/sites.page').then((m) => m.SitesPage), title: 'المواقع' },
       { path: 'boq-catalog', canActivate: [pageGuard], data: { page: 'clients.boqs', skin: 'legacy' }, loadComponent: () => import('./features/boq-catalog.page').then((m) => m.BoqCatalogPage), title: 'كتالوج البنود' },
       { path: 'all-reports', canActivate: [pageGuard], data: { page: 'reports.all', skin: 'legacy' }, loadComponent: () => import('./features/all-reports.page').then((m) => m.AllReportsPage), title: 'التقارير الشاملة' },
+      // الأرشيف المركزي (المرحلة 2): قسم ← مجلد ← مستندات، والسلة. اللوحة والبحث المركزي في /section/archive
+      ...ARCHIVE_SECTIONS.map((s) => ({ path: 'archive/' + s.id, canActivate: [pageGuard], data: { page: s.key, section: s.id, skin: 'legacy' }, loadComponent: () => import('./features/archive-section.page').then((m) => m.ArchiveSectionPage), title: s.label })),
+      { path: 'archive/folder/:key', data: { skin: 'legacy' }, loadComponent: () => import('./features/archive-folder.page').then((m) => m.ArchiveFolderPage), title: 'مجلد الأرشيف' },
+      { path: 'archive/trash', data: { skin: 'legacy' }, loadComponent: () => import('./features/archive-trash.page').then((m) => m.ArchiveTrashPage), title: 'سلة المستندات' },
+      { path: 'archive', pathMatch: 'full', redirectTo: 'section/archive' },
       { path: 'warehouse-archive', canActivate: [pageGuard], data: { page: 'warehouses.archive', hub: 'warehouses', skin: 'legacy' }, loadComponent: () => import('./features/archive-hub.page').then((m) => m.ArchiveHubPage), title: 'أرشيف المخازن' },
       { path: 'accounts-archive', canActivate: [pageGuard], data: { page: 'accounts.archive', hub: 'accounts', skin: 'legacy' }, loadComponent: () => import('./features/archive-hub.page').then((m) => m.ArchiveHubPage), title: 'أرشيف الحسابات' },
       { path: 'client-archive', canActivate: [pageGuard], data: { page: 'clients.archive', skin: 'legacy' }, loadComponent: () => import('./features/client-archive.page').then((m) => m.ClientArchivePage), title: 'أرشيف العملاء' },

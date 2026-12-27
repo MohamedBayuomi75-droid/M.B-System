@@ -1,3 +1,5 @@
+import { ARCHIVE_SECTIONS } from './archive-sections';
+
 /**
  * جدول توجيه الصفحات (TARGET_ARCHITECTURE §7): لكل صفحة «legacy» (الواجهة الحالية /legacy/) أو «angular» (/app/).
  * نقل صفحة = تغيير سطر هنا بعد اعتماد المستخدم، والرجوع فوري بنفس الطريقة.
@@ -38,6 +40,9 @@ export const RECEIVABLE_PAGES = ['gl.reports', 'clients.collections', 'clients.a
 export const PAYABLE_PAGES = ['gl.reports', 'ledger.payments', 'ledger.suppliers', 'subcontractors.home', 'expenses', 'gl.assets', 'workerDues'];
 const OPEN_ITEMS_PAGES = [...new Set([...RECEIVABLE_PAGES, ...PAYABLE_PAGES])];
 export interface PageRoute { key: string; label: string; icon: string; target: 'angular'; path?: string; pilot?: boolean; manageUsers?: boolean; permission?: string; /** صفحة رئيسية: بتظهر لو المستخدم يقدر يعرض أي صفحة من دول */ anyOf?: readonly string[] }
+
+/** مجلدات الأرشيف المركزي: كل قسم بيتفتح بصلاحية أي صفحة من صفحاته */
+const ARCHIVE_ROUTES: readonly PageRoute[] = ARCHIVE_SECTIONS.map((s) => ({ key: s.key, label: s.label, icon: 'folder_open', target: 'angular', path: '/archive/' + s.id, anyOf: s.pages }));
 
 export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'dashboard', label: 'مركز المتابعة', icon: 'dashboard', target: 'angular', path: '/dashboard' },
@@ -107,6 +112,7 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'clients.archive', label: 'أرشيف العملاء', icon: 'folder_open', target: 'angular', path: '/client-archive' },
   { key: 'warehouses.archive', label: 'أرشيف المخازن', icon: 'folder_open', target: 'angular', path: '/warehouse-archive' },
   { key: 'accounts.archive', label: 'أرشيف الحسابات', icon: 'folder_open', target: 'angular', path: '/accounts-archive' },
+  ...ARCHIVE_ROUTES,
   { key: 'reports.all', label: 'التقارير الشاملة', icon: 'dashboard', target: 'angular', path: '/all-reports' },
   { key: 'reports.statements', label: 'كشوف الحسابات', icon: 'description', target: 'angular', path: '/account-statements' },
   { key: 'costs.all', label: 'تكاليف المشروعات والتشغيل', icon: 'request_quote', target: 'angular', path: '/all-costs', permission: 'costs' },

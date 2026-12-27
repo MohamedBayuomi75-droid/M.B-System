@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsOptional, IsString, IsUUID, Length, Matches } from 'class-validator';
+import { IsIn, IsOptional, IsString, IsUUID, Length, Matches } from 'class-validator';
 import { ID_RE } from '../data/data.dto';
 
 export class AttachmentOwnerQueryDto {
@@ -9,6 +9,11 @@ export class AttachmentOwnerQueryDto {
   @IsString() @Matches(ID_RE) recordId: string;
   @ApiProperty({ required: false, description: 'المرحلة 5: رفع إصدار جديد بدل مرفق موجود (القديم بيفضل محفوظ)' })
   @IsOptional() @IsUUID() replaces?: string;
+}
+
+export class AttachmentContentQueryDto {
+  @ApiProperty({ required: false, enum: ['1'], description: '1 = فتح في نافذة المعاينة (للتسجيل في المراجعة)' })
+  @IsOptional() @IsIn(['1']) preview?: string;
 }
 
 export class AttachmentDto {

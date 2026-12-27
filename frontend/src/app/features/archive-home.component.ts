@@ -1,0 +1,102 @@
+import { HttpClient } from '@angular/common/http';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { ARCHIVE_SECTIONS, REGISTER_SECTIONS } from '../core/archive-sections';
+import { fmtDate } from '../core/legacy-format';
+import { NavService } from '../core/nav.service';
+import { SessionService } from '../core/session.service';
+import { ArchiveOverview, DocPage, DOCS_API, Folder } from './archive.shared';
+import { BOARD_LOOK, SECTION_LOOK } from './board-look';
+import { Board, BoardChip, BoardsComponent } from './boards.component';
+import { DocumentListComponent } from './document-list.component';
+import { MbOption, MbSelectComponent } from './mb-select.component';
+
+const FIELDS = ['q', 'section', 'projectId', 'docType', 'from', 'to'] as const;
+type Filters = Record<(typeof FIELDS)[number], string>;
+const EMPTY: Filters = { q: '', section: '', projectId: '', docType: '', from: '', to: '' };
+/** صفحات الأرشيف الأقدم اللي بقت جوه كارت القسم بتاعها */
+const INSIDE: Record<string, string> = { 'ledger.archive': 'archive.supply', 'warehouses.archive': 'archive.supply' };
+
+/**
+ * لوحة الأرشيف: بحث مركزي واحد في كل المستندات (الفلاتر في الرابط، فالرجوع بيرجّع نفس النتيجة)، وتحته كروت الأقسام بعدد المستندات
+ * اللي المستخدم يقدر يفتحها فعلاً. أول ما يتكتب فلتر الكروت بتتبدّل بالنتائج.
+ */
+@Component({
+  selector: 'app-archive-home',
+  imports: [FormsModule, BoardsComponent, DocumentListComponent, MbSelectComponent],
+  styles: ':host { display: block; }',
+  template: `
+    <app-boards [icon]="look[0]" heading="الأرشيف" [sub]="look[1]" [boards]="active() ? null : cards()">
+      <div class="arc arc-search" id="arcSearchBar">
+        <label class="arc-f arc-grow"><span>بحث</span><input type="search" class="input" id="arcQ" placeholder="رقم المستند أو اسمه أو صاحبه" [(ngModel)]="f.q" (ngModelChange)="soon()" /></label>
+        <label class="arc-f"><span>القسم</span><mb-select inputId="arcSection" ariaLabel="القسم" [options]="sections()" [(ngModel)]="f.section" (ngModelChange)="apply()" /></label>
+        @if (projects().length) { <label class="arc-f"><span>المشروع</span><mb-select inputId="arcProject" ariaLabel="المشروع" [options]="projects()" [(ngModel)]="f.projectId" (ngModelChange)="apply()" /></label> }
+        <label class="arc-f"><span>النوع</span><mb-select inputId="arcType" ariaLabel="النوع" [options]="types()" [(ngModel)]="f.docType" (ngModelChange)="apply()" /></label>
+        <label class="arc-f arc-date"><span>من</span><input type="date" class="input gx-date" id="arcFrom" [attr.data-text]="text(f.from)" [(ngModel)]="f.from" (change)="apply()" /></label>
+        <label class="arc-f arc-date"><span>إلى</span><input type="date" class="input gx-date" id="arcTo" [attr.data-text]="text(f.to)" [(ngModel)]="f.to" (change)="apply()" /></label>
+        @if (active()) { <button type="button" class="btn btn-outline" id="arcClear" (click)="clear()">مسح البحث</button> }
+      </div>
+      @if (active(); as a) { <div class="arc" id="arcResults"><app-doc-list [query]="a" empty="مفيش مستندات مطابقة للبحث" (loaded)="onLoaded($event)" (changed)="count()" /></div> }
+    </app-boards>`,
+})
+export class ArchiveHomeComponent implements OnInit {
+  private readonly http = inject(HttpClient);
+  private readonly nav = inject(NavService);
+  private readonly session = inject(SessionService);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
+  readonly look = SECTION_LOOK['archive'];
+  readonly overview = signal<ArchiveOverview | null>(null);
+  readonly projects = signal<MbOption[]>([]);
+  private readonly docTypes = signal<string[]>([]);
+  private readonly hrTrash = signal<number | null>(null);
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  f: Filters = { ...EMPTY };
+
+  /** الفلاتر المكتوبة في الرابط؛ null = مفيش بحث (الكروت) */
+  readonly active = computed<Record<string, string> | null>(() => {
+    const p = this.params(), out: Record<string, string> = {};
+    for (const k of FIELDS) { const v = p.get(k)?.trim(); if (v) out[k] = v; }
+    return Object.keys(out).length ? out : null;
+  });
+  readonly sections = computed<MbOption[]>(() => { const on = new Map((this.overview()?.sections ?? []).map((s) => [s.id, s.docs])); return [{ value: '', label: 'كل الأقسام' }, ...REGISTER_SECTIONS.filter((s) => on.has(s.id)).map((s) => ({ value: s.id, label: s.label, count: on.get(s.id) }))]; });
+  readonly types = computed<MbOption[]>(() => { const cur = this.active()?.['docType']; return [{ value: '', label: 'كل الأنواع' }, ...[...new Set([...this.docTypes(), ...(cur ? [cur] : [])])].map((t) => ({ value: t, label: t }))]; });
+
+  readonly cards = computed<Board[]>(() => {
+    const s = this.nav.sections().find((x) => x.id === 'archive'); if (!s) return [];
+    const pages = this.nav.pagesOf(s), o = this.overview(), docs = new Map((o?.sections ?? []).map((x) => [x.id, x.docs]));
+    const inside = new Map<string, BoardChip[]>();
+    for (const p of pages) { const to = INSIDE[p.key]; if (to) inside.set(to, [...(inside.get(to) ?? []), { key: p.key, label: p.label, path: p.path }]); }
+    if (this.hrTrash() !== null) inside.set('archive', [{ key: 'hrTrash', label: 'سلة ملفات الأفراد', count: this.hrTrash()!, path: '/hr-archive', query: { view: 'trash' } }]);
+    const cards = pages.filter((p) => !INSIDE[p.key]).map((p): Board => {
+      const own = ARCHIVE_SECTIONS.find((x) => x.key === p.key), [icon, sub] = own ? [own.icon, own.sub] : BOARD_LOOK[p.key];
+      return { key: p.key, label: p.label, path: p.path!, icon, sub, unit: 'مستند', count: docs.get(REGISTER_SECTIONS.find((x) => x.key === p.key)!.id), chips: inside.get(p.key) };
+    });
+    if (this.session.me()?.permissions.deleteData) cards.push({ key: 'archive.trash', label: 'سلة المستندات', path: '/archive/trash', icon: '🗑️', sub: 'استرجاع المستندات المنقولة للسلة', unit: 'مستند', count: o?.trash });
+    return cards;
+  });
+
+  ngOnInit() {
+    const p = this.route.snapshot.queryParamMap;
+    for (const k of FIELDS) this.f[k] = p.get(k) ?? '';
+    void this.count();
+    if (this.session.can('projects', 'view')) void this.soft<{ items: Folder[] }>(`${DOCS_API}/folders?kind=project`).then((r) => { if (r?.items.length) this.projects.set([{ value: '', label: 'كل المشاريع' }, ...r.items.map((x) => ({ value: x.key.slice('project:'.length), label: x.name, count: x.docs }))]); });
+    if (this.session.can('archive', 'view')) void this.soft<{ trash: number }>('/api/v1/hr-archive').then((r) => r && this.hrTrash.set(r.trash));
+  }
+  /** الأعداد إضافة للعرض: لو الطلب فشل الكروت بتظهر من غير أرقام */
+  private async soft<T>(url: string): Promise<T | null> { try { return await firstValueFrom(this.http.get<T>(url)); } catch { return null; } }
+  async count() { const o = await this.soft<ArchiveOverview>(`${DOCS_API}/overview`); if (o) this.overview.set(o); }
+  onLoaded(d: DocPage) { this.docTypes.set(d.docTypes); }
+  text(v: string) { return fmtDate(v) || 'يوم/شهر/سنة'; }
+  soon() { clearTimeout(this.timer); this.timer = setTimeout(() => this.apply(), 350); }
+  apply() {
+    clearTimeout(this.timer);
+    const queryParams = Object.fromEntries(FIELDS.map((k) => [k, this.f[k].trim() || null]));
+    void this.router.navigate([], { relativeTo: this.route, queryParams, replaceUrl: !!this.active() });
+  }
+  clear() { this.f = { ...EMPTY }; this.docTypes.set([]); this.apply(); }
+}

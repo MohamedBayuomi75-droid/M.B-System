@@ -6,7 +6,7 @@ export const DOC_PREFIXES = ['CO', 'PRJ', 'ACC', 'SUP', 'SUB', 'EQP', 'HR', 'CLI
 export type DocPrefix = (typeof DOC_PREFIXES)[number];
 
 const EXACT: Record<string, DocPrefix> = {
-  'safety.items': 'HSE',
+  'safety.items': 'HSE', 'safety.docs': 'HSE',
   'stock.adjustments': 'SUP',
   'received-guarantees': 'CLI',
   projects: 'PRJ', 'project-steps': 'PRJ', projectDaily: 'PRJ', projectPlans: 'PRJ', sites: 'PRJ', transfers: 'PRJ', resourceTransfers: 'PRJ', customCards: 'PRJ',

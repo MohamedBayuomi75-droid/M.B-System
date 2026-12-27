@@ -250,6 +250,9 @@ jobs:
       - name: مركز الأرشيف والسلة (D3)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/archive-hub-e2e.js
+      - name: الأرشيف المركزي — المجلدات والمعاينة والإصدارات والسلة (المرحلة 2)
+        if: matrix.suite == 'web-app-security'
+        run: node tests-web/document-archive-e2e.js
       - name: مسار المشروع (الخطوات والمناقصة)
         if: matrix.suite == 'web-app-security'
         run: node tests-web/project-path-e2e.js

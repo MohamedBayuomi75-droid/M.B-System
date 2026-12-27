@@ -90,7 +90,7 @@ describe('document register (phase 1)', () => {
     expect((await list(admin, `?q=${no('SUP', 1)}`)).items[0]).toMatchObject({ version: 3, title: 'فاتورة توريد', expiryDate: '2027-03-01' });
   });
 
-  it('the database refuses to delete, trash or renumber a stored document', async () => {
+  it('the database refuses to delete or renumber any document, or to trash one of an accounting record', async () => {
     const q = (sql: string) => t.ds.query(sql, [inv1]);
     await expect(q('DELETE FROM attachments WHERE id = $1')).rejects.toThrow();
     await expect(q('UPDATE attachments SET deleted_at = now() WHERE id = $1')).rejects.toThrow();

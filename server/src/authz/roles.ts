@@ -26,6 +26,8 @@ export const PAGES = [
   'gl.posting', 'gl.opening', 'gl.statements', 'gl.reconciliation', 'gl.activation', 'gl.assets',
   // كشوف الحسابات الموحّدة (صفحة قراءة بس؛ كل endpoint بيفرض صلاحيته)
   'reports.statements',
+  // مستندات الشركة الرسمية والتراخيص (الأرشيف المركزي، المرحلة 2)
+  'company.docs',
 ] as const;
 /** مفتاح الصفحة الجديدة ← الصفحة الأم اللي بيورث منها لو مفيش تخصيص للمستخدم (يعني محدش بيفقد وصول ولا بياخد زيادة) */
 export const GL_PAGE_PARENT: Record<string, string> = { 'gl.posting': 'gl.journals', 'gl.opening': 'gl.journals', 'gl.assets': 'gl.journals', 'gl.statements': 'gl.reports', 'gl.reconciliation': 'gl.reports', 'reports.statements': 'accounts.reports' };
@@ -124,6 +126,8 @@ function glRole(manager: boolean): Permissions {
   for (const [k, parent] of Object.entries(GL_PAGE_PARENT)) p[k] = { ...p[parent] };
   // خطابات الضمان (الدفعة 5.1): الاتنين بيسجّلوا ويعدّلوا؛ والمدير المالي بيعتمد كمان (client-guarantees.guards)، واللي سجّل الحركة مايعتمدهاش
   p['clients.guarantees'] = perm(true, true, true, false);
+  // مستندات الشركة الرسمية: المدير المالي بيضيف ويحدّث؛ النقل للسلة للأدمن
+  if (manager) p['company.docs'] = perm(true, true, true, false);
   // بوابة التفعيل (في الإعدادات): المدير المالي بس (والأدمن) — مش بتتوارث من الفترات
   p['gl.activation'] = manager ? perm(true, true, true, false) : perm(false);
   return { editData: true, deleteData: manager, manageUsers: false, pages: p };
@@ -137,7 +141,7 @@ function build(): Record<RoleKey, Permissions> {
   hrPages.backup = perm(true);
   hrPages.users = perm(false);
   // قرار المستخدم 2026-12-13 (جدول الأقسام): الموارد البشرية في صفحاتها + تقارير الحسابات للعرض. مفيش موردين ولا عملاء ولا مخازن ولا سلامة ولا محاسبة عامة ولا تكاليف مشاريع
-  for (const k of PAGES) if (k === 'costs' || k === 'reports.all' || k === 'accounts.archive' || ['ledger.', 'clients.', 'warehouses.', 'safety.', 'gl.', 'subcontractors.'].some((x) => k.startsWith(x))) hrPages[k] = perm(false);
+  for (const k of PAGES) if (k === 'costs' || k === 'reports.all' || k === 'accounts.archive' || k === 'company.docs' || ['ledger.', 'clients.', 'warehouses.', 'safety.', 'gl.', 'subcontractors.'].some((x) => k.startsWith(x))) hrPages[k] = perm(false);
   hrPages['accounts.reports'] = perm(true);
   hrPages['reports.statements'] = { ...hrPages['accounts.reports'] }; // بيورث من الأم زي باقي المفاتيح الجديدة
 

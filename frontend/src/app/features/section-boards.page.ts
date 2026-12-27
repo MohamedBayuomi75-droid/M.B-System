@@ -6,6 +6,7 @@ import { firstValueFrom, map } from 'rxjs';
 import { NavService } from '../core/nav.service';
 import { SessionService } from '../core/session.service';
 import { AccountsHomeComponent } from './accounts-home.component';
+import { ArchiveHomeComponent } from './archive-home.component';
 import { BOARD_LOOK, SECTION_LOOK } from './board-look';
 import { Board, BoardsComponent } from './boards.component';
 import { TasksHubComponent } from './tasks-hub.component';
@@ -21,11 +22,12 @@ type Num = Record<string, number>;
 /** لوحات القسم (زي برنامج الديسكتوب): كارت لكل صفحة في القسم المستخدم يقدر يشوفها، وعليه عدد سجلاتها لو ليها عدد */
 @Component({
   selector: 'app-section-boards',
-  imports: [RouterLink, BoardsComponent, TasksHubComponent, AccountsHomeComponent],
+  imports: [RouterLink, BoardsComponent, TasksHubComponent, AccountsHomeComponent, ArchiveHomeComponent],
   template: `
     <div class="page hr-home">
       @if (section(); as s) {
         @if (s.id === 'accounts') { <app-accounts-home [counts]="counts()" /> }
+        @else if (s.id === 'archive') { <app-archive-home /> }
         @else {
           <app-boards [icon]="look()[0]" [heading]="s.label" [sub]="look()[1]" [boards]="s.id === 'tasks' ? null : cards()">
             @if (s.id === 'warehouses' && canAddWarehouse) { <a boardAction class="btn btn-primary btn-sm" id="btnBoardAddLoc" routerLink="/warehouses" [queryParams]="{ tab: 'locations', new: '1' }">+ مخزن جديد</a> }
@@ -71,8 +73,6 @@ export class SectionBoardsPage implements OnInit {
           { ...base, key: 'warehouses.items', id: null, label: 'الأصناف', icon: '📦', sub: 'إضافة الأصناف وتعديلها', count: undefined, query: { tab: 'items' } });
       }
     }
-    // سلة المهملات: مجلدات أشخاص أرشيف الموارد البشرية (استرجاع)
-    if (s.id === 'archive' && extra['hrTrash'] !== undefined) cards.push({ key: 'hrTrash', label: 'سلة المهملات', path: '/hr-archive', id: null, icon: '🗑️', sub: 'استرجاع الملفات المحذوفة', unit: 'عنصر', count: extra['hrTrash'], query: { view: 'trash' } });
     return cards;
   });
 
@@ -95,11 +95,6 @@ export class SectionBoardsPage implements OnInit {
       this.add({ 'reports.all': ALL_REPORTS.flatMap((x) => x.reps).filter((x) => (x.admin ? admin : !x.page || this.session.can(x.page))).length, 'accounts.reports': ACCOUNTS_REPORT_LINKS.length });
       const hr = can('reports') ? await this.soft<{ tabs?: unknown[] }>(`/api/v1/hr-reports?tab=expenses&year=${new Date().getFullYear()}&month=0`) : null;
       if (hr?.tabs) this.add({ reports: hr.tabs.length });
-    } else if (section === 'archive') {
-      if (can('archive')) void this.soft<{ kinds: { people: number }[]; trash: number }>('/api/v1/hr-archive').then((r) => r && this.add({ archive: r.kinds.reduce((n, k) => n + k.people, 0), hrTrash: r.trash }));
-      if (can('ledger.archive')) void this.soft<{ suppliers: { counts: { total: number } }[] }>('/api/v1/supplier-archive').then((r) => r && this.add({ 'ledger.archive': r.suppliers.filter((x) => x.counts.total > 0).length }));
-      if (can('clients.archive')) void this.soft<{ total: number }>('/api/v1/client-archive').then((r) => r && this.add({ 'clients.archive': r.total }));
-      for (const hub of ['warehouses', 'accounts']) if (can(`${hub}.archive`)) void this.soft<{ boards: { folders: number }[] }>(`/api/v1/archive-hub/${hub}`).then((r) => r && this.add({ [`${hub}.archive`]: r.boards.reduce((n, b) => n + b.folders, 0) }));
     } else if (section === 'warehouses' && can('warehouses.home')) {
       const [o, m] = await Promise.all([this.soft<{ locations: Loc[]; items: { balances: { locationId: string }[] }[] }>('/api/v1/warehouses'), this.soft<Move[]>('/api/v1/warehouses/movements')]);
       if (o && m) {

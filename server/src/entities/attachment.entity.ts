@@ -11,6 +11,7 @@ import { Check, Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn 
 @Index('uq_attachments_version', { synchronize: false }) // فهرس فريد على (coalesce(version_of,id), version) معرّف في migration 0007
 @Index('uq_attachments_doc_no', { synchronize: false })
 @Index('ix_attachments_expiry', { synchronize: false })
+@Index('ix_attachments_trash', { synchronize: false })
 export class AttachmentEntity {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column({ name: 'owner_collection', type: 'text', nullable: true }) ownerCollection: string | null;
@@ -29,6 +30,7 @@ export class AttachmentEntity {
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' }) createdAt: Date;
   @Column({ name: 'created_by', type: 'uuid', nullable: true }) createdBy: string | null;
   @Column({ name: 'deleted_at', type: 'timestamptz', nullable: true }) deletedAt: Date | null;
+  @Column({ name: 'deleted_by', type: 'uuid', nullable: true }) deletedBy: string | null;
   /** إصدارات المستند (المرحلة 5): الأصل version_of = null، والإصدارات بتشاور عليه */
   @Column({ name: 'version_of', type: 'uuid', nullable: true }) versionOf: string | null;
   @Column({ type: 'int', default: 1 }) version: number;

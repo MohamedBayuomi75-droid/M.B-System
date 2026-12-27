@@ -44,7 +44,7 @@ export class NavService {
   /** زر القسم: أكتر من صفحة = لوحات القسم، وصفحة واحدة = تفتح على طول */
   sectionLink(s: LegacyNavSection): NavLink {
     const pages = this.pagesOf(s);
-    if (pages.length > 1) {
+    if (pages.length > 1 || (s.id === 'archive' && pages.length)) { // الأرشيف: اللوحة فيها البحث المركزي حتى لو قسم واحد
       if (s.id === 'hr') {
         const hrHome = PAGE_ROUTES.find((p) => p.key === 'hrHome' && p.target === 'angular');
         if (hrHome?.path) return { key: 'hrHome', label: s.label, path: hrHome.path };
