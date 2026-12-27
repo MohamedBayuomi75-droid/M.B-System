@@ -66,7 +66,7 @@ describe('general ledger: parties, ledger, trial balance levels, comparison and 
     await t.ds.query(`UPDATE gl_journal_lines SET party_type = NULL, party_id = NULL WHERE journal_id = $1`, [ok.body.id]);
     expect(code2(await post(`${G}/journals/${ok.body.id}/submit`, { rev: ok.body.rev }, acc.token))).toEqual([400, 'PARTY_REQUIRED']);
     const opts = (await get(`${G}/journals/form-options`)).body.accounts.filter((a: { partyTypes: string[] }) => a.partyTypes.length).map((a: { code: string; partyRequired: boolean }) => [a.code, a.partyRequired]);
-    expect(opts).toEqual([['1221', true], ['1223', true], ['1241', true], ['1242', true], ['1243', true], ['2211', true], ['2212', true], ['2213', true], ['2221', true], ['2222', true], ['2223', false], ['2241', true]]);
+    expect(opts).toEqual([['1221', true], ['1223', true], ['1241', true], ['1242', true], ['1243', true], ['2211', true], ['2212', true], ['2213', true], ['2216', true], ['2221', true], ['2222', true], ['2223', false], ['2241', true]]);
   });
 
   it('party lists open for journals or reports, and nobody else', async () => {
