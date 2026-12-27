@@ -9,6 +9,8 @@ import { Check, Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn 
 @Index('ix_attachments_owner', ['ownerCollection', 'ownerId'])
 @Check('CHK_attachments_version_min', `"version" >= 1`)
 @Index('uq_attachments_version', { synchronize: false }) // فهرس فريد على (coalesce(version_of,id), version) معرّف في migration 0007
+@Index('uq_attachments_doc_no', { synchronize: false })
+@Index('ix_attachments_expiry', { synchronize: false })
 export class AttachmentEntity {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column({ name: 'owner_collection', type: 'text', nullable: true }) ownerCollection: string | null;
@@ -31,4 +33,10 @@ export class AttachmentEntity {
   @Column({ name: 'version_of', type: 'uuid', nullable: true }) versionOf: string | null;
   @Column({ type: 'int', default: 1 }) version: number;
   @Column({ name: 'superseded_at', type: 'timestamptz', nullable: true }) supersededAt: Date | null;
+  /** السجل المركزي للمستندات: رقم ثابت (نفسه لكل الإصدارات) وبيانات وصفية */
+  @Column({ name: 'doc_no', type: 'text', nullable: true }) docNo: string | null;
+  @Column({ name: 'doc_title', type: 'text', nullable: true }) docTitle: string | null;
+  @Column({ name: 'doc_type', type: 'text', nullable: true }) docType: string | null;
+  @Column({ name: 'issue_date', type: 'date', nullable: true }) issueDate: string | null;
+  @Column({ name: 'expiry_date', type: 'date', nullable: true }) expiryDate: string | null;
 }

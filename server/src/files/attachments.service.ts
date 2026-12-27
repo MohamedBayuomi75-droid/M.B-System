@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { Request } from 'express';
 import { DataSource } from 'typeorm';
@@ -7,13 +7,15 @@ import { hasPagePermission } from '../authz/effective-permissions';
 import type { AuthUser } from '../auth/auth.types';
 import { COLLECTIONS_MAP } from '../data/collections-map.generated';
 import { canRead, canWrite, inProjectScope } from '../data/policy';
+import { NumberingService } from '../numbering/numbering.service';
 import { AttachmentDto } from './attachments.dto';
+import { docScope, documentPrefix, formatDocNo } from './doc-prefix';
 import { DEFAULT_MAX_BYTES, inspectFile } from './file-inspector';
 
 export const maxUploadBytes = () => Math.round(Number(process.env.ATTACH_MAX_MB || 25) * 1024 * 1024) || DEFAULT_MAX_BYTES;
 
-interface Row { id: string; owner_collection: string; owner_id: string; filename: string; kind: string; mime: string; size_bytes: string; sha256: string; created_at: Date; version: number; version_of: string | null; superseded_at: Date | null }
-const toDto = (r: Row): AttachmentDto => ({ id: r.id, collection: r.owner_collection, recordId: r.owner_id, filename: r.filename, kind: r.kind, mime: r.mime, size: Number(r.size_bytes), sha256: r.sha256, createdAt: new Date(r.created_at).toISOString(), version: r.version ?? 1, versionOf: r.version_of ?? null, supersededAt: r.superseded_at ? new Date(r.superseded_at).toISOString() : null });
+interface Row { id: string; owner_collection: string; owner_id: string; filename: string; kind: string; mime: string; size_bytes: string; sha256: string; created_at: Date; version: number; version_of: string | null; superseded_at: Date | null; doc_no: string | null }
+const toDto = (r: Row): AttachmentDto => ({ id: r.id, collection: r.owner_collection, recordId: r.owner_id, filename: r.filename, kind: r.kind, mime: r.mime, size: Number(r.size_bytes), sha256: r.sha256, createdAt: new Date(r.created_at).toISOString(), version: r.version ?? 1, versionOf: r.version_of ?? null, supersededAt: r.superseded_at ? new Date(r.superseded_at).toISOString() : null, docNo: r.doc_no ?? null });
 /** مستندات العملاء الجديدة اللي تقبل مرفقات: اسم المجموعة (زي مسار الـ API) ← جدولها وصفحة صلاحيتها */
 export const CLIENT_DOC_OWNERS: Record<string, { table: string; page: string; noArchive?: boolean }> = {
   'client-contracts': { table: 'client_contracts', page: 'clients.contracts' }, 'client-certificates': { table: 'client_certificates', page: 'clients.invoices' },
@@ -22,7 +24,12 @@ export const CLIENT_DOC_OWNERS: Record<string, { table: string; page: string; no
   'general-expenses': { table: 'general_expenses', page: 'expenses' },
   'fixed-assets': { table: 'fixed_assets', page: 'gl.assets', noArchive: true }, 'received-guarantees': { table: 'received_guarantees', page: 'clients.guarantees' },
 };
-const COLS = 'id, owner_collection, owner_id, filename, kind, mime, size_bytes, sha256, created_at, version, version_of, superseded_at';
+/**
+ * مستندات الأشخاص (بطاقات، عقود، جزاءات…) سرية: صلاحية «عرض» بتاعة الربط (مدير المشروع، السلامة) مش كفاية،
+ * لازم تعديل صفحة الشخص أو صلاحية أرشيف الموارد البشرية.
+ */
+const PERSONNEL_OWNERS = new Set(['employees', 'supervisors', 'workers', 'drivers', 'personDocuments', 'resignedArchive', 'performanceReviews', 'leaves', 'employeePenalties', 'workerPenalties', 'payroll']);
+const COLS = 'id, owner_collection, owner_id, filename, kind, mime, size_bytes, sha256, created_at, version, version_of, superseded_at, doc_no';
 
 /**
  * المرفقات (الهيكل الأمني — المرحلة 2، S-5). الموديول الكامل وربطه بالواجهة في المرحلة 5.
@@ -30,7 +37,23 @@ const COLS = 'id, owner_collection, owner_id, filename, kind, mime, size_bytes, 
  */
 @Injectable()
 export class AttachmentsService {
-  constructor(@InjectDataSource() private readonly ds: DataSource, private readonly audit: AuditService) {}
+  constructor(@InjectDataSource() private readonly ds: DataSource, private readonly audit: AuditService, private readonly numbering: NumberingService) {}
+
+  /** هل المستخدم يقدر يقرا السجل المالك؟ (نفس فحص التنزيل — السجل المركزي بيفلتر بيه) */
+  async readable(user: AuthUser, collection: string, recordId: string): Promise<boolean> {
+    try {
+      await this.ownerOrThrow(user, collection, recordId, 'read');
+      return true;
+    } catch (e) {
+      if (e instanceof HttpException) return false;
+      throw e;
+    }
+  }
+
+  /** صلاحية تعديل السجل المالك (بيانات المستند الوصفية) */
+  writable(user: AuthUser, collection: string, recordId: string): Promise<void> {
+    return this.ownerOrThrow(user, collection, recordId, 'write');
+  }
 
   /** السجل المالك لازم يكون موجود ومش محذوف وفي نطاق المستخدم — وإلا 404 (مانكشفش وجوده) */
   private async ownerOrThrow(user: AuthUser, collection: string, recordId: string, mode: 'read' | 'write') {
@@ -50,6 +73,7 @@ export class AttachmentsService {
     if (CLIENT_DOC_OWNERS[collection]) return this.clientDocOwner(user, collection, recordId, mode);
     if (COLLECTIONS_MAP[collection] !== 'collection') throw new BadRequestException({ statusCode: 400, code: 'BAD_OWNER', message: 'مجموعة غير صالحة للمرفقات' });
     if (!canRead(user, collection)) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'ليس لديك صلاحية على هذه البيانات' });
+    if (mode === 'read' && PERSONNEL_OWNERS.has(collection) && !canWrite(user, collection, 'edit') && !hasPagePermission(user.permissions, 'archive', 'view')) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'مستندات العاملين لأصحاب صلاحية التعديل أو أرشيف الموارد البشرية' });
     if (mode === 'write' && !canWrite(user, collection, 'edit')) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'ليس لديك صلاحية تعديل هذه البيانات' });
     const [rec] = await this.ds.query(`SELECT data FROM legacy_records WHERE collection = $1 AND id = $2 AND deleted_at IS NULL`, [collection, recordId]);
     if (!rec) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'السجل غير موجود' });
@@ -147,9 +171,21 @@ export class AttachmentsService {
         `INSERT INTO attachments (owner_collection, owner_id, filename, mime, size_bytes, sha256, kind, content, created_by, version_of, version)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING ${COLS}`,
         [collection, recordId, r.filename, r.mime, r.size, r.sha256, r.kind, file.buffer, user.id, versionOf, version]);
-      return x;
+      // الرقم: الإصدار الجديد بياخد رقم الأصل وبياناته، والمستند الجديد بيتصرف له رقم جوه نفس المعاملة (NO_GAPS)
+      const [prev] = versionOf ? await em.query(`SELECT doc_no, doc_title, doc_type, issue_date, expiry_date FROM attachments WHERE id = $1`, [replaces]) : [];
+      let docNo: string | null = prev?.doc_no ?? null;
+      if (!docNo) {
+        const prefix = documentPrefix(collection);
+        const [{ year }] = await em.query(`SELECT to_char(now() AT TIME ZONE 'Africa/Cairo', 'YYYY') AS year`);
+        const root = versionOf ?? x.id;
+        docNo = formatDocNo(prefix, year, await this.numbering.issue(em, docScope(prefix, year), 'archive', root, user.id));
+        if (versionOf) await em.query(`UPDATE attachments SET doc_no = $2 WHERE (id = $1 OR version_of = $1) AND doc_no IS NULL`, [versionOf, docNo]);
+      }
+      await em.query(`UPDATE attachments SET doc_no = $2, doc_title = $3, doc_type = $4, issue_date = $5, expiry_date = $6 WHERE id = $1`,
+        [x.id, docNo, prev?.doc_title ?? null, prev?.doc_type ?? null, prev?.issue_date ?? null, prev?.expiry_date ?? null]);
+      return { ...x, doc_no: docNo };
     });
-    await this.audit.record({ action: 'attachment.upload', userId: user.id, username: user.username, entity: collection, entityId: recordId, details: { attachmentId: row.id, filename: r.filename, kind: r.kind, size: r.size, sha256: r.sha256, version: row.version, replaces: replaces ?? null }, req });
+    await this.audit.record({ action: 'attachment.upload', userId: user.id, username: user.username, entity: collection, entityId: recordId, details: { attachmentId: row.id, filename: r.filename, kind: r.kind, size: r.size, sha256: r.sha256, version: row.version, docNo: row.doc_no, replaces: replaces ?? null }, req });
     return toDto(row);
   }
 

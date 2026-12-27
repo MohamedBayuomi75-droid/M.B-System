@@ -92,10 +92,11 @@ describe('12.6 attachments verification tool', () => {
     let r = await verifyAttachments(t.ds);
     expect([r.problems.multipleLatest, r.details.versionOwnerMismatch]).toEqual([0, [ids.b2]]);
     await q(`UPDATE attachments SET owner_id = 'vi1' WHERE id = $1`, [ids.b2]);
+    // الحماية بتمنع تعليم المرفق محذوف: نعطّلها هنا عشان نحاكي ضرر حصل من برّه البرنامج
+    await q(`ALTER TABLE attachments DISABLE TRIGGER ALL`);
     await q(`UPDATE attachments SET deleted_at = now() WHERE id = $1`, [ids.b]); // المحذوف لسه موجود كأصل → مش مكسورة
     r = await verifyAttachments(t.ds);
     expect(r.problems.brokenVersion).toBe(0);
-    await q(`ALTER TABLE attachments DISABLE TRIGGER ALL`);
     await q(`UPDATE attachments SET version_of = gen_random_uuid() WHERE id = $1`, [ids.b2]);
     await q(`ALTER TABLE attachments ENABLE TRIGGER ALL`);
     r = await verifyAttachments(t.ds);

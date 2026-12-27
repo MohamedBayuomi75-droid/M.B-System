@@ -24,4 +24,5 @@ export class AttachmentDto {
   @ApiProperty({ description: 'رقم الإصدار' }) version: number;
   @ApiProperty({ nullable: true, description: 'معرّف الإصدار الأول' }) versionOf: string | null;
   @ApiProperty({ nullable: true }) supersededAt: string | null;
+  @ApiProperty({ nullable: true, example: 'SUP-2027-000001', description: 'رقم المستند الثابت في السجل المركزي' }) docNo: string | null;
 }

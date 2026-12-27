@@ -248,6 +248,12 @@
      "createdAt": {
       "type": "string"
      },
+     "docNo": {
+      "description": "رقم المستند الثابت في السجل المركزي",
+      "example": "SUP-2027-000001",
+      "nullable": true,
+      "type": "object"
+     },
      "filename": {
       "type": "string"
      },
@@ -302,7 +308,8 @@
      "createdAt",
      "version",
      "versionOf",
-     "supersededAt"
+     "supersededAt",
+     "docNo"
     ],
     "type": "object"
    },
@@ -3357,6 +3364,119 @@
      "key",
      "baseRev",
      "op"
+    ],
+    "type": "object"
+   },
+   "DocumentDto": {
+    "properties": {
+     "collection": {
+      "type": "string"
+     },
+     "createdAt": {
+      "type": "string"
+     },
+     "docNo": {
+      "example": "SUP-2027-000001",
+      "nullable": true,
+      "type": "object"
+     },
+     "docType": {
+      "nullable": true,
+      "type": "object"
+     },
+     "expiryDate": {
+      "nullable": true,
+      "type": "object"
+     },
+     "filename": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "issueDate": {
+      "nullable": true,
+      "type": "object"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "prefix": {
+      "enum": [
+       "CO",
+       "PRJ",
+       "ACC",
+       "SUP",
+       "SUB",
+       "EQP",
+       "HR",
+       "CLI",
+       "HSE"
+      ],
+      "type": "string"
+     },
+     "projectIds": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "recordId": {
+      "type": "string"
+     },
+     "size": {
+      "type": "number"
+     },
+     "title": {
+      "nullable": true,
+      "type": "object"
+     },
+     "version": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "id",
+     "docNo",
+     "prefix",
+     "version",
+     "filename",
+     "kind",
+     "size",
+     "title",
+     "docType",
+     "issueDate",
+     "expiryDate",
+     "collection",
+     "recordId",
+     "projectIds",
+     "createdAt"
+    ],
+    "type": "object"
+   },
+   "DocumentListDto": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/DocumentDto"
+      },
+      "type": "array"
+     },
+     "page": {
+      "type": "number"
+     },
+     "pageSize": {
+      "type": "number"
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "total",
+     "page",
+     "pageSize",
+     "items"
     ],
     "type": "object"
    },
@@ -7355,6 +7475,29 @@
      "project",
      "rev"
     ],
+    "type": "object"
+   },
+   "UpdateDocumentDto": {
+    "properties": {
+     "docType": {
+      "nullable": true,
+      "type": "object"
+     },
+     "expiryDate": {
+      "example": "2027-12-31",
+      "nullable": true,
+      "type": "object"
+     },
+     "issueDate": {
+      "example": "2027-01-01",
+      "nullable": true,
+      "type": "object"
+     },
+     "title": {
+      "nullable": true,
+      "type": "object"
+     }
+    },
     "type": "object"
    },
    "UpdateEquipmentDailyDto": {
@@ -14640,6 +14783,152 @@
     "summary": "تفويض من تاريخ لتاريخ، أو إلغاؤه",
     "tags": [
      "v1 delegations"
+    ]
+   }
+  },
+  "/api/v1/documents": {
+   "get": {
+    "operationId": "DocumentsController_list",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "prefix",
+      "required": false,
+      "schema": {
+       "enum": [
+        "CO",
+        "PRJ",
+        "ACC",
+        "SUP",
+        "SUB",
+        "EQP",
+        "HR",
+        "CLI",
+        "HSE"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "description": "مستندات مشروع من كل الأقسام (بعد فلتر الصلاحيات)",
+      "in": "query",
+      "name": "projectId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "collection",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "recordId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "بحث في الرقم والعنوان والنوع واسم الملف",
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page",
+      "required": false,
+      "schema": {
+       "default": 1,
+       "type": "number"
+      }
+     },
+     {
+      "in": "query",
+      "name": "pageSize",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "type": "number"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DocumentListDto"
+        }
+       }
+      },
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "السجل المركزي للمستندات (بصلاحية السجل الأصلي لكل مستند)",
+    "tags": [
+     "v1 documents"
+    ]
+   }
+  },
+  "/api/v1/documents/{id}": {
+   "patch": {
+    "operationId": "DocumentsController_update",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateDocumentDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DocumentDto"
+        }
+       }
+      },
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "بيانات المستند: العنوان والنوع وتاريخ الإصدار والانتهاء (صلاحية تعديل السجل الأصلي)",
+    "tags": [
+     "v1 documents"
     ]
    }
   },
