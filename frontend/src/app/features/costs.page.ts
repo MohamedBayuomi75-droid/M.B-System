@@ -39,7 +39,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
     @if (tab() === '__all') {
       <div class="page comp-costs" data-owner="costs">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-          <div><h2 class="page-title" style="margin:0;">تفصيل تكلفة المشاريع بالفئات وقيود الأستاذ</h2>
+          <div><h2 class="page-title" style="margin:0;">تكاليف المشروعات والتشغيل</h2>
           <p class="page-sub" style="margin:4px 0 0;">المشاريع بس، من غير مراكز التشغيل. عمالة ومعدات ووقود وصيانة ومصروفات وتكاليف وفواتير موردين وصرف مخازن، من غير حساب مزدوج</p></div>
         </div>
         <div class="filters-bar" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
@@ -287,7 +287,7 @@ export class CostsPage implements OnInit {
   readonly canEdit = this.session.can('costs', 'edit');
   readonly canDelete = this.session.can('costs', 'delete');
   readonly empty = EMPTY; readonly kindLab = KIND_LAB;
-  readonly kindsLab: Record<string, string> = { worker: 'العمال', supervisor: 'المشرفين', driver: 'السائقين', employee: 'الموظفين', equipment: 'المعدات والمركبات' };
+  readonly kindsLab: Record<string, string> = { worker: 'العمال', supervisor: 'المشرفون', driver: 'السائقون', employee: 'الموظفون', equipment: 'المعدات والمركبات' };
   readonly tab = signal('');
   readonly costTab = signal('projects');
   get canGx(): boolean { return this.session.can('expenses', 'view'); }

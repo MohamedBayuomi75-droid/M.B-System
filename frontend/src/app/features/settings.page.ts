@@ -12,7 +12,7 @@ interface Company { companyName: string; companyChairman: string; companyManager
 interface Doc { code: string; label: string }
 interface ReqDocs { kinds: Record<string, { docs: Doc[]; source: 'custom' | 'empty' | 'default' }> }
 
-const KINDS: [string, string][] = [['employee', 'موظفين'], ['worker', 'عمال'], ['supervisor', 'مشرفين'], ['driver', 'سائقين'], ['equipment', 'معدات ومركبات'], ['resigned', 'المستقيلين']];
+const KINDS: [string, string][] = [['employee', 'موظفين'], ['worker', 'عمال'], ['supervisor', 'مشرفين'], ['driver', 'سائقين'], ['equipment', 'المعدات والمركبات'], ['resigned', 'المستقيلين']];
 /** تبويبات الإعدادات القديمة اللي مش هنا، ورايحة فين (13م.0) */
 const ELSEWHERE: [string, string][] = [
   ['الأمان ووضع القراية بس', 'الصلاحيات بقت على السيرفر لكل مستخدم (شاشة المستخدمين). «عرض فقط» = دور'],

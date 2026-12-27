@@ -49,10 +49,10 @@ import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_IMPORTS, GL_MODALS } fro
 })
 export class GlReconciliationPage extends AccountingBase {
   readonly groups = [
-    { key: 'suppliers', id: 'glRecSup', title: 'الموردين', one: 'مورد', sub: 'الرصيد في الموردين' },
+    { key: 'suppliers', id: 'glRecSup', title: 'الموردون', one: 'مورد', sub: 'الرصيد في الموردين' },
     { key: 'customers', id: 'glRecCust', title: 'العملاء', one: 'عميل', sub: 'الرصيد في حسابات العملاء' },
-    { key: 'subcontractors', id: 'glRecSubs', title: 'مقاولي الباطن', one: 'مقاول', sub: 'الرصيد في حسابات المقاولين' },
-    { key: 'people', id: 'glRecPeople', title: 'العمالة والموظفين والمعدات', one: 'شخص / معدة', sub: 'الرصيد في المستحقات' },
+    { key: 'subcontractors', id: 'glRecSubs', title: 'مقاولو الباطن', one: 'مقاول', sub: 'الرصيد في حسابات المقاولين' },
+    { key: 'people', id: 'glRecPeople', title: 'العمالة والموظفون والمعدات', one: 'شخص / معدة', sub: 'الرصيد في المستحقات' },
   ] as const;
   sum(v: string[]) { return show6(sum6(v)); }
 }

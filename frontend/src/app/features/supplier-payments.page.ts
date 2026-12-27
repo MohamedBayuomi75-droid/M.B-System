@@ -37,7 +37,7 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
   template: `
     <div class="page">
     <div class="page-header" id="payHeader" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
-      <div><a class="page-back" id="payBack" routerLink="/hub/banks" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الخزاين والبنوك</a>
+      <div><a class="page-back" id="payBack" routerLink="/hub/banks" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الخزائن والبنوك</a>
         <h2 class="page-title" style="margin:0;">كل الدفعات</h2><p class="page-sub" style="margin:4px 0 0;">سجل شامل لكل الدفعات مع إمكانية ربط الدفعة بفاتورة أو تسجيلها كدفعة عامة</p></div>
       <div class="btn-row page-header-actions" id="payHeaderActions">
       <app-page-tools table="#payTable" title="دفعات الموردين" file="دفعات-الموردين.xlsx" />
@@ -226,7 +226,7 @@ export class SupplierPaymentsPage implements OnInit {
   extraText = (p: Pay) => (Array.isArray(p.extraFields) ? p.extraFields.filter((x) => x && x.value).map((x) => `${x.label}: ${x.value}`).join(' | ') : '');
   refBits = (p: Pay) => [p.transferRef ? `رقم التحويل: ${p.transferRef}` : '', this.extraText(p)].filter(Boolean).join(' | ');
 
-  /** الخزاين الشغّالة (10.3، د-8): الاختيار إلزامي من أول ما تتعرّف خزنة */
+  /** الخزائن الشغّالة (10.3، د-8): الاختيار إلزامي من أول ما تتعرّف خزنة */
   readonly treasuries = signal<TreasuryOption[]>([]); readonly treasuryText = treasuryText;
   private async loadTreasuries() { this.treasuries.set(await loadTreasuryOptions(this.http)); }
   private readonly qroute = inject(ActivatedRoute);

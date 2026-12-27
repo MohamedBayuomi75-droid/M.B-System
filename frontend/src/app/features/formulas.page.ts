@@ -23,7 +23,7 @@ const KIND: Record<string, string> = { new: 'جديد', logic: 'تعديل من�
   selector: 'app-formulas',
   imports: [FormsModule],
   template: `
-    <h1>إدارة القواعد المالية (Financial Rules Management)</h1>
+    <h1>إدارة القواعد المالية</h1>
     <p class="muted">المعادلات المقترحة مش معتمدة لحد قرار المدير المالي. المستند المرحّل بيحتفظ بإصدار المعادلة اللي اتحسب بيه، ومفيش إعادة احتساب.</p>
     @if (error()) { <div class="err" role="alert" id="frmError">{{ error() }}</div> }
     <table class="tbl" id="frmTable">

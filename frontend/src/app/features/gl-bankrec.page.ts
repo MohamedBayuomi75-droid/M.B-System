@@ -13,7 +13,7 @@ const money = (v: unknown) => Number(v || 0).toLocaleString('en-US', { minimumFr
 const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
 
 /**
- * المطابقة البنكية (لوحة جوه «الخزاين والبنوك»): قارن رصيد كشف البنك برصيد حساب البنك في الدفاتر.
+ * المطابقة البنكية (لوحة جوه «الخزائن والبنوك»): قارن رصيد كشف البنك برصيد حساب البنك في الدفاتر.
  * ورقة عمل للمراجعة بس (من غير تخزين): بتعرض الفرق والشيكات اللي لسه ما اتحصّلتش/ما اتصرفتش اللي بتفسّر جزء من الفروق.
  * الشيك الصادر مش بيخرج من حساب البنك في الدفاتر إلا لما إشعار البنك يتسجّل (أوراق الدفع)، والوارد مش بيدخله إلا بإشعار التحصيل.
  */
@@ -22,7 +22,7 @@ const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
   imports: [FormsModule, RouterLink],
   template: `
     <div class="page" id="brPage">
-      <div style="margin-bottom:14px;"><a class="page-back" routerLink="/hub/banks" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الخزاين والبنوك</a>
+      <div style="margin-bottom:14px;"><a class="page-back" routerLink="/hub/banks" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الخزائن والبنوك</a>
         <h2 class="page-title" style="margin:0;">⚖️ المطابقة البنكية</h2>
         <p class="page-sub" style="margin:4px 0 0;">قارن رصيد كشف البنك برصيد الحساب في الدفاتر (ورقة مراجعة — من غير تخزين)</p></div>
       @if (error()) { <div class="err" role="alert" id="brError">{{ error() }}</div> }

@@ -131,7 +131,7 @@ export class RevenuePage implements OnInit {
     { page: 'clients.invoices', path: '/client-certificates', label: 'المستخلصات' },
     { page: 'clients.collections', path: '/client-collections', label: 'التحصيلات' },
     { page: 'clients.accounts', path: '/client-accounts', label: 'حسابات العملاء' },
-    { page: 'clients.guarantees', path: '/client-guarantees', label: 'الضمانات' },
+    { page: 'clients.guarantees', path: '/client-guarantees', label: 'خطابات الضمان' },
   ]));
   readonly addLinks = computed(() => this.allowed([
     { page: 'clients.invoices', path: '/client-certificates', label: 'مستخلص أعمال' },

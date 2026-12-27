@@ -10,7 +10,7 @@ type R = any;
 const API = '/api/v1/client-comparison';
 
 /**
- * المقارنة وربط السلسلة (13م.6ز، DEC-0156 م-4) — بدل «المقارنة» القديمة (comparison.js). قراءة بس:
+ * مقارنة المقايسة بالمنفّذ (13م.6ز، DEC-0156 م-4) — بدل «المقارنة» القديمة (comparison.js). قراءة بس:
  * حصر ← مقايسة ← عقد ← مستخلصات ← تحصيلات، والمقارنة بند بند (بالكود وإلا بالاسم) بحسابات Money من السيرفر.
  */
 @Component({
@@ -18,7 +18,7 @@ const API = '/api/v1/client-comparison';
   imports: [FormsModule],
   template: `
     <div class="page" id="cmpPage">
-      <h2 class="page-title" style="margin:0 0 4px;">⚖️ المقارنة وربط السلسلة</h2>
+      <h2 class="page-title" style="margin:0 0 4px;">⚖️ مقارنة المقايسة بالمنفّذ</h2>
       <p class="page-sub" style="margin:0 0 14px;">حصر ← مقايسة / عقد ← مستخلصات ← تحصيلات</p>
       @if (error()) { <div class="alert alert-danger" id="cmpError">{{ error() }}</div> }
       <div class="card" style="padding:12px;margin-bottom:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;">

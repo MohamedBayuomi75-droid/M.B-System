@@ -45,7 +45,7 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
     <div class="page">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
       <div>
-      <h2 class="page-title" style="margin:0;">{{ isRet ? 'المرتجعات' : 'كل الفواتير' }}</h2>
+      <h2 class="page-title" style="margin:0;">{{ isRet ? 'المرتجعات' : 'فواتير الموردين' }}</h2>
       <p class="page-sub" style="margin:4px 0 0;">{{ isRet ? 'سجل المرتجعات عبر جميع الموردين — المرتجع بيخصم من حساب المورد' : 'سجل شامل لكل الفواتير عبر جميع الموردين — يتم التحقق تلقائياً من تكرار الفاتورة بمطابقة كل الأعمدة' }}</p>
       </div>
       <div class="btn-row page-header-actions">

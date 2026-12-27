@@ -35,7 +35,7 @@ const copy = (s: Supplier): Form => ({ ...s, openingBalance: moneyInput(s.openin
     <div class="layout">
       <div class="sidebar">
         <div class="sidebar-head">
-          <h3>الموردين</h3>
+          <h3>الموردون</h3>
           <input class="search-box" id="supSearch" placeholder="اسم، رقم ضريبي، سجل، هاتف، بريد..." autocomplete="off" [(ngModel)]="q" (ngModelChange)="load()" />
           <div style="display:flex;gap:6px;margin-top:8px;">
             <select id="supBalanceFilter" style="flex:1;min-width:0;font-size:12px;padding:5px 6px;" title="فلتر الرصيد (بقاعدة F-05)" [(ngModel)]="balFilter" (ngModelChange)="refreshView()">
@@ -240,7 +240,7 @@ export class SuppliersPage implements OnInit {
     } catch { /* الرصيد بيفضل «—» لو مالوش صلاحية */ }
   }
   readonly canAdd = this.session.can('ledger.suppliers', 'add'); readonly canEdit = this.session.can('ledger.suppliers', 'edit');
-  toolsSpec = (): ToolsSpec => ({ title: 'الموردين', file: 'الموردين.xlsx', head: ['الاسم', 'الرقم الضريبي', 'الهاتف', 'الرصيد (F-05)'], numCols: [3],
+  toolsSpec = (): ToolsSpec => ({ title: 'الموردون', file: 'الموردون.xlsx', head: ['الاسم', 'الرقم الضريبي', 'الهاتف', 'الرصيد (F-05)'], numCols: [3],
     rows: this.view().map((x) => [x.name, x.taxId, x.phone, this.bal(x.id)]) });
   q = '';
   readonly cf = signal<CfDef[]>([]);

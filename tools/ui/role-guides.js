@@ -30,7 +30,7 @@ const GUIDES = [
     ] },
   { role: 'hr', title: 'الموارد البشرية', intro: ['بيسجّل الموظفين والعمال والمشرفين والسائقين، والإجازات وحضور الموظفين.'],
     steps: [
-      { route: '/app/employees', wait: '.entity-dept-board, #btnAddEmployee', title: 'الموظفين', text: ['الموظفين متقسّمين بالإدارات. اضغط على الإدارة تشوف موظفيها.', '«+ إضافة موظف» بيفتح الفورم: الكود بيتولّد لوحده.'] },
+      { route: '/app/employees', wait: '.entity-dept-board, #btnAddEmployee', title: 'الموظفون', text: ['الموظفين متقسّمين بالإدارات. اضغط على الإدارة تشوف موظفيها.', '«+ إضافة موظف» بيفتح الفورم: الكود بيتولّد لوحده.'] },
       { route: '/app/workers', wait: '#wkBoards, #btnAddWorker', title: 'العمال', text: ['العمال متقسّمين بالمشاريع، ولكل عامل أجره اليومي ومشروعه.', 'تغيير الأجر بيأثر على اليوميات الجديدة بس، والقديمة بتفضل بأجرها.'] },
       { route: '/app/leaves', wait: '.shell-body router-outlet + *', title: 'الإجازات', text: ['طلب الإجازة بيتسجّل هنا، والرصيد بيتحسب لوحده.'] },
       { route: '/app/attendance', wait: '.shell-body router-outlet + *', title: 'حضور الموظفين', text: ['تسجيل الحضور والغياب للموظفين يوم بيوم.'] },
@@ -49,7 +49,7 @@ const GUIDES = [
     ] },
   { role: 'ledgerAccountant', title: 'محاسب دفتر الموردين', intro: ['بيسجّل فواتير الموردين ومرتجعاتهم والدفعات، وبيطلّع كشف حساب المورد.'],
     steps: [
-      { route: '/app/suppliers', wait: '#supNew', title: 'الموردين', text: ['قايمة الموردين برصيد كل واحد.'] },
+      { route: '/app/suppliers', wait: '#supNew', title: 'الموردون', text: ['قايمة الموردين برصيد كل واحد.'] },
       { route: '/app/supplier-invoices', wait: '#openAddInvoiceModalBtnGlobal', title: 'الفواتير', text: ['الكروت فوق: الإجماليات. والفلاتر: المورد، والسنة، والشهر، والحالة، و«متأخرة فقط».'] },
       { route: '/app/supplier-invoices', wait: '#openAddInvoiceModalBtnGlobal', click: '#openAddInvoiceModalBtnGlobal', title: 'إضافة فاتورة', text: ['اختار المورد، واكتب رقم فاتورته، والتاريخ، والأصناف.', 'نفس رقم الفاتورة لنفس المورد مش هيتقبل مرتين.', 'الفاتورة بتاخد رقم داخلي `PI-<السنة>-00001`.'] },
       { route: '/app/supplier-payments', wait: '#openAddPaymentPageBtn', title: 'الدفعات', text: ['الدفعة بتتربط بفاتورة أو تبقى دفعة على الحساب، والرصيد بيتحدّث على طول.'] },

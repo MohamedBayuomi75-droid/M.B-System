@@ -78,7 +78,7 @@ const VIEWS: readonly [View, string][] = [['income', 'قائمة الدخل'], [
             }
             @if (fsView() === 'cash') {
               @if (cf(); as c) {
-                <div class="section-title">قائمة التدفقات النقدية <span style="font-weight:600;font-size:12px;color:var(--ink-soft);">({{ c.from }} ← {{ c.to }})</span> <span class="badge {{ c.balanced ? 'badge-ok' : 'badge-err' }}" id="glCfBalanced">{{ c.balanced ? 'مطابقة لرصيد الخزاين' : 'مش مطابقة لرصيد الخزاين' }}</span></div>
+                <div class="section-title">قائمة التدفقات النقدية <span style="font-weight:600;font-size:12px;color:var(--ink-soft);">({{ c.from }} ← {{ c.to }})</span> <span class="badge {{ c.balanced ? 'badge-ok' : 'badge-err' }}" id="glCfBalanced">{{ c.balanced ? 'مطابقة لرصيد الخزائن' : 'مش مطابقة لرصيد الخزائن' }}</span></div>
                 <div style="margin-bottom:8px;"><app-page-tools table="#glCfTable" title="قائمة التدفقات النقدية" file="التدفقات-النقدية.xlsx" /></div>
                 <div class="table-wrap"><table class="data-table" id="glCfTable">
                 <thead><tr><th>البند</th><th>المبلغ</th>@if (period(c.previous)) { <th>{{ period(c.previous) }}</th><th>التغيّر</th> }</tr></thead>
@@ -88,7 +88,7 @@ const VIEWS: readonly [View, string][] = [['income', 'قائمة الدخل'], [
                     @if (period(c.previous)) { <td>{{ r.previous === undefined ? '' : money(r.previous) }}</td><td>{{ r.change ?? '' }}</td> }</tr>
                 }</tbody>
               </table></div>
-                <p class="muted" style="font-size:12px;margin:6px 0 0;">من القيود المرحّلة على الخزاين والبنوك والعُهد. التحويل بين الخزاين مش داخل لأنه مابيغيّرش النقدية.</p>
+                <p class="muted" style="font-size:12px;margin:6px 0 0;">من القيود المرحّلة على الخزائن والبنوك والعُهد. التحويل بين الخزائن مش داخل لأنه مابيغيّرش النقدية.</p>
               }
             }
           }

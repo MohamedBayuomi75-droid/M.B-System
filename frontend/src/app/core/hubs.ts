@@ -9,10 +9,10 @@ export interface HubDef { id: string; key: string; label: string; icon: string; 
 export const HUBS: readonly HubDef[] = [
   { id: 'revenue', key: 'hub.revenue', label: 'الإيرادات', icon: '📥', sub: 'التحصيلات وحسابات العملاء والمستخلصات',
     children: [{ key: 'clients.collections', moved: true }, { key: 'clients.accounts', moved: true }, { key: 'clients.invoices', ref: true }, { key: 'clients.guarantees', ref: true }] },
-  { id: 'payments', key: 'hub.payments', label: 'المستحقات', icon: '💳', sub: 'مستحقات العمال والمعدات ومقاولي الباطن (الدفع نفسه من الخزاين والبنوك)',
+  { id: 'payments', key: 'hub.payments', label: 'المستحقات', icon: '💳', sub: 'مستحقات العمال والمعدات ومقاولي الباطن (الدفع نفسه من الخزائن والبنوك)',
     children: [{ key: 'workerDues', moved: true }, { key: 'subcontractors.home', ref: true }] },
-  { id: 'banks', key: 'hub.banks', label: 'الخزاين والبنوك', icon: '🏦', sub: 'الحسابات والشيكات والتحويلات والدفع لأي طرف والمطابقة البنكية',
-    children: [{ key: 'gl.treasury', moved: true, label: 'الحسابات والأرصدة والسندات' }, { key: 'gl.cheques', moved: true }, { key: 'gl.transfers', moved: true }, { key: 'gl.pay', moved: true }, { key: 'gl.bankrec', moved: true }, { key: 'ledger.payments', moved: true, hidden: true }] },
+  { id: 'banks', key: 'hub.banks', label: 'الخزائن والبنوك', icon: '🏦', sub: 'الحسابات والشيكات والتحويلات والدفع لأي طرف والمطابقة البنكية',
+    children: [{ key: 'gl.treasury', moved: true, label: 'أرصدة الخزائن والبنوك' }, { key: 'gl.cheques', moved: true }, { key: 'gl.transfers', moved: true }, { key: 'gl.pay', moved: true }, { key: 'gl.bankrec', moved: true }, { key: 'ledger.payments', moved: true, hidden: true }] },
   { id: 'ledger', key: 'hub.ledger', label: 'الدفتر العام', icon: '📚', sub: 'الدليل ومراكز التكلفة والفترات والافتتاحي والمطابقة',
     children: ['gl.accounts', 'gl.costCenters', 'gl.periods', 'gl.opening', 'gl.reconciliation'].map((key) => ({ key, moved: true })) },
 ];

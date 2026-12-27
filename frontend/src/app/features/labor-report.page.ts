@@ -34,7 +34,7 @@ const KIND: Record<string, string> = { worker: 'عامل', supervisor: 'مشرف
       @if (projects().length) {
         <label style="font-size:13px;">المشروع <select id="lrProject" class="input" [(ngModel)]="f.projectId"><option value="">كل المشاريع</option>@for (p of projects(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }</select></label>
       }
-      <label style="font-size:13px;">النوع <select id="lrKind" class="input" [(ngModel)]="kind"><option value="">الكل</option><option value="worker">العمال</option><option value="supervisor">المشرفين</option><option value="driver">السواقين</option></select></label>
+      <label style="font-size:13px;">النوع <select id="lrKind" class="input" [(ngModel)]="kind"><option value="">الكل</option><option value="worker">العمال</option><option value="supervisor">المشرفون</option><option value="driver">السواقين</option></select></label>
       <label style="font-size:13px;"><input type="checkbox" id="lrPresentOnly" [(ngModel)]="presentOnly"> اللي حضروا بس</label>
       <button type="button" class="btn btn-primary btn-sm" id="lrApply" (click)="load()">تطبيق</button>
     </div>

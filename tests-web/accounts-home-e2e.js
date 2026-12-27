@@ -55,6 +55,32 @@ const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
     // الكارت كله بيفتح الصفحة، والوسم بيفتح شاشته هو
     await page.click('[data-board="workers"] .hrh-go', { force: true }); await page.waitForURL(/\/app\/workers$/); ok(true, 'الضغط في أي حتة في الكارت بيفتحه');
     await page.goto(url + '/app/section/accounts'); await page.click('[data-board="parties"] [data-chip="ledger.suppliers"]'); await page.waitForURL(/\/app\/suppliers$/); ok(true, 'وسم «الموردين» بيفتح الموردين');
+    // الأسماء الموحّدة (2026-12-27): الكارت = عنوان الشاشة = تبويب المتصفح
+    const clean = (t) => (t || '').replace(/\uFE0F/g, '').replace(/[^\p{L}\p{M}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+    const NAMES = {
+      'hr-home': { employees: 'الموظفون', supervisors: 'المشرفون' },
+      'section/clients': { 'clients.comparison': 'مقارنة المقايسة بالمنفّذ', 'clients.crm': 'متابعة فرص العملاء' },
+      'section/warehouses': { 'ledger.suppliers': 'الموردون', 'ledger.invoices': 'فواتير الموردين' },
+      'section/subcontractors': { 'subcontractors.home': 'مقاولو الباطن', 'subcontractors.certificates': 'مستخلصات مقاولي الباطن' },
+      'section/equipment': { equipment: 'المعدات والمركبات', transfers: 'حركة ونقل الموارد' },
+      'section/reports': { reports: 'تقارير الموارد البشرية', 'ledger.reports': 'تقارير الموردين', 'costs.all': 'تكاليف المشروعات والتشغيل', 'gl.reports': 'دفتر الأستاذ وميزان المراجعة' },
+      'section/archive': { archive: 'أرشيف الموارد البشرية' }, 'section/settings': { departments: 'الوظائف' },
+      'hub/ledger': { 'gl.periods': 'الفترات المالية والإقفال' }, 'hub/banks': { 'gl.treasury': 'أرصدة الخزائن والبنوك' }, 'hub/payments': { workerDues: 'مستحقات الأفراد والمعدات' },
+    };
+    for (const [p, names] of Object.entries(NAMES)) for (const [key, name] of Object.entries(names)) {
+      await page.goto(url + '/app/' + p); await page.waitForSelector(`[data-board="${key}"] .hrh-link`);
+      const card = clean(await page.innerText(`[data-board="${key}"] .hrh-link`)), want = clean(name);
+      await page.click(`[data-board="${key}"] .hrh-link`);
+      const got = await page.waitForFunction((w) => {
+        const c = (t) => (t || '').replace(/\uFE0F/g, '').replace(/[^\p{L}\p{M}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+        return c(document.title).startsWith(w) && [...document.querySelectorAll('h1, h2, h3')].some((h) => c(h.textContent) === w);
+      }, want, { timeout: 15000 }).then(() => true, () => false);
+      ok(card === want && got, 'الاسم واحد في الكارت والشاشة والتبويب: ' + name, { card, title: await page.title() });
+    }
+    await page.goto(url + '/app/section/clients'); await page.waitForSelector('[data-board="clients.guarantees"]'); ok(clean(await page.innerText('[data-board="clients.guarantees"] .hrh-link')) === 'خطابات الضمان', 'كارت خطابات الضمان');
+    await page.goto(url + '/app/worker-dues'); await page.waitForSelector('#duesBack'); ok(/المستحقات/.test(await page.innerText('#duesBack')), 'رابط الرجوع باسم «المستحقات»');
+    const nav = await page.innerText('#nav'); ok(nav.includes('المخازن والموردون') && nav.includes('مقاولو الباطن'), 'أسماء الأقسام في القايمة');
+    const seen = await page.evaluate(() => document.body.innerText); ok(!/الخزاين|الوظايف|معدات ومركبات/.test(seen), 'مفيش إملاء قديم');
   } finally { await browser.close(); }
   summary(errors);
 })().catch((e) => { console.error(e); process.exit(1); });

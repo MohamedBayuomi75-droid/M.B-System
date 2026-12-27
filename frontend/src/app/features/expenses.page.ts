@@ -18,7 +18,7 @@ type R = any;
 interface Tab { id: string; label: string; codes?: string }
 const EXPENSE_TABS: Tab[] = [
   { id: 'all', label: 'الكل', codes: '6' }, { id: 'office', label: 'المكتب والإدارية', codes: '612,613' }, { id: 'payroll', label: 'الرواتب ومنافع الإدارة', codes: '611' },
-  { id: 'tenders', label: 'المناقصات والتسويق', codes: '62' }, { id: 'finance', label: 'تمويلية وأخرى', codes: '64,65' }, { id: 'recurring', label: 'المصاريف الدورية' },
+  { id: 'tenders', label: 'المناقصات والتسويق', codes: '62' }, { id: 'finance', label: 'تمويلية وأخرى', codes: '64,65' }, { id: 'recurring', label: 'المصروفات الدورية' },
 ];
 export const COST_TABS: Tab[] = [{ id: 'projects', label: 'تكلفة وربحية المشاريع والتشغيل' }, { id: 'budget', label: 'الموازنة مقابل الفعلي' }];
 const COST_DOC_TABS: Tab[] = [...COST_TABS, { id: 'gx', label: 'سندات التكاليف (المجموعة 5)', codes: '5' }, { id: 'custody', label: 'عُهد المواقع والمشرفين' }];
@@ -163,7 +163,7 @@ const COST_DOC_TABS: Tab[] = [...COST_TABS, { id: 'gx', label: 'سندات ال�
                     <tbody>@for (l of c.lines; track $index) { <tr><td>{{ fmtDate(l.date) }}</td><td>{{ l.number }}</td><td>{{ money(l.debit) }}</td><td>{{ money(l.credit) }}</td></tr> } @empty { <tr><td colspan="4" style="text-align:center;color:var(--ink-soft);">مفيش حركة مرحَّلة لسه</td></tr> }</tbody></table></div>
                 </div>
               } @empty {
-                <p id="gxNoCustody">مفيش عُهد معرّفة. العُهدة خزنة من نوع «عُهدة» باسم المسؤول عنها. @if (canTreasury) { <a routerLink="/accounting/treasury">عرّف عُهدة من شاشة الخزاين</a> }</p>
+                <p id="gxNoCustody">مفيش عُهد معرّفة. العُهدة خزنة من نوع «عُهدة» باسم المسؤول عنها. @if (canTreasury) { <a routerLink="/accounting/treasury">عرّف عُهدة من شاشة الخزائن</a> }</p>
               }
             } @else { <p>{{ custodyError() || 'جاري التحميل…' }}</p> }
           }
@@ -497,12 +497,12 @@ export class ExpensesPage implements OnInit {
     if (auto) f.costCenterId = auto.id;
     else if (cur && it.centerKinds && !it.centerKinds.includes(cur.kind)) f.costCenterId = '';
   }
-  /** خزاين طريقة الدفع بأرصدتها؛ ولو مفيش اختيار يظهر الحساب الافتراضي برصيده */
+  /** خزائن طريقة الدفع بأرصدتها؛ ولو مفيش اختيار يظهر الحساب الافتراضي برصيده */
   payFrom(f: R): { id: string; label: string }[] {
     const list = this.gxTreasuries(f.payMethod).map((t) => ({ id: t.accountId as string, label: t.name + this.availText(t.available) }));
     return f.payAccountId ? list : [{ id: '', label: (list.length ? '' : 'مفيش خزنة معرّفة — ') + 'الحساب الافتراضي' + this.availText(this.gxo()?.defaults?.[f.payMethod]) }, ...list];
   }
-  /** كل الخزاين والبنوك والعُهد في قايمة واحدة للإدخال المجمّع؛ القيمة «طريقة الدفع:الحساب» */
+  /** كل الخزائن والبنوك والعُهد في قايمة واحدة للإدخال المجمّع؛ القيمة «طريقة الدفع:الحساب» */
   payGroups(): { label: string; items: { id: string; label: string }[] }[] {
     return this.gxPayMethods().filter((m) => m.code !== 'credit').map((m) => ({
       label: m.label, items: this.payFrom({ payMethod: m.code, payAccountId: this.firstTreasury(m.code) }).map((t) => ({ id: `${m.code}:${t.id}`, label: t.label })),
@@ -522,7 +522,7 @@ export class ExpensesPage implements OnInit {
     this.error.set('');
     void this.gxLoad();
     try { this.d.set(await firstValueFrom(this.http.get<R>('/api/v1/expenses'))); }
-    catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل المصاريف')); }
+    catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل المصروفات')); }
   }
   private gxHeaders() { return { headers: new HttpHeaders({ 'Idempotency-Key': `gx-${crypto.randomUUID()}` }) }; }
   async gxPanel(k: 'budgets') {

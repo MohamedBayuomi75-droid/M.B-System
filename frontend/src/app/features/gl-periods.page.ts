@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_IMPORTS, GL_MODALS } from './accounting.base';
 
-/** المحاسبة العامة — السنة المالية والفترات (صفحة مستقلة؛ كانت تبويب جوه accounting.page.ts) */
+/** المحاسبة العامة — الفترات المالية والإقفال (صفحة مستقلة؛ كانت تبويب جوه accounting.page.ts) */
 @Component({
   selector: 'app-gl-periods',
   imports: [...GL_IMPORTS],

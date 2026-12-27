@@ -123,7 +123,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   const p2err = []; p2.on('console', (m) => { if (m.type() === 'error') p2err.push(m.text()); });
   await p2.goto(url + '/app/login'); await p2.waitForSelector('input[type="password"]');
   await p2.fill('#username', 'fa_v'); await p2.fill('#password', 'Data#User#2026'); await p2.click('#loginBtn');
-  await p2.waitForTimeout(1500);
+  await p2.waitForURL((u) => !u.pathname.endsWith('/login'), { timeout: 20000 });
   await p2.goto(url + '/app/fuel-logs'); await p2.waitForSelector('#flTable', { timeout: 20000 }); await p2.waitForTimeout(300);
   ok(await p2.$('#btnAddFuel:disabled') && await p2.$('.btn-del-fl:disabled'), 'الوقود: مفيش إضافة ولا حذف');
   await p2.goto(url + '/app/hr-archive'); await p2.waitForSelector('#btnArchOpenTrash'); await p2.click('#btnArchOpenTrash'); await p2.waitForSelector('#archTrashTable');

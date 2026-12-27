@@ -13,7 +13,7 @@ const key = () => ({ headers: new HttpHeaders({ 'Idempotency-Key': `ui-${Date.no
 const API = '/api/v1/client-crm';
 
 /**
- * CRM العملاء (13م.6ز، DEC-0156 م-4) — بدل «CRM» القديمة (pages-crm.js): فرص مبيعات وأنشطة تواصل ومتابعات.
+ * متابعة فرص العملاء (13م.6ز، DEC-0156 م-4) — بدل «CRM» القديمة (pages-crm.js): فرص مبيعات وأنشطة تواصل ومتابعات.
  * OP-/AC- بدون فجوات، مفيش حذف (إلغاء بسبب)، والمتابعة المنجزة بتتعلّم. القيم بـ Money من `/api/v1/client-crm`.
  */
 @Component({
@@ -22,7 +22,7 @@ const API = '/api/v1/client-crm';
   template: `
     <div class="page" id="crmPage">
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-        <div><h2 class="page-title" style="margin:0;">🤝 CRM العملاء</h2><p class="page-sub" style="margin:4px 0 0;">فرص المبيعات · أنشطة التواصل والمتابعة</p></div>
+        <div><h2 class="page-title" style="margin:0;">🤝 متابعة فرص العملاء</h2><p class="page-sub" style="margin:4px 0 0;">فرص المبيعات · أنشطة التواصل والمتابعة</p></div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <button type="button" class="btn btn-outline" id="crmTabOpps" (click)="setTab('opps')">الفرص</button>
           <button type="button" class="btn btn-outline" id="crmTabActs" (click)="setTab('acts')">الأنشطة</button>
@@ -146,7 +146,7 @@ export class ClientCrmPage implements OnInit {
   fmtDate = fmtDate; money = money;
 
   async ngOnInit() {
-    try { this.o.set(await firstValueFrom(this.http.get<R>(`${API}/options`))); } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل CRM')); return; }
+    try { this.o.set(await firstValueFrom(this.http.get<R>(`${API}/options`))); } catch (err) { this.error.set(errorMessage(err, 'تعذر تحميل فرص العملاء')); return; }
     await this.reload();
   }
   setTab(t: 'opps' | 'acts') { this.tab.set(t); this.q = ''; void this.reload(); }

@@ -41,7 +41,7 @@ export const GL_HEAD_END = `
       @if (error() && !modal()) { <div class="err" role="alert" id="glError">{{ error() }}</div> }
 
 `;
-const GL_TITLES: Record<Tab, string> = { accounts: 'دليل الحسابات', costCenters: 'مراكز التكلفة', periods: 'السنة المالية والفترات', journals: 'القيود اليومية', reports: 'دفتر الأستاذ وميزان المراجعة', statements: 'القوائم المالية', treasury: 'الخزاين والبنوك', posting: 'قوالب الترحيل والمستندات المتخطّاة', recon: 'مطابقة الحسابات الفرعية', opening: 'الأرصدة الافتتاحية' };
+const GL_TITLES: Record<Tab, string> = { accounts: 'دليل الحسابات', costCenters: 'مراكز التكلفة', periods: 'الفترات المالية والإقفال', journals: 'القيود اليومية', reports: 'دفتر الأستاذ وميزان المراجعة', statements: 'القوائم المالية', treasury: 'أرصدة الخزائن والبنوك', posting: 'قوالب الترحيل والمستندات المتخطّاة', recon: 'مطابقة الحسابات الفرعية', opening: 'الأرصدة الافتتاحية' };
 
 /** النوافذ المشتركة (دليل الحسابات، مركز تكلفة، قيد، تفاصيل القيد، خزنة، دفعة ترحيل، قفل/فتح فترة) */
 export const GL_MODALS = `
@@ -344,7 +344,7 @@ export abstract class AccountingBase implements OnInit {
   fmtTime = fmtTime;
   readonly accRows = computed<P[]>(() => this.acc()?.rows || []);
   /** رابط الرجوع: الصفحة الرئيسية اللي الصفحة جواها (الدفتر العام) أو قسم التقارير */
-  back() { return this.tab() === 'reports' || this.tab() === 'statements' ? { path: '/section/reports', label: 'التقارير' } : this.tab() === 'posting' ? { path: '/section/settings', label: 'الإعدادات' } : this.tab() === 'treasury' ? { path: '/hub/banks', label: 'الخزاين والبنوك' } : this.tab() === 'journals' ? { path: '/section/accounts', label: 'المحاسبة والحسابات' } : { path: '/hub/ledger', label: 'الدفتر العام' }; }
+  back() { return this.tab() === 'reports' || this.tab() === 'statements' ? { path: '/section/reports', label: 'التقارير' } : this.tab() === 'posting' ? { path: '/section/settings', label: 'الإعدادات' } : this.tab() === 'treasury' ? { path: '/hub/banks', label: 'الخزائن والبنوك' } : this.tab() === 'journals' ? { path: '/section/accounts', label: 'المحاسبة والحسابات' } : { path: '/hub/ledger', label: 'الدفتر العام' }; }
   pageTitle() { return GL_TITLES[this.tab()]; }
   can(action: 'add' | 'edit' | 'delete') { return this.session.can(PAGE[this.tab()], action); }
 
@@ -517,7 +517,7 @@ export abstract class AccountingBase implements OnInit {
     } catch (err) { const m = errorMessage(err, 'تعذّر التنفيذ'); this.toast.show(m); this.error.set(m); } finally { this.saving.set(false); }
   }
 
-  // ---------- الخزاين
+  // ---------- الخزائن
   openTreasury(r: P | null) {
     this.error.set('');
     this.e = r ? { id: r.id, rev: r.rev, code: r.code, name: r.name, bankName: r.bankName, accountNo: r.accountNo, active: r.active, kind: r.kind, custodian: r.custodian } : { id: '', code: '', name: '', kind: 'cash', accountId: '', bankName: '', accountNo: '', custodian: '' };

@@ -53,7 +53,7 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
     @if (!tab()) {
       <div class="page">
         <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-          <div><a class="page-back" id="duesBack" routerLink="/hub/payments" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ المدفوعات</a><h2 class="page-title" style="margin:0;">المستحقات</h2><p class="page-sub" style="margin:4px 0 0;">اختر فئة — الأقسام مرتبطة بصفحات الناس والمعدات</p></div>
+          <div><a class="page-back" id="duesBack" routerLink="/hub/payments" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ المستحقات</a><h2 class="page-title" style="margin:0;">مستحقات الأفراد والمعدات</h2><p class="page-sub" style="margin:4px 0 0;">اختر فئة — الأقسام مرتبطة بصفحات الناس والمعدات</p></div>
           <div class="btn-row page-header-actions"><span class="page-export-bar" style="display:inline-flex;gap:6px;"></span></div>
         </div>
         <div class="board-grid exp-kind-boards" id="duesKinds">
@@ -310,7 +310,7 @@ export class WorkerDuesPage implements OnInit {
   private qTimer?: ReturnType<typeof setTimeout>;
   fmtNum = fmtNum; fmtMoney = fmtMoney; fmtNew = fmtNew; fmtDate = fmtDate; fmtDays = fmtDays; min = Math.min;
 
-  /** الخزاين الشغّالة (10.3، د-8): الصرف الفعلي بيختار الخزنة — إلزامي من أول ما تتعرّف خزنة */
+  /** الخزائن الشغّالة (10.3، د-8): الصرف الفعلي بيختار الخزنة — إلزامي من أول ما تتعرّف خزنة */
   readonly treasuries = signal<TreasuryOption[]>([]); readonly treasuryText = treasuryText;
   private async loadTreasuries() { this.treasuries.set(await loadTreasuryOptions(this.http)); }
   private readonly qroute = inject(ActivatedRoute);

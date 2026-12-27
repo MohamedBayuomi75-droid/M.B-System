@@ -111,7 +111,7 @@ export class RevenueOtherComponent implements OnInit {
       const o = await firstValueFrom(this.http.get<{ accounts: Record<string, { id: string; code: string; name: string }[]>; customers: Named[]; items: Named[]; locations: Named[] }>('/api/v1/revenue-invoices/options'));
       this.accounts.set(o.accounts); this.customers.set(o.customers); this.items.set(o.items); this.locations.set(o.locations);
     } catch (err) { this.error.set(errorMessage(err, 'تعذّر تحميل القوايم')); }
-    // من غير صلاحية الخزاين القايمة بتفضل فاضية، والسيرفر بيرفض البيع النقدي من غير خزنة
+    // من غير صلاحية الخزائن القايمة بتفضل فاضية، والسيرفر بيرفض البيع النقدي من غير خزنة
     this.treasuries.set(await loadTreasuryOptions(this.http));
   }
 

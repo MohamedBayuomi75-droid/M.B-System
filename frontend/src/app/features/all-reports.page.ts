@@ -11,12 +11,12 @@ export const ALL_REPORTS: Sec[] = [
   { id: 'projects', label: 'المشاريع والعملاء', icon: '🏗️', reps: [
     { label: 'تقرير المشاريع', desc: 'الموقف والتنفيذ والتأخير والتكلفة والميزانية والربحية لكل مشروع', path: '/reports/projects', icon: '📊', page: 'projects' },
     { label: 'تقارير العملاء والمشاريع', desc: 'العملاء والعقود والمستخلصات والتحصيلات والمقايسات', path: '/client-reports', icon: '🧾', page: 'clients.reports' },
-    { label: 'المقارنة وربط السلاسل', desc: 'مقارنة المقايسة بالعقد والحصر والمستخلصات', path: '/client-comparison', icon: '⚖️', page: 'clients.comparison' },
+    { label: 'مقارنة المقايسة بالمنفّذ', desc: 'مقارنة المقايسة بالعقد والحصر والمستخلصات', path: '/client-comparison', icon: '⚖️', page: 'clients.comparison' },
     { label: 'المواقع (قبل المشروع)', desc: 'مواقع وفرص بحالاتها وتحويلها لمشاريع', path: '/sites', icon: '📍', page: 'projects' },
   ] },
-  { id: 'suppliers', label: 'الموردين', icon: '🚚', reps: [
+  { id: 'suppliers', label: 'الموردون', icon: '🚚', reps: [
     { label: 'تقرير الموردين', desc: 'الرصيد وأعمار الفواتير المفتوحة وحركة الفترة لكل مورد', path: '/reports/suppliers', icon: '📈', page: 'ledger.reports' },
-    { label: 'تقارير الموردين الدورية', desc: 'تقارير ربع سنوية وإشعارات الخصم والمرتجعات', path: '/supplier-reports', icon: '🗓️', page: 'ledger.reports' },
+    { label: 'تقارير الموردين', desc: 'تقارير ربع سنوية وإشعارات الخصم والمرتجعات', path: '/supplier-reports', icon: '🗓️', page: 'ledger.reports' },
   ] },
   { id: 'hr', label: 'الموارد البشرية والعمالة', icon: '👷', reps: [
     { label: 'تقارير الموارد البشرية', desc: 'الأقسام والحضور والإجازات والأوراق الناقصة', path: '/hr-reports', icon: '🧑‍💼', page: 'reports' },

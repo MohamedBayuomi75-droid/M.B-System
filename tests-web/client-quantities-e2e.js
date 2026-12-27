@@ -28,7 +28,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.selectOption('#wsItemsBody tr:nth-child(1) .it-method', 'حجم');
   await page.fill('#wsItemsBody tr:nth-child(1) .it-len', '2.5'); await page.fill('#wsItemsBody tr:nth-child(1) .it-wid', '1.2'); await page.fill('#wsItemsBody tr:nth-child(1) .it-hei', '0.3');
   await page.fill('#wsItemsBody tr:nth-child(1) .it-cnt', '4'); await page.fill('#wsItemsBody tr:nth-child(1) .it-price', '100.10');
-  await page.click('#btnSaveSurvey'); await settle(900);
+  await page.click('#btnSaveSurvey'); await page.waitForSelector('#wsTable .btn-open-ws', { timeout: 20000 });
   const codes = await texts('#wsTable tbody tr td:first-child');
   eq(codes.length, 1, 'حصر واحد'); ok(/^WS-\d{4}-00001$/.test(codes[0]), 'رقم WS: ' + codes[0]);
   await page.click('.btn-open-ws'); await page.waitForSelector('#wsDetail'); await settle(300);

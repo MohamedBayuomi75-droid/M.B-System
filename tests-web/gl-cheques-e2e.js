@@ -36,7 +36,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   const c2 = await api('POST', '/api/v1/client-collections', { customerId: 'cu1', collectionDate: '2027-02-11', amount: '40', method: 'شيك', refNo: 'E-40' }); eq(c2.status, 201, 'تحصيل بشيك 2');
   eq((await api('POST', '/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-01', direction: 'pay', method: 'شيك', amount: '300', general: true, treasuryId: bank.body.id, transferRef: 'E-OUT-300' })).status, 201, 'دفعة مورد بشيك');
 
-  console.log('[الشيكات الواردة] من زرار صفحة الخزاين');
+  console.log('[الشيكات الواردة] من زرار صفحة الخزائن');
   await page.goto(url + '/app/accounting/treasury'); await page.waitForSelector('#btnCheques', { timeout: 20000 });
   await page.click('#btnCheques'); await page.waitForSelector('#chqPending-in .chq-pick', { timeout: 15000 });
   eq(await page.locator('#chqPending-in .chq-pick').count(), 2, 'شيكين تحت التحصيل');

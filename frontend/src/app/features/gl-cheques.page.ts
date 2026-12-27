@@ -17,7 +17,7 @@ const OUTCOME: Record<string, string> = { cleared: 'اتحصّل / اتصرف', 
 /**
  * الشيكات (قسم المحاسبة): بيان الشيكات الواردة تحت التحصيل والصادرة تحت الصرف، وإشعارات البنك.
  * اختيار شيك أو أكتر ← إشعار واحد (اتحصّل/اتصرف أو ارتد)؛ القيد بيترحّل لوحده مع تسجيل الإشعار (بعد اعتماد القالب).
- * كل الحساب والصلاحية على السيرفر (صلاحية «الخزاين والبنوك»).
+ * كل الحساب والصلاحية على السيرفر (صلاحية «الخزائن والبنوك»).
  */
 @Component({
   selector: 'app-gl-cheques',
@@ -25,7 +25,7 @@ const OUTCOME: Record<string, string> = { cleared: 'اتحصّل / اتصرف', 
   template: `
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-        <div><a class="page-back" routerLink="/hub/banks" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الخزاين والبنوك</a>
+        <div><a class="page-back" routerLink="/hub/banks" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الخزائن والبنوك</a>
           <h2 class="page-title" style="margin:0;">الشيكات</h2>
           <p class="page-sub" style="margin:4px 0 0;">واردة تحت التحصيل · صادرة تحت الصرف · إشعارات البنك (اتحصّل/اتصرف أو ارتد)</p></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">@if (can('add')) { <a class="btn btn-primary btn-sm" id="chqAddIn" routerLink="/client-collections" [queryParams]="{ add: 1, method: 'شيك' }">+ شيك وارد (تحصيل عميل)</a> <a class="btn btn-outline btn-sm" id="chqAddOut" routerLink="/supplier-payments" [queryParams]="{ add: 1, method: 'شيك' }">+ شيك صادر (دفعة مورد)</a> }<app-page-tools /></div>

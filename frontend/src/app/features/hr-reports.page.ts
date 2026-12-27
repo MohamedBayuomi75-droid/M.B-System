@@ -31,7 +31,7 @@ const FULL = ['overview', 'alerts', 'alertsSummary', 'docsmatrix', 'person', 'em
     <div class="page" id="repPage">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:14px;">
         <div>
-          <h2 class="page-title" style="margin:0;">التقارير</h2>
+          <h2 class="page-title" style="margin:0;">تقارير الموارد البشرية</h2>
           <p class="page-sub" style="margin:4px 0 0;">تقارير تشغيلية قابلة للطباعة والتصدير — الفترة: <strong id="repPeriod">{{ d()?.period?.label || '—' }}</strong></p>
         </div>
         <div class="btn-row page-header-actions" style="display:flex;gap:8px;align-items:center;">

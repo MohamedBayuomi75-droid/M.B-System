@@ -14,7 +14,7 @@ export interface JobTitle { kind: string; name: string; active: boolean; used: n
       <option value="" [selected]="!current()">— اختر الوظيفة —</option>
       @for (n of options(); track n) { <option [value]="n" [selected]="n === current()">{{ n }}</option> }
     </select>
-    @if (canAdd()) { <a routerLink="/job-titles" style="font-size:12px;">⚙️ إدارة الوظايف</a> }
+    @if (canAdd()) { <a routerLink="/job-titles" style="font-size:12px;">⚙️ إدارة الوظائف</a> }
   `,
   styles: [':host { display: block; } select { width: 100%; }'],
 })

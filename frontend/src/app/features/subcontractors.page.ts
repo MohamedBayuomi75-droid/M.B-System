@@ -41,7 +41,7 @@ const micro = (v: unknown): bigint => { const [i, d = ''] = String(v || '0').spl
     <div class="layout">
       <div class="sidebar">
         <div class="sidebar-head">
-          <h3>مقاولي الباطن</h3>
+          <h3>مقاولو الباطن</h3>
           <input class="search-box" id="subSearch" placeholder="اسم، تخصص، هاتف، رقم ضريبي..." autocomplete="off" [ngModel]="search()" (ngModelChange)="search.set($event)" />
           <div style="display:flex;gap:6px;margin-top:8px;">
             <select id="subFilter" style="flex:1;min-width:0;font-size:12px;padding:5px 6px;" [ngModel]="filter()" (ngModelChange)="filter.set($event)">
@@ -297,7 +297,7 @@ export class SubcontractorsPage implements OnInit {
   balCls = (v: unknown) => (micro(v) > 0n ? 'debt' : 'zero');
   projectName = (id: string) => this.projects().find((p) => p.id === id)?.name ?? '—';
   moves = (s: string): string[] => ({ 'مسودة': ['ساري', 'ملغي'], 'ساري': ['منتهي', 'ملغي'], 'منتهي': ['ساري'] } as Record<string, string[]>)[s] ?? [];
-  toolsSpec = (): ToolsSpec => ({ title: 'مقاولي الباطن', file: 'مقاولي-الباطن.xlsx', head: ['الكود', 'الاسم', 'التخصص', 'الهاتف', 'الأعمال', 'المحتجز الباقي', 'المستحق الباقي'], numCols: [4, 5, 6],
+  toolsSpec = (): ToolsSpec => ({ title: 'مقاولو الباطن', file: 'مقاولو-الباطن.xlsx', head: ['الكود', 'الاسم', 'التخصص', 'الهاتف', 'الأعمال', 'المحتجز الباقي', 'المستحق الباقي'], numCols: [4, 5, 6],
     rows: this.view().map((x) => [x.code, x.name, x.specialty, x.phone, x.works, x.retentionDue ?? x.retention, this.left(x)]) });
 
   private readonly qroute = inject(ActivatedRoute);

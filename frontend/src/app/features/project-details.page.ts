@@ -80,7 +80,7 @@ function sectionsOf(d: Details, ledger: Row[]): ReportSection[] {
   });
   const all = d.ledger || [];
   movements('التكاليف', all.filter((r) => r.type === 'cost' || r.type === 'subcontract'));
-  movements('المصاريف', all.filter((r) => r.type === 'expense'));
+  movements('المصروفات', all.filter((r) => r.type === 'expense'));
   movements('الموردون', all.filter((r) => r.type === 'supplier'));
   movements('صرف المخازن', all.filter((r) => r.type === 'warehouse'));
   movements('سلف على المشروع (مش ضمن التكلفة)', d.advances || []);

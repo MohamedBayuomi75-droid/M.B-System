@@ -19,7 +19,7 @@ const TARGETS: readonly Target[] = [
 ];
 
 /**
- * دفع جديد (لوحة جوه «الخزاين والبنوك»، بديل صفحة «الدفعات»): تختار تدفع لمين وبأي طريقة (نقدي / تحويل بنكي / شيك) وتكمّل في نافذة الدفع الخاصة بنوع الطرف.
+ * دفع جديد (لوحة جوه «الخزائن والبنوك»، بديل صفحة «الدفعات»): تختار تدفع لمين وبأي طريقة (نقدي / تحويل بنكي / شيك) وتكمّل في نافذة الدفع الخاصة بنوع الطرف.
  * العمال والموظفين والمعدات: طريقة الدفع بتتحدد من الخزنة اللي بتختارها (خزنة = نقدي، حساب بنك = تحويل).
  * القيد والتقارير زي ما هي — الصلاحيات من السيرفر.
  */
@@ -28,7 +28,7 @@ const TARGETS: readonly Target[] = [
   imports: [FormsModule, RouterLink],
   template: `
     <div class="page" id="payNewPage">
-      <div style="margin-bottom:14px;"><a class="page-back" routerLink="/hub/banks" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الخزاين والبنوك</a>
+      <div style="margin-bottom:14px;"><a class="page-back" routerLink="/hub/banks" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الخزائن والبنوك</a>
         <h2 class="page-title" style="margin:0;">💸 دفع جديد</h2>
         <p class="page-sub" style="margin:4px 0 0;">اختار تدفع لمين وبأي طريقة — نقدي أو تحويل بنكي أو شيك</p></div>
       <div class="card" style="padding:14px;margin-bottom:14px;">

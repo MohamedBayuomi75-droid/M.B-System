@@ -21,7 +21,7 @@ const EMPTY = { q: '', supplierId: '', month: '', category: '', project: '', kin
   selector: 'app-invoice-period-report',
   imports: [FormsModule, InvTableComponent],
   template: `
-    <h2 class="page-title">{{ notice ? 'تقرير إشعارات الخصم' : 'التقارير الدورية للفواتير' }}</h2>
+    <h2 class="page-title">{{ notice ? 'تقرير إشعارات الخصم' : 'تقارير الموردين' }}</h2>
     <p class="page-sub">{{ notice ? 'اختر السنة ثم الربع أو السنة كاملة لعرض الفواتير الخاضعة للخصم — التصدير يعتمد على النتائج الظاهرة أمامك (بحث / فترة)' : 'توزيع كل الفواتير على أرباع السنة حسب تاريخ كل فاتورة، مع إمكانية عرض فواتير سنة كاملة وتصديرها إلى Excel' }}</p>
     <div class="filters-row" id="rpFilters">
       <div class="field field-search"><label>بحث</label><input class="search-box" id="rpSearch" [(ngModel)]="f.q" (keyup.enter)="reload()" (change)="reload()" placeholder="مورد، رقم ضريبي، رقم فاتورة، بيان، مبلغ... (كلمات متعددة = كلها مطلوبة)" /></div>

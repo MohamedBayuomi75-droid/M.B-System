@@ -20,7 +20,7 @@ const money = (v: unknown) => Number(v || 0).toLocaleString('en-US', { minimumFr
   imports: [FormsModule, RouterLink],
   template: `
     <div class="page">
-      <a class="page-back" routerLink="/section/warehouses" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ المخازن والموردين</a>
+      <a class="page-back" routerLink="/section/warehouses" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ المخازن والموردون</a>
       <h2 class="page-title" style="margin:0;">التوريدات</h2>
       <p class="page-sub" style="margin:4px 0 12px;">توريد الخامات للعملاء: أسعار التوريد · صرفات غير مفوترة · مستخلصات التوريد</p>
       @if (can('add')) { <p style="margin:0 0 12px;"><a class="btn btn-primary btn-sm" id="supIssue" routerLink="/warehouses/inventory" [queryParams]="{ tab: 'issue', kind: 'supply' }">⬆️ صرف توريد لعميل</a></p> }

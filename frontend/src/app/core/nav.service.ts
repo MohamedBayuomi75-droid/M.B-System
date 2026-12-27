@@ -10,7 +10,7 @@ export interface NavLink { key: string; label: string; path?: string }
 export const EXTRA_PAGES: { id: string; section: string; label: string; path: string; key: string; show: 'all' | 'finance' }[] = [
   { id: 'navTaxes', section: 'settings', label: 'الضرائب والاستقطاعات', path: '/taxes', key: '', show: 'finance' },
   { id: 'navFormulas', section: 'settings', label: 'إدارة القواعد المالية', path: '/formulas', key: '', show: 'finance' },
-  { id: 'navJobTitles', section: 'settings', label: 'الوظايف', path: '/job-titles', key: 'departments', show: 'all' },
+  { id: 'navJobTitles', section: 'settings', label: 'الوظائف', path: '/job-titles', key: 'departments', show: 'all' },
 ];
 /** معرّفات ثابتة للوحات (للاختبارات) */
 const PAGE_IDS: Record<string, string> = { '/projects': 'navProjects', '/workers': 'navWorkers', '/supervisors': 'navSupervisors', '/drivers': 'navDrivers', '/employees': 'navEmployees', '/leaves': 'navLeaves' };

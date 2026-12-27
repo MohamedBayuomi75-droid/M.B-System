@@ -186,7 +186,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   await staleReply(page, { name: 'ميزان المراجعة: رد فترة قديمة مايكتبش فوق الأحدث', match: '/api/v1/gl/reports/trial-balance', read: '#glTbTotals',
     older: () => page.fill('#glRepFrom', '2099-01-01'), newer: () => page.fill('#glRepFrom', '2027-01-01') });
 
-  console.log('[10.3] الخزاين والبنوك، والخزنة في شاشة الدفعات');
+  console.log('[10.3] الخزائن والبنوك، والخزنة في شاشة الدفعات');
   await page.goto(url + '/app/accounting/treasury'); await page.waitForSelector('#btnAddTreasury'); await settle(300);
   await page.click('#btnAddTreasury'); await page.waitForSelector('#appModal #btnSaveTreasury');
   await page.fill('#glTrCode', 'CASH-1'); await page.fill('#glTrName', 'الخزينة الرئيسية');
@@ -233,7 +233,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   await page.waitForFunction(() => /supplier-invoices/.test(location.pathname) && document.body.innerText.includes('F-37') && document.querySelector('.modal-overlay'), null, { timeout: 15000 });
   eq(await page.evaluate(() => window.__sameApp === true), true, 'الفاتورة المرتبطة اتفتحت من غير إعادة تحميل');
   await page.goto(url + '/app/supplier-payments'); await page.waitForSelector('[data-viewpay-btn]'); await settle(300);
-  eq(await page.innerText('#payBack'), '→ الخزاين والبنوك', 'زرار الرجوع باسم الصفحة اللي بيرجع لها');
+  eq(await page.innerText('#payBack'), '→ الخزائن والبنوك', 'زرار الرجوع باسم الصفحة اللي بيرجع لها');
   await page.click('[data-viewpay-btn]'); await page.waitForSelector('#m_pay_void');
   page.once('dialog', (d) => d.accept('مبلغ غلط'));
   const [void37] = await Promise.all([waitRes((x) => /\/supplier-payments\/.+\/cancel$/.test(x.url())), page.click('#m_pay_void')]);
@@ -348,7 +348,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   eq([await page.inputValue('#glFsCmpFrom'), await page.locator('#glIsTable thead th').count()], ['2026-01-01', 4], 'مقارنة بنفس الفترة من السنة اللي فاتت'); await page.uncheck('#glFsCompare'); await settle(300);
   await page.click('#glFsTabs [data-tab="cash"]'); await page.waitForSelector('#glCfTable'); await settle(300);
   const cf1 = (await api('GET', '/api/v1/gl/reports/cash-flow?from=2027-01-01&to=2027-12-31')).body;
-  eq([await page.innerText('#glCfBalanced'), num(await page.innerText('#glCfClosing'))], ['مطابقة لرصيد الخزاين', Number(cf1.closing)], 'التدفقات النقدية مطابقة لرصيد الخزاين');
+  eq([await page.innerText('#glCfBalanced'), num(await page.innerText('#glCfClosing'))], ['مطابقة لرصيد الخزائن', Number(cf1.closing)], 'التدفقات النقدية مطابقة لرصيد الخزائن');
   await page.click('#glFsTabs [data-tab="balance"]'); await page.waitForSelector('#glBsTable'); await settle(300);
   eq([await page.innerText('#glBsBalanced'), num(await page.innerText('#glBsAssets')), num(await page.innerText('#glBsRight'))], ['متوازنة', Number(fs1.balanceSheet.assets.total), Number(fs1.balanceSheet.totalLiabilitiesAndEquity)], 'الميزانية متوازنة = السيرفر');
   ok(Number(fs1.income.expenses.total) > 0, 'فيه مصروفات مرحّلة (فاتورة المورد)');

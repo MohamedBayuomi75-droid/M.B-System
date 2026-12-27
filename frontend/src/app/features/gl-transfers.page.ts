@@ -12,8 +12,8 @@ type P = any;
 const money = (v: unknown) => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /**
- * التحويلات البنكية (لوحة جوه «الخزاين والبنوك»): كل تحصيل أو دفعة بطريقة «تحويل بنكي»، واردة وصادرة، للقراءة والمراجعة.
- * التسجيل نفسه من «دفع جديد» (للصادر) ومن تحصيلات العملاء (للوارد) — السيرفر مصدر الأرقام (صلاحية «الخزاين والبنوك»).
+ * التحويلات البنكية (لوحة جوه «الخزائن والبنوك»): كل تحصيل أو دفعة بطريقة «تحويل بنكي»، واردة وصادرة، للقراءة والمراجعة.
+ * التسجيل نفسه من «دفع جديد» (للصادر) ومن تحصيلات العملاء (للوارد) — السيرفر مصدر الأرقام (صلاحية «الخزائن والبنوك»).
  */
 @Component({
   selector: 'app-gl-transfers',
@@ -21,7 +21,7 @@ const money = (v: unknown) => Number(v || 0).toLocaleString('en-US', { minimumFr
   template: `
     <div class="page" id="trfPage">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-        <div><a class="page-back" routerLink="/hub/banks" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الخزاين والبنوك</a>
+        <div><a class="page-back" routerLink="/hub/banks" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الخزائن والبنوك</a>
           <h2 class="page-title" style="margin:0;">التحويلات البنكية</h2>
           <p class="page-sub" style="margin:4px 0 0;">كل تحصيل أو دفعة بتحويل بنكي — واردة وصادرة</p></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">

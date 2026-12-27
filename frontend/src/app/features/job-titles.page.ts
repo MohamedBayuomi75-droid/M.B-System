@@ -5,14 +5,14 @@ import { firstValueFrom } from 'rxjs';
 import { errorMessage } from '../core/session.service';
 import { JobTitle } from './job-select.component';
 
-/** قايمة الوظايف لكل فئة: إضافة وإيقاف (مفيش حذف) */
+/** قايمة الوظائف لكل فئة: إضافة وإيقاف (مفيش حذف) */
 @Component({
   selector: 'mb-job-titles-page',
   imports: [FormsModule],
   template: `
     <div class="page">
-      <h2 class="page-title">الوظايف</h2>
-      <p class="page-sub">الوظايف اللي بتتختار في نافذة إضافة وتعديل الأفراد. الموقوفة مابتظهرش في الاختيار، ومفيش حذف.</p>
+      <h2 class="page-title">الوظائف</h2>
+      <p class="page-sub">الوظائف اللي بتتختار في نافذة إضافة وتعديل الأفراد. الموقوفة مابتظهرش في الاختيار، ومفيش حذف.</p>
       @if (error()) { <div class="err" role="alert">{{ error() }}</div> }
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;">
         @for (k of kinds; track k.id) {
@@ -25,7 +25,7 @@ import { JobTitle } from './job-select.component';
                 @if (!j.active) { <span class="badge badge-muted">موقوفة</span> }
                 @if (canEdit()) { <button type="button" class="btn btn-outline btn-sm job-toggle" (click)="toggle(j)">{{ j.active ? 'إيقاف' : 'تفعيل' }}</button> }
               </div>
-            } @empty { <p class="page-sub">لسه مفيش وظايف.</p> }
+            } @empty { <p class="page-sub">لسه مفيش وظائف.</p> }
             @if (canAdd()) {
               <div style="display:flex;gap:8px;margin-top:10px;">
                 <input class="input job-new" placeholder="وظيفة جديدة" [(ngModel)]="draft[k.id]" (keydown.enter)="add(k.id)" style="flex:1;">
@@ -40,7 +40,7 @@ import { JobTitle } from './job-select.component';
 })
 export class JobTitlesPage implements OnInit {
   private readonly http = inject(HttpClient);
-  readonly kinds = [{ id: 'worker', label: 'العمال' }, { id: 'supervisor', label: 'المشرفين' }, { id: 'employee', label: 'الموظفين' }, { id: 'driver', label: 'السائقين' }];
+  readonly kinds = [{ id: 'worker', label: 'العمال' }, { id: 'supervisor', label: 'المشرفون' }, { id: 'employee', label: 'الموظفون' }, { id: 'driver', label: 'السائقون' }];
   readonly items = signal<JobTitle[]>([]);
   readonly canAdd = signal(false);
   readonly canEdit = signal(false);

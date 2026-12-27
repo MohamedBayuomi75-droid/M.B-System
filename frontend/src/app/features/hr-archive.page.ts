@@ -27,7 +27,7 @@ type Level = 'kinds' | 'sections' | 'people' | 'folder' | 'trash';
 
       @if (level() === 'kinds') {
         <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-          <div><h2 class="page-title" style="margin:0;">الأرشيف</h2><p class="page-sub" style="margin:4px 0 0;">اختر لوحة للدخول إلى الأقسام ثم مجلدات الأشخاص</p></div>
+          <div><h2 class="page-title" style="margin:0;">أرشيف الموارد البشرية</h2><p class="page-sub" style="margin:4px 0 0;">اختر لوحة للدخول إلى الأقسام ثم مجلدات الأشخاص</p></div>
         </div>
         @if (kinds(); as k) {
           <div class="board-grid exp-kind-boards arch-kind-boards">

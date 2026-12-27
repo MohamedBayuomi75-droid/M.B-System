@@ -20,7 +20,7 @@ describe('web section order', () => {
     expect(keys('archive')).toContain('ledger.archive');
     expect(keys('settings')).toContain('ledger.categories');
     expect(keys('clients')).toContain('clients.invoices'); // مستخلصات العملاء مكانها
-    expect(NAV_SECTIONS.find((s) => s.id === 'warehouses')!.label).toBe('المخازن والموردين');
+    expect(NAV_SECTIONS.find((s) => s.id === 'warehouses')!.label).toBe('المخازن والموردون');
   });
   it('merges accounting and accounts in one section, with financial reports under reports', () => {
     expect(NAV_SECTIONS.some((s) => s.id === 'gl')).toBe(false);

@@ -154,3 +154,4 @@ Fixed assets and guarantee letters in one three-tab screen, and its card on the 
 batch 5.1: 2216 payables on assets and receivables pages, locked opening balance on party cards 1798305000
 Assets and guarantees screen unified with the other pages (dark header, key card, one-line row actions), English digits on the accounts board.
 One shared design for every section board (HR home, all /section/* pages and the accounting hubs): dark header with a description, soft icon tiles, unclipped numbers, readable chips.
+Page and section names unified: the card, the page heading and the browser tab use one name.

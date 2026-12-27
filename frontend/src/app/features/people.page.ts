@@ -38,7 +38,7 @@ const toInt2 = (v: unknown) => (v ? String(Math.round(Number(v) * 100) / 100) : 
 const T = {
   supervisor: { page: 'supervisors', title: 'المشرفون', pfx: 'sup', api: '/api/v1/supervisors', search: 'بحث: اسم، كود، هاتف، قومي، وظيفة، عنوان...', empty: 'لا يوجد مشرفون — أضف مشرفاً أولاً', emptySpan: 11 },
   driver: { page: 'drivers', title: 'السائقون', pfx: 'drv', api: '/api/v1/drivers', search: 'بحث: اسم، كود، درجة الرخصة، هاتف، قومي، مشروع...', empty: 'لا سائقين', emptySpan: 19 },
-  employee: { page: 'employees', title: 'الموظفين', pfx: 'emp', api: '/api/v1/employees', search: 'بحث: اسم، كود، هاتف، قومي، وظيفة، عنوان...', empty: 'لا يوجد موظفون — اضغط "إضافة موظف"', emptySpan: 9 },
+  employee: { page: 'employees', title: 'الموظفون', pfx: 'emp', api: '/api/v1/employees', search: 'بحث: اسم، كود، هاتف، قومي، وظيفة، عنوان...', empty: 'لا يوجد موظفون — اضغط "إضافة موظف"', emptySpan: 9 },
 } as const;
 
 /**
