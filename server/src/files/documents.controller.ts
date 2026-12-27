@@ -1,14 +1,16 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../authz/decorators';
 import { DocumentDto, DocumentListDto, DocumentListQueryDto, UpdateDocumentDto } from './documents.dto';
+import { DocumentsGuard } from './documents.guard';
 import { DocumentsService } from './documents.service';
 
 @ApiTags('v1 documents')
 @ApiBearerAuth()
 @Controller('v1/documents')
+@UseGuards(DocumentsGuard)
 export class DocumentsController {
   constructor(private readonly svc: DocumentsService) {}
 
