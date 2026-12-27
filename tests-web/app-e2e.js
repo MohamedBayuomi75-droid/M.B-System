@@ -197,12 +197,12 @@ const withBody = async (r) => {
     // قلب التوجيه (موافقة 2026-11-23، DEC-0122): «العمال» في صف قسم الموارد البشرية بتفتح الشاشة الجديدة، والقديمة «الشاشة الكاملة»
     await A.page.goto(srv.base + '/app/projects'); await A.page.waitForSelector('#nav [data-section="hr"]');
     await A.page.click('#nav [data-section="hr"]');
-    await A.page.click('[data-hrh-page="workers"]');
+    await A.page.click('[data-board="workers"]');
     await A.page.waitForSelector('#wkBoards .entity-dept-board');
     ok(/\/app\/workers$/.test(A.page.url()), 'section link opens /app/workers', A.page.url());
     // قلب التوجيه 8.2 (DEC-0124): «المشرفون» و«السائقون» من لوحات القسم بيفتحوا الشاشات الجديدة
     // و8.3 (DEC-0126): «الموظفين»
-    const board = async (page) => { await A.page.click('#nav [data-section="hr"]'); await A.page.click('[data-hrh-page="' + page + '"]'); };
+    const board = async (page) => { await A.page.click('#nav [data-section="hr"]'); await A.page.click('[data-board="' + page + '"]'); };
     for (const [id, path] of [['supervisors', '/app/supervisors'], ['drivers', '/app/drivers'], ['employees', '/app/employees']]) {
       await board(id); await A.page.waitForURL((u) => u.pathname.endsWith(path)); await A.page.waitForSelector('#pplBoards .entity-dept-board');
       ok(A.page.url().endsWith(path), `section link opens ${path}`, A.page.url());

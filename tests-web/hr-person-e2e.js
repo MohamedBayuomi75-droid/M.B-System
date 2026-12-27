@@ -88,16 +88,16 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   await page.goto(url + '/app/dashboard'); await page.waitForTimeout(1200);
   ok((await page.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')))).some((h) => /\/app\/hr-home$/.test(h)), 'زرار «الموارد البشرية» في القايمة بيفتح اللوحات الجديدة');
   await page.goto(url + '/app/hr-home'); await page.waitForSelector('.hrh-card', { timeout: 20000 }); await settle(300);
-  ok(!(await page.$('a[href$="/app/employees"]')), 'مفيش صف صفحات فوق اللوحات (اللوحات نفسها هي التنقل)');
-  eq(await page.evaluate(() => [...document.querySelectorAll('.hrh-card')].map((c) => c.getAttribute('data-hrh-page'))),
+  ok(!(await page.$$eval('a[href$="/app/employees"]', (as) => as.some((a) => !a.closest('.hrh-card')))), 'مفيش صف صفحات فوق اللوحات (اللوحات نفسها هي التنقل)');
+  eq(await page.evaluate(() => [...document.querySelectorAll('.hrh-card')].map((c) => c.getAttribute('data-board'))),
     ['employees', 'supervisors', 'workers', 'drivers', 'attendance', 'workerAttendance', 'leaves', 'performance'], 'نفس الكروت بنفس الترتيب');
-  eq(await page.innerText('.hrh-card[data-hrh-page="workers"] .hrh-num'), '2', 'عدد العمال');
+  eq(await page.innerText('.hrh-card[data-board="workers"] .hrh-num'), '2', 'عدد العمال');
   // الواجهة القديمة لما بتفتح بتحط العامل اللي من غير قسم في «عمال الشركة» (ensureCoreDepartments) — فالأعداد من نفس السجلات بعد كده
-  const chips = await page.evaluate(() => [...document.querySelectorAll('.hrh-card[data-hrh-page="workers"] [data-hrh-dept]')].map((c) => [c.getAttribute('data-hrh-dept'), c.querySelector('b').textContent]));
+  const chips = await page.evaluate(() => [...document.querySelectorAll('.hrh-card[data-board="workers"] [data-chip]')].map((c) => [c.getAttribute('data-chip'), c.querySelector('b').textContent]));
   const hh = (await api('GET', '/api/v1/hr-home')).body.cards.find((c) => c.page === 'workers').depts;
   eq(chips, [...hh.top.map((d) => [d.id, String(d.count)]), ...(hh.none ? [['__none__', String(hh.none)]] : [])], 'الأقسام بعددها = السيرفر', chips);
   ok(chips.some(([id]) => id === '__core_workers_temp__'), 'قسم «عمالة مؤقتة» ظاهر بعدده');
-  await page.click('.hrh-card[data-hrh-page="workers"] [data-hrh-dept="__core_workers_temp__"]'); await page.waitForURL(/\/app\/workers\?dept=__core_workers_temp__/); await settle(800);
+  await page.click('.hrh-card[data-board="workers"] [data-chip="__core_workers_temp__"]'); await page.waitForURL(/\/app\/workers\?dept=__core_workers_temp__/); await settle(800);
   const inDept = (await api('GET', '/api/v1/workers?departmentId=__core_workers_temp__')).body.rows.map((w) => w.code).sort();
   const shown = (await page.evaluate(() => [...document.querySelectorAll('.btn-view-wrk')].map((a) => a.closest('tr').textContent))).map((t) => (t.match(/WRK-\d+/) || [''])[0]).sort();
   eq(shown, inDept, 'القسم بيفتح عمّاله بس', shown);

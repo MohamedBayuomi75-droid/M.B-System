@@ -6,24 +6,14 @@ import { firstValueFrom, map } from 'rxjs';
 import { NavService } from '../core/nav.service';
 import { SessionService } from '../core/session.service';
 import { AccountsHomeComponent } from './accounts-home.component';
+import { BOARD_LOOK, SECTION_LOOK } from './board-look';
+import { Board, BoardsComponent } from './boards.component';
 import { TasksHubComponent } from './tasks-hub.component';
 import { ACCOUNTS_REPORT_LINKS } from './accounts-reports.page';
 import { ALL_REPORTS } from './all-reports.page';
 
-/** شكل كل لوحة: الأيقونة ووحدة العدد */
-const LOOK: Record<string, [string, string]> = {
-  'clients.customers': ['👥', 'عميل'], projects: ['🏗️', 'مشروع'], 'clients.workSurveys': ['📐', 'حصر'], 'clients.boqs': ['📋', 'مقايسة'],
-  'clients.contracts': ['📑', 'عقد'], 'clients.invoices': ['🧾', 'مستخلص'], 'clients.guarantees': ['🛡️', 'ضمان'], 'clients.comparison': ['⚖️', ''], 'clients.crm': ['🤝', 'فرصة'],
-  'subcontractors.home': ['👷', 'مقاول'], 'subcontractors.certificates': ['📐', ''], 'ledger.suppliers': ['🚚', 'مورد'], 'ledger.invoices': ['🧾', 'فاتورة'], 'ledger.quarterly': ['📄', ''], 'ledger.returns': ['↩️', 'مرتجع'], 'ledger.payments': ['💵', 'دفعة'],
-  'warehouses.home': ['🏬', ''], 'warehouses.reports': ['📊', ''], equipment: ['🚜', 'معدة'], transfers: ['🔁', ''], workerDues: ['💰', ''], expenses: ['💸', 'مصروف'], costs: ['🧮', 'تكلفة'],
-  'clients.collections': ['📥', 'تحصيل'], 'clients.accounts': ['📒', ''],
-  'gl.accounts': ['📚', ''], 'gl.costCenters': ['🎯', ''], 'gl.periods': ['🗓️', ''], 'gl.journals': ['✍️', ''], 'gl.treasury': ['🏦', ''], 'hub.banks': ['🏦', ''], 'hub.assets': ['🛡️', ''], 'gl.reports': ['📈', ''], 'gl.posting': ['🔄', ''], 'gl.opening': ['🏁', ''], 'gl.statements': ['📑', ''], 'gl.reconciliation': ['⚖️', ''], 'gl.activation': ['🔑', ''], 'reports.statements': ['📄', ''], 'costs.all': ['📊', ''], 'hub.revenue': ['📥', ''], 'hub.payments': ['💳', ''], 'hub.ledger': ['📚', ''],
-  'reports.all': ['🗂️', ''], reports: ['👥', ''], 'clients.reports': ['🏗️', ''], 'ledger.reports': ['🚚', ''], 'accounts.reports': ['💰', ''],
-  archive: ['👥', ''], 'ledger.archive': ['🚚', ''], 'clients.archive': ['🏗️', ''], 'warehouses.archive': ['🏬', ''], 'accounts.archive': ['🧮', ''],
-  backup: ['⚙️', ''], users: ['🔑', ''], 'ledger.categories': ['💡', ''],
-};
-
-interface Card { key: string; label: string; path: string; id: string | null; icon: string; unit: string; count?: number; query?: Record<string, string> }
+/** 2027-01-05 ← 5/1/2027 */
+const dmy = (d: string) => d.slice(0, 10).split('-').reverse().map(Number).join('/');
 interface Loc { id: string; name: string; inactive?: boolean }
 interface Move { date?: string;  locationId?: string; toLocationId?: string }
 type Num = Record<string, number>;
@@ -31,19 +21,17 @@ type Num = Record<string, number>;
 /** لوحات القسم (زي برنامج الديسكتوب): كارت لكل صفحة في القسم المستخدم يقدر يشوفها، وعليه عدد سجلاتها لو ليها عدد */
 @Component({
   selector: 'app-section-boards',
-  imports: [RouterLink, TasksHubComponent, AccountsHomeComponent],
+  imports: [RouterLink, BoardsComponent, TasksHubComponent, AccountsHomeComponent],
   template: `
-    <div class="page hr-home" [attr.id]="section()?.id === 'accounts' ? null : 'sectionBoards'">
+    <div class="page hr-home">
       @if (section(); as s) {
-        <div class="fc-head"><div><h2 class="page-title" style="margin:0;">{{ s.label }}</h2>@if (s.id !== 'tasks' && s.id !== 'accounts') { <p class="page-sub" style="margin:4px 0 0;">اضغط أي لوحة للدخول</p> }</div>@if (s.id === 'warehouses' && canAddWarehouse) { <a class="btn btn-primary btn-sm" id="btnBoardAddLoc" routerLink="/warehouses" [queryParams]="{ tab: 'locations', new: '1' }">+ مخزن جديد</a> }</div>
-        @if (s.id === 'accounts') { <app-accounts-home /> } @else if (s.id !== 'tasks') { <div class="hrh-grid">
-          @for (c of cards(); track c.key + c.path) {
-            <a class="hrh-card" style="text-decoration:none;color:inherit;" [routerLink]="c.path" [queryParams]="c.query ?? null" [attr.id]="c.id" [attr.data-board]="c.key">
-              <div class="hrh-top"><span class="hrh-ico">{{ c.icon }}</span><div><div class="hrh-lbl">{{ c.label }}</div><div class="hrh-sub">{{ c.unit }}</div></div>@if (c.count !== undefined) { <b class="hrh-num">{{ c.count }}</b> }</div>
-              <div class="hrh-go">اضغط للدخول ←</div>
-            </a>
-          }
-        </div> } @else { <app-tasks-hub /> }
+        @if (s.id === 'accounts') { <app-accounts-home [counts]="counts()" /> }
+        @else {
+          <app-boards [icon]="look()[0]" [heading]="s.label" [sub]="look()[1]" [boards]="s.id === 'tasks' ? null : cards()">
+            @if (s.id === 'warehouses' && canAddWarehouse) { <a boardAction class="btn btn-primary btn-sm" id="btnBoardAddLoc" routerLink="/warehouses" [queryParams]="{ tab: 'locations', new: '1' }">+ مخزن جديد</a> }
+            @if (s.id === 'tasks') { <app-tasks-hub /> }
+          </app-boards>
+        }
       }
     </div>`,
 })
@@ -53,7 +41,7 @@ export class SectionBoardsPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly session = inject(SessionService);
   private readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id'))));
-  private readonly counts = signal<Num>({});
+  readonly counts = signal<Num>({});
   /** أرقام بتيجي من واجهات الصفحات نفسها (تقارير، أرشيف، سلة) — بصلاحيات السيرفر */
   private readonly extra = signal<Num>({});
   private readonly locations = signal<Loc[]>([]);
@@ -62,30 +50,29 @@ export class SectionBoardsPage implements OnInit {
   private readonly stockCount = signal(new Map<string, number>());
   readonly canAddWarehouse = this.session.can('warehouses.home', 'add');
   readonly section = computed(() => this.nav.sections().find((s) => s.id === this.id()));
+  readonly look = computed(() => SECTION_LOOK[this.id() ?? ''] ?? ['📄', '']);
   readonly cards = computed(() => {
     const s = this.section(); if (!s) return [];
     const counts = this.counts();
     const extra = this.extra();
-    const cards: Card[] = this.nav.pagesOf(s).map((p) => {
-      const [icon, unit] = LOOK[p.key] ?? ['📄', ''];
-      const count = counts[p.key] ?? extra[p.key];
-      return { key: p.key || p.path!, label: p.label, path: p.path!, id: this.nav.pageId(p), icon, unit: unit || (count === undefined ? '' : s.id === 'reports' ? 'تقرير' : s.id === 'archive' ? 'ملف' : ''), count };
+    const cards: Board[] = this.nav.pagesOf(s).map((p) => {
+      const [icon, sub, unit] = BOARD_LOOK[p.path!] ?? BOARD_LOOK[p.key] ?? ['📄', ''];
+      return { key: p.key || p.path!, label: p.label, path: p.path!, id: this.nav.pageId(p), icon, sub, unit, count: counts[p.key] ?? extra[p.key] };
     });
-    if (s.id === 'tasks' && cards[0]) cards[0] = { ...cards[0], label: 'الكل', icon: '📋', unit: 'مهمة', count: extra['tasks'] };
     if (s.id === 'warehouses') {
       const home = cards.findIndex((c) => c.key === 'warehouses.home');
       if (home >= 0) {
         const base = cards[home], moves = this.moves(), loaded = this.locations().length > 0;
         const lastAt = (id: string) => moves.filter((m) => m.locationId === id || m.toLocationId === id).reduce((d, m) => (String(m.date ?? '') > d ? String(m.date) : d), '');
         cards.splice(home, 1,
-          { ...base, label: 'يوميات المخازن', icon: '📒', unit: 'حركة', count: loaded ? moves.length : undefined, query: { tab: 'moves' } },
-          ...this.locations().filter((l) => !l.inactive).map((l) => ({ ...base, key: `loc-${l.id}`, id: null, label: l.name, icon: '🏬', unit: lastAt(l.id) ? `صنف · آخر حركة ${lastAt(l.id)}` : 'صنف', count: this.stockCount().get(l.id) ?? 0, query: { loc: l.id } })),
-          { ...base, key: 'warehouses.supply', id: null, label: 'التوريدات', icon: '🚚', unit: 'توريد للعملاء', count: undefined, path: '/warehouses/supply', query: undefined },
-          { ...base, key: 'warehouses.items', id: null, label: 'الأصناف', icon: '📦', unit: 'إضافة وتعديل', count: undefined, query: { tab: 'items' } });
+          { ...base, label: 'يوميات المخازن', icon: '📒', sub: 'كل حركات الوارد والمنصرف', unit: 'حركة', count: loaded ? moves.length : undefined, query: { tab: 'moves' } },
+          ...this.locations().filter((l) => !l.inactive).map((l) => ({ ...base, key: `loc-${l.id}`, id: null, label: l.name, icon: '🏬', sub: lastAt(l.id) ? `آخر حركة ${dmy(lastAt(l.id))}` : 'مفيش حركة لسه', unit: 'صنف', count: this.stockCount().get(l.id) ?? 0, query: { loc: l.id } })),
+          { ...base, key: 'warehouses.supply', id: null, label: 'التوريدات', icon: '🚚', sub: 'توريد خامات للعملاء', count: undefined, path: '/warehouses/supply', query: undefined },
+          { ...base, key: 'warehouses.items', id: null, label: 'الأصناف', icon: '📦', sub: 'إضافة الأصناف وتعديلها', count: undefined, query: { tab: 'items' } });
       }
     }
     // سلة المهملات: مجلدات أشخاص أرشيف الموارد البشرية (استرجاع)
-    if (s.id === 'archive' && extra['hrTrash'] !== undefined) cards.push({ key: 'hrTrash', label: 'سلة المهملات', path: '/hr-archive', id: null, icon: '🗑️', unit: 'عنصر', count: extra['hrTrash'], query: { view: 'trash' } });
+    if (s.id === 'archive' && extra['hrTrash'] !== undefined) cards.push({ key: 'hrTrash', label: 'سلة المهملات', path: '/hr-archive', id: null, icon: '🗑️', sub: 'استرجاع الملفات المحذوفة', unit: 'عنصر', count: extra['hrTrash'], query: { view: 'trash' } });
     return cards;
   });
 
@@ -120,9 +107,6 @@ export class SectionBoardsPage implements OnInit {
         for (const i of o.items) for (const b of i.balances) n.set(b.locationId, (n.get(b.locationId) ?? 0) + 1);
         this.stockCount.set(n); this.moves.set(m); this.locations.set(o.locations);
       }
-    } else if (section === 'tasks') {
-      const d = await this.soft<{ daily: unknown[]; assigned: unknown[] }>('/api/v1/my-tasks');
-      if (d) this.add({ tasks: d.daily.length + d.assigned.length });
     }
   }
 }

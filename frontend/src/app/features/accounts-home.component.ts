@@ -1,54 +1,44 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { formatCostShort } from '../core/money';
 import { NavService } from '../core/nav.service';
 import { SessionService } from '../core/session.service';
+import { SECTION_LOOK } from './board-look';
+import { Board, BoardsComponent } from './boards.component';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type R = any;
 /** [المسار، مفتاح الصلاحية، الاسم] */
 type Link = [string, string, string];
-interface Screen { id: string; icon: string; title: string; sub: string; links: Link[]; note?: string }
+interface Screen { id: string; icon: string; title: string; sub: string; links: Link[]; count?: [page: string, unit: string] }
 
 const SETTINGS: Link[] = [['/accounting/accounts', 'gl.accounts', '📚 دليل الحسابات'], ['/accounting/cost-centers', 'gl.costCenters', '🎯 مراكز التكلفة'], ['/accounting/periods', 'gl.periods', '🗓️ الفترات المالية والإقفال']];
-/** 9 شاشات في 3 صفوف. اللي شاشته الموحّدة لسه ماتبنتش بيودّي للصفحات الموجودة */
-const ROWS: Screen[][] = [
-  [
-    { id: 'expenses', icon: '💸', title: 'المصروفات العمومية والإدارية', sub: 'مصروفات الشركة والإدارة: تسجيل واعتماد وسداد', links: [['/expenses', 'expenses', 'المصروفات']] },
-    { id: 'banks', icon: '🏦', title: 'الخزائن والبنوك والشيكات', sub: 'الأرصدة والسندات والشيكات والتحويلات', links: [['/hub/banks', 'hub.banks', 'الخزاين والبنوك']] },
-    { id: 'parties', icon: '⚖️', title: 'الذمم (لنا وعلينا)', sub: 'حسابات العملاء والموردين والمستحقات', links: [['/receivables', 'gl.openItems', 'الذمم وأعمارها'], ['/client-accounts', 'clients.accounts', 'حسابات العملاء'], ['/suppliers', 'ledger.suppliers', 'الموردين'], ['/hub/payments', 'hub.payments', 'المستحقات']] },
-  ],
-  [
-    { id: 'costs', icon: '🧮', title: 'تكاليف المشروعات والتشغيل والعُهد', sub: 'تكاليف المواقع والمعدات وعُهد المشرفين', links: [['/costs', 'costs', 'التكاليف والعُهد']] },
-    { id: 'revenue', icon: '📥', title: 'الإيرادات والفوترة', sub: 'المستخلصات والتحصيل', links: [['/revenue', 'hub.revenue', 'الإيرادات']] },
-    { id: 'assets', icon: '🛡️', title: 'الأصول الثابتة وخطابات الضمان', sub: 'سجل الأصول والإهلاك الشهري، وخطابات الضمان الصادرة والواردة', links: [['/accounting/assets', 'hub.assets', 'الأصول وخطابات الضمان']] },
-  ],
-  [
-    { id: 'journals', icon: '✍️', title: 'القيود اليومية', sub: 'القيود اليدوية وقيود المستندات', links: [['/accounting/journals', 'gl.journals', 'القيود']] },
-    { id: 'ledger', icon: '📚', title: 'الدفتر وميزان المراجعة', sub: 'كشف الحساب والميزان والمطابقة', links: [['/hub/ledger', 'hub.ledger', 'الدفتر العام'], ['/accounting/reports', 'gl.reports', 'دفتر الأستاذ والميزان']] },
-    { id: 'statements', icon: '📑', title: 'القوائم المالية والمركز المالي', sub: 'الدخل والميزانية والتدفقات النقدية والمركز المالي', links: [['/accounting/statements', 'gl.statements', 'القوائم المالية']] },
-  ],
+/** 9 شاشات. `count`: العدد من أعداد لوحات الأقسام (نفس الطلب، من غير طلب زيادة) */
+const SCREENS: Screen[] = [
+  { id: 'expenses', icon: '💸', title: 'المصروفات العمومية والإدارية', sub: 'مصروفات الشركة والإدارة: تسجيل واعتماد وسداد', links: [['/expenses', 'expenses', 'المصروفات']], count: ['expenses', 'مصروف'] },
+  { id: 'banks', icon: '🏦', title: 'الخزائن والبنوك والشيكات', sub: 'الأرصدة والسندات والشيكات والتحويلات', links: [['/hub/banks', 'hub.banks', 'الخزاين والبنوك']] },
+  { id: 'parties', icon: '⚖️', title: 'الذمم (لنا وعلينا)', sub: 'حسابات العملاء والموردين والمستحقات', links: [['/receivables', 'gl.openItems', 'الذمم وأعمارها'], ['/client-accounts', 'clients.accounts', 'حسابات العملاء'], ['/suppliers', 'ledger.suppliers', 'الموردين'], ['/hub/payments', 'hub.payments', 'المستحقات']] },
+  { id: 'costs', icon: '🧮', title: 'تكاليف المشروعات والتشغيل والعُهد', sub: 'تكاليف المواقع والمعدات وعُهد المشرفين', links: [['/costs', 'costs', 'التكاليف والعُهد']], count: ['costs', 'تكلفة'] },
+  { id: 'revenue', icon: '📥', title: 'الإيرادات والفوترة', sub: 'المستخلصات والتحصيل', links: [['/revenue', 'hub.revenue', 'الإيرادات']], count: ['clients.invoices', 'مستخلص'] },
+  { id: 'assets', icon: '🛡️', title: 'الأصول الثابتة وخطابات الضمان', sub: 'سجل الأصول والإهلاك الشهري، وخطابات الضمان الصادرة والواردة', links: [['/accounting/assets', 'hub.assets', 'الأصول وخطابات الضمان']], count: ['clients.guarantees', 'خطاب صادر'] },
+  { id: 'journals', icon: '✍️', title: 'القيود اليومية', sub: 'القيود اليدوية وقيود المستندات', links: [['/accounting/journals', 'gl.journals', 'القيود']] },
+  { id: 'ledger', icon: '📚', title: 'الدفتر وميزان المراجعة', sub: 'كشف الحساب والميزان والمطابقة', links: [['/hub/ledger', 'hub.ledger', 'الدفتر العام'], ['/accounting/reports', 'gl.reports', 'دفتر الأستاذ والميزان']] },
+  { id: 'statements', icon: '📑', title: 'القوائم المالية والمركز المالي', sub: 'الدخل والميزانية والتدفقات النقدية والمركز المالي', links: [['/accounting/statements', 'gl.statements', 'القوائم المالية']] },
 ];
 
 /** الصفحة الرئيسية لقسم المحاسبة: إعدادات فوق، 4 أرقام من السيرفر، تنبيه غير المرحّل، وبعدها 9 شاشات */
 @Component({
   selector: 'app-accounts-home',
-  imports: [RouterLink],
+  imports: [RouterLink, BoardsComponent],
   styles: [`
     .ah-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
     .ah-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 12px; }
     .ah-alert { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
-    .ah-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
-    .ah-card { display: flex; flex-direction: column; gap: 6px; padding: 14px; background: #fffdf8; border: 1px solid #d8cdb4; border-radius: 12px; }
-    .ah-card h3 { margin: 0; font-size: 15px; }
-    .ah-card h3 a { color: inherit; text-decoration: none; }
-    .ah-card small { color: var(--ink-soft); }
-    .ah-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
-    @media (max-width: 900px) { .ah-row { grid-template-columns: 1fr; } }
   `],
   template: `
+    <app-boards [icon]="look[0]" heading="المحاسبة والحسابات" [sub]="look[1]" [boards]="boards()">
     @if (settings.length) {
       <div class="ah-bar" id="ahSettings">@for (l of settings; track l[0]) { <a class="btn btn-outline btn-sm" [routerLink]="l[0]">{{ l[2] }}</a> }</div>
     }
@@ -68,25 +58,14 @@ const ROWS: Screen[][] = [
       }
     }
     @if (error()) { <div class="alert alert-danger" id="ahError">{{ error() }}</div> }
-    <div id="sectionBoards">
-      @for (row of rows(); track $index) {
-        <div class="ah-row">
-          @for (s of row; track s.id) {
-            <div class="ah-card" [attr.data-screen]="s.id">
-              <h3><a [routerLink]="s.links[0][0]">{{ s.icon }} {{ s.title }}</a></h3>
-              <small>{{ s.sub }}</small>
-              @if (s.note) { <small>{{ s.note }}</small> }
-              <div class="ah-links">@for (l of s.links; track l[0]) { <a class="btn btn-outline btn-sm" [routerLink]="l[0]">{{ l[2] }}</a> }</div>
-            </div>
-          }
-        </div>
-      }
-    </div>`,
+    </app-boards>`,
 })
 export class AccountsHomeComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly session = inject(SessionService);
   private readonly nav = inject(NavService);
+  readonly counts = input<Record<string, number>>({});
+  readonly look = SECTION_LOOK['accounts'];
   readonly money = formatCostShort;
   readonly d = signal<R>(null);
   readonly error = signal('');
@@ -97,9 +76,14 @@ export class AccountsHomeComponent implements OnInit {
     const s = this.nav.sections().find((x) => x.id === 'accounts');
     return new Set(s ? this.nav.pagesOf(s).map((p) => p.key) : []);
   });
-  readonly rows = computed(() => {
-    const ok = this.allowed();
-    return ROWS.map((row) => row.map((s) => ({ ...s, links: s.links.filter((l) => ok.has(l[1]) || this.nav.visible(l[1])) })).filter((s) => s.links.length)).filter((row) => row.length);
+  readonly boards = computed(() => {
+    const ok = this.allowed(), n = this.counts();
+    return SCREENS.flatMap((s): Board[] => {
+      const links = s.links.filter((l) => ok.has(l[1]) || this.nav.visible(l[1]));
+      if (!links.length) return [];
+      return [{ key: s.id, icon: s.icon, label: s.title, sub: s.sub, path: links[0][0], count: s.count && n[s.count[0]], unit: s.count?.[1],
+        chips: links.length > 1 ? links.map((l) => ({ key: l[1], label: l[2], path: l[0], count: n[l[1]] })) : [] }];
+    });
   });
   readonly unpostedText = computed(() => (this.d()?.unposted.types ?? []).map((t: R) => `${t.label}: ${t.count}`).join('، '));
 

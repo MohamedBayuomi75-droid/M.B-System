@@ -120,7 +120,7 @@ export class UiEnhancer {
       const pin = this.pins()[path];
       const keys = cards.map((c, i) => this.cardKey(c, i));
       let big = pin ? keys.indexOf(pin) : -1; if (big < 0) big = 0;
-      const bento = cards.length >= 3;
+      const few = cards.length < 3;
       cards.forEach((c, i) => {
         if (!c.querySelector(':scope > .mb-pin')) {
           const b = document.createElement('button'); b.type = 'button'; b.className = 'mb-pin'; b.textContent = '★';
@@ -128,7 +128,7 @@ export class UiEnhancer {
           b.addEventListener('keydown', (e) => e.stopPropagation());
           c.appendChild(b);
         }
-        const isBig = bento && i === big, pinned = !!pin && keys[i] === pin;
+        const isBig = i === big, pinned = !!pin && keys[i] === pin;
         c.classList.toggle('mb-big', isBig);
         c.classList.toggle('mb-pinned', pinned);
         const btn = c.querySelector<HTMLElement>(':scope > .mb-pin')!;
@@ -137,13 +137,13 @@ export class UiEnhancer {
         c.classList.remove('mb-wide', 'mb-w3');
       });
       // لو باقي اللوحات عددها فردي، آخر واحدة تتمدّد عشان مايفضلش مكان فاضي
-      const rest = cards.filter((_, i) => !(bento && i === big));
-      if (bento && rest.length) {
+      const rest = cards.filter((_, i) => i !== big);
+      if (!few) {
         const last = rest[rest.length - 1], r = rest.length;
         if (r <= 4) { if (r % 2 === 1) last.classList.add('mb-wide'); }
-        else { const rem = (r - 4) % 3; if (rem === 1) last.classList.add('mb-w3'); else if (rem === 2) last.classList.add('mb-wide'); }
+        else { const rem = (r - 4) % 3; if (rem === 1 && r >= 8) { rest[r - 4].classList.add('mb-wide'); last.classList.add('mb-wide'); } else if (rem === 1) last.classList.add('mb-w3'); else if (rem === 2) last.classList.add('mb-wide'); }
       }
-      grid.classList.toggle('mb-bento', bento);
+      grid.classList.add('mb-bento'); grid.classList.toggle('mb-few', few);
     });
   }
 

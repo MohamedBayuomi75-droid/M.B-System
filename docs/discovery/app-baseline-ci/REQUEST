@@ -153,3 +153,4 @@ Collapsed sections opened on every screen and warehouse actions shown as buttons
 Fixed assets and guarantee letters in one three-tab screen, and its card on the accounting board (accounting rebuild batch 5).
 batch 5.1: 2216 payables on assets and receivables pages, locked opening balance on party cards 1798305000
 Assets and guarantees screen unified with the other pages (dark header, key card, one-line row actions), English digits on the accounts board.
+One shared design for every section board (HR home, all /section/* pages and the accounting hubs): dark header with a description, soft icon tiles, unclipped numbers, readable chips.

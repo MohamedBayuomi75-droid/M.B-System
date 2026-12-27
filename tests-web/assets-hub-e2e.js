@@ -32,7 +32,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   for (const t of ['asset-acquisition', 'asset-depreciation', 'asset-disposal', 'asset-payment', 'guarantee-event']) eq((await as2(`/api/v1/gl/posting/templates/${t}/approve`, { note: 'مراجعة' })).status, 201, 'اعتماد قالب ' + t);
 
   console.log('[الشاشة] 3 تبويبات مفتوحة من كارت لوحة المحاسبة، من غير أقسام مطوية');
-  await page.goto(url + '/app/section/accounts'); await page.waitForSelector('[data-screen="assets"] h3 a'); await page.click('[data-screen="assets"] h3 a');
+  await page.goto(url + '/app/section/accounts'); await page.waitForSelector('[data-board="assets"] h3 a'); await page.click('[data-board="assets"] h3 a');
   await page.waitForSelector('#faTable', { timeout: 20000 });
   eq(new URL(page.url()).pathname, '/app/accounting/assets', 'المسار');
   eq(await page.$$eval('#assetsHub [role="tab"]', (x) => x.map((t) => t.id)), ['assetsTab-assets', 'assetsTab-issued', 'assetsTab-received'], 'التبويبات');

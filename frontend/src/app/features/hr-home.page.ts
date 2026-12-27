@@ -1,58 +1,48 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, inject, OnInit, signal } from '@angular/core';
-import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { PAGE_ROUTES } from '../core/page-routes';
 import { errorMessage } from '../core/session.service';
+import { BOARD_LOOK, SECTION_LOOK } from './board-look';
+import { Board, BoardChip, BoardsComponent } from './boards.component';
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-type R = any;
+interface HrCard { page: string; icon: string; label: string; count: number; sub: string; depts: { top: { id: string; name: string; count: number }[]; more: number; none: number } | null }
 
 /**
- * لوحات الموارد البشرية (hrHome) — 13م.4أ، DEC-0156 م-2، بنفس شكل boards.js (renderHrHomePage): كارت لكل صفحة بعدد سجلاتها،
- * وكروت الأشخاص والمعدات بعدد النشطين وأول 4 أقسام بالعدد و«+N أقسام» و«بدون قسم». الضغط على الكارت بيفتح الصفحة، وعلى القسم
- * بيفتح الصفحة على القسم ده (`?dept=`). الأعداد من `/api/v1/hr-home` (كارت لكل مجموعة المستخدم يقدر يقراها، في نطاق مشاريعه).
+ * لوحات الموارد البشرية (hrHome) — 13م.4أ، DEC-0156 م-2: كارت لكل صفحة بعدد سجلاتها، وكروت الأشخاص بعدد النشطين وأول 4 أقسام
+ * بالعدد و«+N أقسام» و«بدون قسم». الضغط على الكارت بيفتح الصفحة، وعلى القسم بيفتح الصفحة على القسم ده (`?dept=`).
+ * الأعداد من `/api/v1/hr-home` (كارت لكل مجموعة المستخدم يقدر يقراها، في نطاق مشاريعه).
  */
 @Component({
   selector: 'app-hr-home',
+  imports: [BoardsComponent],
   template: `
     <div class="page hr-home" id="hrHome">
-      <div class="fc-head"><div><h2 class="page-title" style="margin:0;">👥 لوحات الموارد البشرية</h2><p class="page-sub" style="margin:4px 0 0;">اضغط أي لوحة للدخول — ولوحات الأقسام جواها</p></div></div>
-      @if (error()) { <div class="alert alert-danger" id="hrhError">{{ error() }}</div> }
-      @if (cards(); as cs) {
-        <div class="hrh-grid">
-          @for (c of cs; track c.page) {
-            <div class="hrh-card" role="button" tabindex="0" [attr.data-hrh-page]="c.page" (click)="open(c.page)" (keydown.enter)="open(c.page)">
-              <div class="hrh-top"><span class="hrh-ico">{{ c.icon }}</span><div><div class="hrh-lbl">{{ c.label }}</div><div class="hrh-sub">{{ c.sub }}</div></div><b class="hrh-num">{{ c.count }}</b></div>
-              @if (c.depts; as dp) {
-                <div class="hrh-chips">
-                  @for (x of dp.top; track x.id) { <span class="hrh-chip" [attr.data-hrh-dept]="x.id" (click)="open(c.page, x.id, $event)"><b>{{ x.count }}</b> {{ x.name }}</span> }
-                  @if (dp.more) { <span class="hrh-chip hrh-more">+{{ dp.more }} أقسام</span> }
-                  @if (dp.none) { <span class="hrh-chip" data-hrh-dept="__none__" (click)="open(c.page, '__none__', $event)"><b>{{ dp.none }}</b> بدون قسم</span> }
-                  @if (!dp.top.length && !dp.none) { <span class="hrh-empty">لا أقسام بعد</span> }
-                </div>
-              }
-              <div class="hrh-go">اضغط للدخول ←</div>
-            </div>
-          }
-        </div>
-      } @else if (!error()) { <p>جاري التحميل…</p> }
+      <app-boards [icon]="look[0]" heading="لوحات الموارد البشرية" [sub]="look[1]" [boards]="cards()">
+        @if (error()) { <div class="alert alert-danger" id="hrhError">{{ error() }}</div> } @else if (!cards()) { <p>جاري التحميل…</p> }
+      </app-boards>
     </div>
   `,
 })
 export class HrHomePage implements OnInit {
   private readonly http = inject(HttpClient);
-  private readonly router = inject(Router);
-  readonly cards = signal<R[] | null>(null); readonly error = signal('');
+  readonly look = SECTION_LOOK['hr'];
+  readonly cards = signal<Board[] | null>(null); readonly error = signal('');
 
   async ngOnInit() {
-    try { this.cards.set((await firstValueFrom(this.http.get<R>('/api/v1/hr-home'))).cards.filter((c: R) => c['page'] !== 'equipment')); /* المعدات بقت قسم لوحدها */ }
+    try { this.cards.set((await firstValueFrom(this.http.get<{ cards: HrCard[] }>('/api/v1/hr-home'))).cards.filter((c) => c.page !== 'equipment' /* المعدات بقت قسم لوحدها */).flatMap((c) => this.board(c))); }
     catch (e) { this.error.set(errorMessage(e, 'تعذر تحميل اللوحات')); }
   }
-  /** الصفحة الجديدة لو اتنقلت (جدول التوجيه)، وإلا الواجهة القديمة */
-  open(page: string, dept?: string, ev?: Event) {
-    ev?.stopPropagation();
-    const a = PAGE_ROUTES.find((p) => p.key === page && p.target === 'angular' && !p.pilot);
-    if (a?.path) void this.router.navigate([a.path], dept !== undefined ? { queryParams: { dept } } : {});
+  private board(c: HrCard): Board[] {
+    const path = PAGE_ROUTES.find((p) => p.key === c.page && p.target === 'angular' && !p.pilot)?.path;
+    if (!path) return [];
+    const dp = c.depts;
+    const chips: BoardChip[] = dp ? [
+      ...dp.top.map((x) => ({ key: x.id, label: x.name, count: x.count, path, query: { dept: x.id } })),
+      ...(dp.more ? [{ key: '__more__', label: `+${dp.more} أقسام` }] : []),
+      ...(dp.none ? [{ key: '__none__', label: 'بدون قسم', count: dp.none, path, query: { dept: '__none__' } }] : []),
+    ] : [];
+    // «17 نشط» تحت 17 تكرار: لو كلهم نشطين يكفي «نشط»
+    return [{ key: c.page, icon: c.icon, label: c.label, sub: BOARD_LOOK[c.page]?.[1] ?? '', path, count: c.count, unit: c.sub === `${c.count} نشط` ? 'نشط' : c.sub, chips, chipsEmpty: dp ? 'لا أقسام بعد' : undefined }];
   }
 }
