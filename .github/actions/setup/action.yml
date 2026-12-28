@@ -1,0 +1,34 @@
+# تجهيز مشترك لكل أجزاء الـ CI: Node + حزم السيرفر (والواجهة عند الطلب) من الكاش.
+# مفتاح الكاش من ملف القفل نفسه: أي تغيير في الحزم = npm ci من جديد.
+name: Setup
+description: Node and cached node_modules
+inputs:
+  node-version:
+    required: true
+    description: Node version
+  frontend:
+    default: 'false'
+    description: Also install the frontend packages
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+    - id: server
+      uses: actions/cache@v4
+      with:
+        path: server/node_modules
+        key: server-modules-${{ runner.os }}-node${{ inputs.node-version }}-${{ hashFiles('server/package-lock.json') }}
+    - if: steps.server.outputs.cache-hit != 'true'
+      shell: bash
+      run: npm --prefix server ci
+    - id: frontend
+      if: inputs.frontend == 'true'
+      uses: actions/cache@v4
+      with:
+        path: frontend/node_modules
+        key: frontend-modules-${{ runner.os }}-node${{ inputs.node-version }}-${{ hashFiles('frontend/package-lock.json') }}
+    - if: inputs.frontend == 'true' && steps.frontend.outputs.cache-hit != 'true'
+      shell: bash
+      run: npm --prefix frontend ci
