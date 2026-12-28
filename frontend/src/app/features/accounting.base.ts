@@ -11,6 +11,8 @@ import { printReport } from '../core/print-doc';
 import { buildRows, exportReport } from '../core/report-export';
 import { errorMessage, SessionService } from '../core/session.service';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
+import { RecordFilesComponent } from './record-files.component';
+import { uploadAll } from '../core/document-files';
 import { PageToolsComponent } from './client-tools';
 import { LegacyToast } from './legacy-toast';
 import { DayPipe } from '../core/display.pipes';
@@ -26,7 +28,7 @@ const money = (v: unknown) => { const n = Number(v || 0); return n.toLocaleStrin
 const fmtTime = fmtStamp;
 
 /** مكونات قوالب المحاسبة (النوافذ المشتركة فيها المرفقات وأدوات الجداول) */
-export const GL_IMPORTS = [FormsModule, RouterLink, AttachmentsPanelComponent, PageToolsComponent, DayPipe] as const;
+export const GL_IMPORTS = [FormsModule, RouterLink, AttachmentsPanelComponent, RecordFilesComponent, PageToolsComponent, DayPipe] as const;
 
 /** رأس الصفحة وشريط التنقل بين صفحات المحاسبة العامة (مشترك) */
 export const GL_HEAD_START = `
@@ -56,7 +58,7 @@ export const GL_MODALS = `
             @if (!e.id && !e.parentId) { <label>النوع *<select class="input" id="glFType" [(ngModel)]="e.type"><option value="">— اختر —</option>@for (t of acc()?.types || []; track t.code) { <option [value]="t.code">{{ t.label }}</option> }</select></label> }
             <label style="align-self:end;"><input type="checkbox" id="glFCc" [(ngModel)]="e.requiresCostCenter"> مركز التكلفة إلزامي</label>
             @if (e.id) { <label style="align-self:end;"><input type="checkbox" id="glFActive" [(ngModel)]="e.active"> شغّال</label> }
-            <label style="grid-column:1/-1;">ملاحظات<input class="input" id="glFDesc" [(ngModel)]="e.description"></label>
+            <label class="gx-f fx-notes">ملاحظات<textarea class="input" id="glFDesc" rows="4" placeholder="اختياري" [(ngModel)]="e.description"></textarea></label>
           </div>
           @if (error()) { <div class="err" role="alert" id="glModalError">{{ error() }}</div> }</div>
           <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="modal.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveAcc" [disabled]="saving()" (click)="saveAccount()">حفظ</button></div>
@@ -111,6 +113,7 @@ export const GL_MODALS = `
                 <td colspan="2"><span class="badge {{ balanced() ? 'badge-ok' : 'badge-err' }}" id="glJDiff">{{ balanceText() }}</span></td></tr></tfoot>
             </table></div>
             <p class="muted" style="font-size:12px;margin:6px 0 0;">المسودة بتتحفظ حتى لو مش متوازنة، بس الإرسال للاعتماد محتاج القيد متوازن (لحد 6 خانات عشرية) وتاريخه في فترة مفتوحة. حسابات العملاء والموردين ومقاولي الباطن لازم معاها الطرف.</p>
+            <app-record-files collection="gl-journals" [recordId]="e.id" [files]="files" [canEdit]="session.can('gl.journals', 'edit')" inputId="glJFile" />
             @if (error()) { <div class="err" role="alert" id="glModalError">{{ error() }}</div> }
           </div>
           <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="modal.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveJournal" [disabled]="saving()" (click)="saveJournal()">حفظ</button></div>
@@ -180,9 +183,10 @@ export const GL_MODALS = `
               }
               <label>مركز التكلفة<select class="input" id="vCc" [(ngModel)]="e.costCenterId"><option value="">{{ needsCc(e.accountId) ? '— إلزامي —' : '—' }}</option>@for (c of o.costCenters; track c.id) { <option [value]="c.id">{{ c.code }} — {{ c.name }}</option> }</select></label>
             }
-            <label style="grid-column:1/-1;">البيان<input class="input" id="vDesc" [(ngModel)]="e.description"></label>
+            <label class="gx-f fx-notes">البيان والملاحظات<textarea class="input" id="vDesc" rows="4" placeholder="بيان السند" [(ngModel)]="e.description"></textarea></label>
           </div>
           @if (e.type !== 'RV') { <p class="muted" style="font-size:12px;margin:6px 0 0;">السند مايتعدّاش الرصيد المتاح (المرحَّل ناقص المعتمد اللي لسه ماترحّلش).</p> }
+          <app-record-files collection="gl-journals" [files]="files" [canEdit]="session.can('gl.journals', 'edit')" inputId="vFile" />
           @if (error()) { <div class="err" role="alert" id="glModalError">{{ error() }}</div> }</div>
           <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="modal.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveVoucher" [disabled]="saving()" (click)="saveVoucher()">حفظ</button></div>
         </div>
@@ -537,7 +541,7 @@ export abstract class AccountingBase implements OnInit {
     this.e = x ? { id: x.id, rev: x.rev, date: x.date, description: x.description, lines: x.lines.map((l: P) => ({ accountId: l.accountId, partyType: l.partyType || '', partyId: l.partyId || '', costCenterId: l.costCenterId || '', debit: plain6(l.debitExact), credit: plain6(l.creditExact), description: l.description })) }
       : { id: '', date: this.jopts()?.today || '', description: '', lines: [this.blankLine(), this.blankLine()] };
     for (const l of this.e.lines) this.pickAccount(l);
-    this.modal.set('journal');
+    this.files = []; this.modal.set('journal');
   }
   /** سند قبض RV / صرف CPV / تحويل TV: السيرفر بيعمل القيد ورقم السند، وبعدها نفس مسار الإرسال والاعتماد والترحيل */
   async openVoucher(type: 'RV' | 'PV' | 'TV', t: P) {
@@ -545,8 +549,11 @@ export abstract class AccountingBase implements OnInit {
     if (!this.jopts()) this.jopts.set(await firstValueFrom(this.http.get<P>('/api/v1/gl/journals/form-options')));
     const label = { RV: 'سند قبض — ', PV: 'سند صرف — ', TV: 'تحويل من ' }[type];
     this.e = { type, date: this.jopts()?.today || '', treasuryId: t.id, treasuryName: t.name, toTreasuryId: '', accountId: '', partyType: '', partyId: '', costCenterId: '', amount: '', description: label + t.name };
-    this.modal.set('voucher');
+    this.files = []; this.modal.set('voucher');
   }
+  /** ملفات القيد أو السند الجديد: بتترفع على القيد بعد الحفظ */
+  files: File[] = [];
+  private async sendFiles(id: string) { const warn = await uploadAll(this.http, 'gl-journals', id, this.files); this.files = []; if (warn) this.toast.show(warn, 9000); }
   async saveVoucher() {
     const e = this.e;
     this.jd.set(null);
@@ -555,7 +562,7 @@ export abstract class AccountingBase implements OnInit {
         accountId: e.type === 'TV' ? undefined : e.accountId || undefined, ...(e.type !== 'TV' && e.partyId ? { partyType: e.partyType, partyId: e.partyId } : {}), costCenterId: e.type !== 'TV' && e.costCenterId ? e.costCenterId : undefined, amount: String(e.amount || '').trim(), description: e.description }, this.headers()));
       this.jd.set(r);
     }, 'اتحفظ السند (مسودة)');
-    if (this.jd() && !this.error()) { this.jAction = { reason: '', date: this.jopts()?.today || '' }; this.modal.set('jdetail'); }
+    if (this.jd() && !this.error()) { await this.sendFiles(this.jd()!['id']); this.jAction = { reason: '', date: this.jopts()?.today || '' }; this.modal.set('jdetail'); }
   }
   async saveJournal() {
     const e = this.e;
@@ -566,7 +573,7 @@ export abstract class AccountingBase implements OnInit {
         : await firstValueFrom(this.http.post('/api/v1/gl/journals', { date: e.date, description: e.description, lines }, this.headers()));
       this.jd.set(r);
     }, e.id ? 'تم التعديل' : 'اتحفظ القيد (مسودة)');
-    if (this.jd() && !this.error()) { this.jAction = { reason: '', date: this.jopts()?.today || '' }; this.modal.set('jdetail'); } // بعد الحفظ: التفاصيل (للإرسال)
+    if (this.jd() && !this.error()) { await this.sendFiles(this.jd()!['id']); this.jAction = { reason: '', date: this.jopts()?.today || '' }; this.modal.set('jdetail'); } // بعد الحفظ: التفاصيل (للإرسال)
   }
   async openJournalDetail(id: string) {
     this.error.set(''); this.jAction = { reason: '', date: this.jopts()?.today || '' };

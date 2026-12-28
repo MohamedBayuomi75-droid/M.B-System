@@ -8,6 +8,8 @@ import { firstValueFrom } from 'rxjs';
 import { formatMoney } from '../core/money';
 import { PAYABLE_PAGES, RECEIVABLE_PAGES } from '../core/page-routes';
 import { errorMessage, SessionService } from '../core/session.service';
+import { uploadAll } from '../core/document-files';
+import { RecordFilesComponent } from './record-files.component';
 
 type Side = 'receivable' | 'payable';
 interface Action { type: string; customerId?: string; certificateId?: string | null; revenueInvoiceId?: string | null; supplierId?: string; invoiceId?: string | null; subcontractorId?: string; projectId?: string | null; expenseId?: string; assetId?: string | null; personType?: string; personId?: string }
@@ -21,7 +23,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
 /** «الذمم»: اللي لينا واللي علينا في مكان واحد بأعماره، و«تحصيل/سداد الآن» بيعمل المستند الأصلي نفسه (مفيش تسجيل تاني) */
 @Component({
   selector: 'app-open-items',
-  imports: [FormsModule],
+  imports: [FormsModule, RecordFilesComponent],
   template: `
     <div class="page">
       <h2 class="page-title" style="margin:0;">الذمم</h2>
@@ -60,25 +62,31 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
         }
       }
       @if (row(); as r) {
-        <div class="oi-back" (click)="row.set(null)">
-          <form class="oi-modal" id="oiForm" (click)="$event.stopPropagation()" (ngSubmit)="save()">
-            <h3 style="margin:0;">{{ side() === 'receivable' ? 'تحصيل' : 'سداد' }} — {{ r.partyName }}</h3>
-            <p class="page-sub" style="margin:0;">{{ r.kindLabel }} {{ r.ref }} — المتبقي {{ money(r.amount) }}</p>
-            <label>المبلغ <input class="input" id="oiAmount" name="amount" inputmode="decimal" [(ngModel)]="f.amount" required></label>
-            <label>التاريخ <input class="input" type="date" id="oiDate" name="date" [(ngModel)]="f.date" required></label>
-            @if (r.action.type === 'expense-payment') {
-              <label>طريقة الدفع <select class="input" id="oiMethod" name="method" [(ngModel)]="f.method" (ngModelChange)="f.treasuryId = ''"><option value="cash">نقدي</option><option value="sites">عهدة موقع</option><option value="bank">بنك</option></select></label>
-            } @else if (r.action.type === 'asset-payment') {
-              <label>رقم التحويل / الإيصال <input class="input" id="oiRef" name="ref" [(ngModel)]="f.reference"></label>
-            } @else if (r.action.type !== 'dues') {
-              <label>طريقة الدفع <select class="input" id="oiMethod" name="method" [(ngModel)]="f.method"><option>نقدي</option><option>تحويل بنكي</option>@if (r.action.type !== 'client-collection') { <option>أخرى</option> }</select></label>
-            }
-            @if (choices().length) {
-              <label>الخزنة / البنك <select class="input" id="oiTreasury" name="treasury" [(ngModel)]="f.treasuryId"><option value="">اختار…</option>@for (t of choices(); track t.id) { <option [value]="t.id">{{ treasuryText(t) }}</option> }</select></label>
-            }
-            <p class="page-sub" style="margin:0;">{{ r.action.type === 'asset-payment' ? 'السداد بيتسجّل بانتظار الاعتماد من مستخدم تاني، وبعد الاعتماد بيترحّل القيد (2216).' : 'الشيكات تتسجل من شاشة المستند نفسه.' }}</p>
-            @if (formError()) { <div class="alert alert-error" role="alert">{{ formError() }}</div> }
-            <div class="oi-row"><button type="submit" class="btn btn-primary" id="oiSave" [disabled]="busy()">حفظ</button><button type="button" class="btn btn-outline" (click)="row.set(null)">إلغاء</button></div>
+        <div class="modal-overlay" id="oiModal" (click)="row.set(null)">
+          <form class="modal" id="oiForm" role="dialog" aria-modal="true" (click)="$event.stopPropagation()" (ngSubmit)="save()">
+            <div class="modal-header"><h3>{{ side() === 'receivable' ? 'تحصيل' : 'سداد' }} — {{ r.partyName }}</h3><button type="button" class="modal-close" aria-label="إغلاق" (click)="row.set(null)">×</button></div>
+            <div class="modal-body">
+              <p class="page-sub" style="margin:0 0 12px;">{{ r.kindLabel }} {{ r.ref }} — المتبقي {{ money(r.amount) }}</p>
+              <div class="form-grid">
+                <label>المبلغ <input class="input" id="oiAmount" name="amount" inputmode="decimal" [(ngModel)]="f.amount" required></label>
+                <label>التاريخ <input class="input" type="date" id="oiDate" name="date" [(ngModel)]="f.date" required></label>
+                @if (r.action.type === 'expense-payment') {
+                  <label>طريقة الدفع <select class="input" id="oiMethod" name="method" [(ngModel)]="f.method" (ngModelChange)="f.treasuryId = ''"><option value="cash">نقدي</option><option value="sites">عهدة موقع</option><option value="bank">بنك</option></select></label>
+                } @else if (r.action.type === 'asset-payment') {
+                  <label>رقم التحويل / الإيصال <input class="input" id="oiRef" name="ref" [(ngModel)]="f.reference"></label>
+                } @else if (r.action.type !== 'dues') {
+                  <label>طريقة الدفع <select class="input" id="oiMethod" name="method" [(ngModel)]="f.method"><option>نقدي</option><option>تحويل بنكي</option>@if (r.action.type !== 'client-collection') { <option>أخرى</option> }</select></label>
+                }
+                @if (choices().length) {
+                  <label>الخزنة / البنك <select class="input" id="oiTreasury" name="treasury" [(ngModel)]="f.treasuryId"><option value="">اختار…</option>@for (t of choices(); track t.id) { <option [value]="t.id">{{ treasuryText(t) }}</option> }</select></label>
+                }
+              </div>
+              <label class="gx-f fx-notes">ملاحظات<textarea class="input" id="oiNotes" name="notes" rows="4" placeholder="اختياري" [(ngModel)]="f.notes"></textarea></label>
+              @if (filesOn(r); as c) { <app-record-files [collection]="c" [files]="files" [canEdit]="true" inputId="oiFile" /> }
+              <p class="page-sub" style="margin:12px 0 0;">{{ r.action.type === 'asset-payment' ? 'السداد بيتسجّل بانتظار الاعتماد من مستخدم تاني، وبعد الاعتماد بيترحّل القيد (2216).' : 'الشيكات تتسجل من شاشة المستند نفسه.' }}</p>
+              @if (formError()) { <div class="alert alert-error" role="alert">{{ formError() }}</div> }
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="row.set(null)">إلغاء</button><button type="submit" class="btn btn-primary" id="oiSave" [disabled]="busy()">حفظ</button></div>
           </form>
         </div>
       }
@@ -93,9 +101,6 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
     .oi-late .num { color:var(--debt, #b42318); }
     .oi-overdue td { background:rgba(180,35,24,.07); }
     .oi-wait { font-size:12px; color:#8f5b00; }
-    .oi-back { position:fixed; inset:0; background:rgba(0,0,0,.35); display:flex; align-items:center; justify-content:center; z-index:50; padding:16px; }
-    .oi-modal { background:#fffdf8; border-radius:12px; padding:18px; width:min(420px,100%); display:flex; flex-direction:column; gap:10px; }
-    .oi-modal label { display:flex; flex-direction:column; gap:4px; }
   `,
 })
 export class OpenItemsPage implements OnInit {
@@ -117,7 +122,15 @@ export class OpenItemsPage implements OnInit {
   private readonly treasuries = signal<Treasury[]>([]);
   private readonly expenseAccounts = signal<Treasury[]>([]);
   asOf = today();
-  f = { amount: '', date: today(), method: 'نقدي', treasuryId: '', reference: '' };
+  f = { amount: '', date: today(), method: 'نقدي', treasuryId: '', reference: '', notes: '' };
+  /** ملفات السداد: بتترفع بعد الحفظ على المستند نفسه */
+  files: File[] = [];
+  /** مجموعة المرفقات حسب نوع السداد؛ فاضي = مفيش سجل يتعلّق عليه أو مفيش صلاحية تعديل */
+  filesOn(r: Row): string {
+    const m: Record<string, [string, string]> = { 'client-collection': ['client-collections', 'clients.collections'], 'supplier-payment': ['ledger.payments', 'ledger.payments'], 'sub-payment': ['subcontractor-payments', 'subcontractors.home'], 'expense-payment': ['general-expenses', 'expenses'], 'asset-payment': ['fixed-assets', 'gl.assets'], dues: ['workerPayments', 'workerDues'] };
+    const x = m[r.action.type];
+    return x && !(r.action.type === 'asset-payment' && !r.action.assetId) && this.session.can(x[1], 'edit') ? x[0] : '';
+  }
 
   readonly rows = computed(() => (this.data()?.rows ?? []).filter((r) => !this.bucket() || r.bucket === this.bucket()));
 
@@ -155,7 +168,8 @@ export class OpenItemsPage implements OnInit {
 
   async open(r: Row): Promise<void> {
     this.done.set(''); this.formError.set('');
-    this.f = { amount: this.left(r).replace(/\.?0+$/, ''), date: today(), method: r.action.type === 'expense-payment' ? 'cash' : 'نقدي', treasuryId: '', reference: '' };
+    this.f = { amount: this.left(r).replace(/\.?0+$/, ''), date: today(), method: r.action.type === 'expense-payment' ? 'cash' : 'نقدي', treasuryId: '', reference: '', notes: '' };
+    this.files = [];
     this.row.set(r);
     // لو الصلاحية مش مسموحة القايمة بتفضل فاضية، والسيرفر هو اللي بيقرر
     try {
@@ -193,11 +207,14 @@ export class OpenItemsPage implements OnInit {
       url = '/api/v1/dues/pay';
       body = { mode: 'pay', personType: a.personType, personId: a.personId, payKind: 'daily', date, lines: [{ amount }], treasuryId };
     }
+    if (this.f.notes.trim()) body['notes'] = this.f.notes.trim();
     this.busy.set(true);
     try {
-      await firstValueFrom(this.http.post(url, body, this.idem()));
+      const x = await firstValueFrom(this.http.post<{ id?: string; ids?: string[] }>(url, body, this.idem()));
+      const coll = this.filesOn(r), owner = a.type === 'expense-payment' ? a.expenseId : a.type === 'asset-payment' ? a.assetId : x.ids?.[0] ?? x.id;
+      const warn = coll && owner ? await uploadAll(this.http, coll, owner, this.files) : '';
       this.row.set(null);
-      this.done.set(this.side() === 'receivable' ? 'اتسجّل التحصيل' : a.type === 'asset-payment' ? 'اتسجّل السداد وبانتظار الاعتماد من مستخدم تاني' : 'اتسجّل السداد');
+      this.done.set(warn || (this.side() === 'receivable' ? 'اتسجّل التحصيل' : a.type === 'asset-payment' ? 'اتسجّل السداد وبانتظار الاعتماد من مستخدم تاني' : 'اتسجّل السداد'));
       await this.load();
     } catch (err) { this.formError.set(errorMessage(err, 'تعذّر الحفظ')); }
     finally { this.busy.set(false); }

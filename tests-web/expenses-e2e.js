@@ -123,7 +123,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await close();
   await openTab('tenders');
   await pickItem('6211');
-  await page.waitForFunction(() => /المناقصة/.test(document.querySelector('#gxRow4').textContent)); ok(true, 'خانة المناقصة');
+  await page.waitForFunction(() => /المناقصة/.test(document.querySelector('#gxRow2').textContent)); ok(true, 'خانة المناقصة');
   await close();
 
   console.log('[المصروفات] حفظ بمرفق');
@@ -132,7 +132,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await pickItem('6121');
   eq(await page.$$eval('#gxEquipment', (x) => x.length), 0, 'المعدة للسيارات الإدارية بس');
   ok((await page.textContent('#gxTreasury')).includes('المتاح'), 'الرصيد المتاح ظاهر');
-  eq(await page.innerText('#gxFileName'), 'لم يتم اختيار ملف', 'زر الرفع بالعربي');
+  ok((await page.innerText('#gxModal .rf-add')).includes('إضافة مرفقات'), 'زر المرفقات ظاهر في النافذة');
   await page.setInputFiles('#gxFile', { name: 'receipt.png', mimeType: 'image/png', buffer: PNG });
   await page.fill('#gxDesc', 'إيجار المقر'); await page.fill('#gxAmount', '1250.5');
   await page.selectOption('#gxPay', 'bank');

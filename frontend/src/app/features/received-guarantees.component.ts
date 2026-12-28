@@ -6,9 +6,11 @@ import { fmtDate } from '../core/legacy-format';
 import { formatCost } from '../core/money';
 import { errorMessage } from '../core/session.service';
 import { loadTreasuryOptions, TreasuryOption } from '../core/treasury-options';
-import { ASSET_FORM_STYLES, askReason, dateText, idem, nameChoices, pickFile, todayIso, treasuryChoices, uploadFor } from './asset-forms.shared';
+import { ASSET_FORM_STYLES, askReason, dateText, idem, nameChoices, todayIso, treasuryChoices } from './asset-forms.shared';
 import { DocAttachComponent, ToolsSpec } from './client-tools';
 import { LegacyToast } from './legacy-toast';
+import { RecordFilesComponent } from './record-files.component';
+import { uploadAll } from '../core/document-files';
 import { MbSelectComponent } from './mb-select.component';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -18,7 +20,7 @@ const API = '/api/v1/received-guarantees';
 /** خطابات الضمان الواردة من مقاولي الباطن والموردين: متابعة وتنبيهات من غير قيود، إلا لو الخطاب اتسيّل لصالحنا */
 @Component({
   selector: 'app-received-guarantees',
-  imports: [FormsModule, DocAttachComponent, MbSelectComponent],
+  imports: [FormsModule, DocAttachComponent, RecordFilesComponent, MbSelectComponent],
   styles: [ASSET_FORM_STYLES],
   template: `
     <div id="rgPage">
@@ -83,10 +85,8 @@ const API = '/api/v1/received-guarantees';
               <label class="gx-f">تاريخ الإصدار *<input class="input gx-date" id="rgfIssue" type="date" [attr.data-text]="dateText(fm.issueDate)" [(ngModel)]="fm.issueDate" /></label>
               <label class="gx-f">تاريخ الانتهاء<input class="input gx-date" id="rgfExpiry" type="date" [attr.data-text]="dateText(fm.expiryDate)" [(ngModel)]="fm.expiryDate" /></label>
             </div>
-            <div class="form-grid gx-row">
-              <label class="gx-f">ملاحظات<input class="input" id="rgfNotes" [(ngModel)]="fm.notes" /></label>
-              @if (!fm.id) { <div class="gx-f"><span>صورة الخطاب</span><div class="gx-amt"><label class="btn btn-outline btn-sm" style="margin:0;display:inline-flex;flex-direction:row;">📎 اختيار ملف<input type="file" id="rgfFile" hidden accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" (change)="pickFile(fm, $event)" /></label><small>{{ fm.file?.name || 'لم يتم اختيار ملف' }}</small></div></div> }
-            </div>
+            <label class="gx-f fx-notes">ملاحظات<textarea class="input" id="rgfNotes" rows="4" placeholder="اختياري" [(ngModel)]="fm.notes"></textarea></label>
+            <app-record-files collection="received-guarantees" [recordId]="fm.id" [files]="fm.files" [canEdit]="!!o()?.can?.edit" inputId="rgfFile" />
             <p class="page-sub gx-hint">سجل متابعة بس: مابيعملش قيد ومابيأثرش على الخزنة، إلا لو سيّلت الخطاب لصالح الشركة.</p>
           </div>
           <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="f.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveRg" [disabled]="busy()" (click)="save()">حفظ</button></div>
@@ -106,7 +106,7 @@ const API = '/api/v1/received-guarantees';
                 <label class="gx-f">حساب الإيراد<select class="input" id="rgaAcc" [(ngModel)]="a.accountKey">@for (x of o()?.incomeAccounts ?? []; track x.key) { <option [value]="x.key">{{ x.label }}</option> }</select></label>
               }
             </div>
-            <label class="gx-f">ملاحظات<input class="input" id="rgaNote" [(ngModel)]="a.note" /></label>
+            <label class="gx-f fx-notes">ملاحظات<textarea class="input" id="rgaNote" rows="4" placeholder="اختياري" [(ngModel)]="a.note"></textarea></label>
           </div>
           <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="act.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnRgAct" [disabled]="busy()" (click)="runAction()">تأكيد</button></div>
         </div>
@@ -119,7 +119,7 @@ export class ReceivedGuaranteesComponent implements OnInit {
   readonly data = signal<R>(null); readonly o = signal<R>(null); readonly tr = signal<TreasuryOption[]>([]); readonly f = signal<R>(null); readonly act = signal<R>(null);
   readonly error = signal(''); readonly busy = signal(false); readonly q = signal(''); readonly status = signal('');
   readonly statuses = ['ساري', 'قرب الانتهاء', 'منتهي', 'مردود', 'مسيَّل', 'ملغي'];
-  money = formatCost; fmtDate = fmtDate; dateText = dateText; pickFile = pickFile;
+  money = formatCost; fmtDate = fmtDate; dateText = dateText;
   readonly canAdd = computed(() => !!this.o()?.can?.add);
   readonly suppliers = computed(() => nameChoices(this.o()?.suppliers)); readonly subs = computed(() => nameChoices(this.o()?.subcontractors)); readonly projects = computed(() => nameChoices(this.o()?.projects, '— بدون —')); readonly treasuries = computed(() => treasuryChoices(this.tr()));
   readonly rows = computed<R[]>(() => {
@@ -134,10 +134,10 @@ export class ReceivedGuaranteesComponent implements OnInit {
   }
   private async run(job: () => Promise<unknown>, okText: string, fail: string): Promise<boolean> {
     this.busy.set(true);
-    try { await job(); this.toast.show(okText); await this.load(); return true; } catch (err) { this.toast.show(errorMessage(err, fail)); return false; } finally { this.busy.set(false); }
+    try { const warn = await job(); this.toast.show(typeof warn === 'string' && warn ? warn : okText, warn && typeof warn === 'string' ? 9000 : undefined); await this.load(); return true; } catch (err) { this.toast.show(errorMessage(err, fail)); return false; } finally { this.busy.set(false); }
   }
-  openNew() { this.f.set({ partyType: 'subcontractor', partyId: '', projectId: '', type: this.o()?.types?.[0], letterNo: '', bank: '', amount: '', issueDate: todayIso(), expiryDate: '', notes: '', file: null }); }
-  openEdit(g: R) { this.f.set({ ...g, projectId: g.projectId ?? '', letterNo: g.letterNo ?? '', bank: g.bank ?? '', expiryDate: g.expiryDate ?? '', notes: g.notes ?? '', file: null }); }
+  openNew() { this.f.set({ partyType: 'subcontractor', partyId: '', projectId: '', type: this.o()?.types?.[0], letterNo: '', bank: '', amount: '', issueDate: todayIso(), expiryDate: '', notes: '', files: [] }); }
+  openEdit(g: R) { this.f.set({ ...g, projectId: g.projectId ?? '', letterNo: g.letterNo ?? '', bank: g.bank ?? '', expiryDate: g.expiryDate ?? '', notes: g.notes ?? '', files: [] }); }
   async save() {
     const f = this.f(), str = (v: unknown) => String(v ?? '').trim();
     if (!f.partyId) { this.toast.show('اختر الطرف'); return; }
@@ -145,7 +145,7 @@ export class ReceivedGuaranteesComponent implements OnInit {
     const body: R = { type: f.type, amount: str(f.amount), issueDate: f.issueDate, projectId: f.projectId, letterNo: str(f.letterNo), bank: str(f.bank), notes: str(f.notes), ...(f.expiryDate ? { expiryDate: f.expiryDate } : {}) };
     const ok = await this.run(async () => {
       const r: R = await firstValueFrom(f.id ? this.http.patch(`${API}/${f.id}`, { ...body, rev: f.rev }) : this.http.post(API, { ...body, partyType: f.partyType, partyId: f.partyId }, idem()));
-      if (f.file) await uploadFor(this.http, 'received-guarantees', r.id, f.file).catch((err) => this.toast.show('الخطاب اتحفظ، لكن ' + errorMessage(err, 'المرفق ماترفعش')));
+      return uploadAll(this.http, 'received-guarantees', r.id, f.files);
     }, 'تم الحفظ', 'تعذّر الحفظ');
     if (ok) this.f.set(null);
   }

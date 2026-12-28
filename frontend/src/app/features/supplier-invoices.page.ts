@@ -7,6 +7,8 @@ import { firstValueFrom } from 'rxjs';
 
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
+import { RecordFilesComponent } from './record-files.component';
+import { uploadAll } from '../core/document-files';
 import { fmtDate as legacyFmtDate, legacyFmt, plain, roundMoney, toLatin } from '../core/legacy-format';
 import { PageToolsComponent } from './client-tools';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
@@ -40,7 +42,7 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
  */
 @Component({
   selector: 'app-supplier-invoices',
-  imports: [FormsModule, RouterLink, PageToolsComponent, AttachmentsPanelComponent, MbSelectComponent],
+  imports: [FormsModule, RouterLink, PageToolsComponent, AttachmentsPanelComponent, RecordFilesComponent, MbSelectComponent],
   template: `
     <div class="page">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
@@ -151,18 +153,16 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
               <p id="inv_linkedHint" style="font-size:12px;color:var(--ink-soft);margin:8px 0 0;">{{ linkedHint() }}</p>
             </div>
           }
-          <div class="form-grid" style="margin-bottom:0;">
-            <div class="field" style="grid-column:1 / -1;"><label>اسم المورد *</label>
+          <div class="form-grid">
+            <div class="field"><label>اسم المورد *</label>
               <div class="ss-cell ss-cell-wide"><select id="inv_supplier" class="supplier-select-wide" [(ngModel)]="e.supplierId" (ngModelChange)="onSupplier()"><option value="">ابحث أو اكتب اسم المورد...</option>@for (s of opts().suppliers; track s.id) { <option [value]="s.id">{{ s.name }}</option> }</select></div></div>
-          </div>
-          <div class="form-grid cols5" style="margin-top:10px;">
             <div class="field"><label>رقم التسجيل الضريبي</label><input id="inv_taxid_display" [value]="sup()?.taxId ?? ''" disabled /></div>
             <div class="field"><label>السجل التجاري</label><input id="inv_commreg_display" [value]="sup()?.commercialReg ?? ''" disabled /></div>
             <div class="field"><label>رقم الفاتورة *</label><input id="inv_number" [(ngModel)]="e.invoiceNo" /></div>
             <div class="field"><label>تاريخ التعامل</label><input type="date" id="inv_date" [(ngModel)]="e.date" /></div>
             @if (!e.isReturn) { <div class="field" id="inv_dueDateWrap"><label>تاريخ الاستحقاق</label><input type="date" id="inv_dueDate" [(ngModel)]="e.dueDate" title="لو فاضي هيتحسب تلقائي = تاريخ الفاتورة + 30 يوم" /></div> }
           </div>
-          <div class="form-grid cols5" style="margin-top:10px;">
+          <div class="form-grid" style="margin-top:14px;">
             <div class="field" style="grid-column:1/-1;">
               <div class="fld-sec" style="margin-bottom:8px;">الأصناف</div>
               <div class="inv-lines inv-lines-h">
@@ -194,37 +194,34 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
           <datalist id="itemNameListModal">@for (c of opts().itemNames; track c) { <option [value]="c"></option> }</datalist>
           <datalist id="itemDescListModal">@for (c of opts().itemDescriptions; track c) { <option [value]="c"></option> }</datalist>
 
-          <div class="form-grid cols5" style="margin-top:10px;">
+          <div class="form-grid" style="margin-top:14px;">
             <div class="field"><label>القيمة الإجمالية للتعامل *</label><input type="text" inputmode="decimal" dir="ltr" autocomplete="off" style="text-align:right;" id="inv_baseValue" [(ngModel)]="e.baseValue" (ngModelChange)="suggestWithheld(false)" placeholder="0.00" /></div>
             <div class="field"><label>ضريبة القيمة المضافة</label><input type="text" inputmode="decimal" dir="ltr" autocomplete="off" style="text-align:right;" id="inv_vat" [(ngModel)]="e.vat" placeholder="0.00" /></div>
             <div class="field"><label>الدمغات</label><input type="text" inputmode="decimal" dir="ltr" autocomplete="off" style="text-align:right;" id="inv_stampDuty" [(ngModel)]="e.stampDuty" placeholder="0.00" /></div>
             <div class="field"><label>نسبة الخصم %</label><input type="number" step="any" id="inv_discountRate" [(ngModel)]="e.discountRate" (ngModelChange)="whManual = false; suggestWithheld(true)" placeholder="اختياري" /></div>
             <div class="field"><label>المبلغ المخصوم</label><input type="text" inputmode="decimal" dir="ltr" autocomplete="off" style="text-align:right;" id="inv_withheld" [(ngModel)]="e.withheld" (ngModelChange)="whManual = true" placeholder="0.00" /></div>
+            <div class="field"><label>حالة المبلغ المخصوم</label>
+              <select id="inv_withheldStatus" [(ngModel)]="e.withheldStatus"><option value="unpaid">لم يتم الدفع للضرائب</option><option value="paid">تم الدفع للضرائب</option></select></div>
           </div>
           <div class="inv-sug"><span>اقتراح من النسب المعتمدة:</span><button type="button" class="btn btn-outline btn-sm" id="inv_vatSuggest" (click)="suggestVat()">ضريبة القيمة المضافة</button><i></i><select id="inv_whKind" aria-label="نوع التعامل للخصم" [(ngModel)]="whKind"><option value="goods">توريدات</option><option value="service">خدمات</option><option value="fees">أتعاب وعمولات</option></select><button type="button" class="btn btn-outline btn-sm" id="inv_whSuggest" (click)="suggestVat(true)">المبلغ المخصوم</button></div>
-          <div class="form-grid cols5" style="margin-top:10px;">
+          <div class="form-grid" style="margin-top:14px;">
             <div class="field"><label>إجمالي الفاتورة</label><input type="text" dir="ltr" id="inv_totalInvoice" [value]="calcTotal()" placeholder="يُحسب تلقائياً" readonly style="background:var(--paper-2);font-weight:800;text-align:right;" /></div>
             <div class="field"><label>صافي الفاتورة</label><input type="text" dir="ltr" id="inv_netInvoice" [value]="calcNet()" placeholder="يُحسب تلقائياً" readonly style="background:var(--paper-2);font-weight:800;text-align:right;" /></div>
             <div class="field"><label>طبيعة التعامل</label><div class="ss-cell"><select id="inv_nature" [(ngModel)]="e.nature"><option value="">اكتب أو اختر طبيعة التعامل...</option>@for (o of opts().natures; track o.code) { <option [value]="o.code">{{ o.code }} - {{ o.label }}</option> }</select></div></div>
             <div class="field"><label>نوع الخصم</label><div class="ss-cell"><select id="inv_discountType" [(ngModel)]="e.discountType"><option value="">اكتب أو اختر نوع الخصم...</option>@for (o of opts().discountTypes; track o.code) { <option [value]="o.code">{{ o.code }} - {{ o.label }}</option> }</select></div></div>
-            <div class="field"><label>حالة المبلغ المخصوم</label>
-              <select id="inv_withheldStatus" [(ngModel)]="e.withheldStatus"><option value="unpaid">لم يتم الدفع للضرائب</option><option value="paid">تم الدفع للضرائب</option></select></div>
-          </div>
-          <p style="font-size:11.5px;color:var(--ink-soft);margin:10px 0 0;">منظومة موحّدة للفاتورة والمرتجع: <strong>الإجمالي = قيمة + ضريبة + دمغة</strong>، <strong>المخصوم = قيمة × نسبة الخصم</strong>، <strong>الصافي = الإجمالي − المخصوم</strong>. مثال: 1000+140=1140 ومخصوم 10 → صافي 1130. المرتجع بنفس المعادلة (عملية عكسية). كشف الحساب والرصيد على الصافي.</p>
-          <div class="form-grid cols3" style="margin-top:12px;">
             <div class="field"><label>نوع الفاتورة (التصنيف)</label><div class="ss-cell"><input id="inv_category" list="invCatList" [(ngModel)]="e.category" placeholder="اكتب أو اختر تصنيف..." autocomplete="off" /></div></div>
             <div class="field"><label>المشروع</label><div class="ss-cell"><input id="inv_project" list="invProjList" [(ngModel)]="e.project" placeholder="اكتب أو اختر مشروع..." autocomplete="off" /></div></div>
-            <div class="field"><label>لينك الفاتورة</label>
+            <div class="field" style="grid-column:1/-1;"><label>لينك الفاتورة</label>
               <div style="display:flex;gap:6px;">
                 <input id="inv_invoiceLink" type="url" [(ngModel)]="e.invoiceLink" placeholder="رابط الفاتورة الأصلية على النت (اختياري)" style="flex:1;" />
                 <button type="button" class="btn btn-outline btn-sm" id="inv_openLinkBtn" title="فتح الرابط في المتصفح" style="white-space:nowrap;" (click)="openLink(e.invoiceLink)">🔗 فتح</button>
               </div></div>
           </div>
-          <div class="field" style="margin-top:12px;"><label>الملاحظات</label>
-            <textarea id="inv_notes" rows="3" [(ngModel)]="e.notes" placeholder="ملاحظات على الفاتورة أو المرتجع (اختياري)..." style="width:100%;resize:vertical;min-height:72px;"></textarea></div>
-          <div class="section-title" style="margin-top:14px;font-size:14px;">المرفقات (مسح ضوئي)</div>
-          <div id="invFormAttList" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px;">@for (a of e.attachments; track $index) { <div class="pill" style="padding:6px 10px;">📎 {{ a.name || 'مرفق' }}</div> }</div>
-                    @if (error()) { <div class="err" role="alert" id="invError" style="margin-top:10px;">{{ error() }}</div> }
+          <p style="font-size:11.5px;color:var(--ink-soft);margin:10px 0 0;">منظومة موحّدة للفاتورة والمرتجع: <strong>الإجمالي = قيمة + ضريبة + دمغة</strong>، <strong>المخصوم = قيمة × نسبة الخصم</strong>، <strong>الصافي = الإجمالي − المخصوم</strong>. مثال: 1000+140=1140 ومخصوم 10 → صافي 1130. المرتجع بنفس المعادلة (عملية عكسية). كشف الحساب والرصيد على الصافي.</p>
+          <label class="gx-f fx-notes" for="inv_notes">الملاحظات<textarea class="input" id="inv_notes" rows="4" placeholder="ملاحظات على الفاتورة أو المرتجع (اختياري)..." [(ngModel)]="e.notes"></textarea></label>
+          @if (e.attachments?.length) { <div id="invFormAttList" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">@for (a of e.attachments; track $index) { <div class="pill" style="padding:6px 10px;">📎 {{ a.name || 'مرفق' }}</div> }</div> }
+          <app-record-files collection="ledger.invoices" [recordId]="e.id" [files]="files" [canEdit]="canFiles" inputId="invFile" />
+          @if (error()) { <div class="err" role="alert" id="invError" style="margin-top:10px;">{{ error() }}</div> }
           </div>
           <div class="modal-footer">
             <button class="btn btn-outline" id="m_cancel" (click)="close()">إلغاء</button>
@@ -354,6 +351,9 @@ export class SupplierInvoicesPage implements OnInit {
   /** invoiceRowClass (helpers.js:2022) */
   rowClass(r: Inv) { return [r.isReturn ? 'row-return' : '', r.overdue ? 'row-overdue' : '', r.missing.length ? 'row-incomplete' : ''].filter(Boolean).join(' '); }
   /** زي القديم: زرار التعديل بصلاحية «تعديل» على صفحة الفواتير */
+  readonly canFiles = this.session.can('ledger.invoices', 'edit');
+  /** ملفات الفاتورة الجديدة: بتترفع بعد الحفظ */
+  files: File[] = [];
   canEditRow = (_r: Inv) => this.session.can('ledger.invoices', 'edit');
 
   ngOnInit() { const q = this.route.snapshot.queryParamMap; if (q.get('from')) this.f.from = q.get('from')!; if (q.get('to')) this.f.to = q.get('to')!; if (q.get('supplierId')) this.f.supplierId = q.get('supplierId')!; void this.loadOptions(); void this.load(); if (q.get('open')) void this.openViewById(q.get('open')!); } // 11.2: الفترة من لوحة الإدارة — 11.7: التنبيه بيفتح الفاتورة نفسها
@@ -395,6 +395,7 @@ export class SupplierInvoicesPage implements OnInit {
   }
   delItem(i: number) { if (this.items.length <= 1) { this.toast.show('لازم يفضل صنف واحد على الأقل'); return; } this.items.splice(i, 1); }
   openEdit(r: Inv | null, asReturn: boolean) {
+    this.files = [];
     if (!this.opts().suppliers.length) { this.toast.show('أضِف مورداً أولاً قبل إدخال فاتورة'); return; }
     const num = (v: unknown) => (v === undefined || v === null || v === '' || Number(v) === 0 ? '' : String(v));
     this.e = r ? { ...r, baseValue: num(r.baseValue), vat: num(r.vat), stampDuty: num(r.stampDuty), withheld: num(r.withheld), discountRate: r.discountRate ?? '', withheldStatus: r.withheldStatus || 'unpaid', linkedInvoiceId: r.linkedInvoiceId ?? '', attachments: r.attachments ?? [] }
@@ -476,8 +477,9 @@ export class SupplierInvoicesPage implements OnInit {
       const saved = e['id']
         ? await firstValueFrom(this.http.patch<Inv>(`/api/v1/supplier-invoices/${e['id']}`, { ...body, rev: e['rev'] }))
         : await firstValueFrom(this.http.post<Inv>('/api/v1/supplier-invoices', body, { headers: new HttpHeaders({ 'Idempotency-Key': `si-${crypto.randomUUID()}` }) }));
+      const warn = e['id'] ? '' : await uploadAll(this.http, 'ledger.invoices', saved.id, this.files);
       this.modal.set(null);
-      this.toast.show(e['id'] ? (saved.isReturn ? 'تم تحديث المرتجع' : 'تم تحديث الفاتورة') : (saved.isReturn ? 'تم إضافة المرتجع' : 'تم إضافة الفاتورة'));
+      this.toast.show(warn || (e['id'] ? (saved.isReturn ? 'تم تحديث المرتجع' : 'تم تحديث الفاتورة') : (saved.isReturn ? 'تم إضافة المرتجع' : 'تم إضافة الفاتورة')), warn ? 9000 : undefined);
       await Promise.all([this.load(), this.loadOptions()]);
     } catch (err) { this.error.set(errorMessage(err, 'تعذر الحفظ')); } finally { this.busy.set(false); }
   }

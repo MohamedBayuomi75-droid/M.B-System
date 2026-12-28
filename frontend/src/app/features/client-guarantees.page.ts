@@ -7,9 +7,11 @@ import { fmtDate } from '../core/legacy-format';
 import { formatCost } from '../core/money';
 import { errorMessage } from '../core/session.service';
 import { loadTreasuryOptions, TreasuryOption } from '../core/treasury-options';
-import { ASSET_FORM_STYLES, askReason, beforeOpeningText, dateText, idem, nameChoices, pickFile, todayIso, treasuryChoices, uploadFor } from './asset-forms.shared';
+import { ASSET_FORM_STYLES, askReason, beforeOpeningText, dateText, idem, nameChoices, todayIso, treasuryChoices } from './asset-forms.shared';
 import { DocAttachComponent, ToolsSpec } from './client-tools';
 import { LegacyToast } from './legacy-toast';
+import { RecordFilesComponent } from './record-files.component';
+import { uploadAll } from '../core/document-files';
 import { MbSelectComponent } from './mb-select.component';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -25,7 +27,7 @@ const OTHER_TYPES = ['ضمان أعمال صيانة', 'ضمان نهائي', '�
  */
 @Component({
   selector: 'app-client-guarantees',
-  imports: [FormsModule, DocAttachComponent, MbSelectComponent],
+  imports: [FormsModule, DocAttachComponent, RecordFilesComponent, MbSelectComponent],
   styles: [ASSET_FORM_STYLES],
   template: `
     <div id="gaPage">
@@ -109,10 +111,8 @@ const OTHER_TYPES = ['ضمان أعمال صيانة', 'ضمان نهائي', '�
               <label class="gx-f">عمولة ومصاريف البنك<input class="input" id="gafFee" type="number" min="0" step="any" [(ngModel)]="fm.commission" [disabled]="fm.fund === 'opening'" /></label>
               <div class="gx-f"><span>الخزنة / البنك (المتاح)</span><mb-select inputId="gafTr" [search]="true" ariaLabel="الخزنة أو البنك" placeholder="اختر الخزنة أو البنك" [options]="treasuries()" [(ngModel)]="fm.treasuryId" [disabled]="fm.fund === 'opening'" /></div>
             </div>
-            <div class="form-grid gx-row">
-              <label class="gx-f">ملاحظات<input class="input" id="gafNotes" [(ngModel)]="fm.notes" /></label>
-              @if (!fm.id) { <div class="gx-f"><span>صورة الخطاب</span><div class="gx-amt"><label class="btn btn-outline btn-sm" style="margin:0;display:inline-flex;flex-direction:row;">📎 اختيار ملف<input type="file" id="gafFile" hidden accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" (change)="pickFile(fm, $event)" /></label><small>{{ fm.file?.name || 'لم يتم اختيار ملف' }}</small></div></div> }
-            </div>
+            <label class="gx-f fx-notes">ملاحظات<textarea class="input" id="gafNotes" rows="4" placeholder="اختياري" [(ngModel)]="fm.notes"></textarea></label>
+            <app-record-files collection="client-guarantees" [recordId]="fm.id" [files]="fm.files" [canEdit]="!!o()?.can?.edit" inputId="gafFile" />
             @if (early(fm); as t) { <div class="alert alert-danger gx-hint" role="alert" id="gafEarly">{{ t }}</div> }
             <p class="page-sub gx-hint">لو فيه غطاء أو عمولة: الخطاب بيستنى اعتماد مستخدم تاني، والقيد بيترحّل مع الاعتماد. من غيرهم بيتسجّل ساري على طول.</p>
           </div>
@@ -143,7 +143,7 @@ const OTHER_TYPES = ['ضمان أعمال صيانة', 'ضمان نهائي', '�
               }
               <div class="gx-f"><span>{{ a.kind === 'release' ? 'الغطاء يرجع إلى (المتاح)' : 'الخزنة / البنك (المتاح)' }}</span><mb-select inputId="gaaTr" [search]="true" ariaLabel="الخزنة أو البنك" placeholder="اختر الخزنة أو البنك" [options]="treasuries()" [(ngModel)]="a.treasuryId" /></div>
             </div>
-            <label class="gx-f">{{ a.kind === 'seize' ? 'السبب *' : 'ملاحظات' }}<textarea class="input" id="gaaNote" rows="2" [(ngModel)]="a.note"></textarea></label>
+            <label class="gx-f fx-notes">{{ a.kind === 'seize' ? 'السبب *' : 'ملاحظات' }}<textarea class="input" id="gaaNote" rows="4" [(ngModel)]="a.note"></textarea></label>
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-outline" (click)="act.set(null)">إلغاء</button>
@@ -180,7 +180,7 @@ export class ClientGuaranteesComponent implements OnInit {
   customerId = ''; status = ''; type = '';
   readonly statuses = ['بانتظار الاعتماد', 'ساري', 'قرب الانتهاء', 'قيد التجديد', 'منتهي', 'محرَّر', 'مصادَر', 'ملغي'];
   readonly mainTypes = MAIN_TYPES; readonly otherTypes = OTHER_TYPES;
-  fmtDate = fmtDate; money = formatCost; dateText = dateText; pickFile = pickFile;
+  fmtDate = fmtDate; money = formatCost; dateText = dateText;
   readonly canAdd = computed(() => !!this.o()?.can?.add);
   /** الغطاء أو العمولة من الخزنة حركة مالية، فتاريخها مايبقاش قبل الأرصدة الافتتاحية */
   early = (f: R) => { const has = (v: unknown) => !/^0*(\.0*)?$/.test(String(v ?? '').trim()); return f.fund !== 'opening' && (has(f.cover) || has(f.commission)) ? beforeOpeningText(this.o()?.openingDate, f.issueDate, '، أو «ضمن الأرصدة الافتتاحية» لو الغطاء داخل فيها') : ''; };
@@ -215,10 +215,10 @@ export class ClientGuaranteesComponent implements OnInit {
   close() { this.x.set(null); }
   private async run(job: () => Promise<unknown>, okText: string, fail: string): Promise<boolean> {
     this.busy.set(true);
-    try { await job(); this.toast.show(okText); await this.load(); const x = this.x(); if (x) await this.show(x.id); return true; } catch (err) { this.toast.show(errorMessage(err, fail)); return false; } finally { this.busy.set(false); }
+    try { const warn = await job(); this.toast.show(typeof warn === 'string' && warn ? warn : okText, warn && typeof warn === 'string' ? 9000 : undefined); await this.load(); const x = this.x(); if (x) await this.show(x.id); return true; } catch (err) { this.toast.show(errorMessage(err, fail)); return false; } finally { this.busy.set(false); }
   }
-  openNew() { this.f.set({ customerId: '', contractId: '', projectId: '', type: MAIN_TYPES[1].value, tenderName: '', letterNo: '', issuer: '', amount: '', pct: '', issueDate: todayIso(), expiryDate: '', fund: 'treasury', coverMode: 'pct', cover: '', commission: '', treasuryId: '', notes: '', file: null }); }
-  openEdit(g: R) { this.f.set({ ...g, contractId: g.contractId ?? '', projectId: g.projectId ?? '', tenderName: g.tenderName ?? '', letterNo: g.letterNo ?? '', issuer: g.issuer ?? '', pct: g.pct ?? '', expiryDate: g.expiryDate ?? '', coverMode: 'amount', cover: g.coverAmount, treasuryId: g.treasuryId ?? '', notes: g.notes ?? '', file: null }); }
+  openNew() { this.f.set({ customerId: '', contractId: '', projectId: '', type: MAIN_TYPES[1].value, tenderName: '', letterNo: '', issuer: '', amount: '', pct: '', issueDate: todayIso(), expiryDate: '', fund: 'treasury', coverMode: 'pct', cover: '', commission: '', treasuryId: '', notes: '', files: [] }); }
+  openEdit(g: R) { this.f.set({ ...g, contractId: g.contractId ?? '', projectId: g.projectId ?? '', tenderName: g.tenderName ?? '', letterNo: g.letterNo ?? '', issuer: g.issuer ?? '', pct: g.pct ?? '', expiryDate: g.expiryDate ?? '', coverMode: 'amount', cover: g.coverAmount, treasuryId: g.treasuryId ?? '', notes: g.notes ?? '', files: [] }); }
   async save() {
     const f = this.f(); if (!f) return;
     const str = (v: unknown) => String(v ?? '').trim();
@@ -232,7 +232,7 @@ export class ClientGuaranteesComponent implements OnInit {
     if (f.fund === 'opening') body.fund = 'opening'; else { if (str(f.commission)) body.commission = str(f.commission); if (f.treasuryId) body.treasuryId = f.treasuryId; }
     const ok = await this.run(async () => {
       const r: R = await firstValueFrom(f.id ? this.http.patch(`${API}/${f.id}`, { ...body, rev: f.rev }) : this.http.post(API, body, idem()));
-      if (f.file) await uploadFor(this.http, 'client-guarantees', r.id, f.file).catch((err) => this.toast.show('الخطاب اتحفظ، لكن ' + errorMessage(err, 'المرفق ماترفعش')));
+      return uploadAll(this.http, 'client-guarantees', r.id, f.files);
     }, 'تم حفظ الضمان', 'تعذّر الحفظ');
     if (ok) this.f.set(null);
   }

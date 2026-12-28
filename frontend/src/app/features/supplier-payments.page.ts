@@ -10,6 +10,8 @@ import { journalLabel, JournalState, loadJournalStates } from '../core/journal-s
 
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
+import { RecordFilesComponent } from './record-files.component';
+import { uploadAll } from '../core/document-files';
 import { PageToolsComponent } from './client-tools';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
 
@@ -33,7 +35,7 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
  */
 @Component({
   selector: 'app-supplier-payments',
-  imports: [FormsModule, RouterLink, PageToolsComponent, AttachmentsPanelComponent],
+  imports: [FormsModule, RouterLink, PageToolsComponent, AttachmentsPanelComponent, RecordFilesComponent],
   template: `
     <div class="page">
     <div class="page-header" id="payHeader" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
@@ -112,14 +114,25 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
         <div class="modal wide" role="dialog" aria-modal="true">
           <div class="modal-header"><h3>{{ e.id ? 'تعديل الدفعة' + (e.paymentNo ? ' #' + e.paymentNo : '') : 'إضافة دفعة جديدة' }}</h3><button type="button" class="modal-close" aria-label="إغلاق" (click)="close()">×</button></div>
           <div class="modal-body">
-          <div class="form-grid g2">
-          <div class="field" style="grid-column:1/-1;"><label for="m_pay_supplier">اسم المورد *</label><div class="ss-cell ss-cell-wide"><select id="m_pay_supplier" [(ngModel)]="e.supplierId" (ngModelChange)="loadOpen()"><option value="">ابحث أو اكتب اسم المورد...</option>@for (s of suppliers(); track s.id) { <option [value]="s.id">{{ s.name }}</option> }</select></div></div>
+          <div class="form-grid">
+            <div class="field"><label for="m_pay_supplier">اسم المورد *</label><div class="ss-cell ss-cell-wide"><select id="m_pay_supplier" [(ngModel)]="e.supplierId" (ngModelChange)="loadOpen()"><option value="">ابحث أو اكتب اسم المورد...</option>@for (s of suppliers(); track s.id) { <option [value]="s.id">{{ s.name }}</option> }</select></div></div>
             <div class="field"><label>رقم التسجيل الضريبي</label><input id="m_pay_taxid" disabled [value]="sup()?.taxId ?? ''" /></div>
             <div class="field"><label>السجل التجاري</label><input id="m_pay_commreg" disabled [value]="sup()?.commercialReg ?? ''" /></div>
-          <div class="field"><label for="m_pay_date">التاريخ</label><input type="date" id="m_pay_date" [(ngModel)]="e.date" /></div>
-          <div class="field"><label for="m_pay_direction">نوع الحركة *</label><select id="m_pay_direction" [(ngModel)]="e.direction">
+            <div class="field"><label for="m_pay_date">التاريخ</label><input type="date" id="m_pay_date" [(ngModel)]="e.date" /></div>
+            <div class="field"><label for="m_pay_direction">نوع الحركة *</label><select id="m_pay_direction" [(ngModel)]="e.direction">
             <option value="pay">دائن — علينا له (سداد للمورد)</option><option value="collect">مدين — عليه لنا (قيد مدين / تحصيل)</option></select></div>
-          <small class="fld-hint" style="grid-column:1/-1;margin-top:-8px;">دائن: فلوس خارجة للمورد تقلل المستحق عليه. مدين: تسجيل أن المورد مدين لنا (يقلل رصيده الدائن عندنا أو يجعله مديناً).</small>
+            <div class="field"><label for="m_pay_method">طريقة الدفع</label><select id="m_pay_method" [(ngModel)]="e.method">@for (m of methods; track m) { <option [value]="m">{{ m }}</option> }</select></div>
+            @if (!e.id && treasuries().length) { <div class="field"><label for="m_pay_treasury">الخزنة / البنك *</label><select id="m_pay_treasury" [(ngModel)]="e.treasuryId"><option value="">— اختر —</option>@for (t of treasuries(); track t.id) { <option [value]="t.id">{{ t.code }} — {{ treasuryText(t) }}</option> }</select></div> }
+            <div class="field"><label for="m_pay_amount">المبلغ الإجمالي *</label><input type="text" inputmode="decimal" dir="ltr" style="text-align:right;" id="m_pay_amount" placeholder="0.00" autocomplete="off" [(ngModel)]="e.amount" /></div>
+            @if (e.method === 'شيك') {
+              <div class="field"><label for="m_pay_transferRef">رقم الشيك *</label><input type="text" id="m_pay_transferRef" placeholder="رقم الشيك" autocomplete="off" [(ngModel)]="e.transferRef" /></div>
+              <div class="field"><label for="m_pay_chequeBank">البنك المسحوب عليه</label><input type="text" id="m_pay_chequeBank" placeholder="اختياري" autocomplete="off" [(ngModel)]="e.chequeBank" /></div>
+              <div class="field"><label for="m_pay_chequeDue">تاريخ الاستحقاق</label><input type="date" id="m_pay_chequeDue" [(ngModel)]="e.chequeDue" /></div>
+            } @else {
+              <div class="field"><label for="m_pay_transferRef">رقم التحويل البنكي</label><input type="text" id="m_pay_transferRef" placeholder="اختياري" autocomplete="off" [(ngModel)]="e.transferRef" /></div>
+            }
+            <small class="fld-hint" style="grid-column:1/-1;">دائن: فلوس خارجة للمورد تقلل المستحق عليه. مدين: تسجيل أن المورد مدين لنا (يقلل رصيده الدائن عندنا أو يجعله مديناً).</small>
+            @if (e.method === 'شيك') { <p style="font-size:12px;margin:0;grid-column:1/-1;color:var(--ink-soft);">الشيك بيتسجّل كدفعة للمورد وبيظهر في صفحة الشيكات «صادرة تحت الصرف» لحد ما البنك يصرفه.</p> }
           <div class="field" style="grid-column:1/-1;">
             <label>الفواتير المرتبطة <span style="font-weight:400;color:var(--ink-soft);font-size:12px;">({{ e.id ? 'فاتورة واحدة — زي القديم' : 'اختيار متعدد' }})</span></label>
             <div id="m_pay_invoiceList" class="pay-inv-list" [style.opacity]="e.general ? '0.45' : '1'">
@@ -133,19 +146,7 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
             </div>
             <label style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px;"><input type="checkbox" id="m_pay_general" [(ngModel)]="e.general" (ngModelChange)="onGeneral()" /> دفعة عامة (مقدمة / تحت الحساب — بدون ربط بفاتورة)</label>
           </div>
-          <div class="field"><label for="m_pay_method">طريقة الدفع</label><select id="m_pay_method" [(ngModel)]="e.method">@for (m of methods; track m) { <option [value]="m">{{ m }}</option> }</select></div>
-          @if (!e.id && treasuries().length) { <div class="field"><label for="m_pay_treasury">الخزنة / البنك *</label><select id="m_pay_treasury" [(ngModel)]="e.treasuryId"><option value="">— اختر —</option>@for (t of treasuries(); track t.id) { <option [value]="t.id">{{ t.code }} — {{ treasuryText(t) }}</option> }</select></div> }
-          <div class="field"><label for="m_pay_amount">المبلغ الإجمالي *</label><input type="text" inputmode="decimal" dir="ltr" style="text-align:right;" id="m_pay_amount" placeholder="0.00" autocomplete="off" [(ngModel)]="e.amount" /></div>
-          <p id="m_pay_allocHint" style="font-size:12px;margin:0;grid-column:1/-1;" [style.color]="hint()[1]">{{ hint()[0] }}</p>
-          @if (e.method === 'شيك') {
-            <div class="field full" style="grid-column:1/-1;"><label for="m_pay_transferRef">رقم الشيك *</label><input type="text" id="m_pay_transferRef" placeholder="رقم الشيك" autocomplete="off" [(ngModel)]="e.transferRef" /></div>
-            <div class="field"><label for="m_pay_chequeBank">البنك المسحوب عليه</label><input type="text" id="m_pay_chequeBank" placeholder="اختياري" autocomplete="off" [(ngModel)]="e.chequeBank" /></div>
-            <div class="field"><label for="m_pay_chequeDue">تاريخ الاستحقاق</label><input type="date" id="m_pay_chequeDue" [(ngModel)]="e.chequeDue" /></div>
-            <p style="font-size:12px;margin:0;grid-column:1/-1;color:var(--ink-soft);">الشيك بيتسجّل كدفعة للمورد وبيظهر في صفحة الشيكات «صادرة تحت الصرف» لحد ما البنك يصرفه.</p>
-          } @else {
-            <div class="field full" style="grid-column:1/-1;"><label for="m_pay_transferRef">رقم التحويل البنكي</label><input type="text" id="m_pay_transferRef" placeholder="اختياري" autocomplete="off" [(ngModel)]="e.transferRef" /></div>
-          }
-          <div class="field" style="grid-column:1/-1;"><label for="m_pay_notes">ملاحظات</label><input type="text" id="m_pay_notes" placeholder="اختياري" autocomplete="off" [(ngModel)]="e.notes" /></div>
+            <p id="m_pay_allocHint" style="font-size:12px;margin:0;grid-column:1/-1;" [style.color]="hint()[1]">{{ hint()[0] }}</p>
           </div>
           <div id="m_pay_extraFieldsWrap" style="margin-top:12px;">
             @for (x of e.extraFields; track $index) {
@@ -153,9 +154,10 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
             }
           </div>
           <div class="btn-row no-print" style="margin-top:6px;"><button class="btn btn-outline btn-sm" id="m_pay_addFieldBtn" type="button" (click)="e.extraFields.push({ label: '', value: '' })">+ إضافة خانة أخرى</button></div>
-          <div class="section-title" style="margin-top:12px;font-size:14px;">المرفقات (مسح ضوئي)</div>
-          <div id="m_pay_attList" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px;">@for (a of e.attachments; track $index) { <div class="pill" style="padding:6px 10px;">📎 {{ a.name || 'مرفق' }}</div> } @empty { <span style="color:var(--ink-soft);font-size:13px;">لا توجد مرفقات بعد</span> }</div>
-                    @if (error()) { <div class="err" role="alert" id="payError" style="margin-top:10px;">{{ error() }}</div> }
+          <label class="gx-f fx-notes" for="m_pay_notes">ملاحظات<textarea class="input" id="m_pay_notes" rows="4" placeholder="اختياري" [(ngModel)]="e.notes"></textarea></label>
+          @if (e.attachments?.length) { <div id="m_pay_attList" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">@for (a of e.attachments; track $index) { <div class="pill" style="padding:6px 10px;">📎 {{ a.name || 'مرفق' }}</div> }</div> }
+          <app-record-files collection="ledger.payments" [recordId]="e.id" [files]="files" [canEdit]="canEdit" inputId="payFile" />
+          @if (error()) { <div class="err" role="alert" id="payError" style="margin-top:10px;">{{ error() }}</div> }
           </div>
           <div class="modal-footer"><button type="button" class="btn btn-outline" id="m_pay_cancel" (click)="close()">إلغاء</button><button type="button" class="btn btn-primary" id="m_pay_save" [disabled]="busy()" (click)="save()">{{ e.id ? 'حفظ التعديل' : 'إضافة الدفعة' }}</button></div>
         </div>
@@ -252,6 +254,7 @@ export class SupplierPaymentsPage implements OnInit {
 
   // ---------------- النافذة (زي openPaymentModal)
   openEdit(p: Pay | null) {
+    this.files = [];
     if (!this.suppliers().length && !p) { this.toast.show('أضِف مورداً أولاً قبل تسجيل دفعة'); return; }
     this.e = p ? { id: p.id, rev: p.rev, paymentNo: p.paymentNo, supplierId: p.supplierId, date: p.date, direction: p.direction === 'collect' ? 'collect' : 'pay', method: p.method || 'نقدي', amount: String(p.amount ?? ''),
       general: !p.invoiceId, invoiceId: p.invoiceId || '', transferRef: p.transferRef || '', chequeBank: p.chequeBank || '', chequeDue: p.chequeDue || '', notes: p.notes || '', extraFields: Array.isArray(p.extraFields) ? p.extraFields.map((x) => ({ ...x })) : [], attachments: p.attachments ?? [] }
@@ -281,6 +284,8 @@ export class SupplierPaymentsPage implements OnInit {
     if (diff > 0) return [`متبقي للتوزيع: ${this.fmt(diff)} (يمكن جعله دفعة عامة أو زيادته على فاتورة)`, 'var(--gold)'];
     return [`التوزيع أكبر من المبلغ بـ ${this.fmt(-diff)}`, 'var(--debt)'];
   }
+  /** ملفات الدفعة الجديدة: بتترفع على أول دفعة في المجموعة */
+  files: File[] = [];
   async save() {
     const e = this.e;
     if (!e['supplierId']) { this.toast.show('اختر المورد'); return; }
@@ -300,8 +305,8 @@ export class SupplierPaymentsPage implements OnInit {
       } else {
         const r = await firstValueFrom(this.http.post<Pay>('/api/v1/supplier-payments', { ...common, general: !!e['general'], allocations: checked.map((i) => ({ invoiceId: i.id, amount: plain(i.amount) })), ...(e['treasuryId'] ? { treasuryId: e['treasuryId'] } : {}) },
           { headers: new HttpHeaders({ 'Idempotency-Key': `pay-${crypto.randomUUID()}` }) }));
-        const n = r.batch?.length ?? 1;
-        this.toast.show(n > 1 ? `تم تسجيل الدفعة وتوزيعها على ${n} بند` : 'تم إضافة الدفعة');
+        const n = r.batch?.length ?? 1, warn = await uploadAll(this.http, 'ledger.payments', r.id, this.files);
+        this.toast.show(warn || (n > 1 ? `تم تسجيل الدفعة وتوزيعها على ${n} بند` : 'تم إضافة الدفعة'), warn ? 9000 : undefined);
       }
       this.modal.set(null); await this.load();
     } catch (err) { this.error.set(errorMessage(err, 'تعذر الحفظ')); } finally { this.busy.set(false); }

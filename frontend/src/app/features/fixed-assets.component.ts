@@ -7,10 +7,12 @@ import { fmtDate } from '../core/legacy-format';
 import { formatCost } from '../core/money';
 import { errorMessage } from '../core/session.service';
 import { loadTreasuryOptions, TreasuryOption } from '../core/treasury-options';
-import { ASSET_FORM_STYLES, askReason, assetsText, beforeOpeningText, dateText, idem, nameChoices, pickFile, todayIso, treasuryChoices, uploadFor } from './asset-forms.shared';
+import { ASSET_FORM_STYLES, askReason, assetsText, beforeOpeningText, dateText, idem, nameChoices, todayIso, treasuryChoices } from './asset-forms.shared';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
 import { ToolsSpec } from './client-tools';
 import { LegacyToast } from './legacy-toast';
+import { RecordFilesComponent } from './record-files.component';
+import { uploadAll } from '../core/document-files';
 import { MbOption, MbSelectComponent } from './mb-select.component';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -21,7 +23,7 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
 /** سجل الأصول الثابتة، وتشغيل إهلاك الشهر، والبيع والاستبعاد. كل الحسابات من السيرفر (/api/v1/fixed-assets) */
 @Component({
   selector: 'app-fixed-assets',
-  imports: [FormsModule, MbSelectComponent, AttachmentsPanelComponent],
+  imports: [FormsModule, MbSelectComponent, AttachmentsPanelComponent, RecordFilesComponent],
   styles: [ASSET_FORM_STYLES],
   template: `
     @if (error()) { <div class="alert alert-danger" id="faError">{{ error() }}</div> }
@@ -137,10 +139,10 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
               @if (fm.fund === 'treasury') { <div class="gx-f"><span>الخزنة / البنك (المتاح) *</span><mb-select inputId="fafTr" [search]="true" ariaLabel="الخزنة أو البنك" placeholder="اختر الخزنة أو البنك" [options]="treasuries()" [(ngModel)]="fm.treasuryId" [disabled]="fm.locked" /></div> }
               @if (fm.fund === 'credit') { <div class="gx-f"><span>المورد *</span><mb-select inputId="fafSup" [search]="true" ariaLabel="المورد" placeholder="اختر المورد" [options]="suppliers()" [(ngModel)]="fm.supplierId" [disabled]="fm.locked" /></div> }
               @if (fm.fund === 'opening') { <label class="gx-f">مجمع الإهلاك السابق<input class="input" type="number" min="0" step="any" id="fafOpen" [(ngModel)]="fm.openingAccumulated" [disabled]="fm.locked" /></label> }
-              @if (!fm.id) { <div class="gx-f"><span>المرفق</span><div class="gx-amt"><label class="btn btn-outline btn-sm" style="margin:0;display:inline-flex;flex-direction:row;">📎 اختيار ملف<input type="file" id="fafFile" hidden accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" (change)="pickFile(fm, $event)" /></label><small>{{ fm.file?.name || 'لم يتم اختيار ملف' }}</small></div></div> }
             </div>
             @if (assetEarly(fm); as t) { <div class="alert alert-danger gx-hint" role="alert" id="fafEarly">{{ t }}</div> }
-            <label class="gx-f">ملاحظات<input class="input" id="fafNotes" [(ngModel)]="fm.notes" /></label>
+            <label class="gx-f fx-notes">ملاحظات<textarea class="input" id="fafNotes" rows="4" placeholder="اختياري" [(ngModel)]="fm.notes"></textarea></label>
+            <app-record-files collection="fixed-assets" [recordId]="fm.id" [files]="fm.files" [canEdit]="!!d()?.can?.edit" inputId="fafFile" />
           </div>
           <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="f.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveAsset" [disabled]="busy() || !!assetEarly(fm)" (click)="save()">{{ fm.locked ? 'حفظ' : 'حفظ وإرسال للاعتماد' }}</button></div>
         </div>
@@ -230,8 +232,9 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
             </div>
             <div class="form-grid gx-row">
               <label class="gx-f">رقم التحويل / الإيصال<input class="input" id="apRef" [(ngModel)]="pm.reference" /></label>
-              <label class="gx-f">ملاحظات<input class="input" id="apNotes" [(ngModel)]="pm.notes" /></label>
             </div>
+            <label class="gx-f fx-notes">ملاحظات<textarea class="input" id="apNotes" rows="4" placeholder="اختياري" [(ngModel)]="pm.notes"></textarea></label>
+            @if (pm.r.assetId) { <app-record-files collection="fixed-assets" [files]="pm.files" [canEdit]="!!d()?.can?.edit" inputId="apFile" /> }
             @if (early(pm.date); as t) { <div class="alert alert-danger gx-hint" role="alert" id="apEarly">{{ t }}</div> }
           </div>
           <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="pf.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveAp" [disabled]="busy() || !!early(pm.date)" (click)="savePay()">حفظ وإرسال للاعتماد</button></div>
@@ -252,7 +255,7 @@ export class FixedAssetsComponent implements OnInit {
   readonly statuses = ['بانتظار الاعتماد', 'نشط', 'مهلك بالكامل', 'مباع', 'مستبعد', 'مرفوض', 'ملغي'];
   readonly months = MONTHS; readonly years = Array.from({ length: 7 }, (_, i) => new Date().getFullYear() - 2 + i);
   month = new Date().getMonth() + 1; year = new Date().getFullYear();
-  money = formatCost; fmtDate = fmtDate; dateText = dateText; pickFile = pickFile;
+  money = formatCost; fmtDate = fmtDate; dateText = dateText;
   assetsText = assetsText; readonly methodHint: Record<string, string> = { life: 'مثال: 60 شهر', rate: 'مثال: 20', none: 'من غير إهلاك' };
   readonly canAdd = computed(() => !!this.d()?.can.add);
   /** تفصيل العدّاد: اللي ليه عدد بس */
@@ -295,7 +298,7 @@ export class FixedAssetsComponent implements OnInit {
   /** تنفيذ حركة وتحديث الشاشة؛ true = نجحت */
   private async act(job: () => Promise<unknown>, okText: string, fail: string): Promise<boolean> {
     this.busy.set(true);
-    try { await job(); this.toast.show(okText); await this.reload(); return true; } catch (err) { this.toast.show(errorMessage(err, fail)); return false; } finally { this.busy.set(false); }
+    try { const warn = await job(); await this.reload(); this.toast.show(typeof warn === 'string' && warn ? warn : okText, warn && typeof warn === 'string' ? 9000 : undefined); return true; } catch (err) { this.toast.show(errorMessage(err, fail)); return false; } finally { this.busy.set(false); }
   }
   x$(v: R) { this.x.set(v); }
   async show(id: string) { try { this.x.set(await this.get(`${API}/${id}`)); } catch (err) { this.toast.show(errorMessage(err, 'تعذر فتح الأصل')); } }
@@ -307,11 +310,11 @@ export class FixedAssetsComponent implements OnInit {
 
   openNew() {
     const eqp = (this.o()?.centers ?? []).find((c: R) => c.kind === 'equipment');
-    this.f.set({ name: '', category: 'equipment', acquireDate: todayIso(), cost: '', salvage: '', method: 'life', methodValue: '', costCenterId: eqp?.id ?? '', equipmentId: '', reference: '', fund: 'treasury', treasuryId: '', supplierId: '', openingAccumulated: '', notes: '', file: null });
+    this.f.set({ name: '', category: 'equipment', acquireDate: todayIso(), cost: '', salvage: '', method: 'life', methodValue: '', costCenterId: eqp?.id ?? '', equipmentId: '', reference: '', fund: 'treasury', treasuryId: '', supplierId: '', openingAccumulated: '', notes: '', files: [] });
   }
   openEdit(a: R) {
     this.f.set({ ...a, locked: a.status === 'نشط', linked: a.equipmentId, equipmentId: a.equipmentId ?? '', treasuryId: a.treasuryId ?? '', supplierId: a.supplierId ?? '', reference: a.reference ?? '', notes: a.notes ?? '',
-      method: a.lifeMonths ? 'life' : a.annualRate ? 'rate' : 'none', methodValue: a.lifeMonths ?? (a.annualRate ? this.pct(a.annualRate) : ''), file: null });
+      method: a.lifeMonths ? 'life' : a.annualRate ? 'rate' : 'none', methodValue: a.lifeMonths ?? (a.annualRate ? this.pct(a.annualRate) : ''), files: [] });
   }
   async save() {
     const m = this.f(), str = (v: unknown) => String(v ?? '').trim();
@@ -323,7 +326,7 @@ export class FixedAssetsComponent implements OnInit {
     const body: R = m.locked ? open : { ...open, category: m.category, acquireDate: m.acquireDate, cost: str(m.cost), fund: m.fund, treasuryId: m.fund === 'treasury' ? m.treasuryId || null : null, supplierId: m.fund === 'credit' ? m.supplierId || null : null, openingAccumulated: m.fund === 'opening' ? str(m.openingAccumulated) || '0' : '0' };
     const ok = await this.act(async () => {
       const r: R = await firstValueFrom(m.id ? this.http.patch(`${API}/${m.id}`, { ...body, rev: m.rev }) : this.http.post(API, body, idem()));
-      if (m.file) await uploadFor(this.http, 'fixed-assets', r.id, m.file).catch((err) => this.toast.show('الأصل اتحفظ، لكن ' + errorMessage(err, 'المرفق ماترفعش')));
+      return uploadAll(this.http, 'fixed-assets', r.id, m.files);
     }, m.locked ? 'تم الحفظ' : 'اتحفظ وبانتظار الاعتماد', 'تعذر الحفظ');
     if (ok) { this.f.set(null); this.get(`${API}/options`).then((o) => this.o.set(o)).catch(() => undefined); }
   }
@@ -343,13 +346,14 @@ export class FixedAssetsComponent implements OnInit {
     if (await this.act(() => firstValueFrom(this.http.post(`${API}/${m.a.id}/disposals`, { rev: m.a.rev, kind: m.kind, date: m.date, proceeds: String(m.proceeds || '0'), treasuryId: m.treasuryId || undefined, buyer: m.buyer || undefined, reason: m.reason || undefined }, idem())), 'اتسجّلت الحركة وبانتظار الاعتماد', 'تعذر الحفظ')) this.s.set(null);
   }
   payOf = (a: R): R => ({ assetId: a.id, assetCode: a.code, assetName: a.name, supplierId: a.supplierId, supplierName: a.supplierName, available: a.payable.available });
-  openPay(r: R) { this.pf.set({ r, amount: String(r.available).replace(/\.?0+$/, ''), date: todayIso(), treasuryId: this.tr().length === 1 ? this.tr()[0].id : '', reference: '', notes: '' }); }
+  openPay(r: R) { this.pf.set({ files: [], r, amount: String(r.available).replace(/\.?0+$/, ''), date: todayIso(), treasuryId: this.tr().length === 1 ? this.tr()[0].id : '', reference: '', notes: '' }); }
   async savePay() {
     const m = this.pf(), str = (v: unknown) => String(v ?? '').trim();
     if (!str(m.amount)) { this.toast.show('اكتب المبلغ'); return; }
     if (!m.treasuryId) { this.toast.show('اختر الخزنة أو البنك'); return; }
     const body = { ...(m.r.assetId ? { assetId: m.r.assetId } : { supplierId: m.r.supplierId }), date: m.date, amount: str(m.amount), treasuryId: m.treasuryId, reference: str(m.reference), notes: str(m.notes) };
-    if (await this.act(() => firstValueFrom(this.http.post(`${API}/payments`, body, idem())), 'اتسجّل السداد وبانتظار الاعتماد', 'تعذر حفظ السداد')) this.pf.set(null);
+    const job = async () => { await firstValueFrom(this.http.post(`${API}/payments`, body, idem())); return m.r.assetId ? uploadAll(this.http, 'fixed-assets', m.r.assetId, m.files) : ''; };
+    if (await this.act(job, 'اتسجّل السداد وبانتظار الاعتماد', 'تعذر حفظ السداد')) this.pf.set(null);
   }
   toolsSpec = (): ToolsSpec => ({ title: 'سجل الأصول الثابتة', file: 'الأصول-الثابتة.xlsx', head: ['الكود', 'الأصل', 'الفئة', 'تاريخ الشراء', 'مركز التكلفة', 'التكلفة', 'مجمع الإهلاك', 'صافي القيمة', 'القسط الشهري', 'الحالة'], numCols: [5, 6, 7, 8],
     rows: (this.d()?.rows ?? []).map((a: R) => [a.code, a.name, a.categoryLabel, a.acquireDate, a.costCenterName, a.cost, a.accumulated, a.nbv, a.monthly, a.displayStatus]) });

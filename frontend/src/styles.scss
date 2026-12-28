@@ -544,6 +544,14 @@ html:has(.lx .modal-overlay) body { padding-inline: 0 !important; padding-right:
   .lx .gx-f { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
   .lx-root .lx .shell-body .modal .form-grid > .gx-f > span { font-size: 13px; font-weight: 600; color: #6b6555; line-height: 1.5; }
   .lx-root .lx .shell-body .modal .gx-f > .gx-amt { height: 40px; }
+  /* خانة تحتها سطر توضيح مابتترفعش عن باقي صفها */
+  .lx-root .lx .shell-body .modal .form-grid:has(> .gx-f > small) { align-items: start; }
+  .lx-root .lx .shell-body .modal app-record-files + .gx-hint { margin-top: 12px; margin-bottom: 0; }
+  /* على الموبايل عمود واحد: الخانة اللي بتاخد عمودين على الكمبيوتر ماتزودش عمود */
+  @media (max-width: 560px) { .lx-root .lx .shell-body .modal .form-grid > * { grid-column: auto !important; } }
+  /* ملاحظات نوافذ الإدخال: خانة كبيرة بعرض النافذة بعد الخانات */
+  .lx-root .lx .shell-body .fx-notes { display: flex; flex-direction: column; gap: 5px; margin: 14px 0 0; grid-column: 1 / -1; font-size: 13px; font-weight: 600; color: #6b6555; line-height: 1.5; }
+  .lx-root .lx .shell-body .fx-notes > textarea.input { width: 100%; min-height: 112px; resize: vertical; box-sizing: border-box; }
   .lx mb-job-select > a.mbj { color: #8f6d12; text-decoration: none; }
   .lx mb-job-select > a.mbj:hover { text-decoration: underline; }
   .lx-root .lx .shell-body .modal .field > label:not(:has(> input)) { display: block; }

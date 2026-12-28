@@ -1,5 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { errorMessage } from './session.service';
 
 /** ملفات المستندات: الفحص المبدئي قبل الرفع، والتنزيل، والعرض الآمن. السيرفر هو الحكم (النوع من محتوى الملف والحجم) */
 export const DOC_ACCEPT = '.pdf,.jpg,.jpeg,.png,.docx,.xlsx';
@@ -28,4 +29,10 @@ export function uploadFile<T = { id: string; docNo: string | null }>(http: HttpC
   let params = new HttpParams().set('collection', collection).set('recordId', recordId);
   if (replaces) params = params.set('replaces', replaces);
   return firstValueFrom(http.post<T>('/api/attachments', data, { params }));
+}
+/** رفع ملفات نافذة الإدخال بعد ما السجل اتحفظ. بيرجّع رسالة بالملفات اللي ماترفعتش (السجل نفسه محفوظ)، وفاضي لو كله تمام */
+export async function uploadAll(http: HttpClient, collection: string, recordId: string, files: File[] | undefined): Promise<string> {
+  const failed: string[] = [];
+  for (const f of files ?? []) { try { await uploadFile(http, collection, recordId, f); } catch (e) { failed.push(`${f.name}: ${errorMessage(e, 'تعذر الرفع')}`); } }
+  return failed.length ? `اتحفظ، لكن المرفق ماترفعش — ${failed.join(' — ')}` : '';
 }

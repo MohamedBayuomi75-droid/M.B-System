@@ -29,7 +29,6 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
         <label>العميل <select class="input" id="riCustomer" name="customer" [(ngModel)]="f.customerId" required><option value="">اختار…</option>@for (c of customers(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></label>
         <label>المشروع (اختياري) <select class="input" id="riProject" name="project" [(ngModel)]="f.projectId"><option value="">— من غير —</option>@for (p of projects; track p.id) { <option [value]="p.id">{{ p.name }}</option> }</select></label>
         <label>التاريخ <input class="input" type="date" id="riDate" name="date" [(ngModel)]="f.date" required></label>
-        <label class="ri-wide">البيان <input class="input" id="riDesc" name="description" [(ngModel)]="f.description" required></label>
         <label>المبلغ <input class="input" id="riAmount" name="amount" inputmode="decimal" [(ngModel)]="f.amount" required></label>
         <label>السداد <select class="input" id="riSettlement" name="settlement" [(ngModel)]="f.settlement"><option value="credit">آجل</option><option value="cash">نقدي / بنكي</option></select></label>
         @if (f.settlement === 'cash') {
@@ -45,6 +44,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
           <label>المخزن <select class="input" id="riLocation" name="location" [(ngModel)]="f.locationId"><option value="">اختار…</option>@for (l of locations(); track l.id) { <option [value]="l.id">{{ l.name }}</option> }</select></label>
           <label>الكمية <input class="input" id="riQty" name="qty" inputmode="decimal" [(ngModel)]="f.qty"></label>
         }
+        <label class="ri-wide fx-notes">البيان <textarea class="input" id="riDesc" name="description" rows="4" [(ngModel)]="f.description" required></textarea></label>
         <div class="ri-wide"><button type="submit" class="btn btn-primary btn-sm" id="riSave" [disabled]="busy()">حفظ مسودة</button> <button type="button" class="btn btn-outline btn-sm" (click)="form.set(false)">إلغاء</button></div>
       </form>
     }
@@ -62,7 +62,9 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
       </table>
     </div>`,
   styles: `
-    .ri-form { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px; margin:12px 0; }
+    .ri-form { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px 16px; margin:12px 0; }
+    @media (max-width:900px) { .ri-form { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media (max-width:560px) { .ri-form { grid-template-columns:minmax(0,1fr); } }
     .ri-form label { display:flex; flex-direction:column; gap:4px; }
     .ri-wide { grid-column:1/-1; }
     .table-wrap { margin-top:12px; }

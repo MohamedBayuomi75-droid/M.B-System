@@ -1,11 +1,10 @@
-import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
+import { HttpHeaders } from '@angular/common/http';
 import { fmtDate } from '../core/legacy-format';
 import { formatCost } from '../core/money';
 import { TreasuryOption } from '../core/treasury-options';
 import { MbOption } from './mb-select.component';
 
-/** مشترك بين تبويبات «الأصول الثابتة وخطابات الضمان»: شكل النوافذ ومفتاح التكرار ورفع المرفق */
+/** مشترك بين تبويبات «الأصول الثابتة وخطابات الضمان»: شكل النوافذ ومفتاح التكرار */
 export const ASSET_FORM_STYLES = `
   .gx-row { margin-bottom: 12px; }
   .gx-f { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; color: var(--ink); min-width: 0; }
@@ -23,11 +22,6 @@ export const dateText = (v: string): string => fmtDate(v) || 'يوم/شهر/سن
 export const todayIso = (): string => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 export const treasuryChoices = (rows: TreasuryOption[]): MbOption[] => rows.map((t) => ({ value: t.id, label: t.name + (t.available == null ? '' : ` (المتاح ${formatCost(t.available)})`), group: t.kindLabel }));
 export const nameChoices = (rows: { id: string; name: string }[] | undefined, empty?: string): MbOption[] => [...(empty ? [{ value: '', label: empty }] : []), ...(rows ?? []).map((r) => ({ value: r.id, label: r.name }))];
-export const pickFile = (form: { file: File | null }, ev: Event): void => { form.file = (ev.target as HTMLInputElement).files?.[0] ?? null; };
-export async function uploadFor(http: HttpClient, collection: string, recordId: string, file: File): Promise<void> {
-  const data = new FormData(); data.append('file', file, file.name);
-  await firstValueFrom(http.post('/api/attachments', data, { params: new HttpParams().set('collection', collection).set('recordId', recordId) }));
-}
 /** تنبيه التاريخ اللي قبل الأرصدة الافتتاحية المرحَّلة؛ فاضي = التاريخ تمام. السيرفر بيرفضه برضه */
 export const beforeOpeningText = (opening: string | null | undefined, date: string, hint = ''): string => (opening && date && date < opening ? `التاريخ قبل الأرصدة الافتتاحية (${fmtDate(opening)}) — اختار تاريخ من ${fmtDate(opening)} أو بعده${hint}` : '');
 /** العدد مع «أصل» بصيغته الصح */

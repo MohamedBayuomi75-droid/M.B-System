@@ -14,6 +14,8 @@ import { DayPipe } from '../core/display.pipes';
 
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
+import { RecordFilesComponent } from './record-files.component';
+import { uploadAll } from '../core/document-files';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
@@ -35,7 +37,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
  */
 @Component({
   selector: 'app-costs',
-  imports: [FormsModule, PageToolsComponent, DocAttachComponent, CostOverviewComponent, CostAnalysisComponent, ExpensesPage, DayPipe],
+  imports: [FormsModule, PageToolsComponent, DocAttachComponent, CostOverviewComponent, CostAnalysisComponent, ExpensesPage, DayPipe, RecordFilesComponent],
   template: `
     @if (tab() === '__all') {
       <div class="page comp-costs" data-owner="costs">
@@ -199,12 +201,12 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
           <div class="modal-header"><h3>{{ e.id ? 'تعديل مستحقات شخص/معدة' : 'إضافة مستحقات شخص/معدة' }}</h3><button type="button" class="modal-close" (click)="close()">×</button></div>
           <div class="modal-body">
             <p style="margin:0 0 12px;font-size:13px;color:var(--ink-soft);">التكلفة بتتضاف لمستحقات الشخص/المعدة وبتظهر في كشف الحساب.</p>
-            <div class="form-grid form-grid-2 g2">
+            <div class="form-grid">
               <label>الفئة *<select class="input" id="cstFKind" [(ngModel)]="e.personKind" (ngModelChange)="e.personId = ''; e.section = ''"><option value="worker">عامل</option><option value="supervisor">مشرف</option><option value="driver">سائق</option><option value="employee">موظف</option><option value="equipment">معدة / مركبة</option></select></label>
               <label id="cstPersonLab">{{ kindLab[e.personKind] || 'الشخص' }} *<select class="input" id="cstFPerson" [(ngModel)]="e.personId"><option value="">اكتب الاسم أو الكود...</option>@for (x of o.people[e.personKind] || []; track x.id) { <option [value]="x.id">{{ (x.code ? x.code + ' — ' : '') + x.name }}</option> }</select></label>
               <label>نوع التكلفة (القسم)<select class="input" id="cstSection" [(ngModel)]="e.section"><option value="">— بدون —</option>@for (s of o.sections[tabOf(e.personKind)] || []; track s) { <option [value]="s">{{ s }}</option> }</select></label>
               <label>التاريخ *<input class="input" id="cstFDate" type="date" [(ngModel)]="e.date"></label>
-              <label [style.grid-column]="costBoq().length ? null : '1/-1'">المشروع<input class="input" id="cstFProject" [(ngModel)]="e.project" (change)="e.boqItemId = ''; loadCostBoq(e.project)" list="cstProjList"><datalist id="cstProjList">@for (p of o.projects; track p) { <option [value]="p"></option> }</datalist></label>
+              <label [style.grid-column]="costBoq().length ? null : 'span 2'">المشروع<input class="input" id="cstFProject" [(ngModel)]="e.project" (change)="e.boqItemId = ''; loadCostBoq(e.project)" list="cstProjList"><datalist id="cstProjList">@for (p of o.projects; track p) { <option [value]="p"></option> }</datalist></label>
               @if (costBoq().length) { <label>بند المقايسة (اختياري)<select class="input" id="cstFBoq" [(ngModel)]="e.boqItemId"><option value="">— من غير بند —</option>@for (i of costBoq(); track i.id) { <option [value]="i.id">{{ i.code }} {{ i.name }}</option> }</select></label> }
             </div>
             <div class="section-title" style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
@@ -213,7 +215,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
             </div>
             <div id="cstLines">
               @for (l of lines; track $index) {
-                <div class="ex-line cst-line" style="display:grid;grid-template-columns:1fr minmax(140px,200px) 36px;gap:8px;align-items:start;margin-bottom:8px;">
+                <div class="ex-line cst-line" style="display:grid;grid-template-columns:minmax(0,2fr) minmax(90px,1fr) 36px;gap:8px;align-items:start;margin-bottom:8px;">
                   <div class="ex-item-wrap" style="position:relative;min-width:0;"><input class="input cst-item" placeholder="اختر أو اكتب بند التكلفة..." [(ngModel)]="l.item" autocomplete="off" style="width:100%;box-sizing:border-box;" list="cstItemList"></div>
                   <input class="input cst-amt" type="number" min="0" step="0.01" placeholder="المبلغ" [(ngModel)]="l.amount" style="width:100%;box-sizing:border-box;">
                   <button type="button" class="icon-btn icon-del cst-del" title="حذف البند" (click)="delLine($index)">🗑️</button>
@@ -222,7 +224,8 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
               <datalist id="cstItemList">@for (x of o.suggestions[e.personKind] || []; track x) { <option [value]="x"></option> }</datalist>
             </div>
             <div style="margin-top:12px;font-weight:800;font-size:16px;">الإجمالي: <span id="cstTotal">{{ fmtMoney(total()) }}</span></div>
-            <label style="display:block;margin-top:12px;">ملاحظات<textarea class="input" id="cstFNotes" rows="4" placeholder="اكتب الملاحظات هنا..." [(ngModel)]="e.notes"></textarea></label>
+            <label class="gx-f fx-notes">ملاحظات<textarea class="input" id="cstFNotes" rows="4" placeholder="اكتب الملاحظات هنا..." [(ngModel)]="e.notes"></textarea></label>
+            <app-record-files collection="costs" [recordId]="e.id" [files]="files" [canEdit]="canEdit" inputId="cstFile" />
             @if (error()) { <div class="err" role="alert" id="cstModalError">{{ error() }}</div> }
           </div>
           <div class="modal-footer"><button class="btn btn-outline" (click)="close()">إلغاء</button><button class="btn btn-primary" id="btnSaveCost" [disabled]="saving()" (click)="save()">{{ e.id ? 'حفظ التعديل' : 'حفظ' }}</button></div>
@@ -404,11 +407,12 @@ export class CostsPage implements OnInit {
         : { id: '', personKind: kind, personId: '', date: this.opts().today, project: '', section: this.section() || '', notes: '', boqItemId: '' };
       void this.loadCostBoq(this.e.project);
       this.lines = x ? (x.lines as P[]).map((l) => ({ item: l.item, amount: l.amount || '' })) : [{ item: '', amount: '' }];
-      this.modal.set(true);
+      this.files = []; this.modal.set(true);
     } catch (err) { this.error.set(errorMessage(err, 'تعذر فتح النافذة')); }
   }
   delLine(i: number) { if (this.lines.length <= 1) { this.lines[0].item = ''; this.lines[0].amount = ''; } else this.lines.splice(i, 1); }
   close() { this.modal.set(false); this.error.set(''); }
+  files: File[] = [];
   async save() {
     const e = this.e;
     const body: P = { personKind: e.personKind, personId: e.personId, date: e.date, project: e.project, boqItemId: e.boqItemId || '', section: e.section, notes: e.notes, lines: this.lines.map((l) => ({ item: String(l.item ?? ''), amount: String(l.amount ?? '') })) };
@@ -419,7 +423,8 @@ export class CostsPage implements OnInit {
       const r: P = e.id ? await firstValueFrom(this.http.patch(`/api/v1/costs/${encodeURIComponent(e.id)}`, { ...body, rev: e.rev }))
         : await firstValueFrom(this.http.post('/api/v1/costs', body, { headers: new HttpHeaders({ 'Idempotency-Key': `cst-${crypto.randomUUID()}` }) }));
       const who = (this.opts()?.people[e.personKind] || []).find((p: P) => p.id === e.personId);
-      this.modal.set(false); this.toast.show(`تم الحفظ — المبلغ بقى مستحق لـ ${who ? who.name : ''}`); void r;
+      const warn = await uploadAll(this.http, 'costs', r['id'] ?? e.id, this.files);
+      this.modal.set(false); this.toast.show(warn || `تم الحفظ — المبلغ بقى مستحق لـ ${who ? who.name : ''}`, warn ? 9000 : undefined);
       await this.loadTable();
     } catch (err) { const m = errorMessage(err, 'تعذّر الحفظ'); this.toast.show(m); this.error.set(m); } finally { this.saving.set(false); }
   }

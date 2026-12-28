@@ -50,19 +50,21 @@ const OUTCOME: Record<string, string> = { cleared: 'اتحصّل / اتصرف', 
             @if (can('add') && picked().size && pickDir() === dir) {
               <div id="chqForm" style="border-top:1px solid var(--line,#ddd);margin-top:12px;padding-top:12px;">
                 <h4 style="margin:0 0 8px;">إشعار بنك — {{ picked().size }} شيك بإجمالي {{ m(pickedTotal()) }}</h4>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                  <select id="chqOutcome" class="input" [(ngModel)]="f.outcome">
+                <div class="form-grid cols3">
+                  <label>نتيجة الشيكات<select id="chqOutcome" class="input" [(ngModel)]="f.outcome">
                     <option value="cleared">{{ dir === 'in' ? 'اتحصّل (دخل البنك)' : 'اتصرف (خرج من البنك)' }}</option>
                     <option value="bounced">ارتد</option>
-                  </select>
-                  <input id="chqDate" class="input" type="date" [(ngModel)]="f.date">
+                  </select></label>
+                  <label>التاريخ *<input id="chqDate" class="input" type="date" [(ngModel)]="f.date"></label>
                   @if (f.outcome === 'cleared') {
-                    <select id="chqTreasury" class="input" [(ngModel)]="f.treasuryId">
+                    <label>{{ dir === 'in' ? 'البنك (المتاح)' : 'بنك الدفعة (المتاح)' }}<select id="chqTreasury" class="input" [(ngModel)]="f.treasuryId">
                       <option value="">{{ dir === 'in' ? '— البنك —' : '— بنك الدفعة —' }}</option>
                       @for (t of treasuries(); track t.id) { <option [value]="t.id">{{ treasuryText(t) }}</option> }
-                    </select>
+                    </select></label>
                   }
-                  <input id="chqNotes" class="input" placeholder="ملاحظات (اختياري)" [(ngModel)]="f.notes" style="min-width:200px;">
+                </div>
+                <label class="gx-f fx-notes">ملاحظات<textarea id="chqNotes" class="input" rows="3" placeholder="اختياري" [(ngModel)]="f.notes"></textarea></label>
+                <div class="btn-row" style="margin-top:10px;">
                   <button type="button" class="btn btn-primary btn-sm" id="chqSave" [disabled]="saving() || !f.date" (click)="save()">تسجيل الإشعار</button>
                 </div>
                 @if (dir === 'in') {

@@ -8,6 +8,8 @@ import { fmtDate } from '../core/legacy-format';
 import { journalLabel, JournalState, loadJournalStates } from '../core/journal-status';
 import { errorMessage } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
+import { RecordFilesComponent } from './record-files.component';
+import { uploadAll } from '../core/document-files';
 import { money } from './supplier-extras.shared';
 
 import { DocAttachComponent, PageToolsComponent, ToolsSpec } from './client-tools';
@@ -23,7 +25,7 @@ const API = '/api/v1/client-collections';
  */
 @Component({
   selector: 'app-client-collections',
-  imports: [FormsModule, RouterLink, DocAttachComponent, PageToolsComponent],
+  imports: [FormsModule, RouterLink, DocAttachComponent, PageToolsComponent, RecordFilesComponent],
   template: `
     <div class="page" id="coPage">
       <div class="page-header" id="coHeader" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
@@ -59,7 +61,7 @@ const API = '/api/v1/client-collections';
 
     @if (f(); as fm) {
       <div class="modal-overlay" id="coModal" (click)="f.set(null)">
-        <div class="modal" style="max-width:640px;" (click)="$event.stopPropagation()">
+        <div class="modal" style="max-width:960px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>تحصيل جديد</h3><button type="button" class="modal-close" (click)="f.set(null)">×</button></div>
           <div class="modal-body"><div class="form-grid form-grid-2">
             <label>العميل *<select class="input" id="cofCust" [(ngModel)]="fm.customerId" (ngModelChange)="fm.certificateId = ''"><option value="">— اختر —</option>@for (c of o()?.customers ?? []; track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></label>
@@ -78,8 +80,9 @@ const API = '/api/v1/client-collections';
             } @else {
               <label [style.grid-column]="o()?.treasuries?.length ? 'span 2' : '1/-1'">رقم المرجع / التحويل<input class="input" id="cofRef" [(ngModel)]="fm.refNo" /></label>
             }
-            <label style="grid-column:1/-1;">ملاحظات<textarea class="input" id="cofNotes" rows="2" [(ngModel)]="fm.notes"></textarea></label>
           </div>
+          <label class="gx-f fx-notes">ملاحظات<textarea class="input" id="cofNotes" rows="4" placeholder="اختياري" [(ngModel)]="fm.notes"></textarea></label>
+          <app-record-files collection="client-collections" [files]="fm.files" [canEdit]="!!o()?.can?.edit" inputId="cofFile" />
           @if (fm.method === 'دفعة مقدمة') { <p id="cofAdvance" style="font-size:.85em;color:var(--ink-soft);">الدفعة المقدمة بتتسجّل التزام للعميل («دفعات مقدمة من العملاء») لحد ما تتخصم من مستخلصاته، فمابتتربطش بمستخلص.</p> }
           <p style="font-size:.85em;color:var(--ink-soft);">التحصيل مستند ثابت — مفيش تعديل بعد الحفظ، والتصحيح بإلغاء بسبب.</p></div>
           <div class="modal-footer">
@@ -124,7 +127,7 @@ export class ClientCollectionsPage implements OnInit {
     try { const d = await firstValueFrom(this.http.get<R>(API, { params: p })); if (my === this.seq) this.data.set(d); }
     catch (err) { if (my === this.seq) this.error.set(errorMessage(err, 'تعذر تحميل التحصيلات')); }
   }
-  openNew() { this.f.set({ customerId: '', certificateId: '', collectionDate: new Date().toISOString().slice(0, 10), amount: '', method: 'تحويل بنكي', projectId: '', refNo: '', chequeBank: '', chequeDue: '', notes: '', treasuryId: this.o()?.treasuries?.length === 1 ? this.o().treasuries[0].id : '' }); }
+  openNew() { this.f.set({ files: [], customerId: '', certificateId: '', collectionDate: new Date().toISOString().slice(0, 10), amount: '', method: 'تحويل بنكي', projectId: '', refNo: '', chequeBank: '', chequeDue: '', notes: '', treasuryId: this.o()?.treasuries?.length === 1 ? this.o().treasuries[0].id : '' }); }
   onCert(fm: R) {
     const c = (this.o()?.certificates ?? []).find((x: R) => x.id === fm.certificateId);
     if (c) { if (!String(fm.amount).trim()) fm.amount = String(Number(c.remaining)); fm.projectId = c.projectId ?? ''; }
@@ -139,7 +142,7 @@ export class ClientCollectionsPage implements OnInit {
     if (f.method !== 'شيك') { if (f.treasuryId) body.treasuryId = f.treasuryId; else if (this.o()?.treasuryRequired) { this.toast.show('اختار الخزنة أو البنك'); return; } }
     for (const k of f.method === 'شيك' ? ['refNo', 'chequeBank', 'chequeDue', 'notes'] : ['refNo', 'notes']) if (String(f[k] ?? '').trim()) body[k] = String(f[k]).trim();
     this.busy.set(true);
-    try { await firstValueFrom(this.http.post(API, body, key())); this.f.set(null); this.toast.show('تم حفظ التحصيل'); this.o.set(await firstValueFrom(this.http.get<R>(`${API}/options`))); await this.load(); }
+    try { const r: R = await firstValueFrom(this.http.post(API, body, key())); const warn = await uploadAll(this.http, 'client-collections', r.id, f.files); this.f.set(null); this.toast.show(warn || 'تم حفظ التحصيل', warn ? 9000 : undefined); this.o.set(await firstValueFrom(this.http.get<R>(`${API}/options`))); await this.load(); }
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر الحفظ')); }
     finally { this.busy.set(false); }
   }

@@ -1,5 +1,7 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { PageToolsComponent } from './client-tools';
+import { DocAttachComponent, PageToolsComponent } from './client-tools';
+import { RecordFilesComponent } from './record-files.component';
+import { uploadAll } from '../core/document-files';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { deleteOrCancel } from '../core/cancel-posted';
 import { loadTreasuryOptions, TreasuryOption, treasuryText } from '../core/treasury-options';
@@ -49,7 +51,7 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
  */
 @Component({
   selector: 'app-worker-dues',
-  imports: [FormsModule, RouterLink, PageToolsComponent],
+  imports: [FormsModule, RouterLink, PageToolsComponent, DocAttachComponent, RecordFilesComponent],
   template: `
     @if (!tab()) {
       <div class="page">
@@ -165,7 +167,7 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
                 <td>{{ fmtDate(p.date) }}</td><td><strong>{{ p.name || '—' }}</strong></td>
                 <td><span [style.color]="p.tone === 'pen' ? 'var(--debt,#c1121f)' : p.tone === 'bonus' ? '#0077b6' : '#1B4332'" style="font-weight:700;">{{ p.typeLabel }}</span>@if (p.isAdvance) { <span class="badge badge-warn" style="margin-inline-start:6px;">سلفة</span> }</td>
                 <td>{{ p.item }}</td><td>{{ p.salary ? fmtMoney(p.salary) : '—' }}</td><td>{{ p.extras ? fmtMoney(p.extras) : '—' }}</td><td><strong>{{ fmtMoney(p.amount) }}</strong></td><td>{{ p.scope }}</td><td>{{ p.notes }}</td>
-                <td><button type="button" class="btn btn-outline btn-sm btn-del-pay" [attr.data-id]="p.id" [attr.data-src]="p.src" [disabled]="!canDelete" (click)="del.set(p)">🗑️</button></td>
+                <td style="white-space:nowrap;"><app-doc-attach [collection]="p.src === 'empPen' ? 'employeePenalties' : 'workerPayments'" [recordId]="p.id" [canEdit]="canEdit" /> <button type="button" class="btn btn-outline btn-sm btn-del-pay" [attr.data-id]="p.id" [attr.data-src]="p.src" [disabled]="!canDelete" (click)="del.set(p)">🗑️</button></td>
               </tr>
             } @empty { <tr><td colspan="10" style="text-align:center;color:var(--ink-soft);padding:20px;">لا صرف أو خصم في الفترة</td></tr> }
           </tbody>
@@ -189,7 +191,7 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
                 <select class="input" id="upPerson" [(ngModel)]="f.person" (ngModelChange)="onPerson()"><option value="">اكتب الاسم أو الكود...</option>@for (x of peopleOf(o); track x.id) { <option [value]="x.id">{{ (x.code ? x.code + ' — ' : '') + x.name }}</option> }</select>
               </label>
               <label [style.order]="fo.order['date']" [style.display]="fo.hide['date'] ? 'none' : null">{{ fo.label['date'] || 'التاريخ' }}<input class="input" id="upDate" type="date" [(ngModel)]="f.date"></label>
-              @if (person(); as pp) { <label id="upPersonDeptHintLab" style="grid-column:1/-1;" [style.order]="fo.order['date'] ?? 3"><span style="font-size:12.5px;color:var(--ink-soft);">القسم التابع له الشخص: <strong id="upPersonDeptHint">{{ pp.departmentName || 'بدون قسم' }}</strong></span></label> }
+              @if (person(); as pp) { <label id="upPersonDeptHintLab" style="grid-column:1/-1;order:101;"><span style="font-size:12.5px;color:var(--ink-soft);">القسم التابع له الشخص: <strong id="upPersonDeptHint">{{ pp.departmentName || 'بدون قسم' }}</strong></span></label> }
               @if (mode === 'pay') {
                 <label [style.order]="fo.order['payKind']" [style.display]="fo.hide['payKind'] ? 'none' : null">{{ fo.label['payKind'] || 'نوع المستحق *' }}<select class="input" id="upPayKind" [(ngModel)]="f.payKind" (ngModelChange)="kindTouched = true; onKind()"><option value="salary">الراتب</option><option value="extras">بدلات ومكافآت</option><option value="daily">اليومية</option></select></label>
               }
@@ -197,21 +199,21 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
                 <label id="upTreasuryLab" style="order:98;">الخزنة / البنك *<select class="input" id="upTreasury" [(ngModel)]="f.treasuryId"><option value="">— اختر —</option>@for (t of treasuries(); track t.id) { <option [value]="t.id">{{ t.code }} — {{ treasuryText(t) }}</option> }</select></label>
               }
               @if (mode === 'pay' && f.type === 'supervisor') {
-                <div id="upScopeWrap" style="order:99;"><label>نطاق الصرف (للمشرف) *<select class="input" id="upScope" [(ngModel)]="f.scope"><option value="self">للمشرف فقط</option><option value="workers">توزيع على عمال المشرف</option><option value="close_account">إقفال حساب المشرف (كامل)</option></select></label>
-                  <p id="upScopeHint" style="font-size:12.5px;color:var(--ink-soft);margin:6px 0 0;">{{ scopeHint() }}</p></div>
+                <label id="upScopeWrap" style="order:99;">نطاق الصرف (للمشرف) *<select class="input" id="upScope" [(ngModel)]="f.scope"><option value="self">للمشرف فقط</option><option value="workers">توزيع على عمال المشرف</option><option value="close_account">إقفال حساب المشرف (كامل)</option></select></label>
+                <p id="upScopeHint" style="order:102;grid-column:1/-1;font-size:12.5px;color:var(--ink-soft);margin:0;">{{ scopeHint() }}</p>
+              }
+              @if (mode === 'pay' && f.payKind === 'salary') {
+                <label id="upSalaryBlock" style="order:100;">مبلغ الصرف (المتبقي) *<input class="input" id="upSalary" type="number" min="0" step="0.01" placeholder="المبلغ المراد دفعه من المتبقي" [(ngModel)]="f.salary" (ngModelChange)="capSalary()"></label>
+                <p id="upSalaryCapHint" style="order:103;grid-column:1/-1;font-size:12.5px;color:var(--ink-soft);margin:0;">{{ salaryHint() }}</p>
               }
             </div>
             @if (mode === 'penalty') {
               <div class="section-title" style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;"><span>بنود الخصم / الجزاء</span>
                 <div style="display:flex;gap:6px;"><button type="button" class="btn btn-outline btn-sm" id="btnUpAddLine" (click)="lines.push({ item: '', amount: '' })">+ بند</button><button type="button" class="btn btn-outline btn-sm" id="btnUpManageItems" (click)="openItems('penaltyItemPool')">إدارة البنود</button></div></div>
               <div id="upLines">@for (l of lines; track $index) {
-                <div class="form-grid form-grid-2 up-line" style="margin-bottom:8px;align-items:end;"><label>نوع الخصم<input class="input up-item" list="upItemList" [(ngModel)]="l.item" placeholder="اكتب أو اختر..."></label>
+                <div class="form-grid form-grid-2 up-line" style="margin-bottom:8px;align-items:end;"><label style="grid-column:span 2;">نوع الخصم<input class="input up-item" list="upItemList" [(ngModel)]="l.item" placeholder="اكتب أو اختر..."></label>
                   <label>المبلغ<div style="display:flex;gap:6px;"><input class="input up-amt" type="number" min="0" step="0.01" [(ngModel)]="l.amount"><button type="button" class="btn btn-outline btn-sm up-del-line" title="حذف" (click)="delLine(lines, $index)">🗑️</button></div></label></div> }</div>
             } @else {
-              @if (mode === 'pay' && f.payKind === 'salary') {
-                <div id="upSalaryBlock" style="margin-top:14px;"><label>مبلغ الصرف (المتبقي) *<input class="input" id="upSalary" type="number" min="0" step="0.01" placeholder="المبلغ المراد دفعه من المتبقي" [(ngModel)]="f.salary" (ngModelChange)="capSalary()"></label>
-                  <p id="upSalaryCapHint" style="font-size:12.5px;color:var(--ink-soft);margin:6px 0 0;">{{ salaryHint() }}</p></div>
-              }
               @if (mode === 'pay' && f.payKind === 'extras') {
                 <div id="upExtrasPayBlock" style="margin-top:14px;"><div class="section-title">بدلات ومكافآت مستحقة غير مدفوعة</div>
                   <p style="font-size:12.5px;color:var(--ink-soft);margin:0 0 8px;">اختر البنود المطابقة لما سُجّل للشخص — الدفع يُحسب في عمود المدفوع فقط</p>
@@ -226,14 +228,15 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
                   <div class="section-title" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;"><span>{{ mode === 'extras' ? 'بنود الإضافات والمكافآت (تسجيل مستحق)' : 'بنود اليوميات' }}</span>
                     <div style="display:flex;gap:6px;"><button type="button" class="btn btn-outline btn-sm" [id]="mode === 'extras' ? 'btnUpAddLine' : 'btnUpAddLineDaily'" (click)="lines.push({ item: '', amount: '' })">+ بند</button><button type="button" class="btn btn-outline btn-sm" [id]="mode === 'extras' ? 'btnUpManageItems' : 'btnUpManageItemsDaily'" (click)="openItems(mode === 'extras' ? 'paymentItemPool' : 'dailyPayItemPool')">إدارة البنود</button></div></div>
                   <div [id]="mode === 'extras' ? 'upLines' : 'upDailyLines'">@for (l of lines; track $index) {
-                    <div class="form-grid form-grid-2 up-line" style="margin-bottom:8px;align-items:end;"><label>{{ mode === 'extras' ? 'بند الإضافة / المكافأة' : 'بند اليومية' }}<input class="input up-item" list="upItemList" [(ngModel)]="l.item" placeholder="اكتب أو اختر..."></label>
+                    <div class="form-grid form-grid-2 up-line" style="margin-bottom:8px;align-items:end;"><label style="grid-column:span 2;">{{ mode === 'extras' ? 'بند الإضافة / المكافأة' : 'بند اليومية' }}<input class="input up-item" list="upItemList" [(ngModel)]="l.item" placeholder="اكتب أو اختر..."></label>
                       <label>المبلغ<div style="display:flex;gap:6px;"><input class="input up-amt" type="number" min="0" step="0.01" [(ngModel)]="l.amount"><button type="button" class="btn btn-outline btn-sm up-del-line" title="حذف" (click)="delLine(lines, $index)">🗑️</button></div></label></div> }</div>
                 </div>
               }
             }
             <datalist id="upItemList">@for (x of poolItems(o); track x) { <option [value]="x"></option> }</datalist>
-            <div style="text-align:left;margin-top:8px;font-weight:800;">الإجمالي: <span id="upTotal">{{ fmtMoney(total()) }}</span> ج.م</div>
-            <label style="display:block;margin-top:12px;">ملاحظات<textarea class="input" id="upNotes" rows="4" placeholder="اختياري" [(ngModel)]="f.notes"></textarea></label>
+            <div style="margin-top:12px;font-weight:800;font-size:16px;">الإجمالي: <span id="upTotal">{{ fmtMoney(total()) }}</span></div>
+            <label class="gx-f fx-notes">ملاحظات<textarea class="input" id="upNotes" rows="4" placeholder="اختياري" [(ngModel)]="f.notes"></textarea></label>
+            <app-record-files [collection]="attColl()" [files]="files" [canEdit]="canEdit" inputId="upFile" />
             @if (error()) { <div class="err" role="alert" id="upError">{{ error() }}</div> }
           </div>
           <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="close()">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveUp" [disabled]="saving()" (click)="save(false)">حفظ</button></div>
@@ -277,6 +280,11 @@ export class WorkerDuesPage implements OnInit {
   private readonly toast = new LegacyToast();
   readonly canAdd = this.session.can('workerDues', 'add');
   readonly canDelete = this.session.can('workerDues', 'delete');
+  /** رفع المرفقات بصلاحية تعديل المستحقات (السيرفر بيفرضها) */
+  readonly canEdit = this.session.can('workerDues', 'edit');
+  files: File[] = [];
+  /** سجل الصرف والبدلات في workerPayments، وجزاء الموظف في employeePenalties */
+  attColl(): string { return this.mode === 'penalty' && this.f['type'] === 'employee' ? 'employeePenalties' : 'workerPayments'; }
   readonly tab = signal('');
   readonly dept = signal<string | null>(null);
   readonly boards = signal<{ kinds: P[]; depts: Record<string, P[]> }>({ kinds: [], depts: {} });
@@ -339,7 +347,7 @@ export class WorkerDuesPage implements OnInit {
   peopleOf(o: P) { const list = (o.people[this.f['type']] || []) as P[]; return this.f['dept'] ? list.filter((x) => x.departmentId === this.f['dept'] || x.id === this.f['person']) : list; }
   poolItems(o: P) { return o.pools[this.mode === 'penalty' ? 'penaltyItemPool' : this.f['payKind'] === 'daily' && this.mode === 'pay' ? 'dailyPayItemPool' : 'paymentItemPool'] || []; }
   async openPay(mode: Mode, personId: string) {
-    this.error.set(''); this.mode = mode; this.kindTouched = false; this.bonus = {};
+    this.error.set(''); this.mode = mode; this.kindTouched = false; this.bonus = {}; this.files = [];
     const type = TYPE_OF_TAB[this.tab()] || 'worker';
     this.f = { type, dept: '', person: personId, date: '', payKind: mode === 'pay' ? (type === 'employee' || type === 'equipment' ? 'salary' : 'daily') : '', scope: 'self', salary: '', notes: '', treasuryId: this.treasuries().length === 1 ? this.treasuries()[0].id : '' };
     this.lines = mode === 'extras' ? [{ item: 'مكافأة', amount: '' }] : mode === 'penalty' ? [{ item: '', amount: '' }] : [];
@@ -399,8 +407,9 @@ export class WorkerDuesPage implements OnInit {
     this.saving.set(true); this.error.set('');
     try {
       const r = await firstValueFrom(this.http.post<P>('/api/v1/dues/pay', body, { headers: new HttpHeaders({ 'Idempotency-Key': `dues-${crypto.randomUUID()}` }) }));
+      const warn = r.ids?.length ? await uploadAll(this.http, this.attColl(), r.ids[0], this.files) : '';
       this.close();
-      this.toast.show(this.mode === 'extras' ? `تم تسجيل الإضافة على المستحق — ${fmtMoney(r.total)}` : `تم الحفظ — الإجمالي ${fmtMoney(r.total)}${r.advance ? ' (سلفة)' : ''}`);
+      this.toast.show(warn || (this.mode === 'extras' ? `تم تسجيل الإضافة على المستحق — ${fmtMoney(r.total)}` : `تم الحفظ — الإجمالي ${fmtMoney(r.total)}${r.advance ? ' (سلفة)' : ''}`), warn ? 9000 : undefined);
       await this.reload();
     } catch (err: P) {
       const code = err?.error?.code;
