@@ -119,6 +119,8 @@ const withBody = async (r) => {
     const cur = (await api('GET', '/api/v1/settings/company', null, adminTok)).body;
     await api('PUT', '/api/v1/settings/company', { rev: cur.rev, companyName: 'شركة الاختبار' }, adminTok);
     await A.page.reload(); await A.page.waitForSelector('#whoami');
+    // الاسم بييجي من /api/v1/brand بعد ما الصفحة تترسم
+    await A.page.waitForFunction(() => document.querySelector('.shell-head .brand h1')?.textContent.trim() === 'شركة الاختبار', null, { timeout: 15000 }).catch(() => {});
     eq((await A.page.textContent('.shell-head .brand h1')).trim(), 'شركة الاختبار', 'header shows the company name, big');
     eq((await A.page.textContent('.shell-head .brand p')).trim(), 'M.B System', 'and the system name small under it');
     ok(!!(await A.page.$('.print-brand')) && (await A.page.textContent('.print-brand')).includes('شركة الاختبار'), 'print header carries the company name');

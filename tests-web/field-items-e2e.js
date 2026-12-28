@@ -7,30 +7,23 @@ const FUTURE_DUE = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 1
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
 const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
-// بيقرا الرد أول ما يوصل: لو الشاشة اتنقلت بعده، الـ body بيضيع (Network.getResponseBody)
-// جسم رد الكتابة بيتحفظ في Node قبل ما يوصل للصفحة (نفس تصليح D-0001): Playwright أحيانًا بيضيّعه في CI
-const BODIES = [];
+// رد الكتابة (الحالة والنص) بيتاخد من مكان واحد قبل ما يوصل للصفحة: قراءته من Response بعد كده كانت بترجع فاضية أحيانًا تحت الحمل
+const WAITERS = [];
 async function captureBodies(page) {
   await page.context().route(/\/api\//, async (route) => {
     const rq = route.request();
     if (rq.method() === 'GET' || /\/auth\//.test(rq.url())) return route.continue();
     const resp = await route.fetch(); const text = await resp.text();
-    BODIES.push({ rq, t: text }); if (BODIES.length > 300) BODIES.shift();
+    const i = WAITERS.findIndex((w) => w.method === rq.method() && w.url.test(rq.url()));
+    if (i >= 0) WAITERS.splice(i, 1)[0].done({ status: () => resp.status(), body: text ? JSON.parse(text) : null });
     return route.fulfill({ response: resp, body: text });
   });
 }
-function readResponse(page, pred) {
-  return page.waitForResponse(pred).then(async (r) => {
-    let body = null; const net = BODIES.find((y) => y.rq === r.request());
-    try { body = net ? (net.t ? JSON.parse(net.t) : null) : await r.json(); } catch (e) { /* */ }
-    // سباق: ممكن الاستجابة توصل قبل ما نص الجسم يتسجّل في BODIES (فلاك الـ CI) — نقرأه من الاستجابة نفسها
-    for (let i = 0; body === null && i < 20; i++) {
-      await page.waitForTimeout(100);
-      const n2 = BODIES.find((y) => y.rq === r.request());
-      if (n2 && n2.t) { try { body = JSON.parse(n2.t); } catch (e) { /* */ } }
-      if (body === null) { try { body = await r.json(); } catch (e) { /* */ } }
-    }
-    return { status: () => r.status(), body };
+/** أول رد جاي على الطلب ده (سجّله قبل الضغطة) */
+function readResponse(method, url) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`مفيش رد على ${method} ${url}`)), 30000);
+    WAITERS.push({ method, url, done: (r) => { clearTimeout(t); resolve(r); } });
   });
 }
 
@@ -138,10 +131,10 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.click('#btnNewCar'); await page.waitForSelector('#appModal #fiCar'); await settle(300);
   eq([await page.inputValue('#fiFKind'), await page.inputValue('#fiCarSource'), await page.inputValue('#fiFProject')], ['car', rskId, 'pA'], 'النوع والمصدر والمشروع جاهزين من الخطر');
   await page.fill('#fiCarAction', 'حزام أمان وخط حياة لكل عامل على ارتفاع');
-  const [c1] = await Promise.all([readResponse(page, (x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
+  const [c1] = await Promise.all([readResponse('POST', /\/api\/v1\/field-items$/), page.click('#btnSaveItem')]);
   eq([c1.status(), c1.body.message], [400, 'الإجراء التصحيحي لازم يبقى ليه مسؤول وموعد'], 'من غير مسؤول وموعد: مرفوض'); await settle(300);
   await page.selectOption('#fiFOwner', { label: 'مسؤول السلامة' }); await page.fill('#fiFDue', FUTURE_DUE);
-  const [c2] = await Promise.all([readResponse(page, (x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
+  const [c2] = await Promise.all([readResponse('POST', /\/api\/v1\/field-items$/), page.click('#btnSaveItem')]);
   eq(c2.status(), 201, 'الإجراء اتسجّل'); await settle(600);
   const carId = c2.body.id;
   await page.waitForSelector(`#fiTable tr[data-id="${carId}"] .fi-src`, { timeout: 15000 });
@@ -172,10 +165,10 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.selectOption('#fiFKind', 'ir'); await settle(200);
   await page.selectOption('#fiFProject', 'pA'); await page.fill('#fiFTitle', 'فحص شدة عمود'); await page.fill('#fiIrElement', 'شدة العمود C3');
   await page.selectOption('#fiIrResult', 'rejected');
-  const [q1] = await Promise.all([readResponse(page, (x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
+  const [q1] = await Promise.all([readResponse('POST', /\/api\/v1\/field-items$/), page.click('#btnSaveItem')]);
   eq([q1.status(), q1.body.message], [400, 'اكتب ملاحظات الفحص'], '«مرفوض» من غير ملاحظات: مرفوض'); await settle(300);
   await page.fill('#fiIrNote', 'الشدة مش رأسية');
-  const [q2] = await Promise.all([readResponse(page, (x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
+  const [q2] = await Promise.all([readResponse('POST', /\/api\/v1\/field-items$/), page.click('#btnSaveItem')]);
   eq(q2.status(), 201, 'طلب الفحص اتسجّل'); await settle(600);
   const irId = q2.body.id;
   await page.click(`.btn-view-fi[data-id="${irId}"]`); await page.waitForSelector('#fiChildren li'); await settle(200);
@@ -190,9 +183,9 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.selectOption('#fiFProject', 'pA'); await page.fill('#fiFTitle', 'الاستلام الابتدائي'); await page.selectOption('#fiHoType', 'preliminary'); await page.selectOption('#fiHoResult', 'accepted_with_remarks');
   await page.click('#fiAddRemark'); await page.locator('#fiRemarks .fi-remark-text').nth(0).fill('تشطيب الدرج'); await page.locator('#fiRemarks .fi-remark-sev').nth(0).selectOption('major');
   await page.click('#fiAddRemark'); await page.locator('#fiRemarks .fi-remark-text').nth(1).fill('دهان باب المدخل');
-  const [h1] = await Promise.all([readResponse(page, (x) => /\/api\/v1\/field-items$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnSaveItem')]);
+  const [h1] = await Promise.all([readResponse('POST', /\/api\/v1\/field-items$/), page.click('#btnSaveItem')]);
   eq(h1.status(), 201, 'المحضر اتسجّل'); await settle(600);
-  const hoId = h1.body ? h1.body.id : (await api('GET', '/api/v1/field-items?q=' + encodeURIComponent('الاستلام الابتدائي'))).body.rows[0].id;
+  const hoId = h1.body.id;
   await page.click(`.btn-view-fi[data-id="${hoId}"]`); await page.waitForSelector('#fiChildren li'); await settle(200);
   ok(/الملاحظات: 2 \(1 مهمة\)/.test(await page.innerText('#fiHoInfo')) && (await page.$$('#fiChildren li')).length === 2, 'المحضر: ملاحظتين (1 مهمة) واتفتحلهم بنود متابعة');
   await page.click('#appModal .modal-close'); await settle(200);

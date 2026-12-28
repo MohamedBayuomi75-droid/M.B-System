@@ -119,6 +119,8 @@ async function openWebApp(seed) {
   }, { tok0: tok });
   page.on('request', (rq) => { const h = rq.headers().authorization; if (h && !rq.headers()['x-e2e'] && /\/api\//.test(rq.url()) && h.startsWith('Bearer ')) page.evaluate((t) => { window.__adminToken = t; }, h.slice(7)).catch(() => {}); });
   await page.goto(srv.base + '/app/');
+  // الصفحة بتجدّد الجلسة أول ما تفتح والتوكن القديم بيقف: نستنى توكنها الجديد، مش وقت ثابت
+  await page.waitForFunction((t) => window.__adminToken !== t, tok, { timeout: 15000 }).catch(() => {});
   await page.waitForTimeout(600);
   const close = browser.close.bind(browser);
   browser.close = async () => { await close(); await srv.stop(); };
