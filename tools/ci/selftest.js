@@ -82,3 +82,9 @@ test('تجميع الصور مايكتبش ملف فوق ملف', () => {
   assert.equal(fs.readFileSync(path.join(dir, 'merged2/app/a.png'), 'utf8'), 'A');
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('تقرير الأعداد بيتقسم من غير ما حاجة تضيع', () => {
+  const all = [...server, ...browser].map((id) => [id, [12, 123.4]]), parts = lib.chunk(all);
+  assert.ok(parts.length > 1 && parts.length <= 6 && parts.every((x) => x.length < 4096));
+  assert.deepEqual(Object.assign({}, ...parts.map((x) => JSON.parse(x))), Object.fromEntries(all));
+});

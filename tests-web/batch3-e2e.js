@@ -25,7 +25,7 @@ const { baseUser, ok, summary, staleReply } = require(path.join(__dirname, 'lib/
     ok((await page.locator('#oiTable tr.oi-overdue').count()) >= 0 && (await page.locator('[data-bucket="over"]').count()) === 1, 'شرائح العمر');
     await staleReply(page, { name: 'الذمم: رد «لينا» القديم مايكتبش فوق «علينا»', match: '/api/v1/gl/open-items', read: '#oiTable',
       older: () => page.click('#oiIn'), newer: () => page.click('#oiOut') });
-    await page.click('#oiTable .oi-pay');
+    await page.click('#oiTable .oi-pay'); await page.waitForFunction(() => document.querySelector('#oiAmount')?.value, null, { timeout: 5000 }).catch(() => {});
     ok((await page.inputValue('#oiAmount')) === '750', 'المبلغ المتبقي متعبّي لوحده');
     await page.click('#oiSave');
     await page.waitForSelector('.oi-done, #oiForm .alert-error');

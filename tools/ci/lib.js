@@ -81,4 +81,11 @@ function mergeVisual(resultsDir, outDir) {
   return { files, clashes };
 }
 
-module.exports = { ROOT, SERVER_SHARDS, BROWSER_SHARDS, VISUAL, BASELINE, serverFiles, browserItems, itemsOf, partition, docsUsedByCode, docsOnly, decide, verify, mergeVisual };
+/** GitHub بيقصّ الملاحظة عند 4096 حرف: التقرير الطويل بيتقسم، وكل قطعة JSON كاملة لوحدها */
+function chunk(entries, max = 3500) {
+  const out = [[]]; let size = 0;
+  for (const e of entries) { const n = JSON.stringify(e).length + 1; if (size + n > max) { out.push([]); size = 0; } out.at(-1).push(e); size += n; }
+  return out.map((x) => JSON.stringify(Object.fromEntries(x)));
+}
+
+module.exports = { chunk, ROOT, SERVER_SHARDS, BROWSER_SHARDS, VISUAL, BASELINE, serverFiles, browserItems, itemsOf, partition, docsUsedByCode, docsOnly, decide, verify, mergeVisual };

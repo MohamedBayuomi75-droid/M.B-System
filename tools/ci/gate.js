@@ -17,9 +17,9 @@ const line = (k) => `${k}: ${totals[k].files} files, ${totals[k].tests} tests, $
 const shards = reports.map((r) => `${r.kind} ${r.shard}: ${r.files.length} files, ${Math.round(r.files.reduce((a, f) => a + f.seconds, 0))}s`).sort();
 console.log(`::notice title=CI totals::${fast ? 'fast' : 'full'} | ${line('server')} | ${line('browser')} | images ${v.files}`);
 console.log(`::notice title=CI shards::${shards.join(' | ')}`);
-// الأوقات الفعلية: انسخها في tools/ci/timings.json لو الأجزاء بقت مش متوازنة
-console.log(`::notice title=CI timings::${JSON.stringify(Object.fromEntries(reports.flatMap((r) => r.files).map((f) => [f.id, Math.round(f.seconds * 10) / 10])))}`);
-console.log(`::notice title=CI tests per file::${JSON.stringify(Object.fromEntries(reports.flatMap((r) => r.files).map((f) => [f.id, f.tests])))}`);
+// كل ملف: [عدد الاختبارات، الثواني]. الثواني بتتنقل لـ tools/ci/timings.json لو الأجزاء بقت مش متوازنة
+const parts = lib.chunk(reports.flatMap((r) => r.files).map((f) => [f.id, [f.tests, Math.round(f.seconds * 10) / 10]]));
+parts.forEach((x, i) => console.log(`::notice title=CI files ${i + 1}/${parts.length}::${x}`));
 for (const e of errors) console.log(`::error title=CI gate::${e}`);
 if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
   [`## ${errors.length ? '❌' : '✅'} ${fast ? 'مسار سريع' : 'تشغيل كامل'}`, '', `- ${line('server')}`, `- ${line('browser')}`, ...shards.map((s) => `- ${s}`), ...errors.map((e) => `- ❌ ${e}`), ''].join('\n'));
