@@ -15,7 +15,7 @@ type Level = 'kinds' | 'sections' | 'people' | 'folder' | 'trash';
 
 /**
  * أرشيف الموارد البشرية (archive) — 13م.4د، DEC-0156 م-2، بنفس مستويات pages-archive.js: لوحات الأنواع (ومعاها سلة المهملات) ← أقسام النوع
- * ← مجلدات الأشخاص (بحث بالاسم/الكود) ← المجلد (ملفاته القديمة + المرفقات الجديدة بإصدارات)، وسلة المهملات (استرجاع / حذف نهائي لمدير النظام).
+ * ← مجلدات الأشخاص (بحث بالاسم/الكود) ← المجلد (ملفاته القديمة + المرفقات الجديدة بإصدارات)، وسلة المهملات (استرجاع بس، مفيش حذف نهائي).
  * البيانات من `/api/v1/hr-archive` (نفس السجلات: الكيان ومستنداته وarchiveTrash).
  */
 @Component({
@@ -108,7 +108,6 @@ type Level = 'kinds' | 'sections' | 'people' | 'folder' | 'trash';
                   <td>{{ x.kindLabel }}</td><td>{{ x.code || '—' }}</td><td><strong>{{ x.name || '—' }}</strong></td><td>{{ x.sectionName || '—' }}</td><td>{{ x.files }}</td><td>{{ fmtDate(x.deletedAt) }}</td>
                   <td style="white-space:nowrap;">
                     <button type="button" class="btn btn-primary btn-sm btn-arch-restore" [attr.data-id]="x.id" [disabled]="!t.can.edit || busy()" (click)="restore(x)">استرجاع</button>
-                    @if (t.can.purge) { <button type="button" class="btn btn-outline btn-sm btn-arch-purge" style="color:#b91c1c;" [attr.data-id]="x.id" [disabled]="busy()" (click)="purge(x)">حذف نهائي</button> }
                   </td>
                 </tr>
               } @empty { <tr><td colspan="7" style="text-align:center;color:var(--ink-soft);padding:28px;">سلة المهملات فارغة</td></tr> }
@@ -172,13 +171,6 @@ export class HrArchivePage implements OnInit {
     this.busy.set(true);
     try { await firstValueFrom(this.http.post(`/api/v1/hr-archive/trash/${x.id}/restore`, {})); this.toast.show(`تم استرجاع «${x.name}» مع المرفقات`); this.trash.set(await this.get('/api/v1/hr-archive/trash')); }
     catch (e) { this.toast.show(errorMessage(e, 'تعذّر الاسترجاع')); }
-    finally { this.busy.set(false); }
-  }
-  async purge(x: R) {
-    if (!confirm(`حذف نهائي لمجلد «${x.name}»؟`)) return;
-    this.busy.set(true);
-    try { await firstValueFrom(this.http.delete(`/api/v1/hr-archive/trash/${x.id}`)); this.toast.show('تم الحذف النهائي'); this.trash.set(await this.get('/api/v1/hr-archive/trash')); }
-    catch (e) { this.toast.show(errorMessage(e, 'تعذّر الحذف')); }
     finally { this.busy.set(false); }
   }
 }

@@ -4,6 +4,7 @@ import { DataSource } from 'typeorm';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import type { PageAction } from '../authz/roles';
+import { isResignedStatus } from '../workers/worker-rules';
 import { COLLECTIONS_MAP } from '../data/collections-map.generated';
 import { canRead, canWrite, inProjectScope, projectIdsOf } from '../data/policy';
 import { COMPANY_FOLDERS, SAFETY_FOLDERS, safetySubOf } from './folder-rules';
@@ -22,7 +23,10 @@ export const CLIENT_DOC_OWNERS: Record<string, { table: string; page: string; no
  */
 const PERSONNEL_OWNERS = new Set(['employees', 'supervisors', 'workers', 'drivers', 'personDocuments', 'resignedArchive', 'performanceReviews', 'leaves', 'employeePenalties', 'workerPenalties', 'payroll']);
 /** سجلات مقاولي الباطن اللي تقبل مستندات */
-export const SUB_OWNERS = ['subcontractors', 'subcontractor-contracts', 'subcontractor-certificates'] as const;
+export const SUB_OWNERS = ['subcontractors', 'subcontractor-contracts', 'subcontractor-certificates', 'subcontractor-payments'] as const;
+
+/** نوع سجل معروف للمرفقات (الصلاحيات وفحص السلامة بيسألوا نفس القايمة) */
+export const knownOwner = (c: string): boolean => !!CLIENT_DOC_OWNERS[c] || (SUB_OWNERS as readonly string[]).includes(c) || ['gl-journals', 'project-steps', 'stock.adjustments', 'safety.items', 'safety.docs', 'company.docs', 'followUps'].includes(c) || COLLECTIONS_MAP[c] === 'collection';
 
 export type OwnerMode = 'read' | 'write' | 'delete';
 type J = Record<string, unknown>;
@@ -59,22 +63,30 @@ export class DocumentOwners {
         put(id, { data: p, projects: [project(id)], name: s(p.name), folders: collection === 'safety.docs' ? [`safety:${project(id)}`] : [], sub: collection === 'safety.docs' ? sub(id) : '' });
       }
     } else if (collection === 'gl-journals') {
-      for (const r of await this.ds.query(`SELECT id::text AS id, status, number, description FROM gl_journals WHERE id::text = ANY($1)`, [ids])) put(r.id, { status: r.status, name: [r.number, r.description].filter(Boolean).join(' — ') });
+      // مشروعات القيد من مراكز تكلفة سطوره: مستنداته بتظهر في مجلد المشروع للي يقدر يقرا القيد نفسه بس
+      const rows = await this.ds.query(`SELECT j.id::text AS id, j.status, j.number, j.description, ARRAY(SELECT DISTINCT cc.project_id FROM gl_journal_lines l JOIN cost_centers cc ON cc.id = l.cost_center_id
+        WHERE l.journal_id = j.id AND cc.project_id IS NOT NULL) AS projects FROM gl_journals j WHERE j.id::text = ANY($1)`, [ids]);
+      for (const r of rows) put(r.id, { status: r.status, projects: r.projects, name: [r.number, r.description].filter(Boolean).join(' — ') });
     } else if (collection === 'safety.items') {
       for (const r of await this.ds.query(`SELECT id, project_id, status, kind, number, title FROM field_items WHERE id = ANY($1) AND deleted_at IS NULL`, [ids])) {
         put(r.id, { status: r.status, projects: r.project_id ? [r.project_id] : [], name: `${r.number} — ${r.title}`, folders: r.project_id ? [`safety:${r.project_id}`] : [], sub: safetySubOf(r.kind) });
       }
     } else if (collection === 'stock.adjustments') {
-      const rows = await this.ds.query(`SELECT a.id::text AS id, a.created_by, a.status, a.reason, a.location_id, a.to_location_id, EXISTS (
+      const rows = await this.ds.query(`SELECT a.id::text AS id, a.created_by, a.status, a.reason, a.location_id, a.to_location_id, a.project_id, EXISTS (
         SELECT 1 FROM approval_request_steps x, jsonb_array_elements(x.approvers) y, jsonb_array_elements_text(y->'users') u WHERE x.request_id = a.approval_request_id AND u = $2) AS involved
         FROM stock_adjustments a WHERE a.id::text = ANY($1)`, [ids, user.id]);
-      for (const r of rows) put(r.id, { status: r.status, data: { createdBy: r.created_by, involved: r.involved }, name: s(r.reason), folders: [r.location_id, r.to_location_id].filter(Boolean).map((x) => `warehouse:${x}`) });
+      for (const r of rows) put(r.id, { status: r.status, data: { createdBy: r.created_by, involved: r.involved }, name: s(r.reason), projects: r.project_id ? [r.project_id] : [], folders: [r.location_id, r.to_location_id].filter(Boolean).map((x) => `warehouse:${x}`) });
     } else if (collection === 'subcontractors') {
       const rows = await this.ds.query(`SELECT p.id::text AS id, p.name, ARRAY(SELECT DISTINCT c.project_id FROM subcontractor_contracts c WHERE c.subcontractor_id = p.id) AS projects FROM subcontractors p WHERE p.id::text = ANY($1)`, [ids]);
       for (const r of rows) put(r.id, { scope: r.projects, name: r.name, folders: [`subcontractor:${r.id}`] });
     } else if (collection === 'subcontractor-contracts' || collection === 'subcontractor-certificates') {
       const rows = await this.ds.query(`SELECT d.id::text AS id, d.code, d.status, d.project_id, d.subcontractor_id::text AS sub, p.name FROM ${collection.replace('-', '_')} d JOIN subcontractors p ON p.id = d.subcontractor_id WHERE d.id::text = ANY($1)`, [ids]);
       for (const r of rows) put(r.id, { status: r.status, projects: [r.project_id], name: `${r.code} — ${r.name}`, folders: [`subcontractor:${r.sub}`], sub: r.project_id });
+    } else if (collection === 'subcontractor-payments') {
+      // الدفعة من غير مشروع بنطاق المقاول نفسه (مشروعات عقوده)
+      const rows = await this.ds.query(`SELECT d.id::text AS id, d.code, d.status, d.project_id, d.subcontractor_id::text AS sub, p.name, ARRAY(SELECT DISTINCT c.project_id FROM subcontractor_contracts c WHERE c.subcontractor_id = p.id) AS party
+        FROM subcontractor_payments d JOIN subcontractors p ON p.id = d.subcontractor_id WHERE d.id::text = ANY($1)`, [ids]);
+      for (const r of rows) put(r.id, { status: r.status, scope: r.project_id ? [r.project_id] : r.party, projects: r.project_id ? [r.project_id] : [], name: `${r.code} — ${r.name}`, folders: [`subcontractor:${r.sub}`], sub: 'payments' });
     } else if (clientDoc) {
       const equipment = clientDoc.table === 'fixed_assets' || clientDoc.table === 'general_expenses' ? 'equipment_id::text' : 'NULL::text';
       const rows = await this.ds.query(`SELECT id::text AS id, project_id::text AS project_id, status, code, ${equipment} AS equipment_id FROM ${clientDoc.table} WHERE id::text = ANY($1)`, [ids]);
@@ -103,7 +115,7 @@ export class DocumentOwners {
   /** فحص سجل واحد: بيرمي 403/404/400 زي ما هو */
   async assert(user: AuthUser, collection: string, id: string, mode: OwnerMode): Promise<OwnerRow> {
     // الصلاحية العامة على المجموعة قبل ما نقرا أي سجل (403 قبل 404)
-    const row = this.known(collection) ? (await this.load(user, collection, [id])).get(id) : undefined;
+    const row = knownOwner(collection) ? (await this.load(user, collection, [id])).get(id) : undefined;
     this.check(user, collection, row, mode);
     return row!;
   }
@@ -117,9 +129,8 @@ export class DocumentOwners {
       throw e;
     }
   }
-  private known(c: string) {
-    return !!CLIENT_DOC_OWNERS[c] || (SUB_OWNERS as readonly string[]).includes(c) || ['gl-journals', 'project-steps', 'stock.adjustments', 'safety.items', 'safety.docs', 'company.docs', 'followUps'].includes(c) || COLLECTIONS_MAP[c] === 'collection';
-  }
+  /** سجل ملغي أو شخص ساب الشغل: مستنداته محفوظة، بس تجديدها مش مطلوب */
+  retired(r: OwnerRow): boolean { return ['ملغي', 'ملغاة', 'cancelled'].includes(r.status ?? '') || isResignedStatus(s(r.data.status)); }
 
   private check(user: AuthUser, collection: string, r: OwnerRow | undefined, mode: OwnerMode): void {
     const can = (page: string, action: PageAction) => hasPagePermission(user.permissions, page, action);
@@ -156,7 +167,7 @@ export class DocumentOwners {
     if (collection === 'safety.docs') return page('safety.items');
     if ((SUB_OWNERS as readonly string[]).includes(collection)) {
       page('subcontractors.home');
-      if (mode !== 'read' && r!.status === 'ملغي') throw bad('CANCELLED', 'المستند ملغي — مفيش إضافة مرفقات');
+      if (mode !== 'read' && ['ملغي', 'ملغاة'].includes(r!.status ?? '')) throw bad('CANCELLED', 'المستند ملغي — مفيش إضافة مرفقات');
       return;
     }
 

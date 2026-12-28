@@ -1,0 +1,16 @@
+/** مدد تنبيه انتهاء المستندات: «خلال 60 يوم» بتشمل اللي خلال 30 (دوال نقية) */
+export const EXPIRY_FILTERS = ['all', 'expired', '30', '60'] as const;
+export type ExpiryFilter = (typeof EXPIRY_FILTERS)[number];
+export type ExpiryState = 'expired' | '30' | '60';
+export const EXPIRY_HORIZON_DAYS = 60;
+
+export const daysLeft = (expiry: string, today: string): number => Math.round((Date.parse(`${expiry}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
+/** آخر يوم في الصلاحية لسه ساري؛ null = مفيش تاريخ أو لسه بدري */
+export function expiryState(expiry: string | null, today: string): ExpiryState | null {
+  if (!expiry) return null;
+  const n = daysLeft(expiry, today);
+  return n < 0 ? 'expired' : n <= 30 ? '30' : n <= EXPIRY_HORIZON_DAYS ? '60' : null;
+}
+const days = (n: number) => (n === 1 ? 'يوم' : n === 2 ? 'يومين' : `${n} ${n <= 10 ? 'أيام' : 'يوم'}`);
+export const expiryText = (n: number): string => (n < 0 ? `انتهى من ${days(-n)}` : n === 0 ? 'ينتهي النهاردة' : `باقي ${days(n)}`);
+export const inExpiryFilter = (st: ExpiryState | null, f: ExpiryFilter): boolean => !!st && (f === 'all' || st === f || (f === '60' && st === '30'));

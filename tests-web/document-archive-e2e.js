@@ -128,10 +128,63 @@ function pdf(text) {
   ok(/دفعة مورد — مؤسسة الأسمنت/.test(await text('#docTable tr[data-doc]')), 'الدفعة باسم موردها');
   const id = await page.getAttribute('#docTable tr[data-doc]', 'data-id'); eq((await api('DELETE', '/api/v1/documents/' + id)).status, 409, 'والسيرفر بيرفض');
 
+  console.log('[المرفقات] الأزرار الموحّدة في شاشات التشغيل');
+  const dplus = (n) => { const d = new Date(Date.now() + n * 86400000); return d.toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }); };
+  const attach = async (scope, name) => { await page.waitForSelector(scope + ' #attUpload', { state: 'attached' }); await page.setInputFiles(scope + ' #attUpload', { name, mimeType: 'application/pdf', buffer: pdf('Doc') }); await page.waitForSelector(scope + ' #attList li[data-id] .arc-no'); return text(scope + ' #attList .arc-no'); };
+  await page.goto(url + '/app/equipment?open=eq1'); ok(/^EQP-\d{4}-\d{6}$/.test(await attach('#eqDocs', 'رخصة.pdf')), 'بطاقة المعدة: رفع برقم EQP تلقائي');
+  // تاريخ الانتهاء من نفس المكان
+  await page.click('#eqDocs .att-data'); await page.waitForSelector('#docForm'); await page.fill('#docTitle', 'رخصة الحفار'); await page.fill('#docExpiry', dplus(10)); await shot('12-modal-equipment-data');
+  await page.click('#docSave'); await page.waitForSelector('#eqDocs [data-expiry="30"]'); ok(/باقي 10 أيام/.test(await text('#eqDocs')), 'تاريخ الانتهاء والأيام الباقية جنب المرفق'); await shot('13-modal-equipment');
+  await page.click('#eqDocs .att-view'); await page.waitForSelector(PDF); ok(true, 'معاينة فورية من بطاقة المعدة'); await page.click('#docClose');
+  await page.setInputFiles('#eqDocs [data-replace]', { name: 'رخصة-2.pdf', mimeType: 'application/pdf', buffer: pdf('v2') }); await page.waitForSelector('#eqDocs [data-version="2"]'); ok(await page.$('#eqDocs [data-version="1"]'), 'إصدار جديد والقديم محفوظ');
+  await page.goto(url + '/app/person/driver/d1'); ok(/^HR-/.test(await attach('#pdDocs', 'رخصة سائق.pdf')), 'بطاقة السائق: رفع برقم ثابت');
+  const S = '/api/v1/subcontractors', made = async (u, b) => { const r = await page.evaluate(async ([u, b, tok]) => { const x = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok, 'x-e2e': '1', 'Idempotency-Key': 'arc-' + crypto.randomUUID() }, body: JSON.stringify(b) }); return { status: x.status, body: await x.json() }; }, [u, b, tok]); eq(r.status, 201, 'تجهيز ' + u); return r.body; };
+  const sub = await made(S + '/parties', { name: 'مقاول الفواصل', specialty: 'فواصل' });
+  await made(S + '/contracts', { subcontractorId: sub.id, projectId: 'p1', title: 'عقد فواصل', contractDate: '2027-01-01', retentionPct: '10', items: [{ description: 'فواصل', unit: 'م3', qty: '5', price: '20' }] });
+  await page.goto(url + '/app/subcontractors'); await page.waitForSelector('text=مقاول الفواصل'); await page.click('text=مقاول الفواصل');
+  ok(/^SUB-/.test(await attach('#ptDocs', 'سجل المقاول.pdf')), 'بطاقة المقاول: رفع برقم SUB'); await shot('14-subcontractor');
+  await page.click('[data-tab="contracts"]'); await page.click('.ct-open'); ok(/^SUB-/.test(await attach('#ctDocs', 'عقد.pdf')), 'عقد المقاول: رفع برقم SUB');
+  await page.goto(url + '/app/sites'); await page.waitForSelector('#sitesTable');
+  for (const [p, t] of [['fuel-logs', '#flTable'], ['transfers', '#trTable'], ['leaves', '#lvTable'], ['warehouses?tab=moves', '#whMoves']]) { await page.goto(url + '/app/' + p); await page.waitForSelector(t); }
+  ok(true, 'شاشات الوقود والنقل والإجازات والمخازن بتفتح');
+  // تسوية مخزنية مربوطة بمشروع: مستندها بيظهر في مجلد المشروع
+  eq((await api('POST', '/api/v1/warehouses/items', { name: 'أسمنت', unit: 'طن' })).status, 201, 'صنف'); eq((await api('POST', '/api/v1/warehouses/locations', { name: 'مخزن الموقع', code: 'ARC-1' })).status, 201, 'مخزن');
+  await page.goto(url + '/app/warehouses?tab=adjustments'); await page.waitForSelector('#btnWhAddAdj'); await page.waitForLoadState('networkidle'); await page.click('#btnWhAddAdj'); await page.waitForSelector('#appModal [data-field="projectId"]', { state: 'attached' });
+  await page.selectOption('#appModal [data-field="projectId"]', { label: 'برج النيل' }); await page.fill('#appModal [data-field="qty"]', '2'); await page.fill('#appModal [data-field="reason"]', 'محضر جرد'); await page.click('#whModalSave');
+  await page.waitForSelector('#whAdjs .adj-project'); ok(/المشروع: برج النيل/.test(await text('#whAdjs')), 'المشروع ظاهر على التسوية');
+  await page.click('#whAdjs .btn-doc-attach'); ok(/^SUP-/.test(await attach('.doc-attach-modal', 'محضر الجرد.pdf')), 'زرار 📎 في التسوية: رفع برقم تلقائي'); await shot('18-modal-attach');
+  ok(await page.evaluate(() => { const m = document.querySelector('.doc-attach-modal .modal').getBoundingClientRect(), f = document.querySelector('.doc-attach-modal .modal-footer').getBoundingClientRect(); return Math.abs(m.bottom - f.bottom) <= 1; }), 'فوتر نافذة المرفقات ثابت'); await page.click('.doc-attach-close'); await page.waitForSelector('.doc-attach-modal', { state: 'detached' });
+  await page.goto(url + '/app/archive/folder/project:p1'); await page.waitForSelector('#docTable tr[data-doc^="SUP-"]'); ok(/محضر الجرد/.test(await text('#docTable')), 'مستند التسوية في مجلد المشروع');
+
+  console.log('[الصلاحية] تبويب المستندات القريبة من الانتهاء والمنتهية');
+  const docs = (await api('GET', '/api/v1/documents?pageSize=200')).body.items, of = (p) => docs.find((d) => p(d));
+  const dated = async (d, title, days) => eq((await api('PATCH', '/api/v1/documents/' + d.id, { title, expiryDate: dplus(days) })).status, 200, 'تاريخ ' + title);
+  await dated(of((d) => d.prefix === 'CO'), 'البطاقة الضريبية', -3); await dated(of((d) => d.collection === 'subcontractor-contracts'), 'عقد الفواصل', 45); await dated(of((d) => d.collection === 'subcontractors'), 'سجل المقاول', 200);
+  await page.goto(url + '/app/section/archive'); await page.waitForSelector('#arcViews [data-view="expiry"]'); ok(/\(3\)/.test(await text('#arcViews [data-view="expiry"]')), 'العدد على التبويب', await text('#arcViews'));
+  await page.click('#arcViews [data-view="expiry"]'); await page.waitForSelector('#arcExpiry tr[data-doc]');
+  const stat = () => page.$$eval('.arc-stat b', (x) => x.map((b) => b.textContent).join()), expRows = () => page.$$eval('#arcExpiry tr[data-doc] .arc-open', (x) => x.map((b) => b.textContent.trim()).join());
+  eq(await stat(), '1,1,2', 'الكروت: منتهية وخلال 30 وخلال 60 (بتشمل الـ30)'); eq(await expRows(), 'البطاقة الضريبية,رخصة الحفار,عقد الفواصل', 'الأقرب انتهاء الأول، والبعيد مش ظاهر');
+  ok(!(await page.$('#sectionBoards')) && !/▼/.test(await text('#arcExpiry')), 'القسم مفتوح من غير طي'); await shot('15-expiry');
+  await page.click('.arc-stat[data-state="60"]'); await page.waitForFunction(() => document.querySelectorAll('#arcExpiry tr[data-doc]').length === 2); ok(/state=60/.test(page.url()), 'فلتر المدة في الرابط');
+  await page.click('.arc-stat[data-state="60"]'); await page.waitForFunction(() => document.querySelectorAll('#arcExpiry tr[data-doc]').length === 3);
+  await page.click('#arcExpiry mb-select:has(#arcExpDept) .mbs-tr'); await page.click('#arcExpiry .mbs-opt:has-text("مقاولو الباطن")'); await page.waitForFunction(() => document.querySelectorAll('#arcExpiry tr[data-doc]').length === 1); eq(await stat(), '0,0,1', 'الكروت بتتبع القسم المختار');
+  await page.click('#arcViews [data-view="sections"]'); await page.waitForSelector('#sectionBoards'); ok(true, 'الرجوع لأقسام الأرشيف');
+
+  console.log('[التنبيهات] الجرس ومركز التنبيهات');
+  await page.goto(url + '/app/alerts?rule=document'); await page.waitForSelector('#alTable tr[data-rule="document"]'); eq(await page.$$eval('#alTable tr[data-rule="document"]', (x) => x.map((r) => r.dataset.level).join()), 'danger,warn,warn', 'المنتهي أحمر والباقي تحذير');
+  ok(/\d{1,2}\/\d{1,2}\/\d{4}/.test(await text('#alTable tr[data-rule="document"]')), 'التاريخ يوم/شهر/سنة'); await shot('16-alerts');
+  await page.click('#bellBtn'); await page.click('.bell-panel a.bell-note:has-text("رخصة الحفار")'); await page.waitForSelector('#arcExpiry tr[data-doc]'); await page.waitForFunction(() => document.querySelectorAll('#arcExpiry tr[data-doc]').length === 1); eq(await expRows(), 'رخصة الحفار', 'الجرس بيفتح المستند نفسه في التبويب');
+  // مستخدم المعدات بس: مايشوفش غير مستندات المعدات في التبويب والجرس
+  eq((await api('POST', '/api/users', { username: 'arc_eq', password: 'Data#User#2026', name: 'مسؤول الحركة', role: 'custom', pages: [{ page: 'equipment', view: true, add: false, edit: false, delete: false }] })).status, 201, 'مستخدم المعدات');
+  const cx = await browser.newContext({ viewport: { width: 1400, height: 900 }, locale: 'ar-EG' }), q = await cx.newPage();
+  await q.goto(url + '/app/login'); await q.fill('#username', 'arc_eq'); await q.fill('#password', 'Data#User#2026'); await q.click('#loginBtn'); await q.waitForURL((u) => !u.pathname.endsWith('/login'), { timeout: 20000 });
+  await q.goto(url + '/app/section/archive?view=expiry'); await q.waitForSelector('#arcExpiry tr[data-doc]'); eq(await q.$$eval('#arcExpiry tr[data-doc] .arc-open', (x) => x.map((b) => b.textContent.trim()).join()), 'رخصة الحفار', 'عزل الصلاحيات في التبويب'); await q.waitForFunction(() => document.querySelector('.arc-stat[data-state="30"] b')?.textContent !== '0'); eq(await q.$$eval('.arc-stat b', (x) => x.map((b) => b.textContent).join()), '0,1,1', 'وفي الأرقام');
+  await q.waitForSelector('#bellBadge .nav-badge'); await q.click('#bellBtn'); await q.waitForSelector('.bell-panel a.bell-note'); const bell = await q.innerText('.bell-panel'); ok(/رخصة الحفار/.test(bell) && !/البطاقة الضريبية|عقد الفواصل/.test(bell), 'وفي الجرس', bell); await cx.close();
+
   console.log('[الشكل] عرض الموبايل');
   await page.setViewportSize({ width: 390, height: 800 });
-  for (const p of ['section/archive', 'archive/company', 'archive/supply', 'archive/folder/company:tax-card', 'archive/trash']) {
-    await page.goto(url + '/app/' + p); await page.waitForSelector('#sectionBoards, #arcFolders, #docTable, #docTrashTable'); await page.waitForTimeout(300);
+  for (const p of ['section/archive', 'archive/company', 'archive/supply', 'archive/folder/company:tax-card', 'archive/trash', 'section/archive?view=expiry']) {
+    await page.goto(url + '/app/' + p); await page.waitForSelector('#sectionBoards, #arcFolders, #docTable, #docTrashTable'); if (/view=expiry/.test(p)) await shot('17-expiry-mobile'); await page.waitForTimeout(300);
     ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'من غير خروج برة الشاشة: ' + p);
   }
   await page.goto(url + '/app/archive/folder/company:tax-card'); await page.click('.btn-doc-view'); await page.waitForSelector('#attPreview img'); await shot('11-modal-mobile');

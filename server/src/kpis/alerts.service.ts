@@ -4,6 +4,9 @@ import { ChequesService } from '../cheques/cheques.service';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { DataService } from '../data/data.service';
 import { EquipmentService } from '../equipment/equipment.service';
+import { canBrowseDocuments } from '../files/documents.guard';
+import { DocumentsService } from '../files/documents.service';
+import { expiryText } from '../files/expiry';
 import { FieldItemsService } from '../field-items/field-items.service';
 import { PeopleService } from '../people/people.service';
 import { expiryState } from '../workers/worker-rules';
@@ -25,6 +28,7 @@ export const ALERT_RULES = [
   { id: 'field-item', label: 'بنود سلامة / جودة متأخرة', icon: '🦺' },
   { id: 'person-doc', label: 'مستندات أشخاص منتهية / قربت', icon: '🪪' },
   { id: 'equip-doc', label: 'رخص معدات منتهية / قربت', icon: '🚜' },
+  { id: 'document', label: 'مستندات منتهية / قربت', icon: '📁' },
   { id: 'stock-min', label: 'أصناف تحت الحد الأدنى', icon: '📦' },
   { id: 'cheque-due', label: 'شيكات استحقت / قربت', icon: '🧾' },
 ] as const;
@@ -50,6 +54,7 @@ export class AlertsService {
     private readonly data: DataService,
     private readonly equipment: EquipmentService,
     private readonly cheques: ChequesService,
+    private readonly documents: DocumentsService,
   ) {}
 
   /** 11.8: الطلب جزء من تحميل اللوحة (x-load-id) — المشاركة مع المؤشرات جوه التحميل ده */
@@ -152,6 +157,12 @@ export class AlertsService {
             subject: `${e.code ? e.code + ' — ' : ''}${e.name || e.id}`, detail: st === 'expired' ? `انتهت من ${-n} يوم (${d})` : `باقي ${n} يوم (${d})`, date: d, value: n, link: { path: '/equipment', query: { open: e.id } } }];
         });
       });
+      // السجل المركزي بيرجّع اللي المستخدم يقدر يفتحه بس، فمفيش تنبيه عن مستند مش مسموح بيه
+      case 'document': return !canBrowseDocuments(u) ? null : (await this.documents.expiring(u, today)).map((x): Alert => ({
+        key: `document:${x.prefix}:${x.root}`, rule: 'document', level: x.state === 'expired' ? 'danger' : 'warn', title: x.state === 'expired' ? 'مستند منتهي' : `مستند ينتهي خلال ${x.state} يوم`,
+        subject: `${x.title} — ${x.owner || x.source}`, detail: `${x.docNo ?? ''} · ${expiryText(x.daysLeft)}`, date: x.expiryDate, value: x.daysLeft,
+        link: { path: '/section/archive', query: { view: 'expiry', q: x.docNo ?? x.title } },
+      }));
       case 'cheque-due': return soft(async () => {
         if (!(u.permissions.manageUsers || hasPagePermission(u.permissions, 'gl.treasury', 'view'))) throw new ForbiddenException();
         const soon = new Date(Date.parse(today + 'T00:00:00Z') + 7 * 86400000).toISOString().slice(0, 10);

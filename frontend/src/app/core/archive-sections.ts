@@ -23,7 +23,7 @@ export const FOLDER_KIND: Record<FolderKind, { label: string; icon: string; page
 };
 /** كل أقسام السجل المركزي بالاسم (للفلتر) — الثلاثة الأخيرة ليها صفحات أرشيف موجودة */
 export const REGISTER_SECTIONS: readonly { id: string; key: string; label: string }[] = [
-  ...ARCHIVE_SECTIONS.map((s) => ({ id: s.id, key: s.key, label: s.label.replace('أرشيف ', '') })),
+  ...ARCHIVE_SECTIONS.map((s) => ({ id: s.id, key: s.key, label: s.label.replace('أرشيف ', '').replace('والموردين', 'والموردون').replace('مقاولي', 'مقاولو') })),
   { id: 'clients', key: 'clients.archive', label: 'العملاء' }, { id: 'hr', key: 'archive', label: 'الموارد البشرية' }, { id: 'accounts', key: 'accounts.archive', label: 'الحسابات' },
 ];
 export const sectionOfFolder = (key: string): ArchiveSection | undefined => ARCHIVE_SECTIONS.find((s) => (s.kinds as readonly string[]).includes(key.split(':')[0]));

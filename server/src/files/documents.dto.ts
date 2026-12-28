@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { DOC_PREFIXES } from './doc-prefix';
+import { EXPIRY_FILTERS } from './expiry';
 import { FOLDER_KINDS, SECTION_IDS } from './folder-rules';
 
 const DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -19,6 +20,7 @@ export class DocumentListQueryDto {
   @ApiPropertyOptional({ description: 'نوع المستند بالظبط' }) @IsOptional() @IsString() @MaxLength(60) docType?: string;
   @ApiPropertyOptional({ example: '2027-01-01', description: 'من تاريخ المستند (تاريخ الإصدار، وإلا تاريخ الرفع)' }) @IsOptional() @Matches(DATE_RE) from?: string;
   @ApiPropertyOptional({ example: '2027-12-31' }) @IsOptional() @Matches(DATE_RE) to?: string;
+  @ApiPropertyOptional({ enum: EXPIRY_FILTERS, description: 'منتهية، أو تنتهي خلال 30 أو 60 يوم (الأقرب انتهاءً الأول). all = كل اللي محتاج تجديد' }) @IsOptional() @IsIn(EXPIRY_FILTERS) expiry?: string;
   @ApiPropertyOptional({ default: 1 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
   @ApiPropertyOptional({ default: 50, maximum: 200 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) pageSize?: number;
 }
@@ -56,6 +58,8 @@ export class DocumentDto {
   @ApiProperty({ nullable: true }) docType: string | null;
   @ApiProperty({ nullable: true }) issueDate: string | null;
   @ApiProperty({ nullable: true }) expiryDate: string | null;
+  @ApiProperty({ nullable: true, enum: ['expired', '30', '60'], description: 'منتهي، أو ينتهي خلال 30 أو 60 يوم' }) expiry: string | null;
+  @ApiProperty({ nullable: true, description: 'أيام لحد الانتهاء (سالب = فات)' }) daysLeft: number | null;
   @ApiProperty({ description: 'تاريخ الإصدار، وإلا تاريخ الرفع' }) date: string;
   @ApiProperty() collection: string;
   @ApiProperty() recordId: string;
@@ -68,6 +72,19 @@ export class DocumentDto {
   @ApiProperty() createdAt: string;
   @ApiProperty({ nullable: true }) deletedAt: string | null;
   @ApiProperty({ nullable: true }) deletedBy: string | null;
+}
+export class ExpirySectionDto {
+  @ApiProperty({ description: 'معرّف القسم (نفس فلتر `section`). المستند ممكن يتعدّ في أكتر من قسم: رخصة السائق في الموارد البشرية وفي المعدات' }) id: string;
+  @ApiProperty() expired: number;
+  @ApiProperty() in30: number;
+  @ApiProperty({ description: 'خلال 60 يوم (بيشمل خلال 30)' }) in60: number;
+}
+export class ExpirySummaryDto {
+  @ApiProperty() today: string;
+  @ApiProperty() expired: number;
+  @ApiProperty() in30: number;
+  @ApiProperty({ description: 'خلال 60 يوم (بيشمل خلال 30)' }) in60: number;
+  @ApiProperty({ type: [ExpirySectionDto] }) sections: ExpirySectionDto[];
 }
 export class DocumentListDto {
   @ApiProperty() total: number;

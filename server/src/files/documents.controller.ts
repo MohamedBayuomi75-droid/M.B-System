@@ -4,7 +4,7 @@ import type { Request } from 'express';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../authz/decorators';
 import {
-  ArchiveOverviewDto, DocumentDto, DocumentListDto, DocumentListQueryDto, DocumentTrashDto, DocumentVersionDto, FolderDetailDto, FolderListDto, FolderListQueryDto, FolderParamDto, TrashQueryDto, UpdateDocumentDto,
+  ArchiveOverviewDto, DocumentDto, DocumentListDto, DocumentListQueryDto, DocumentTrashDto, DocumentVersionDto, ExpirySummaryDto, FolderDetailDto, FolderListDto, FolderListQueryDto, FolderParamDto, TrashQueryDto, UpdateDocumentDto,
 } from './documents.dto';
 import { DocumentsGuard } from './documents.guard';
 import { DocumentsService } from './documents.service';
@@ -28,6 +28,13 @@ export class DocumentsController {
   @ApiOkResponse({ type: ArchiveOverviewDto })
   overview(@CurrentUser() user: AuthUser): Promise<ArchiveOverviewDto> {
     return this.svc.overview(user);
+  }
+
+  @Get('expiry')
+  @ApiOperation({ summary: 'المستندات المنتهية واللي تنتهي خلال 30 و60 يوم: العدد لكل قسم من اللي المستخدم يقدر يفتحه بس (التفاصيل من القايمة بفلتر expiry)' })
+  @ApiOkResponse({ type: ExpirySummaryDto })
+  expiry(@CurrentUser() user: AuthUser): Promise<ExpirySummaryDto> {
+    return this.svc.expirySummary(user);
   }
 
   @Get('folders')

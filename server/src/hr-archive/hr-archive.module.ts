@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Controller, Delete, ForbiddenException, Get, Injectable, Module, NotFoundException, Param, Post, Query } from '@nestjs/common';
+import { BadRequestException, ConflictException, Controller, ForbiddenException, Get, Injectable, Module, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { ApiBearerAuth, ApiOperation, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
@@ -19,8 +19,8 @@ import { ARCH_KIND_IDS, ARCH_KINDS, archKind, archKindLabel, ArchKind, deptIdOf,
 /**
  * 13م.4د (DEC-0156 م-2، ق-1..ق-3): أرشيف الموارد البشرية وسلته (renderer/core/pages-archive.js).
  * - **مفيش جداول جديدة (ق-2):** المجلد = الكيان نفسه (مرفقاته القديمة + personDocuments) + جدول المرفقات الجديد (إصدارات)، والسلة هي `archiveTrash`.
- * - **السلة (ق-3):** «استرجاع» بصلاحية التعديل (بيرجّع المرفقات والمستندات، ولو الكيان اتحذف بيتعمل تاني من النسخة المحفوظة)،
- *   و«حذف نهائي» لمدير النظام بس وبيتسجّل في المراجعة. الحذف ناعم (السجل بيفضل في قاعدة البيانات).
+ * - **السلة (ق-3):** «استرجاع» بس، بصلاحية التعديل (بيرجّع المرفقات والمستندات، ولو الكيان اتحذف بيتعمل تاني من النسخة المحفوظة).
+ *   مفيش حذف نهائي، زي سلة المستندات المركزية.
  * - الصلاحيات: صفحة `archive` (عرض/تعديل)، ونطاق المشاريع على الكيانات. كل الكتابة بالـ rev في معاملة واحدة.
  */
 const uid = () => `id_${Date.now().toString(36)}${randomBytes(4).toString('hex').slice(0, 7)}`;
@@ -66,7 +66,7 @@ export class HrArchiveService {
     const L = await this.load(u);
     return {
       kinds: ARCH_KINDS.map((k) => ({ id: k.id, label: k.label, icon: k.icon, people: L.byKind[k.id].length, files: L.byKind[k.id].reduce((s, e) => s + L.files(k.id, e), 0) })),
-      trash: this.visibleTrash(u, L.trash, L.byKind).length, can: { edit: hasPagePermission(u.permissions, 'archive', 'edit'), purge: u.role === 'admin' },
+      trash: this.visibleTrash(u, L.trash, L.byKind).length, can: { edit: hasPagePermission(u.permissions, 'archive', 'edit') },
     };
   }
   /** أقسام النوع (الكل وبدون قسم وأقسام النظام) بعدد المجلدات والمرفقات. المشاريع من غير أقسام */
@@ -120,7 +120,7 @@ export class HrArchiveService {
     const L = await this.load(u);
     const list = this.visibleTrash(u, L.trash, L.byKind).map((r) => r.data).sort((a, b) => String(b.deletedAt || '').localeCompare(String(a.deletedAt || '')));
     return { total: list.length, list: list.map((t) => ({ id: t.id, kind: t.kind, kindLabel: archKindLabel(t.kind), code: t.code || '', name: t.name || '', sectionName: t.sectionName || '', files: (t.attachments || []).length, deletedAt: t.deletedAt || '' })),
-      can: { edit: hasPagePermission(u.permissions, 'archive', 'edit'), purge: u.role === 'admin' } };
+      can: { edit: hasPagePermission(u.permissions, 'archive', 'edit') } };
   }
   /** btn-arch-restore: بيرجّع المرفقات والمستندات للكيان (ولو الكيان محذوف بيتعمل من النسخة المحفوظة) ويشيل العنصر من السلة — معاملة واحدة */
   async restore(u: AuthUser, id: string) {
@@ -150,18 +150,6 @@ export class HrArchiveService {
     });
     return { id, restored: true, name };
   }
-  /** btn-arch-purge: حذف نهائي لمدير النظام بس، وبيتسجّل في المراجعة (حذف ناعم: السجل بيفضل في قاعدة البيانات) */
-  async purge(u: AuthUser, id: string) {
-    if (u.role !== 'admin') throw deny('الحذف النهائي لمدير النظام بس');
-    const t = (await this.rows('archiveTrash')).find((x) => x.id === id);
-    if (!t) throw nf('العنصر مش موجود في السلة');
-    const res = await this.data.sync(u, { changes: [
-      { collection: 'archiveTrash', id, op: 'delete', baseRev: t.rev } as RecordChangeDto,
-      { collection: 'auditLog', id: uid(), op: 'upsert', baseRev: 0, set: { action: 'حذف نهائي من سلة الأرشيف', details: `${archKindLabel(t.data.kind)}: ${t.data.name || ''}`, at: new Date().toISOString() } } as RecordChangeDto,
-    ] });
-    if (res.conflicts?.length) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'اتعدّل من حد تاني — حدّث الصفحة' });
-    return { id, purged: true };
-  }
 }
 
 @ApiTags('v1 hr-archive')
@@ -183,8 +171,6 @@ export class HrArchiveController {
   trash(@CurrentUser() u: AuthUser) { return this.svc.trash(u); }
   @Post('trash/:id/restore') @ApiOperation({ summary: 'استرجاع من السلة (صلاحية التعديل)' })
   restore(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.restore(u, id); }
-  @Delete('trash/:id') @ApiOperation({ summary: 'حذف نهائي من السلة (مدير النظام بس، بيتسجّل في المراجعة)' })
-  purge(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.purge(u, id); }
 }
 
 @Module({ imports: [DataModule], controllers: [HrArchiveController], providers: [HrArchiveService] })

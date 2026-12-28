@@ -7,6 +7,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { backStep } from '../core/back-step';
 import { errorMessage } from '../core/session.service';
+import { AttachmentsPanelComponent } from './attachments-panel.component';
 import { PageToolsComponent } from './client-tools';
 import { LegacyToast } from './legacy-toast';
 import { money2, qtyText } from './subcontractors.page';
@@ -21,7 +22,7 @@ const API = '/api/v1/subcontractors';
  */
 @Component({
   selector: 'app-subcontractor-certificates',
-  imports: [FormsModule, RouterLink, PageToolsComponent],
+  imports: [FormsModule, RouterLink, PageToolsComponent, AttachmentsPanelComponent],
   template: `
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
@@ -50,6 +51,7 @@ const API = '/api/v1/subcontractors';
                   }
                 </div>
               }
+              <div id="ccDocs" class="rec-docs"><app-attachments collection="subcontractor-certificates" [recordId]="c.id" [canEdit]="can().edit && c.status !== 'ملغي'" /></div>
             </div>
           } @else {
             @if (can().add) {

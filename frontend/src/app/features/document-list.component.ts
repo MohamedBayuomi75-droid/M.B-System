@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { downloadFile, previewMime } from '../core/document-files';
 import { fmtDate } from '../core/legacy-format';
 import { errorMessage } from '../core/session.service';
-import { ArchiveDoc, DocPage, DOCS_API, docsText } from './archive.shared';
+import { ArchiveDoc, DocPage, DOCS_API, docsText, expiryText } from './archive.shared';
 import { DocumentFormComponent } from './document-form.component';
 import { DocumentPreviewComponent, PreviewDoc } from './document-preview.component';
 import { LegacyToast } from './legacy-toast';
@@ -24,7 +24,7 @@ import { LegacyToast } from './legacy-toast';
             <tr [attr.data-doc]="x.docNo" [attr.data-id]="x.id">
               <td><span class="arc-no" dir="ltr">{{ x.docNo || '—' }}</span>@if (x.version > 1) { <span class="arc-tag">v{{ x.version }}</span> }</td>
               <td><button type="button" class="arc-open" (click)="open(x)">{{ x.title || x.filename }}</button></td>
-              <td>{{ x.docType || '—' }}</td><td>{{ x.owner ? x.source + ' — ' + x.owner : x.source }}</td><td>{{ date(x.date) }}</td><td>{{ x.expiryDate ? date(x.expiryDate) : '—' }}</td>
+              <td>{{ x.docType || '—' }}</td><td>{{ x.owner ? x.source + ' — ' + x.owner : x.source }}</td><td>{{ date(x.date) }}</td><td>{{ x.expiryDate ? date(x.expiryDate) : '—' }}@if (x.expiry) { <span class="arc-tag" [attr.data-expiry]="x.expiry">{{ left(x.daysLeft!) }}</span> }</td>
               <td><div class="arc-acts">
                 <button type="button" class="btn btn-outline btn-sm btn-doc-view" (click)="open(x)">{{ canView(x) ? 'عرض' : 'فتح' }}</button>
                 <button type="button" class="btn btn-outline btn-sm btn-doc-dl" (click)="download(x)">تنزيل</button>
@@ -61,7 +61,7 @@ export class DocumentListComponent {
   private seq = 0;
   constructor() { effect(() => { this.query(); untracked(() => void this.load(1)); }); }
   date(v: string) { return fmtDate(v); }
-  countText = docsText;
+  countText = docsText; left = expiryText;
   pages(d: DocPage) { return Math.ceil(d.total / d.pageSize); }
   canView(x: ArchiveDoc) { return !!previewMime(x.kind); }
 

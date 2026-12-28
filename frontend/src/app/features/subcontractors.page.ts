@@ -9,7 +9,8 @@ import { firstValueFrom } from 'rxjs';
 import { backStep } from '../core/back-step';
 import { printReport } from '../core/print-doc';
 import { errorMessage } from '../core/session.service';
-import { PageToolsComponent, ToolsSpec } from './client-tools';
+import { AttachmentsPanelComponent } from './attachments-panel.component';
+import { DocAttachComponent, PageToolsComponent, ToolsSpec } from './client-tools';
 import { LegacyToast } from './legacy-toast';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -36,7 +37,7 @@ const micro = (v: unknown): bigint => { const [i, d = ''] = String(v || '0').spl
  */
 @Component({
   selector: 'app-subcontractors',
-  imports: [FormsModule, RouterLink, PageToolsComponent],
+  imports: [FormsModule, RouterLink, PageToolsComponent, AttachmentsPanelComponent, DocAttachComponent],
   template: `
     <div class="layout">
       <div class="sidebar">
@@ -105,6 +106,7 @@ const micro = (v: unknown): bigint => { const [i, d = ''] = String(v || '0').spl
                 </div>
                 @if (can().edit) { <div style="margin-top:16px;"><button class="btn btn-gold" type="submit" id="ptUpdate" [disabled]="saving() || edit.name.trim().length < 2">حفظ البيانات</button></div> }
               </form>
+              <div id="ptDocs" class="rec-docs"><app-attachments collection="subcontractors" [recordId]="p.id" [canEdit]="can().edit" /></div>
             }
             @case ('contracts') {
               @if (contract(); as c) {
@@ -119,6 +121,7 @@ const micro = (v: unknown): bigint => { const [i, d = ''] = String(v || '0').spl
                     @for (s of moves(c.status); track s) { <button type="button" class="btn btn-outline btn-sm" [attr.data-status]="s" [disabled]="saving()" (click)="setStatus(c, s)">تحويل إلى «{{ s }}»</button> }
                   </div>
                 }
+                <div id="ctDocs" class="rec-docs"><app-attachments collection="subcontractor-contracts" [recordId]="c.id" [canEdit]="can().edit && c.status !== 'ملغي'" /></div>
               } @else {
                 <div class="table-wrap"><table class="data-table" id="ctList">
                   <thead><tr><th>الرقم</th><th>المشروع</th><th>العنوان</th><th>القيمة</th><th>الحالة</th><th></th></tr></thead>
@@ -154,7 +157,7 @@ const micro = (v: unknown): bigint => { const [i, d = ''] = String(v || '0').spl
                   <tr [attr.data-doc]="x.id"><td>{{ x.code }}</td><td>{{ kind(x.kind) }}</td><td>{{ x.projectId ? projectName(x.projectId) : '—' }}</td><td>{{ fmtDate(x.date) }}</td><td>{{ m(x.amount) }}</td><td>{{ x.method }}</td><td>{{ x.transferRef }}</td>
                     <td>{{ x.status }}@if (x.cancelReason) { <small> — {{ x.cancelReason }}</small> }</td>
                     @if (hasJournals()) { <td><a routerLink="/accounting/journals" class="jr-link" [attr.data-jr]="x.id" style="font-size:12px;">{{ jlabel(x.id) }}</a></td> }
-                    <td>@if (can().edit && x.status === 'سارية') { <button type="button" class="btn btn-outline btn-sm py-cancel" (click)="cancelling.set(x.id); reason = ''">إلغاء</button> }</td></tr>
+                    <td style="white-space:nowrap;"><app-doc-attach collection="subcontractor-payments" [recordId]="x.id" [canEdit]="can().edit && x.status === 'سارية'" /> @if (can().edit && x.status === 'سارية') { <button type="button" class="btn btn-outline btn-sm py-cancel" (click)="cancelling.set(x.id); reason = ''">إلغاء</button> }</td></tr>
                 } @empty { <tr><td colspan="9">مفيش دفعات للمقاول ده لسه</td></tr> }</tbody></table></div>
               @if (cancelling()) {
                 <div class="btn-row" style="gap:6px;margin-top:8px;flex-wrap:wrap;">

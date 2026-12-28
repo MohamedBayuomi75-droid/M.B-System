@@ -43,7 +43,7 @@ import { MbOption, MbSelectComponent } from './mb-select.component';
 })
 export class DocumentFormComponent implements OnInit {
   private readonly http = inject(HttpClient);
-  readonly doc = input<ArchiveDoc | null>(null);
+  readonly doc = input<Pick<ArchiveDoc, 'id' | 'docNo' | 'title' | 'docType' | 'issueDate' | 'expiryDate'> | null>(null);
   readonly targets = input<FolderTarget[]>([]);
   readonly types = input<string[]>([]);
   readonly closed = output<void>();

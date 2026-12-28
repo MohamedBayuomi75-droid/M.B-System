@@ -41,7 +41,7 @@ export class StockService implements OnModuleInit {
     return a;
   }
   private dto(a: AdjustmentRow) {
-    return { id: a.id, kind: a.kind, direction: a.direction, itemId: a.item_id, locationId: a.location_id, toLocationId: a.to_location_id, qty: a.qty, reason: a.reason, status: a.status,
+    return { id: a.id, kind: a.kind, direction: a.direction, itemId: a.item_id, locationId: a.location_id, toLocationId: a.to_location_id, qty: a.qty, reason: a.reason, status: a.status, projectId: a.project_id,
       approvalRequestId: a.approval_request_id, movementId: a.movement_id, postError: a.post_error, createdBy: a.created_by, createdAt: a.created_at, postedAt: a.posted_at, cancelReason: a.cancel_reason, rowVersion: a.row_version };
   }
 
@@ -71,7 +71,9 @@ export class StockService implements OnModuleInit {
     for (const l of [dto.locationId, dto.toLocationId].filter(Boolean) as string[])
       if (!(await this.repo.exists('warehouses.locations', l))) throw new BadRequestException({ statusCode: 400, code: 'UNKNOWN_LOCATION', message: 'المخزن غير موجود' });
     for (const l of [dto.locationId, dto.toLocationId]) await this.partyActive.assertActive('location', l);
-    const id = await this.repo.insert({ kind: dto.kind, direction: dir, item: dto.itemId, location: dto.locationId, to: dto.toLocationId ?? null, qty: dto.qty, reason: dto.reason.trim(), by: u.id });
+    if (dto.projectId && !((u.role === 'admin' || !u.projectScope || u.projectScope.includes(dto.projectId)) && (await this.repo.exists('projects', dto.projectId))))
+      throw new BadRequestException({ statusCode: 400, code: 'UNKNOWN_PROJECT', message: 'المشروع غير موجود' });
+    const id = await this.repo.insert({ kind: dto.kind, direction: dir, item: dto.itemId, location: dto.locationId, to: dto.toLocationId ?? null, qty: dto.qty, reason: dto.reason.trim(), by: u.id, project: dto.projectId ?? null });
     await this.audit.record({ action: 'stock.adjustment.create', userId: u.id, username: u.username, entity: 'stock_adjustments', entityId: id, details: { ...dto }, req });
     return this.dto((await this.repo.get(id))!);
   }

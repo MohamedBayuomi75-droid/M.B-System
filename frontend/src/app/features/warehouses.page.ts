@@ -8,6 +8,7 @@ import { PartyDeactivateComponent } from './party-deactivate.component';
 import { DayPipe } from '../core/display.pipes';
 
 import { errorMessage, SessionService } from '../core/session.service';
+import { DocAttachComponent } from './client-tools';
 import { InventoryPage, InvPanel } from './inventory.page';
 import { LegacyToast } from './legacy-toast';
 
@@ -16,7 +17,7 @@ interface Item { id: string; code: string; internalCode?: string; name: string; 
 interface Loc { id: string; name: string; notes: string; rev: number; inactive?: boolean }
 interface LocCheck { balances: { itemId: string; name: string; unit: string; qty: string }[]; openAdjustments: number; openCounts: number; inactive: boolean; action: 'delete' | 'deactivate' | 'blocked' }
 interface Move { id: string; type: string; itemId: string; qty: number; locationId?: string; toLocationId?: string; date?: string; adjustmentId?: string; supplierInvoiceId?: string; supplierName?: string; project?: string; notes?: string }
-interface Adj { id: string; kind: string; direction: string; itemId: string; locationId: string; toLocationId: string | null; qty: string; reason: string; status: string; postError: string | null; createdBy: string }
+interface Adj { id: string; kind: string; direction: string; itemId: string; locationId: string; toLocationId: string | null; qty: string; reason: string; status: string; postError: string | null; createdBy: string; projectId: string | null }
 interface Source { itemId: string; description: string; supplierCodes: string[]; lastSupplier: string; lastPrice: string }
 interface Unlisted { name: string; internalCode: string; unit: string; supplier: string }
 type Tab = 'stock' | 'items' | 'moves' | 'locations' | 'adjustments';
@@ -41,7 +42,7 @@ const matches = (q: string, fields: unknown[]) => { const t = norm(q).split(/\s+
  */
 @Component({
   selector: 'app-warehouses',
-  imports: [InventoryPage, PartyDeactivateComponent, FormsModule, NgTemplateOutlet, RouterLink, DayPipe],
+  imports: [InventoryPage, PartyDeactivateComponent, DocAttachComponent, FormsModule, NgTemplateOutlet, RouterLink, DayPipe],
   template: `
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
@@ -126,11 +127,11 @@ const matches = (q: string, fields: unknown[]) => { const t = norm(q).split(/\s+
             <select id="whLoc" class="input" style="min-width:160px;" [(ngModel)]="loc" (ngModelChange)="page.set(1)"><option value="">كل المخازن</option>@for (l of locations(); track l.id) { <option [value]="l.id">{{ l.name }}</option> }</select>
           </div>
           <div class="table-wrap"><table class="data-table" id="whMoves">
-            <thead><tr><th>الكود</th><th>التاريخ</th><th>النوع</th><th>الصنف</th><th>الكمية</th><th>المخزن</th><th>مرجع</th></tr></thead>
+            <thead><tr><th>الكود</th><th>التاريخ</th><th>النوع</th><th>الصنف</th><th>الكمية</th><th>المخزن</th><th>مرجع</th><th></th></tr></thead>
             <tbody>
               @for (m of pageOf(moveRows()); track m.id) {
-                <tr [attr.data-id]="m.id"><td>{{ m.id }}</td><td>{{ m.date | day }}</td><td>{{ typeLabel(m.type) }}</td><td>{{ itemName(m.itemId) }}</td><td><strong>{{ m.qty }}</strong></td><td>{{ locName(m.locationId) }}</td><td>{{ ref(m) }}</td></tr>
-              } @empty { <tr><td colspan="7" style="text-align:center;color:var(--ink-soft);padding:24px;">لا حركات</td></tr> }
+                <tr [attr.data-id]="m.id"><td>{{ m.id }}</td><td>{{ m.date | day }}</td><td>{{ typeLabel(m.type) }}</td><td>{{ itemName(m.itemId) }}</td><td><strong>{{ m.qty }}</strong></td><td>{{ locName(m.locationId) }}</td><td>{{ ref(m) }}</td><td><app-doc-attach collection="warehouses.movements" [recordId]="m.id" [canEdit]="canEdit" /></td></tr>
+              } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:24px;">لا حركات</td></tr> }
             </tbody>
           </table></div>
           <ng-container *ngTemplateOutlet="pager; context: { $implicit: moveRows().length }" />
@@ -150,9 +151,10 @@ const matches = (q: string, fields: unknown[]) => { const t = norm(q).split(/\s+
             <thead><tr><th>النوع</th><th>الصنف</th><th>المخزن</th><th>الكمية</th><th>السبب</th><th>الحالة</th><th></th></tr></thead>
             <tbody>
               @for (a of adjRows(); track a.id) {
-                <tr [attr.data-id]="a.id" [attr.data-status]="a.status"><td>{{ kindLabel(a.kind) }}</td><td>{{ itemName(a.itemId) }}</td><td>{{ locName(a.locationId) }}@if (a.toLocationId) { → {{ locName(a.toLocationId) }} }</td><td><strong>{{ +a.qty }}</strong></td><td>{{ a.reason }}</td>
+                <tr [attr.data-id]="a.id" [attr.data-status]="a.status"><td>{{ kindLabel(a.kind) }}</td><td>{{ itemName(a.itemId) }}</td><td>{{ locName(a.locationId) }}@if (a.toLocationId) { → {{ locName(a.toLocationId) }} }</td><td><strong>{{ +a.qty }}</strong></td><td>{{ a.reason }}@if (a.projectId) { <div class="muted adj-project" style="font-size:12px;">المشروع: {{ projectName(a.projectId) }}</div> }</td>
                   <td>{{ statusLabel(a.status) }}@if (a.postError) { <div style="color:var(--debt);font-size:12px;">تعذّر الترحيل: الرصيد غير كافٍ</div> }</td>
                   <td style="white-space:nowrap;">
+                    <app-doc-attach collection="stock.adjustments" [recordId]="a.id" [canEdit]="(a.status === 'draft' || a.status === 'returned') && a.createdBy === me()?.id" />
                     @if ((a.status === 'draft' || a.status === 'returned') && a.createdBy === me()?.id) { <button type="button" class="btn btn-primary btn-sm" (click)="adjAct(a, 'submit')" data-act="submit">إرسال للاعتماد</button> }
                     @if (['draft','returned','submitted','approved'].includes(a.status) && (a.createdBy === me()?.id || me()?.permissions?.manageUsers)) { <button type="button" class="btn btn-outline btn-sm" (click)="adjAct(a, 'cancel')" data-act="cancel">إلغاء</button> }
                     @if (a.status === 'approved' && me()?.docActions?.post) { <button type="button" class="btn btn-outline btn-sm" (click)="adjAct(a, 'post')" data-act="post">إعادة الترحيل</button> }
@@ -248,6 +250,7 @@ const matches = (q: string, fields: unknown[]) => { const t = norm(q).split(/\s+
                   <label>المخزن *<select class="input" name="aloc" data-field="locationId" [(ngModel)]="f['locationId']">@for (l of activeLocs(); track l.id) { <option [value]="l.id">{{ l.name }}</option> }</select></label>
                   @if (f['kind'] === 'transfer') { <label>إلى مخزن *<select class="input" name="ato" data-field="toLocationId" [(ngModel)]="f['toLocationId']">@for (l of activeLocs(); track l.id) { <option [value]="l.id">{{ l.name }}</option> }</select></label> }
                   <label>الكمية *<input class="input" name="aqty" data-field="qty" inputmode="decimal" dir="ltr" [(ngModel)]="f['qty']" /></label>
+                  @if (projects().length) { <label style="grid-column:1/-1;">المشروع (اختياري)<select class="input" name="aproject" data-field="projectId" [(ngModel)]="f['projectId']"><option value="">— من غير مشروع —</option>@for (p of projects(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }</select></label> }
                   <label style="grid-column:1/-1;">السبب *<input class="input" name="areason" data-field="reason" [(ngModel)]="f['reason']" /></label>
                 }
               }
@@ -328,6 +331,9 @@ export class WarehousesPage implements OnInit {
   readonly kinds = KINDS; readonly pageSize = PAGE_SIZE; readonly min = Math.min;
   readonly items = signal<Item[]>([]); readonly locations = signal<Loc[]>([]); readonly moves = signal<Move[]>([]); readonly adjs = signal<Adj[]>([]);
   readonly movementsCount = signal(0);
+  /** المشروعات اللي في نطاق المستخدم (للتسوية المربوطة بمشروع) */
+  readonly projects = signal<{ id: string; name: string }[]>([]);
+  projectName = (id: string) => this.projects().find((p) => p.id === id)?.name ?? '—';
   readonly tab = signal<Tab>((inject(ActivatedRoute).snapshot.queryParamMap.get('tab') as Tab) || 'stock'); readonly page = signal(1); readonly error = signal(''); readonly busy = signal(false);
   readonly modal = signal<{ kind: 'item' | 'loc' | 'adj'; title: string; id?: string; rev?: number } | null>(null);
   private readonly tick = signal(0);
@@ -368,8 +374,9 @@ export class WarehousesPage implements OnInit {
   ref = (m: Move) => (m.type === 'in' ? m.supplierInvoiceId || m.supplierName || '' : m.type === 'out' ? m.project || '' : m.type === 'transfer' ? `${this.locName(m.locationId)} → ${this.locName(m.toLocationId)}` : m.notes || '');
 
   private readonly isNew = inject(ActivatedRoute).snapshot.queryParamMap.get('new') === '1';
-  ngOnInit() { void this.load().then(() => { if (this.isNew && this.canAdd) this.openLoc(); }); }
-  setTab(t: Tab) { this.tab.set(t); this.page.set(1); this.error.set(''); }
+  ngOnInit() { if (this.tab() === 'adjustments') void this.loadProjects(); void this.load().then(() => { if (this.isNew && this.canAdd) this.openLoc(); }); }
+  private async loadProjects() { if (this.projects().length) return; try { this.projects.set((await firstValueFrom(this.http.get<{ projects: { id: string; name: string }[] }>('/api/v1/inventory/options'))).projects); } catch { /* التسوية بتتسجل من غير مشروع */ } }
+  setTab(t: Tab) { if (t === 'adjustments') void this.loadProjects(); this.tab.set(t); this.page.set(1); this.error.set(''); }
   async load() {
     try {
       const [o, m, a] = await Promise.all([
@@ -392,7 +399,7 @@ export class WarehousesPage implements OnInit {
   }
   openAdj() {
     if (!this.items().length || !this.locations().length) { this.toast.show('أضف صنفاً ومخزناً أولاً'); return; }
-    this.open('adj', 'طلب تسوية مخزنية', { kind: 'increase', direction: 'in', itemId: this.items()[0].id, locationId: this.locations()[0].id, toLocationId: '', qty: '', reason: '' });
+    this.open('adj', 'طلب تسوية مخزنية', { kind: 'increase', direction: 'in', itemId: this.items()[0].id, locationId: this.locations()[0].id, toLocationId: '', projectId: '', qty: '', reason: '' });
   }
   close() { this.modal.set(null); this.error.set(''); }
   /** إغلاق بالضغط على الخلفية بس. مابيرجّعش قيمة: Angular بيلغي الحدث (preventDefault) لو المعالج رجّع false */
@@ -417,7 +424,7 @@ export class WarehousesPage implements OnInit {
       req = firstValueFrom(m.id ? this.http.patch(`/api/v1/warehouses/locations/${m.id}`, { rev: m.rev, name: f['name'].trim(), notes: f['notes']?.trim() ?? '' })
         : this.http.post('/api/v1/warehouses/locations', { name: f['name'].trim(), code: opt(f['code']), notes: f['notes']?.trim() ?? '' }));
     } else {
-      req = firstValueFrom(this.http.post('/api/v1/stock/adjustments', { kind: f['kind'], direction: (f['kind'] === 'correction' || f['kind'] === 'stocktake') ? f['direction'] : undefined, itemId: f['itemId'], locationId: f['locationId'], toLocationId: f['kind'] === 'transfer' ? f['toLocationId'] : undefined, qty: f['qty']?.trim(), reason: f['reason']?.trim() }));
+      req = firstValueFrom(this.http.post('/api/v1/stock/adjustments', { kind: f['kind'], direction: (f['kind'] === 'correction' || f['kind'] === 'stocktake') ? f['direction'] : undefined, itemId: f['itemId'], locationId: f['locationId'], toLocationId: f['kind'] === 'transfer' ? f['toLocationId'] : undefined, qty: f['qty']?.trim(), reason: f['reason']?.trim(), projectId: f['projectId'] || undefined }));
       done = 'اتحفظت كمسودة';
     }
     this.busy.set(true); this.error.set('');

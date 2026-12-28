@@ -40,7 +40,7 @@ const SOURCE: Record<string, string> = {
   'warehouses.locations': 'مخزن', 'warehouses.items': 'صنف', 'warehouses.movements': 'حركة مخزن', 'warehouses.stocktakes': 'جرد', 'warehouses.archiveFolders': 'مجلد أرشيف المخازن', 'stock.adjustments': 'تسوية مخزن', 'accounts.archiveFolders': 'مجلد أرشيف الحسابات',
   equipment: 'معدة', equipmentDaily: 'تشغيل معدة', equipmentLogs: 'تشغيل معدة', fuelLogs: 'وقود', licenseExpenses: 'مصروف ترخيص', employees: 'موظف', supervisors: 'مشرف', workers: 'عامل', drivers: 'سائق', personDocuments: 'مستند شخص',
   leaves: 'إجازة', payroll: 'مرتبات', performanceReviews: 'تقييم أداء', employeePenalties: 'جزاء', workerPenalties: 'جزاء', resignedArchive: 'ملف مستقيل', dailyTasks: 'مهمة', followUps: 'متابعة',
-  subcontractors: 'مقاول باطن', 'subcontractor-contracts': 'عقد مقاول باطن', 'subcontractor-certificates': 'مستخلص مقاول باطن', 'clients.customers': 'عميل',
+  subcontractors: 'مقاول باطن', 'subcontractor-contracts': 'عقد مقاول باطن', 'subcontractor-certificates': 'مستخلص مقاول باطن', 'subcontractor-payments': 'دفعة مقاول باطن', 'clients.customers': 'عميل',
   'client-contracts': 'عقد عميل', 'client-certificates': 'مستخلص عميل', 'client-collections': 'تحصيل', 'client-guarantees': 'خطاب ضمان صادر', 'received-guarantees': 'خطاب ضمان وارد', 'client-boqs': 'مقايسة', 'client-surveys': 'حصر أعمال',
 };
 export const sourceLabel = (collection: string) => SOURCE[collection] ?? 'سجل';

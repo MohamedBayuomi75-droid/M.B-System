@@ -1,6 +1,6 @@
 import { backStep } from '../core/back-step';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { PageToolsComponent } from './client-tools';
+import { DocAttachComponent, PageToolsComponent } from './client-tools';
 import { CostOverviewComponent } from './cost-overview.component';
 import { CostAnalysisComponent } from './cost-analysis.component';
 import { COST_TABS, ExpensesPage } from './expenses.page';
@@ -35,7 +35,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
  */
 @Component({
   selector: 'app-costs',
-  imports: [FormsModule, PageToolsComponent, CostOverviewComponent, CostAnalysisComponent, ExpensesPage, DayPipe],
+  imports: [FormsModule, PageToolsComponent, DocAttachComponent, CostOverviewComponent, CostAnalysisComponent, ExpensesPage, DayPipe],
   template: `
     @if (tab() === '__all') {
       <div class="page comp-costs" data-owner="costs">
@@ -182,7 +182,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
           <tbody>
             @for (c of pageRows(); track c.id) {
               <tr [attr.data-id]="c.id"><td>{{ fmtDate(c.date) }}</td><td><strong>{{ c.name }}</strong></td><td>{{ c.itemText }}</td><td>{{ c.section || '—' }}</td><td>{{ c.project || '—' }}</td><td>{{ c.notes }}</td><td style="font-weight:700;">{{ fmtMoney(c.amount) }}</td>
-                <td style="white-space:nowrap;"><button type="button" class="icon-btn btn-edit-cst" [attr.data-id]="c.id" title="تعديل" (click)="openEditById(c.id)">✏️</button>{{ ' ' }}<button type="button" class="icon-btn icon-del btn-del-cst" [attr.data-id]="c.id" [disabled]="!canDelete" title="حذف" (click)="del.set({ id: c.id, rev: c.rev })">🗑️</button></td></tr>
+                <td style="white-space:nowrap;"><app-doc-attach collection="costs" [recordId]="c.id" [canEdit]="canEdit" /> <button type="button" class="icon-btn btn-edit-cst" [attr.data-id]="c.id" title="تعديل" (click)="openEditById(c.id)">✏️</button>{{ ' ' }}<button type="button" class="icon-btn icon-del btn-del-cst" [attr.data-id]="c.id" [disabled]="!canDelete" title="حذف" (click)="del.set({ id: c.id, rev: c.rev })">🗑️</button></td></tr>
             } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:28px;">لا تكاليف — اضغط «+ إضافة مستحقات شخص/معدة»</td></tr> }
           </tbody>
         </table></div>

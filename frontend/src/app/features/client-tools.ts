@@ -10,12 +10,13 @@ import { AttachmentsPanelComponent } from './attachments-panel.component';
   selector: 'app-doc-attach',
   imports: [AttachmentsPanelComponent],
   template: `
-    <button type="button" class="btn btn-outline btn-sm btn-doc-attach" [attr.data-id]="recordId()" title="المرفقات" (click)="open.set(true)">📎</button>
+    <button type="button" class="btn btn-outline btn-sm btn-doc-attach" [attr.data-id]="recordId()" title="المرفقات" aria-label="المرفقات" (click)="open.set(true)">📎</button>
     @if (open()) {
-      <div class="modal-overlay doc-attach-modal" (click)="open.set(false)">
-        <div class="modal" style="max-width:560px;" (click)="$event.stopPropagation()">
-          <div class="modal-header"><h3>مرفقات المستند</h3><button type="button" class="modal-close" (click)="open.set(false)">×</button></div>
+      <div class="modal-overlay arc-modal doc-attach-modal" (click)="open.set(false)">
+        <div class="modal arc-narrow" role="dialog" aria-modal="true" aria-label="مرفقات المستند" (click)="$event.stopPropagation()">
+          <div class="modal-header"><h3>مرفقات المستند</h3><button type="button" class="modal-close" aria-label="إغلاق" (click)="open.set(false)">×</button></div>
           <div class="modal-body"><app-attachments [collection]="collection()" [recordId]="recordId()" [canEdit]="canEdit()" /></div>
+          <div class="modal-footer"><button type="button" class="btn btn-outline doc-attach-close" (click)="open.set(false)">إغلاق</button></div>
         </div>
       </div>
     }`,

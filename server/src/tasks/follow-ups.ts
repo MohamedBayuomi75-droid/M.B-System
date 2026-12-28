@@ -12,6 +12,7 @@ import { hasPagePermission } from '../authz/effective-permissions';
 import { DataService } from '../data/data.service';
 import { AlertsService } from '../kpis/alerts.service';
 import { KpisService } from '../kpis/kpis.service';
+import { UsersService } from '../users/users.service';
 
 /**
  * متابعة المواعيد (زي النموذج): لكل موعد/تنبيه مسؤول وأولوية وميعاد مهمة وتعليمات وحالة وسجل.
@@ -26,8 +27,9 @@ const DEPTS: Record<string, string> = { eng: 'المشاريع', sales: 'الع�
 /** القسم الافتراضي لكل نوع موعد (المدير يقدر يغيّره) */
 const RULE_DEPT: Record<string, string> = {
   budget: 'fin', 'supplier-age': 'acc', approval: 'fin', 'project-steps': 'eng', 'project-end': 'eng', 'field-item': 'safety', 'person-doc': 'hr', 'equip-doc': 'fleet', 'stock-min': 'store', 'cheque-due': 'acc',
+  'document:CO': 'fin', 'document:PRJ': 'eng', 'document:ACC': 'acc', 'document:SUP': 'store', 'document:SUB': 'eng', 'document:EQP': 'fleet', 'document:HR': 'hr', 'document:CLI': 'sales', 'document:HSE': 'safety',
 };
-const deptOfKey = (key: string) => RULE_DEPT[key.split(':')[0]] ?? 'eng';
+const deptOfKey = (key: string) => RULE_DEPT[prefixOf(key)] ?? RULE_DEPT[key.split(':')[0]] ?? 'eng';
 type Member = { userId: string; dept: string; head: boolean; rev: number };
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const STATUS: Record<string, string> = { todo: 'لسه', doing: 'شغال فيها', done: 'خلصت', review: 'مستنية تأكيد' };
@@ -37,8 +39,12 @@ const RULE_PAGE: Record<string, string> = {
   budget: 'projects', 'project-steps': 'projects', 'project-end': 'projects', 'supplier-age': 'ledger.invoices',
   'field-item': 'safety.items', 'equip-doc': 'equipment', 'stock-min': 'warehouses.home', 'cheque-due': 'gl.treasury',
   'person-doc:employees': 'employees', 'person-doc:workers': 'workers', 'person-doc:supervisors': 'supervisors', 'person-doc:drivers': 'drivers',
+  // مستندات الأرشيف بقسم المستند (بادئة رقمه)
+  'document:CO': 'company.docs', 'document:PRJ': 'projects', 'document:ACC': 'gl.journals', 'document:SUP': 'warehouses.home', 'document:SUB': 'subcontractors.home', 'document:EQP': 'equipment', 'document:HR': 'employees',
+  'document:CLI': 'clients.contracts', 'document:HSE': 'safety.items',
 };
-const prefixOf = (key: string) => { const p = key.split(':'); return p[0] === 'person-doc' ? `${p[0]}:${p[1]}` : p[0]; };
+const prefixOf = (key: string) => { const p = key.split(':'); return p[0] === 'person-doc' || p[0] === 'document' ? `${p[0]}:${p[1]}` : p[0]; };
+const isDocument = (key: string) => key.startsWith('document:');
 const idOf = (key: string) => 'fu_' + createHash('sha1').update(key).digest('hex').slice(0, 24);
 const forbidden = () => new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 مالكش صلاحية على متابعة الموعد ده' });
 type J = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -66,7 +72,7 @@ export class SaveFollowUpDto {
 export class FollowUpsService {
   constructor(@InjectDataSource() private readonly ds: DataSource, private readonly data: DataService,
     private readonly alerts: AlertsService, private readonly kpis: KpisService,
-    private readonly notifications: NotificationsService) {}
+    private readonly notifications: NotificationsService, private readonly authUsers: UsersService) {}
 
   private all(u: AuthUser) { return u.role === 'admin' || !!u.permissions.manageUsers; }
   private async members(): Promise<Member[]> {
@@ -112,7 +118,8 @@ export class FollowUpsService {
       me: u.id, admin: this.all(u), assignable, headOf, users: assignable.length || headOf.length ? users : [],
       departments: Object.entries(DEPTS).map(([id, name]) => ({ id, name })), ruleDept: RULE_DEPT,
       members: assignable.length || headOf.length ? members.filter((m) => m.dept) : [],
-      items: rows.filter((r) => r.ownerUserId === u.id || headOf.includes(r.dept) || visible.has(r.key)),
+      // اسم المستند نفسه سري: متابعته بتظهر للي يقدر يفتحه بس، حتى لو مكلّف أو رئيس قسم
+      items: rows.filter((r) => visible.has(r.key) || (isDocument(r.key) ? this.all(u) : r.ownerUserId === u.id || headOf.includes(r.dept))),
     };
   }
 
@@ -160,6 +167,10 @@ export class FollowUpsService {
       if (dto.ownerUserId && !owner) throw new BadRequestException({ statusCode: 400, code: 'UNKNOWN_USER', message: 'المستخدم مش موجود أو موقوف' });
       const pool = inDept(next.dept);
       if (owner && pool.length && !pool.includes(owner.id)) throw new BadRequestException({ statusCode: 400, code: 'NOT_IN_DEPT', message: 'المسؤول لازم يكون من قسم ' + DEPTS[next.dept] });
+      if (owner && isDocument(dto.key)) {
+        const target = await this.authUsers.loadAuthUser(owner.id);
+        if (!target || !(await this.visible(target)).has(dto.key)) throw new BadRequestException({ statusCode: 400, code: 'OWNER_NO_ACCESS', message: 'المسؤول ده مالوش صلاحية يفتح المستند' });
+      }
       next.ownerUserId = dto.ownerUserId; next.owner = owner?.name ?? ''; next.assignedBy = u.id;
       changes.push('المسؤول: ' + (next.owner || 'من غير'));
     }

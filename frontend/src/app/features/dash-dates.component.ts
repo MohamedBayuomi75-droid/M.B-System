@@ -21,11 +21,12 @@ const DATE_TYPES: Record<string, { icon: string; label: string; todo: string; ow
   'field-item': { icon: '🦺', label: 'بند سلامة / جودة', todo: 'اقفل البند', owner: 'مسؤول السلامة' },
   'person-doc': { icon: '🪪', label: 'مستندات أشخاص', todo: 'جدّد المستند', owner: 'شؤون العاملين' },
   'equip-doc': { icon: '🚜', label: 'رخص معدات', todo: 'جدّد الرخصة', owner: 'مسؤول الحركة' },
+  document: { icon: '📁', label: 'مستندات الأرشيف', todo: 'جدّد المستند', owner: 'مسؤول القسم' },
   'stock-min': { icon: '📦', label: 'طلب صنف', todo: 'اطلب كمية', owner: 'أمين المخزن' },
   'cheque-due': { icon: '🧾', label: 'استحقاق شيك', todo: 'تابع الشيك مع البنك', owner: 'المحاسب' },
 };
 /** الزرار بيقول هيفتح إيه */
-const ACTIONS: Record<string, string> = {'cheque-due': 'فتح الشيكات', 'budget': 'فتح المشروع', 'supplier-age': 'فتح الفاتورة', 'approval': 'فتح الطلب', 'project-steps': 'فتح المشروع', 'project-end': 'فتح المشروع', 'field-item': 'فتح البند', 'person-doc': 'تحديث المستند', 'equip-doc': 'تحديث الرخصة', 'stock-min': 'فتح الصنف'};
+const ACTIONS: Record<string, string> = {'cheque-due': 'فتح الشيكات', 'budget': 'فتح المشروع', 'supplier-age': 'فتح الفاتورة', 'approval': 'فتح الطلب', 'project-steps': 'فتح المشروع', 'project-end': 'فتح المشروع', 'field-item': 'فتح البند', 'person-doc': 'تحديث المستند', 'equip-doc': 'تحديث الرخصة', 'document': 'فتح المستند', 'stock-min': 'فتح الصنف'};
 const days = (n: number) => (n === 1 ? 'يوم واحد' : n === 2 ? 'يومين' : `${num(n)} ${n <= 10 ? 'أيام' : 'يوم'}`);
 const BUCKETS = [
   { id: 'late', label: 'فات ميعاده' }, { id: 'd7', label: 'خلال 7 أيام' }, { id: 'd30', label: 'من 8 لـ30 يوم' },
@@ -188,7 +189,7 @@ export class DashDatesComponent implements OnInit {
   private async loadFollow() {
     try { this.follow.set(await firstValueFrom(this.http.get<P>('/api/v1/follow-ups'))); } catch { /* من غير متابعة */ }
   }
-  private prefix(key: string) { const p = key.split(':'); return p[0] === 'person-doc' ? `${p[0]}:${p[1]}` : p[0]; }
+  private prefix(key: string) { const p = key.split(':'); return p[0] === 'person-doc' || p[0] === 'document' ? `${p[0]}:${p[1]}` : p[0]; }
   canAssign(a: P) { return this.follow().assignable.includes(this.prefix(a.key)) || (this.follow().headOf ?? []).includes(a.dept); }
   deptName(id: string) { return this.follow().departments?.find((d: P) => d.id === id)?.name ?? ''; }
   /** أعضاء القسم المختار (لو لسه من غير أعضاء: كل المستخدمين) */
@@ -238,7 +239,7 @@ export class DashDatesComponent implements OnInit {
       const when = n === null ? 'محتاج تصرف' : n === 0 ? 'النهارده' : n < 0 ? `فات ${days(-n)}` : `باقي ${days(n)}`;
       const detail = a.rule === 'budget' ? String(a.detail).replace(/\d+\.\d{2}/g, (x) => num(x, 2)) : a.detail;
       // التاريخ والأيام ظاهرين لوحدهم، فالتفاصيل بتتكتب بس لما تضيف حاجة
-      const note = ['person-doc', 'equip-doc'].includes(a.rule) ? '' : detail;
+      const note = ['person-doc', 'equip-doc'].includes(a.rule) ? '' : a.rule === 'document' ? String(detail).split(' · ')[0] : detail;
       return { ...a, detail, note, action: ACTIONS[a.rule] ?? 'فتح', days: n, bucket: bucketOf(n), when, todo: t?.todo ?? '', owner: t?.owner ?? '' };
     });
     const follow = new Map<string, P>(this.follow().items.map((u: P) => [u.key, u]));
@@ -255,7 +256,7 @@ export class DashDatesComponent implements OnInit {
     for (const a of rows) {
       a.fu = follow.get(a.key); a.done = a.fu?.status === 'done';
       a.stillOpen = !!a.link && ['done', 'review'].includes(a.fu?.status);
-      a.dept = a.fu?.dept || this.follow().ruleDept?.[a.rule] || 'eng';
+      a.dept = a.fu?.dept || this.follow().ruleDept?.[this.prefix(a.key)] || this.follow().ruleDept?.[a.rule] || 'eng';
       // التصعيد زي النموذج: فات ميعاد المهمة (أو الموعد) ولسه ما خلصتش
       const ref = a.fu?.due || a.date;
       const late = a.done || !ref ? 0 : Math.round((Date.parse(today) - Date.parse(ref)) / 86400000);

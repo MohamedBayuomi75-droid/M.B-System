@@ -5,23 +5,28 @@ import { firstValueFrom } from 'rxjs';
 import { Attachment } from '../core/models';
 import { DOC_ACCEPT, downloadFile, fileProblem, previewMime, uploadFile } from '../core/document-files';
 import { errorMessage } from '../core/session.service';
+import { expiryOf, expiryText } from './archive.shared';
+import { DocumentFormComponent } from './document-form.component';
 import { DocumentPreviewComponent, PreviewDoc } from './document-preview.component';
 import { DayPipe } from '../core/display.pipes';
+import { LegacyToast } from './legacy-toast';
 
 /** مرفقات سجل بالإصدارات (المرحلة 5 — 5.3): رفع، واستبدال بإصدار جديد (القديم بيفضل محفوظ)، وعرض في نافذة المعاينة الموحّدة، وتنزيل. ومعاها (اختياري) مرفقات الواجهة القديمة للعرض */
 @Component({
   selector: 'app-attachments',
-  imports: [MatButtonModule, DocumentPreviewComponent, DayPipe],
+  imports: [MatButtonModule, DocumentPreviewComponent, DocumentFormComponent, DayPipe],
   template: `
     <h2>المرفقات</h2>
     @if (error()) { <div class="err" role="alert" id="attError">{{ error() }}</div> }
     <ul id="attList">
       @for (a of versions(); track a.id) {
         <li [attr.data-id]="a.id" [attr.data-version]="a.version" [class.muted]="a.supersededAt">
-          @if (a.docNo && !a.supersededAt) { <b class="arc-no" dir="ltr">{{ a.docNo }}</b> · } {{ a.filename }} — إصدار {{ a.version }} @if (a.supersededAt) { (متبدّل) }
-          <button mat-button (click)="download(a)">تنزيل</button>
-          @if (canView(a)) { <button mat-button class="att-view" (click)="view(a)">عرض</button> }
-          @if (canEdit() && !a.supersededAt) { <label class="mat-mdc-button">إصدار جديد<input type="file" hidden [attr.data-replace]="a.id" (change)="upload($event, a.id)" /></label> }
+          @if (a.docNo && !a.supersededAt) { <b class="arc-no" dir="ltr">{{ a.docNo }}</b> · } @if (a.title && a.title !== a.filename) { {{ a.title }} · } {{ a.filename }} — إصدار {{ a.version }} @if (a.supersededAt) { (متبدّل) }
+          @else if (expiry(a); as x) { <span class="arc-tag" [attr.data-expiry]="x.state">ينتهي {{ a.expiryDate | day }}@if (x.state) { — {{ left(x.days) }} }</span> }
+          <button mat-button type="button" (click)="download(a)">تنزيل</button>
+          @if (canView(a)) { <button mat-button type="button" class="att-view" (click)="view(a)">عرض</button> }
+          @if (canEdit() && !a.supersededAt) { <label class="mat-mdc-button">إصدار جديد<input type="file" hidden [attr.data-replace]="a.id" (change)="upload($event, a.id)" /></label>
+            @if (a.docNo) { <button mat-button type="button" class="att-data" (click)="data.set(a)">البيانات</button> } }
         </li>
       } @empty { <li class="muted">مفيش مرفقات</li> }
     </ul>
@@ -30,6 +35,7 @@ import { DayPipe } from '../core/display.pipes';
       <label class="mat-mdc-button">📷 كاميرا / مسح ضوئي<input type="file" hidden id="attCapture" accept="image/jpeg,image/png" capture="environment" (change)="upload($event)" /></label>
     }
     @if (preview(); as p) { <app-doc-preview [doc]="p" (closed)="preview.set(null)" (changed)="load()" /> }
+    @if (data(); as d) { <app-doc-form [doc]="d" (closed)="data.set(null)" (saved)="data.set(null); toast.show('تم حفظ بيانات المستند'); load()" /> }
     @if (legacyDocs().length) {
       <h3 style="font-size:13px;margin:10px 0 4px;">مرفقات من الواجهة القديمة</h3>
       <ul id="attLegacyList">
@@ -46,6 +52,10 @@ export class AttachmentsPanelComponent {
   /** مرفقات الواجهة القديمة المتخزّنة جوه السجل نفسه (record.attachments — مسار على جهاز سطح المكتب): عرض بس (UAT 7.4 L11) */
   readonly legacyDocs = input<{ id?: string; name?: string; storedName?: string; date?: string }[]>([]);
   readonly preview = signal<PreviewDoc | null>(null);
+  /** اسم المستند ونوعه وتواريخه: تاريخ الانتهاء هو اللي بيشغّل التنبيه */
+  readonly data = signal<Attachment | null>(null);
+  readonly toast = new LegacyToast();
+  readonly expiry = (a: Attachment) => expiryOf(a.expiryDate); readonly left = expiryText;
   readonly accept = DOC_ACCEPT;
   readonly versions = signal<Attachment[]>([]); readonly error = signal('');
   constructor() { effect(() => { this.recordId(); void this.load(); }); }

@@ -4,7 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { fmtDate } from '../core/legacy-format';
 import { exportReport } from '../core/report-export';
-import { errorMessage } from '../core/session.service';
+import { errorMessage, SessionService } from '../core/session.service';
+import { DocAttachComponent } from './client-tools';
 import { LegacyToast } from './legacy-toast';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -18,7 +19,7 @@ const KINDS = [['employee', 'موظف'], ['worker', 'عامل'], ['supervisor', 
  */
 @Component({
   selector: 'app-performance',
-  imports: [FormsModule],
+  imports: [FormsModule, DocAttachComponent],
   template: `
     <div class="page" id="performancePage">
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
@@ -48,7 +49,7 @@ const KINDS = [['employee', 'موظف'], ['worker', 'عامل'], ['supervisor', 
                   <td>{{ fmtDate(r.date) }}</td><td><strong>{{ r.name }}</strong></td>
                   <td>{{ r.commitment }}</td><td>{{ r.attendanceScore }}</td><td>{{ r.productivity }}</td><td>{{ r.quality }}</td><td>{{ r.managerScore }}</td>
                   <td style="color:var(--debt)">{{ r.violations }}</td><td><strong class="pf-score">{{ r.score }}</strong></td>
-                  <td><button type="button" class="btn btn-outline btn-sm btn-del-perf" [attr.data-id]="r.id" [disabled]="!d.can.delete || busy()" (click)="del(r)">حذف</button></td>
+                  <td style="white-space:nowrap;">@if (canFiles || canSeeFiles) { <app-doc-attach collection="performanceReviews" [recordId]="r.id" [canEdit]="canFiles" /> }<button type="button" class="btn btn-outline btn-sm btn-del-perf" [attr.data-id]="r.id" [disabled]="!d.can.delete || busy()" (click)="del(r)">حذف</button></td>
                 </tr>
               } @empty { <tr><td colspan="10" style="text-align:center;color:var(--ink-soft);padding:16px;">لا تقييمات في هذا القسم</td></tr> }
             </tbody>
@@ -84,6 +85,10 @@ const KINDS = [['employee', 'موظف'], ['worker', 'عامل'], ['supervisor', 
 })
 export class PerformancePage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly session = inject(SessionService);
+  readonly canFiles = this.session.can('performance', 'edit');
+  /** مستندات العاملين: لصاحب التعديل أو أرشيف الموارد البشرية (نفس قاعدة السيرفر) */
+  readonly canSeeFiles = this.session.can('archive');
   private readonly toast = new LegacyToast();
   readonly d = signal<R>(null);
   readonly opts = signal<R>(null);

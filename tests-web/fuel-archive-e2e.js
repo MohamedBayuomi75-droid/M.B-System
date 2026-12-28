@@ -99,7 +99,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   eq(await texts('.arch-folder-card .board-card-title'), ['مشروع ألف'], 'المشاريع من غير أقسام');
   await page.goBack(); await page.waitForSelector('#btnArchOpenTrash');
 
-  console.log('[13م.4د] السلة: استرجاع وحذف نهائي');
+  console.log('[13م.4د] السلة: استرجاع بس، من غير حذف نهائي');
   await page.click('#btnArchOpenTrash'); await page.waitForSelector('#archTrashTable');
   eq(await texts('#archTrashTable tbody tr td:nth-child(3)'), ['عامل أول', 'سائق محذوف'], 'عناصر السلة (الأحدث أولًا)');
   await Promise.all([page.waitForResponse((x) => /trash\/tr1\/restore/.test(x.url())), page.click('.btn-arch-restore[data-id="tr1"]')]); await settle(500);
@@ -109,11 +109,10 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await Promise.all([page.waitForResponse((x) => /trash\/tr2\/restore/.test(x.url())), page.click('.btn-arch-restore[data-id="tr2"]')]); await settle(500);
   eq((await api('GET', '/api/v1/hr-archive/folder/driver/gone')).status, 200, 'الكيان المحذوف اتعمل من النسخة');
   ok(await page.$('#archTrashTable tbody tr td[colspan]'), 'السلة فاضية');
-  // عنصر جديد للحذف النهائي
-  eq((await api('POST', '/api/sync', { changes: [up('archiveTrash', 'tr3', { kind: 'worker', personId: 'zz', name: 'للحذف', deletedAt: '2026-04-01T00:00:00Z', attachments: [] })] })).status, 200, 'عنصر للحذف النهائي');
-  await page.goto(url + '/app/hr-archive'); await page.waitForSelector('#btnArchOpenTrash'); await page.click('#btnArchOpenTrash'); await page.waitForSelector('.btn-arch-purge');
-  await Promise.all([page.waitForResponse((x) => /trash\/tr3/.test(x.url()) && x.request().method() === 'DELETE'), page.click('.btn-arch-purge[data-id="tr3"]')]); await settle(500);
-  ok(await page.$('#archTrashTable tbody tr td[colspan]'), 'اتحذف نهائيًا');
+  // عنصر جديد: مفيش زرار حذف نهائي ولا لمدير النظام
+  eq((await api('POST', '/api/sync', { changes: [up('archiveTrash', 'tr3', { kind: 'worker', personId: 'zz', name: 'للحذف', deletedAt: '2026-04-01T00:00:00Z', attachments: [] })] })).status, 200, 'عنصر في السلة');
+  await page.goto(url + '/app/hr-archive'); await page.waitForSelector('#btnArchOpenTrash'); await page.click('#btnArchOpenTrash'); await page.waitForSelector('.btn-arch-restore[data-id="tr3"]');
+  ok(!/حذف نهائي/.test(await page.innerText('#archTrashTable')), 'مفيش حذف نهائي في السلة');
 
   console.log('[13م.4د] «عرض فقط»');
   eq((await api('POST', '/api/sync', { changes: [up('archiveTrash', 'tr4', { kind: 'worker', personId: 'yy', name: 'لعرض فقط', deletedAt: '2026-05-01T00:00:00Z', attachments: [] })] })).status, 200, 'عنصر');
@@ -128,7 +127,6 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   ok(await p2.$('#btnAddFuel:disabled') && await p2.$('.btn-del-fl:disabled'), 'الوقود: مفيش إضافة ولا حذف');
   await p2.goto(url + '/app/hr-archive'); await p2.waitForSelector('#btnArchOpenTrash'); await p2.click('#btnArchOpenTrash'); await p2.waitForSelector('#archTrashTable');
   ok(await p2.$('.btn-arch-restore:disabled'), 'الأرشيف: الاسترجاع متعطّل');
-  ok(!(await p2.$('.btn-arch-purge')), 'الحذف النهائي مش ظاهر لغير مدير النظام');
   ok(!p2err.some((x) => /40[0-9]/.test(x)), 'مفيش أخطاء طلبات في الكونسول', p2err);
   await ctx2.close();
 

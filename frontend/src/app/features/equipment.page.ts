@@ -1,5 +1,6 @@
 import { backStep } from '../core/back-step';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { AttachmentsPanelComponent } from './attachments-panel.component';
 import { PageToolsComponent } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -44,7 +45,7 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
  */
 @Component({
   selector: 'app-equipment',
-  imports: [FormsModule, RouterLink, PageToolsComponent],
+  imports: [FormsModule, RouterLink, PageToolsComponent, AttachmentsPanelComponent],
   template: `
     @if (view() === 'daily') {
       <div class="page">
@@ -200,6 +201,7 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
                 </label>
               }
             </div>
+            @if (e.id) { <div id="eqDocs" class="rec-docs"><app-attachments collection="equipment" [recordId]="e.id" [canEdit]="canEdit" /></div> }
             @if (error()) { <div class="err" role="alert" id="eqModalError">{{ error() }}</div> }
           </div>
           <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="close()">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveEq" [disabled]="saving()" (click)="save()">{{ e.id ? 'حفظ التعديلات' : 'إضافة' }}</button></div>
@@ -236,6 +238,7 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
               <label style="grid-column:1/-1;">ملاحظات<textarea class="input" id="edNotes" rows="4" [(ngModel)]="d.notes"></textarea></label>
             </div>
             <div style="margin-top:12px;padding:10px;border-radius:8px;background:var(--paper-2);border:1px solid var(--line);font-weight:700;">تكلفة اليوم (الحساب الجديد): <span id="edCostVal">{{ fmtNum(previewCost()) }}</span> ج.م</div>
+            @if (d.id) { <div id="edDocs" class="rec-docs"><app-attachments collection="equipmentDaily" [recordId]="d.id" [canEdit]="canEdit" /></div> }
             @if (error()) { <div class="err" role="alert" id="edError">{{ error() }}</div> }
           </div>
           <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="dmodal.set(false)">إلغاء</button>@if (d.id && canDelDaily) { <button type="button" class="btn btn-outline" id="btnDelEd" style="color:var(--debt);" (click)="del.set({ id: d.id, rev: d.rev })">حذف</button> }<button type="button" class="btn btn-primary" id="btnSaveEd" [disabled]="saving()" (click)="saveDaily()">{{ d.id ? 'حفظ التعديل' : 'حفظ اليومية' }}</button></div>
@@ -257,7 +260,7 @@ export class EquipmentPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly session = inject(SessionService);
   private readonly toast = new LegacyToast();
-  readonly canAdd = this.session.can('equipment', 'add');
+  readonly canAdd = this.session.can('equipment', 'add'); readonly canEdit = this.session.can('equipment', 'edit');
   readonly canAddDaily = this.session.can('workerAttendance', 'add') || this.canAdd;
   readonly canDelDaily = this.session.can('workerAttendance', 'delete') || this.session.can('equipment', 'delete');
   readonly statuses = STATUS; readonly ownership = OWNERSHIP; readonly insSorted = byAr(INS); readonly ext = EXT; readonly empty = EMPTY;

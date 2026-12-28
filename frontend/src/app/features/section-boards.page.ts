@@ -25,9 +25,9 @@ type Num = Record<string, number>;
   imports: [RouterLink, BoardsComponent, TasksHubComponent, AccountsHomeComponent, ArchiveHomeComponent],
   template: `
     <div class="page hr-home">
-      @if (section(); as s) {
+      @if (id() === 'archive') { <app-archive-home /> } <!-- التنبيه بيفتح تبويب الصلاحية حتى للي مالوش صفحة أرشيف؛ السيرفر بيرجّع مستنداته بس -->
+      @else if (section(); as s) {
         @if (s.id === 'accounts') { <app-accounts-home [counts]="counts()" /> }
-        @else if (s.id === 'archive') { <app-archive-home /> }
         @else {
           <app-boards [icon]="look()[0]" [heading]="s.label" [sub]="look()[1]" [boards]="s.id === 'tasks' ? null : cards()">
             @if (s.id === 'warehouses' && canAddWarehouse) { <a boardAction class="btn btn-primary btn-sm" id="btnBoardAddLoc" routerLink="/warehouses" [queryParams]="{ tab: 'locations', new: '1' }">+ مخزن جديد</a> }
@@ -42,7 +42,7 @@ export class SectionBoardsPage implements OnInit {
   private readonly nav = inject(NavService);
   private readonly route = inject(ActivatedRoute);
   private readonly session = inject(SessionService);
-  private readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id'))));
+  readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id'))));
   readonly counts = signal<Num>({});
   /** أرقام بتيجي من واجهات الصفحات نفسها (تقارير، أرشيف، سلة) — بصلاحيات السيرفر */
   private readonly extra = signal<Num>({});

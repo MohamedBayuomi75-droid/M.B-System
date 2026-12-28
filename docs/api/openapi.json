@@ -318,11 +318,25 @@
       "nullable": true,
       "type": "object"
      },
+     "docType": {
+      "nullable": true,
+      "type": "object"
+     },
+     "expiryDate": {
+      "example": "2027-12-31",
+      "nullable": true,
+      "type": "object"
+     },
      "filename": {
       "type": "string"
      },
      "id": {
       "type": "string"
+     },
+     "issueDate": {
+      "example": "2027-01-01",
+      "nullable": true,
+      "type": "object"
      },
      "kind": {
       "enum": [
@@ -350,6 +364,10 @@
       "nullable": true,
       "type": "object"
      },
+     "title": {
+      "nullable": true,
+      "type": "object"
+     },
      "version": {
       "description": "رقم الإصدار",
       "type": "number"
@@ -373,7 +391,11 @@
      "version",
      "versionOf",
      "supersededAt",
-     "docNo"
+     "docNo",
+     "title",
+     "docType",
+     "issueDate",
+     "expiryDate"
     ],
     "type": "object"
    },
@@ -1448,6 +1470,10 @@
       "type": "string"
      },
      "locationId": {
+      "type": "string"
+     },
+     "projectId": {
+      "description": "المشروع المرتبط (اختياري): مستندات التسوية بتظهر في مجلده. مالوش أثر على الكمية أو التكلفة",
       "type": "string"
      },
      "qty": {
@@ -3463,6 +3489,11 @@
       "description": "تاريخ الإصدار، وإلا تاريخ الرفع",
       "type": "string"
      },
+     "daysLeft": {
+      "description": "أيام لحد الانتهاء (سالب = فات)",
+      "nullable": true,
+      "type": "object"
+     },
      "deletedAt": {
       "nullable": true,
       "type": "object"
@@ -3479,6 +3510,16 @@
      "docType": {
       "nullable": true,
       "type": "object"
+     },
+     "expiry": {
+      "description": "منتهي، أو ينتهي خلال 30 أو 60 يوم",
+      "enum": [
+       "expired",
+       "30",
+       "60"
+      ],
+      "nullable": true,
+      "type": "string"
      },
      "expiryDate": {
       "nullable": true,
@@ -3565,6 +3606,8 @@
      "docType",
      "issueDate",
      "expiryDate",
+     "expiry",
+     "daysLeft",
      "date",
      "collection",
      "recordId",
@@ -3836,6 +3879,62 @@
     },
     "required": [
      "attachThreshold"
+    ],
+    "type": "object"
+   },
+   "ExpirySectionDto": {
+    "properties": {
+     "expired": {
+      "type": "number"
+     },
+     "id": {
+      "description": "معرّف القسم (نفس فلتر `section`). المستند ممكن يتعدّ في أكتر من قسم: رخصة السائق في الموارد البشرية وفي المعدات",
+      "type": "string"
+     },
+     "in30": {
+      "type": "number"
+     },
+     "in60": {
+      "description": "خلال 60 يوم (بيشمل خلال 30)",
+      "type": "number"
+     }
+    },
+    "required": [
+     "id",
+     "expired",
+     "in30",
+     "in60"
+    ],
+    "type": "object"
+   },
+   "ExpirySummaryDto": {
+    "properties": {
+     "expired": {
+      "type": "number"
+     },
+     "in30": {
+      "type": "number"
+     },
+     "in60": {
+      "description": "خلال 60 يوم (بيشمل خلال 30)",
+      "type": "number"
+     },
+     "sections": {
+      "items": {
+       "$ref": "#/components/schemas/ExpirySectionDto"
+      },
+      "type": "array"
+     },
+     "today": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "today",
+     "expired",
+     "in30",
+     "in60",
+     "sections"
     ],
     "type": "object"
    },
@@ -10538,6 +10637,7 @@
         "field-item",
         "person-doc",
         "equip-doc",
+        "document",
         "stock-min",
         "cheque-due"
        ],
@@ -10577,7 +10677,7 @@
       "bearer": []
      }
     ],
-    "summary": "التنبيهات: الميزانية، ومستحقات الموردين القديمة، والاعتمادات المتأخرة، وخطوات المشاريع، وبنود السلامة والجودة، ومستندات الأشخاص، والأصناف تحت الحد الأدنى — كل قاعدة بصلاحية مصدرها",
+    "summary": "التنبيهات: الميزانية، ومستحقات الموردين القديمة، والاعتمادات المتأخرة، وخطوات المشاريع، وبنود السلامة والجودة، ومستندات الأشخاص، ومستندات الأرشيف المنتهية والقريبة من الانتهاء، والأصناف تحت الحد الأدنى — كل قاعدة بصلاحية مصدرها",
     "tags": [
      "v1 alerts"
     ]
@@ -15277,6 +15377,21 @@
       }
      },
      {
+      "description": "منتهية، أو تنتهي خلال 30 أو 60 يوم (الأقرب انتهاءً الأول). all = كل اللي محتاج تجديد",
+      "in": "query",
+      "name": "expiry",
+      "required": false,
+      "schema": {
+       "enum": [
+        "all",
+        "expired",
+        "30",
+        "60"
+       ],
+       "type": "string"
+      }
+     },
+     {
       "in": "query",
       "name": "page",
       "required": false,
@@ -15314,6 +15429,33 @@
      }
     ],
     "summary": "السجل المركزي للمستندات والبحث الموحّد (بصلاحية السجل الأصلي لكل مستند)",
+    "tags": [
+     "v1 documents"
+    ]
+   }
+  },
+  "/api/v1/documents/expiry": {
+   "get": {
+    "operationId": "DocumentsController_expiry",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ExpirySummaryDto"
+        }
+       }
+      },
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "المستندات المنتهية واللي تنتهي خلال 30 و60 يوم: العدد لكل قسم من اللي المستخدم يقدر يفتحه بس (التفاصيل من القايمة بفلتر expiry)",
     "tags": [
      "v1 documents"
     ]
@@ -23038,35 +23180,6 @@
      }
     ],
     "summary": "سلة الأرشيف",
-    "tags": [
-     "v1 hr-archive"
-    ]
-   }
-  },
-  "/api/v1/hr-archive/trash/{id}": {
-   "delete": {
-    "operationId": "HrArchiveController_purge",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "id",
-      "required": true,
-      "schema": {
-       "type": "string"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "description": ""
-     }
-    },
-    "security": [
-     {
-      "bearer": []
-     }
-    ],
-    "summary": "حذف نهائي من السلة (مدير النظام بس، بيتسجّل في المراجعة)",
     "tags": [
      "v1 hr-archive"
     ]

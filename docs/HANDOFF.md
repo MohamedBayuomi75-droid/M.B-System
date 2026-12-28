@@ -11,12 +11,19 @@
 - أول تشغيلة خضرا (`4840f89`): 8.7 دقيقة بدل 19.6–22.5. السيرفر 156 ملف و908 اختبار زي القديم ملف بملف، والمتصفح 62 ملف و3 فحوص.
 - أعداد الاختبارات وأوقاتها بتظهر على صفحة التشغيلة. لو الأجزاء بقت مش متوازنة، انقل الثواني من «CI files» لـ `tools/ci/timings.json`.
 
+## الأرشيف المركزي — المرحلة 3 (2026-12-28)
+- المرحلة الأخيرة. التفاصيل في آخر `docs/superpowers/specs/2026-12-27-document-register-design.md`.
+- الصلاحية: `files/expiry.ts` (الحدود)، و`DocumentsService.expiring` المصدر الوحيد للتبويب والجرس ومركز التنبيهات والمتابعة.
+- migration `DocumentExpiry1771000000000`: `stock_adjustments.project_id`، وحماية مستندات دفعات مقاولي الباطن. لازم تتشغّل قبل أول فتح للنسخة دي.
+- `company.docs` بقت لمدير النظام والمدير المالي بس. مفيش حذف نهائي في أرشيف الموارد البشرية.
+- الاختبارات: `server/test/document-expiry.e2e-spec.ts` و`tests-web/document-archive-e2e.js`.
+
 ## الأرشيف المركزي — المرحلة 2 (2026-12-27)
-- التصميم والصلاحيات: `docs/superpowers/specs/2026-12-27-document-register-design.md`. المرحلة 3 (أزرار الإرفاق الناقصة وتنبيهات الانتهاء) مستنية موافقة صاحب النظام.
+- التصميم والصلاحيات: `docs/superpowers/specs/2026-12-27-document-register-design.md`. المرحلة 3 فوق.
 - الشاشات: `/section/archive` (بحث مركزي وكروت)، `/archive/<section>`، `/archive/folder/<kind>:<id>`، `/archive/trash`. الأقسام والمجلدات والمفاتيح في `core/archive-sections.ts`، ونسختها على السيرفر `files/folder-rules.ts`.
 - المشترك: `document-list` (الجدول)، `document-form` (رفع وتعديل بيانات)، `document-preview` (المعاينة والإصدارات) وبتستخدمها لوحة المرفقات في كل الشاشات. شكلهم في `styles.scss` (`.arc` و`.arc-modal`).
 - صلاحيات المستند كلها في `files/document-owners.ts`. حماية السلة في دالة قاعدة البيانات `attachment_locked()` (migration `DocumentTrash1770900000000`).
-- صفحة صلاحية جديدة: `company.docs` (الأدمن كامل، المدير المالي من غير سلة، والعرض فقط).
+- صفحة صلاحية جديدة: `company.docs` (الأدمن كامل، والمدير المالي من غير سلة).
 - أرشيف الموردين وأرشيف المخازن القديم بقوا وسمين جوه كارت «أرشيف المخازن والموردين».
 - الاختبارات: `server/test/document-archive.e2e-spec.ts` و`tests-web/document-archive-e2e.js`.
 

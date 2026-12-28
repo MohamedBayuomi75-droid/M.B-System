@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { exportReport } from '../core/report-export';
+import { DayPipe } from '../core/display.pipes';
 import { errorMessage } from '../core/session.service';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -18,11 +19,11 @@ const TH = [
 
 /**
  * مركز التنبيهات (11.7، DEC-0150 د-9): القواعد بحدودها من الإعدادات — الميزانية، ومستحقات الموردين القديمة، والاعتمادات المتأخرة، وخطوات المشاريع،
- * وبنود السلامة والجودة، ومستندات الأشخاص، والأصناف تحت الحد الأدنى. كل تنبيه بيفتح المستند نفسه. الأرقام من `GET /api/v1/alerts`.
+ * وبنود السلامة والجودة، ومستندات الأشخاص، ومستندات الأرشيف المنتهية والقريبة من الانتهاء، والأصناف تحت الحد الأدنى. كل تنبيه بيفتح المستند نفسه. الأرقام من `GET /api/v1/alerts`.
  */
 @Component({
   selector: 'app-alerts',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, DayPipe],
   template: `
     <div class="page-header">
       <div><h2 class="page-title">🔔 مركز التنبيهات</h2>
@@ -53,7 +54,7 @@ const TH = [
             @for (x of d.rows; track x.key) {
               <tr [attr.data-id]="x.key" [attr.data-rule]="x.rule" [attr.data-level]="x.level">
                 <td>{{ x.level === 'danger' ? '🔴' : '🟠' }}</td><td [style.color]="x.level === 'danger' ? '#c62828' : '#b26a00'">{{ x.title }}</td><td>{{ x.subject }}</td>
-                <td style="font-size:12px;">{{ x.detail }}</td><td style="white-space:nowrap;">{{ x.date || '—' }}</td>
+                <td style="font-size:12px;">{{ x.detail }}</td><td style="white-space:nowrap;">{{ x.date ? (x.date | day) : '—' }}</td>
                 <td class="no-print"><a class="btn btn-outline btn-sm al-open" [routerLink]="x.link.path" [queryParams]="x.link.query">فتح</a></td>
               </tr>
             } @empty { <tr><td colspan="6" class="empty">مفيش تنبيهات 🎉</td></tr> }

@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { DataSource } from 'typeorm';
-import { COLLECTIONS_MAP } from '../data/collections-map.generated';
+import { CLIENT_DOC_OWNERS, knownOwner, SUB_OWNERS } from './document-owners';
 import { inspectFile } from './file-inspector';
+import { COMPANY_FOLDERS } from './folder-rules';
 
 /**
  * 12.6 — التحقق من المرفقات (خطة v1.4.5، المرحلة 12: «التحقق من المرفقات والأرشيف»). **قراءة بس.** المخرج أعداد، والتفاصيل (معرّفات المرفقات
@@ -32,21 +33,23 @@ export interface VerifyReport {
   details: Record<string, string[]>;
 }
 
+/** سجلات ليها جدول لوحدها: مستندات العملاء ومقاولي الباطن (أسماء ثابتة من الكود) */
+const TABLE_OWNERS: [string, string][] = [...Object.entries(CLIENT_DOC_OWNERS).map(([c, x]): [string, string] => [c, x.table]), ...SUB_OWNERS.map((c): [string, string] => [c, c.replace('-', '_')])];
+
 const RECORD_OWNERS = (ds: DataSource) => ds.query(`
   SELECT a.id, a.owner_collection AS c, a.owner_id AS o,
     CASE
       WHEN a.owner_collection IS NULL OR a.owner_id IS NULL THEN 'none'
       WHEN a.owner_collection = 'safety.items' THEN (CASE WHEN EXISTS (SELECT 1 FROM field_items f WHERE f.id::text = a.owner_id) THEN (CASE WHEN EXISTS (SELECT 1 FROM field_items f WHERE f.id::text = a.owner_id AND f.deleted_at IS NULL) THEN 'ok' ELSE 'deleted' END) ELSE 'missing' END)
-      WHEN a.owner_collection = 'project-steps' THEN (CASE WHEN EXISTS (SELECT 1 FROM legacy_records p WHERE p.collection = 'projects' AND p.id = regexp_replace(a.owner_id, ':[^:]*$', '')) THEN (CASE WHEN EXISTS (SELECT 1 FROM legacy_records p WHERE p.collection = 'projects' AND p.id = regexp_replace(a.owner_id, ':[^:]*$', '') AND p.deleted_at IS NULL) THEN 'ok' ELSE 'deleted' END) ELSE 'missing' END)
-      WHEN a.owner_collection = 'general-expenses' THEN (CASE WHEN EXISTS (SELECT 1 FROM general_expenses g WHERE g.id::text = a.owner_id) THEN 'ok' ELSE 'missing' END)
-      WHEN a.owner_collection = 'fixed-assets' THEN (CASE WHEN EXISTS (SELECT 1 FROM fixed_assets g WHERE g.id::text = a.owner_id) THEN 'ok' ELSE 'missing' END)
-      WHEN a.owner_collection = 'received-guarantees' THEN (CASE WHEN EXISTS (SELECT 1 FROM received_guarantees g WHERE g.id::text = a.owner_id) THEN 'ok' ELSE 'missing' END)
+      WHEN a.owner_collection = 'company.docs' THEN (CASE WHEN a.owner_id = ANY($1) THEN 'ok' ELSE 'missing' END)
+      WHEN a.owner_collection IN ('project-steps', 'safety.docs') THEN (CASE WHEN EXISTS (SELECT 1 FROM legacy_records p WHERE p.collection = 'projects' AND p.id = regexp_replace(a.owner_id, ':[^:]*$', '')) THEN (CASE WHEN EXISTS (SELECT 1 FROM legacy_records p WHERE p.collection = 'projects' AND p.id = regexp_replace(a.owner_id, ':[^:]*$', '') AND p.deleted_at IS NULL) THEN 'ok' ELSE 'deleted' END) ELSE 'missing' END)
+      ${TABLE_OWNERS.map(([c, table]) => `WHEN a.owner_collection = '${c}' THEN (CASE WHEN EXISTS (SELECT 1 FROM ${table} g WHERE g.id::text = a.owner_id) THEN 'ok' ELSE 'missing' END)`).join('\n      ')}
       WHEN a.owner_collection = 'gl-journals' THEN (CASE WHEN EXISTS (SELECT 1 FROM gl_journals j WHERE j.id::text = a.owner_id) THEN 'ok' ELSE 'missing' END)
       WHEN a.owner_collection = 'stock.adjustments' THEN (CASE WHEN EXISTS (SELECT 1 FROM stock_adjustments s WHERE s.id::text = a.owner_id) THEN 'ok' ELSE 'missing' END)
       ELSE (CASE WHEN EXISTS (SELECT 1 FROM legacy_records r WHERE r.collection = a.owner_collection AND r.id = a.owner_id AND r.deleted_at IS NULL) THEN 'ok'
         WHEN EXISTS (SELECT 1 FROM legacy_records r WHERE r.collection = a.owner_collection AND r.id = a.owner_id) THEN 'deleted' ELSE 'missing' END)
     END AS owner
-  FROM attachments a WHERE a.deleted_at IS NULL`);
+  FROM attachments a WHERE a.deleted_at IS NULL`, [COMPANY_FOLDERS.map((f) => f.id)]);
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? walk(p) : [p]; });
@@ -81,8 +84,7 @@ export async function verifyAttachments(ds: DataSource, opts: VerifyOptions = {}
   let deletedOwner = 0;
   for (const r of (await RECORD_OWNERS(ds)) as { id: string; c: string | null; owner: string }[]) {
     if (r.owner === 'none') { flag('noOwner', r.id); continue; }
-    const known = r.c === 'safety.items' || r.c === 'stock.adjustments' || r.c === 'general-expenses' || r.c === 'gl-journals' || r.c === 'fixed-assets' || r.c === 'received-guarantees' || r.c === 'project-steps' || COLLECTIONS_MAP[r.c as string] === 'collection';
-    if (!known) flag('unknownOwnerType', r.id);
+    if (!knownOwner(r.c as string)) flag('unknownOwnerType', r.id);
     else if (r.owner === 'missing') flag('ownerMissing', r.id);
     else if (r.owner === 'deleted') deletedOwner++; // السجل محذوف حذف ناعم (ينفع يترجع) — المرفق محفوظ معاه، مش يتيم
   }

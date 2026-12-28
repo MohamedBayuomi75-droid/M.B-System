@@ -153,6 +153,7 @@ function build(): Record<RoleKey, Permissions> {
   }
   const viewer: Permissions = { editData: false, deleteData: false, manageUsers: false, pages: allPages(true, false, false, false) };
   viewer.pages['gl.activation'] = perm(false); // بوابة التفعيل للمدير المالي والأدمن بس
+  viewer.pages['company.docs'] = perm(false); // أوراق الشركة الرسمية للمدير المالي والأدمن بس
   return {
     admin: { editData: true, deleteData: true, manageUsers: true, pages: allPages(true, true, true, true) },
     hr: { editData: true, deleteData: true, manageUsers: false, pages: hrPages },

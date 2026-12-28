@@ -35,7 +35,7 @@ const grab = () => {
     cards: [...root.querySelectorAll('.stats-row .stat-card')].map((c) => [txt(c), c.classList.contains('debt')]),
     filters: [...root.querySelectorAll('.filters-bar select, .filters-bar input')].map((x) => [x.id, x.tagName === 'SELECT' ? [...x.options].map((o) => o.textContent.trim()) : x.type]),
     head: [...t.querySelectorAll('thead th')].map(txt),
-    rows: [...t.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td, i, all) => (i === all.length - 1 && all.length > 1 ? [...td.querySelectorAll('button, a')].map((b) => b.className.match(/btn-(ok|no|print|edit|del)-lv/)[1]).join(',') : txt(td)))),
+    rows: [...t.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td, i, all) => (i === all.length - 1 && all.length > 1 ? [...td.querySelectorAll('button, a')].map((b) => (b.className.match(/btn-(ok|no|print|edit|del)-lv/) || [0, 'attach'])[1]).join(',') : txt(td)))),
   };
 };
 const modalOf = () => ({

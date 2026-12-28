@@ -12,6 +12,7 @@ export class CreateAdjustmentDto {
   @ApiPropertyOptional({ description: 'للتحويل بس' }) @IsOptional() @IsString() @Length(1, 200) toLocationId?: string;
   @ApiProperty({ example: '12.5', description: 'نص عشري موجب حتى 5 خانات (B-26)' }) @Matches(QTY) qty: string;
   @ApiProperty() @IsString() @Length(3, 2000) reason: string;
+  @ApiPropertyOptional({ description: 'المشروع المرتبط (اختياري): مستندات التسوية بتظهر في مجلده. مالوش أثر على الكمية أو التكلفة' }) @IsOptional() @IsString() @Length(1, 200) projectId?: string;
 }
 export class UpdateAdjustmentDto {
   @ApiProperty() @IsInt() @Min(1) rowVersion: number;

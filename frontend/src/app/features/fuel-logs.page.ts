@@ -5,7 +5,8 @@ import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { fmtDate } from '../core/legacy-format';
 import { buildRows, exportReport } from '../core/report-export';
-import { errorMessage } from '../core/session.service';
+import { errorMessage, SessionService } from '../core/session.service';
+import { DocAttachComponent } from './client-tools';
 import { LegacyToast } from './legacy-toast';
 import { money } from './supplier-extras.shared';
 
@@ -36,7 +37,7 @@ export function mulDec(a: string, b: string): string {
  */
 @Component({
   selector: 'app-fuel-logs',
-  imports: [FormsModule],
+  imports: [FormsModule, DocAttachComponent],
   template: `
     <div class="page" id="fuelPage">
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
@@ -68,7 +69,7 @@ export function mulDec(a: string, b: string): string {
               <tr [attr.data-fl]="f.id">
                 <td>{{ fmtDate(f.date) }}</td><td>{{ f.equipmentName }}</td><td>{{ f.project }}</td><td>{{ f.driverName }}</td>
                 <td>{{ num(f.liters) }}</td><td>{{ num(f.hours) }}</td><td>{{ money(f.cost) }}</td>
-                <td style="white-space:nowrap;"><button type="button" class="btn btn-outline btn-sm btn-del-fl" [attr.data-id]="f.id" [disabled]="!d.can.delete || busy()" (click)="del(f)">حذف</button></td>
+                <td style="white-space:nowrap;"><app-doc-attach collection="fuelLogs" [recordId]="f.id" [canEdit]="canFiles" /> <button type="button" class="btn btn-outline btn-sm btn-del-fl" [attr.data-id]="f.id" [disabled]="!d.can.delete || busy()" (click)="del(f)">حذف</button></td>
               </tr>
             } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:24px;">لا سجلات وقود — اضغط «صرف وقود»</td></tr> }
           </tbody>
@@ -109,6 +110,8 @@ export function mulDec(a: string, b: string): string {
 })
 export class FuelLogsPage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly session = inject(SessionService);
+  readonly canFiles = this.session.can('equipment', 'edit') || this.session.can('drivers', 'edit');
   private readonly route = inject(ActivatedRoute);
   private readonly toast = new LegacyToast();
   readonly d = signal<R>(null); readonly opts = signal<R>(null); readonly error = signal(''); readonly busy = signal(false);

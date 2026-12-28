@@ -4,7 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { fmtDate } from '../core/legacy-format';
 import { exportReport } from '../core/report-export';
-import { errorMessage } from '../core/session.service';
+import { errorMessage, SessionService } from '../core/session.service';
+import { DocAttachComponent } from './client-tools';
 import { LegacyToast } from './legacy-toast';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -19,7 +20,7 @@ const PAGE = 50;
  */
 @Component({
   selector: 'app-transfers',
-  imports: [FormsModule],
+  imports: [FormsModule, DocAttachComponent],
   template: `
     <div class="page" id="transfersPage">
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
@@ -44,7 +45,7 @@ const PAGE = 50;
               <tr [attr.data-tr]="t.id">
                 <td>{{ fmtDate(t.date) }}</td><td>{{ t.kindLabel }}</td><td><strong>{{ t.name }}</strong></td>
                 <td>{{ t.fromProject || '—' }}</td><td>{{ t.toProject || '—' }}</td><td>{{ t.driverName || '—' }}</td><td>{{ t.reason }}</td>
-                <td style="white-space:nowrap;"><button type="button" class="btn btn-outline btn-sm btn-del-tr" [attr.data-id]="t.id" [disabled]="!d.can.delete || busy()" (click)="del(t)">🗑️</button></td>
+                <td style="white-space:nowrap;"><app-doc-attach collection="resourceTransfers" [recordId]="t.id" [canEdit]="canFiles" /> <button type="button" class="btn btn-outline btn-sm btn-del-tr" [attr.data-id]="t.id" [disabled]="!d.can.delete || busy()" (click)="del(t)">🗑️</button></td>
               </tr>
             } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:24px;">لا أوامر نقل</td></tr> }
           </tbody>
@@ -86,6 +87,8 @@ const PAGE = 50;
 })
 export class TransfersPage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly session = inject(SessionService);
+  readonly canFiles = this.session.can('transfers', 'edit');
   private readonly toast = new LegacyToast();
   readonly d = signal<R>(null);
   readonly opts = signal<R>(null);

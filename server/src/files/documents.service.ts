@@ -12,18 +12,20 @@ import { inProjectScope } from '../data/policy';
 import { DocPrefix, documentPrefix } from './doc-prefix';
 import { DocumentOwners, OwnerRow } from './document-owners';
 import {
-  ArchiveOverviewDto, DocumentDto, DocumentListDto, DocumentListQueryDto, DocumentTrashDto, DocumentVersionDto, FolderDetailDto, FolderDto, FolderListDto, FolderListQueryDto, FolderSubDto, FolderTargetDto, TrashQueryDto,
+  ArchiveOverviewDto, DocumentDto, DocumentListDto, DocumentListQueryDto, DocumentTrashDto, DocumentVersionDto, ExpirySummaryDto, FolderDetailDto, FolderDto, FolderListDto, FolderListQueryDto, FolderSubDto, FolderTargetDto, TrashQueryDto,
   UpdateDocumentDto,
 } from './documents.dto';
+import { daysLeft, EXPIRY_HORIZON_DAYS, ExpiryFilter, ExpiryState, expiryState, inExpiryFilter } from './expiry';
 import { COMPANY_FOLDERS, FolderKind, KIND_COLLECTION, KIND_PAGES, PARTY_SUBS, partySubOf, PREFIX_LABEL, SAFETY_FOLDERS, SECTIONS, sourceLabel } from './folder-rules';
 
 interface Row {
-  id: string; doc_no: string | null; version: number; filename: string; kind: string; size_bytes: string; doc_title: string | null; doc_type: string | null;
+  id: string; version_of: string | null; doc_no: string | null; version: number; filename: string; kind: string; size_bytes: string; doc_title: string | null; doc_type: string | null;
   issue_date: string | null; expiry_date: string | null; doc_date: string; owner_collection: string; owner_id: string; created_at: Date; deleted_at: Date | null; deleted_by: string | null;
 }
+export interface ExpiringDoc { id: string; root: string; docNo: string | null; prefix: DocPrefix; title: string; owner: string; source: string; expiryDate: string; state: ExpiryState; daysLeft: number }
 interface Doc { r: Row; o: OwnerRow }
 interface Folder { key: string; name: string; code: string }
-const COLS = `id, doc_no, version, filename, kind, size_bytes, doc_title, doc_type, to_char(issue_date, 'YYYY-MM-DD') AS issue_date,
+const COLS = `id, version_of, doc_no, version, filename, kind, size_bytes, doc_title, doc_type, to_char(issue_date, 'YYYY-MM-DD') AS issue_date,
   to_char(expiry_date, 'YYYY-MM-DD') AS expiry_date, to_char(coalesce(issue_date, (created_at AT TIME ZONE 'Africa/Cairo')::date), 'YYYY-MM-DD') AS doc_date,
   owner_collection, owner_id, created_at, deleted_at, deleted_by`;
 const LATEST = `content IS NOT NULL AND superseded_at IS NULL AND owner_collection IS NOT NULL`;
@@ -74,7 +76,10 @@ export class DocumentsService {
     return smartMatch(blob, q) || normAr(blob).includes(normAr(q));
   }
 
+  private async today(): Promise<string> { return (await this.ds.query(`SELECT to_char(now() AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD') AS d`))[0].d; }
+
   private async toDtos(user: AuthUser, docs: Doc[]): Promise<DocumentDto[]> {
+    const today = await this.today();
     const pairs = [...new Map(docs.map((d) => [ownerKey(d.r.owner_collection, d.r.owner_id), d.r])).values()];
     const locked: { c: string; o: string; locked: boolean }[] = pairs.length
       ? await this.ds.query(`SELECT c, o, attachment_locked(c, o) AS locked FROM unnest($1::text[], $2::text[]) AS x(c, o)`, [pairs.map((p) => p.owner_collection), pairs.map((p) => p.owner_id)]) : [];
@@ -85,7 +90,7 @@ export class DocumentsService {
       const isLocked = lock.get(ownerKey(r.owner_collection, r.owner_id)) ?? true;
       return {
         id: r.id, docNo: r.doc_no, prefix: this.prefixOf(r), version: r.version, filename: r.filename, kind: r.kind, size: Number(r.size_bytes),
-        title: r.doc_title, docType: r.doc_type, issueDate: r.issue_date, expiryDate: r.expiry_date, date: r.doc_date,
+        title: r.doc_title, docType: r.doc_type, issueDate: r.issue_date, expiryDate: r.expiry_date, expiry: expiryState(r.expiry_date, today), daysLeft: r.expiry_date ? daysLeft(r.expiry_date, today) : null, date: r.doc_date,
         collection: r.owner_collection, recordId: r.owner_id, source: sourceLabel(r.owner_collection), owner: o.name, projectIds: o.projects, folders: o.folders, protected: isLocked,
         can: { edit: this.owners.allows(user, r.owner_collection, o, 'write'), trash: (!isLocked || !!r.deleted_at) && this.owners.allows(user, r.owner_collection, o, 'delete') },
         createdAt: new Date(r.created_at).toISOString(), deletedAt: r.deleted_at ? new Date(r.deleted_at).toISOString() : null, deletedBy: r.deleted_by ? names.get(r.deleted_by) ?? null : null,
@@ -101,7 +106,7 @@ export class DocumentsService {
     if (q.recordId) add((n) => `owner_id = $${n}`, q.recordId);
     if (q.from) add((n) => `coalesce(issue_date, (created_at AT TIME ZONE 'Africa/Cairo')::date) >= $${n}::text::date`, this.day(q.from));
     if (q.to) add((n) => `coalesce(issue_date, (created_at AT TIME ZONE 'Africa/Cairo')::date) <= $${n}::text::date`, this.day(q.to));
-    let docs = await this.visible(user, where.join(' AND '), params);
+    let docs = q.expiry ? await this.expiringDocs(user, await this.today(), q.expiry as ExpiryFilter, where, params) : await this.visible(user, where.join(' AND '), params);
     if (q.section) docs = docs.filter((d) => this.inSection(d, q.section!));
     if (q.projectId) docs = docs.filter((d) => d.o.projects.includes(q.projectId!));
     if (q.folder) docs = docs.filter((d) => d.o.folders.includes(q.folder!));
@@ -115,6 +120,25 @@ export class DocumentsService {
   private day(d: string): string {
     if (new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) !== d) throw new BadRequestException({ statusCode: 400, code: 'BAD_DATE', message: 'تاريخ غير صحيح' });
     return d;
+  }
+
+  // ---------------- الصلاحية (تاريخ الانتهاء) ----------------
+  /** المستندات المنتهية والقريبة اللي المستخدم يقدر يفتحها، الأقرب انتهاءً الأول. ورق السجل الملغي أو الشخص اللي ساب الشغل مايتجددش، فمالوش تنبيه */
+  private async expiringDocs(user: AuthUser, today: string, filter: ExpiryFilter, where: string[] = [CURRENT], params: unknown[] = []): Promise<Doc[]> {
+    const docs = await this.visible(user, [...where, `expiry_date <= $${params.length + 1}::text::date + ${EXPIRY_HORIZON_DAYS}`].join(' AND '), [...params, today]);
+    return docs.filter((d) => !this.owners.retired(d.o) && inExpiryFilter(expiryState(d.r.expiry_date, today), filter)).sort((a, b) => a.r.expiry_date!.localeCompare(b.r.expiry_date!));
+  }
+  async expirySummary(user: AuthUser): Promise<ExpirySummaryDto> {
+    const today = await this.today(), docs = await this.expiringDocs(user, today, 'all');
+    const count = (xs: Doc[]) => { const n = (f: ExpiryFilter) => xs.filter((d) => inExpiryFilter(expiryState(d.r.expiry_date, today), f)).length; return { expired: n('expired'), in30: n('30'), in60: n('60') }; };
+    const sections = SECTIONS.map(({ id }) => ({ id, xs: docs.filter((d) => this.inSection(d, id)) })).filter((x) => x.xs.length);
+    return { today, ...count(docs), sections: sections.map(({ id, xs }) => ({ id, ...count(xs) })) };
+  }
+  /** لمركز التنبيهات والجرس: نفس القايمة ونفس الصلاحية */
+  async expiring(user: AuthUser, today: string): Promise<ExpiringDoc[]> {
+    return (await this.expiringDocs(user, today, 'all')).map(({ r, o }) => ({
+      id: r.id, root: r.version_of ?? r.id, docNo: r.doc_no, prefix: this.prefixOf(r), title: r.doc_title || r.doc_type || r.filename, owner: o.name, source: sourceLabel(r.owner_collection), expiryDate: r.expiry_date!, state: expiryState(r.expiry_date, today)!, daysLeft: daysLeft(r.expiry_date!, today),
+    }));
   }
 
   // ---------------- الأقسام والمجلدات ----------------
@@ -178,7 +202,7 @@ export class DocumentsService {
         `SELECT id::text AS id, code, title, project_id, status FROM subcontractor_contracts WHERE subcontractor_id::text = $1 ORDER BY contract_date DESC, code`, [id]);
       const projects = new Map((await sharedRows(this.ds, 'projects')).map((p) => [p.id, s((p.data as Record<string, unknown>).name) || p.id]));
       const mine = contracts.filter((c) => user.role === 'admin' || !user.projectScope || user.projectScope.includes(c.project_id));
-      subs = [{ id: 'papers', label: 'أوراق المقاول', docs: count('papers') }, ...[...new Set(mine.map((c) => c.project_id))].map((p) => ({ id: p, label: projects.get(p) ?? p, docs: count(p) }))];
+      subs = [{ id: 'papers', label: 'أوراق المقاول', docs: count('papers') }, ...(count('payments') ? [{ id: 'payments', label: 'الدفعات', docs: count('payments') }] : []), ...[...new Set(mine.map((c) => c.project_id))].map((p) => ({ id: p, label: projects.get(p) ?? p, docs: count(p) }))];
       target('subcontractors', id, 'أوراق المقاول', 'papers');
       mine.filter((c) => c.status !== 'ملغي').forEach((c) => target('subcontractor-contracts', c.id, `عقد ${c.code} — ${projects.get(c.project_id) ?? c.project_id}`, c.project_id));
     } else {

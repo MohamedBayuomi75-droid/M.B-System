@@ -97,7 +97,7 @@ describe('13M.4d fuel + HR archive', () => {
     expect(wk).toMatchObject({ people: 2, files: 2 }); // بطاقة + عقد (النسخة بنفس المسار ما بتتعدّش)
     expect(k.kinds.map((x: { id: string }) => x.id)).toEqual(['employee', 'supervisor', 'worker', 'driver', 'equipment', 'project']);
     expect(k.trash).toBe(2);
-    expect(k.can).toEqual({ edit: true, purge: true });
+    expect(k.can).toEqual({ edit: true });
 
     const s = (await t.http().get('/api/v1/hr-archive/sections?kind=worker').set(bearer(admin)).expect(200)).body;
     expect(s.all).toEqual({ count: 2, files: 2 });
@@ -118,7 +118,7 @@ describe('13M.4d fuel + HR archive', () => {
     expect((await t.http().get('/api/v1/hr-archive/folder/robot/w1').set(bearer(admin))).status).toBe(404);
   });
 
-  it('archive trash: list, restore (entity exists / entity recreated), purge admin-only + audit, scope & permissions', async () => {
+  it('archive trash: list, restore (entity exists / entity recreated), never purged, scope & permissions', async () => {
     const tr = (await t.http().get('/api/v1/hr-archive/trash').set(bearer(admin)).expect(200)).body;
     expect(tr.list.map((x: { id: string }) => x.id)).toEqual(['tr2', 'tr1']); // الأحدث أولًا
     expect(tr.list[1]).toMatchObject({ name: 'عامل محذوف', files: 1, sectionName: 'عمالة عامة' });
@@ -135,21 +135,15 @@ describe('13M.4d fuel + HR archive', () => {
     const [au] = await t.ds.query(`SELECT details FROM audit_log WHERE action = 'ui' ORDER BY at DESC LIMIT 1`);
     expect(au.details).toMatchObject({ action: 'استرجاع من سلة الأرشيف', details: 'عامل محذوف' });
 
-    // عنصر جديد في السلة للحذف النهائي والصلاحيات
+    // عنصر جديد في السلة: مفيش حذف نهائي لأي حد، ولا مدير النظام
     expect((await sync(t, admin, { changes: [up('archiveTrash', 'tr3', { kind: 'driver', personId: 'd1', name: 'سواق أول', code: 'DRV-001', deletedAt: '2026-04-01T00:00:00Z', attachments: [] })] })).status).toBe(200);
     const v = await newUser(t, admin, 'ar_viewer', 'viewer');
     const vt = (await t.http().get('/api/v1/hr-archive/trash').set(bearer(v.token)).expect(200)).body;
-    expect(vt.can).toEqual({ edit: false, purge: false });
+    expect(vt.can).toEqual({ edit: false });
     expect((await t.http().post('/api/v1/hr-archive/trash/tr3/restore').set(bearer(v.token))).status).toBe(403);
-    expect((await t.http().delete('/api/v1/hr-archive/trash/tr3').set(bearer(v.token))).status).toBe(403);
-    const hr = await newUser(t, admin, 'ar_hr', 'hr'); // يقدر يعدّل الأرشيف بس مش مدير نظام
-    expect((await t.http().delete('/api/v1/hr-archive/trash/tr3').set(bearer(hr.token))).status).toBe(403);
+    const hr = await newUser(t, admin, 'ar_hr', 'hr');
+    for (const tok of [v.token, hr.token, admin]) expect((await t.http().delete('/api/v1/hr-archive/trash/tr3').set(bearer(tok))).status).toBe(404); // المسار نفسه مش موجود
     expect((await rec('archiveTrash', 'tr3')).deleted_at).toBeNull();
-    await t.http().delete('/api/v1/hr-archive/trash/tr3').set(bearer(admin)).expect(200);
-    expect((await rec('archiveTrash', 'tr3')).deleted_at).not.toBeNull(); // حذف ناعم
-    const [au2] = await t.ds.query(`SELECT details FROM audit_log WHERE action = 'ui' ORDER BY at DESC LIMIT 1`);
-    expect(au2.details).toMatchObject({ action: 'حذف نهائي من سلة الأرشيف' });
-    expect((await t.http().delete('/api/v1/hr-archive/trash/tr3').set(bearer(admin))).status).toBe(404);
 
     const none = await newUser(t, admin, 'ar_none', 'custom');
     for (const u of ['/api/v1/hr-archive', '/api/v1/hr-archive/trash', '/api/v1/hr-archive/people?kind=worker']) expect((await t.http().get(u).set(bearer(none.token))).status).toBe(403);

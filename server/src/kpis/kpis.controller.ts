@@ -50,7 +50,7 @@ export class ReportsController {
 @Controller('v1/alerts')
 export class AlertsController {
   constructor(private readonly svc: AlertsService) {}
-  @Get() @ApiHeader(LOAD_HEADER) @ApiOperation({ summary: 'التنبيهات: الميزانية، ومستحقات الموردين القديمة، والاعتمادات المتأخرة، وخطوات المشاريع، وبنود السلامة والجودة، ومستندات الأشخاص، والأصناف تحت الحد الأدنى — كل قاعدة بصلاحية مصدرها' })
+  @Get() @ApiHeader(LOAD_HEADER) @ApiOperation({ summary: 'التنبيهات: الميزانية، ومستحقات الموردين القديمة، والاعتمادات المتأخرة، وخطوات المشاريع، وبنود السلامة والجودة، ومستندات الأشخاص، ومستندات الأرشيف المنتهية والقريبة من الانتهاء، والأصناف تحت الحد الأدنى — كل قاعدة بصلاحية مصدرها' })
   list(@CurrentUser() u: AuthUser, @Query() q: AlertsQuery, @Headers('x-load-id') load?: string) { this.svc.bindLoad(u, load); return this.svc.list(u, q); }
   @Put('thresholds') @ApiOperation({ summary: 'حفظ حدود التنبيهات في الإعدادات (المدير أو المدير المالي)' })
   thresholds(@CurrentUser() u: AuthUser, @Body() dto: ThresholdsDto) { return this.svc.saveThresholds(u, dto); }

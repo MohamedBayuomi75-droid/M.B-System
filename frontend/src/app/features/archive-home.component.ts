@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, effect, inject, OnInit, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -8,7 +8,7 @@ import { ARCHIVE_SECTIONS, REGISTER_SECTIONS } from '../core/archive-sections';
 import { fmtDate } from '../core/legacy-format';
 import { NavService } from '../core/nav.service';
 import { SessionService } from '../core/session.service';
-import { ArchiveOverview, DocPage, DOCS_API, Folder } from './archive.shared';
+import { ArchiveOverview, DocPage, DOCS_API, ExpirySummary, Folder } from './archive.shared';
 import { BOARD_LOOK, SECTION_LOOK } from './board-look';
 import { Board, BoardChip, BoardsComponent } from './boards.component';
 import { DocumentListComponent } from './document-list.component';
@@ -16,6 +16,8 @@ import { MbOption, MbSelectComponent } from './mb-select.component';
 
 const FIELDS = ['q', 'section', 'projectId', 'docType', 'from', 'to'] as const;
 type Filters = Record<(typeof FIELDS)[number], string>;
+/** تبويب الصلاحية: القسم والمدة */
+type ExpiryFilters = Record<'state' | 'dept', string>;
 const EMPTY: Filters = { q: '', section: '', projectId: '', docType: '', from: '', to: '' };
 /** صفحات الأرشيف الأقدم اللي بقت جوه كارت القسم بتاعها */
 const INSIDE: Record<string, string> = { 'ledger.archive': 'archive.supply', 'warehouses.archive': 'archive.supply' };
@@ -29,7 +31,29 @@ const INSIDE: Record<string, string> = { 'ledger.archive': 'archive.supply', 'wa
   imports: [FormsModule, BoardsComponent, DocumentListComponent, MbSelectComponent],
   styles: ':host { display: block; }',
   template: `
-    <app-boards [icon]="look[0]" heading="الأرشيف" [sub]="look[1]" [boards]="active() ? null : cards()">
+    <app-boards [icon]="look[0]" heading="الأرشيف" [sub]="look[1]" [boards]="view() === 'expiry' || active() ? null : cards()">
+      @if (expiry(); as s) {
+        <div class="arc arc-tabs" id="arcViews" role="tablist">
+          <button type="button" role="tab" class="btn btn-sm" data-view="sections" [attr.aria-selected]="view() === 'sections'" [class.btn-primary]="view() === 'sections'" [class.btn-outline]="view() !== 'sections'" (click)="show('sections')">أقسام الأرشيف</button>
+          <button type="button" role="tab" class="btn btn-sm" data-view="expiry" [attr.aria-selected]="view() === 'expiry'" [class.btn-primary]="view() === 'expiry'" [class.btn-outline]="view() !== 'expiry'" (click)="show('expiry')">المستندات القريبة من الانتهاء والمنتهية ({{ s.expired + s.in60 }})</button>
+        </div>
+      }
+      @if (view() === 'expiry') {
+        <div class="arc" id="arcExpiry">
+          <div class="arc-stats">
+            @for (c of expiryCards(); track c.id) {
+              <button type="button" class="arc-stat" [attr.data-state]="c.id" [attr.aria-pressed]="x.state === c.id" (click)="x.state = x.state === c.id ? '' : c.id; applyExpiry()"><b>{{ c.count }}</b><span>{{ c.label }}</span></button>
+            }
+          </div>
+          <div class="arc-search">
+            <label class="arc-f arc-grow"><span>بحث</span><input type="search" class="input" id="arcExpQ" placeholder="رقم المستند أو اسمه أو صاحبه" [(ngModel)]="f.q" (ngModelChange)="soon()" /></label>
+            <label class="arc-f"><span>القسم</span><mb-select inputId="arcExpDept" ariaLabel="القسم" [options]="expiryDepts()" [(ngModel)]="x.dept" (ngModelChange)="applyExpiry()" /></label>
+            <label class="arc-f"><span>المدة</span><mb-select inputId="arcExpState" ariaLabel="المدة" [options]="states" [(ngModel)]="x.state" (ngModelChange)="applyExpiry()" /></label>
+          </div>
+          <p class="arc-count">«خلال 60 يوماً» بتشمل اللي هينتهي خلال 30. لما المستند يتجدد: ارفع إصدار أحدث، وبعدها غيّر تاريخ الانتهاء من «تعديل البيانات».</p>
+          <app-doc-list [query]="expiryQuery()" empty="مفيش مستندات منتهية أو قريبة من الانتهاء" (changed)="count()" />
+        </div>
+      } @else {
       <div class="arc arc-search" id="arcSearchBar">
         <label class="arc-f arc-grow"><span>بحث</span><input type="search" class="input" id="arcQ" placeholder="رقم المستند أو اسمه أو صاحبه" [(ngModel)]="f.q" (ngModelChange)="soon()" /></label>
         <label class="arc-f"><span>القسم</span><mb-select inputId="arcSection" ariaLabel="القسم" [options]="sections()" [(ngModel)]="f.section" (ngModelChange)="apply()" /></label>
@@ -40,6 +64,7 @@ const INSIDE: Record<string, string> = { 'ledger.archive': 'archive.supply', 'wa
         @if (active()) { <button type="button" class="btn btn-outline" id="arcClear" (click)="clear()">مسح البحث</button> }
       </div>
       @if (active(); as a) { <div class="arc" id="arcResults"><app-doc-list [query]="a" empty="مفيش مستندات مطابقة للبحث" (loaded)="onLoaded($event)" (changed)="count()" /></div> }
+      }
     </app-boards>`,
 })
 export class ArchiveHomeComponent implements OnInit {
@@ -51,11 +76,37 @@ export class ArchiveHomeComponent implements OnInit {
   private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
   readonly look = SECTION_LOOK['archive'];
   readonly overview = signal<ArchiveOverview | null>(null);
+  readonly expiry = signal<ExpirySummary | null>(null);
   readonly projects = signal<MbOption[]>([]);
   private readonly docTypes = signal<string[]>([]);
   private readonly hrTrash = signal<number | null>(null);
   private timer: ReturnType<typeof setTimeout> | undefined;
   f: Filters = { ...EMPTY };
+  x: ExpiryFilters = { state: '', dept: '' };
+  readonly view = computed<'sections' | 'expiry'>(() => (this.params().get('view') === 'expiry' ? 'expiry' : 'sections'));
+  readonly states: MbOption[] = [{ value: '', label: 'كل المدد' }, { value: 'expired', label: 'منتهية الصلاحية' }, { value: '30', label: 'تنتهي خلال 30 يوماً' }, { value: '60', label: 'تنتهي خلال 60 يوماً' }];
+  readonly expiryQuery = computed<Record<string, string>>(() => {
+    const p = this.params(), out: Record<string, string> = { expiry: p.get('state') || 'all' };
+    if (p.get('dept')) out['section'] = p.get('dept')!;
+    if (p.get('q')?.trim()) out['q'] = p.get('q')!.trim();
+    return out;
+  });
+  /** أرقام القسم المختار، أو كل الأقسام */
+  readonly expiryCards = computed(() => {
+    const s = this.expiry(), dept = this.params().get('dept'), n = dept ? s?.sections.find((v) => v.id === dept) : s;
+    return [{ id: 'expired', label: 'منتهية الصلاحية', count: n?.expired ?? 0 }, { id: '30', label: 'تنتهي خلال 30 يوماً', count: n?.in30 ?? 0 }, { id: '60', label: 'تنتهي خلال 60 يوماً', count: n?.in60 ?? 0 }];
+  });
+  readonly expiryDepts = computed<MbOption[]>(() => [{ value: '', label: 'كل الأقسام' }, ...REGISTER_SECTIONS.flatMap((r) => (this.expiry()?.sections ?? []).filter((v) => v.id === r.id).map((v) => ({ value: v.id, label: r.label, count: v.expired + v.in60 })))]);
+
+  constructor() {
+    // الرابط هو المصدر (التنبيه أو الرجوع بيغيّره والصفحة مفتوحة)؛ وطول ما المستخدم بيكتب ماحدش يكتب فوقه
+    effect(() => {
+      const p = this.params();
+      if (this.timer) return;
+      for (const k of FIELDS) if (this.f[k].trim() !== (p.get(k) ?? '')) this.f[k] = p.get(k) ?? '';
+      this.x = { state: p.get('state') ?? '', dept: p.get('dept') ?? '' };
+    });
+  }
 
   /** الفلاتر المكتوبة في الرابط؛ null = مفيش بحث (الكروت) */
   readonly active = computed<Record<string, string> | null>(() => {
@@ -81,20 +132,27 @@ export class ArchiveHomeComponent implements OnInit {
   });
 
   ngOnInit() {
-    const p = this.route.snapshot.queryParamMap;
-    for (const k of FIELDS) this.f[k] = p.get(k) ?? '';
     void this.count();
     if (this.session.can('projects', 'view')) void this.soft<{ items: Folder[] }>(`${DOCS_API}/folders?kind=project`).then((r) => { if (r?.items.length) this.projects.set([{ value: '', label: 'كل المشاريع' }, ...r.items.map((x) => ({ value: x.key.slice('project:'.length), label: x.name, count: x.docs }))]); });
     if (this.session.can('archive', 'view')) void this.soft<{ trash: number }>('/api/v1/hr-archive').then((r) => r && this.hrTrash.set(r.trash));
   }
   /** الأعداد إضافة للعرض: لو الطلب فشل الكروت بتظهر من غير أرقام */
   private async soft<T>(url: string): Promise<T | null> { try { return await firstValueFrom(this.http.get<T>(url)); } catch { return null; } }
-  async count() { const o = await this.soft<ArchiveOverview>(`${DOCS_API}/overview`); if (o) this.overview.set(o); }
+  async count() {
+    const [o, x] = await Promise.all([this.soft<ArchiveOverview>(`${DOCS_API}/overview`), this.soft<ExpirySummary>(`${DOCS_API}/expiry`)]);
+    if (o) this.overview.set(o); if (x) this.expiry.set(x);
+  }
   onLoaded(d: DocPage) { this.docTypes.set(d.docTypes); }
   text(v: string) { return fmtDate(v) || 'يوم/شهر/سنة'; }
-  soon() { clearTimeout(this.timer); this.timer = setTimeout(() => this.apply(), 350); }
+  soon() { this.stop(); this.timer = setTimeout(() => (this.view() === 'expiry' ? this.applyExpiry() : this.apply()), 350); }
+  private stop() { clearTimeout(this.timer); this.timer = undefined; }
+  show(view: 'sections' | 'expiry') { this.stop(); void this.router.navigate([], { relativeTo: this.route, queryParams: view === 'expiry' ? { view } : {} }); }
+  applyExpiry() {
+    this.stop();
+    void this.router.navigate([], { relativeTo: this.route, queryParams: { view: 'expiry', q: this.f.q.trim() || null, state: this.x.state || null, dept: this.x.dept || null }, replaceUrl: true });
+  }
   apply() {
-    clearTimeout(this.timer);
+    this.stop();
     const queryParams = Object.fromEntries(FIELDS.map((k) => [k, this.f[k].trim() || null]));
     void this.router.navigate([], { relativeTo: this.route, queryParams, replaceUrl: !!this.active() });
   }

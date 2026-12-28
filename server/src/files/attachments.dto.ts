@@ -30,4 +30,8 @@ export class AttachmentDto {
   @ApiProperty({ nullable: true, description: 'معرّف الإصدار الأول' }) versionOf: string | null;
   @ApiProperty({ nullable: true }) supersededAt: string | null;
   @ApiProperty({ nullable: true, example: 'SUP-2027-000001', description: 'رقم المستند الثابت في السجل المركزي' }) docNo: string | null;
+  @ApiProperty({ nullable: true }) title: string | null;
+  @ApiProperty({ nullable: true }) docType: string | null;
+  @ApiProperty({ nullable: true, example: '2027-01-01' }) issueDate: string | null;
+  @ApiProperty({ nullable: true, example: '2027-12-31' }) expiryDate: string | null;
 }

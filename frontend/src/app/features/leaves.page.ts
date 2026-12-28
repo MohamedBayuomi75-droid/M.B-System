@@ -1,6 +1,6 @@
 import { RouterLink } from '@angular/router';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { PageToolsComponent } from './client-tools';
+import { DocAttachComponent, PageToolsComponent } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -36,7 +36,7 @@ function calcLeaveDays(from: string, to: string, excludeFridays: boolean): numbe
  */
 @Component({
   selector: 'app-leaves',
-  imports: [RouterLink, FormsModule, PageToolsComponent],
+  imports: [RouterLink, FormsModule, PageToolsComponent, DocAttachComponent],
   template: `
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
@@ -88,6 +88,7 @@ function calcLeaveDays(from: string, to: string, excludeFridays: boolean): numbe
                   <button type="button" class="btn btn-outline btn-sm btn-ok-lv" [attr.data-id]="l.id" title="موافقة" (click)="decide(l, 'approve')">✓</button>
                   <button type="button" class="btn btn-outline btn-sm btn-no-lv" [attr.data-id]="l.id" title="رفض" (click)="decide(l, 'reject')">✗</button>
                 }
+                @if (canEdit || canSeeFiles) { <app-doc-attach collection="leaves" [recordId]="l.id" [canEdit]="canEdit" /> }
                 <button type="button" class="btn btn-outline btn-sm btn-print-lv" [attr.data-id]="l.id" title="طباعة نموذج الإجازة" (click)="printLeave(l)">🧾</button>
                 <button type="button" class="btn btn-outline btn-sm btn-edit-lv" [attr.data-id]="l.id" [disabled]="!canEdit" (click)="openEdit(l)">✏️</button>
                 <button type="button" class="btn btn-outline btn-sm btn-del-lv" [attr.data-id]="l.id" [disabled]="!canDelete" (click)="askDelete(l)">🗑️</button>
@@ -164,6 +165,8 @@ export class LeavesPage implements OnInit {
   private readonly toast = new LegacyToast();
   readonly canAdd = this.session.can('leaves', 'add');
   readonly canEdit = this.session.can('leaves', 'edit');
+  /** مستندات العاملين: لصاحب التعديل أو أرشيف الموارد البشرية (نفس قاعدة السيرفر) */
+  readonly canSeeFiles = this.session.can('archive');
   readonly canDelete = this.session.can('leaves', 'delete');
   readonly pageSize = PAGE_SIZE;
   /** المكتوب في الفلاتر (draft) — بيتطبّق بزرار «تطبيق» بس */
