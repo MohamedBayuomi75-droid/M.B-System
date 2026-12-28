@@ -47,9 +47,9 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   await Promise.all([resp(/withholding/), page.selectOption('#rpYear', '2027')]); await settle();
   await Promise.all([resp(/withholding/), page.click('#rpPeriods [data-period="Q1"]')]); await settle();
   eq(await ids('#rpTable'), ['i1', 'i2'], 'فواتير الخصم بس، من غير المرتجع، الأقدم أولاً');
-  eq(await txt('[data-stat="count"]'), '٢', 'العدد');
-  eq(await txt('[data-stat="withheld"]'), (25).toLocaleString('ar-EG'), 'المخصوم = 10 + (20 − 5)');
-  eq(await txt('#rpTable tr[data-id="i2"] [data-col="noticeWithheld"]').then((s) => s.replace(/[^\d٠-٩.,٫]/g, '')), (15).toLocaleString('ar-EG'), 'مخصوم إشعار F-2 بعد المرتجع');
+  eq(await txt('[data-stat="count"]'), '2', 'العدد');
+  eq(await txt('[data-stat="withheld"]'), (25).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ج.م', 'المخصوم = 10 + (20 − 5)');
+  eq(await txt('#rpTable tr[data-id="i2"] [data-col="noticeWithheld"]').then((s) => s.replace(/[^\d٠-٩.,٫]/g, '')), (15).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), 'مخصوم إشعار F-2 بعد المرتجع');
   await Promise.all([resp(/withholding/), page.click('#rpPeriods [data-period="ALL"]')]); await settle();
   eq((await ids('#rpTable')).length, 3, 'السنة كاملة');
   await Promise.all([resp(/withholding/), page.selectOption('#rpSupplier', 'sx2')]); await settle();
@@ -62,7 +62,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   await Promise.all([resp(/periodic/), page.selectOption('#rpYear', '2027')]); await settle();
   await Promise.all([resp(/periodic/), page.click('#rpPeriods [data-period="Q1"]')]); await settle();
   eq((await ids('#rpTable')).sort(), ['i1', 'i2', 'r1'], 'كل فواتير الربع ومرتجعاته');
-  eq(await txt('[data-stat="net"]'), (990 + 2260 - 495).toLocaleString('ar-EG'), 'الصافي بعد المرتجعات');
+  eq(await txt('[data-stat="net"]'), (990 + 2260 - 495).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), 'الصافي بعد المرتجعات');
   await Promise.all([resp(/periodic/), page.selectOption('#rpKind', 'return')]); await settle();
   eq(await ids('#rpTable'), ['r1'], 'المرتجعات فقط');
   ok(await page.$('#rpExport'), 'زرار التصدير');
@@ -70,7 +70,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   console.log('[13م.3] أرشيف الموردين');
   await page.goto(url + '/app/supplier-archive'); await page.waitForSelector('#arSuppliers .cat-card');
   ok(await navHas('supplier-archive'), 'القايمة: الرابط بيفتح /app/supplier-archive');
-  eq(await txt('#arSuppliers [data-supplier="sx1"] [data-c="invoices"]'), '📄 ٣', 'عدد فواتير المورد في المجلد');
+  eq(await txt('#arSuppliers [data-supplier="sx1"] [data-c="invoices"]'), '📄 3', 'عدد فواتير المورد في المجلد');
   await Promise.all([resp(/supplier-archive/), page.fill('#arSearch', 'F-2').then(() => page.press('#arSearch', 'Enter'))]); await settle();
   eq(await page.$$eval('#arSuppliers .cat-card', (x) => x.map((e) => e.getAttribute('data-supplier'))), ['sx1'], 'البحث برقم فاتورة');
   await Promise.all([resp(/supplier-archive\/sx1/), page.click('#arSuppliers [data-supplier="sx1"]')]); await page.waitForSelector('#arSubs');

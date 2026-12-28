@@ -1,14 +1,16 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { fmtDate } from '../core/legacy-format';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { exportReport } from '../core/report-export';
 import { errorMessage } from '../core/session.service';
+import { DayPipe } from '../core/display.pipes';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
-const qty = (n: unknown) => (n === null || n === undefined ? '—' : (Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 3 }));
+const qty = (n: unknown) => (n === null || n === undefined ? '—' : (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 3 }));
 
 /**
  * تقرير المخازن (11.4، DEC-0150): لكل صنف — حركة الفترة (أول المدة، والوارد، والمنصرف، والتسويات، والتحويلات، وآخر المدة)، والرصيد الحالي
@@ -17,7 +19,7 @@ const qty = (n: unknown) => (n === null || n === undefined ? '—' : (Number(n) 
  */
 @Component({
   selector: 'app-warehouses-report',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, DayPipe],
   template: `
     <div class="page-header">
       <div><h2 class="page-title">📄 تقرير المخازن</h2>
@@ -38,7 +40,7 @@ const qty = (n: unknown) => (n === null || n === undefined ? '—' : (Number(n) 
     </div>
     @if (error()) { <div class="alert alert-danger" id="wrError">{{ error() }}</div> }
     @if (r(); as d) {
-      <p style="font-size:12px;color:#666;margin:0 0 8px;" id="wrFilter">الحركة «في الفترة»: {{ d.filter.from }} ← {{ d.filter.to }} · الرصيد والحد الأدنى لحد النهارده ({{ d.today }})@if (d.filter.locationName) { · {{ d.filter.locationName }} }</p>
+      <p style="font-size:12px;color:#666;margin:0 0 8px;" id="wrFilter">الحركة «في الفترة»: {{ d.filter.from | day }} ← {{ d.filter.to | day }} · الرصيد والحد الأدنى لحد النهارده ({{ d.today }})@if (d.filter.locationName) { · {{ d.filter.locationName }} }</p>
       <div class="stats-row" id="wrCards" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:12px;">
         <div class="stat-card" data-k="items"><div class="num">{{ qty(d.totals.items) }}</div><div class="lbl">الأصناف</div></div>
         <div class="stat-card" data-k="belowMin" [class.debt]="d.totals.belowMin > 0"><div class="num">{{ qty(d.totals.belowMin) }}</div><div class="lbl">تحت الحد الأدنى (كل المخازن)</div></div>
@@ -102,7 +104,7 @@ export class WarehousesReportPage implements OnInit {
       const head = ['الكود', 'الصنف', 'الوحدة', 'أول المدة', 'وارد', 'منصرف', 'تسوية +', 'تسوية −', ...(loc ? ['تحويل وارد', 'تحويل منصرف'] : []), 'آخر المدة', 'الرصيد الحالي', 'المحجوز', 'المتاح', 'الحد الأدنى', 'تحت الحد', 'العجز', 'حركات الفترة'];
       const rows = this.shown().map((x: P) => [x.code, x.name, x.unit, x.opening, x.in, x.out, x.adjIn, x.adjOut, ...(loc ? [x.trIn, x.trOut] : []), x.closing, x.qty, x.reserved, x.available,
         x.minQty ?? '', x.belowMin ? 'نعم' : '', x.belowMin ? x.shortage : '', x.moves]);
-      await exportReport({ title: `تقرير المخازن — الفترة ${d.filter.from} ← ${d.filter.to}${loc ? ' — ' + d.filter.locationName : ' — كل المخازن'} — اتحسب ${d.asOf}`, sheet: 'المخازن',
+      await exportReport({ title: `تقرير المخازن — الفترة ${fmtDate(d.filter.from)} ← ${fmtDate(d.filter.to)}${loc ? ' — ' + d.filter.locationName : ' — كل المخازن'} — اتحسب ${d.asOf}`, sheet: 'المخازن',
         file: `warehouses-report-${d.filter.from}-${d.filter.to}.xlsx`, head, rows, wide: [1] });
     } catch (err) { this.error.set(errorMessage(err, 'تعذّر التصدير')); }
   }

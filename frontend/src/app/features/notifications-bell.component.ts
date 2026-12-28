@@ -54,7 +54,7 @@ export class NotificationsBellComponent implements OnInit, OnDestroy {
   readonly alerts = signal<Alerts | null>(null);
   /** العدد على الجرس: التنبيهات + الإشعارات اللي ما اتقرتش */
   readonly count = computed(() => (this.alerts()?.totals.total ?? 0) + this.unread());
-  n(v: number) { return v.toLocaleString('ar-EG'); }
+  n(v: number) { return v.toLocaleString('en-US'); }
   private timer?: ReturnType<typeof setInterval>;
   ngOnInit() { void this.load(); this.timer = setInterval(() => void this.load(), 60_000); }
   ngOnDestroy() { clearInterval(this.timer); }

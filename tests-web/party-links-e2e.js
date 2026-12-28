@@ -33,7 +33,7 @@ function png() {
   const [xd] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.click('.pt-xlsx')]); ok(xd.suggestedFilename().length > 0, 'تنزيل Excel العملاء');
   const href = await page.getAttribute('.btn-view-cust', 'href'); ok(/\/app\/client-accounts\?customerId=cu1/.test(href), 'زر التفاصيل بيفتح كشف الحساب الداخلي');
   await page.click('.btn-edit-cust'); await page.waitForSelector('#cusAttachments #attUpload', { state: 'attached' });
-  await page.setInputFiles('#attUpload', { name: 'cust-id.png', mimeType: 'image/png', buffer: png() }); await settle(900);
+  await page.setInputFiles('#attUpload', { name: 'cust-id.png', mimeType: 'image/png', buffer: png() }); await page.waitForFunction(() => /cust-id.png/.test(document.querySelector('#attList')?.innerText || ''), null, { timeout: 15000 }).catch(() => {});
   ok((await page.innerText('#attList')).includes('cust-id.png'), 'مرفق العميل اترفع من الصفحة');
   await page.goto(url + '/app/client-accounts?customerId=cu1'); await page.waitForSelector('#acClosing', { timeout: 20000 });
   ok((await page.$('#acClosing')) !== null, 'كشف الحساب اتفتح على العميل من الرابط');
@@ -43,8 +43,8 @@ function png() {
   await page.click('#supList .supplier-item'); await page.waitForSelector('#supStatementPdf');
   ok(/supplier-statement\?supplierId=su1/.test(await page.getAttribute('#supStatementPdf', 'href')), 'كشف الحساب داخلي');
   ok(/supplier-invoices\?supplierId=su1/.test(await page.getAttribute('#supTabInvoices', 'href')) && /supplier-payments\?supplierId=su1/.test(await page.getAttribute('#supTabPayments', 'href')), 'تبويب الفواتير والدفعات داخلي');
-  await page.waitForSelector('#supForm app-attachments #attUpload', { state: 'attached' });
-  await page.setInputFiles('#attUpload', { name: 'sup-doc.png', mimeType: 'image/png', buffer: png() }); await settle(900);
+  await page.waitForSelector('#supCard app-attachments #attUpload', { state: 'attached' });
+  await page.setInputFiles('#attUpload', { name: 'sup-doc.png', mimeType: 'image/png', buffer: png() }); await page.waitForFunction(() => /sup-doc.png/.test(document.querySelector('#attList')?.innerText || ''), null, { timeout: 15000 }).catch(() => {});
   ok((await page.innerText('#attList')).includes('sup-doc.png'), 'مرفق المورد اترفع');
   await page.goto(url + '/app/supplier-statement?supplierId=su1'); await page.waitForSelector('#stTable', { timeout: 20000 }); await settle(400);
   ok((await page.$('#printStatementPageBtn')) !== null && (await page.$('.pt-xlsx')) !== null, 'طباعة وExcel في كشف المورد');

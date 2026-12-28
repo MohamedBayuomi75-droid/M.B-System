@@ -29,7 +29,7 @@ const API = '/api/v1/client-certificates';
     <div class="page" id="crPage">
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
         <div><h2 class="page-title" style="margin:0;">🧾 مستخلصات العملاء</h2><p class="page-sub" style="margin:4px 0 0;">مستخلصات تراكمية على العقود</p></div>
-        <app-page-tools [spec]="toolsSpec()" /> <button type="button" class="btn btn-primary" id="btnNewCert" [disabled]="!o()?.can?.add" (click)="openNew()">+ مستخلص جديد</button>
+        <div class="btn-row page-header-actions"><app-page-tools [spec]="toolsSpec()" /><button type="button" class="btn btn-primary" id="btnNewCert" [disabled]="!o()?.can?.add" (click)="openNew()">+ مستخلص جديد</button></div>
       </div>
       <div class="filters-bar">
         <select id="crContract" class="input" [(ngModel)]="contractId" (ngModelChange)="load()"><option value="">كل العقود</option>@for (c of o()?.contracts ?? []; track c.id) { <option [value]="c.id">{{ c.code }} — {{ c.title }}</option> }</select>
@@ -59,7 +59,7 @@ const API = '/api/v1/client-certificates';
         <div class="modal" style="max-width:720px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>{{ fm.id ? 'تعديل المستخلص ' + fm.code : 'مستخلص جديد' }}</h3><button type="button" class="modal-close" (click)="f.set(null)">×</button></div>
           <div class="modal-body">
-            <div class="form-grid form-grid-2">
+            <div class="form-grid form-grid-2 g2">
               <label>العقد *<select class="input" id="crfContract" [(ngModel)]="fm.contractId" [disabled]="!!fm.id" (ngModelChange)="onContract(fm)"><option value="">— اختر —</option>@for (c of o()?.contracts ?? []; track c.id) { <option [value]="c.id">{{ c.code }} — {{ c.title }}</option> }</select></label>
               <label>تاريخ المستخلص *<input class="input" id="crfDate" type="date" [(ngModel)]="fm.certDate" /></label>
               @if (prev(); as p) { <div style="grid-column:1/-1;font-size:.9em;color:var(--ink-soft);" id="crfPrev">السابق (آخر مستخلص معتمد{{ p.prevCode ? ' ' + p.prevCode : '' }}): إجمالي تراكمي {{ money(p.prevCumulativeGross) }} — صافي تراكمي {{ money(p.prevCumulativeNet) }}</div> }
@@ -71,8 +71,9 @@ const API = '/api/v1/client-certificates';
               <label>استقطاعات أخرى (تراكمي)<input class="input" id="crfDeduct" inputmode="decimal" [(ngModel)]="fm.deductions" /></label>
               <label>استرداد المقدم (تراكمي)<input class="input" id="crfAdvance" inputmode="decimal" [(ngModel)]="fm.advanceDeduct" /></label>
               <label>نسبة الاحتجاز %<input class="input" id="crfRet" inputmode="decimal" [(ngModel)]="fm.retentionPct" placeholder="من العقد" /></label>
-              <label>الخصم تحت الحساب % (المعتمد يتطبّق بزرار، والتعديل اليدوي غير معتمد)<input class="input" id="crfWht" inputmode="decimal" [(ngModel)]="fm.withholdingPct" />@if (prev()?.engineWhtPct != null) { <button type="button" class="btn btn-outline btn-sm" id="crfWhtApply" style="margin-top:4px;" (click)="applyWht(fm)">تطبيق النسبة المعتمدة {{ whtLabel() }}%</button> }</label>
-              <label>ضريبة القيمة المضافة % (بتتملا من النسبة المعتمدة، والتعديل اليدوي غير معتمد)<input class="input" id="crfVat" inputmode="decimal" [(ngModel)]="fm.vatPct" /></label>
+              <label>الخصم تحت الحساب %<input class="input" id="crfWht" inputmode="decimal" [(ngModel)]="fm.withholdingPct" /><small class="fld-hint">التعديل اليدوي غير معتمد.</small></label>
+              <label>ضريبة القيمة المضافة %<input class="input" id="crfVat" inputmode="decimal" [(ngModel)]="fm.vatPct" /><small class="fld-hint">بتتملا من النسبة المعتمدة، والتعديل اليدوي غير معتمد.</small></label>
+              @if (prev()?.engineWhtPct != null) { <div style="grid-column:1/-1;"><button type="button" class="btn btn-outline btn-sm" id="crfWhtApply" (click)="applyWht(fm)">تطبيق الخصم المعتمد {{ whtLabel() }}%</button></div> }
               <label style="grid-column:1/-1;">ملاحظات<textarea class="input" id="crfNotes" rows="2" [(ngModel)]="fm.notes"></textarea></label>
             </div>
             <p style="font-size:.85em;color:var(--ink-soft);">النسب الضريبية بتتدخل يدويًا وتتعلّم «غير معتمدة» لحد ما المستشار الضريبي يعتمدها. الحساب بيتم عند الحفظ.</p>

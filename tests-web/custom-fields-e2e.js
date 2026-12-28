@@ -19,7 +19,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.click('#cfAdd'); await page.waitForFunction(() => document.querySelectorAll('.cf-row').length === 2); await page.fill('.cf-row:last-child .cf-label', 'التقييم');
   await page.selectOption('.cf-row:last-child .cf-type', 'list'); await settle(200);
   await page.fill('.cf-row:last-child .cf-opts', 'ممتاز، جيد');
-  await page.click('#cfSave'); await settle(900);
+  await page.click('#cfSave'); await page.waitForFunction(() => !document.querySelector('.cf-row .cf-label'), null, { timeout: 15000 }).catch(() => {});
   eq(await page.$$eval('.cf-row', (x) => x.length), 2, 'خانتين محفوظين');
   eq(await page.$('.cf-row:first-child .cf-label'), null, 'الاسم بقى ثابت بعد الحفظ');
 

@@ -10,6 +10,7 @@ import { errorMessage, SessionService } from '../core/session.service';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
 import { LegacyToast } from './legacy-toast';
 import { CfDef, CfInputComponent, cfRequired, loadCustomFields, withDefs } from './custom-fields';
+import { formatCost } from '../core/money';
 
 interface Proj {
   id: string; rev: number; code?: string; name: string; status?: string; stage: string; badge: string; shownValue: number; contractNo?: string; customerId?: string; customerName?: string; customer?: string;
@@ -23,7 +24,7 @@ const PAGE_SIZE = 20;
 const EMPTY = { q: '', stageSel: '', customerId: '', hasRes: '', budget: '' };
 const cairoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 /** fmtNum / fmtMoney القديمة (helpers.js): ar-EG وخانتين بالكتير — للعرض بس */
-const fmtMoney = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 2 })} ج.م`;
+const fmtMoney = (n: unknown) => formatCost((n ?? 0) as string | number);
 
 /**
  * المشاريع — بنفس شكل الواجهة القديمة (DEC-0093): renderer/modules/hr/pages-projects.js (renderProjectsPage) ونافذة المشروع (openProjectModal)،
@@ -208,7 +209,7 @@ export class ProjectsPage implements OnInit {
   readonly pageRows = computed(() => this.rows().slice((this.curPage() - 1) * PAGE_SIZE, this.curPage() * PAGE_SIZE));
   private qTimer?: ReturnType<typeof setTimeout>;
   money = fmtMoney;
-  fmtNew = (v: unknown) => `${(Number(v) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 6 })} ج.م`;
+  fmtNew = fmtMoney;
   costOf = (id: string) => this.costs()[id] || { total: '0', legacyTotal: 0, budgetStatus: 'none' };
   min = Math.min;
 

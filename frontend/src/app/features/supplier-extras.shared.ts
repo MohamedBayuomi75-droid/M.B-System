@@ -1,5 +1,7 @@
 import { Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { fmtDate } from '../core/legacy-format';
+import { formatMoney } from '../core/money';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** 13م.3: حاجات مشتركة بين إشعارات الخصم والتقارير الدورية والأرشيف (نفس قوايم الواجهة القديمة) */
@@ -12,8 +14,8 @@ export const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', '
 export const STATUS: [string, string][] = [['', 'كل الحالات'], ['paid', 'مسددة'], ['partial', 'مسددة جزئياً'], ['unpaid', 'غير مسددة'], ['overdue', 'متأخرة'], ['return', 'مرتجعات']];
 export const SORTS: [string, string][] = [['new', 'الأحدث أولاً'], ['old', 'الأقدم أولاً'], ['amount_desc', 'الأعلى قيمة'], ['amount_asc', 'الأقل قيمة'], ['supplier', 'المورد'], ['no', 'رقم الفاتورة']];
 export const STATUS_LABEL: Record<string, string> = { paid: 'مسددة', partial: 'مسددة جزئياً', unpaid: 'غير مسددة', return: 'مرتجع', overdue: 'متأخرة' };
-export const money = (n: unknown) => (n === null || n === undefined || n === '' ? '—' : (Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 2 }));
-export const num = (n: unknown) => (Number(n) || 0).toLocaleString('ar-EG');
+export const money = (n: unknown) => formatMoney(n as string | number);
+export const num = (n: unknown) => (Number(n) || 0).toLocaleString('en-US');
 export const PAGE = 20;
 
 /** جدول الفواتير (invoiceTableRowHtml مختصر). notice = أعمدة مبلغ الإشعار بعد المرتجعات (ق-1) */
@@ -32,7 +34,7 @@ export const PAGE = 20;
         @for (r of rows(); track r.id) {
           <tr [attr.data-id]="r.id" [class.is-return]="r.isReturn">
             <td style="font-weight:800;"><a [routerLink]="['/supplier-invoices']" [queryParams]="{ open: r.id }">{{ r.invoiceNo || '—' }}</a>@if (r.isReturn) { <span class="badge">مرتجع</span> }</td>
-            <td>{{ r.internalNo || '—' }}</td><td>{{ r.date || '—' }}</td><td>{{ r.supplierName || '—' }}</td><td>{{ r.supplierTaxId || '—' }}</td>
+            <td>{{ r.internalNo || '—' }}</td><td>{{ fmtDate(r.date) || '—' }}</td><td>{{ r.supplierName || '—' }}</td><td>{{ r.supplierTaxId || '—' }}</td>
             <td>{{ r.category || '—' }}</td><td>{{ r.project || '—' }}</td>
             <td>{{ money(r.baseValue) }}</td><td>{{ money(r.vat) }}</td><td>{{ money(r.totalInvoice) }}</td>
             <td style="color:var(--debt);">{{ money(r.withheld) }}</td><td style="font-weight:800;">{{ money(r.netInvoice) }}</td>
@@ -48,7 +50,7 @@ export class InvTableComponent {
   readonly notice = input(false);
   readonly empty = input('لا توجد فواتير');
   readonly tableId = input('invTable');
-  money = money; statusLabel = STATUS_LABEL;
+  money = money; fmtDate = fmtDate; statusLabel = STATUS_LABEL;
 }
 
 /** صفوف التصدير (invoiceExportHeaders/invoiceExportRow مختصر) */

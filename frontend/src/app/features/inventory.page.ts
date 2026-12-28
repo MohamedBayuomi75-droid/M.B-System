@@ -7,6 +7,7 @@ import { firstValueFrom } from 'rxjs';
 import { errorMessage } from '../core/session.service';
 import { PageToolsComponent } from './client-tools';
 import { LegacyToast } from './legacy-toast';
+import { AmountPipe, DayPipe } from '../core/display.pipes';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
@@ -28,7 +29,7 @@ const ADJ_STATUS: Record<string, string> = { draft: 'مسودة', submitted: 'ب
  */
 @Component({
   selector: 'app-inventory',
-  imports: [FormsModule, RouterLink, PageToolsComponent],
+  imports: [FormsModule, RouterLink, PageToolsComponent, AmountPipe, DayPipe],
   template: `
     <div [class.page]="!panel()">
       @if (!panel()) {
@@ -51,7 +52,7 @@ const ADJ_STATUS: Record<string, string> = { draft: 'مسودة', submitted: 'ب
         @case ('awaiting') {
           @if (!waiting().length) { <p class="muted" id="awEmpty">مفيش فواتير مستنية استلام. تقدر تستلم من فاتورة مورد أو يدوي.</p> } @else {
             <div class="table-wrap"><table class="table" id="awTable"><thead><tr><th>الفاتورة</th><th>المورد</th><th>التاريخ</th><th>بنود باقية</th><th>الأصناف</th><th></th></tr></thead>
-              <tbody>@for (v of waiting(); track v.id) { <tr [attr.data-id]="v.id"><td>{{ v.invoiceNo }}</td><td>{{ v.supplier }}</td><td>{{ v.date }}</td><td>{{ v.lines }}</td><td>{{ v.items }}</td><td><button type="button" class="btn btn-primary btn-sm aw-open" (click)="openAwaiting(v.id)">استلم</button></td></tr> }</tbody></table></div>
+              <tbody>@for (v of waiting(); track v.id) { <tr [attr.data-id]="v.id"><td>{{ v.invoiceNo }}</td><td>{{ v.supplier }}</td><td>{{ v.date | day }}</td><td>{{ v.lines }}</td><td>{{ v.items }}</td><td><button type="button" class="btn btn-primary btn-sm aw-open" (click)="openAwaiting(v.id)">استلم</button></td></tr> }</tbody></table></div>
           }
         }
         @case ('receipt') {
@@ -63,7 +64,7 @@ const ADJ_STATUS: Record<string, string> = { draft: 'مسودة', submitted: 'ب
               <label>الكمية <input id="rcQty" class="input" inputmode="decimal" [(ngModel)]="rc.qty"></label>
               <label>تكلفة الوحدة <input id="rcCost" class="input" inputmode="decimal" [(ngModel)]="rc.unitCost"></label>
               <label>المورد <input id="rcSup" class="input" [(ngModel)]="rc.supplierName"></label>
-              <label>فاتورة المورد (اختياري) <select id="rcInv" class="input" [(ngModel)]="rc.supplierInvoiceId"><option value="">— من غير فاتورة —</option>@for (v of invChoices(); track v.id) { <option [value]="v.id">{{ v.invoiceNo }} — {{ v.supplier }} {{ v.date }}</option> }</select></label>
+              <label>فاتورة المورد (اختياري) <select id="rcInv" class="input" [(ngModel)]="rc.supplierInvoiceId"><option value="">— من غير فاتورة —</option>@for (v of invChoices(); track v.id) { <option [value]="v.id">{{ v.invoiceNo }} — {{ v.supplier }} {{ v.date | day }}</option> }</select></label>
               <label>ملاحظات <input id="rcNotes" class="input" [(ngModel)]="rc.notes"></label>
             </div>
             @if (curCost(rc.itemId); as c) { <p style="font-size:12px;color:#666;">متوسط التكلفة الحالي: {{ c }}</p> }
@@ -85,7 +86,7 @@ const ADJ_STATUS: Record<string, string> = { draft: 'مسودة', submitted: 'ب
             <h3 style="margin-top:0;">خروج مرتجع للمورد من المخزن</h3>
             <p style="font-size:12px;color:#666;margin-top:0;">سجّل مستند المرتجع في «المرتجعات» مربوط بالفاتورة، وبعدها خرّج البضاعة من هنا. مينفعش أكتر من المستلم.</p>
             <div class="form-grid" style="display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));">
-              <label>المرتجع <select id="rtSel" class="input" [(ngModel)]="rt.returnId"><option value="">— اختر —</option>@for (v of retChoices(); track v.id) { <option [value]="v.id">{{ v.invoiceNo }} — {{ v.supplier }} {{ v.date }}</option> }</select></label>
+              <label>المرتجع <select id="rtSel" class="input" [(ngModel)]="rt.returnId"><option value="">— اختر —</option>@for (v of retChoices(); track v.id) { <option [value]="v.id">{{ v.invoiceNo }} — {{ v.supplier }} {{ v.date | day }}</option> }</select></label>
               <label>الصنف <select id="rtItem" class="input" [(ngModel)]="rt.itemId"><option value="">— اختر —</option>@for (i of items(); track i.id) { <option [value]="i.id">{{ i.code }} {{ i.name }}</option> }</select></label>
               <label>المخزن <select id="rtLoc" class="input" [(ngModel)]="rt.locationId"><option value="">— اختر —</option>@for (l of locs(); track l.id) { <option [value]="l.id">{{ l.name }}</option> }</select></label>
               <label>الكمية <input id="rtQty" class="input" inputmode="decimal" [(ngModel)]="rt.qty"></label>
@@ -99,14 +100,14 @@ const ADJ_STATUS: Record<string, string> = { draft: 'مسودة', submitted: 'ب
             <h3 style="margin-top:0;">استلام بنود فاتورة مورد في المخزن</h3>
             <p style="font-size:12px;color:#666;margin-top:0;">الكمية والتكلفة بتتاخد من الفاتورة، وكل بند بيتربط بصنف من المخزن (بالكود الداخلي لو متطابق). مينفعش استلام أكتر من كمية البند.</p>
             <div class="form-grid" style="display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));">
-              <label>الفاتورة <select id="ivSel" class="input" [ngModel]="ivId" (ngModelChange)="pickInvoice($event)"><option value="">— اختر —</option>@for (v of invChoices(); track v.id) { <option [value]="v.id">{{ v.invoiceNo }} — {{ v.supplier }} {{ v.date }}</option> }</select></label>
+              <label>الفاتورة <select id="ivSel" class="input" [ngModel]="ivId" (ngModelChange)="pickInvoice($event)"><option value="">— اختر —</option>@for (v of invChoices(); track v.id) { <option [value]="v.id">{{ v.invoiceNo }} — {{ v.supplier }} {{ v.date | day }}</option> }</select></label>
               <label>المخزن <select id="ivLoc" class="input" [(ngModel)]="ivLoc"><option value="">— اختر —</option>@for (l of locs(); track l.id) { <option [value]="l.id">{{ l.name }}</option> }</select></label>
               <label>التاريخ <input id="ivDate" class="input" type="date" [(ngModel)]="ivDate" [max]="today"></label>
             </div>
             @if (ivInfo(); as inf) {
               <div class="table-wrap" style="margin-top:10px;"><table class="table" id="ivTable"><thead><tr><th></th><th>البند</th><th>كود داخلي</th><th>كمية الفاتورة</th><th>مستلم</th><th>الباقي</th><th>سعر الوحدة</th><th>الصنف في المخزن</th><th>الكمية المستلمة الآن</th></tr></thead>
                 <tbody>@for (l of inf.lines; track l.index) {
-                  <tr [attr.data-line]="l.index"><td><input type="checkbox" class="iv-on" [disabled]="!l.qty || !l.unitPrice || l.remaining === '0.00000'" [(ngModel)]="ivRows[l.index].on"></td><td>{{ l.desc }}</td><td>{{ l.internalCode }}</td><td>{{ l.qty }}</td><td>{{ l.received }}</td><td>{{ l.remaining }}</td><td>{{ l.unitPrice }}</td>
+                  <tr [attr.data-line]="l.index"><td><input type="checkbox" class="iv-on" [disabled]="!l.qty || !l.unitPrice || l.remaining === '0.00000'" [(ngModel)]="ivRows[l.index].on"></td><td>{{ l.desc }}</td><td>{{ l.internalCode }}</td><td>{{ l.qty }}</td><td>{{ l.received }}</td><td>{{ l.remaining }}</td><td>{{ l.unitPrice | amount }}</td>
                     <td><select class="input iv-item" [(ngModel)]="ivRows[l.index].itemId"><option value="">— اختر —</option>@for (i of items(); track i.id) { <option [value]="i.id">{{ i.code }} {{ i.name }}</option> }</select>@if (!ivRows[l.index].itemId && l.desc && can().add) { <button type="button" class="btn btn-outline btn-sm iv-new" [disabled]="saving()" (click)="itemFromLine(l)">+ صنف من البند</button> }</td>
                     <td><input class="input iv-qty" inputmode="decimal" [(ngModel)]="ivRows[l.index].qty" style="max-width:110px;"></td></tr> }</tbody></table></div>
               <p class="muted" style="font-size:12px;margin:8px 0 4px;">لو فيه نقص أو تالف: قلّل «الكمية المستلمة الآن» للسليم واكتب المشكلة. الباقي يفضل في انتظار الاستلام.</p>
@@ -161,7 +162,7 @@ const ADJ_STATUS: Record<string, string> = { draft: 'مسودة', submitted: 'ب
             <h3 style="margin-top:0;">دفتر التحويلات</h3>
             @if (!convs().length) { <p class="muted">مفيش تحويلات لسه.</p> } @else {
               <div class="table-wrap"><table class="table" id="cvList"><thead><tr><th>رقم</th><th>التاريخ</th><th>الصنف الناتج</th><th>الكمية</th><th>تكلفة الوحدة</th><th>الخامات</th></tr></thead><tbody>
-                @for (c of convs(); track c.id) { <tr><td>{{ c.id }}</td><td>{{ c.date }}</td><td>{{ c.outputName }}</td><td>{{ c.qty }}</td><td>{{ c.unitCost }}</td><td>@for (i of c.inputs; track i.itemId) { <div>{{ i.name }} × {{ i.qty }} @ {{ i.unitCost }}</div> }</td></tr> }
+                @for (c of convs(); track c.id) { <tr><td>{{ c.id }}</td><td>{{ c.date | day }}</td><td>{{ c.outputName }}</td><td>{{ c.qty }}</td><td>{{ c.unitCost | amount }}</td><td>@for (i of c.inputs; track i.itemId) { <div>{{ i.name }} × {{ i.qty }} @ {{ i.unitCost | amount }}</div> }</td></tr> }
               </tbody></table></div> }
           </div>
         }
@@ -199,17 +200,17 @@ const ADJ_STATUS: Record<string, string> = { draft: 'مسودة', submitted: 'ب
             <app-page-tools table="#invValTable" title="تقييم المخزون" file="تقييم-المخزون.xlsx" />
           </div>
           @if (val(); as v) {
-            <p id="vlTotal" style="font-weight:700;">إجمالي القيمة: {{ v.totals.value }} · أصناف: {{ v.totals.items }} @if (v.totals.withoutCost) { · بدون تكلفة: {{ v.totals.withoutCost }} }@if (v.totals.estimatedCost) { · تكلفة تقديرية: {{ v.totals.estimatedCost }} }</p>
+            <p id="vlTotal" style="font-weight:700;">إجمالي القيمة: {{ v.totals.value | amount }} · أصناف: {{ v.totals.items }} @if (v.totals.withoutCost) { · بدون تكلفة: {{ v.totals.withoutCost }} }@if (v.totals.estimatedCost) { · تكلفة تقديرية: {{ v.totals.estimatedCost }} }</p>
             <p style="font-size:12px;color:#666;">{{ v.note }} (بتاريخ {{ v.asOf }})</p>
             <div class="table-wrap"><table class="data-table" id="invValTable"><thead><tr><th>الكود</th><th>الصنف</th><th>الوحدة</th><th>الكمية</th><th>متوسط التكلفة</th><th>القيمة</th><th class="no-print"></th></tr></thead>
-              <tbody>@for (r of v.rows; track r.itemId) { <tr [class.row-warn]="r.noCost || r.costEstimated"><td>{{ r.code }}</td><td>{{ r.name }}</td><td>{{ r.unit }}</td><td>{{ r.qty }}</td><td>{{ r.avgCost }}</td><td>{{ r.value }}</td><td class="no-print"><button type="button" class="btn btn-outline btn-sm vl-layers" (click)="loadLayers(r.itemId)">طبقات التكلفة</button></td></tr> } @empty { <tr><td colspan="7">مفيش رصيد</td></tr> }</tbody></table></div>
+              <tbody>@for (r of v.rows; track r.itemId) { <tr [class.row-warn]="r.noCost || r.costEstimated"><td>{{ r.code }}</td><td>{{ r.name }}</td><td>{{ r.unit }}</td><td>{{ r.qty }}</td><td>{{ r.avgCost | amount }}</td><td>{{ r.value | amount }}</td><td class="no-print"><button type="button" class="btn btn-outline btn-sm vl-layers" (click)="loadLayers(r.itemId)">طبقات التكلفة</button></td></tr> } @empty { <tr><td colspan="7">مفيش رصيد</td></tr> }</tbody></table></div>
             @if (lay(); as ly) {
               <div class="card" id="vlLayers" style="padding:12px;margin-top:12px;">
                 <h4 style="margin:0 0 6px;">طبقات التكلفة — {{ ly.code }} {{ ly.name }} (لحد {{ ly.asOf }})</h4>
-                <p id="vlLayersTotal" style="font-weight:700;margin:4px 0;">الكمية: {{ ly.totals.qty }} · القيمة: {{ ly.totals.value }} · متوسط التكلفة: {{ ly.totals.avgCost }} · طبقات: {{ ly.totals.layers }}</p>
+                <p id="vlLayersTotal" style="font-weight:700;margin:4px 0;">الكمية: {{ ly.totals.qty }} · القيمة: {{ ly.totals.value | amount }} · متوسط التكلفة: {{ ly.totals.avgCost | amount }} · طبقات: {{ ly.totals.layers }}</p>
                 <p style="font-size:12px;color:#666;margin:4px 0;">{{ ly.note }}</p>
                 <div class="table-wrap"><table class="data-table" id="vlLayersTable"><thead><tr><th>تاريخ الوارد</th><th>المخزن</th><th>الكمية</th><th>تكلفة الوحدة</th><th>القيمة</th></tr></thead>
-                  <tbody>@for (l of ly.rows; track $index) { <tr [class.row-warn]="l.estimated"><td>{{ l.date }}</td><td>{{ l.locationName }}</td><td>{{ l.qty }}</td><td>{{ l.unitCost }}@if (l.estimated) { (تقديرية) }</td><td>{{ l.value }}</td></tr> } @empty { <tr><td colspan="5">مفيش طبقات</td></tr> }</tbody></table></div>
+                  <tbody>@for (l of ly.rows; track $index) { <tr [class.row-warn]="l.estimated"><td>{{ l.date | day }}</td><td>{{ l.locationName }}</td><td>{{ l.qty }}</td><td>{{ l.unitCost | amount }}@if (l.estimated) { (تقديرية) }</td><td>{{ l.value | amount }}</td></tr> } @empty { <tr><td colspan="5">مفيش طبقات</td></tr> }</tbody></table></div>
                 <button type="button" class="btn btn-outline btn-sm" id="vlLayersClose" (click)="lay.set(null)">إخفاء</button>
               </div>
             }
@@ -222,11 +223,11 @@ const ADJ_STATUS: Record<string, string> = { draft: 'مسودة', submitted: 'ب
               <button type="button" class="btn btn-primary btn-sm" id="scNew" [disabled]="!scLoc || saving() || !can().add" (click)="step.push(() => newCount())">+ جرد جديد</button>
             </div>
             <div class="table-wrap"><table class="data-table" id="scList"><thead><tr><th>الرقم</th><th>المخزن</th><th>التاريخ</th><th>الحالة</th><th>أصناف</th><th></th></tr></thead>
-              <tbody>@for (c of counts(); track c.id) { <tr><td>{{ c.code }}</td><td>{{ c.locationName }}</td><td>{{ c.date }}</td><td>{{ cs(c.status) }}</td><td>{{ c.counted }}/{{ c.lines }}</td><td><button type="button" class="btn btn-outline btn-sm sc-open" [attr.data-id]="c.id" (click)="step.push(() => openCount(c.id))">فتح</button></td></tr> } @empty { <tr><td colspan="6">مفيش جرد</td></tr> }</tbody></table></div>
+              <tbody>@for (c of counts(); track c.id) { <tr><td>{{ c.code }}</td><td>{{ c.locationName }}</td><td>{{ c.date | day }}</td><td>{{ cs(c.status) }}</td><td>{{ c.counted }}/{{ c.lines }}</td><td><button type="button" class="btn btn-outline btn-sm sc-open" [attr.data-id]="c.id" (click)="step.push(() => openCount(c.id))">فتح</button></td></tr> } @empty { <tr><td colspan="6">مفيش جرد</td></tr> }</tbody></table></div>
           } @else {
             @if (cur(); as c) {
               <h3 id="scTitle">{{ c.code }} — {{ c.locationName }} ({{ cs(c.status) }})</h3>
-              <p style="font-size:12px;color:#666;">الكمية الدفترية متثبتة وقت إنشاء الجرد · فروق: {{ c.totals.withVariance }} · قيمة الفروق: {{ c.totals.varianceValue }}</p>
+              <p style="font-size:12px;color:#666;">الكمية الدفترية متثبتة وقت إنشاء الجرد · فروق: {{ c.totals.withVariance }} · قيمة الفروق: {{ c.totals.varianceValue | amount }}</p>
               <div class="table-wrap"><table class="data-table" id="scLines"><thead><tr><th>الكود</th><th>الصنف</th><th>الدفتري</th><th>الفعلي</th><th>الفرق</th><th>قيمة الفرق</th><th>التسوية</th></tr></thead>
                 <tbody>@for (l of c.lines; track l.id) { <tr><td>{{ l.code }}</td><td>{{ l.name }}</td><td>{{ l.systemQty }}</td>
                   <td>@if (c.status === 'draft' && can().edit) { <input class="input sc-counted" [attr.data-item]="l.itemId" style="width:90px;" inputmode="decimal" [ngModel]="edit[l.itemId] ?? l.countedQty ?? ''" (ngModelChange)="edit[l.itemId] = $event"> } @else { {{ l.countedQty ?? '—' }} }</td>

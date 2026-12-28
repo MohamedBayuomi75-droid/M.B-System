@@ -60,7 +60,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 
   console.log('[13م.8أ] التقييم');
   await page.click('[data-tab=valuation]'); await page.waitForSelector('#invValTable tbody tr'); await settle();
-  ok(digits(await page.innerText('#vlTotal')).includes('55.333332'), 'إجمالي القيمة = 1×10 + 4×11.333333');
+  ok(digits(await page.innerText('#vlTotal')).includes('55.33'), 'إجمالي القيمة = 1×10 + 4×11.333333');
   eq(await page.isEnabled('.pt-xlsx'), true, 'تصدير Excel للتقييم');
 
   console.log('[13م.8أ] الجرد');

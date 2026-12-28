@@ -17,7 +17,7 @@ const ATT_FIELDS: ModalField[] = [
   { id: 'dept', sels: ['#attDept'] }, { id: 'emp', sels: ['#attEmp_text', '#attEmp', '#attEmpBox'] }, { id: 'date', sels: ['#attDate'] }, { id: 'status', sels: ['#attStatus'] },
   { id: 'in', sels: ['#attIn'] }, { id: 'out', sels: ['#attOut'] }, { id: 'notes', sels: ['#attNotes'] },
 ];
-const fmtNum = (n: unknown) => (Number(n) || 0).toLocaleString('ar-EG');
+const fmtNum = (n: unknown) => (Number(n) || 0).toLocaleString('en-US');
 const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${Number(m[3])}/${Number(m[2])}/${m[1]}` : v ? String(v) : '—'; };
 const byLabel = (xs: { code: string; label: string }[]) => xs.slice().sort((a, b) => a.label.localeCompare(b.label, 'ar', { sensitivity: 'base' }));
 

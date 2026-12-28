@@ -3,16 +3,18 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { DayPipe } from '../core/display.pipes';
 
 import { fmtDate } from '../core/legacy-format';
 import { printReport, ReportSection } from '../core/print-doc';
 import { buildRows, exportReport } from '../core/report-export';
 import { errorMessage, SessionService } from '../core/session.service';
 import { ProjectPath, ProjectPathTrackComponent } from './project-path-track.component';
+import { formatCost } from '../core/money';
 
 /** مبالغ السيرفر نصوص — التحويل هنا للعرض بس */
-const money = (v: unknown) => `${(Number(v) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 6 })} ج.م`;
-const n = (v: unknown) => (Number(v) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 2 });
+const money = (v: unknown) => formatCost((v ?? 0) as string | number);
+const n = (v: unknown) => (Number(v) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 /** جمع مبالغ من غير أرقام عشرية عائمة: بوحدات من ست خانات */
 export function addMoney(xs: (string | null | undefined)[]): string {
   let total = 0n;
@@ -95,7 +97,7 @@ function sectionsOf(d: Details, ledger: Row[]): ReportSection[] {
 /** «تفاصيل المشروع»: الأرقام كلها من السيرفر — العناوين من تقرير المشاريع (= الداشبورد)، والدفتر من GET /v1/project-cost/details */
 @Component({
   selector: 'app-project-details',
-  imports: [FormsModule, RouterLink, ProjectPathTrackComponent],
+  imports: [FormsModule, RouterLink, ProjectPathTrackComponent, DayPipe],
   template: `
     <div class="page">
       @if (error()) { <div class="err" role="alert" id="pdError">{{ error() }}</div> }
@@ -154,7 +156,7 @@ function sectionsOf(d: Details, ledger: Row[]): ReportSection[] {
         <div id="pdTimeline" class="project-timeline card" style="margin-bottom:12px;padding:6px 14px;">
           <strong>🕘 الجدول الزمني للمشروع ({{ history().length }})</strong>
           <ul style="margin:4px 0;padding-inline-start:18px;max-height:240px;overflow:auto;font-size:12.5px;">
-            @for (h of history(); track h.id) { <li>{{ h.at.slice(0, 10) }} — {{ h.action }} — {{ h.label }}@if (h.note) { ({{ h.note }}) } <small>{{ h.user }}</small></li> } @empty { <li>لا توجد أحداث بعد</li> }
+            @for (h of history(); track h.id) { <li>{{ h.at.slice(0, 10) | day }} — {{ h.action }} — {{ h.label }}@if (h.note) { ({{ h.note }}) } <small>{{ h.user }}</small></li> } @empty { <li>لا توجد أحداث بعد</li> }
           </ul>
         </div>
         @for (x of sections(); track x.title) {

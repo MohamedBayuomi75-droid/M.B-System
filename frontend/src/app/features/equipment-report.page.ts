@@ -1,15 +1,18 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { fmtDate } from '../core/legacy-format';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { exportReport, xn } from '../core/report-export';
 import { errorMessage } from '../core/session.service';
+import { formatMoney } from '../core/money';
+import { DayPipe } from '../core/display.pipes';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
-const num = (n: unknown, d = 2) => (n === null || n === undefined ? '—' : (Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: d }));
-const money = (n: unknown) => (n === null || n === undefined ? '—' : (Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 2 }));
+const num = (n: unknown, d = 2) => (n === null || n === undefined ? '—' : (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: d }));
+const money = (n: unknown) => formatMoney(n as string | number);
 
 /**
  * تقرير المعدات (11.5، DEC-0150): لكل معدة — الحالة، وأيام وساعات وسجلات التشغيل (شغل / وقوف)، والوقود، وتكلفة التشغيل (DEC-0140)
@@ -17,7 +20,7 @@ const money = (n: unknown) => (n === null || n === undefined ? '—' : (Number(n
  */
 @Component({
   selector: 'app-equipment-report',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, DayPipe],
   template: `
     <div class="page-header">
       <div><h2 class="page-title">📄 تقرير المعدات</h2>
@@ -38,7 +41,7 @@ const money = (n: unknown) => (n === null || n === undefined ? '—' : (Number(n
     </div>
     @if (error()) { <div class="alert alert-danger" id="erError">{{ error() }}</div> }
     @if (r(); as d) {
-      <p style="font-size:12px;color:#666;margin:0 0 8px;" id="erFilter">التشغيل «في الفترة»: {{ d.filter.from }} ← {{ d.filter.to }} · الحالة النهارده ({{ d.today }})@if (d.filter.projectName) { · {{ d.filter.projectName }} }</p>
+      <p style="font-size:12px;color:#666;margin:0 0 8px;" id="erFilter">التشغيل «في الفترة»: {{ d.filter.from | day }} ← {{ d.filter.to | day }} · الحالة النهارده ({{ d.today }})@if (d.filter.projectName) { · {{ d.filter.projectName }} }</p>
       <div class="stats-row" id="erCards" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:12px;">
         <div class="stat-card" data-k="operated"><div class="num">{{ num(d.totals.operated, 0) }} / {{ num(d.totals.total, 0) }}</div><div class="lbl">اشتغلت / كل المعدات</div></div>
         <div class="stat-card" data-k="outOfService" [class.debt]="d.totals.outOfService > 0"><div class="num">{{ num(d.totals.outOfService, 0) }}</div><div class="lbl">صيانة / عاطلة</div></div>
@@ -97,7 +100,7 @@ export class EquipmentReportPage implements OnInit {
       const head = ['الكود', 'المعدة', 'النوع', 'الحالة', 'سجلات', 'شغل', 'وقوف', 'أيام', 'ساعات', 'وقود (لتر)', 'التكلفة', 'تكلفة الساعة'];
       const rows = this.shown().map((x: P) => [x.code, x.name, x.typeLabel, x.statusLabel, x.records, x.workRecords, x.idleRecords, x.days, x.hours, x.fuel, xn(x.cost), xn(x.costPerHour)]);
       const t = d.totals;
-      await exportReport({ title: `تقرير المعدات — الفترة ${d.filter.from} ← ${d.filter.to}${d.filter.projectName ? ' — ' + d.filter.projectName : ''} — اتحسب ${d.asOf}`, sheet: 'المعدات',
+      await exportReport({ title: `تقرير المعدات — الفترة ${fmtDate(d.filter.from)} ← ${fmtDate(d.filter.to)}${d.filter.projectName ? ' — ' + d.filter.projectName : ''} — اتحسب ${d.asOf}`, sheet: 'المعدات',
         file: `equipment-report-${d.filter.from}-${d.filter.to}.xlsx`, head, rows, total: ['الإجمالي', '', '', '', t.records, '', '', t.days, t.hours, t.fuel, xn(t.cost), ''], wide: [1] });
     } catch (err) { this.error.set(errorMessage(err, 'تعذّر التصدير')); }
   }

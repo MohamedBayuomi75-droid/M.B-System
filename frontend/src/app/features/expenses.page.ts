@@ -186,7 +186,7 @@ const COST_DOC_TABS: Tab[] = [...COST_TABS, { id: 'gx', label: 'سندات ال�
         <div class="modal" style="max-width:960px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>{{ fm.id ? 'تعديل' : 'إضافة' }} {{ side() === 'cost' ? 'تكلفة' : 'مصروف' }}</h3><button type="button" class="modal-close" (click)="gxf.set(null)">×</button></div>
           <div class="modal-body">
-            <div class="form-grid gx-row" id="gxRow1">
+            <div class="form-grid gx-row" id="gxRow1" [class.g2]="!(gxNeedsEquipment(fm) || (side() === 'cost' && !fm.split && gxBoq().length))">
               <div class="gx-f"><span>البند *</span><mb-select inputId="gxAccount" [search]="true" ariaLabel="البند" placeholder="اختر البند (اكتب الكود أو الاسم)" [options]="itemOptions()" [(ngModel)]="fm.accountId" (ngModelChange)="gxAccountChanged(fm)" /></div>
               <label class="gx-f">{{ side() === 'cost' ? 'مركز التكلفة / المشروع *' : 'مركز التكلفة' }}<select class="input" id="gxCc" [(ngModel)]="fm.costCenterId" (ngModelChange)="fm.boqItemId = ''; gxLoadBoq(fm)" [disabled]="fm.split">
                 @if (side() === 'cost') { <option value="">{{ fm.split ? '— موزّع على مشاريع —' : '— اختر —' }}</option> } @else if (!fm.costCenterId) { <option value="">— الإدارة العامة —</option> }
@@ -281,7 +281,7 @@ const COST_DOC_TABS: Tab[] = [...COST_TABS, { id: 'gx', label: 'سندات ال�
       <div class="modal-overlay" id="gxrModal" (click)="gxrf.set(null)">
         <div class="modal" style="max-width:560px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>مصروف متكرر شهرياً</h3><button type="button" class="modal-close" (click)="gxrf.set(null)">×</button></div>
-          <div class="modal-body"><div class="form-grid form-grid-2">
+          <div class="modal-body"><div class="form-grid form-grid-2 g2">
             <label>الاسم *<input class="input" id="gxrName" [(ngModel)]="rf.name" /></label>
             <label>البند *<select class="input" id="gxrAcc" [(ngModel)]="rf.accountId"><option value="">— اختر —</option>@for (i of listItems(); track i.accountId) { <option [value]="i.accountId">{{ i.code }} — {{ i.name }}</option> }</select></label>
             <label>المبلغ الشهري *<input class="input" id="gxrAmt" type="number" min="0" step="any" [(ngModel)]="rf.amount" /></label>

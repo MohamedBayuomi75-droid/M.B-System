@@ -7,13 +7,15 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { formatCost } from '../core/money';
 import { PartyDeactivateComponent } from './party-deactivate.component';
+import { DayPipe } from '../core/display.pipes';
 
 import { errorCode, errorMessage, SessionService } from '../core/session.service';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
 import { LegacyToast } from './legacy-toast';
 import { CfDef, CfInputComponent, cfRequired, loadCustomFields, withDefs } from './custom-fields';
-import { formMeta } from './legacy-form-order';
+import { FORM_SECTIONS, formMeta, sectionOrder } from './legacy-form-order';
 import { Cell, customCols, customValue, effectiveLayout, Head, LayoutDocs, layoutTable, Row } from './legacy-table-layout';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -31,8 +33,8 @@ const INS_STATUS = [{ code: 'insured', label: 'مؤمَّن' }, { code: 'none', 
 const DOC_STATUS: Record<string, string> = { valid: 'سارية', expired: 'منتهية', none: 'لا يوجد' };
 /** selectOptions (helpers.js) بيرتّب الخيارات بالاسم (localeCompare 'ar') — نفس الترتيب في القوايم المنسدلة */
 const byAr = <T extends { label: string }>(xs: readonly T[]) => xs.slice().sort((a, b) => String(a.label).localeCompare(String(b.label), 'ar', { sensitivity: 'base' }));
-const fmtNum = (n: unknown) => (Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 2 });
-const fmtMoney = (n: unknown) => `${fmtNum(n)} ج.م`;
+const fmtNum = (n: unknown) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const fmtMoney = (n: unknown) => formatCost((n ?? 0) as string | number);
 const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${Number(m[3])}/${Number(m[2])}/${m[1]}` : v ? String(v) : '—'; };
 const toInt2 = (v: unknown) => (v ? String(Math.round(Number(v) * 100) / 100) : '');
 const T = {
@@ -53,7 +55,7 @@ const T = {
  */
 @Component({
   selector: 'app-people',
-  imports: [JobSelectComponent, CfInputComponent, PartyDeactivateComponent, FormsModule, RouterLink, AttachmentsPanelComponent, PageToolsComponent, PersonChangeComponent],
+  imports: [JobSelectComponent, CfInputComponent, PartyDeactivateComponent, FormsModule, RouterLink, AttachmentsPanelComponent, PageToolsComponent, PersonChangeComponent, DayPipe],
   template: `
     @if (changeFor(); as cid) { <mb-person-change [kind]="kind" [personId]="cid" (closed)="changeFor.set(''); load()" /> }
     @if (dept() === null) {
@@ -162,7 +164,7 @@ const T = {
                   @switch (c.t) {
                     @case ('empty') { <td [attr.colspan]="t.emptySpan" style="text-align:center;color:var(--ink-soft);padding:28px;">{{ c.v }}</td> }
                     @case ('name') { <td [style.display]="c.hide ? 'none' : null">@if (c.v !== 'plain' && rec(r.id).warning) { <span class="doc-warn" [title]="rec(r.id).warning" style="cursor:help;font-size:14px;margin-inline-end:4px;">⚠️</span> }<strong>{{ rec(r.id).name }}</strong></td> }
-                    @case ('status') { <td [style.display]="c.hide ? 'none' : null"><span class="badge badge-{{ rec(r.id).statusTone }}">{{ rec(r.id).statusLabel }}</span>@if (rec(r.id).leaveUntil) { <div class="leave-until">🏖️ حتى {{ rec(r.id).leaveUntil }}</div> }</td> }
+                    @case ('status') { <td [style.display]="c.hide ? 'none' : null"><span class="badge badge-{{ rec(r.id).statusTone }}">{{ rec(r.id).statusLabel }}</span>@if (rec(r.id).leaveUntil) { <div class="leave-until">🏖️ حتى {{ rec(r.id).leaveUntil | day }}</div> }</td> }
                     @case ('card') { <td [style.display]="c.hide ? 'none' : null">@if (rec(r.id).cardStatus) { <span class="badge {{ rec(r.id).cardStatus === 'expired' ? 'badge-err' : 'badge-ok' }}">{{ docLabel(rec(r.id).cardStatus) }}</span> } @else { — }</td> }
                     @case ('lic') { <td [style.display]="c.hide ? 'none' : null">@if (rec(r.id).licenseStatusNow) { <span class="badge {{ rec(r.id).licenseStatusNow === 'expired' ? 'badge-err' : 'badge-ok' }}">{{ docLabel(rec(r.id).licenseStatusNow) }}</span> } @else { — }</td> }
                     @case ('contract') { <td [style.display]="c.hide ? 'none' : null">@if (rec(r.id).contractStatus) { <span class="badge {{ rec(r.id).contractStatus === 'active' ? 'badge-ok' : 'badge-err' }}">{{ label(contractStatus, rec(r.id).contractStatus) }}</span> } @else { — }</td> }
@@ -194,7 +196,8 @@ const T = {
         <div class="modal modal-wide" role="dialog" aria-modal="true">
           <div class="modal-header"><h3>{{ modalTitle() }}</h3><button type="button" class="modal-close" (click)="close()">×</button></div>
           <div class="modal-body">
-            <div class="form-grid form-grid-2" [id]="t.pfx + 'FormGrid'">
+            <div class="form-grid form-grid-2 g2" [id]="t.pfx + 'FormGrid'">
+              @if (!e.external) { @for (s of sections; track s.title) { <div class="fld-sec" [style.order]="s.order">{{ s.title }}</div> } }
               <!-- ترتيب الخانات زي ما النوافذ القديمة بتظهر بعد applyFormLayout -->
               <label [style.order]="ord('Code')" [style.display]="hid('Code') ? 'none' : null">{{ lb('Code', kind === 'employee' ? 'كود الموظف (تلقائي)' : 'الكود') }}<input class="input" [id]="t.pfx + 'Code'" [(ngModel)]="e.code" [readonly]="!!e.id" [attr.title]="e.id ? 'الكود ثابت بعد الإنشاء' : null" [placeholder]="kind === 'supervisor' ? 'SUP-001' : kind === 'employee' ? 'EMP-001' : 'DRV-001'"></label>
               <label [style.order]="ord('Name')" [style.display]="hid('Name') ? 'none' : null">{{ lb('Name', kind === 'employee' ? 'الاسم *' : 'الاسم') }}<input class="input" [id]="t.pfx + 'Name'" [(ngModel)]="e.name"></label>
@@ -204,7 +207,7 @@ const T = {
                 <label [style.order]="ord('Pos')" [style.display]="hid('Pos') ? 'none' : null">{{ lb('Pos', 'الوظيفة') }}<mb-job-select selectId="drvPos" kind="driver" [value]="e.position" (valueChange)="e.position = $event" /></label>
                 <label [style.order]="ord('Dept')" [style.display]="hid('Dept') ? 'none' : null">{{ lb('Dept', 'القسم') }}<input class="input" id="drvDept" readonly tabindex="-1" [value]="e.position" style="background:var(--paper-2);cursor:default;"></label>
                 @if (wages()) { <label [style.order]="ord('Wage')" [style.display]="hid('Wage') ? 'none' : null">{{ lb('Wage', 'اليومية (ج.م)') }}<input class="input" id="drvWage" type="number" min="0" step="0.01" [(ngModel)]="e.dailyWage"></label> }
-                <label [style.order]="ord('Address')" [style.display]="hid('Address') ? 'none' : null">{{ lb('Address', 'العنوان') }}<input class="input" id="drvAddress" [(ngModel)]="e.address"></label>
+                <label [style.order]="ord('Address')" [style.display]="hid('Address') ? 'none' : null" style="grid-column:1/-1;">{{ lb('Address', 'العنوان') }}<input class="input" id="drvAddress" [(ngModel)]="e.address"></label>
                 <label [style.order]="ord('Status')" [style.display]="hid('Status') ? 'none' : null">{{ lb('Status', 'الحالة') }}<select class="input" id="drvStatus" [(ngModel)]="e.status">@if (!e.id) { <option value="">— اختر —</option> }@for (s of statuses; track s.code) { <option [value]="s.code">{{ s.label }}</option> }</select></label>
               } @else if (kind === 'employee') {
                 <!-- openEmployeeModal بترتيب الـ DOM (القسم، والحالة، ونوع التوظيف، وpersonHrFieldsHtml بالراتب والرخصة، والبريد، ورصيد الإجازة). مفيش خانة تاريخ استقالة -->
@@ -234,7 +237,7 @@ const T = {
                 <label [style.order]="ord('Pos')" [style.display]="hid('Pos') ? 'none' : null">{{ lb('Pos', 'الوظيفة') }}<mb-job-select [selectId]="t.pfx + 'Pos'" [kind]="kind" [value]="e.position" (valueChange)="e.position = $event" /></label>
                 <label [style.order]="ord('Phone')" [style.display]="hid('Phone') ? 'none' : null">{{ lb('Phone', 'الهاتف') }}<input class="input" [id]="t.pfx + 'Phone'" [(ngModel)]="e.phone" placeholder="01xxxxxxxxx"></label>
                 @if (kind === 'supervisor') { <label [style.order]="ord('Dept')" [style.display]="hid('Dept') ? 'none' : null">{{ lb('Dept', 'القسم') }}<input class="input" id="supDept" readonly tabindex="-1" [value]="e.position" placeholder="يُقرأ من خانة الوظيفة" style="background:var(--paper-2);cursor:default;"></label> }
-                @else { <label [style.order]="ord('LicGrade')" [style.display]="hid('LicGrade') ? 'none' : null">{{ lb('LicGrade', 'درجة الرخصة') }}<select class="input" id="drvLicGrade" [(ngModel)]="e.licenseGrade"><option value="">— اختر —</option>@for (g of gradeOptions(o); track g) { <option [value]="g">{{ g }}</option> }</select></label> }
+                @else { <label [style.order]="ord('LicGrade')" [style.display]="hid('LicGrade') ? 'none' : null" style="grid-column:1/-1;">{{ lb('LicGrade', 'درجة الرخصة') }}<select class="input" id="drvLicGrade" [(ngModel)]="e.licenseGrade"><option value="">— اختر —</option>@for (g of gradeOptions(o); track g) { <option [value]="g">{{ g }}</option> }</select></label> }
                 <label [style.order]="ord('IdCardExp')" [style.display]="hid('IdCardExp') ? 'none' : null">{{ lb('IdCardExp', 'تاريخ انتهاء البطاقة الشخصية') }}<input class="input" [id]="t.pfx + 'IdCardExp'" type="date" [(ngModel)]="e.idCardExpiry"></label>
                 <label [style.order]="ord('IdCardStatus')" [style.display]="hid('IdCardStatus') ? 'none' : null">{{ lb('IdCardStatus', 'حالة البطاقة') }}<select class="input" [id]="t.pfx + 'IdCardStatus'" disabled><option value="">—</option><option value="valid" [selected]="fromDate(e.idCardExpiry) === 'valid'">سارية</option><option value="none">لا يوجد</option><option value="expired" [selected]="fromDate(e.idCardExpiry) === 'expired'">منتهية</option></select></label>
                 <label [style.order]="ord('LicExp')" [style.display]="hid('LicExp') ? 'none' : null">{{ lb('LicExp', kind === 'supervisor' ? 'تاريخ انتهاء الرخصة الشخصية' : 'تاريخ انتهاء الرخصة') }}<input class="input" [id]="t.pfx + 'LicExp'" type="date" [(ngModel)]="e.licenseExpiry"></label>
@@ -251,12 +254,12 @@ const T = {
                 @if (kind === 'driver') { <label [style.order]="ord('Dept')" [style.display]="hid('Dept') ? 'none' : null">{{ lb('Dept', 'القسم') }}<input class="input" id="drvDept" readonly tabindex="-1" [value]="e.position" placeholder="يُقرأ من خانة الوظيفة" style="background:var(--paper-2);cursor:default;"></label> }
                 @if (kind === 'supervisor') {
                   <label [style.order]="ord('Status')" [style.display]="hid('Status') ? 'none' : null">{{ lb('Status', 'الحالة') }}<select class="input" id="supStatus" [(ngModel)]="e.status">@if (!e.id) { <option value="">— اختر —</option> }@for (s of statuses; track s.code) { <option [value]="s.code">{{ s.label }}</option> }</select></label>
-                  @if (resigned()) { <label [style.order]="ord('ResignDateWrap')" [style.display]="hid('ResignDateWrap') ? 'none' : null" id="supResignDateWrap">{{ lb('ResignDateWrap', 'تاريخ الاستقالة *') }}<input class="input" id="supResignDate" type="date" [(ngModel)]="e.resignedAt"></label> }
-                  <label [style.order]="ord('Address')" [style.display]="hid('Address') ? 'none' : null">{{ lb('Address', 'العنوان') }}<input class="input" id="supAddress" [(ngModel)]="e.address"></label>
+                  @if (resigned()) { <label [style.order]="ord('ResignDateWrap')" [style.display]="hid('ResignDateWrap') ? 'none' : null" id="supResignDateWrap" style="grid-column:1/-1;">{{ lb('ResignDateWrap', 'تاريخ الاستقالة *') }}<input class="input" id="supResignDate" type="date" [(ngModel)]="e.resignedAt"></label> }
+                  <label [style.order]="ord('Address')" [style.display]="hid('Address') ? 'none' : null" style="grid-column:1/-1;">{{ lb('Address', 'العنوان') }}<input class="input" id="supAddress" [(ngModel)]="e.address"></label>
                 } @else {
-                  <label [style.order]="ord('Address')" [style.display]="hid('Address') ? 'none' : null">{{ lb('Address', 'العنوان') }}<input class="input" id="drvAddress" [(ngModel)]="e.address"></label>
+                  <label [style.order]="ord('Address')" [style.display]="hid('Address') ? 'none' : null" style="grid-column:1/-1;">{{ lb('Address', 'العنوان') }}<input class="input" id="drvAddress" [(ngModel)]="e.address"></label>
                   <label [style.order]="ord('Status')" [style.display]="hid('Status') ? 'none' : null">{{ lb('Status', 'الحالة') }}<select class="input" id="drvStatus" [(ngModel)]="e.status">@if (!e.id) { <option value="">— اختر —</option> }@for (s of statuses; track s.code) { <option [value]="s.code">{{ s.label }}</option> }</select></label>
-                  @if (resigned()) { <label [style.order]="ord('ResignDateWrap')" [style.display]="hid('ResignDateWrap') ? 'none' : null" id="drvResignDateWrap">{{ lb('ResignDateWrap', 'تاريخ الاستقالة *') }}<input class="input" id="drvResignDate" type="date" [(ngModel)]="e.resignedAt"></label> }
+                  @if (resigned()) { <label [style.order]="ord('ResignDateWrap')" [style.display]="hid('ResignDateWrap') ? 'none' : null" id="drvResignDateWrap" style="grid-column:1/-1;">{{ lb('ResignDateWrap', 'تاريخ الاستقالة *') }}<input class="input" id="drvResignDate" type="date" [(ngModel)]="e.resignedAt"></label> }
                 }
               }
               <!-- customFieldsFormHtml: الخانات الإضافية قبل الملاحظات -->
@@ -350,7 +353,8 @@ export class PeoplePage implements OnInit {
   private qTimer?: ReturnType<typeof setTimeout>;
   /** applyFormLayout + applyPeopleFormOrder على النافذة المفتوحة (legacy-form-order.ts) */
   private readonly fm = computed(() => { const ent = this.t.page; const d = this.layoutDocs(), fl = d?.formLayouts?.[ent]; return formMeta(effectiveLayout(ent, d), this.t.pfx, Array.isArray(fl) && fl.length > 0 && !!d?.aligned?.[ent]); });
-  ord = (k: string) => this.fm().ord(k); hid = (k: string) => this.fm().hid(k); lb = (k: string, d: string) => this.fm().lb(k, d);
+  readonly sections = FORM_SECTIONS;
+  ord = (k: string) => (this.e.external ? null : sectionOrder(k)) ?? this.fm().ord(k); hid = (k: string) => this.fm().hid(k); lb = (k: string, d: string) => this.fm().lb(k, d);
   fmtNum = fmtNum; min = Math.min;
   docLabel = (s: string) => DOC_STATUS[s] || s;
   label = (list: { code: string; label: string }[], v: string) => list.find((x) => x.code === v)?.label ?? v;

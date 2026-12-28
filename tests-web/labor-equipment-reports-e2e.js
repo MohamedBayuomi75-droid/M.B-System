@@ -45,8 +45,8 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
     let j = null; try { j = await res.json(); } catch (e) { /* */ } return { status: res.status, body: j };
   }, [m, u, body || null, tok || adminTok]);
   const rowsOf = (t) => page.evaluate((t) => [...document.querySelectorAll(`${t} tbody tr[data-id]`)].map((r) => (r.getAttribute('data-kind') ? r.getAttribute('data-kind') + ':' : '') + r.getAttribute('data-id')), t);
-  const money = (n) => page.evaluate((n) => (n === null || n === undefined ? '—' : (Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 2 })), n);
-  const ar = (n, d = 2) => page.evaluate(([n, d]) => (Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: d }), [n, d]);
+  const money = (n) => page.evaluate((n) => (n === null || n === undefined ? '—' : (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })), n);
+  const ar = (n, d = 2) => page.evaluate(([n, d]) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: d }), [n, d]);
   const card = (c, k) => page.innerText(`${c} [data-k="${k}"] .num`).then((s) => s.trim());
   const XLSX = require(path.join(__dirname, '../frontend/public/vendor/xlsx.full.min.js'));
   const download = async (btn) => {

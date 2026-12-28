@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { PartyDeactivateComponent } from './party-deactivate.component';
+import { DayPipe } from '../core/display.pipes';
 
 import { errorMessage, SessionService } from '../core/session.service';
 import { InventoryPage, InvPanel } from './inventory.page';
@@ -40,7 +41,7 @@ const matches = (q: string, fields: unknown[]) => { const t = norm(q).split(/\s+
  */
 @Component({
   selector: 'app-warehouses',
-  imports: [InventoryPage, PartyDeactivateComponent, FormsModule, NgTemplateOutlet, RouterLink],
+  imports: [InventoryPage, PartyDeactivateComponent, FormsModule, NgTemplateOutlet, RouterLink, DayPipe],
   template: `
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
@@ -128,7 +129,7 @@ const matches = (q: string, fields: unknown[]) => { const t = norm(q).split(/\s+
             <thead><tr><th>الكود</th><th>التاريخ</th><th>النوع</th><th>الصنف</th><th>الكمية</th><th>المخزن</th><th>مرجع</th></tr></thead>
             <tbody>
               @for (m of pageOf(moveRows()); track m.id) {
-                <tr [attr.data-id]="m.id"><td>{{ m.id }}</td><td>{{ m.date }}</td><td>{{ typeLabel(m.type) }}</td><td>{{ itemName(m.itemId) }}</td><td><strong>{{ m.qty }}</strong></td><td>{{ locName(m.locationId) }}</td><td>{{ ref(m) }}</td></tr>
+                <tr [attr.data-id]="m.id"><td>{{ m.id }}</td><td>{{ m.date | day }}</td><td>{{ typeLabel(m.type) }}</td><td>{{ itemName(m.itemId) }}</td><td><strong>{{ m.qty }}</strong></td><td>{{ locName(m.locationId) }}</td><td>{{ ref(m) }}</td></tr>
               } @empty { <tr><td colspan="7" style="text-align:center;color:var(--ink-soft);padding:24px;">لا حركات</td></tr> }
             </tbody>
           </table></div>

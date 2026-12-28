@@ -101,7 +101,7 @@ const eq = (a, b, name) => { if (b === ANY) return lib.ok(a !== undefined && a !
   await page.fill('#edDate', '2026-03-09');
   eq(await page.evaluate(modalOf), L.daily, 'نافذة يومية المعدة: نفس الخانات والقيم');
   await page.fill('#edProject', 'مشروع الشروق');
-  ok(/١٬٠٠٠/.test(await page.innerText('#edCostVal')), 'المعاينة = يوم × يومية المعدة');
+  ok(/1,000/.test(await page.innerText('#edCostVal')), 'المعاينة = يوم × يومية المعدة');
   eq(await after(/\/api\/v1\/equipment\/daily$/, 'POST', () => page.click('#btnSaveEd')), 201, 'يومية تشغيل');
   await settle(400);
   await page.click('#btnEqDailyView'); await page.waitForSelector('#eqdGrid'); await settle(200);
@@ -115,7 +115,7 @@ const eq = (a, b, name) => { if (b === ANY) return lib.ok(a !== undefined && a !
   ok(await page.isVisible('#edMoveCost'), 'خانة تكلفة النقل ظاهرة في «نقل»');
   eq(await after(/\/api\/v1\/equipment\/daily$/, 'POST', () => page.click('#btnSaveEd')), 400, 'نقل من غير تكلفة: مرفوض');
   await page.fill('#edMoveCost', '600'); await settle(100);
-  ok(/٦٠٠/.test(await page.innerText('#edCostVal')), 'المعاينة = تكلفة النقل');
+  ok(/600/.test(await page.innerText('#edCostVal')), 'المعاينة = تكلفة النقل');
   eq(await after(/\/api\/v1\/equipment\/daily$/, 'POST', () => page.click('#btnSaveEd')), 201, 'يومية نقل');
   await settle(600);
   ok(await page.evaluate(() => !!document.querySelector('#eqdDiff')), 'سطر الفرق بين الحسابين ظاهر');

@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { errorMessage } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
+import { AmountPipe } from '../core/display.pipes';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type R = any;
@@ -16,7 +17,7 @@ const key = () => ({ headers: new HttpHeaders({ 'Idempotency-Key': `site-${crypt
  */
 @Component({
   selector: 'app-sites',
-  imports: [FormsModule],
+  imports: [FormsModule, AmountPipe],
   template: `
     <div class="page" id="sitesPage">
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
@@ -36,7 +37,7 @@ const key = () => ({ headers: new HttpHeaders({ 'Idempotency-Key': `site-${crypt
             @for (s of d.list; track s.id) {
               <tr [attr.data-site]="s.id">
                 <td>{{ s.code }}</td><td><a href="javascript:void(0)" class="site-open" (click)="open(s)">{{ s.name }}</a><div style="font-size:12px;color:var(--ink-soft);">{{ s.address }}</div></td>
-                <td>{{ s.customerName || '—' }}</td><td>{{ s.estValue }}</td>
+                <td>{{ s.customerName || '—' }}</td><td>{{ s.estValue | amount }}</td>
                 <td><span class="badge site-st" [attr.data-st]="s.status">{{ s.statusLabel }}</span>@if (s.projectCode) { <div style="font-size:12px;">{{ s.projectCode }}</div> }</td>
                 <td>@if (d.can.edit && s.status !== 'won') { <button type="button" class="btn btn-outline btn-sm site-convert" (click)="convert(s)">⇢ مشروع</button> }</td>
               </tr>

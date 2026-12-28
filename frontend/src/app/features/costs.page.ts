@@ -5,11 +5,12 @@ import { CostOverviewComponent } from './cost-overview.component';
 import { CostAnalysisComponent } from './cost-analysis.component';
 import { COST_TABS, ExpensesPage } from './expenses.page';
 import { Component, computed, inject, OnInit, signal, viewChild } from '@angular/core';
-import { formatCost } from '../core/money';
+import { formatCost, formatQty } from '../core/money';
 import { deleteOrCancel } from '../core/cancel-posted';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { DayPipe } from '../core/display.pipes';
 
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
@@ -21,8 +22,8 @@ const PAGE_SIZE = 20;
 const EMPTY = { q: '', item: '', project: '', from: '', to: '' };
 const KIND_LAB: Record<string, string> = { worker: 'العامل', supervisor: 'المشرف', driver: 'السائق', employee: 'الموظف', equipment: 'المعدة / المركبة' };
 const TAB_OF: Record<string, string> = { worker: 'workers', supervisor: 'supervisors', driver: 'drivers', employee: 'employees', equipment: 'equipment' };
-const fmtNum = (n: unknown) => (Math.round((Number(n) || 0) * 100) / 100).toLocaleString('ar-EG', { maximumFractionDigits: 2 });
-const fmtMoney = (n: unknown) => `${fmtNum(n)} ج.م`;
+const fmtNum = (n: unknown) => formatQty(n);
+const fmtMoney = (n: unknown) => formatCost((n ?? 0) as string | number);
 const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${Number(m[3])}/${Number(m[2])}/${m[1]}` : v ? String(v) : '—'; };
 const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[^\d.-]/g, '')); return Number.isFinite(x) ? Math.round(x * 100) / 100 : 0; };
 
@@ -34,7 +35,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
  */
 @Component({
   selector: 'app-costs',
-  imports: [FormsModule, PageToolsComponent, CostOverviewComponent, CostAnalysisComponent, ExpensesPage],
+  imports: [FormsModule, PageToolsComponent, CostOverviewComponent, CostAnalysisComponent, ExpensesPage, DayPipe],
   template: `
     @if (tab() === '__all') {
       <div class="page comp-costs" data-owner="costs">
@@ -70,7 +71,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
                 <div class="table-wrap"><table class="data-table" id="ledgerTable">
                   <thead><tr><th>القيد</th><th>التاريخ</th><th>المصدر</th><th>الحساب</th><th>مركز التكلفة</th><th>الصافي</th><th>البيان</th></tr></thead>
                   <tbody>
-                    @for (x of LL.rows; track $index) { <tr><td>{{ x.journalNumber }}</td><td>{{ x.date }}</td><td>{{ x.sourceLabel }}@if (x.docCode) { <div style="font-size:11px;color:var(--ink-soft);">{{ x.docCode }}</div> }</td><td>{{ x.accountCode }} — {{ x.accountName }}</td><td>{{ x.costCenter || '— (بدون)' }}</td><td>{{ cost(x.net) }}</td><td>{{ x.description }}</td></tr> }
+                    @for (x of LL.rows; track $index) { <tr><td>{{ x.journalNumber }}</td><td>{{ x.date | day }}</td><td>{{ x.sourceLabel }}@if (x.docCode) { <div style="font-size:11px;color:var(--ink-soft);">{{ x.docCode }}</div> }</td><td>{{ x.accountCode }} — {{ x.accountName }}</td><td>{{ x.costCenter || '— (بدون)' }}</td><td>{{ cost(x.net) }}</td><td>{{ x.description }}</td></tr> }
                     @empty { <tr><td colspan="7" style="text-align:center;color:var(--ink-soft);">مفيش سطور تكلفة مرحَّلة في الفترة دي</td></tr> }
                   </tbody>
                 </table></div>
@@ -198,12 +199,12 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
           <div class="modal-header"><h3>{{ e.id ? 'تعديل مستحقات شخص/معدة' : 'إضافة مستحقات شخص/معدة' }}</h3><button type="button" class="modal-close" (click)="close()">×</button></div>
           <div class="modal-body">
             <p style="margin:0 0 12px;font-size:13px;color:var(--ink-soft);">التكلفة بتتضاف لمستحقات الشخص/المعدة وبتظهر في كشف الحساب.</p>
-            <div class="form-grid form-grid-2">
+            <div class="form-grid form-grid-2 g2">
               <label>الفئة *<select class="input" id="cstFKind" [(ngModel)]="e.personKind" (ngModelChange)="e.personId = ''; e.section = ''"><option value="worker">عامل</option><option value="supervisor">مشرف</option><option value="driver">سائق</option><option value="employee">موظف</option><option value="equipment">معدة / مركبة</option></select></label>
+              <label id="cstPersonLab">{{ kindLab[e.personKind] || 'الشخص' }} *<select class="input" id="cstFPerson" [(ngModel)]="e.personId"><option value="">اكتب الاسم أو الكود...</option>@for (x of o.people[e.personKind] || []; track x.id) { <option [value]="x.id">{{ (x.code ? x.code + ' — ' : '') + x.name }}</option> }</select></label>
               <label>نوع التكلفة (القسم)<select class="input" id="cstSection" [(ngModel)]="e.section"><option value="">— بدون —</option>@for (s of o.sections[tabOf(e.personKind)] || []; track s) { <option [value]="s">{{ s }}</option> }</select></label>
               <label>التاريخ *<input class="input" id="cstFDate" type="date" [(ngModel)]="e.date"></label>
-              <label id="cstPersonLab">{{ kindLab[e.personKind] || 'الشخص' }} *<select class="input" id="cstFPerson" [(ngModel)]="e.personId"><option value="">اكتب الاسم أو الكود...</option>@for (x of o.people[e.personKind] || []; track x.id) { <option [value]="x.id">{{ (x.code ? x.code + ' — ' : '') + x.name }}</option> }</select></label>
-              <label>المشروع<input class="input" id="cstFProject" [(ngModel)]="e.project" (change)="e.boqItemId = ''; loadCostBoq(e.project)" list="cstProjList"><datalist id="cstProjList">@for (p of o.projects; track p) { <option [value]="p"></option> }</datalist></label>
+              <label [style.grid-column]="costBoq().length ? null : '1/-1'">المشروع<input class="input" id="cstFProject" [(ngModel)]="e.project" (change)="e.boqItemId = ''; loadCostBoq(e.project)" list="cstProjList"><datalist id="cstProjList">@for (p of o.projects; track p) { <option [value]="p"></option> }</datalist></label>
               @if (costBoq().length) { <label>بند المقايسة (اختياري)<select class="input" id="cstFBoq" [(ngModel)]="e.boqItemId"><option value="">— من غير بند —</option>@for (i of costBoq(); track i.id) { <option [value]="i.id">{{ i.code }} {{ i.name }}</option> }</select></label> }
             </div>
             <div class="section-title" style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
@@ -220,7 +221,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
               }
               <datalist id="cstItemList">@for (x of o.suggestions[e.personKind] || []; track x) { <option [value]="x"></option> }</datalist>
             </div>
-            <div style="margin-top:12px;font-weight:800;font-size:16px;">الإجمالي: <span id="cstTotal">{{ fmtNum(total()) }}</span> ج.م</div>
+            <div style="margin-top:12px;font-weight:800;font-size:16px;">الإجمالي: <span id="cstTotal">{{ fmtMoney(total()) }}</span></div>
             <label style="display:block;margin-top:12px;">ملاحظات<textarea class="input" id="cstFNotes" rows="4" placeholder="اكتب الملاحظات هنا..." [(ngModel)]="e.notes"></textarea></label>
             @if (error()) { <div class="err" role="alert" id="cstModalError">{{ error() }}</div> }
           </div>

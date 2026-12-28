@@ -17,7 +17,13 @@ export function sum6(values: readonly unknown[]): bigint | null {
   for (const v of values) { const n = micro(v); if (n === null) return null; t += n; }
   return t;
 }
-/** 1,234.50 (خانتين على الأقل، ولحد 6 لو فيه كسور أصغر) */
+/** 1,234.50 للعرض: خانتين مقرّبين HALF_UP */
+export function show2(n: bigint | null): string {
+  if (n === null) return '—';
+  const a = n < 0n ? -n : n, r = ((a + 5000n) / 10000n) * 10000n;
+  return show6(n < 0n ? -r : r);
+}
+/** بكل الخانات (خانتين على الأقل ولحد 6): للفروق الصغيرة اللي لازم تبان، زي قيد مش متوازن بجزء من المليون */
 export function show6(n: bigint | null): string {
   if (n === null) return '—';
   const a = n < 0n ? -n : n, whole = (a / 1000000n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ','), frac = (a % 1000000n).toString().padStart(6, '0').replace(/0{1,4}$/, '');

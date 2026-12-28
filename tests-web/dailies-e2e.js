@@ -140,7 +140,7 @@ const attModalOf = () => {
     const g = await openView(v);
     eq(await page.evaluate(grabGrid), L.grids[i], `${JSON.stringify(v)}: نفس الجدول والكروت والفلاتر`);
     const pay = await page.evaluate(() => [...document.querySelectorAll('#dlCards .sc-card')].find((c) => /مستحق/.test(c.innerText)).querySelector('.sc-num').innerText.trim());
-    eq(pay, `${(Number(g.cards.pay) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 6 })} ج.م`, `${v.dailiesTab}: «مستحق الشهر» = الحساب الجديد (DEC-0129)`);
+    eq(pay, `${(Number(g.cards.pay) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م`, `${v.dailiesTab}: «مستحق الشهر» = الحساب الجديد (DEC-0129)`);
   }
   await openView(VIEWS[0]);
   ok(/الحساب الجديد/.test(await page.innerText('#dlDiff')) && /الفرق/.test(await page.innerText('#dlDiff')), 'تقرير الفرق (د-2) ظاهر', await page.innerText('#dlDiff'));
@@ -157,7 +157,7 @@ const attModalOf = () => {
   await page.click('.watt-cell.filled[data-att="a9"]'); await page.waitForSelector('#appModal #btnSaveWatt'); await settle(300);
   eq(await page.inputValue('#wattDayWage'), '300', 'تعديل يومية بأجر مختلف عن أجر العامل: الأجر المحفوظ (300) مش أجره الحالي (250)');
   await page.selectOption('#wattStatus', 'present');
-  eq(await page.innerText('#wattPreviewVal'), (300).toLocaleString('ar-EG'), 'المعاينة بالحساب الجديد');
+  eq(await page.innerText('#wattPreviewVal'), (300).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), 'المعاينة بالحساب الجديد');
 
   console.log('[مواقع اليوم] نفس النافذة');
   await openView(VIEWS[0]);

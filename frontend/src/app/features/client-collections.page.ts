@@ -76,7 +76,7 @@ const API = '/api/v1/client-collections';
               <label>البنك المسحوب عليه<input class="input" id="cofBank" [(ngModel)]="fm.chequeBank" /></label>
               <label>تاريخ الاستحقاق<input class="input" id="cofDue" type="date" [(ngModel)]="fm.chequeDue" /></label>
             } @else {
-              <label>رقم المرجع / التحويل<input class="input" id="cofRef" [(ngModel)]="fm.refNo" /></label>
+              <label [style.grid-column]="o()?.treasuries?.length ? 'span 2' : '1/-1'">رقم المرجع / التحويل<input class="input" id="cofRef" [(ngModel)]="fm.refNo" /></label>
             }
             <label style="grid-column:1/-1;">ملاحظات<textarea class="input" id="cofNotes" rows="2" [(ngModel)]="fm.notes"></textarea></label>
           </div>

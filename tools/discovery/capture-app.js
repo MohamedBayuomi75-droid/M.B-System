@@ -69,7 +69,7 @@ const PAGES = [['home', '/app/'], ['projects', '/app/projects'], ['suppliers', '
     let n = PAGES.length + 1;
     // نفس شكل الواجهة القديمة (DEC-0093): الموردين = لوحة المورد + نافذة «إضافة مورد جديد»، والعملاء = نافذة التعديل + نافذة «عميل جديد»
     const steps = [
-      ['suppliers-edit', '/app/suppliers', '#supList li[data-id] >> nth=0', '#supForm'],
+      ['suppliers-edit', '/app/suppliers', '#supList li[data-id] >> nth=0', '#supCntInv:text-matches("[0-9]")'],
       ['suppliers-new', '/app/suppliers', '#supNew', '#modalOverlay'],
       ['customers-edit', '/app/customers', '#cusList .btn-edit-cust >> nth=0', '#appModal'],
       ['customers-new', '/app/customers', '#cusNew', '#appModal'],

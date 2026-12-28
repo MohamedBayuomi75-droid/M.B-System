@@ -1,4 +1,5 @@
 import { HttpClient } from '@angular/common/http';
+import { fmtStamp } from '../core/legacy-format';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -42,7 +43,7 @@ const NAV_LABEL = new Map(LEGACY_NAV.flatMap((s) => s.pages.map(([k, l]) => [k, 
 const NONE: PagePerm = { view: false, add: false, edit: false, delete: false };
 const same = (a: PagePerm, b: PagePerm) => ACTIONS.every((k) => !!a[k] === !!b[k]);
 const initials = (u: User) => { const n = (u.name || u.username || '?').trim(); const p = n.split(/\s+/).filter(Boolean); return (p.length >= 2 ? p[0][0] + p[1][0] : n.slice(0, 2)).toUpperCase(); };
-const dt = (s: string | null) => (s ? new Date(s).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
+const dt = (s: string | null) => fmtStamp(s) || '—';
 
 /**
  * المستخدمون والصلاحيات (13م.1، DEC-0156) — نفس شكل الواجهة القديمة (pages-users.js): كروت، ونموذج بمصفوفة صلاحيات الصفحات، ودليل الأدوار.

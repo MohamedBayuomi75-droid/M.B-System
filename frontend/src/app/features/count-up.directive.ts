@@ -1,8 +1,8 @@
 import { Directive, effect, ElementRef, inject, input } from '@angular/core';
 
-/** عرض بس: قراءة الرقم العربي عشان العدّ والاختصار */
-export const AR_NUM = /[٠-٩]+(?:٬[٠-٩]{3})*(?:٫[٠-٩]+)?/;
-export const fromAr = (s: string) => Number(s.replace(/٬/g, '').replace('٫', '.').replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632)));
+/** عرض بس: قراءة الرقم المعروض عشان العدّ والاختصار */
+export const SHOWN_NUM = /\d+(?:,\d{3})*(?:\.\d+)?/;
+export const fromShown = (s: string) => Number(s.replace(/,/g, ''));
 /** أول عدّ في الجلسة بس: أي تحديث بعده بيعرض الرقم على طول من غير عدّ (أخف على الجهاز) */
 let firstPlay = 0;
 /** الرقم بيعدّ لحد قيمته أول ما يظهر */
@@ -12,15 +12,15 @@ export class CountUpDirective {
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
   constructor() {
     effect((onCleanup) => {
-      const text = this.dzCount(), node = this.el.nativeElement, m = AR_NUM.exec(text);
+      const text = this.dzCount(), node = this.el.nativeElement, m = SHOWN_NUM.exec(text);
       node.textContent = text;
       if (!m || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       if (!firstPlay) firstPlay = performance.now(); else if (performance.now() - firstPlay > 1500) return;
-      const end = fromAr(m[0]), digits = m[0].split('٫')[1]?.length ?? 0, start = performance.now();
+      const end = fromShown(m[0]), digits = m[0].split('.')[1]?.length ?? 0, start = performance.now();
       let frame = 0;
       const step = (now: number) => {
         const p = Math.min(1, (now - start) / 350);
-        node.textContent = p === 1 ? text : text.replace(m[0], (end * p).toLocaleString('ar-EG', { minimumFractionDigits: digits, maximumFractionDigits: digits }));
+        node.textContent = p === 1 ? text : text.replace(m[0], (end * p).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits }));
         if (p < 1) frame = requestAnimationFrame(step);
       };
       frame = requestAnimationFrame(step);

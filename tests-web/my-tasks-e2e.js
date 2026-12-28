@@ -16,7 +16,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
     const res = await fetch(u, { method: m, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok, 'x-e2e': '1' }, body: body ? JSON.stringify(body) : undefined });
     let j = null; try { j = await res.json(); } catch (e) { /* */ } return { status: res.status, body: j };
   }, [m, u, body || null, tok || adminTok]);
-  const tasksResp = () => page.waitForResponse((x) => /\/api\/v1\/my-tasks(\?|$)/.test(x.url()) && x.request().method() === 'GET');
+  const got = (re) => page.waitForResponse((x) => re.test(x.url()) && x.request().method() === 'GET');
+  const tasksResp = () => Promise.all([got(/\/api\/v1\/my-tasks(\?|$)/), got(/\/api\/v1\/alerts(\?|$)/)]); // الشاشة بترسم لما الطلبين يرجعوا
   const cardTexts = (who) => page.evaluate((who) => [...document.querySelectorAll(`.task-card[data-who="${who}"] .task-daily .fc-task-title`)].map((x) => x.firstChild.textContent.trim()), who);
   const cards = () => page.evaluate(() => [...document.querySelectorAll('.task-card')].map((c) => c.getAttribute('data-who')));
 
@@ -53,7 +54,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   ok(await page.$('.task-card[data-who="مهندس الموقع"] .task-item[data-id="pB"]'), 'مشروعه في كارته');
   await Promise.all([tasksResp(), page.selectOption('#taskWho', 'n:مهندس الموقع')]); await settle(300);
   eq(await cards(), ['مهندس الموقع'], 'مسؤول واحد');
-  eq(await page.innerText('[data-stat="daily"]'), '٢', 'مهام اليوم المكتوبة = 2');
+  eq(await page.innerText('[data-stat="daily"]'), '2', 'مهام اليوم المكتوبة = 2');
 
   await page.goto(url + '/app/my-tasks'); await page.waitForSelector('#taskStats'); await settle(500);
   await page.goto(url + '/app/');
@@ -84,7 +85,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   console.log('[13م.2] مركز المتابعة: كارت المهام وآخر العمليات');
   await page.goto(url + '/app/section/tasks'); await page.waitForSelector('#dashTasks', { timeout: 20000 }); await settle(300);
   const mineOpen = (await api('GET', '/api/v1/my-tasks')).body.counts.mineOpen;
-  eq(await page.innerText('#dashTasks [data-stat="mineOpen"]'), Number(mineOpen).toLocaleString('ar-EG'), 'المفتوح ليّ = «مهامي»');
+  eq(await page.innerText('#dashTasks [data-stat="mineOpen"]'), Number(mineOpen).toLocaleString('en-US'), 'المفتوح ليّ = «مهامي»');
   await page.goto(url + '/app/dashboard?tab=fin'); await page.waitForSelector('#dashLog .fc-log li'); ok(true, 'آخر العمليات (للمدير)'); await page.goto(url + '/app/section/tasks'); await page.waitForSelector('#dashTasksLink');
   await page.click('#dashTasksLink'); await page.waitForSelector('#taskStats'); ok(page.url().endsWith('/app/my-tasks'), 'الرابط بيفتح «مهامي»');
 

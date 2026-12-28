@@ -115,7 +115,7 @@ const eq = (a, b, name) => { if (b === ANY) return lib.ok(a !== undefined && a !
   await page.selectOption('#cstFPerson', 'w2'); await page.fill('#cstFProject', 'مشروع الشروق');
   await page.locator('.cst-item').first().fill('خامات'); await page.locator('.cst-amt').first().fill('40');
   await page.click('#btnCstAddLine'); await page.locator('.cst-item').nth(1).fill('بند جديد'); await page.locator('.cst-amt').nth(1).fill('10.5');
-  ok(/٥٠٫٥/.test(await page.innerText('#cstTotal')), 'الإجمالي بيتحسب من السطور');
+  ok(/50\.50/.test(await page.innerText('#cstTotal')), 'الإجمالي بيتحسب من السطور');
   eq(await after(/\/api\/v1\/costs$/, 'POST', () => page.click('#btnSaveCost')), 201, 'إضافة تكلفة بسطرين');
   await settle(500);
   ok(await page.evaluate(() => [...document.querySelectorAll('#cstTable tbody tr')].some((tr) => /خامات ٤٠ \+ بند جديد ١٠٫٥/.test(tr.innerText))), 'التكلفة الجديدة في الجدول (البند بسطرين)');

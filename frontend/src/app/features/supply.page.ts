@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { errorMessage, SessionService } from '../core/session.service';
+import { DayPipe } from '../core/display.pipes';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
@@ -17,7 +18,7 @@ const money = (v: unknown) => Number(v || 0).toLocaleString('en-US', { minimumFr
  */
 @Component({
   selector: 'app-supply',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, DayPipe],
   template: `
     <div class="page">
       <a class="page-back" routerLink="/section/warehouses" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ المخازن والموردون</a>
@@ -42,7 +43,7 @@ const money = (v: unknown) => Number(v || 0).toLocaleString('en-US', { minimumFr
           <thead><tr><th>العميل</th><th>الصنف</th><th>السعر</th><th>ساري من</th><th>الحالة</th><th></th></tr></thead>
           <tbody>
             @for (p of prices(); track p.id) {
-              <tr><td>{{ name(customers(), p.customerId) }}</td><td>{{ name(items(), p.itemId) }}</td><td style="text-align:left;">{{ m(p.price) }}</td><td>{{ p.validFrom }}</td><td>{{ p.status }}</td>
+              <tr><td>{{ name(customers(), p.customerId) }}</td><td>{{ name(items(), p.itemId) }}</td><td style="text-align:left;">{{ m(p.price) }}</td><td>{{ p.validFrom | day }}</td><td>{{ p.status }}</td>
                 <td>@if (can('edit') && p.status === 'سارية') { <button type="button" class="btn btn-outline btn-sm sp-expire" (click)="expire(p)">إنهاء</button> }</td></tr>
             } @empty { <tr><td colspan="6" style="text-align:center;color:var(--ink-soft);padding:20px;">مفيش أسعار توريد لسه</td></tr> }
           </tbody>
@@ -61,7 +62,7 @@ const money = (v: unknown) => Number(v || 0).toLocaleString('en-US', { minimumFr
           <div class="table-wrap"><table class="data-table" id="supUnbilled">
             <thead><tr><th>الصرف</th><th>التاريخ</th><th>الكمية</th><th>إيراد العميل</th><th>التكلفة FIFO</th><th>أجرة النقل</th></tr></thead>
             <tbody>
-              @for (r of u.rows; track r.id) { <tr><td style="font-family:monospace;">{{ r.id }}</td><td>{{ r.date }}</td><td>{{ r.qty }}</td><td style="text-align:left;">{{ m(r.revenue) }}</td><td style="text-align:left;">{{ m(r.cost) }}</td><td style="text-align:left;">{{ m(r.haulFee) }}</td></tr>
+              @for (r of u.rows; track r.id) { <tr><td style="font-family:monospace;">{{ r.id }}</td><td>{{ r.date | day }}</td><td>{{ r.qty }}</td><td style="text-align:left;">{{ m(r.revenue) }}</td><td style="text-align:left;">{{ m(r.cost) }}</td><td style="text-align:left;">{{ m(r.haulFee) }}</td></tr>
               } @empty { <tr><td colspan="6" style="text-align:center;color:var(--ink-soft);padding:20px;">مفيش صرفات توريد غير مفوترة</td></tr> }
             </tbody>
           </table></div>
@@ -90,7 +91,7 @@ const money = (v: unknown) => Number(v || 0).toLocaleString('en-US', { minimumFr
           <thead><tr><th>الرقم</th><th>العميل</th><th>التاريخ</th><th>صرفات</th><th>الإيراد</th><th>التكلفة</th><th>أجرة النقل</th><th>الهامش</th><th>الحالة</th><th></th></tr></thead>
           <tbody>
             @for (x of extracts(); track x.id) {
-              <tr [attr.data-code]="x.code" [attr.data-doc]="x.id"><td style="font-family:monospace;">{{ x.code }}</td><td>{{ name(customers(), x.customerId) }}</td><td>{{ x.date }}</td><td>{{ x.count }}</td>
+              <tr [attr.data-code]="x.code" [attr.data-doc]="x.id"><td style="font-family:monospace;">{{ x.code }}</td><td>{{ name(customers(), x.customerId) }}</td><td>{{ x.date | day }}</td><td>{{ x.count }}</td>
                 <td style="text-align:left;">{{ m(x.revenue) }}</td><td style="text-align:left;">{{ m(x.cost) }}</td><td style="text-align:left;">{{ m(x.haulFee) }}</td><td style="text-align:left;">{{ m(x.margin) }}</td><td>{{ x.status }}</td>
                 <td>@if (can('edit') && x.status === 'مسودة') { <button type="button" class="btn btn-primary btn-sm sx-approve" (click)="approve(x)">اعتماد</button> }
                   @if (can('edit') && x.status !== 'ملغي') { <button type="button" class="btn btn-outline btn-sm sx-cancel" (click)="cancel(x)">إلغاء</button> }</td></tr>

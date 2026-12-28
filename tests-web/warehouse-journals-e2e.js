@@ -22,7 +22,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
 
   await page.goto(url + '/app/reports/warehouses'); await page.waitForSelector('#wrJournals', { timeout: 20000 });
   await page.click('#wrJournals'); await page.waitForSelector('#wjTable', { timeout: 20000 }); await settle(400);
-  ok(digits(await page.innerText('#wjTable')).includes('50.000000'), 'يومية المشتريات فيها القيمة 50');
+  ok(digits(await page.innerText('#wjTable')).includes('50.00'), 'يومية المشتريات فيها القيمة 50');
   await page.click('[data-kind=transfers]'); await page.waitForSelector('#wjTable tbody tr td', { timeout: 15000 }); await settle(300);
   ok((await page.innerText('#wjTable')).includes('مخزن 2'), 'يومية التحويلات فيها المخزن المستلم');
   await page.click('[data-kind=item]'); await page.selectOption('#wjItem', 'ja'); await page.selectOption('#wjLoc', 'l1'); await page.click('#wjApply'); await page.waitForSelector('#wjClosing', { timeout: 15000 });

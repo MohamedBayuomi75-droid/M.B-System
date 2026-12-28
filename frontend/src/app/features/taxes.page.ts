@@ -3,6 +3,7 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { errorMessage, SessionService } from '../core/session.service';
+import { AmountPipe } from '../core/display.pipes';
 
 interface TaxVersion { id: string; code: string; version: number; status: string; method: string; rate: string | null; fixed_amount: string | null; base: string; base_ratio: string; effective_from: string; effective_to: string | null; legal_ref: string | null; change_reason: string; created_by: string; decision_note: string | null; applies_to: string[] }
 interface TaxCode { code: string; name: string; category: string; is_tax: boolean; status: string; versions: TaxVersion[] }
@@ -14,7 +15,7 @@ const STATUS: Record<string, string> = { draft: 'مسودة', pending: 'بانت
  */
 @Component({
   selector: 'app-taxes',
-  imports: [FormsModule],
+  imports: [FormsModule, AmountPipe],
   template: `
     <h1>الضرائب والاستقطاعات والدمغات</h1>
     <p class="muted">مفيش نسبة بتتطبّق قبل اعتمادها من شخص غير اللي أعدّها. الإصدار المعتمد مابيتعدّلش — التغيير = إصدار جديد بتاريخ سريان.</p>
@@ -84,7 +85,7 @@ const STATUS: Record<string, string> = { draft: 'مسودة', pending: 'بانت
       <label>تاريخ العقد <input class="input" type="date" name="pcontract" [(ngModel)]="p.contractDate" /></label>
       <button class="btn" type="submit" id="taxPreviewBtn">احسب</button>
     </form>
-    <ul id="taxPreviewOut">@for (l of lines(); track l.code) { <li dir="ltr">{{ l.code }} v{{ l.version }}: {{ l.amount }} {{ l.exemptReason ? '(' + l.exemptReason + ')' : '' }}</li> }</ul>`,
+    <ul id="taxPreviewOut">@for (l of lines(); track l.code) { <li dir="ltr">{{ l.code }} v{{ l.version }}: {{ l.amount | amount }} {{ l.exemptReason ? '(' + l.exemptReason + ')' : '' }}</li> }</ul>`,
 })
 export class TaxesPage implements OnInit {
   private readonly http = inject(HttpClient);

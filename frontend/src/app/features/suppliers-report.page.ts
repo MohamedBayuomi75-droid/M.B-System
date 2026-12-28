@@ -1,15 +1,18 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { fmtDate } from '../core/legacy-format';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { exportReport, xn } from '../core/report-export';
 import { errorMessage } from '../core/session.service';
+import { formatMoney } from '../core/money';
+import { DayPipe } from '../core/display.pipes';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
-const num = (n: unknown) => (Number(n) || 0).toLocaleString('ar-EG');
-const money = (n: unknown) => (n === null || n === undefined ? '—' : (Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 2 }));
+const num = (n: unknown) => (Number(n) || 0).toLocaleString('en-US');
+const money = (n: unknown) => formatMoney(n as string | number);
 const BUCKET: Record<string, string> = { d0_30: '0–30 يوم', d31_60: '31–60 يوم', d61_90: '61–90 يوم', d90p: 'أكتر من 90 يوم' };
 
 /**
@@ -18,7 +21,7 @@ const BUCKET: Record<string, string> = { d0_30: '0–30 يوم', d31_60: '31–6
  */
 @Component({
   selector: 'app-suppliers-report',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, DayPipe],
   template: `
     <div class="page">
     <div class="page-header">
@@ -37,7 +40,7 @@ const BUCKET: Record<string, string> = { d0_30: '0–30 يوم', d31_60: '31–6
     </div>
     @if (error()) { <div class="alert alert-danger" id="srError">{{ error() }}</div> }
     @if (r(); as d) {
-      <p style="font-size:12px;color:#666;margin:0 0 8px;" id="srFilter">الفواتير والمدفوعات «في الفترة»: {{ d.filter.from }} ← {{ d.filter.to }} · الأرصدة والأعمار لحد النهارده ({{ d.today }})</p>
+      <p style="font-size:12px;color:#666;margin:0 0 8px;" id="srFilter">الفواتير والمدفوعات «في الفترة»: {{ d.filter.from | day }} ← {{ d.filter.to | day }} · الأرصدة والأعمار لحد النهارده ({{ d.today }})</p>
       <div class="stats-row" id="srCards" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:12px;">
         @if (d.can.balances) {
           <div class="stat-card" data-k="balance"><div class="num">{{ money(d.totals.balance) }}</div><div class="lbl">أرصدة الموردين · {{ num(d.totals.withBalance) }} مورد</div></div>
@@ -117,7 +120,7 @@ export class SuppliersReportPage implements OnInit {
         if (d.can.payments) r.push(x.payments, xn(x.paid));
         return r;
       };
-      await exportReport({ title: `تقرير الموردين — الفترة ${d.filter.from} ← ${d.filter.to} — الأرصدة والأعمار لحد ${d.today} — اتحسب ${d.asOf}`, sheet: 'الموردين',
+      await exportReport({ title: `تقرير الموردين — الفترة ${fmtDate(d.filter.from)} ← ${fmtDate(d.filter.to)} — الأرصدة والأعمار لحد ${d.today} — اتحسب ${d.asOf}`, sheet: 'الموردين',
         file: `suppliers-report-${d.filter.from}-${d.filter.to}.xlsx`, head, rows: this.shown().map((x: P) => line(x, false)), total: line(d.totals, true), wide: [0] });
     } catch (err) { this.error.set(errorMessage(err, 'تعذّر التصدير')); }
   }

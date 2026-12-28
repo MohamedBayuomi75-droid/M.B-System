@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { exportReport } from '../core/report-export';
 import { errorMessage } from '../core/session.service';
+import { AmountPipe, DayPipe } from '../core/display.pipes';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
@@ -13,7 +14,7 @@ type Kind = 'purchases' | 'transfers' | 'conversions' | 'items' | 'item';
 /** يوميات المخازن: المشتريات، التحويلات بين المخازن، تحويل الخامات، وحركة صنف برصيد جاري. القراءة من `GET /api/v1/inventory/journals`. */
 @Component({
   selector: 'app-warehouse-journals',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, AmountPipe, DayPipe],
   template: `
     <div class="page-header">
       <div><h2 class="page-title">📒 يوميات المخازن</h2>
@@ -39,24 +40,24 @@ type Kind = 'purchases' | 'transfers' | 'conversions' | 'items' | 'item';
         @switch (d.kind) {
           @case ('purchases') {
             <table class="data-table" id="wjTable"><thead><tr><th>التاريخ</th><th>رقم</th><th>الكود</th><th>الصنف</th><th>المخزن</th><th>الكمية</th><th>تكلفة الوحدة</th><th>القيمة</th><th>المورد</th><th>الفاتورة</th></tr></thead>
-              <tbody>@for (x of d.rows; track x.id) { <tr><td>{{ x.date }}</td><td>{{ x.id }}</td><td>{{ x.code }}</td><td>{{ x.name }}</td><td>{{ x.fromName }}</td><td>{{ x.qty }}</td><td>{{ x.unitCost }}</td><td>{{ x.value }}</td><td>{{ x.supplier }}</td><td>{{ x.invoice }}</td></tr> } @empty { <tr><td colspan="10" class="empty">مفيش مشتريات في الفترة</td></tr> }</tbody>
-              <tfoot><tr><th colspan="7">الإجمالي ({{ d.totals.count }} حركة)</th><th>{{ d.totals.value }}</th><th colspan="2"></th></tr></tfoot></table>
+              <tbody>@for (x of d.rows; track x.id) { <tr><td>{{ x.date | day }}</td><td>{{ x.id }}</td><td>{{ x.code }}</td><td>{{ x.name }}</td><td>{{ x.fromName }}</td><td>{{ x.qty }}</td><td>{{ x.unitCost | amount }}</td><td>{{ x.value | amount }}</td><td>{{ x.supplier }}</td><td>{{ x.invoice }}</td></tr> } @empty { <tr><td colspan="10" class="empty">مفيش مشتريات في الفترة</td></tr> }</tbody>
+              <tfoot><tr><th colspan="7">الإجمالي ({{ d.totals.count }} حركة)</th><th>{{ d.totals.value | amount }}</th><th colspan="2"></th></tr></tfoot></table>
           }
           @case ('transfers') {
             <table class="data-table" id="wjTable"><thead><tr><th>التاريخ</th><th>رقم</th><th>الكود</th><th>الصنف</th><th>من مخزن</th><th>إلى مخزن</th><th>الكمية</th><th>ملاحظات</th></tr></thead>
-              <tbody>@for (x of d.rows; track x.id) { <tr><td>{{ x.date }}</td><td>{{ x.id }}</td><td>{{ x.code }}</td><td>{{ x.name }}</td><td>{{ x.fromName }}</td><td>{{ x.toName }}</td><td>{{ x.qty }}</td><td>{{ x.notes }}</td></tr> } @empty { <tr><td colspan="8" class="empty">مفيش تحويلات في الفترة</td></tr> }</tbody></table>
+              <tbody>@for (x of d.rows; track x.id) { <tr><td>{{ x.date | day }}</td><td>{{ x.id }}</td><td>{{ x.code }}</td><td>{{ x.name }}</td><td>{{ x.fromName }}</td><td>{{ x.toName }}</td><td>{{ x.qty }}</td><td>{{ x.notes }}</td></tr> } @empty { <tr><td colspan="8" class="empty">مفيش تحويلات في الفترة</td></tr> }</tbody></table>
           }
           @case ('conversions') {
             <table class="data-table" id="wjTable"><thead><tr><th>التاريخ</th><th>رقم</th><th>الصنف الناتج</th><th>الكمية</th><th>تكلفة الوحدة</th><th>الخامات</th></tr></thead>
-              <tbody>@for (x of d.rows; track x.id) { <tr><td>{{ x.date }}</td><td>{{ x.id }}</td><td>{{ x.outputName }}</td><td>{{ x.qty }}</td><td>{{ x.unitCost }}</td><td>@for (i of x.inputs; track i.itemId) { <div>{{ i.name }} × {{ i.qty }} @ {{ i.unitCost }}</div> }</td></tr> } @empty { <tr><td colspan="6" class="empty">مفيش تحويلات خامات في الفترة</td></tr> }</tbody></table>
+              <tbody>@for (x of d.rows; track x.id) { <tr><td>{{ x.date | day }}</td><td>{{ x.id }}</td><td>{{ x.outputName }}</td><td>{{ x.qty }}</td><td>{{ x.unitCost | amount }}</td><td>@for (i of x.inputs; track i.itemId) { <div>{{ i.name }} × {{ i.qty }} @ {{ i.unitCost | amount }}</div> }</td></tr> } @empty { <tr><td colspan="6" class="empty">مفيش تحويلات خامات في الفترة</td></tr> }</tbody></table>
             <h4 style="margin:14px 0 6px;">إجمالي الأصناف المحوّلة (الناتج)</h4>
             <table class="data-table" id="wjByOutput"><thead><tr><th>الصنف</th><th>عدد العمليات</th><th>الكمية</th><th>القيمة</th></tr></thead>
-              <tbody>@for (x of d.byOutput; track x.id) { <tr><td>{{ x.name }}</td><td>{{ x.count }}</td><td>{{ x.qty }}</td><td>{{ x.value }}</td></tr> } @empty { <tr><td colspan="4">مفيش</td></tr> }</tbody>
-              <tfoot><tr><th colspan="3">الإجمالي</th><th>{{ d.totals.outputValue }}</th></tr></tfoot></table>
+              <tbody>@for (x of d.byOutput; track x.id) { <tr><td>{{ x.name }}</td><td>{{ x.count }}</td><td>{{ x.qty }}</td><td>{{ x.value | amount }}</td></tr> } @empty { <tr><td colspan="4">مفيش</td></tr> }</tbody>
+              <tfoot><tr><th colspan="3">الإجمالي</th><th>{{ d.totals.outputValue | amount }}</th></tr></tfoot></table>
             <h4 style="margin:14px 0 6px;">إجمالي خامات الأصناف المحوّلة (المصروف)</h4>
             <table class="data-table" id="wjByInput"><thead><tr><th>الخامة</th><th>عدد العمليات</th><th>الكمية</th><th>القيمة</th></tr></thead>
-              <tbody>@for (x of d.byInput; track x.id) { <tr><td>{{ x.name }}</td><td>{{ x.count }}</td><td>{{ x.qty }}</td><td>{{ x.value }}</td></tr> } @empty { <tr><td colspan="4">مفيش</td></tr> }</tbody>
-              <tfoot><tr><th colspan="3">الإجمالي</th><th>{{ d.totals.inputValue }}</th></tr></tfoot></table>
+              <tbody>@for (x of d.byInput; track x.id) { <tr><td>{{ x.name }}</td><td>{{ x.count }}</td><td>{{ x.qty }}</td><td>{{ x.value | amount }}</td></tr> } @empty { <tr><td colspan="4">مفيش</td></tr> }</tbody>
+              <tfoot><tr><th colspan="3">الإجمالي</th><th>{{ d.totals.inputValue | amount }}</th></tr></tfoot></table>
           }
           @case ('items') {
             <table class="data-table" id="wjTable"><thead><tr><th>الكود</th><th>الصنف</th><th>أول المدة</th><th>وارد</th><th>منصرف</th><th>تحويل</th><th>تسوية+</th><th>تسوية-</th><th>آخر المدة</th></tr></thead>
@@ -66,7 +67,7 @@ type Kind = 'purchases' | 'transfers' | 'conversions' | 'items' | 'item';
           @default {
             <p id="wjOpening" style="font-size:13px;">رصيد أول المدة: <strong>{{ d.opening }}</strong></p>
             <table class="data-table" id="wjTable"><thead><tr><th>التاريخ</th><th>رقم</th><th>النوع</th><th>المخزن</th><th>الكمية (±)</th><th>الرصيد</th><th>المرجع</th></tr></thead>
-              <tbody>@for (x of d.rows; track x.id) { <tr><td>{{ x.date }}</td><td>{{ x.id }}</td><td>{{ x.type }}</td><td>{{ x.fromName }}{{ x.toName ? ' ← ' + x.toName : '' }}</td><td>{{ x.qty }}</td><td><strong>{{ x.balance }}</strong></td><td>{{ x.ref }}</td></tr> } @empty { <tr><td colspan="7" class="empty">مفيش حركات في الفترة</td></tr> }</tbody>
+              <tbody>@for (x of d.rows; track x.id) { <tr><td>{{ x.date | day }}</td><td>{{ x.id }}</td><td>{{ x.type }}</td><td>{{ x.fromName }}{{ x.toName ? ' ← ' + x.toName : '' }}</td><td>{{ x.qty }}</td><td><strong>{{ x.balance }}</strong></td><td>{{ x.ref }}</td></tr> } @empty { <tr><td colspan="7" class="empty">مفيش حركات في الفترة</td></tr> }</tbody>
               <tfoot><tr><th colspan="5">رصيد آخر المدة</th><th id="wjClosing">{{ d.closing }}</th><th></th></tr></tfoot></table>
           }
         }

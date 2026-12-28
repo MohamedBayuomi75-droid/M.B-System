@@ -7,10 +7,11 @@ import { firstValueFrom } from 'rxjs';
 import { fmtDate } from '../core/legacy-format';
 import { printReport, ReportSection } from '../core/print-doc';
 import { errorMessage } from '../core/session.service';
+import { formatCost } from '../core/money';
 
 /** مبالغ السيرفر نصوص جاهزة — التحويل هنا للعرض بس */
-const money = (v: unknown) => `${(Number(v) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 6 })} ج.م`;
-const n = (v: unknown) => (Number(v) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 2 });
+const money = (v: unknown) => formatCost((v ?? 0) as string | number);
+const n = (v: unknown) => (Number(v) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const STATUS: Record<string, string> = { present: 'حاضر', absent: 'غائب', late: 'متأخر', half: 'نصف يوم', leave: 'إجازة', holiday: 'عطلة' };
 
 interface Totals { baseDue: string; extras: string; bonus: string; costs: string; due: string; penalty: string; expenses: string; paid: string; opening: string; bal: string }

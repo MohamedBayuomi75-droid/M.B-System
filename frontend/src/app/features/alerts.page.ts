@@ -8,7 +8,7 @@ import { errorMessage } from '../core/session.service';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
-const num = (n: unknown) => (n === null || n === undefined ? '—' : (Number(n) || 0).toLocaleString('ar-EG'));
+const num = (n: unknown) => (n === null || n === undefined ? '—' : (Number(n) || 0).toLocaleString('en-US'));
 const TH = [
   { k: 'budgetWarnPct', label: 'تحذير الميزانية (%)', min: 50, max: 100 },
   { k: 'supplierAgeDays', label: 'عمر مستحق المورد (يوم)', min: 1, max: 3650 },

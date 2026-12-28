@@ -109,16 +109,18 @@ const norm = (v: unknown) => String(v ?? '').toLowerCase().replace(/[أإآ]/g, 
     @if (item; as e) {
       <div class="modal-overlay" id="sgItemForm" (click)="item = null">
         <div class="modal" style="max-width:560px;" (click)="$event.stopPropagation()">
-          <h3>{{ e.id ? 'تعديل اقتراح صنف' : 'إضافة اقتراح صنف للمورد' }}</h3>
+          <div class="modal-header"><h3>{{ e.id ? 'تعديل اقتراح صنف' : 'إضافة اقتراح صنف للمورد' }}</h3><button type="button" class="modal-close" aria-label="إغلاق" (click)="item = null">×</button></div>
+          <div class="modal-body">
           <p class="page-sub" style="margin-top:0;">الصنف والأكواد والوصف مربوطين مع بعض — هيظهروا في فاتورة/مرتجع هذا المورد فقط</p>
-          <div class="form-grid cols2">
+          <div class="form-grid g2">
             <div class="field" style="grid-column:1/-1;"><label>اسم الصنف</label><input id="li_desc" [(ngModel)]="e.desc" placeholder="اسم الصنف" /></div>
             <div class="field"><label>كود المورد</label><input id="li_supplierCode" [(ngModel)]="e.supplierCode" placeholder="كود عند المورد" /></div>
             <div class="field"><label>الكود الداخلي</label><input id="li_internalCode" [(ngModel)]="e.internalCode" placeholder="الكود الداخلي" /></div>
             <div class="field" style="grid-column:1/-1;"><label>وصف الصنف</label><input id="li_itemDescription" [(ngModel)]="e.itemDescription" placeholder="الوصف" /></div>
-            <div class="field"><label>سعر الوحدة (اختياري)</label><input id="li_unitPrice" inputmode="decimal" dir="ltr" style="text-align:right;" [(ngModel)]="e.unitPrice" placeholder="٠.٠٠" /></div>
+            <div class="field"><label>سعر الوحدة (اختياري)</label><input id="li_unitPrice" inputmode="decimal" dir="ltr" style="text-align:right;" [(ngModel)]="e.unitPrice" placeholder="0.00" /></div>
           </div>
-          <div class="modal-actions">
+          </div>
+          <div class="modal-footer">
             <button type="button" class="btn btn-outline" id="li_cancel" (click)="item = null">إلغاء</button>
             <button type="button" class="btn btn-primary" id="li_save" [disabled]="busy()" (click)="saveItem()">حفظ</button>
           </div>

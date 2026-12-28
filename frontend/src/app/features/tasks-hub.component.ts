@@ -8,16 +8,18 @@ import { CountUpDirective } from './count-up.directive';
 import { DashDatesComponent } from './dash-dates.component';
 import { DelegationCardComponent } from './delegation-card.component';
 import { TaskClaimComponent } from './task-claim.component';
+import { formatMoney } from '../core/money';
+import { DayPipe } from '../core/display.pipes';
 
 type P = any; // eslint-disable-line @typescript-eslint/no-explicit-any
-const num = (v: unknown) => (Number(v) || 0).toLocaleString('ar-EG');
+const num = (v: unknown) => (Number(v) || 0).toLocaleString('en-US');
 /** عرض بس */
-const money = (v: unknown) => (Number(v) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 2 });
+const money = (v: unknown) => formatMoney((v ?? 0) as string | number);
 
 /** قسم «الاعتمادات والمهام»: القرارات المطلوبة، مهام اليوم، ومواعيد الشركة كلها. كل طلب بصلاحيات السيرفر، واللي يترفض قسمه مابيظهرش */
 @Component({
   selector: 'app-tasks-hub',
-  imports: [FormsModule, RouterLink, CountUpDirective, DashDatesComponent, DelegationCardComponent, TaskClaimComponent],
+  imports: [FormsModule, RouterLink, CountUpDirective, DashDatesComponent, DelegationCardComponent, TaskClaimComponent, DayPipe],
   template: `
     @if (loaded()) {
       <div class="th-stats" id="thStats">
@@ -64,7 +66,7 @@ const money = (v: unknown) => (Number(v) || 0).toLocaleString('ar-EG', { maximum
           <ul class="th-list">
             @for (t of tasks().given; track t.id) {
               <li [class.done]="t.done" [attr.data-given]="t.id"><em>{{ t.done ? '✓ خلصت' : t.claim ? '⏳ مستنية تأكيدك' : '⏳ لسه' }}</em>
-                <span>{{ t.text }}@if (t.lateDays) { <b class="th-late">متأخرة {{ num(t.lateDays) }} يوم</b> }<small>{{ t.who }} · {{ t.date }}</small><app-task-claim [t]="t" (changed)="reload()" /></span></li>
+                <span>{{ t.text }}@if (t.lateDays) { <b class="th-late">متأخرة {{ num(t.lateDays) }} يوم</b> }<small>{{ t.who }} · {{ t.date | day }}</small><app-task-claim [t]="t" (changed)="reload()" /></span></li>
             }
           </ul>
         </section>

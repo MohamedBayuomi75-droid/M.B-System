@@ -219,15 +219,18 @@ const micro = (v: unknown): bigint => { const [i, d = ''] = String(v || '0').spl
 
     @if (adding()) {
       <div class="modal-overlay">
-        <div class="modal">
-          <h3>إضافة مقاول جديد</h3>
+        <div class="modal" role="dialog" aria-modal="true" style="max-width:680px;">
           <form (ngSubmit)="create()">
+            <div class="modal-header"><h3>إضافة مقاول جديد</h3><button type="button" class="modal-close" aria-label="إغلاق" (click)="adding.set(false)">×</button></div>
+            <div class="modal-body"><div class="form-grid g2">
             <div class="field"><label>اسم المقاول *</label><input id="ptName" name="m_name" [(ngModel)]="pt.name" /></div>
             <div class="field"><label>التخصص</label><input id="ptSpec" name="m_spec" [(ngModel)]="pt.specialty" /></div>
             <div class="field"><label>رقم الهاتف</label><input id="ptPhone" name="m_phone" [(ngModel)]="pt.phone" /></div>
             <div class="field"><label>الرقم الضريبي</label><input id="ptTax" name="m_tax" [(ngModel)]="pt.taxId" /></div>
+            </div>
             @if (error()) { <div class="err" role="alert" id="subError">{{ error() }}</div> }
-            <div class="modal-actions">
+            </div>
+            <div class="modal-footer">
               <button class="btn btn-outline" type="button" (click)="adding.set(false)">إلغاء</button>
               <button class="btn btn-primary" type="submit" id="ptSave" [disabled]="saving() || pt.name.trim().length < 2">إضافة</button>
             </div>

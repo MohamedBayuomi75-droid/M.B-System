@@ -32,8 +32,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   }, [m, u, body || null, tok || adminTok]);
   const cards = () => page.evaluate(() => [...document.querySelectorAll('.kpi-card')].map((c) => ({ id: c.getAttribute('data-kpi'), status: c.getAttribute('data-status'),
     main: (c.querySelector('.kpi-main') || { innerText: '' }).innerText.trim(), shadow: !!c.querySelector('.kpi-shadow'), href: c.getAttribute('href') })));
-  const ar = (n, d = 0) => page.evaluate(([n, d]) => (Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: d }), [n, d]);
-  const arMoney = (n) => page.evaluate((n) => `${(Number(n) || 0).toLocaleString('ar-EG', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ج.م`, n);
+  const ar = (n, d = 0) => page.evaluate(([n, d]) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: d }), [n, d]);
+  const arMoney = (n) => page.evaluate((n) => `${(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م`, n);
 
   console.log('[11.2] اللوحة هي الصفحة الرئيسية');
   await page.goto(url + '/app/'); await page.waitForSelector('.kpi-card'); await settle(400);

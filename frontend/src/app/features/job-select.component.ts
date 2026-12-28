@@ -14,9 +14,9 @@ export interface JobTitle { kind: string; name: string; active: boolean; used: n
       <option value="" [selected]="!current()">— اختر الوظيفة —</option>
       @for (n of options(); track n) { <option [value]="n" [selected]="n === current()">{{ n }}</option> }
     </select>
-    @if (canAdd()) { <a routerLink="/job-titles" style="font-size:12px;">⚙️ إدارة الوظائف</a> }
+    @if (canAdd()) { <a class="mbj" routerLink="/job-titles">⚙️ إدارة الوظائف</a> }
   `,
-  styles: [':host { display: block; } select { width: 100%; }'],
+  styles: [':host { display: block; position: relative; width: 100%; } select { width: 100%; } .mbj { position: absolute; inset-inline-end: 0; bottom: calc(100% + 4px); font-size: 12px; font-weight: 600; line-height: 1.4; white-space: nowrap; }'],
 })
 export class JobSelectComponent implements OnInit {
   private readonly http = inject(HttpClient);

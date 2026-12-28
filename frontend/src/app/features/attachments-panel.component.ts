@@ -6,11 +6,12 @@ import { Attachment } from '../core/models';
 import { DOC_ACCEPT, downloadFile, fileProblem, previewMime, uploadFile } from '../core/document-files';
 import { errorMessage } from '../core/session.service';
 import { DocumentPreviewComponent, PreviewDoc } from './document-preview.component';
+import { DayPipe } from '../core/display.pipes';
 
 /** مرفقات سجل بالإصدارات (المرحلة 5 — 5.3): رفع، واستبدال بإصدار جديد (القديم بيفضل محفوظ)، وعرض في نافذة المعاينة الموحّدة، وتنزيل. ومعاها (اختياري) مرفقات الواجهة القديمة للعرض */
 @Component({
   selector: 'app-attachments',
-  imports: [MatButtonModule, DocumentPreviewComponent],
+  imports: [MatButtonModule, DocumentPreviewComponent, DayPipe],
   template: `
     <h2>المرفقات</h2>
     @if (error()) { <div class="err" role="alert" id="attError">{{ error() }}</div> }
@@ -32,7 +33,7 @@ import { DocumentPreviewComponent, PreviewDoc } from './document-preview.compone
     @if (legacyDocs().length) {
       <h3 style="font-size:13px;margin:10px 0 4px;">مرفقات من الواجهة القديمة</h3>
       <ul id="attLegacyList">
-        @for (d of legacyDocs(); track $index) { <li [attr.data-legacy-id]="d.id" class="muted">{{ d.name || d.storedName || 'ملف' }}@if (d.date) { — {{ d.date }} }</li> }
+        @for (d of legacyDocs(); track $index) { <li [attr.data-legacy-id]="d.id" class="muted">{{ d.name || d.storedName || 'ملف' }}@if (d.date) { — {{ d.date | day }} }</li> }
       </ul>
       <p class="muted" style="font-size:12px;margin:4px 0 0;">الملفات دي متخزّنة على جهاز سطح المكتب، وبتتفتح من نسخة سطح المكتب.</p>
     }`,

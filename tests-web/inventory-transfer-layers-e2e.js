@@ -46,7 +46,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   const sa = page.locator('#invValTable tbody tr', { hasText: 'صنف س أ' });
   await sa.locator('.vl-layers').click(); await page.waitForSelector('#vlLayersTable tbody tr', { timeout: 15000 });
   const total = await page.innerText('#vlLayersTotal');
-  ok(/10\.00000/.test(total) && /112\.000000/.test(total), 'إجمالي الطبقات: الكمية والقيمة', total);
+  ok(/10\.00000/.test(total) && /112\.00/.test(total), 'إجمالي الطبقات: الكمية والقيمة', total);
   eq(await page.locator('#vlLayersTable tbody tr').count(), 3, '3 طبقات (طبقتين في مخزن س2 وواحدة في س1)');
   await page.click('#vlLayersClose'); await page.waitForSelector('#vlLayers', { state: 'detached', timeout: 10000 }); ok(true, 'إخفاء الطبقات');
 

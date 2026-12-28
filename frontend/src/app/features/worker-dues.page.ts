@@ -11,6 +11,7 @@ import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 import { ModalField, ModalForm, modalForm } from './legacy-leave-form';
 import { effectiveLayout } from './legacy-table-layout';
+import { formatCost } from '../core/money';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
@@ -24,9 +25,9 @@ const PAY_FIELDS: ModalField[] = [
 ];
 const n2 = (v: unknown) => Math.round((Number(v) || 0) * 100) / 100;
 /** fmtNum / fmtMoney (helpers.js): toInt ثم خانتين — وللأرقام بالحساب الجديد (DEC-0129) لحد 6 خانات */
-const fmtNum = (v: unknown) => n2(v).toLocaleString('ar-EG', { maximumFractionDigits: 2 });
-const fmtMoney = (v: unknown) => `${fmtNum(v)} ج.م`;
-const fmtNew = (v: unknown) => `${(Number(v) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 6 })} ج.م`;
+const fmtNum = (v: unknown) => n2(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const fmtMoney = (v: unknown) => formatCost((v ?? 0) as string | number);
+const fmtNew = (v: unknown) => formatCost((v ?? 0) as string | number);
 const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${Number(m[3])}/${Number(m[2])}/${m[1]}` : v ? String(v) : '—'; };
 function fmtDays(n: unknown): string {
   const x = Number(n) || 0; if (!x) return '0';

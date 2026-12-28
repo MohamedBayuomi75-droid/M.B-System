@@ -40,3 +40,15 @@ export function formMeta(layout: any[], pfx: string, stored = true): FormMeta { 
     lb: (key, def) => { const f = last(key); if (!f) return def; const l = String(f.x.label || '').replace(/\s*[([]?\s*(تحدد|تحديد|تُحدد|يحدد)\s*يدو[يى]?[اًا]?\s*[)\]]?/g, '').trim(); return l || def; },
   };
 }
+
+/** نوافذ الموظف والمشرف والسائق والعامل: نفس الخانات متقسّمة تحت 3 عناوين مفتوحة (طلب المستخدم 2026-12-27) */
+export const FORM_SECTIONS: { title: string; order: number; keys: string[] }[] = [
+  { title: 'البيانات الأساسية', order: 1000, keys: ['Code', 'Name', 'Status', 'ResignDateWrap', 'Nid', 'Birth', 'Pos', 'Dept', 'Supervisor', 'Project', 'Phone', 'Email', 'Address'] },
+  { title: 'الوثائق والرخص', order: 2000, keys: ['IdCardExp', 'IdCardStatus', 'LicExp', 'LicStatus', 'LicGrade'] },
+  { title: 'التعاقد والتأمين والراتب', order: 3000, keys: ['Hire', 'Type', 'ContractType', 'ContractStatus', 'InsNo', 'InsStatus', 'Wage', 'Salary', 'LeaveBal'] },
+];
+export function sectionOrder(key: string): number | null {
+  if (key === 'extra') return 8000;
+  for (const s of FORM_SECTIONS) { const i = s.keys.indexOf(key); if (i >= 0) return s.order + 1 + i; }
+  return null;
+}

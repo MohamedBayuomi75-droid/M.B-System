@@ -4,6 +4,7 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { formatCost } from '../core/money';
 
 import { errorMessage } from '../core/session.service';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
@@ -17,7 +18,7 @@ const LIST: Record<string, { path: string; page: string; coll: string }> = {
 };
 /** fmtMoney / fmtDate (helpers.js) */
 const fmtNum = (v: unknown) => (Number(v) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
-const fmtMoney = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : `${fmtNum(v)} ج.م`);
+const fmtMoney = (v: unknown) => formatCost(v as string | number);
 const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${Number(m[3])}/${Number(m[2])}/${m[1]}` : v ? String(v) : ''; };
 const INS: Record<string, string> = { insured: 'مؤمن عليه', uninsured: 'غير مؤمن عليه', pending: 'قيد التسجيل' };
 const ST: Record<string, string> = { valid: 'سارية', active: 'سارية', expired: 'منتهية' };

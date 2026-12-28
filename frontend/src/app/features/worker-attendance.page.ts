@@ -9,6 +9,7 @@ import { LegacyToast } from './legacy-toast';
 import { ModalField, ModalForm, modalForm } from './legacy-leave-form';
 import { effectiveLayout } from './legacy-table-layout';
 import { PageToolsComponent } from './client-tools';
+import { formatCost, formatMoney } from '../core/money';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
@@ -25,8 +26,8 @@ const TABS: Record<string, { label: string; kind: Kind; search: string }> = {
   workers: { label: 'العمال', kind: 'worker', search: 'اسم أو كود العامل...' }, supervisors: { label: 'المشرفون', kind: 'supervisor', search: 'اسم أو كود المشرف...' },
   drivers: { label: 'السائقون', kind: 'driver', search: 'اسم أو كود السائق...' },
 };
-const fmtNum = (n: unknown) => (Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 6 });
-const fmtMoney = (n: unknown) => `${fmtNum(n)} ج.م`;
+const fmtNum = (n: unknown) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 6 });
+const fmtMoney = (n: unknown) => formatCost((n ?? 0) as string | number);
 const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${Number(m[3])}/${Number(m[2])}/${m[1]}` : v ? String(v) : '—'; };
 /** fmtDays (helpers.js) */
 function fmtDays(n: unknown): string {
@@ -191,7 +192,7 @@ function previewNet(status: string, wage: number, days: number, ded: number) {
                 <b>⚑ مسجّل بالفعل في هذا اليوم ({{ sd.count }} سجل — {{ sd.days }} يوم):</b><br>@for (x of sd.rows; track x.id) { • {{ x.project || 'غير محدد' }} — {{ x.daysText }} يوم<br> }<small>تسجيل موقع آخر لنفس اليوم مسموح، وسيظهر في كشف المشرف أنه كان في أكثر من موقع.</small>
               </div>
             }
-            @if (o.wages) { <div id="wattPreview" style="margin-top:12px;padding:10px;border-radius:8px;background:var(--paper-2);border:1px solid var(--line);font-weight:700;">المستحق = اليومية × عدد الأيام: <span id="wattPreviewVal">{{ fmtNum(preview()) }}</span> ج.م</div> }
+            @if (o.wages) { <div id="wattPreview" style="margin-top:12px;padding:10px;border-radius:8px;background:var(--paper-2);border:1px solid var(--line);font-weight:700;">المستحق = اليومية × عدد الأيام: <span id="wattPreviewVal">{{ fmtAmount(preview()) }}</span> ج.م</div> }
             @if (error()) { <div class="err" role="alert" id="dlModalError">{{ error() }}</div> }
           </div>
           <div class="modal-footer">
@@ -285,7 +286,7 @@ export class WorkerAttendancePage implements OnInit {
   fo: ModalForm = modalForm('workerAttendance', WATT_FIELDS, []);
   daysTouched = false;
   private qTimer?: ReturnType<typeof setTimeout>;
-  fmtNum = fmtNum; fmtMoney = fmtMoney; fmtDate = fmtDate; fmtDays = fmtDays; min = Math.min;
+  fmtNum = fmtNum; fmtAmount = formatMoney; fmtMoney = fmtMoney; fmtDate = fmtDate; fmtDays = fmtDays; min = Math.min;
 
   private readonly qroute = inject(ActivatedRoute);
   ngOnInit() {

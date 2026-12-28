@@ -3,12 +3,13 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { formatCost } from '../core/money';
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
-const num = (n: unknown) => (Number(n) || 0).toLocaleString('ar-EG');
+const num = (n: unknown) => (Number(n) || 0).toLocaleString('en-US');
 interface Card { who: string; daily: P[]; items: P[]; open: number }
 
 /**
@@ -83,7 +84,7 @@ import { TaskClaimComponent } from './task-claim.component';
             <ul class="fc-log">
               @for (r of appr().rows.slice(0, 10); track r.id) {
                 <li class="appr-row" [attr.data-id]="r.id"><span class="fc-log-ico">{{ r.stale ? '🔴' : '⏳' }}</span>
-                  <div class="fc-log-body"><b><a routerLink="/approvals" [queryParams]="{ open: r.id }">{{ r.documentName || r.documentType }} — {{ r.documentId }}</a></b><span>{{ r.amount ? num(r.amount) + ' ج.م' : '' }}</span></div>
+                  <div class="fc-log-body"><b><a routerLink="/approvals" [queryParams]="{ open: r.id }">{{ r.documentName || r.documentType }} — {{ r.documentId }}</a></b><span>{{ r.amount ? cost(r.amount) : '' }}</span></div>
                   <div class="fc-log-meta"><span>مستني من {{ num(r.ageDays) }} يوم</span></div></li>
               }
             </ul>
@@ -138,7 +139,7 @@ export class MyTasksPage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly session = inject(SessionService);
   private readonly toast = new LegacyToast();
-  readonly num = num;
+  readonly num = num; readonly cost = formatCost;
   readonly d = signal<P>(null);
   readonly appr = signal<P>(null);
   readonly alerts = signal<P>(null);

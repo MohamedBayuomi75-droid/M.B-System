@@ -141,7 +141,7 @@ const eq = (a, b, msg) => (b === ANY ? ok(a !== undefined && a !== null && JSON.
   ok(/سلفة/.test(await page.innerText('#advanceMsg')), 'سؤال السلفة ظاهر');
   eq(await after(/\/api\/v1\/dues\/pay$/, 'POST', () => page.click('#btnConfirmAdvance')), 201, 'تسجيل كسلفة');
   await settle(500);
-  ok(await page.evaluate(() => [...document.querySelectorAll('#duesLog tbody tr')].some((tr) => /سلفة/.test(tr.innerText) && /٩٬٠٠٠/.test(tr.innerText))), 'السلفة متعلّمة في السجل');
+  ok(await page.evaluate(() => [...document.querySelectorAll('#duesLog tbody tr')].some((tr) => /سلفة/.test(tr.innerText) && /9,000/.test(tr.innerText))), 'السلفة متعلّمة في السجل');
   await page.click('#duesLog .btn-del-pay[data-id="p2"]'); await page.waitForSelector('#appConfirmModal #btnConfirmDel');
   eq(await after(/\/api\/v1\/dues\/pay\/p2/, 'DELETE', () => page.click('#btnConfirmDel')), 200, 'حذف من السجل');
   await settle(400);
@@ -155,7 +155,7 @@ const eq = (a, b, msg) => (b === ANY ? ok(a !== undefined && a !== null && JSON.
   const cards = () => page.$$eval('#supStmtCards .stat-card', (cs) => cs.map((c) => c.innerText.replace(/\s+/g, ' ').trim()));
   eqStrict([...new Set(await secs())], ['summary', 'costs', 'equipment', 'own', 'workers', 'multiSite'], 'أقسام الكشف');
   ok(/عامل أول.*برج النيل.*مشروع الشروق/.test((await page.innerText('table[data-sec=multiSite]')).replace(/\s+/g, ' ')), 'تنبيه أكتر من موقع');
-  eqStrict((await cards())[0], '٢ عمال تابعين', 'عدد العمال');
+  eqStrict((await cards())[0], '2 عمال تابعين', 'عدد العمال');
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
   await page.selectOption('#supStmtShow', 'equipment');
   eqStrict(await secs(), ['equipment'], 'عرض المعدات بس');
@@ -192,7 +192,7 @@ const eq = (a, b, msg) => (b === ANY ? ok(a !== undefined && a !== null && JSON.
   const col = (id) => page.evaluate((i) => { const ths = [...document.querySelectorAll('#duesTable thead th')].map((x) => x.innerText.trim()); const tds = [...document.querySelectorAll(`#duesTable tr[data-id="${i}"] td`)].map((x) => x.innerText.trim()); return [ths.length === tds.length, tds[ths.indexOf('رصيد أول المدة')], tds[ths.indexOf('المتبقي')]]; }, id);
   const digits = (s) => String(s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace('٫', '.').replace(/[^\d.]/g, '').replace(/\.$/, '');
   const c1 = await col('w1'), c2 = await col('w2');
-  eqStrict([c1[0], digits(c1[1]), digits(c1[2]), c2[0], digits(c2[1]), digits(c2[2])], [true, '650.5', '650.5', true, '0', '0'], 'عمود «رصيد أول المدة» والمتبقي منه (والقديم مغطّى بيه)');
+  eqStrict([c1[0], digits(c1[1]), digits(c1[2]), c2[0], digits(c2[1]), digits(c2[2])], [true, '650.50', '650.50', true, '0.00', '0.00'], 'عمود «رصيد أول المدة» والمتبقي منه (والقديم مغطّى بيه)');
   ok(/رصيد أول المدة/.test(await page.innerText('#duesOpening')), 'كارت رصيد أول المدة');
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-opening.png'), fullPage: true });
   await page.goto(url + '/app/supervisor-statement/s1'); await page.waitForSelector('table[data-sec=summary]');

@@ -35,16 +35,16 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
 
   console.log('[13م.6و] ملخص وكشف حساب');
   await page.goto(url + '/app/client-accounts'); await page.waitForSelector('#acSumTable', { timeout: 20000 }); await settle(300);
-  eq(await num('#acTotBilled'), '90000', 'مستخلصات معتمدة 90000 (100000 − محتجز 10%)');
+  eq(await num('#acTotBilled'), '90000.00', 'مستخلصات معتمدة 90000 (100000 − محتجز 10%)');
   eq(await num('#acTotColl'), '30000.25', 'تحصيلات');
   eq(await num('#acTotBal'), '60999.75', 'الرصيد = 1000 + 90000 − 30000.25');
-  eq(await num('#acTotRet'), '10000', 'المحتجز لوحده');
+  eq(await num('#acTotRet'), '10000.00', 'المحتجز لوحده');
   await page.click('.ac-pick'); await page.waitForSelector('#acStmt'); await settle(400);
-  eq(await num('#acOpening'), '1000', 'افتتاحي'); eq(await num('#acClosing'), '60999.75', 'ختامي');
+  eq(await num('#acOpening'), '1000.00', 'افتتاحي'); eq(await num('#acClosing'), '60999.75', 'ختامي');
   eq((await page.$$('#acStmt tbody tr')).length, 2, 'حركتين (مستخلص + تحصيل)');
   ok(/غير معتمد محاسبيًا/.test(await page.innerText('#acPage')), 'تنبيه الافتتاحي غير المعتمد');
   await page.fill('#acFrom', '2026-03-03'); await page.click('#acApply'); await settle(600);
-  eq(await num('#acOpening'), '91000', 'فلتر التاريخ: المستخلص قبل الفترة دخل في الافتتاحي'); eq((await page.$$('#acStmt tbody tr')).length, 1, 'حركة واحدة في الفترة');
+  eq(await num('#acOpening'), '91000.00', 'فلتر التاريخ: المستخلص قبل الفترة دخل في الافتتاحي'); eq((await page.$$('#acStmt tbody tr')).length, 1, 'حركة واحدة في الفترة');
   const stmtPath = '/api/v1/client-accounts/cu1/statement', applyFrom = async (d) => { await page.fill('#acFrom', d); await page.click('#acApply'); };
   await staleReply(page, { name: 'كشف العميل: رد فترة قديمة مايكتبش فوق الأحدث', match: stmtPath, read: '#acStmt', older: () => applyFrom('2030-01-01'), newer: () => applyFrom('2026-03-03') });
 
@@ -60,7 +60,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   console.log('[13م.6و] التقارير');
   await page.goto(url + '/app/client-reports'); await page.waitForSelector('#rpTable', { timeout: 20000 }); await settle(300);
   eq(await num('#rpContracts'), '1', 'عقد'); eq(await num('#rpCerts'), '1', 'مستخلص معتمد');
-  eq(await num('#rpOutstanding'), '59999.75', 'متبقي = 90000 − 30000.25'); eq(await num('#rpRetained'), '10000', 'محتجز');
+  eq(await num('#rpOutstanding'), '59999.75', 'متبقي = 90000 − 30000.25'); eq(await num('#rpRetained'), '10000.00', 'محتجز');
 
   console.log('[13م.6و] صلاحية القراءة من السيرفر');
   const cu = await api('POST', '/api/users', { username: 'ac_c', password: 'Data#User#2026', name: 'مخصص', role: 'custom', pages: [{ page: 'clients.accounts', view: false, add: false, edit: false, delete: false }] }); eq(cu.status, 201, 'مستخدم مخصص بدون صلاحية');

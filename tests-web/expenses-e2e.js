@@ -113,7 +113,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.check('#gxPrepaid'); await page.waitForSelector('#gxMonths'); await page.uncheck('#gxPrepaid');
   for (const width of [1400, 800]) {
     await page.setViewportSize({ width, height: 900 });
-    eq(await page.evaluate(() => { const top = (s) => Math.round(document.querySelector(s).getBoundingClientRect().top); return top('#gxDocType') - top('#gxExt'); }), 0, 'نوع ورقم المستند جنب بعض على عرض ' + width);
+    eq(await page.evaluate(() => { const top = (s) => Math.round(document.querySelector(s).getBoundingClientRect().top); return top('#gxDocType + .mbx') - top('#gxExt'); }), 0, 'نوع ورقم المستند جنب بعض على عرض ' + width);
   }
   await page.setViewportSize({ width: 1400, height: 900 });
   await close();

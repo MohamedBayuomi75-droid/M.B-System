@@ -1,15 +1,17 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { fmtDate } from '../core/legacy-format';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { exportReport } from '../core/report-export';
 import { errorMessage } from '../core/session.service';
+import { DayPipe } from '../core/display.pipes';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
-const num = (n: unknown) => (n === null || n === undefined ? '—' : (Number(n) || 0).toLocaleString('ar-EG'));
-const when = (iso: string) => new Date(iso).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'medium' });
+const num = (n: unknown) => (n === null || n === undefined ? '—' : (Number(n) || 0).toLocaleString('en-US'));
+const when = (iso: string) => `${fmtDate(new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }))} · ${new Date(iso).toLocaleTimeString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit', second: '2-digit' }).replace(/[\u200e\u200f]/g, '')}`;
 
 /**
  * تقرير سجل التدقيق (11.6، DEC-0150): مين عمل إيه وإمتى — تعديلات البيانات (changes)، وأحداث الموديولات (integration_events)،
@@ -17,7 +19,7 @@ const when = (iso: string) => new Date(iso).toLocaleString('ar-EG', { timeZone: 
  */
 @Component({
   selector: 'app-audit-report',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, DayPipe],
   template: `
     <div class="page-header">
       <div><h2 class="page-title">📄 سجل التدقيق</h2>
@@ -40,7 +42,7 @@ const when = (iso: string) => new Date(iso).toLocaleString('ar-EG', { timeZone: 
     </div>
     @if (error()) { <div class="alert alert-danger" id="auError">{{ error() }}</div> }
     @if (r(); as d) {
-      <p style="font-size:12px;color:#666;margin:0 0 8px;" id="auFilter">الفترة: {{ d.filter.from }} ← {{ d.filter.to }} (بتوقيت القاهرة)</p>
+      <p style="font-size:12px;color:#666;margin:0 0 8px;" id="auFilter">الفترة: {{ d.filter.from | day }} ← {{ d.filter.to | day }} (بتوقيت القاهرة)</p>
       <div class="stats-row" id="auCards" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:12px;">
         <div class="stat-card" data-k="entries"><div class="num">{{ num(d.totals.entries) }}</div><div class="lbl">كل السجلات</div></div>
         @for (s of srcIds; track s) { <div class="stat-card" [attr.data-k]="s"><div class="num">{{ num(d.totals.bySource[s]) }}</div><div class="lbl">{{ d.sources[s] }}</div></div> }
@@ -110,7 +112,7 @@ export class AuditReportPage implements OnInit {
     try {
       const head = ['الوقت', 'المستخدم', 'المصدر', 'العملية', 'السجل', 'الرقم', 'الحقول / التفاصيل'];
       const rows = d.rows.map((x: P) => [when(x.at), x.user || x.username || '', x.sourceLabel, x.actionLabel, x.entityLabel, x.entityId || '', this.detail(x)]);
-      await exportReport({ title: `سجل التدقيق — الفترة ${d.filter.from} ← ${d.filter.to} — ${d.offset + 1}–${d.offset + d.rows.length} من ${d.totals.entries}`, sheet: 'سجل التدقيق',
+      await exportReport({ title: `سجل التدقيق — الفترة ${fmtDate(d.filter.from)} ← ${fmtDate(d.filter.to)} — ${d.offset + 1}–${d.offset + d.rows.length} من ${d.totals.entries}`, sheet: 'سجل التدقيق',
         file: `audit-log-${d.filter.from}-${d.filter.to}.xlsx`, head, rows, wide: [0, 6] });
     } catch (err) { this.error.set(errorMessage(err, 'تعذّر التصدير')); }
   }

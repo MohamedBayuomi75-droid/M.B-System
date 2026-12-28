@@ -1,18 +1,19 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { computed, Directive, inject, OnInit, signal } from '@angular/core';
 import { treasuryText } from '../core/treasury-options';
-import { fmtDate } from '../core/legacy-format';
+import { fmtDate, fmtStamp } from '../core/legacy-format';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { docLink } from '../core/doc-links';
-import { micro, plain6, show6, sum6 } from '../core/money6';
+import { micro, plain6, show2, show6, sum6 } from '../core/money6';
 import { printReport } from '../core/print-doc';
 import { buildRows, exportReport } from '../core/report-export';
 import { errorMessage, SessionService } from '../core/session.service';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
 import { PageToolsComponent } from './client-tools';
 import { LegacyToast } from './legacy-toast';
+import { DayPipe } from '../core/display.pipes';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
@@ -22,10 +23,10 @@ const PAGE: Record<Tab, string> = { accounts: 'gl.accounts', costCenters: 'gl.co
 const OPENING_COLS = ['accountCode', 'costCenterCode', 'partyType', 'partyRef', 'partyName', 'debit', 'credit', 'description', 'evidence'];
 const OPENING_HEAD = ['كود الحساب', 'كود مركز التكلفة', 'نوع الطرف', 'الطرف (معرّف / كود / اسم)', 'اسم الطرف', 'مدين', 'دائن', 'البيان', 'المستند المؤيد'];
 const money = (v: unknown) => { const n = Number(v || 0); return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
-const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' }); };
+const fmtTime = fmtStamp;
 
 /** مكونات قوالب المحاسبة (النوافذ المشتركة فيها المرفقات وأدوات الجداول) */
-export const GL_IMPORTS = [FormsModule, RouterLink, AttachmentsPanelComponent, PageToolsComponent] as const;
+export const GL_IMPORTS = [FormsModule, RouterLink, AttachmentsPanelComponent, PageToolsComponent, DayPipe] as const;
 
 /** رأس الصفحة وشريط التنقل بين صفحات المحاسبة العامة (مشترك) */
 export const GL_HEAD_START = `
@@ -86,7 +87,7 @@ export const GL_MODALS = `
           <div class="modal-body">
             <div class="form-grid form-grid-2">
               <label>التاريخ *<input class="input" type="date" id="glJDate" [(ngModel)]="e.date"></label>
-              <label>البيان<input class="input" id="glJDesc" [(ngModel)]="e.description"></label>
+              <label style="grid-column:span 2;">البيان<input class="input" id="glJDesc" [(ngModel)]="e.description"></label>
             </div>
             <div class="table-wrap" style="margin-top:10px;"><table class="data-table" id="glJLines">
               <thead><tr><th>#</th><th style="min-width:220px;">الحساب</th><th style="min-width:180px;">الطرف</th><th style="min-width:150px;">مركز التكلفة</th><th>مدين</th><th>دائن</th><th>بيان السطر</th><th></th></tr></thead>
@@ -106,7 +107,7 @@ export const GL_MODALS = `
                 }
               </tbody>
               <tfoot><tr style="font-weight:700;" id="glJTotals"><td colspan="4"><button type="button" class="btn btn-outline btn-sm" id="glAddLine" (click)="e.lines.push(blankLine())">+ سطر</button></td>
-                <td id="glJDebit">{{ show6(sumOf('debit')) }}</td><td id="glJCredit">{{ show6(sumOf('credit')) }}</td>
+                <td id="glJDebit">{{ show2(sumOf('debit')) }}</td><td id="glJCredit">{{ show2(sumOf('credit')) }}</td>
                 <td colspan="2"><span class="badge {{ balanced() ? 'badge-ok' : 'badge-err' }}" id="glJDiff">{{ balanceText() }}</span></td></tr></tfoot>
             </table></div>
             <p class="muted" style="font-size:12px;margin:6px 0 0;">المسودة بتتحفظ حتى لو مش متوازنة، بس الإرسال للاعتماد محتاج القيد متوازن (لحد 6 خانات عشرية) وتاريخه في فترة مفتوحة. حسابات العملاء والموردين ومقاولي الباطن لازم معاها الطرف.</p>
@@ -212,7 +213,7 @@ export const GL_MODALS = `
     @if (modal() === 'batch' && bd(); as x) {
       <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
         <div class="modal" role="dialog" aria-modal="true" style="max-width:900px;">
-          <div class="modal-header"><h3>دفعة ترحيل — {{ x.label }} ({{ x.dateFrom }} ← {{ x.dateTo }})</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
+          <div class="modal-header"><h3>دفعة ترحيل — {{ x.label }} ({{ x.dateFrom | day }} ← {{ x.dateTo | day }})</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
           <div class="modal-body">
             <div class="form-grid form-grid-2" id="glBInfo" style="font-size:13.5px;">
               <div><b>الحالة:</b>{{ ' ' }}<span id="glBStatus">{{ x.statusLabel }}</span></div><div><b>الإجمالي:</b> {{ money(x.total) }}</div>
@@ -314,7 +315,7 @@ export abstract class AccountingBase implements OnInit {
   blankLine() { return { accountId: '', partyType: '', partyId: '', costCenterId: '', debit: '', credit: '', description: '' }; }
   needsCc(accountId: string) { return !!(this.jopts()?.accounts || []).find((a: P) => a.id === accountId)?.requiresCostCenter; }
   // مجموع القيد وتوازنه بنفس دقة السيرفر (6 خانات)
-  show6 = show6;
+  show2 = show2;
   sumOf(k: 'debit' | 'credit') { return sum6(((this.e.lines || []) as P[]).map((l) => l[k])); }
   balanced() { const d = this.sumOf('debit'); return d !== null && d === this.sumOf('credit'); }
   balanceText() { const d = this.sumOf('debit'), c = this.sumOf('credit'); return d === null || c === null ? 'فيه مبلغ مكتوب غلط' : d === c ? 'متوازن' : 'الفرق ' + show6(d - c); }

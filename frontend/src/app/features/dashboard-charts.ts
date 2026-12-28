@@ -9,7 +9,7 @@ export interface MonthPoint { key: string; label: string; current: boolean; cost
 const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 /** عرض بس: الأرقام هنا للرسم (أطوال الأعمدة)، والحساب كله في السيرفر */
 const short = (n: number) => {
-  const f = (x: number) => x.toLocaleString('ar-EG', { maximumFractionDigits: 2 });
+  const f = (x: number) => x.toLocaleString('en-US', { maximumFractionDigits: 2 });
   return Math.abs(n) >= 1_000_000 ? `${f(n / 1_000_000)} مليون` : Math.abs(n) >= 1000 ? `${f(n / 1000)} ألف` : f(n);
 };
 const val = (v: unknown) => (v === undefined || v === null || v === '' ? null : Number(v));

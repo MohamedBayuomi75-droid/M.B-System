@@ -10,6 +10,7 @@ import { errorCode, errorMessage, SessionService } from '../core/session.service
 import { LegacyToast } from './legacy-toast';
 import { ModalField, ModalForm, modalForm } from './legacy-leave-form';
 import { Cell, customCols, customValue, effectiveLayout, Head, LayoutDocs, layoutTable, Row } from './legacy-table-layout';
+import { formatCost } from '../core/money';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
@@ -22,8 +23,8 @@ const byAr = <T extends { label: string }>(xs: readonly T[]) => xs.slice().sort(
 const STATUS = byAr([{ code: 'working', label: 'تعمل' }, { code: 'stopped', label: 'متوقفة' }, { code: 'maintenance', label: 'صيانة' }, { code: 'rented', label: 'مستأجرة' }, { code: 'rented_out', label: 'مؤجرة للغير' }]);
 const OWNERSHIP = byAr([{ code: 'owned', label: 'ملك الشركة' }, { code: 'rented', label: 'إيجار خارجي' }]);
 const INS = [{ code: 'insured', label: 'مؤمَّن' }, { code: 'none', label: 'غير مؤمن عليه' }, { code: 'pending', label: 'قيد التسجيل' }];
-const fmtNum = (n: unknown) => (Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 2 });
-const fmtMoney = (n: unknown) => `${fmtNum(n)} ج.م`;
+const fmtNum = (n: unknown) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const fmtMoney = (n: unknown) => formatCost((n ?? 0) as string | number);
 const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${Number(m[3])}/${Number(m[2])}/${m[1]}` : v ? String(v) : '—'; };
 /** خانات نافذة المعدة بترتيبها في الـ DOM (applyFormLayout على 'equipment') */
 const EQ_FIELDS: ModalField[] = ['Code', 'Type', 'CarType', 'Status', 'Ownership', 'VehicleNumber', 'Color', 'Motor', 'Chassis', 'InsNo', 'InsStatus', 'Model', 'Driver', 'PurchasePrice', 'Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDate', 'LastMaint', 'NextMaint', 'Notes']
@@ -292,7 +293,7 @@ export class EquipmentPage implements OnInit {
   fo: ModalForm = modalForm('equipment', EQ_FIELDS, []);
   private qTimer?: ReturnType<typeof setTimeout>;
   fmtNum = fmtNum; fmtMoney = fmtMoney; fmtDate = fmtDate; min = Math.min; round = Math.round;
-  fmtNew = (v: unknown) => `${(Number(v) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 6 })} ج.م`;
+  fmtNew = (v: unknown) => formatCost((v ?? 0) as string | number);
   rec = (id: string) => this.byId().get(String(id)) || { issues: [] };
   isDate = (k: string) => DATE_FIELDS.has(k);
   insTone(v: unknown) { const s = String(v || '').trim(); if (!s || s === '—') return ''; if (s === 'insured' || s === 'مؤمَّن' || s === 'مؤمن') return 'ok'; if (s === 'pending' || s === 'قيد التسجيل') return 'warn'; if (s === 'none' || s === 'uninsured' || s === 'غير مؤمن عليه' || s === 'لا يوجد') return 'err'; return 'warn'; }

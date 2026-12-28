@@ -1,16 +1,18 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { fmtDate } from '../core/legacy-format';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { exportReport, xn } from '../core/report-export';
 import { errorMessage } from '../core/session.service';
+import { formatMoney } from '../core/money';
+import { DayPipe } from '../core/display.pipes';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
-const num = (n: unknown, d = 0) => (Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: d });
-const money = (n: unknown) => (n === null || n === undefined ? '—' : (Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 2 }));
-const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${Number(m[3])}/${Number(m[2])}/${m[1]}` : '—'; };
+const num = (n: unknown, d = 0) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: d });
+const money = (n: unknown) => formatMoney(n as string | number);
 const BUDGET: Record<string, string> = { ok: 'في الحدود', warn: '90% أو أكتر', over: 'متجاوز', none: 'من غير ميزانية' };
 
 /**
@@ -20,7 +22,7 @@ const BUDGET: Record<string, string> = { ok: 'في الحدود', warn: '90% أ�
  */
 @Component({
   selector: 'app-project-report',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, DayPipe],
   template: `
     <div class="page-header">
       <div><h2 class="page-title">📄 تقرير المشاريع</h2>
@@ -39,7 +41,7 @@ const BUDGET: Record<string, string> = { ok: 'في الحدود', warn: '90% أ�
     </div>
     @if (error()) { <div class="alert alert-danger">{{ error() }}</div> }
     @if (r(); as d) {
-      <p style="font-size:12px;color:#666;margin:0 0 8px;" id="prFilter">التكلفة «في الفترة»: {{ d.filter.from }} ← {{ d.filter.to }} · الباقي لحد النهارده ({{ d.today }})@if (d.filter.projectName) { · {{ d.filter.projectName }} }</p>
+      <p style="font-size:12px;color:#666;margin:0 0 8px;" id="prFilter">التكلفة «في الفترة»: {{ d.filter.from | day }} ← {{ d.filter.to | day }} · الباقي لحد النهارده ({{ d.today }})@if (d.filter.projectName) { · {{ d.filter.projectName }} }</p>
       <div class="stats-row" id="prCards" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:12px;">
         <div class="stat-card" data-k="active"><div class="num">{{ num(d.totals.active) }} / {{ num(d.totals.projects) }}</div><div class="lbl">جاري / الكل</div></div>
         <div class="stat-card" data-k="progress"><div class="num">{{ d.totals.weightedProgress === null ? '—' : num(d.totals.weightedProgress, 1) + '%' }}</div><div class="lbl">التنفيذ (مرجّح بالقيمة)</div></div>
@@ -63,7 +65,7 @@ const BUDGET: Record<string, string> = { ok: 'في الحدود', warn: '90% أ�
               <tr [attr.data-id]="x.id" [attr.data-late]="x.late" [attr.data-budget]="x.budgetState">
                 <td>{{ x.code }}</td><td><a [routerLink]="['/projects', x.id]">{{ x.name }}</a></td><td>{{ x.stage }}</td>
                 <td>{{ x.progress === null ? '—' : num(x.progress) + '%' }}</td>
-                <td [style.color]="x.late ? '#c62828' : null">{{ fmtDate(x.end) }}@if (x.late) { ⚠️ }</td>
+                <td [style.color]="x.late ? '#c62828' : null">{{ fmtDate(x.end) || '—' }}@if (x.late) { ⚠️ }</td>
                 <td [style.color]="x.lateSteps ? '#b26a00' : null">{{ num(x.lateSteps) }}</td><td>{{ money(x.value) }}</td>
                 @if (d.can.costs) {
                   <td>{{ money(x.costPeriod) }}</td><td>{{ money(x.costTotal) }}</td><td>{{ money(x.budget) }}</td>
@@ -129,7 +131,7 @@ export class ProjectReportPage implements OnInit {
       const tot: unknown[] = ['الإجمالي', '', '', n(d.totals.weightedProgress), '', d.totals.late, d.totals.lateSteps, n(d.totals.value)];
       if (d.can.costs) tot.push(n(d.totals.costPeriod), n(d.totals.costTotal), '', '', '', n(d.totals.estProfit));
       if (d.can.accounting) tot.push(n(d.totals.accounting.profit));
-      await exportReport({ title: `تقرير المشاريع — الفترة ${d.filter.from} ← ${d.filter.to}${d.filter.projectName ? ' — ' + d.filter.projectName : ''} — اتحسب ${d.asOf}`,
+      await exportReport({ title: `تقرير المشاريع — الفترة ${fmtDate(d.filter.from)} ← ${fmtDate(d.filter.to)}${d.filter.projectName ? ' — ' + d.filter.projectName : ''} — اتحسب ${d.asOf}`,
         sheet: 'المشاريع', file: `projects-report-${d.filter.from}-${d.filter.to}.xlsx`, head, rows, total: tot });
     } catch (err) { this.error.set(errorMessage(err, 'تعذّر التصدير')); }
   }

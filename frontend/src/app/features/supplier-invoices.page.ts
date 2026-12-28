@@ -55,28 +55,22 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
     </div>
 
     <div class="tabs inv-status-tabs" id="invStatusTabs" role="tablist" aria-label="حالة الفواتير">@for (s of statuses; track s[0]) { <button type="button" role="tab" class="tab-btn" [class.active]="f.status === s[0]" [attr.aria-selected]="f.status === s[0]" [attr.data-status]="s[0]" (click)="f.status = s[0]; reload()">{{ s[1] }}</button> }</div>
-    <div class="filters-row" id="invFilters" [class.adv-open]="adv || advActive()">
-      <div class="field field-search"><label>بحث</label>
-        <input class="search-box" id="invSearchBox" [(ngModel)]="f.q" (ngModelChange)="reload(true)" placeholder="رقم فاتورة، مورد، رقم ضريبي، بيان، كود، مبلغ، ملاحظات... (كلمات متعددة = كلها مطلوبة)" autocomplete="off" /></div>
-      <div class="field" style="min-width:180px;"><label>المورد</label>
-        <div class="ss-cell"><mb-select inputId="invFilterSupplier" ariaLabel="المورد" placeholder="كل الموردين" [options]="supplierOpts()" [(ngModel)]="f.supplierId" (ngModelChange)="reload()" /></div></div>
-      <div class="field adv" style="min-width:150px;"><label>التصنيف</label>
-        <div class="ss-cell"><input type="text" id="invFilterCategory" list="invCatList" placeholder="كل التصنيفات — ابحث..." autocomplete="off" [(ngModel)]="f.category" (change)="reload()" /></div></div>
-      <div class="field" style="min-width:150px;"><label>المشروع</label>
-        <div class="ss-cell"><input type="text" id="invFilterProject" list="invProjList" placeholder="كل المشاريع — ابحث..." autocomplete="off" [(ngModel)]="f.project" (change)="reload()" /></div></div>
-      <div class="field adv"><label>السنة</label><mb-select inputId="invFilterYear" ariaLabel="السنة" placeholder="كل السنوات" [options]="yearOpts()" [(ngModel)]="f.year" (ngModelChange)="reload()" /></div>
-      <div class="field adv"><label>من تاريخ</label><input type="date" id="invFilterFrom" [(ngModel)]="f.from" (ngModelChange)="reload()"></div>
-      <div class="field adv"><label>إلى تاريخ</label><input type="date" id="invFilterTo" [(ngModel)]="f.to" (ngModelChange)="reload()"></div>
-      @if (f.from || f.to) { <button class="btn btn-outline btn-sm" id="invClearDates" style="align-self:flex-end;" (click)="f.from = ''; f.to = ''; reload()">مسح فلتر التاريخ</button> }
-      @if (!isRet) { <button class="btn btn-sm" [class.btn-primary]="f.overdueOnly" [class.btn-outline]="!f.overdueOnly" id="invFilterOverdue" style="align-self:flex-end;" (click)="f.overdueOnly = !f.overdueOnly; reload()">{{ f.overdueOnly ? 'إلغاء فلتر المتأخرة' : 'فواتير متأخرة فقط' }}</button> }
-      <div class="field adv"><label>الشهر</label><mb-select inputId="pf_invoices_month" ariaLabel="الشهر" placeholder="كل الشهور" [options]="monthOpts" [(ngModel)]="f.month" (ngModelChange)="reload()" /></div>
+    <div class="filters-row flt-grid" id="invFilters">
+      <div class="field flt-3"><label for="invSearchBox">بحث</label><input id="invSearchBox" [(ngModel)]="f.q" (ngModelChange)="reload(true)" placeholder="رقم فاتورة، مورد، بيان، كود، مبلغ..." title="كلمات متعددة = كلها مطلوبة" autocomplete="off" /></div>
+      <div class="field"><label>المورد</label><mb-select inputId="invFilterSupplier" ariaLabel="المورد" placeholder="كل الموردين" [options]="supplierOpts()" [(ngModel)]="f.supplierId" (ngModelChange)="reload()" /></div>
+      <div class="field"><label for="invFilterCategory">التصنيف</label><input type="text" id="invFilterCategory" list="invCatList" placeholder="كل التصنيفات" autocomplete="off" [(ngModel)]="f.category" (change)="reload()" /></div>
+      <div class="field"><label for="invFilterProject">المشروع</label><input type="text" id="invFilterProject" list="invProjList" placeholder="كل المشاريع" autocomplete="off" [(ngModel)]="f.project" (change)="reload()" /></div>
+      <div class="field"><label>السنة</label><mb-select inputId="invFilterYear" ariaLabel="السنة" placeholder="كل السنوات" [options]="yearOpts()" [(ngModel)]="f.year" (ngModelChange)="reload()" /></div>
+      <div class="field"><label>الشهر</label><mb-select inputId="pf_invoices_month" ariaLabel="الشهر" placeholder="كل الشهور" [options]="monthOpts" [(ngModel)]="f.month" (ngModelChange)="reload()" /></div>
       <div class="field st-dup"><label>الحالة</label><select id="pf_invoices_status" [(ngModel)]="f.status" (ngModelChange)="reload()">@for (s of statuses; track s[0]) { <option [value]="s[0]">{{ s[1] }}</option> }</select></div>
-      <div class="field adv"><label>الخصم</label><mb-select inputId="pf_invoices_withheld" ariaLabel="الخصم" placeholder="الكل" [options]="withheldOpts" [(ngModel)]="f.withheld" (ngModelChange)="reload()" /></div>
-      <div class="field adv" style="min-width:110px;"><label>صافي الفاتورة من</label><input type="text" inputmode="decimal" dir="ltr" id="pf_invoices_min" [(ngModel)]="f.min" (change)="reload()" placeholder="٠" /></div>
-      <div class="field adv" style="min-width:110px;"><label>إلى</label><input type="text" inputmode="decimal" dir="ltr" id="pf_invoices_max" [(ngModel)]="f.max" (change)="reload()" placeholder="∞" /></div>
-      <div class="field adv"><label>الترتيب</label><mb-select inputId="pf_invoices_sort" ariaLabel="الترتيب" placeholder="الترتيب" [options]="sortOpts" [(ngModel)]="f.sort" (ngModelChange)="reload()" /></div>
-      <button type="button" class="btn btn-outline btn-sm" id="invAdvToggle" style="align-self:flex-end;" [attr.aria-expanded]="adv || advActive()" (click)="adv = !adv">{{ adv || advActive() ? 'إخفاء الفلاتر الإضافية ▴' : 'فلاتر إضافية ▾' }}</button>
-      <button class="btn btn-outline btn-sm" id="pf_invoices_reset" style="align-self:flex-end;" (click)="resetFilters()">مسح الفلاتر</button>
+      <div class="field"><label for="invFilterFrom">من تاريخ</label><input type="date" id="invFilterFrom" [(ngModel)]="f.from" (ngModelChange)="reload()"></div>
+      <div class="field"><label for="invFilterTo">إلى تاريخ</label><input type="date" id="invFilterTo" [(ngModel)]="f.to" (ngModelChange)="reload()"></div>
+      <div class="field"><label>الخصم</label><mb-select inputId="pf_invoices_withheld" ariaLabel="الخصم" placeholder="الكل" [options]="withheldOpts" [(ngModel)]="f.withheld" (ngModelChange)="reload()" /></div>
+      <div class="field"><label for="pf_invoices_min">الصافي من</label><input type="text" inputmode="decimal" dir="ltr" id="pf_invoices_min" [(ngModel)]="f.min" (change)="reload()" placeholder="0" /></div>
+      <div class="field"><label for="pf_invoices_max">الصافي إلى</label><input type="text" inputmode="decimal" dir="ltr" id="pf_invoices_max" [(ngModel)]="f.max" (change)="reload()" placeholder="∞" /></div>
+      <div class="field"><label>الترتيب</label><mb-select inputId="pf_invoices_sort" ariaLabel="الترتيب" placeholder="الترتيب" [options]="sortOpts" [(ngModel)]="f.sort" (ngModelChange)="reload()" /></div>
+      @if (!isRet) { <button type="button" class="btn" [class.btn-primary]="f.overdueOnly" [class.btn-outline]="!f.overdueOnly" id="invFilterOverdue" [attr.aria-pressed]="f.overdueOnly" (click)="f.overdueOnly = !f.overdueOnly; reload()">المتأخرة فقط</button> }
+      <button type="button" class="btn btn-outline" [class.flt-2]="isRet" id="pf_invoices_reset" (click)="resetFilters()">مسح الفلاتر</button>
     </div>
     <datalist id="invCatList">@for (c of opts().categories; track c) { <option [value]="c"></option> }</datalist>
     <datalist id="invProjList">@for (c of opts().projects; track c) { <option [value]="c"></option> }</datalist>
@@ -106,9 +100,9 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
             <td>@if (r.missing.length) { <span class="warn-badge" [title]="'بيانات ناقصة: ' + r.missing.join('، ')">⚠️</span> }{{ r.invoiceNo || '-' }}@if (r.isReturn) { <span class="pill" style="background:var(--debt);color:#fff;">مرتجع</span> }@if (r.cancelled) { <span class="pill" style="background:#6b7280;color:#fff;">فاتورة ملغاة</span> }@if (!r.isReturn && r.postReturnWht) { <span class="pill" style="background:#b45309;color:#fff;">إشعار بعد مرتجع</span> }@if (r.internalNo) { <div style="font-size:11px;color:var(--ink-soft);" class="internal-no">{{ r.internalNo }}</div> }</td>
             <td>{{ fmtDate(r.date) || '-' }}</td>
             <td>{{ r.supplierName || '—' }}</td>
-            <td style="white-space:pre-line;max-width:220px;vertical-align:top;">{{ trunc(r.description)[0] }}@if (trunc(r.description)[1]) { <span class="table-more-lines" style="color:var(--ink-soft);font-size:11px;font-weight:600;">… +{{ trunc(r.description)[1] }} أصناف</span> }</td>
-            <td style="white-space:pre-line;max-width:120px;vertical-align:top;">{{ trunc(r.internalCode)[0] }}@if (trunc(r.internalCode)[1]) { <span class="table-more-lines" style="color:var(--ink-soft);font-size:11px;font-weight:600;">… +{{ trunc(r.internalCode)[1] }} أصناف</span> }</td>
-            <td style="white-space:pre-line;max-width:120px;vertical-align:top;">{{ trunc(r.supplierItemCode)[0] }}@if (trunc(r.supplierItemCode)[1]) { <span class="table-more-lines" style="color:var(--ink-soft);font-size:11px;font-weight:600;">… +{{ trunc(r.supplierItemCode)[1] }} أصناف</span> }</td>
+            <td class="inv-desc">{{ trunc(r.description)[0] }}@if (trunc(r.description)[1]) { <span class="table-more-lines" style="color:var(--ink-soft);font-size:11px;font-weight:600;">… +{{ trunc(r.description)[1] }} أصناف</span> }</td>
+            <td class="inv-code">{{ trunc(r.internalCode)[0] }}@if (trunc(r.internalCode)[1]) { <span class="table-more-lines" style="color:var(--ink-soft);font-size:11px;font-weight:600;">… +{{ trunc(r.internalCode)[1] }} أصناف</span> }</td>
+            <td class="inv-code">{{ trunc(r.supplierItemCode)[0] }}@if (trunc(r.supplierItemCode)[1]) { <span class="table-more-lines" style="color:var(--ink-soft);font-size:11px;font-weight:600;">… +{{ trunc(r.supplierItemCode)[1] }} أصناف</span> }</td>
             <td>@if (r.category) { <span class="pill">{{ r.category }}</span> } @else { - }</td>
             <td>@if (r.project) { <span class="pill">{{ r.project }}</span> } @else { - }</td>
             <td [title]="optLabel(opts().natures, r.nature)">{{ optLabel(opts().natures, r.nature) }}</td><td [title]="optLabel(opts().discountTypes, r.discountType)">{{ optLabel(opts().discountTypes, r.discountType) }}</td>
@@ -140,7 +134,8 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
     @if (modal() === 'edit') {
       <div class="modal-overlay" id="modalOverlay" (click)="onOverlay($event)">
         <div class="modal wide">
-          <h3>{{ e.id ? (e.isReturn ? 'تعديل مرتجع' : 'تعديل الفاتورة') : (e.isReturn ? 'إضافة مرتجع جديد' : 'إضافة فاتورة جديدة') }}</h3>
+          <div class="modal-header"><h3>{{ e.id ? (e.isReturn ? 'تعديل مرتجع' : 'تعديل الفاتورة') : (e.isReturn ? 'إضافة مرتجع جديد' : 'إضافة فاتورة جديدة') }}</h3><button type="button" class="modal-close" aria-label="إغلاق" (click)="close()">×</button></div>
+          <div class="modal-body">
           <label class="field" style="display:flex;flex-direction:row;align-items:center;gap:8px;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:9px 12px;">
             <input type="checkbox" id="inv_isReturn" [(ngModel)]="e.isReturn" (ngModelChange)="onReturnToggle()" [disabled]="!!e.internalNo" style="width:16px;height:16px;" />
             <span style="font-weight:700;font-size:13px;">هذا مرتجع (يُخصم من رصيد المورد بدل ما يُضاف عليه)</span>
@@ -161,21 +156,21 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
               <div class="ss-cell ss-cell-wide"><select id="inv_supplier" class="supplier-select-wide" [(ngModel)]="e.supplierId" (ngModelChange)="onSupplier()"><option value="">ابحث أو اكتب اسم المورد...</option>@for (s of opts().suppliers; track s.id) { <option [value]="s.id">{{ s.name }}</option> }</select></div></div>
           </div>
           <div class="form-grid cols5" style="margin-top:10px;">
-            <div class="field"><label>رقم التسجيل الضريبي</label><input id="inv_taxid_display" [value]="sup()?.taxId ?? ''" disabled style="opacity:.7;" /></div>
-            <div class="field"><label>السجل التجاري</label><input id="inv_commreg_display" [value]="sup()?.commercialReg ?? ''" disabled style="opacity:.7;" /></div>
+            <div class="field"><label>رقم التسجيل الضريبي</label><input id="inv_taxid_display" [value]="sup()?.taxId ?? ''" disabled /></div>
+            <div class="field"><label>السجل التجاري</label><input id="inv_commreg_display" [value]="sup()?.commercialReg ?? ''" disabled /></div>
             <div class="field"><label>رقم الفاتورة *</label><input id="inv_number" [(ngModel)]="e.invoiceNo" /></div>
             <div class="field"><label>تاريخ التعامل</label><input type="date" id="inv_date" [(ngModel)]="e.date" /></div>
             @if (!e.isReturn) { <div class="field" id="inv_dueDateWrap"><label>تاريخ الاستحقاق</label><input type="date" id="inv_dueDate" [(ngModel)]="e.dueDate" title="لو فاضي هيتحسب تلقائي = تاريخ الفاتورة + 30 يوم" /></div> }
           </div>
           <div class="form-grid cols5" style="margin-top:10px;">
             <div class="field" style="grid-column:1/-1;">
-              <label>الأصناف (الصنف / كود المورد / الكود الداخلي / وصف الصنف / الوحدة / الكمية / سعر الوحدة)</label>
-              <div style="display:grid;grid-template-columns:1.2fr 0.9fr 0.9fr 1fr 0.6fr 0.7fr 0.7fr auto;gap:6px;margin-bottom:4px;font-size:11px;color:var(--ink-soft);font-weight:700;">
+              <div class="fld-sec" style="margin-bottom:8px;">الأصناف</div>
+              <div class="inv-lines inv-lines-h">
                 <span>الصنف</span><span>كود المورد</span><span>الكود الداخلي</span><span>وصف الصنف</span><span>الوحدة</span><span>الكمية</span><span>سعر الوحدة</span><span></span>
               </div>
               <div id="inv_itemsWrap">
                 @for (it of items; track $index) {
-                  <div class="item-row" data-item-row style="display:grid;grid-template-columns:1.2fr 0.9fr 0.9fr 1fr 0.6fr 0.7fr 0.7fr auto;gap:6px;margin-bottom:8px;align-items:start;">
+                  <div class="item-row inv-lines" data-item-row>
                     <input class="inv-item-desc" [name]="'d' + $index" list="itemNameListModal" [(ngModel)]="it.desc" placeholder="الصنف" />
                     <input class="inv-item-supplierCode" [name]="'s' + $index" list="supplierItemCodeListModal" [(ngModel)]="it.supplierCode" placeholder="كود المورد" />
                     <input class="inv-item-internalCode" [name]="'i' + $index" list="internalCodeListModal" [(ngModel)]="it.internalCode" placeholder="الكود الداخلي" />
@@ -200,12 +195,13 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
           <datalist id="itemDescListModal">@for (c of opts().itemDescriptions; track c) { <option [value]="c"></option> }</datalist>
 
           <div class="form-grid cols5" style="margin-top:10px;">
-            <div class="field"><label>القيمة الإجمالية للتعامل *</label><input type="text" inputmode="decimal" dir="ltr" autocomplete="off" style="text-align:right;" id="inv_baseValue" [(ngModel)]="e.baseValue" (ngModelChange)="suggestWithheld(false)" placeholder="٠.٠٠" /></div>
-            <div class="field"><label>ضريبة القيمة المضافة</label><input type="text" inputmode="decimal" dir="ltr" autocomplete="off" style="text-align:right;" id="inv_vat" [(ngModel)]="e.vat" placeholder="٠.٠٠" /><button type="button" class="btn btn-outline btn-sm" id="inv_vatSuggest" style="margin-top:4px;" (click)="suggestVat()">اقتراح من النسبة المعتمدة</button></div>
-            <div class="field"><label>الدمغات</label><input type="text" inputmode="decimal" dir="ltr" autocomplete="off" style="text-align:right;" id="inv_stampDuty" [(ngModel)]="e.stampDuty" placeholder="٠.٠٠" /></div>
+            <div class="field"><label>القيمة الإجمالية للتعامل *</label><input type="text" inputmode="decimal" dir="ltr" autocomplete="off" style="text-align:right;" id="inv_baseValue" [(ngModel)]="e.baseValue" (ngModelChange)="suggestWithheld(false)" placeholder="0.00" /></div>
+            <div class="field"><label>ضريبة القيمة المضافة</label><input type="text" inputmode="decimal" dir="ltr" autocomplete="off" style="text-align:right;" id="inv_vat" [(ngModel)]="e.vat" placeholder="0.00" /></div>
+            <div class="field"><label>الدمغات</label><input type="text" inputmode="decimal" dir="ltr" autocomplete="off" style="text-align:right;" id="inv_stampDuty" [(ngModel)]="e.stampDuty" placeholder="0.00" /></div>
             <div class="field"><label>نسبة الخصم %</label><input type="number" step="any" id="inv_discountRate" [(ngModel)]="e.discountRate" (ngModelChange)="whManual = false; suggestWithheld(true)" placeholder="اختياري" /></div>
-            <div class="field"><label>المبلغ المخصوم</label><input type="text" inputmode="decimal" dir="ltr" autocomplete="off" style="text-align:right;" id="inv_withheld" [(ngModel)]="e.withheld" (ngModelChange)="whManual = true" placeholder="٠.٠٠" /><select id="inv_whKind" style="margin-top:4px;" [(ngModel)]="whKind"><option value="goods">توريدات</option><option value="service">خدمات</option><option value="fees">أتعاب وعمولات</option></select><button type="button" class="btn btn-outline btn-sm" id="inv_whSuggest" style="margin-top:4px;" (click)="suggestVat(true)">اقتراح الخصم من المعتمد</button></div>
+            <div class="field"><label>المبلغ المخصوم</label><input type="text" inputmode="decimal" dir="ltr" autocomplete="off" style="text-align:right;" id="inv_withheld" [(ngModel)]="e.withheld" (ngModelChange)="whManual = true" placeholder="0.00" /></div>
           </div>
+          <div class="inv-sug"><span>اقتراح من النسب المعتمدة:</span><button type="button" class="btn btn-outline btn-sm" id="inv_vatSuggest" (click)="suggestVat()">ضريبة القيمة المضافة</button><i></i><select id="inv_whKind" aria-label="نوع التعامل للخصم" [(ngModel)]="whKind"><option value="goods">توريدات</option><option value="service">خدمات</option><option value="fees">أتعاب وعمولات</option></select><button type="button" class="btn btn-outline btn-sm" id="inv_whSuggest" (click)="suggestVat(true)">المبلغ المخصوم</button></div>
           <div class="form-grid cols5" style="margin-top:10px;">
             <div class="field"><label>إجمالي الفاتورة</label><input type="text" dir="ltr" id="inv_totalInvoice" [value]="calcTotal()" placeholder="يُحسب تلقائياً" readonly style="background:var(--paper-2);font-weight:800;text-align:right;" /></div>
             <div class="field"><label>صافي الفاتورة</label><input type="text" dir="ltr" id="inv_netInvoice" [value]="calcNet()" placeholder="يُحسب تلقائياً" readonly style="background:var(--paper-2);font-weight:800;text-align:right;" /></div>
@@ -229,7 +225,8 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
           <div class="section-title" style="margin-top:14px;font-size:14px;">المرفقات (مسح ضوئي)</div>
           <div id="invFormAttList" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px;">@for (a of e.attachments; track $index) { <div class="pill" style="padding:6px 10px;">📎 {{ a.name || 'مرفق' }}</div> }</div>
                     @if (error()) { <div class="err" role="alert" id="invError" style="margin-top:10px;">{{ error() }}</div> }
-          <div class="modal-actions">
+          </div>
+          <div class="modal-footer">
             <button class="btn btn-outline" id="m_cancel" (click)="close()">إلغاء</button>
             <button class="btn btn-primary" id="m_save" [disabled]="busy()" (click)="save()">{{ e.id ? 'حفظ التعديل' : 'إضافة الفاتورة' }}</button>
           </div>
@@ -240,7 +237,8 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
     @if (modal() === 'view' && view(); as v) {
       <div class="modal-overlay" id="modalOverlay" (click)="onOverlay($event)">
         <div class="modal wide" id="invViewModal">
-          <h3>تفاصيل {{ v.isReturn ? 'المرتجع' : 'الفاتورة' }} @if (v.isReturn) { <span class="pill" style="background:var(--debt);color:#fff;">مرتجع</span> }@if (v.cancelled) { <span class="pill" style="background:#6b7280;color:#fff;">فاتورة ملغاة</span> }@if (v.postReturnWht) { <span class="pill" style="background:#b45309;color:#fff;">إشعار بعد مرتجع</span> }</h3>
+          <div class="modal-header"><h3>تفاصيل {{ v.isReturn ? 'المرتجع' : 'الفاتورة' }} @if (v.isReturn) { <span class="pill" style="background:var(--debt);color:#fff;">مرتجع</span> }@if (v.cancelled) { <span class="pill" style="background:#6b7280;color:#fff;">فاتورة ملغاة</span> }@if (v.postReturnWht) { <span class="pill" style="background:#b45309;color:#fff;">إشعار بعد مرتجع</span> }</h3><button type="button" class="modal-close" aria-label="إغلاق" (click)="close()">×</button></div>
+          <div class="modal-body">
           <div class="form-grid" style="gap:10px 16px;">
             <div class="info-field"><label>رقم الفاتورة</label><div style="font-weight:800;font-size:15px;">{{ v.invoiceNo || '-' }}</div></div>
             @if (v.internalNo) { <div class="info-field"><label>الرقم الداخلي</label><div id="invViewInternalNo" style="font-weight:800;">{{ v.internalNo }}</div></div> }
@@ -269,9 +267,9 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
             }
           </div>
           <div style="margin:14px 0 6px;">
-            <div style="font-weight:800;font-size:13.5px;margin-bottom:8px;">الأصناف (الصنف / كود المورد / الكود الداخلي / وصف الصنف / الكمية / سعر الوحدة)</div>
+            <div style="font-weight:800;font-size:13.5px;margin-bottom:8px;">الأصناف</div>
             @if (viewItems(v).length) {
-              <div class="table-wrap" style="border:1px solid var(--line);border-radius:10px;overflow:hidden;"><table style="width:100%;border-collapse:collapse;">
+              <div class="table-wrap" ><table style="width:100%;border-collapse:collapse;">
                 <thead><tr style="background:var(--paper);">@for (h of itemHeads; track h) { <th style="padding:8px 10px;text-align:right;font-size:12.5px;">{{ h }}</th> }</tr></thead>
                 <tbody>@for (it of viewItems(v); track $index) {
                   <tr><td style="padding:8px 10px;border-bottom:1px solid var(--line);">{{ it.desc || '—' }}</td>
@@ -295,7 +293,8 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
           <div class="section-title" style="margin-top:8px;">المرفقات ({{ (v.attachments ?? []).length }})</div>
           <div id="invAttList" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">@for (a of v.attachments ?? []; track $index) { <div class="pill" style="padding:6px 10px;display:flex;align-items:center;gap:6px;"></div> } @empty { <span style="color:var(--ink-soft);font-size:13px;">لا توجد مرفقات</span> }</div>
           @if (v.id) { <app-attachments collection="ledger.invoices" [recordId]="v.id" [canEdit]="canEditRow(v)" /> }
-          <div class="modal-actions">
+          </div>
+          <div class="modal-footer">
             <button class="btn btn-outline" id="m_close_view" (click)="close()">إغلاق</button>
                         @if (canAdd) { <button class="btn btn-outline" id="m_copy_inv" (click)="copyAsNew(v)">نسخ كفاتورة جديدة</button> }
             @if (v.withheld > 0 && !v.isReturn && !v.cancelled) { }
@@ -350,7 +349,7 @@ export class SupplierInvoicesPage implements OnInit {
   /** lgFmtDate: يوم/شهر/سنة */
   fmtDate = (v: string) => legacyFmtDate(v);
   /** fmt (helpers.js:279) — مشترك في core/legacy-format.ts */
-  fmt(n: unknown): string { return legacyFmt(n, this.opts().moneyDecimals); }
+  fmt(n: unknown): string { return legacyFmt(n); }
 
   /** invoiceRowClass (helpers.js:2022) */
   rowClass(r: Inv) { return [r.isReturn ? 'row-return' : '', r.overdue ? 'row-overdue' : '', r.missing.length ? 'row-incomplete' : ''].filter(Boolean).join(' '); }
@@ -366,14 +365,11 @@ export class SupplierInvoicesPage implements OnInit {
     if (this.timer) clearTimeout(this.timer);
     if (debounce) this.timer = setTimeout(() => void this.load(), 250); else void this.load();
   }
-  /** فلاتر إضافية مخفية افتراضياً (موجودة في الصفحة وبتشتغل)، وبتتفتح لوحدها لو واحد منها مفعّل */
-  adv = false;
   readonly supplierOpts = computed<MbOption[]>(() => [{ value: '', label: 'كل الموردين' }, ...this.opts().suppliers.map((x: { id: string; name: string }) => ({ value: x.id, label: x.name }))]);
   readonly yearOpts = computed<MbOption[]>(() => [{ value: '', label: 'كل السنوات' }, ...this.years().map((y: number | string) => ({ value: String(y), label: String(y) }))]);
   readonly monthOpts: MbOption[] = [{ value: '', label: 'كل الشهور' }, ...MONTHS.map((m: string, i: number) => ({ value: String(i + 1).padStart(2, '0'), label: m }))];
   readonly withheldOpts: MbOption[] = [{ value: '', label: 'الكل' }, { value: 'yes', label: 'عليها خصم' }, { value: 'no', label: 'بدون خصم' }];
   readonly sortOpts: MbOption[] = SORTS.map((x: [string, string]) => ({ value: x[0], label: x[1] }));
-  advActive() { const x = this.f as Record<string, unknown>; return ['category', 'year', 'from', 'to', 'month', 'withheld', 'min', 'max'].some((k) => !!x[k]) || (!!x['sort'] && x['sort'] !== (EMPTY_FILTERS as Record<string, unknown>)['sort']); }
   resetFilters() { this.f = { ...EMPTY_FILTERS }; this.reload(); }
   private seq = 0;
   async load() {

@@ -26,7 +26,7 @@ const key = () => ({ headers: new HttpHeaders({ 'Idempotency-Key': `ui-${Date.no
     <div class="page" id="ccPage">
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
         <div><h2 class="page-title" style="margin:0;">📑 عقود العملاء</h2><p class="page-sub" style="margin:4px 0 0;">العقود وأوامر التغيير والقيمة الحالية</p></div>
-        <app-page-tools [spec]="toolsSpec()" /> <button type="button" class="btn btn-primary" id="btnNewContract" [disabled]="!o()?.can?.add" (click)="openNew()">+ عقد جديد</button>
+        <div class="btn-row page-header-actions"><app-page-tools [spec]="toolsSpec()" /><button type="button" class="btn btn-primary" id="btnNewContract" [disabled]="!o()?.can?.add" (click)="openNew()">+ عقد جديد</button></div>
       </div>
       <div class="filters-bar">
         <select id="ccCust" class="input" [(ngModel)]="customerId" (ngModelChange)="load()"><option value="">كل العملاء</option>@for (c of o()?.customers ?? []; track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select>
@@ -58,7 +58,7 @@ const key = () => ({ headers: new HttpHeaders({ 'Idempotency-Key': `ui-${Date.no
           <div class="modal-header"><h3>{{ fm.id ? 'تعديل العقد ' + fm.code : 'عقد جديد' }}</h3><button type="button" class="modal-close" (click)="f.set(null)">×</button></div>
           <div class="modal-body"><div class="form-grid form-grid-2">
             <label>العميل *<select class="input" id="ccfCust" [(ngModel)]="fm.customerId" [disabled]="!!fm.id"><option value="">— اختر —</option>@for (c of o()?.customers ?? []; track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></label>
-            <label>المشروع<select class="input" id="ccfProj" [(ngModel)]="fm.projectId"><option value="">— بدون —</option>@for (p of o()?.projects ?? []; track p.id) { <option [value]="p.id">{{ p.name }}</option> }</select></label>
+            <label style="grid-column:span 2;">المشروع<select class="input" id="ccfProj" [(ngModel)]="fm.projectId"><option value="">— بدون —</option>@for (p of o()?.projects ?? []; track p.id) { <option [value]="p.id">{{ p.name }}</option> }</select></label>
             <label style="grid-column:1/-1;">عنوان العقد *<input class="input" id="ccfTitle" [(ngModel)]="fm.title" /></label>
             <label>تاريخ البداية<input class="input" id="ccfStart" type="date" [(ngModel)]="fm.startDate" /></label>
             <label>تاريخ النهاية<input class="input" id="ccfEnd" type="date" [(ngModel)]="fm.endDate" /></label>

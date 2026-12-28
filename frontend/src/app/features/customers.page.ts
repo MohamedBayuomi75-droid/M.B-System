@@ -122,18 +122,18 @@ const copy = (c: Customer): Form => ({ ...c, openingBalance: c.openingBalance ==
                 <div id="cuContactsWrap" style="grid-column:1/-1;order:8800;">
                   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
                     <strong>جهات الاتصال</strong>
-                    @if (canSave()) { <button type="button" class="btn btn-sm" id="cusAddContact" style="background:#1B4332;color:#fff;border-color:#1B4332;" (click)="(f.contacts = f.contacts ?? []).push({ name: '', title: '', phone: '', email: '' })">+ جهة اتصال</button> }
+                    @if (canSave()) { <button type="button" class="btn btn-outline btn-sm" id="cusAddContact" (click)="(f.contacts = f.contacts ?? []).push({ name: '', title: '', phone: '', email: '' })">+ جهة اتصال</button> }
                   </div>
                   <div id="cusContacts">
                     @for (k of f.contacts ?? []; track $index; let i = $index) {
-                      <div class="form-grid form-grid-2" style="border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px;" [attr.data-contact]="i">
+                      <div class="form-grid form-grid-2 g2" style="border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:8px;" [attr.data-contact]="i">
                         <label>الاسم<input class="input ct-name" [name]="'cn' + i" [(ngModel)]="k.name" [readonly]="!canSave()" /></label>
                         <label>المسمى<input class="input ct-title" [name]="'ct' + i" [(ngModel)]="k.title" [readonly]="!canSave()" /></label>
                         <label>الهاتف<input class="input ct-phone" [name]="'cp' + i" [(ngModel)]="k.phone" [readonly]="!canSave()" /></label>
                         <label>البريد<input class="input ct-email" [name]="'ce' + i" [(ngModel)]="k.email" [readonly]="!canSave()" /></label>
                         @if (canSave()) { <div style="grid-column:1/-1;text-align:left;"><button type="button" class="btn btn-outline btn-sm ct-remove" (click)="f.contacts!.splice(i, 1)">حذف جهة الاتصال</button></div> }
                       </div>
-                    } @empty { <div style="color:var(--ink-soft);font-size:13px;">لا جهات اتصال — أضف من الزر بالأسفل</div> }
+                    } @empty { <div style="color:var(--ink-soft);font-size:13px;">لا جهات اتصال — أضف من الزر بالأعلى</div> }
                   </div>
                 </div>
                 <label style="grid-column:1/-1;">ملاحظات<textarea class="input" name="notes" data-field="notes" rows="2" [(ngModel)]="f.notes" [readonly]="!canSave()"></textarea></label>

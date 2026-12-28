@@ -1,5 +1,5 @@
 import { Component } from '@angular/core';
-import { show6, sum6 } from '../core/money6';
+import { show2, sum6 } from '../core/money6';
 import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_IMPORTS, GL_MODALS } from './accounting.base';
 
 /** المحاسبة العامة — مطابقة الحسابات الفرعية (صفحة مستقلة؛ كانت تبويب جوه accounting.page.ts) */
@@ -54,5 +54,5 @@ export class GlReconciliationPage extends AccountingBase {
     { key: 'subcontractors', id: 'glRecSubs', title: 'مقاولو الباطن', one: 'مقاول', sub: 'الرصيد في حسابات المقاولين' },
     { key: 'people', id: 'glRecPeople', title: 'العمالة والموظفون والمعدات', one: 'شخص / معدة', sub: 'الرصيد في المستحقات' },
   ] as const;
-  sum(v: string[]) { return show6(sum6(v)); }
+  sum(v: string[]) { return show2(sum6(v)); }
 }

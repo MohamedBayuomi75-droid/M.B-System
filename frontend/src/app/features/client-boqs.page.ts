@@ -1,7 +1,8 @@
 import { RouterLink } from '@angular/router';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { MbOption, MbSelectComponent } from './mb-select.component';
 import { firstValueFrom } from 'rxjs';
 import { errorMessage } from '../core/session.service';
 import { emptyItem, idemKey, itemBody } from './client-quantities.shared';
@@ -19,13 +20,17 @@ type R = any;
  */
 @Component({
   selector: 'app-client-boqs',
-  imports: [RouterLink, FormsModule, DocAttachComponent, PageToolsComponent],
+  imports: [RouterLink, FormsModule, DocAttachComponent, PageToolsComponent, MbSelectComponent],
   template: `
     <div class="page" id="bqPage">
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
         <div><h2 class="page-title" style="margin:0;">📐 المقايسات</h2><p class="page-sub" style="margin:4px 0 0;">مقايسات الأعمال · مرتبطة بالحصر والعقود</p></div>
-        <a class="btn btn-outline btn-sm" id="btnCatalog" routerLink="/boq-catalog" style="align-self:center;">📚 الكتالوج</a>
-        <app-page-tools [spec]="toolsSpec()" /> <button type="button" class="btn btn-outline" id="btnAutoLink" [disabled]="!o()?.can?.edit || busy()" (click)="autoLink()" title="بيربط المقايسات اللي من غير عقد بالعقد الساري الوحيد لنفس العميل والمشروع">🔗 ربط تلقائي بالعقود</button> <button type="button" class="btn btn-primary" id="btnNewBoq" [disabled]="!o()?.can?.add" (click)="openNew()">+ مقايسة</button>
+        <div class="btn-row page-header-actions" id="bqActions">
+          <a class="btn btn-outline" id="btnCatalog" routerLink="/boq-catalog">📚 الكتالوج</a>
+          <app-page-tools [spec]="toolsSpec()" />
+          <button type="button" class="btn btn-outline" id="btnAutoLink" [disabled]="!o()?.can?.edit || busy()" (click)="autoLink()" title="بيربط المقايسات اللي من غير عقد بالعقد الساري الوحيد لنفس العميل والمشروع">🔗 ربط تلقائي بالعقود</button>
+          <button type="button" class="btn btn-primary" id="btnNewBoq" [disabled]="!o()?.can?.add" (click)="openNew()">+ مقايسة</button>
+        </div>
       </div>
       <div class="filters-bar">
         <select id="bqFCust" class="input" [(ngModel)]="customerId" (ngModelChange)="load()"><option value="">كل العملاء</option>@for (c of o()?.customers ?? []; track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select>
@@ -49,13 +54,13 @@ type R = any;
       <div class="modal-overlay" id="bqModal" (click)="f.set(null)">
         <div class="modal" style="max-width:900px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>{{ fm.id ? 'تعديل المقايسة ' + fm.code : 'مقايسة جديدة' }}</h3><button type="button" class="modal-close" (click)="f.set(null)">×</button></div>
-          <div class="modal-body" style="max-height:70vh;overflow:auto;">
-            <div class="form-grid form-grid-2">
+          <div class="modal-body">
+            <div class="form-grid form-grid-2 g2">
               <label>العميل *<select class="input" id="bqfCust" [(ngModel)]="fm.customerId" [disabled]="!!fm.id" (ngModelChange)="loadSurveys()"><option value="">— اختر —</option>@for (c of o()?.customers ?? []; track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></label>
               <label>المشروع<select class="input" id="bqfProj" [(ngModel)]="fm.projectId"><option value="">— بدون —</option>@for (p of o()?.projects ?? []; track p.id) { <option [value]="p.id">{{ p.name }}</option> }</select></label>
-              <label style="grid-column:1/-1;">العقد (لو سبته فاضي بيتربط تلقائياً بالعقد الساري الوحيد للعميل والمشروع)<select class="input" id="bqfContract" [(ngModel)]="fm.contractId"><option value="">— تلقائي —</option>@if (fm.id) { <option value="__unlink__">— فك الربط —</option> }@for (c of contracts(); track c.id) { <option [value]="c.id">{{ c.code }} — {{ c.title }}</option> }</select></label>
+              <label style="grid-column:1/-1;">العقد<select class="input" id="bqfContract" [(ngModel)]="fm.contractId"><option value="">— تلقائي —</option>@if (fm.id) { <option value="__unlink__">— فك الربط —</option> }@for (c of contracts(); track c.id) { <option [value]="c.id">{{ c.code }} — {{ c.title }}</option> }</select><small class="fld-hint">لو سبته فاضي بيتربط تلقائياً بالعقد الساري الوحيد للعميل والمشروع.</small></label>
               <label style="grid-column:1/-1;">العنوان *<input class="input" id="bqfTitle" [(ngModel)]="fm.title" /></label>
-              <label style="grid-column:1/-1;">أعمال حصر مرتبطة<select class="input" id="bqfSurveys" multiple size="3" [(ngModel)]="fm.surveyIds">@for (s of surveys(); track s) { <option [value]="s">{{ s }}</option> }</select></label>
+              <div class="gx-f" style="grid-column:1/-1;"><span>أعمال حصر مرتبطة</span><mb-select inputId="bqfSurveys" ariaLabel="أعمال حصر مرتبطة" [multiple]="true" [search]="true" [placeholder]="surveys().length ? 'اختار حصر أو أكتر' : 'مفيش أعمال حصر للعميل ده'" [options]="surveyOpts()" [(ngModel)]="fm.surveyIds" /></div>
               <label style="grid-column:1/-1;">ملاحظات<textarea class="input" id="bqfNotes" rows="2" [(ngModel)]="fm.notes"></textarea></label>
             </div>
             <div style="display:flex;justify-content:space-between;margin:12px 0 6px;"><strong>بنود المقايسة</strong><span style="display:flex;gap:6px;">@if (catalog().length) { <select class="input" id="bqCatalogPick" style="max-width:240px;" (change)="fromCatalog(fm, $any($event.target))"><option value="">+ من الكتالوج…</option>@for (c of catalog(); track c.id) { <option [value]="c.id">{{ c.code }} — {{ c.name }}</option> }</select> }<button type="button" class="btn btn-outline btn-sm" id="bqAddItem" (click)="fm.items.push(blank())">+ بند</button></span></div>
@@ -108,6 +113,7 @@ export class ClientBoqsPage implements OnInit {
   private readonly toast = new LegacyToast();
   readonly list = signal<R[] | null>(null); readonly o = signal<R>(null); readonly error = signal(''); readonly busy = signal(false);
   readonly f = signal<R>(null); readonly det = signal<R>(null); readonly surveys = signal<string[]>([]);
+  readonly surveyOpts = computed<MbOption[]>(() => this.surveys().map((s) => ({ value: s, label: s })));
   customerId = ''; q = '';
   readonly contracts = signal<R[]>([]);
   money = money; blank = emptyItem;

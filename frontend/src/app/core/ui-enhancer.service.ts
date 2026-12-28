@@ -1,4 +1,8 @@
 import { Injectable, signal } from '@angular/core';
+import { dockPanel, revealIn } from './drop-panel';
+import { fmtDate } from './legacy-format';
+import { searchKey } from './search-key';
+import { wideTables } from './wide-tables';
 
 /**
  * تحسينات عرض عامة (شكل بس — مفيش أي حساب مالي ولا تغيير في البيانات):
@@ -12,6 +16,9 @@ const AR = '٠١٢٣٤٥٦٧٨٩';
 const toLatin = (s: string) => s.replace(/[٠-٩]/g, (d) => String(AR.indexOf(d)));
 const hasAr = (s: string) => /[٠-٩]/.test(s);
 const toAr = (s: string) => s.replace(/[0-9]/g, (d) => AR[+d]);
+
+/** خلية رقم أو مبلغ أو تاريخ أو كود قصير: سطر واحد */
+const NOWRAP = /^(?:[-−⁦]?[\d٠-٩][\d٠-٩\s.,٫٬/%:⁩-]{0,24}(?:ج\.م)?|[A-Za-z]{1,6}[-/]?[\dA-Za-z/-]{1,18})$/;
 
 /** تقريب نصّي HALF_UP لخانتين، من غير تحويل لـ Number. بيرجّع null لو النص مش مبلغ بخانات عشرية أكتر من 2 */
 export function compactMoneyText(text: string): string | null {
@@ -46,7 +53,7 @@ export class UiEnhancer {
     if (this.mo || typeof document === 'undefined') return;
     // مع كل تغيير في الصفحة (وعدّ الأرقام بيغيّر النص كل فريم) بنستنى الهدوء 100ms وبعدين نشتغل مرة واحدة
     this.mo = new MutationObserver(() => this.later());
-    this.mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+    this.mo.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['disabled', 'hidden'] });
     this.schedule();
     // المؤشر المنزلق (شكل بس): بيتحسب مكانه من الزرار النشط ويتكتب كمتغيرات CSS على الحاوية
     this.so = new MutationObserver(() => this.slideLater());
@@ -62,6 +69,10 @@ export class UiEnhancer {
         if (gs) { e.preventDefault(); gs.focus(); gs.select(); }
       }
     });
+    if (this.arabicUi) document.addEventListener('input', (e) => {
+      const el = e.target as HTMLInputElement; if (!el.dataset?.['num']) return;
+      const v = toLatin(el.value).replace(/[٫]/g, '.').replace(/[^\d.\-]/g, ''); if (v !== el.value) el.value = v; // قبل ما Angular يقرا القيمة
+    }, true);
     document.addEventListener('change', (e) => { if ((e.target as HTMLElement)?.matches?.('.lx table input[type="checkbox"]')) this.selBar(); });
   }
   // شريط «تم تحديد N» (عرض بس): بيعدّ النقط المفعّلة في صفوف الجداول، وزرار «إلغاء التحديد» بيطفيها بضغطة حقيقية عشان Angular يعرف
@@ -107,7 +118,9 @@ export class UiEnhancer {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private later() { clearTimeout(this.timer); this.timer = setTimeout(() => this.schedule(), 100); }
   private schedule() { if (this.raf) return; this.raf = requestAnimationFrame(() => { this.raf = 0; this.run(); }); }
-  private run() { this.cards(); this.tables(); this.filters(); this.countUps(); this.cardIcons(); this.selects(); this.railFill(); this.boards(); }
+  private run() { this.cards(); this.tables(); this.filters(); this.cardIcons(); this.selects(); this.dates(); this.numbers(); this.railFill(); this.boards(); wideTables(); this.scrollLock(); }
+  /** عرض شريط سكرول الصفحة: بيتحجز مكانه وقت ما النافذة بتقفل السكرول، عشان الصفحة ماتتحركش */
+  private scrollLock() { const d = document.documentElement; if (!document.querySelector('.modal-overlay')) d.style.setProperty('--sbw', `${window.innerWidth - d.clientWidth}px`); }
 
   // ───── لوحات الأقسام: النجمة بتثبّت اللوحة المفضلة (بتبقى الكبيرة الغامقة)، والاختيار محفوظ على الجهاز لكل صفحة
   private pins(): Record<string, string> { try { return JSON.parse(this.read('mbPinnedBoards') ?? '{}') as Record<string, string>; } catch { return {}; } }
@@ -160,35 +173,57 @@ export class UiEnhancer {
     });
   }
 
-  // ───── قوائم الفلاتر المخصصة (شكل بس): الـ select الحقيقي فاضل في الصفحة (مخفي بصرياً) وهو اللي Angular بيقرأ منه ويكتب فيه،
-  // والاختيار بيكتب select.value ويبعت input/change. بتشتغل على قوايم الفلاتر بس، مش على نماذج الإدخال
-  private static readonly FSEL = '.lx :is(.filters-row, .filters-bar, .filters, .dly-filters, .filters-bar-inline) select:not([multiple]):not([size])';
+  // ───── القوائم المنسدلة الموحّدة (شكل بس): أي select عادي في البرنامج (فلاتر ونوافذ وجداول) بيتعرض بنفس وجه mb-select.
+  // الـ select الحقيقي فاضل في الصفحة (مخفي بصرياً) وهو اللي Angular بيقرأ منه ويكتب فيه، والاختيار بيكتب select.value ويبعت input/change
+  private static readonly FSEL = '.lx select:not([multiple]):not([size])';
   private panel?: HTMLElement;
   private panelFor?: HTMLSelectElement;
+  private undock?: () => void;
+  /** الكتابة من الكود (ngModel) مابتبعتش حدث، فبنسمعها من خاصية value نفسها */
+  private hookValue(el: HTMLInputElement | HTMLSelectElement, sync: () => void) {
+    const d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value');
+    if (!d?.get || !d.set) return;
+    const { get, set } = d;
+    Object.defineProperty(el, 'value', { configurable: true, enumerable: true, get() { return get.call(el); }, set(v) { set.call(el, v); sync(); } });
+    el.addEventListener('input', sync); el.addEventListener('change', sync);
+  }
+  private labelOf(sel: HTMLElement): string {
+    const own = sel.getAttribute('aria-label'); if (own) return own;
+    const lab = sel.closest('label') ?? sel.closest('.field, .gx-f')?.querySelector('label, span') ?? (sel.id ? document.querySelector(`label[for="${sel.id}"]`) : null);
+    if (!lab) return sel.title;
+    if (!lab.contains(sel)) return (lab.textContent ?? '').trim();
+    let t = ''; for (let n = lab.firstChild; n && !n.contains(sel); n = n.nextSibling) t += n.textContent ?? '';
+    return t.replace(/\s+/g, ' ').trim();
+  }
+  private syncFace(sel: HTMLSelectElement, face: HTMLButtonElement) {
+    const label = (sel.selectedOptions[0]?.textContent ?? '').trim(), v = face.firstElementChild!;
+    if (v.textContent !== label) v.textContent = label;
+    face.classList.toggle('mbx-ph', !sel.value);
+    if (face.disabled !== sel.disabled) face.disabled = sel.disabled;
+    const off = sel.hidden || sel.style.display === 'none'; if (face.hidden !== off) face.hidden = off;
+    const al = this.labelOf(sel); if (al && face.getAttribute('aria-label') !== al) face.setAttribute('aria-label', al);
+  }
   private selects() {
     document.querySelectorAll<HTMLElement>('.mbx').forEach((f) => { const sel = (f as unknown as { _sel?: HTMLSelectElement })._sel; if (!sel || !sel.isConnected) { if (this.panelFor === sel) this.closePanel(); f.remove(); } });
     document.querySelectorAll<HTMLSelectElement>(UiEnhancer.FSEL).forEach((sel) => {
       if (sel.closest('.st-dup, mb-select')) return;
       let face = (sel as unknown as { _face?: HTMLButtonElement })._face;
       if (!face || !face.isConnected) {
-        face = document.createElement('button'); face.type = 'button'; face.className = 'mbx'; face.setAttribute('role', 'combobox'); face.setAttribute('aria-haspopup', 'listbox');
+        const first = !face;
+        face = document.createElement('button'); face.type = 'button'; face.className = 'mbx'; face.setAttribute('role', 'combobox'); face.setAttribute('aria-haspopup', 'listbox'); face.setAttribute('aria-expanded', 'false');
         face.innerHTML = '<span class="mbx-v"></span><i class="mbx-chv" aria-hidden="true"></i>';
+        for (const p of ['width', 'min-width', 'max-width', 'flex', 'margin', 'margin-top', 'margin-bottom']) { const val = sel.style.getPropertyValue(p); if (val && val !== 'auto') face.style.setProperty(p, val); }
         (face as unknown as { _sel: HTMLSelectElement })._sel = sel; (sel as unknown as { _face: HTMLButtonElement })._face = face;
         const f = face; face.addEventListener('click', (e) => { e.stopPropagation(); this.panelFor === sel ? this.closePanel() : this.openPanel(sel, f); });
         face.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (this.panelFor !== sel) this.openPanel(sel, f); } });
+        if (first) { this.hookValue(sel, () => { const now = (sel as unknown as { _face?: HTMLButtonElement })._face; if (now) this.syncFace(sel, now); }); sel.addEventListener('focus', () => (sel as unknown as { _face?: HTMLButtonElement })._face?.focus()); }
         sel.classList.add('mbx-native'); sel.tabIndex = -1; sel.setAttribute('aria-hidden', 'true');
         sel.after(face);
       }
-      const label = (sel.selectedOptions[0]?.textContent ?? '').trim();
-      const v = face.querySelector('.mbx-v')!;
-      if (v.textContent !== label) v.textContent = label;
-      face.classList.toggle('mbx-ph', !sel.value);
-      if (face.disabled !== sel.disabled) face.disabled = sel.disabled;
-      const al = sel.getAttribute('aria-label') ?? sel.closest('.field')?.querySelector('label')?.textContent?.trim() ?? '';
-      if (al && face.getAttribute('aria-label') !== al) face.setAttribute('aria-label', al);
+      this.syncFace(sel, face);
     });
   }
-  private closePanel() { this.panel?.remove(); this.panel = undefined; this.panelFor = undefined; }
+  private closePanel() { this.undock?.(); this.undock = undefined; (this.panelFor as unknown as { _face?: HTMLButtonElement } | undefined)?._face?.setAttribute('aria-expanded', 'false'); this.panel?.remove(); this.panel = undefined; this.panelFor = undefined; }
   private openPanel(sel: HTMLSelectElement, face: HTMLButtonElement) {
     this.closePanel();
     const opts = Array.from(sel.options).filter((o) => !o.hidden);
@@ -197,29 +232,58 @@ export class UiEnhancer {
     p.innerHTML = (search ? '<div class="mbx-sb"><input type="text" autocomplete="off" placeholder="بحث..." aria-label="بحث في الخيارات"></div>' : '') + '<div class="mbx-lst"></div>';
     const lst = p.querySelector('.mbx-lst') as HTMLElement, inp = p.querySelector('input') as HTMLInputElement | null;
     let hi = Math.max(0, opts.findIndex((o) => o.value === sel.value)), shown = opts;
+    const mark = () => lst.querySelectorAll('.mbx-opt').forEach((x, k) => { x.classList.toggle('hi', k === hi); if (k === hi) revealIn(x); });
     const draw = () => {
       lst.innerHTML = '';
-      shown.forEach((o, i) => { const d = document.createElement('div'); d.className = 'mbx-opt' + (i === hi ? ' hi' : '') + (o.value === sel.value ? ' so' : ''); d.setAttribute('role', 'option'); d.textContent = (o.textContent ?? '').trim() || '—'; if (o.value === sel.value) d.insertAdjacentHTML('beforeend', '<i class="mbx-ck">✓</i>'); d.addEventListener('mousemove', () => { if (hi !== i) { hi = i; lst.querySelectorAll('.mbx-opt').forEach((x, k) => x.classList.toggle('hi', k === i)); } }); d.addEventListener('click', () => pick(o)); lst.appendChild(d); });
+      let group = '';
+      shown.forEach((o, i) => {
+        const g = o.parentElement instanceof HTMLOptGroupElement ? o.parentElement.label : '';
+        if (g && g !== group) { const h = document.createElement('div'); h.className = 'mbx-grp'; h.textContent = g; lst.appendChild(h); } group = g;
+        const d = document.createElement('div'), on = o.value === sel.value; d.className = 'mbx-opt' + (on ? ' so' : '') + (o.disabled ? ' dis' : ''); d.setAttribute('role', 'option'); d.setAttribute('aria-selected', String(on)); d.textContent = (o.textContent ?? '').trim() || '—';
+        if (on) d.insertAdjacentHTML('beforeend', '<i class="mbx-ck">✓</i>');
+        d.addEventListener('mousemove', () => { if (hi !== i) { hi = i; lst.querySelectorAll('.mbx-opt').forEach((x, k) => x.classList.toggle('hi', k === i)); } });
+        d.addEventListener('click', () => pick(o)); lst.appendChild(d);
+      });
       if (!shown.length) lst.innerHTML = '<div class="mbx-none">مفيش نتائج</div>';
+      mark();
     };
-    const pick = (o: HTMLOptionElement) => { sel.value = o.value; sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); this.closePanel(); face.focus(); this.schedule(); };
+    const pick = (o: HTMLOptionElement) => { if (o.disabled) return; sel.value = o.value; sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); this.closePanel(); face.focus(); this.schedule(); };
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowDown') { hi = Math.min(shown.length - 1, hi + 1); draw(); e.preventDefault(); }
-      else if (e.key === 'ArrowUp') { hi = Math.max(0, hi - 1); draw(); e.preventDefault(); }
+      if (e.key === 'ArrowDown') { hi = Math.min(shown.length - 1, hi + 1); mark(); e.preventDefault(); }
+      else if (e.key === 'ArrowUp') { hi = Math.max(0, hi - 1); mark(); e.preventDefault(); }
       else if (e.key === 'Enter') { if (shown[hi]) pick(shown[hi]); e.preventDefault(); }
+      else if (e.key === 'Tab') { this.closePanel(); face.focus(); }
       else if (e.key === 'Escape') { this.closePanel(); face.focus(); e.stopPropagation(); }
     };
     p.addEventListener('keydown', key);
-    inp?.addEventListener('input', () => { const q = inp.value.trim(); shown = q ? opts.filter((o) => (o.textContent ?? '').includes(q)) : opts; hi = 0; draw(); });
+    inp?.addEventListener('input', () => { const q = searchKey(inp.value); shown = q ? opts.filter((o) => searchKey(o.textContent ?? '').includes(q)) : opts; hi = 0; draw(); });
+    document.body.appendChild(p); this.panel = p; this.panelFor = sel; face.setAttribute('aria-expanded', 'true');
     draw();
-    const r = face.getBoundingClientRect();
-    p.style.minWidth = Math.max(r.width, 190) + 'px'; p.style.top = r.bottom + 6 + 'px';
-    if (getComputedStyle(face).direction === 'rtl') p.style.right = Math.max(8, window.innerWidth - r.right) + 'px'; else p.style.left = Math.max(8, r.left) + 'px';
-    document.body.appendChild(p); this.panel = p; this.panelFor = sel;
-    const offClick = (e: Event) => { if (!p.contains(e.target as Node) && !face.contains(e.target as Node)) { this.closePanel(); document.removeEventListener('click', offClick, true); window.removeEventListener('resize', onResize); } };
-    const onResize = () => { this.closePanel(); window.removeEventListener('resize', onResize); document.removeEventListener('click', offClick, true); };
-    document.addEventListener('click', offClick, true); window.addEventListener('resize', onResize);
-    (inp ?? p).focus();
+    const offClick = (e: Event) => { if (!p.contains(e.target as Node) && !face.contains(e.target as Node)) this.closePanel(); };
+    document.addEventListener('click', offClick, true);
+    const undock = dockPanel(p, face, () => this.closePanel());
+    if (this.panel !== p) { undock(); document.removeEventListener('click', offClick, true); return; }
+    this.undock = () => { undock(); document.removeEventListener('click', offClick, true); };
+    mark();
+    (inp ?? p).focus({ preventScroll: true });
+  }
+
+  // ───── خانات الأرقام: المتصفح العربي بيرسمها «٠١٢» ومفيش CSS بيغيّرها، فبتتحوّل لخانة نص بأرقام 0-9 (قراءة القيمة كرقم زي ما هي)
+  private readonly arabicUi = typeof navigator !== 'undefined' && /^ar\b/i.test(navigator.language);
+  private numbers() {
+    if (!this.arabicUi) return;
+    document.querySelectorAll<HTMLInputElement>('.lx input[type="number"]').forEach((el) => {
+      if (el === document.activeElement) return;
+      const v = el.value; el.type = 'text'; el.inputMode = 'decimal'; el.autocomplete = 'off'; el.dataset['num'] = '1'; if (el.value !== v) el.value = v;
+    });
+  }
+
+  // ───── خانات التاريخ: معروضة يوم/شهر/سنة مهما كانت لغة المتصفح (القيمة نفسها زي ما هي)، ووقت الكتابة بترجع خانة المتصفح
+  private dates() {
+    document.querySelectorAll<HTMLInputElement>('.lx input[type="date"]:not(.gx-date)').forEach((el) => {
+      const sync = () => { const t = el.value ? fmtDate(el.value) : 'يوم/شهر/سنة'; if (el.dataset['text'] !== t) el.dataset['text'] = t; el.classList.toggle('gx-empty', !el.value); };
+      el.classList.add('gx-date'); this.hookValue(el, sync); sync();
+    });
   }
 
   // ───── أيقونة دائرية فوق عنوان كروت الأرقام (عرض بس: attribute على العنوان والرسم من CSS) ─────
@@ -229,33 +293,6 @@ export class UiEnhancer {
       if (l.dataset['ic']) return;
       const t = l.textContent ?? '';
       l.dataset['ic'] = UiEnhancer.ICONS.find(([re]) => re.test(t))?.[1] ?? '📊';
-    });
-  }
-
-  // ───── عدّ الأرقام في كروت الأرقام (عرض بس): أول ظهور للكارت بس، والنص النهائي بيرجع بالظبط زي ما Angular كتبه ─────
-  private countUps() {
-    if (this.compactMoney() || navigator.webdriver || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    document.querySelectorAll<HTMLElement>('.lx .stat-card .num').forEach((el) => {
-      if (el.dataset['cu']) return;
-      const node = el.firstChild;
-      if (el.childNodes.length !== 1 || node?.nodeType !== Node.TEXT_NODE) return;
-      const text = node.nodeValue ?? '';
-      const ar = hasAr(text), m = toLatin(text).match(/^(\D*?)(\d[\d,]*)(\.\d+)?(\D*)$/);
-      if (!m) return;
-      const end = parseFloat((m[2] + (m[3] ?? '')).replace(/,/g, ''));
-      if (!end) return; // صفر: غالباً لسه بيحمّل، نستنى القيمة الحقيقية
-      el.dataset['cu'] = '1';
-      const dec = m[3] ? m[3].length - 1 : 0, group = m[2].includes(','), t0 = performance.now();
-      const fmt = (v: number) => { const o = m[1] + v.toLocaleString('en', { minimumFractionDigits: dec, maximumFractionDigits: dec, useGrouping: group }) + m[4]; return ar ? toAr(o) : o; };
-      let last = text;
-      const step = (now: number) => {
-        if (node.nodeValue !== last) return; // Angular كتب قيمة جديدة: نسيبها
-        const p = Math.min(1, (now - t0) / 800);
-        last = p === 1 ? text : fmt(end * (1 - Math.pow(1 - p, 3)));
-        node.nodeValue = last;
-        if (p < 1) requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
     });
   }
 
@@ -278,12 +315,13 @@ export class UiEnhancer {
   // ───── 2/3) الجداول: ترتيب بالضغط + data-label ─────
   private tables() {
     document.querySelectorAll<HTMLTableElement>('.lx .table-wrap table, .lx table.data-table').forEach((t) => {
+      if (t.closest('.tw-head')) return; // نسخة العرض من رأس الجدول العريض
       const head = t.tHead; if (!head || head.rows.length !== 1) return;
       const ths = Array.from(head.rows[0].cells);
       if (!ths.length) return;
       // data-label لكل خلية (للموبايل)
       const body = t.tBodies[0];
-      if (body) Array.from(body.rows).forEach((tr) => { if (tr.cells.length === ths.length) Array.from(tr.cells).forEach((td, i) => { const l = (ths[i].textContent ?? '').trim(); if (l && td.dataset['label'] !== l) td.dataset['label'] = l; }); });
+      if (body) Array.from(body.rows).forEach((tr) => { if (tr.cells.length === ths.length) Array.from(tr.cells).forEach((td, i) => { const l = (ths[i].textContent ?? '').trim(); if (l && td.dataset['label'] !== l) td.dataset['label'] = l; if (!td.dataset['nw']) { const x = td.childElementCount > 2 ? '' : (td.textContent ?? '').trim(); if (x) { td.dataset['nw'] = '1'; if (NOWRAP.test(x)) td.classList.add('nw'); } } }); });
       if (!this.bound.has(t)) {
         this.bound.add(t);
         head.addEventListener('click', (ev) => this.onHeadClick(t, ev));

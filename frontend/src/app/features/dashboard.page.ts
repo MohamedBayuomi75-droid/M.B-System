@@ -1,4 +1,5 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { fmtStamp } from '../core/legacy-format';
 import { afterRenderEffect, Component, computed, Directive, effect, ElementRef, inject, input, OnInit, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -7,10 +8,12 @@ import { NavService } from '../core/nav.service';
 import { errorMessage, SessionService } from '../core/session.service';
 import { DashboardChartsComponent, MonthPoint } from './dashboard-charts';
 import { DashboardTablesComponent } from './dashboard-tables';
-import { AR_NUM, CountUpDirective, fromAr } from './count-up.directive';
+import { CountUpDirective, fromShown, SHOWN_NUM } from './count-up.directive';
 import { DashDatesComponent } from './dash-dates.component';
 import { DashCostComponent } from './dash-cost.component';
 import { DashProjectsComponent } from './dash-projects.component';
+import { formatCost, formatQty } from '../core/money';
+import { DayPipe } from '../core/display.pipes';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
@@ -18,13 +21,13 @@ interface Kpi { kpiId: string; name: string; owner: string; status: string; note
 interface Line { label: string; value: string; tone?: string }
 interface View { main: string; mainLabel: string; tone?: string; lines: Line[]; path: string; qp: (k: Kpi) => Record<string, string> }
 
-const num = (n: unknown, d = 0) => (Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: d });
-const money = (n: unknown) => `${(Number(n) || 0).toLocaleString('ar-EG', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ج.م`;
+const num = (n: unknown, d = 0) => formatQty(n, d);
+const money = (n: unknown) => formatCost((n ?? 0) as string | number);
 /** عرض بس: المبلغ من مليون وطالع بيتكتب «3.91 مليون»، والقيمة الكاملة في تلميح الكارت */
 const compact = (s: string) => {
-  const m = s.endsWith('ج.م') ? AR_NUM.exec(s) : null;
-  if (!m || fromAr(m[0]) < 1_000_000) return s;
-  return s.replace(m[0], `${(fromAr(m[0]) / 1_000_000).toLocaleString('ar-EG', { maximumFractionDigits: 2 })} مليون`);
+  const m = s.endsWith('ج.م') ? SHOWN_NUM.exec(s) : null;
+  if (!m || fromShown(m[0]) < 1_000_000) return s;
+  return s.replace(m[0], `${(fromShown(m[0]) / 1_000_000).toLocaleString('en-US', { maximumFractionDigits: 2 })} مليون`);
 };
 
 const pct = (n: unknown) => (n === null || n === undefined ? '—' : `${num(n, 1)}%`);
@@ -115,14 +118,14 @@ const VIEWS: Record<string, (v: P) => View> = {
  */
 @Component({
   selector: 'app-dashboard',
-  imports: [FormsModule, RouterLink, CountUpDirective, DashboardChartsComponent, DashboardTablesComponent, DashDatesComponent, DashCostComponent, DashProjectsComponent],
+  imports: [FormsModule, RouterLink, CountUpDirective, DashboardChartsComponent, DashboardTablesComponent, DashDatesComponent, DashCostComponent, DashProjectsComponent, DayPipe],
   template: `
     <div class="dz">
     <div class="dz-bar">
       <div class="dz-hello">
         <h2 class="page-title">أهلًا {{ me()?.name }} 👋</h2>
         <p id="dashSub">{{ todayText() }}@if (data(); as d) { · آخر تحديث {{ asOfText(d.asOf) }} }</p>
-        @if (data(); as d) { <span class="dz-period" id="dashFilter">📅 الفترة: {{ d.filter.from }} ← {{ d.filter.to }}@if (d.filter.projectName) { · المشروع: <strong>{{ d.filter.projectName }}</strong> }</span> }
+        @if (data(); as d) { <span class="dz-period" id="dashFilter">📅 الفترة: {{ d.filter.from | day }} ← {{ d.filter.to | day }}@if (d.filter.projectName) { · المشروع: <strong>{{ d.filter.projectName }}</strong> }</span> }
       </div>
       <div class="filters dz-filters">
         <div class="dz-presets" role="group" aria-label="فترات جاهزة">
@@ -321,7 +324,7 @@ export class DashboardPage implements OnInit {
   readonly alerts = signal<P>(null);
   readonly log = signal<P>(null);
   /** وقت العملية بالعربي (زي fcLogHtml) */
-  when = (iso: string) => { try { const d = new Date(iso); return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' }) + ' · ' + d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }); } catch { return String(iso || '').slice(0, 16); } };
+  when = (iso: string) => { try { const d = new Date(iso); return d.toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short' }) + ' · ' + d.toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }); } catch { return String(iso || '').slice(0, 16); } };
   readonly loading = signal(false);
   num = num; money = money;
   readonly error = signal('');
@@ -428,8 +431,8 @@ export class DashboardPage implements OnInit {
     if (!c) { const v = VIEWS[k.kpiId](k.values || {}); c = { ...v, params: v.qp(k) }; this.viewCache.set(k, c); }
     return c;
   }
-  todayText() { return new Date().toLocaleDateString('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); }
-  asOfText(iso: string) { const d = new Date(iso); return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'numeric' }); }
+  todayText() { return new Date().toLocaleDateString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); }
+  asOfText(iso: string) { return fmtStamp(iso) || iso; }
 
   ngOnInit() {
     void this.load();

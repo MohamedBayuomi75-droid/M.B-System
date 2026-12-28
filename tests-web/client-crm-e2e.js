@@ -15,7 +15,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
     let j = null; try { j = await res.json(); } catch (e) { /* */ } return { status: res.status, body: j };
   }, [m, u, body || null, tok || adminTok]);
   const up = (collection, id, set) => ({ collection, id, op: 'upsert', baseRev: 0, set: { id, ...set } });
-  const digits = (s) => s.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٬,]/g, '').replace(/٫/g, '.').replace(/[\u061c\u200e\u200f]/g, '').replace(/−/g, '-');
+  const digits = (s) => s.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٬,]/g, '').replace(/٫/g, '.').replace(/[⁦⁩]/g, '').replace(/[\u061c\u200e\u200f]/g, '').replace(/−/g, '-');
   const num = async (sel) => digits((await page.innerText(sel)).trim());
 
   eq((await api('POST', '/api/sync', { changes: [up('clients.customers', 'cu1', { name: 'عميل تجريبي' }), up('projects', 'pA', { name: 'مشروع ألف', status: 'active' })] })).status, 200, 'بيانات مصطنعة');
@@ -29,11 +29,11 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   await page.click('#btnSaveOpp'); await page.waitForSelector('#crmOppModal', { state: 'detached' }); await settle(500);
   eq((await page.$$('#crmOppTable tbody tr[data-opp]')).length, 1, 'فرصة في الجدول');
   ok(/^OP-\d{4}-00001/.test((await page.innerText('#crmOppTable tbody tr')).trim()), 'كود OP بدون فجوات');
-  eq(await num('#crmPipeline'), '100000.5', 'قيمة المسار بـ Money');
+  eq(await num('#crmPipeline'), '100000.50', 'قيمة المسار بـ Money');
   await page.selectOption('.crm-stage-sel', 'فوز'); await settle(700);
-  eq(await num('#crmPipeline'), '0', 'الفوز بيطلع من المسار المفتوح'); eq(await num('#crmWins'), '1', 'فوز = 1');
+  eq(await num('#crmPipeline'), '0.00', 'الفوز بيطلع من المسار المفتوح'); eq(await num('#crmWins'), '1', 'فوز = 1');
   await page.selectOption('.crm-stage-sel', 'تفاوض'); await settle(700);
-  eq(await num('#crmPipeline'), '100000.5', 'رجوع للمسار');
+  eq(await num('#crmPipeline'), '100000.50', 'رجوع للمسار');
 
   console.log('[13م.6ز] الأنشطة والمتابعات');
   await page.click('.btn-opp-act'); await page.waitForSelector('#crmActModal');
@@ -57,7 +57,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   await page.selectOption('#cmpCust', 'cu1'); await settle(600);
   await page.selectOption('#cmpSurvey', sv.body.id); await settle(300);
   await page.selectOption('#cmpBoq', bq.body.id); await page.waitForSelector('#cmpTable'); await settle(500);
-  eq(await num('#cmpSVal'), '1155', 'قيمة الحصر'); eq(await num('#cmpBVal'), '151050', 'قيمة المقايسة'); eq(await num('#cmpDVal'), '-149895', 'الفرق');
+  eq(await num('#cmpSVal'), '1155.00', 'قيمة الحصر'); eq(await num('#cmpBVal'), '151050.00', 'قيمة المقايسة'); eq(await num('#cmpDVal'), '-149895.00', 'الفرق');
   eq(await page.innerText('tr[data-key="c:a1"] .cmp-state'), 'حصر أكبر', 'خرسانة: حصر أكبر');
   eq(await page.innerText('tr[data-key="c:b2"] .cmp-state'), 'مقايسة بدون حصر', 'حديد: مقايسة بدون حصر');
   await staleReply(page, { name: 'المقارنة: رد اختيار قديم مايكتبش فوق الأحدث', match: '/api/v1/client-comparison', read: '#cmpTable',

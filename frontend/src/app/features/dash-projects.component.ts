@@ -2,11 +2,11 @@ import { HttpClient } from '@angular/common/http';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { formatMoney } from '../core/money';
+import { formatMoney, formatQty } from '../core/money';
 
 type P = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-const n = (v: unknown) => Number(v).toLocaleString('ar-EG', { maximumFractionDigits: 2 });
+const n = (v: unknown) => formatQty(v);
 const d = (v: unknown) => (v ? String(v).slice(0, 10) : '—');
 const LATE_DAYS = 30;
 const HOT = ['متأخر الصرف', 'معتمد ومطلعش له عقد', 'مشروع من غير عقد', 'عقد من غير مستخلصات'];

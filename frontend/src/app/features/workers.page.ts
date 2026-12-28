@@ -7,12 +7,14 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { formatCost } from '../core/money';
 import { PartyDeactivateComponent } from './party-deactivate.component';
+import { DayPipe } from '../core/display.pipes';
 
 import { errorCode, errorMessage, SessionService } from '../core/session.service';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
 import { LegacyToast } from './legacy-toast';
-import { formMeta } from './legacy-form-order';
+import { FORM_SECTIONS, formMeta, sectionOrder } from './legacy-form-order';
 import { Cell, customCols, customValue, effectiveLayout, Head, LayoutDocs, layoutTable, Row } from './legacy-table-layout';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -27,8 +29,8 @@ const CONTRACT_STATUS = [{ code: 'active', label: 'ساري' }, { code: 'expired
 const INS_STATUS = [{ code: 'insured', label: 'مؤمَّن' }, { code: 'none', label: 'غير مؤمن عليه' }, { code: 'pending', label: 'قيد التسجيل' }];
 const CARD_STATUS: Record<string, string> = { valid: 'سارية', expired: 'منتهية', none: 'لا يوجد' };
 /** fmtNum / fmtMoney / fmtDate القديمة — للعرض بس */
-const fmtNum = (n: unknown) => (Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 2 });
-const fmtMoney = (n: unknown) => `${fmtNum(n)} ج.م`;
+const fmtNum = (n: unknown) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const fmtMoney = (n: unknown) => formatCost((n ?? 0) as string | number);
 const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${Number(m[3])}/${Number(m[2])}/${m[1]}` : v ? String(v) : '—'; };
 
 /**
@@ -40,7 +42,7 @@ const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{
  */
 @Component({
   selector: 'app-workers',
-  imports: [JobSelectComponent, PartyDeactivateComponent, FormsModule, RouterLink, AttachmentsPanelComponent, PageToolsComponent, PersonChangeComponent],
+  imports: [JobSelectComponent, PartyDeactivateComponent, FormsModule, RouterLink, AttachmentsPanelComponent, PageToolsComponent, PersonChangeComponent, DayPipe],
   template: `
     @if (changeFor(); as cid) { <mb-person-change kind="worker" [personId]="cid" (closed)="changeFor.set(''); load()" /> }
     @if (dept() === null) {
@@ -117,7 +119,7 @@ const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{
                   @switch (c.t) {
                     @case ('empty') { <td colspan="12" style="text-align:center;color:var(--ink-soft);padding:30px;">{{ c.v }}</td> }
                     @case ('name') { <td [style.display]="c.hide ? 'none' : null">@if (rec(r.id).warning) { <span class="doc-warn" [title]="rec(r.id).warning" style="cursor:help;font-size:14px;margin-inline-end:4px;">⚠️</span> }<strong>{{ rec(r.id).name }}</strong></td> }
-                    @case ('status') { <td [style.display]="c.hide ? 'none' : null"><span class="badge badge-{{ rec(r.id).statusTone }}">{{ rec(r.id).statusLabel }}</span>@if (rec(r.id).leaveUntil) { <div class="leave-until">🏖️ حتى {{ rec(r.id).leaveUntil }}</div> }</td> }
+                    @case ('status') { <td [style.display]="c.hide ? 'none' : null"><span class="badge badge-{{ rec(r.id).statusTone }}">{{ rec(r.id).statusLabel }}</span>@if (rec(r.id).leaveUntil) { <div class="leave-until">🏖️ حتى {{ rec(r.id).leaveUntil | day }}</div> }</td> }
                     @case ('tempBadge') { <td [style.display]="c.hide ? 'none' : null"><span class="badge badge-ok">مؤقت</span></td> }
                     @case ('card') { <td [style.display]="c.hide ? 'none' : null">@if (rec(r.id).cardStatus) { <span class="badge {{ rec(r.id).cardStatus === 'expired' ? 'badge-err' : 'badge-ok' }}">{{ cardLabel(rec(r.id).cardStatus) }}</span> } @else { — }</td> }
                     @case ('contract') { <td [style.display]="c.hide ? 'none' : null">@if (rec(r.id).contractStatus) { <span class="badge {{ rec(r.id).contractStatus === 'active' ? 'badge-ok' : 'badge-err' }}">{{ label(contractStatus, rec(r.id).contractStatus) }}</span> } @else { — }</td> }
@@ -148,7 +150,8 @@ const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{
         <div class="modal modal-wide" role="dialog" aria-modal="true">
           <div class="modal-header"><h3>{{ e.id ? 'تعديل عامل' : (e.workerType === 'temporary' ? 'إضافة عامل مؤقت' : 'إضافة عامل جديد') }}</h3><button type="button" class="modal-close" (click)="close()">×</button></div>
           <div class="modal-body">
-            <div class="form-grid form-grid-2" id="wrkFormGrid">
+            <div class="form-grid form-grid-2 g2" id="wrkFormGrid">
+              @if (e.workerType !== 'temporary') { @for (s of sections; track s.title) { <div class="fld-sec" [style.order]="s.order">{{ s.title }}</div> } }
               <!-- ترتيب الخانات زي ما النافذة القديمة بتظهر بعد applyFormLayout (المؤقت والشركة) -->
               <label [style.order]="ord('Code')" [style.display]="hid('Code') ? 'none' : null">{{ lb('Code', 'الكود') }}<input class="input" id="wrkCode" [(ngModel)]="e.code" placeholder="WRK-001" [readonly]="!!e.id" [attr.title]="e.id ? 'الكود ثابت بعد الإنشاء' : null"></label>
               <label [style.order]="ord('Name')" [style.display]="hid('Name') ? 'none' : null">{{ lb('Name', 'الاسم') }}<input class="input" id="wrkName" [(ngModel)]="e.name"></label>
@@ -159,7 +162,7 @@ const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{
                 <label [style.order]="ord('Dept')" [style.display]="hid('Dept') ? 'none' : null">{{ lb('Dept', 'القسم') }}<input class="input" id="wrkDept" readonly tabindex="-1" [value]="e.position" placeholder="يُقرأ من خانة الوظيفة" style="background:var(--paper-2);cursor:default;"></label>
                 @if (wages()) { <label [style.order]="ord('WageTemp')" [style.display]="hid('WageTemp') ? 'none' : null">{{ lb('WageTemp', 'اليومية') }}<input class="input" id="wrkWageTemp" [disabled]="!!e.id" [attr.title]="e.id ? 'بيتغيّر بطلب تغيير وظيفي' : null" type="number" min="0" step="0.01" [(ngModel)]="e.dailyWage" placeholder="اليومية"></label> }
                 <label [style.order]="ord('PhoneTemp')" [style.display]="hid('PhoneTemp') ? 'none' : null">{{ lb('PhoneTemp', 'الهاتف') }}<input class="input" id="wrkPhoneTemp" [(ngModel)]="e.phone"></label>
-                <label [style.order]="ord('Address')" [style.display]="hid('Address') ? 'none' : null">{{ lb('Address', 'العنوان') }}<input class="input" id="wrkAddress" [(ngModel)]="e.address"></label>
+                <label [style.order]="ord('Address')" [style.display]="hid('Address') ? 'none' : null" style="grid-column:1/-1;">{{ lb('Address', 'العنوان') }}<input class="input" id="wrkAddress" [(ngModel)]="e.address"></label>
                 <label [style.order]="ord('Status')" [style.display]="hid('Status') ? 'none' : null">{{ lb('Status', 'الحالة') }}<select class="input" id="wrkStatus" [(ngModel)]="e.status">@if (!e.id) { <option value="">— اختر —</option> }@for (s of statuses; track s.code) { <option [value]="s.code">{{ s.label }}</option> }</select></label>
               } @else {
                 <label [style.order]="ord('Status')" [style.display]="hid('Status') ? 'none' : null">{{ lb('Status', 'الحالة') }}<select class="input" id="wrkStatus" [(ngModel)]="e.status">@if (!e.id) { <option value="">— اختر —</option> }@for (s of statuses; track s.code) { <option [value]="s.code">{{ s.label }}</option> }</select></label>
@@ -178,7 +181,7 @@ const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{
                 <label [style.order]="ord('Phone')" [style.display]="hid('Phone') ? 'none' : null">{{ lb('Phone', 'الهاتف') }}<input class="input" id="wrkPhone" [(ngModel)]="e.phone" placeholder="01xxxxxxxxx"></label>
                 <label [style.order]="ord('Project')" [style.display]="hid('Project') ? 'none' : null">{{ lb('Project', 'المشروع') }}<input class="input" id="wrkProject" [(ngModel)]="e.project" list="wrkProjList" placeholder="اكتب أو اختر مشروعاً..."><datalist id="wrkProjList">@for (p of o.projects; track p) { <option [value]="p"></option> }</datalist></label>
                 <label [style.order]="ord('Birth')" [style.display]="hid('Birth') ? 'none' : null">{{ lb('Birth', 'تاريخ الميلاد') }}<input class="input" id="wrkBirth" type="date" [(ngModel)]="e.birthDate"></label>
-                <label [style.order]="ord('Address')" [style.display]="hid('Address') ? 'none' : null">{{ lb('Address', 'العنوان') }}<input class="input" id="wrkAddress" [(ngModel)]="e.address"></label>
+                <label [style.order]="ord('Address')" [style.display]="hid('Address') ? 'none' : null" style="grid-column:1/-1;">{{ lb('Address', 'العنوان') }}<input class="input" id="wrkAddress" [(ngModel)]="e.address"></label>
               }
               <label [style.order]="ord('Notes')" [style.display]="hid('Notes') ? 'none' : null" style="grid-column:1/-1;">{{ lb('Notes', 'الملاحظات') }}<textarea class="input" id="wrkNotes" rows="4" [(ngModel)]="e.notes"></textarea></label>
               @if (e.workerType !== 'temporary') { @for (x of e.extraFields; track $index) { <label [style.order]="ord('extra')">{{ x.label }}<input class="input" [(ngModel)]="x.value" [name]="'ef' + $index"></label> } }
@@ -304,7 +307,8 @@ export class WorkersPage implements OnInit {
   private qTimer?: ReturnType<typeof setTimeout>;
   /** applyFormLayout + applyPeopleFormOrder على النافذة المفتوحة (legacy-form-order.ts) */
   private readonly fm = computed(() => { const ent = this.formType() === 'temporary' ? 'workersTemp' : 'workers'; const d = this.layoutDocs(), fl = d?.formLayouts?.[ent]; return formMeta(effectiveLayout(ent, d), 'wrk', Array.isArray(fl) && fl.length > 0 && !!d?.aligned?.[ent]); });
-  ord = (k: string) => this.fm().ord(k); hid = (k: string) => this.fm().hid(k); lb = (k: string, d: string) => this.fm().lb(k, d);
+  readonly sections = FORM_SECTIONS;
+  ord = (k: string) => (this.e.workerType === 'temporary' ? null : sectionOrder(k)) ?? this.fm().ord(k); hid = (k: string) => this.fm().hid(k); lb = (k: string, d: string) => this.fm().lb(k, d);
   fmtNum = fmtNum; money = fmtMoney; date = fmtDate; min = Math.min;
   cardLabel = (s: string) => CARD_STATUS[s] || s;
   label = (list: { code: string; label: string }[], v: string) => list.find((x) => x.code === v)?.label ?? v;

@@ -21,16 +21,18 @@ const EMPTY = { q: '', supplierId: '', month: '', category: '', project: '', kin
   selector: 'app-invoice-period-report',
   imports: [FormsModule, InvTableComponent],
   template: `
-    <h2 class="page-title">{{ notice ? 'تقرير إشعارات الخصم' : 'تقارير الموردين' }}</h2>
-    <p class="page-sub">{{ notice ? 'اختر السنة ثم الربع أو السنة كاملة لعرض الفواتير الخاضعة للخصم — التصدير يعتمد على النتائج الظاهرة أمامك (بحث / فترة)' : 'توزيع كل الفواتير على أرباع السنة حسب تاريخ كل فاتورة، مع إمكانية عرض فواتير سنة كاملة وتصديرها إلى Excel' }}</p>
-    <div class="filters-row" id="rpFilters">
-      <div class="field field-search"><label>بحث</label><input class="search-box" id="rpSearch" [(ngModel)]="f.q" (keyup.enter)="reload()" (change)="reload()" placeholder="مورد، رقم ضريبي، رقم فاتورة، بيان، مبلغ... (كلمات متعددة = كلها مطلوبة)" /></div>
-      <div class="field"><label>السنة</label><select id="rpYear" [(ngModel)]="year" (ngModelChange)="reload()">@for (y of r()?.years ?? []; track y) { <option [ngValue]="y">{{ y }}</option> }</select></div>
-      <div class="field"><label>من تاريخ (اختياري)</label><input type="date" id="rpFrom" [(ngModel)]="from" (change)="reload()"></div>
-      <div class="field"><label>إلى تاريخ (اختياري)</label><input type="date" id="rpTo" [(ngModel)]="to" (change)="reload()"></div>
-      @if (from || to) { <button type="button" class="btn btn-outline btn-sm" id="rpClearDates" style="align-self:flex-end;" (click)="from = ''; to = ''; reload()">مسح فلتر التاريخ</button> }
+    <div class="page">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+      <div><h2 class="page-title" style="margin:0;">{{ notice ? 'تقرير إشعارات الخصم' : 'تقارير الموردين' }}</h2>
+      <p class="page-sub" style="margin:4px 0 0;">{{ notice ? 'اختر السنة ثم الربع أو السنة كاملة لعرض الفواتير الخاضعة للخصم — التصدير يعتمد على النتائج الظاهرة أمامك (بحث / فترة)' : 'توزيع كل الفواتير على أرباع السنة حسب تاريخ كل فاتورة، مع إمكانية عرض فواتير سنة كاملة وتصديرها إلى Excel' }}</p></div>
+      <div class="btn-row page-header-actions">
+        <button type="button" class="btn btn-gold" id="rpExport" title="النتائج الظاهرة" (click)="exportXlsx()">تصدير Excel</button>
+        <button type="button" class="btn btn-outline" id="rpPrint" (click)="print()">🖨️ طباعة / PDF</button>
+      </div>
+    </div>
+    <div class="filters-row flt-grid" id="rpFilters">
+      <div class="field" [class.flt-3]="notice" [class.flt-2]="!notice"><label for="rpSearch">بحث</label><input id="rpSearch" [(ngModel)]="f.q" (keyup.enter)="reload()" (change)="reload()" placeholder="مورد، رقم ضريبي، رقم فاتورة، بيان..." title="كلمات متعددة = كلها مطلوبة" /></div>
       <div class="field"><label>المورد</label><select id="rpSupplier" [(ngModel)]="f.supplierId" (ngModelChange)="reload()"><option value="">كل الموردين</option>@for (s of r()?.options?.suppliers ?? []; track s.id) { <option [value]="s.id">{{ s.name }}</option> }</select></div>
-      <div class="field"><label>الشهر</label><select id="rpMonth" [(ngModel)]="f.month" (ngModelChange)="reload()"><option value="">كل الشهور</option>@for (m of months; track $index) { <option [value]="pad($index + 1)">{{ m }}</option> }</select></div>
       <div class="field"><label>التصنيف</label><select id="rpCategory" [(ngModel)]="f.category" (ngModelChange)="reload()"><option value="">كل التصنيفات</option>@for (c of r()?.options?.categories ?? []; track c) { <option [value]="c">{{ c }}</option> }</select></div>
       <div class="field"><label>المشروع</label><select id="rpProject" [(ngModel)]="f.project" (ngModelChange)="reload()"><option value="">كل المشاريع</option>@for (c of r()?.options?.projects ?? []; track c) { <option [value]="c">{{ c }}</option> }</select></div>
       @if (!notice) {
@@ -38,10 +40,14 @@ const EMPTY = { q: '', supplierId: '', month: '', category: '', project: '', kin
         <div class="field"><label>الحالة</label><select id="rpStatus" [(ngModel)]="f.status" (ngModelChange)="reload()">@for (s of statuses; track s[0]) { <option [value]="s[0]">{{ s[1] }}</option> }</select></div>
         <div class="field"><label>الخصم</label><select id="rpWithheld" [(ngModel)]="f.withheld" (ngModelChange)="reload()"><option value="">الكل</option><option value="yes">عليها خصم</option><option value="no">بدون خصم</option></select></div>
       }
-      <div class="field"><label>صافي الفاتورة من</label><input id="rpMin" inputmode="decimal" [(ngModel)]="f.min" (change)="reload()" style="width:110px;"></div>
-      <div class="field"><label>إلى</label><input id="rpMax" inputmode="decimal" [(ngModel)]="f.max" (change)="reload()" style="width:110px;"></div>
-      <div class="field"><label>الترتيب</label><select id="rpSort" [(ngModel)]="f.sort" (ngModelChange)="reload()">@for (s of sorts; track s[0]) { <option [value]="s[0]">{{ s[1] }}</option> }</select></div>
-      @if (active()) { <button type="button" class="btn btn-outline btn-sm" id="rpReset" style="align-self:flex-end;" (click)="reset()">مسح الفلاتر ({{ active() }})</button> }
+      <div class="field"><label>السنة</label><select id="rpYear" [(ngModel)]="year" (ngModelChange)="reload()">@for (y of r()?.years ?? []; track y) { <option [ngValue]="y">{{ y }}</option> }</select></div>
+      <div class="field"><label>الشهر</label><select id="rpMonth" [(ngModel)]="f.month" (ngModelChange)="reload()"><option value="">كل الشهور</option>@for (m of months; track $index) { <option [value]="pad($index + 1)">{{ m }}</option> }</select></div>
+      <div class="field"><label>من تاريخ</label><input type="date" id="rpFrom" [(ngModel)]="from" (change)="reload()"></div>
+      <div class="field"><label>إلى تاريخ</label><input type="date" id="rpTo" [(ngModel)]="to" (change)="reload()"></div>
+      <div class="field"><label>الصافي من</label><input id="rpMin" inputmode="decimal" [(ngModel)]="f.min" (change)="reload()"></div>
+      <div class="field"><label>الصافي إلى</label><input id="rpMax" inputmode="decimal" [(ngModel)]="f.max" (change)="reload()"></div>
+      <div class="field" [class.flt-2]="notice"><label>الترتيب</label><select id="rpSort" [(ngModel)]="f.sort" (ngModelChange)="reload()">@for (s of sorts; track s[0]) { <option [value]="s[0]">{{ s[1] }}</option> }</select></div>
+      <button type="button" class="btn btn-outline" [class.flt-2]="notice" id="rpReset" (click)="reset()">مسح الفلاتر</button>
     </div>
     <div class="quarter-tabs" id="rpPeriods">
       @for (p of quarters; track p.key) { <button type="button" class="qtab" [class.active]="p.key === period" [attr.data-period]="p.key" (click)="period = p.key; reload()">{{ p.label }}@if (p.key !== 'ALL') { <span style="opacity:.7;font-weight:400;"> ({{ p.months }})</span> }</button> }
@@ -51,8 +57,8 @@ const EMPTY = { q: '', supplierId: '', month: '', category: '', project: '', kin
       @if (notice) {
         <div class="stats-row" id="rpStats" style="grid-template-columns:repeat(3,1fr);margin-top:14px;">
           <div class="stat-card"><div class="num" data-stat="count">{{ num(d.totals.count) }}</div><div class="lbl">عدد الفواتير الخاضعة للخصم</div></div>
-          <div class="stat-card"><div class="num" data-stat="base">{{ money(d.totals.base) }}</div><div class="lbl">إجمالي قيمة الفواتير</div></div>
-          <div class="stat-card debt"><div class="num" data-stat="withheld">{{ money(d.totals.withheld) }}</div><div class="lbl">إجمالي المبلغ المخصوم</div></div>
+          <div class="stat-card"><div class="num" data-stat="base">{{ money(d.totals.base ?? 0) }} ج.م</div><div class="lbl">إجمالي قيمة الفواتير</div></div>
+          <div class="stat-card debt"><div class="num" data-stat="withheld">{{ money(d.totals.withheld ?? 0) }} ج.م</div><div class="lbl">إجمالي المبلغ المخصوم</div></div>
         </div>
         @if (d.hasPostReturn) { <p id="rpPostReturn" style="font-size:12px;color:var(--ink-soft);margin:8px 0 0;">ℹ️ الإجماليين فوق مخصوم منهم قيمة أي مرتجعات جزئية مرتبطة بفواتير الفترة دي — عمودي «أساس/مخصوم الإشعار» بيوضحوا المبلغ بعد المرتجع.</p> }
       } @else {
@@ -64,10 +70,6 @@ const EMPTY = { q: '', supplierId: '', month: '', category: '', project: '', kin
           <div class="stat-card"><div class="num" data-stat="net">{{ money(d.totals.net) }}</div><div class="lbl">إجمالي الصافي (بعد خصم المرتجعات)</div></div>
         </div>
       }
-      <div class="btn-row" style="margin:14px 0;">
-        <button type="button" class="btn btn-gold" id="rpExport" (click)="exportXlsx()">تصدير Excel (النتائج الظاهرة)</button>
-        <button type="button" class="btn btn-outline" id="rpPrint" (click)="print()">🖨️ طباعة / حفظ PDF</button>
-      </div>
       <app-inv-table tableId="rpTable" [rows]="pageRows()" [notice]="notice" [empty]="emptyMsg()" />
       @if (pages() > 1) {
         <div class="pager" id="rpPager" style="display:flex;gap:6px;align-items:center;justify-content:center;margin-top:10px;">
@@ -83,7 +85,8 @@ const EMPTY = { q: '', supplierId: '', month: '', category: '', project: '', kin
           <div class="box"><div class="v">{{ money(d.totals.net) }}</div><div class="l">إجمالي الصافي</div></div>
         </div>
       }
-    } @else if (!error()) { <p>جاري التحميل…</p> }`,
+    } @else if (!error()) { <p>جاري التحميل…</p> }
+    </div>`,
 })
 export class InvoicePeriodReportPage implements OnInit {
   private readonly http = inject(HttpClient);
@@ -103,7 +106,7 @@ export class InvoicePeriodReportPage implements OnInit {
 
   ngOnInit() { this.f.sort = this.notice ? 'old' : 'new'; void this.reload(); }
   active() { return Object.entries(this.f).filter(([k, v]) => v && !(k === 'sort' && v === (this.notice ? 'old' : 'new'))).length; }
-  reset() { this.f = { ...EMPTY, sort: this.notice ? 'old' : 'new' }; void this.reload(); }
+  reset() { this.from = ''; this.to = ''; this.f = { ...EMPTY, sort: this.notice ? 'old' : 'new' }; void this.reload(); }
   emptyMsg() {
     const q = QUARTERS.find((x) => x.key === this.period);
     const label = q?.key === 'ALL' ? `السنة ${this.r()?.year ?? ''}` : `${q?.label ?? ''} ${this.r()?.year ?? ''}`;

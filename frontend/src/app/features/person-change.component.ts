@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { errorMessage } from '../core/session.service';
 import { JobSelectComponent } from './job-select.component';
+import { DayPipe } from '../core/display.pipes';
 
 interface Item { id: string; name: string }
 interface Line { field: string; from: string; to: string }
@@ -18,7 +19,7 @@ const STATUS: Record<string, string> = { pending: 'مستني الاعتماد',
 /** نافذة «طلب تغيير وظيفي» + السجل الوظيفي (قرار 2026-12-13) */
 @Component({
   selector: 'mb-person-change',
-  imports: [FormsModule, JobSelectComponent],
+  imports: [FormsModule, JobSelectComponent, DayPipe],
   template: `
     <div class="modal-overlay" id="changeModal" (click)="$event.target === $event.currentTarget && closed.emit()">
       <div class="modal" role="dialog" aria-modal="true" style="max-width:640px;">
@@ -62,7 +63,7 @@ const STATUS: Record<string, string> = { pending: 'مستني الاعتماد',
             <h4>السجل الوظيفي</h4>
             @for (h of i.history; track h.id) {
               <div class="change-row" style="border-bottom:1px solid var(--line, #e5e0d5);padding:6px 0;">
-                <b>{{ status(h.status) }}</b> — {{ h.at }} — طلبه {{ h.by }}@if (h.decidedBy) { ، وقرّر {{ h.decidedBy }} }
+                <b>{{ status(h.status) }}</b> — {{ h.at | day }} — طلبه {{ h.by }}@if (h.decidedBy) { ، وقرّر {{ h.decidedBy }} }
                 <div>@for (c of h.changes; track c.field) { <span style="margin-inline-end:10px;">{{ c.field }}: {{ c.from || '—' }} ← {{ c.to || '—' }}</span> }</div>
                 <div class="page-sub" style="margin:0;">{{ h.reason }}</div>
               </div>

@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { SessionService, errorMessage } from '../core/session.service';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
 import { InvTableComponent, money, MONTHS, num, STATUS } from './supplier-extras.shared';
+import { DayPipe } from '../core/display.pipes';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type R = any;
@@ -24,7 +25,7 @@ const EMPTY_SUB = { q: '', year: '', month: '', from: '', to: '', status: '', me
  */
 @Component({
   selector: 'app-supplier-archive',
-  imports: [FormsModule, RouterLink, InvTableComponent, AttachmentsPanelComponent],
+  imports: [FormsModule, RouterLink, InvTableComponent, AttachmentsPanelComponent, DayPipe],
   template: `
     <div class="page">
     <h2 class="page-title">أرشيف الموردين</h2>
@@ -96,7 +97,7 @@ const EMPTY_SUB = { q: '', year: '', month: '', from: '', to: '', status: '', me
           <div class="table-wrap"><table id="arPapers">
             <thead><tr><th>المستند</th><th>النوع</th><th>الملف</th><th>تاريخ الإضافة</th><th>المصدر</th></tr></thead>
             <tbody>@for (a of rows(); track a.source + a.id + $index) {
-              <tr [attr.data-paper]="a.id"><td style="font-weight:800;">{{ a.name }}</td><td>{{ a.label }}</td><td>{{ a.kind }}</td><td>{{ (a.addedAt || '').slice(0, 10) || '—' }}</td>
+              <tr [attr.data-paper]="a.id"><td style="font-weight:800;">{{ a.name }}</td><td>{{ a.label }}</td><td>{{ a.kind }}</td><td>{{ ((a.addedAt || '').slice(0, 10) || '—') | day }}</td>
                 <td style="font-size:12px;color:var(--ink-soft);">{{ a.source === 'legacy' ? 'من نسخة سطح المكتب' : 'النظام الجديد' }}</td></tr>
             } @empty { <tr><td colspan="5" class="table-empty">لا مستندات</td></tr> }</tbody>
           </table></div>

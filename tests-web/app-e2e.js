@@ -162,7 +162,7 @@ const withBody = async (r) => {
     ok(/\/app\/projects$/.test(A.page.url()), 'section link opens /app/projects', A.page.url());
     const rows = await A.page.evaluate(() => [...document.querySelectorAll('#projTable tr[data-id]')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim())));
     eq(rows.length, 2, 'two projects listed');
-    eq(rows.map((x) => [x[0], x[3], x[4]]), [['PRJ-1', 'التنفيذ والمتابعة', '١٬٢٥٠٬٠٠٠٫٥ ج.م'], ['PRJ-2', 'التنفيذ والمتابعة', '٢٬٠٠٠ ج.م']], 'code, legacy stage label (active), value like fmtMoney (toInt = 2 decimals)');
+    eq(rows.map((x) => [x[0], x[3], x[4]]), [['PRJ-1', 'التنفيذ والمتابعة', '1,250,000.50 ج.م'], ['PRJ-2', 'التنفيذ والمتابعة', '2,000.00 ج.م']], 'code, legacy stage label (active), value like fmtMoney (toInt = 2 decimals)');
     ok(!!(await A.page.$('.page .stats-row .stat-card')) && !!(await A.page.$('.filters-bar #projHasRes')), 'legacy page structure (cards + filters bar)');
     await A.page.fill('#projSearch', 'النيل');
     await A.page.waitForFunction(() => document.querySelectorAll('#projTable tr[data-id]').length === 1);
@@ -325,7 +325,7 @@ const withBody = async (r) => {
     ok(true, 'bell shows 1 unread notification');
     await P.page.goto(srv.base + '/app/approvals');
     await P.page.waitForSelector(`#inbox [data-id="${sub.body.id}"]`);
-    ok((await P.page.textContent('#inbox')).includes('١٬٥٠٠٫٥٠'), 'inbox lists the request with formatted amount');
+    ok((await P.page.textContent('#inbox')).includes('1,500.50'), 'inbox lists the request with formatted amount');
     await P.page.click(`#inbox [data-id="${sub.body.id}"] [data-act="reject"]`);
     ok((await P.page.textContent('#apprError')).includes('السبب'), 'reject without a reason is blocked');
     await P.page.click(`#inbox [data-id="${sub.body.id}"] [data-act="approve"]`);
@@ -353,7 +353,7 @@ const withBody = async (r) => {
 
   console.log('[6c] phase 6.1: suppliers & customers screens (cutover) write the same records the legacy UI reads (test data)');
   {
-    // بنفس شكل الواجهة القديمة (DEC-0093): الإضافة في نافذة «إضافة مورد جديد»، والتعديل في تبويب «البيانات»
+    // بنفس شكل الواجهة القديمة (DEC-0093): الإضافة في نافذة «إضافة مورد جديد»، وملف المورد بطاقة للقراءة، والتعديل في نفس النافذة
     await A.page.goto(srv.base + '/app/suppliers');
     await A.page.waitForSelector('#supNew');
     ok(!!(await A.page.$('.layout .sidebar .supplier-list, .layout .sidebar .empty-side')) && !!(await A.page.$('.main-panel .welcome')), 'legacy layout: sidebar list + welcome panel');
@@ -366,29 +366,33 @@ const withBody = async (r) => {
     ok((await A.page.textContent('#supError')).includes('الرقم الضريبي'), 'server validation shown (short tax id)');
     await A.page.fill('#supNewForm [data-field="taxId"]', '123456789');
     await A.page.fill('#supNewForm [data-field="openingBalance"]', '-750.25');
-    // الهاتف والبريد… مخفيين لحد زرار «+ إضافة خانة» (زي النافذة القديمة)، والخانة المخصصة باسم من نافذة صغيرة
-    ok(!(await A.page.$('#supNewForm [data-field="phone"]')), 'phone/email/bank hidden until requested (legacy modal)');
-    await A.page.click('#m_showExtraFields');
+    // كل الخانات ظاهرة مباشرة (طلب المستخدم 2026-12-27)، والخانة المخصصة باسم من نافذة صغيرة
+    for (const k of ['phone', 'email', 'address', 'bankAccount', 'iban']) ok(await A.page.isVisible(`#supNewForm [data-field="${k}"]`), `${k} is open in the add-supplier window`);
     await A.page.fill('#supNewForm [data-field="phone"]', '0100');
     await A.page.click('#m_addCustomFieldBtn'); await A.page.fill('#efPromptInput', 'المندوب'); await A.page.click('#efPromptOk');
-    await A.page.fill('#m_customFieldsWrap [data-extra="0"] input', 'سعيد');
+    await A.page.fill('#supNewForm [data-extra="0"] input', 'سعيد');
     await A.page.click('#m_addCustomFieldBtn'); await A.page.fill('#efPromptInput', 'فاضية'); await A.page.click('#efPromptOk');
     await A.page.click('#m_save');
-    await A.page.waitForSelector('#supForm');
+    await A.page.waitForSelector('#supCard');
     await A.page.waitForSelector('#supList li.supplier-item.active');
     ok(await A.page.$eval('#supList li.supplier-item.active', (li) => li.textContent.includes('مورد اختبار الواجهة')), 'new supplier opened and marked active in the list');
-    eq(await A.page.$eval('#supForm [data-field="openingBalance"]', (i) => i.value), '-750.25', 'opening balance shown like the legacy input (no trailing zeros)');
-    eq(await A.page.$$eval('#supExtra [data-extra]', (r) => r.length), 1, 'empty custom field dropped (legacy collectExtraFields)');
+    ok((await A.page.textContent('#supCard [data-show="openingBalance"] b')).includes('750.25'), 'opening balance on the read-only card');
+    eq(await A.page.$$eval('#supCard input:not([type=file]), #supCard textarea', (r) => r.length), 0, 'supplier file is a read-only card');
+    eq(await A.page.$$eval('#supCard [data-show^="extra:"]', (r) => r.length), 1, 'empty custom field dropped (legacy collectExtraFields)');
     const b = await api('GET', '/api/bootstrap', null, adminTok);
     const legacy = b.body.data.ledger.suppliers.find((x) => x.name === 'مورد اختبار الواجهة');
     eq(legacy && [legacy.taxId, legacy.openingBalance, legacy.phone, legacy.attachments], ['123456789', -750.25, '0100', []], 'legacy sees the supplier with the same field types');
     eq(legacy && legacy.extraFields, [{ label: 'المندوب', value: 'سعيد' }], 'custom fields from the new screen reach the legacy record (DEC-0091)');
-    // التعديل من تبويب «البيانات»
-    await A.page.fill('#supForm [data-field="notes"]', 'ملاحظة');
+    // التعديل من زرار «تعديل بيانات المورد»
+    await A.page.click('#supEdit');
+    eq(await A.page.inputValue('#supEditForm [data-field="openingBalance"]'), '-750.25', 'edit window keeps the stored value (no trailing zeros)');
+    await A.page.fill('#supEditForm [data-field="notes"]', 'ملاحظة');
     const [pu] = await Promise.all([A.page.waitForResponse((r) => r.url().includes('/api/v1/suppliers/') && r.request().method() === 'PATCH'), A.page.click('#supSave')]);
     eq(pu.status(), 200, 'info tab saves (PATCH with rev)');
     await A.page.waitForFunction(() => (document.getElementById('appToast')?.textContent || '').includes('تم حفظ البيانات'));
     ok(true, 'legacy-style toast');
+    await A.page.waitForSelector('#supEditForm', { state: 'detached' });
+    eq((await A.page.textContent('#supCard [data-show="notes"] b')).trim(), 'ملاحظة', 'card shows the saved note');
     await A.page.fill('#supSearch', 'اختبار الواجهه');
     await A.page.waitForFunction(() => document.querySelectorAll('#supList li[data-id]').length === 1);
     ok(true, 'Arabic-normalized search');
@@ -465,7 +469,7 @@ const withBody = async (r) => {
     await T.page.fill('#taxPreview input[name="pbase"]', '1000');
     await T.page.click('#taxPreviewBtn');
     await T.page.waitForSelector('#taxPreviewOut li');
-    ok((await T.page.textContent('#taxPreviewOut')).includes('100.0000'), 'preview with the approved version');
+    ok((await T.page.textContent('#taxPreviewOut')).includes('100.00'), 'preview with the approved version');
     await T.ctx.close();
   }
 
@@ -582,7 +586,7 @@ const withBody = async (r) => {
     await A.page.click('#inv_addItemBtn'); await A.page.locator('.inv-item-desc').nth(1).fill('حديد');
     await A.page.fill('#inv_baseValue', '1000'); await A.page.fill('#inv_vat', '140'); await A.page.fill('#inv_discountRate', '1');
     eq(await A.page.inputValue('#inv_withheld'), '10', 'withheld suggested = base x rate (legacy suggestWithheld)');
-    ok((await A.page.inputValue('#inv_netInvoice')).startsWith('١,١٣٠'), 'net shown live (display only)');
+    ok((await A.page.inputValue('#inv_netInvoice')).startsWith('1,130'), 'net shown live (display only)');
     const [pr] = await Promise.all([A.page.waitForResponse((r) => r.url().endsWith('/api/v1/supplier-invoices') && r.request().method() === 'POST').then(withBody), A.page.click('#m_save')]);
     eq(pr.status(), 201, 'saved from the modal (Idempotency-Key sent)');
     const inv = await pr.json();
@@ -664,7 +668,7 @@ const withBody = async (r) => {
     // الكشف بـ F-05 قبل المراجعة: 1000 + 1130 (الملغاة برا) − 1000 = 1130، والـ 40 غير المصنّفة برا الرصيد ومعاها علامة الفرق
     await A.page.goto(srv.base + '/app/supplier-statement?supplierId=pay-ui-sup');
     await A.page.waitForSelector('#stClosing');
-    ok((await A.page.textContent('#stClosing')).includes('١,١٣٠'), 'statement closing by F-05 (cancelled out, unclassified out)', await A.page.textContent('#stClosing'));
+    ok((await A.page.textContent('#stClosing')).includes('1,130'), 'statement closing by F-05 (cancelled out, unclassified out)', await A.page.textContent('#stClosing'));
     ok(!!(await A.page.$('#stDiffers')) && !!(await A.page.$('#stUnclassified')), 'difference banner + unclassified list');
     eq(await A.page.$$eval('#stTable tr[data-type]', (rs) => rs.map((r) => r.getAttribute('data-type'))), ['invoice', 'pay', 'pay'], 'statement lines: invoice, the two payment records (no cancelled, no unclassified)');
     // مراجعة غير المصنّفة: دفعة واحدة بزرارها (التأكيد بيتقبل)

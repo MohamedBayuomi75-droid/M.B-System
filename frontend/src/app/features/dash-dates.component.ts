@@ -1,13 +1,15 @@
 import { HttpClient } from '@angular/common/http';
+import { fmtStamp } from '../core/legacy-format';
 import { Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { errorMessage } from '../core/session.service';
 import { CountUpDirective } from './count-up.directive';
+import { DayPipe } from '../core/display.pipes';
 
 type P = any; // eslint-disable-line @typescript-eslint/no-explicit-any
-const num = (n: unknown, d = 0) => (Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: d });
+const num = (n: unknown, d = 0) => formatQty(n, d);
 
 /** نوع كل موعد: الاسم في الفلتر، والمطلوب، والمسؤول */
 const DATE_TYPES: Record<string, { icon: string; label: string; todo: string; owner: string }> = {
@@ -33,10 +35,11 @@ const bucketOf = (n: number | null) => (n === null ? 'now' : n < 0 ? 'late' : n 
 
 /** مركز المواعيد: التنبيهات ومواعيد تسليم المشاريع، بعدادات وفلتر بالنوع. rules = null يعني مواعيد الشركة كلها */
 import { AttachmentsPanelComponent } from './attachments-panel.component';
+import { formatQty } from '../core/money';
 
 @Component({
   selector: 'app-dash-dates',
-  imports: [FormsModule, RouterLink, CountUpDirective, AttachmentsPanelComponent],
+  imports: [FormsModule, RouterLink, CountUpDirective, AttachmentsPanelComponent, DayPipe],
   template: `
     @if (dates().length || (manage() && depts() && follow().admin)) {
         <section class="dash-section dz" data-section="dates" id="dashDates">
@@ -73,7 +76,7 @@ import { AttachmentsPanelComponent } from './attachments-panel.component';
                   @if (a.fu?.extra) { <small>✍️ {{ a.fu.extra }}</small> }</div>
                 <div class="dz-owner"><span class="dz-lbl">المسؤول</span>@if (a.fu?.owner) { <b class="dz-who">{{ a.fu.owner }}</b> } @else { <b class="dz-none">لسه ما اتحددش</b> }
                   <small>القسم: {{ deptName(a.dept) }}</small></div>
-                <div class="dz-when"><span class="dz-badge" [class.err]="!a.done && a.level === 'danger'" [class.warn]="!a.done && a.level === 'warn'" [class.ok]="a.done">{{ a.done ? 'خلصت' : a.when }}</span><small>{{ a.date }}</small>
+                <div class="dz-when"><span class="dz-badge" [class.err]="!a.done && a.level === 'danger'" [class.warn]="!a.done && a.level === 'warn'" [class.ok]="a.done">{{ a.done ? 'خلصت' : a.when }}</span><small>{{ a.date | day }}</small>
                   @if (a.fu) { <small class="dz-status">● {{ STATUS[a.fu.status] }}</small> }
                   @if (a.fu && a.fu.priority !== 'normal') { <small [class.dz-bad]="a.fu.priority === 'urgent'">{{ PRIO[a.fu.priority] }}</small> }
                   @if (a.fu?.due) { <small>ميعاد المهمة: {{ a.fu.due }}</small> }
@@ -201,7 +204,7 @@ export class DashDatesComponent implements OnInit {
     await this.loadFollow(); this.changed.emit();
   }
   mine(a: P) { return !!a.fu && a.fu.ownerUserId === this.follow().me; }
-  at(iso: string) { return new Date(iso).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+  at(iso: string) { return fmtStamp(iso); }
   toggle(a: P) {
     if (this.openKey() === a.key) { this.openKey.set(''); return; }
     const u = a.fu;

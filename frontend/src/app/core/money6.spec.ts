@@ -1,4 +1,4 @@
-import { diff6, micro, plain6, show6, sum6 } from './money6';
+import { diff6, micro, plain6, show2, show6, sum6 } from './money6';
 
 describe('money6: exact form totals', () => {
   it('adds six decimals exactly, where floats drift', () => {
@@ -10,6 +10,9 @@ describe('money6: exact form totals', () => {
     const debit = sum6(['100.000001'])!, credit = sum6(['100'])!;
     expect(debit === credit).toBe(false);
     expect(show6(debit - credit)).toBe('0.000001');
+  });
+  it('rounds shown amounts to two decimals, half up', () => {
+    expect([show2(micro('1234.565')), show2(micro('-0.005')), show2(micro('156800.5')), show2(null)]).toEqual(['1,234.57', '-0.01', '156,800.50', '—']);
   });
   it('rejects malformed amounts and treats empty as zero', () => {
     expect([micro(''), micro(' '), micro(undefined)]).toEqual([0n, 0n, 0n]);

@@ -24,7 +24,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   const { request } = require('playwright');
   const login = async (username) => { const rc = await request.newContext({ baseURL: url, ignoreHTTPSErrors: true }); const t = (await (await rc.post('/api/auth/login', { data: { username, password: 'Data#User#2026' } })).json()).accessToken; await rc.dispose(); return t; };
   const newUser = async (username, role, name) => { eq((await api('POST', '/api/users', { username, password: 'Data#User#2026', name: name || username, role })).status, 201, `مستخدم «${role}»`); return login(username); };
-  const money = (n) => page.evaluate((n) => (n === null || n === undefined ? '—' : (Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 2 }) + ' ج.م'), n);
+  const money = (n) => page.evaluate((n) => (n === null || n === undefined ? '—' : (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ج.م'), n);
   const txt = (s) => page.innerText(s).then((x) => x.trim());
   const XLSX = require(path.join(__dirname, '../frontend/public/vendor/xlsx.full.min.js'));
   const download = async (btn) => {
@@ -66,7 +66,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   eq(A.rows.map((x) => x.documentId), ['fa-1', 'fa-2'], 'الأقدم الأول');
   const shown = await page.evaluate(() => [...document.querySelectorAll('#dashApprTable tbody tr[data-id]')].map((r) => r.getAttribute('data-id')));
   eq(shown, A.rows.slice(0, 5).map((x) => x.id), 'الجدول في اللوحة = السيرفر');
-  ok((await txt('#dashApprovals h3')).includes(await page.evaluate((n) => n.toLocaleString('ar-EG'), A.totals.pending)), 'العدد في العنوان');
+  ok((await txt('#dashApprovals h3')).includes(await page.evaluate((n) => n.toLocaleString('en-US'), A.totals.pending)), 'العدد في العنوان');
   eq(await page.getAttribute('#dashApprTable tbody tr[data-id]', 'data-stale'), 'false', 'طلب النهارده مش متأخر');
   eq((await api('GET', '/api/v1/reports/approvals', null, subTok)).body.totals.pending, 0, 'اللي بعت الطلب مش هو المعتمد → صفر عنده');
 
@@ -79,7 +79,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   const AU = (await api('GET', `/api/v1/reports/audit?from=${await page.inputValue('#auFrom')}&to=${await page.inputValue('#auTo')}&limit=200`)).body;
   eq(await rowsOf(), AU.rows.map((x) => x.key), 'الصفوف = السيرفر وبنفس الترتيب (الأحدث الأول)');
   ok(AU.totals.bySource.data > 0 && AU.totals.bySource.security > 0, 'فيه تعديلات بيانات وأحداث أمان', JSON.stringify(AU.totals.bySource));
-  eq([await txt('#auCards [data-k="entries"] .num'), await txt('#auCards [data-k="security"] .num')], await page.evaluate((t) => [t.entries.toLocaleString('ar-EG'), t.bySource.security.toLocaleString('ar-EG')], AU.totals), 'الكروت = السيرفر');
+  eq([await txt('#auCards [data-k="entries"] .num'), await txt('#auCards [data-k="security"] .num')], await page.evaluate((t) => [t.entries.toLocaleString('en-US'), t.bySource.security.toLocaleString('en-US')], AU.totals), 'الكروت = السيرفر');
   const pRow = AU.rows.find((x) => x.source === 'data' && x.entity === 'projects' && x.entityId === 'pA' && x.action === 'insert');
   ok(!!pRow, 'إضافة مشروع الشروق موجودة');
   eq(await page.evaluate((k) => [...document.querySelector(`#auTable tr[data-id="${k}"]`).cells].slice(2, 5).map((c) => c.innerText.trim()), pRow.key), ['تعديل بيانات', 'إضافة', 'المشاريع'], 'بالعربي: المصدر والعملية والسجل');

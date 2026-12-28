@@ -45,7 +45,7 @@ function png() {
 
   console.log('[13م.6ح] تقارير الحسابات');
   await page.goto(url + '/app/accounts-reports'); await page.waitForSelector('#arTable', { timeout: 20000 }); await settle(400);
-  eq(await num('#arContracts'), '1000000', 'قيمة العقود'); eq(await num('#arCertified'), '0', 'مفيش مستخلصات معتمدة'); eq(await num('#arOutstanding'), '0', 'المتبقي');
+  eq(await num('#arContracts'), '1000000.00', 'قيمة العقود'); eq(await num('#arCertified'), '0.00', 'مفيش مستخلصات معتمدة'); eq(await num('#arOutstanding'), '0.00', 'المتبقي');
   ok((await page.$('#arMargin')) !== null, 'المدير بيشوف التكلفة والهامش');
   eq((await page.$$('#arTable tbody tr[data-proj]')).length, 1, 'مشروع واحد');
   ok((await page.$$('#arLinks a')).length >= 6, 'روابط باقي التقارير');

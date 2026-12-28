@@ -1,15 +1,18 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { fmtDate } from '../core/legacy-format';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { exportReport, xn } from '../core/report-export';
 import { errorMessage } from '../core/session.service';
+import { formatMoney } from '../core/money';
+import { DayPipe } from '../core/display.pipes';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
-const num = (n: unknown, d = 2) => (n === null || n === undefined ? '—' : (Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: d }));
-const money = (n: unknown) => (n === null || n === undefined ? '—' : (Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 2 }));
+const num = (n: unknown, d = 2) => (n === null || n === undefined ? '—' : (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: d }));
+const money = (n: unknown) => formatMoney(n as string | number);
 const KIND: Record<string, string> = { worker: 'عامل', supervisor: 'مشرف', driver: 'سائق' };
 
 /**
@@ -18,7 +21,7 @@ const KIND: Record<string, string> = { worker: 'عامل', supervisor: 'مشرف
  */
 @Component({
   selector: 'app-labor-report',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, DayPipe],
   template: `
     <div class="page-header">
       <div><h2 class="page-title">📄 تقرير العمالة</h2>
@@ -40,7 +43,7 @@ const KIND: Record<string, string> = { worker: 'عامل', supervisor: 'مشرف
     </div>
     @if (error()) { <div class="alert alert-danger" id="lrError">{{ error() }}</div> }
     @if (r(); as d) {
-      <p style="font-size:12px;color:#666;margin:0 0 8px;" id="lrFilter">الحضور والمستحق والمصروف «في الفترة»: {{ d.filter.from }} ← {{ d.filter.to }} · الرصيد لحد النهارده ({{ d.today }})@if (d.filter.projectName) { · {{ d.filter.projectName }} (الحضور بس) }</p>
+      <p style="font-size:12px;color:#666;margin:0 0 8px;" id="lrFilter">الحضور والمستحق والمصروف «في الفترة»: {{ d.filter.from | day }} ← {{ d.filter.to | day }} · الرصيد لحد النهارده ({{ d.today }})@if (d.filter.projectName) { · {{ d.filter.projectName }} (الحضور بس) }</p>
       <div class="stats-row" id="lrCards" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:12px;">
         @if (d.can.attendance) {
           <div class="stat-card" data-k="attendanceDays"><div class="num">{{ num(d.totals.attendanceDays) }}</div><div class="lbl">أيام الحضور · {{ num(d.totals.present, 0) }} شخص</div></div>
@@ -129,7 +132,7 @@ export class LaborReportPage implements OnInit {
         if (d.totals.balance) r.push(xn(total ? x.balance.total : x.balance));
         return r;
       };
-      await exportReport({ title: `تقرير العمالة — الفترة ${d.filter.from} ← ${d.filter.to}${d.filter.projectName ? ' — ' + d.filter.projectName + ' (الحضور بس)' : ''} — اتحسب ${d.asOf}`, sheet: 'العمالة',
+      await exportReport({ title: `تقرير العمالة — الفترة ${fmtDate(d.filter.from)} ← ${fmtDate(d.filter.to)}${d.filter.projectName ? ' — ' + d.filter.projectName + ' (الحضور بس)' : ''} — اتحسب ${d.asOf}`, sheet: 'العمالة',
         file: `labor-report-${d.filter.from}-${d.filter.to}.xlsx`, head, rows: this.shown().map((x: P) => line(x, false)), total: line(d.totals, true), wide: [2] });
     } catch (err) { this.error.set(errorMessage(err, 'تعذّر التصدير')); }
   }

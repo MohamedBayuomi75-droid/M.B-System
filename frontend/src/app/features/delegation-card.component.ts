@@ -3,13 +3,14 @@ import { Component, inject, OnInit, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { errorMessage } from '../core/session.service';
+import { DayPipe } from '../core/display.pipes';
 
 type P = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** 🔁 التفويض (زي النموذج): حد يعتمد ويوزّع مكانك وإنت غايب. السيرفر هو اللي بيفرض الصلاحية. */
 @Component({
   selector: 'app-delegation-card',
-  imports: [FormsModule],
+  imports: [FormsModule, DayPipe],
   template: `
     @if (data(); as d) {
       <section class="dg" id="dashDelegation">
@@ -17,7 +18,7 @@ type P = any; // eslint-disable-line @typescript-eslint/no-explicit-any
         <p>حد يعتمد ويوزّع مواعيد قسمك مكانك وإنت غايب. مقدّم الطلب مايعتمدش طلبه.</p>
         @for (x of d.items; track x.from) {
           <div class="dg-row" [attr.data-from]="x.from">
-            <span><b>{{ x.to === d.me ? 'إنت' : x.toName }}</b> مكان <b>{{ x.from === d.me ? 'إنت' : x.fromName }}</b> · من {{ x.since }} لحد {{ x.until }}@if (!x.active) { (لسه ما بدأش) }</span>
+            <span><b>{{ x.to === d.me ? 'إنت' : x.toName }}</b> مكان <b>{{ x.from === d.me ? 'إنت' : x.fromName }}</b> · من {{ x.since }} لحد {{ x.until | day }}@if (!x.active) { (لسه ما بدأش) }</span>
             @if (d.admin || x.from === d.me) { <button type="button" class="btn btn-outline btn-sm" data-cancel (click)="save(x.from, '')">إلغاء التفويض</button> }
           </div>
         } @empty { <p>مفيش تفويض ساري.</p> }

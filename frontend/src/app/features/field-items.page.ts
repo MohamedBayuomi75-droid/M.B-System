@@ -1,6 +1,8 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { fmtStamp } from '../core/legacy-format';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { MbOption, MbSelectComponent } from './mb-select.component';
 import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { errorMessage, SessionService } from '../core/session.service';
@@ -12,7 +14,7 @@ type P = any;
 const PAGE_SIZE = 20;
 const EMPTY = { kind: '', projectId: '', status: '', priority: '', ownerId: '', overdue: '', openOnly: '', q: '' };
 const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${Number(m[3])}/${Number(m[2])}/${m[1]}` : '—'; };
-const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' }); };
+const fmtTime = fmtStamp;
 
 /**
  * سجل بنود السلامة والجودة (9.1، DEC-0146) — شاشة جديدة (مالهاش أصل في البرنامج القديم) بنفس شكله: الكروت، والفلاتر، والجدول، والنوافذ.
@@ -21,7 +23,7 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
  */
 @Component({
   selector: 'app-field-items',
-  imports: [FormsModule, AttachmentsPanelComponent],
+  imports: [FormsModule, AttachmentsPanelComponent, MbSelectComponent],
   template: `
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
@@ -104,7 +106,7 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
         <div class="modal" role="dialog" aria-modal="true">
           <div class="modal-header"><h3>{{ e.id ? 'تعديل بند ' + e.number : 'بند جديد' }}</h3><button type="button" class="modal-close" (click)="modal.set(false)">×</button></div>
           <div class="modal-body">
-            <div class="form-grid form-grid-2">
+            <div class="form-grid form-grid-2 g2">
               <label>النوع *<select class="input" id="fiFKind" [(ngModel)]="e.kind" [disabled]="!!e.id" (ngModelChange)="e.details = blankDetails($event)">@for (k of o.kinds; track k.code) { <option [value]="k.code" [disabled]="!k.enabled && k.code !== e.kind">{{ k.label }}{{ k.enabled ? '' : ' (مع حزمته)' }}</option> }</select></label>
               <label>المشروع *<select class="input" id="fiFProject" [(ngModel)]="e.projectId"><option value="">— اختر —</option>@for (p of o.projects; track p.id) { <option [value]="p.id">{{ (p.code ? p.code + ' — ' : '') + p.name }}</option> }</select></label>
               <label>التاريخ *<input class="input" id="fiFDate" type="date" [(ngModel)]="e.date"></label>
@@ -121,12 +123,12 @@ const fmtTime = (v: unknown) => { const d = new Date(String(v || '')); return Nu
                   <label>نوع الحادث *<select class="input" id="fiIncType" [(ngModel)]="e.details.incidentType"><option value="">— اختر —</option>@for (t of o.incidentTypes; track t.code) { <option [value]="t.code">{{ t.label }}</option> }</select></label>
                   <label>المكان<input class="input" id="fiIncLocation" [(ngModel)]="e.details.location"></label>
                   <label>عدد المصابين<input class="input" id="fiIncInjured" type="number" min="0" [(ngModel)]="e.details.injured"></label>
-                  <label>المصابين من العمال<select class="input" id="fiIncWorkers" multiple size="3" [(ngModel)]="e.details.injuredWorkers">@for (w of o.workers; track w.id) { <option [value]="w.id">{{ (w.code ? w.code + ' — ' : '') + w.name }}</option> }</select></label>
+                  <div class="gx-f"><span>المصابين من العمال</span><mb-select inputId="fiIncWorkers" ariaLabel="المصابين من العمال" placeholder="اختار عامل أو أكتر" [multiple]="true" [search]="true" [options]="workerOpts()" [(ngModel)]="e.details.injuredWorkers" /></div>
                   <label>المعدة<select class="input" id="fiIncEquipment" [(ngModel)]="e.details.equipmentId"><option value="">— بدون —</option>@for (q of o.equipment; track q.id) { <option [value]="q.id">{{ (q.code ? q.code + ' — ' : '') + q.name }}</option> }</select></label>
                   <label>الإجراء الفوري<input class="input" id="fiIncAction" [(ngModel)]="e.details.immediateAction"></label>
                 </div>
                 <div class="section-title" style="margin-top:12px;">التحقيق <span style="font-weight:600;font-size:12px;color:var(--ink-soft);">(لازم قبل «مستني تحقق»)</span></div>
-                <div class="form-grid form-grid-2">
+                <div class="form-grid form-grid-2 g2">
                   <label>السبب المباشر<textarea class="input" id="fiIncDirect" rows="2" [(ngModel)]="e.details.investigation.directCause"></textarea></label>
                   <label>السبب الجذري<textarea class="input" id="fiIncRoot" rows="2" [(ngModel)]="e.details.investigation.rootCause"></textarea></label>
                   <label style="grid-column:1/-1;">الدروس المستفادة<textarea class="input" id="fiIncLessons" rows="2" [(ngModel)]="e.details.investigation.lessons"></textarea></label>
@@ -331,6 +333,7 @@ export class FieldItemsPage implements OnInit {
   readonly empty = EMPTY;
   readonly data = signal<P | null>(null);
   readonly opts = signal<P | null>(null);
+  readonly workerOpts = computed<MbOption[]>(() => (this.opts()?.['workers'] ?? []).map((w: P) => ({ value: w['id'], label: (w['code'] ? w['code'] + ' — ' : '') + w['name'] })));
   readonly error = signal('');
   readonly page = signal(1);
   readonly modal = signal(false);

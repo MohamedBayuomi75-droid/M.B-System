@@ -1,11 +1,12 @@
 import { Component } from '@angular/core';
 import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_IMPORTS, GL_MODALS } from './accounting.base';
+import { DayPipe } from '../core/display.pipes';
 
 /** المحاسبة العامة — الأرصدة الافتتاحية (صفحة مستقلة؛ كانت تبويب جوه accounting.page.ts) */
 @Component({
   selector: 'app-gl-opening',
-  imports: [...GL_IMPORTS],
-  template: GL_HEAD_START + `@if (ops(); as o) { @if (can('add') && !hasActiveSet()) { <button type="button" class="btn btn-primary btn-sm" id="btnNewOpening" [disabled]="saving()" (click)="newOpening()">+ أرصدة افتتاحية {{ o.defaultDate }}</button> } }` + GL_HEAD_END + `
+  imports: [...GL_IMPORTS, DayPipe],
+  template: GL_HEAD_START + `@if (ops(); as o) { @if (can('add') && !hasActiveSet()) { <button type="button" class="btn btn-primary btn-sm" id="btnNewOpening" [disabled]="saving()" (click)="newOpening()">+ أرصدة افتتاحية {{ o.defaultDate | day }}</button> } }` + GL_HEAD_END + `
       @switch (tab()) {
         @case ('opening') {
           @if (ops(); as o) {

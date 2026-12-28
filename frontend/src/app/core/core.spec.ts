@@ -85,9 +85,9 @@ describe('core', () => {
   });
 
   it('money is formatted from the decimal string (no JS number math)', () => {
-    expect(formatMoney('1250000.5000')).toBe('١٬٢٥٠٬٠٠٠٫٥٠');
-    expect(formatMoney('2000.0001')).toBe('٢٬٠٠٠٫٠٠٠١');
-    expect(formatMoney('123456789012345.6789')).toBe('١٢٣٬٤٥٦٬٧٨٩٬٠١٢٬٣٤٥٫٦٧٨٩'); // كل الخانات (Number كانت هتفقدها)
+    expect(formatMoney('1250000.5000')).toBe('1,250,000.50');
+    expect(formatMoney('2000.005')).toBe('2,000.01');
+    expect(formatMoney('123456789012345.6789')).toBe('123,456,789,012,345.68'); // من غير Number (كانت هتفقد الخانات)
     expect(formatMoney(null)).toBe('—');
   });
 

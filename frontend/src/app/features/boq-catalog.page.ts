@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { errorMessage } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
+import { AmountPipe } from '../core/display.pipes';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type R = any;
@@ -15,7 +16,7 @@ const key = () => ({ headers: new HttpHeaders({ 'Idempotency-Key': `cat-${crypto
  */
 @Component({
   selector: 'app-boq-catalog',
-  imports: [FormsModule],
+  imports: [FormsModule, AmountPipe],
   template: `
     <div class="page" id="catPage">
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
@@ -32,7 +33,7 @@ const key = () => ({ headers: new HttpHeaders({ 'Idempotency-Key': `cat-${crypto
           <thead><tr><th>الكود</th><th>البند</th><th>الوحدة</th><th>السعر</th><th>التصنيف</th><th>الحالة</th><th></th></tr></thead>
           <tbody>
             @for (i of d.list; track i.id) {
-              <tr [attr.data-item]="i.id"><td>{{ i.code }}</td><td>{{ i.name }}</td><td>{{ i.unit }}</td><td>{{ i.price }}</td><td>{{ i.category }}</td>
+              <tr [attr.data-item]="i.id"><td>{{ i.code }}</td><td>{{ i.name }}</td><td>{{ i.unit }}</td><td>{{ i.price | amount }}</td><td>{{ i.category }}</td>
                 <td>{{ i.active ? 'فعّال' : 'معطّل' }}</td>
                 <td>@if (d.can.edit) { <button type="button" class="btn btn-outline btn-sm cat-edit" (click)="edit(i)">تعديل</button> }</td></tr>
             } @empty { <tr><td colspan="7" style="color:var(--ink-soft);">لا بنود</td></tr> }

@@ -3,6 +3,7 @@ import { ParamMap } from '@angular/router';
 import { balanceRows, cashRows, incomeRows, lastYear } from '../core/statement-rows';
 import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_IMPORTS, GL_MODALS } from './accounting.base';
 import { PositionPage } from './position.page';
+import { DayPipe } from '../core/display.pipes';
 
 type View = 'income' | 'balance' | 'cash' | 'position';
 const VIEWS: readonly [View, string][] = [['income', 'قائمة الدخل'], ['balance', 'الميزانية'], ['cash', 'التدفقات النقدية'], ['position', 'المركز المالي']];
@@ -10,7 +11,7 @@ const VIEWS: readonly [View, string][] = [['income', 'قائمة الدخل'], [
 /** المحاسبة العامة — القوائم المالية: الدخل والميزانية والتدفقات النقدية (بمقارنة فترتين)، والمركز المالي */
 @Component({
   selector: 'app-gl-statements',
-  imports: [...GL_IMPORTS, PositionPage],
+  imports: [...GL_IMPORTS, PositionPage, DayPipe],
   template: GL_HEAD_START + `` + GL_HEAD_END + `
       @switch (tab()) {
         @case ('statements') {
@@ -29,7 +30,7 @@ const VIEWS: readonly [View, string][] = [['income', 'قائمة الدخل'], [
             </div>
             @if (fsView() === 'income') {
               @if (fs(); as f) {
-                <div class="section-title">قائمة الدخل <span style="font-weight:600;font-size:12px;color:var(--ink-soft);">({{ f.from }} ← {{ f.to }})</span></div>
+                <div class="section-title">قائمة الدخل <span style="font-weight:600;font-size:12px;color:var(--ink-soft);">({{ f.from | day }} ← {{ f.to | day }})</span></div>
                 <div style="margin-bottom:8px;"><app-page-tools table="#glIsTable" title="قائمة الدخل" file="قائمة-الدخل.xlsx" /></div>
                 <div class="table-wrap"><table class="data-table" id="glIsTable">
                 <thead><tr><th>البند</th><th>المبلغ</th>@if (period(f.compare)) { <th>{{ period(f.compare) }}</th><th>التغيّر</th> }</tr></thead>
@@ -78,7 +79,7 @@ const VIEWS: readonly [View, string][] = [['income', 'قائمة الدخل'], [
             }
             @if (fsView() === 'cash') {
               @if (cf(); as c) {
-                <div class="section-title">قائمة التدفقات النقدية <span style="font-weight:600;font-size:12px;color:var(--ink-soft);">({{ c.from }} ← {{ c.to }})</span> <span class="badge {{ c.balanced ? 'badge-ok' : 'badge-err' }}" id="glCfBalanced">{{ c.balanced ? 'مطابقة لرصيد الخزائن' : 'مش مطابقة لرصيد الخزائن' }}</span></div>
+                <div class="section-title">قائمة التدفقات النقدية <span style="font-weight:600;font-size:12px;color:var(--ink-soft);">({{ c.from | day }} ← {{ c.to | day }})</span> <span class="badge {{ c.balanced ? 'badge-ok' : 'badge-err' }}" id="glCfBalanced">{{ c.balanced ? 'مطابقة لرصيد الخزائن' : 'مش مطابقة لرصيد الخزائن' }}</span></div>
                 <div style="margin-bottom:8px;"><app-page-tools table="#glCfTable" title="قائمة التدفقات النقدية" file="التدفقات-النقدية.xlsx" /></div>
                 <div class="table-wrap"><table class="data-table" id="glCfTable">
                 <thead><tr><th>البند</th><th>المبلغ</th>@if (period(c.previous)) { <th>{{ period(c.previous) }}</th><th>التغيّر</th> }</tr></thead>

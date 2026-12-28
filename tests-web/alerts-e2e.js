@@ -42,7 +42,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
     const res = await fetch(u, { method: m, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok, 'x-e2e': '1' }, body: body ? JSON.stringify(body) : undefined });
     let j = null; try { j = await res.json(); } catch (e) { /* */ } return { status: res.status, body: j };
   }, [m, u, body || null, tok || adminTok]);
-  const ar = (n) => page.evaluate((n) => (Number(n) || 0).toLocaleString('ar-EG'), n);
+  const ar = (n) => page.evaluate((n) => (Number(n) || 0).toLocaleString('en-US'), n);
   const rowsOf = () => page.evaluate(() => [...document.querySelectorAll('#alTable tbody tr[data-id]')].map((r) => r.getAttribute('data-id')));
   const card = (k) => page.innerText(`#alCards [data-k="${k}"] .num`).then((s) => s.trim());
   const XLSX = require(path.join(__dirname, '../frontend/public/vendor/xlsx.full.min.js'));

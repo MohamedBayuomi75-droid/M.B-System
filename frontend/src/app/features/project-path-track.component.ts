@@ -2,6 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, computed, ElementRef, inject, input, OnInit, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
+import { DayPipe } from '../core/display.pipes';
 
 import { fmtDate } from '../core/legacy-format';
 import { errorMessage } from '../core/session.service';
@@ -24,7 +25,7 @@ const settled = (s: PathStep) => s.status === 'done' || s.status === 'skipped';
 /** مسار المشروع التفاعلي (project-path.js القديمة): الخط الأفقي بالمراحل، وكروت خطوات المرحلة، ونافذة تفاصيل الخطوة. القواعد كلها في السيرفر. */
 @Component({
   selector: 'app-project-path-track',
-  imports: [FormsModule, AttachmentsPanelComponent],
+  imports: [FormsModule, AttachmentsPanelComponent, DayPipe],
   template: `
     @if (path(); as pt) {
       <div class="ppt2 card" id="pdPath">
@@ -71,7 +72,7 @@ const settled = (s: PathStep) => s.status === 'done' || s.status === 'skipped';
         </div>
         @if (showHistory()) {
           <ul id="pdHistory" style="margin:6px 0 0;padding-inline-start:18px;max-height:180px;overflow:auto;font-size:12px;">
-            @for (h of pt.history; track h.id) { <li>{{ h.at.slice(0, 10) }} — {{ h.action }} — {{ h.label }}@if (h.note) { ({{ h.note }}) } <small>{{ h.user }}</small></li> } @empty { <li>لا يوجد سجل بعد</li> }
+            @for (h of pt.history; track h.id) { <li>{{ h.at.slice(0, 10) | day }} — {{ h.action }} — {{ h.label }}@if (h.note) { ({{ h.note }}) } <small>{{ h.user }}</small></li> } @empty { <li>لا يوجد سجل بعد</li> }
           </ul>
         }
         @if (error() && !step()) { <div class="err" role="alert" id="pdPathError">{{ error() }}</div> }
@@ -200,7 +201,7 @@ const settled = (s: PathStep) => s.status === 'done' || s.status === 'skipped';
             }
             <ul id="stComments" style="margin:0;padding-inline-start:18px;max-height:150px;overflow:auto;font-size:12.5px;">
               @for (c of comments(); track c.id) {
-                <li [style.opacity]="c.deletedAt ? 0.55 : 1"><span [style.textDecoration]="c.deletedAt ? 'line-through' : 'none'">{{ c.text }}</span> <small>👤 {{ c.user }} — {{ c.at.slice(0, 10) }}</small>
+                <li [style.opacity]="c.deletedAt ? 0.55 : 1"><span [style.textDecoration]="c.deletedAt ? 'line-through' : 'none'">{{ c.text }}</span> <small>👤 {{ c.user }} — {{ c.at.slice(0, 10) | day }}</small>
                   @if (canEdit()) {
                     @if (c.deletedAt) { <button type="button" class="btn btn-outline btn-sm pd-cm-restore" (click)="act({ action: 'restoreComment', stepKey: sp.key, commentId: c.id })">استرجاع</button> }
                     @else { <button type="button" class="btn btn-outline btn-sm pd-cm-del" title="حذف التعليق (يمكن استرجاعه)" (click)="act({ action: 'deleteComment', stepKey: sp.key, commentId: c.id })">🗑</button> }
@@ -214,7 +215,7 @@ const settled = (s: PathStep) => s.status === 'done' || s.status === 'skipped';
             @if (!isSettled(sp)) { <div style="font-size:12px;color:var(--ink-soft);">المستند المطلوب: <b>{{ sp.docName }}</b> — من غيره الخطوة مش هتتعلّم «مكتملة».</div> }
             <div class="section-title" style="font-size:14px;margin:10px 0 4px;">آخر التغييرات على الخطوة</div>
             <ul style="margin:0;padding-inline-start:18px;max-height:130px;overflow:auto;font-size:12px;">
-              @for (h of stepHistory(); track h.id) { <li>{{ h.at.slice(0, 10) }} — {{ h.action }}@if (h.note) { ({{ h.note }}) } <small>{{ h.user }}</small></li> } @empty { <li>لا يوجد</li> }
+              @for (h of stepHistory(); track h.id) { <li>{{ h.at.slice(0, 10) | day }} — {{ h.action }}@if (h.note) { ({{ h.note }}) } <small>{{ h.user }}</small></li> } @empty { <li>لا يوجد</li> }
             </ul>
             @if (error()) { <div class="err" role="alert" id="stError">{{ error() }}</div> }
           </div>

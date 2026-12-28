@@ -32,7 +32,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
     let j = null; try { j = await res.json(); } catch (e) { /* */ } return { status: res.status, body: j };
   }, [m, u, body || null, tok || adminTok]);
   const rows = () => page.evaluate(() => [...document.querySelectorAll('#prTable tbody tr[data-id]')].map((r) => ({ id: r.getAttribute('data-id'), late: r.getAttribute('data-late'), budget: r.getAttribute('data-budget') })));
-  const money = (n) => page.evaluate((n) => (n === null || n === undefined ? '—' : (Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 2 })), n);
+  const money = (n) => page.evaluate((n) => (n === null || n === undefined ? '—' : (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })), n);
   const card = (k) => page.innerText(`#prCards [data-k="${k}"] .num`).then((s) => s.trim());
 
   console.log('[11.3] الرابط من اللوحة بنفس الفلتر');

@@ -25,7 +25,7 @@ const STATUSES = ['مسودة', 'معتمد', 'تم التفاوض', 'تم ال�
     <div class="page" id="wsPage">
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
         <div><h2 class="page-title" style="margin:0;">📏 أعمال الحصر</h2><p class="page-sub" style="margin:4px 0 0;">حصر الأعمال بالأبعاد والكميات</p></div>
-        <app-page-tools [spec]="toolsSpec()" /> <button type="button" class="btn btn-primary" id="btnNewSurvey" [disabled]="!o()?.can?.add" (click)="openNew()">+ حصر</button>
+        <div class="btn-row page-header-actions"><app-page-tools [spec]="toolsSpec()" /><button type="button" class="btn btn-primary" id="btnNewSurvey" [disabled]="!o()?.can?.add" (click)="openNew()">+ حصر</button></div>
       </div>
       <div class="filters-bar">
         <select id="wsFCust" class="input" [(ngModel)]="customerId" (ngModelChange)="load()"><option value="">كل العملاء</option>@for (c of o()?.customers ?? []; track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select>
@@ -49,20 +49,20 @@ const STATUSES = ['مسودة', 'معتمد', 'تم التفاوض', 'تم ال�
       <div class="modal-overlay" id="wsModal" (click)="f.set(null)">
         <div class="modal" style="max-width:1100px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>{{ fm.id ? 'تعديل الحصر ' + fm.code : 'حصر جديد' }}</h3><button type="button" class="modal-close" (click)="f.set(null)">×</button></div>
-          <div class="modal-body" style="max-height:70vh;overflow:auto;">
-            <div class="form-grid form-grid-2">
+          <div class="modal-body">
+            <div class="form-grid form-grid-2 g2">
               <label>العميل *<select class="input" id="wsfCust" [(ngModel)]="fm.customerId" [disabled]="!!fm.id"><option value="">— اختر —</option>@for (c of o()?.customers ?? []; track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></label>
               <label>المشروع<select class="input" id="wsfProj" [(ngModel)]="fm.projectId"><option value="">— بدون —</option>@for (p of o()?.projects ?? []; track p.id) { <option [value]="p.id">{{ p.name }}</option> }</select></label>
               <label>نوع العمل<input class="input" id="wsfType" [(ngModel)]="fm.workType" /></label>
-              <label>الموقع<input class="input" id="wsfLoc" [(ngModel)]="fm.location" /></label>
+              <label>تاريخ التنفيذ<input class="input" id="wsfDate" type="date" [(ngModel)]="fm.execDate" /></label>
+              <label style="grid-column:1/-1;">الموقع<input class="input" id="wsfLoc" [(ngModel)]="fm.location" /></label>
               <label>المسؤول<input class="input" id="wsfOfficer" [(ngModel)]="fm.officer" /></label>
               <label>المشرف<input class="input" id="wsfSup" [(ngModel)]="fm.supervisor" /></label>
-              <label>تاريخ التنفيذ<input class="input" id="wsfDate" type="date" [(ngModel)]="fm.execDate" /></label>
               <label style="grid-column:1/-1;">ملاحظات<textarea class="input" id="wsfNotes" rows="2" [(ngModel)]="fm.notes"></textarea></label>
             </div>
             <div style="display:flex;justify-content:space-between;margin:12px 0 6px;">
               <strong>بنود الحصر</strong>
-              <span><button type="button" class="btn btn-outline btn-sm" id="wsAddHeader" (click)="addHeader()">+ عنوان فرعي</button> <button type="button" class="btn btn-outline btn-sm" id="wsAddItem" (click)="fm.items.push(blank())">+ بند</button></span>
+              <span class="btn-row" style="margin:0;"><button type="button" class="btn btn-outline btn-sm" id="wsAddHeader" (click)="addHeader()">+ عنوان فرعي</button> <button type="button" class="btn btn-outline btn-sm" id="wsAddItem" (click)="fm.items.push(blank())">+ بند</button></span>
             </div>
             <div class="table-wrap"><table class="data-table"><thead><tr><th>كود</th><th>البند</th><th>وحدة</th><th>الطريقة</th><th>طول</th><th>عرض</th><th>ارتفاع</th><th>عدد</th><th>كمية</th><th>سعر</th><th></th></tr></thead>
               <tbody id="wsItemsBody">
