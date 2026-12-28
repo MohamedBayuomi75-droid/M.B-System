@@ -69,7 +69,7 @@ export class UiEnhancer {
         if (gs) { e.preventDefault(); gs.focus(); gs.select(); }
       }
     });
-    if (this.arabicUi) document.addEventListener('input', (e) => {
+    document.addEventListener('input', (e) => {
       const el = e.target as HTMLInputElement; if (!el.dataset?.['num']) return;
       const v = toLatin(el.value).replace(/[٫]/g, '.').replace(/[^\d.\-]/g, ''); if (v !== el.value) el.value = v; // قبل ما Angular يقرا القيمة
     }, true);
@@ -268,10 +268,8 @@ export class UiEnhancer {
     (inp ?? p).focus({ preventScroll: true });
   }
 
-  // ───── خانات الأرقام: المتصفح العربي بيرسمها «٠١٢» ومفيش CSS بيغيّرها، فبتتحوّل لخانة نص بأرقام 0-9 (قراءة القيمة كرقم زي ما هي)
-  private readonly arabicUi = typeof navigator !== 'undefined' && /^ar\b/i.test(navigator.language);
+  // ───── خانات الأرقام: المتصفح بيرسمها حسب لغة الجهاز «٠١٢» ومفيش CSS بيغيّرها، فبتتحوّل لخانة نص بأرقام 0-9 (قراءة القيمة كرقم زي ما هي)
   private numbers() {
-    if (!this.arabicUi) return;
     document.querySelectorAll<HTMLInputElement>('.lx input[type="number"]').forEach((el) => {
       if (el === document.activeElement) return;
       const v = el.value; el.type = 'text'; el.inputMode = 'decimal'; el.autocomplete = 'off'; el.dataset['num'] = '1'; if (el.value !== v) el.value = v;

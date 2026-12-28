@@ -32,7 +32,7 @@ const range = (n, f) => Array.from({ length: n }, (_, i) => f(i));
 
   console.log('[النوافذ] الهيدر فوق، والأزرار ظاهرة، والصفحة مقفولة، والتمرير في الجسم بس');
   for (const [name, route, btn] of [['مورد جديد', 'suppliers', '#supNew'], ['فاتورة', 'supplier-invoices', '#openAddInvoiceModalBtnGlobal'], ['دفعة', 'supplier-payments', '#openAddPaymentPageBtn'], ['مقايسة', 'client-boqs', '#btnNewBoq'], ['مستخلص', 'client-certificates', '#btnNewCert']]) {
-    await page.goto(`${url}/app/${route}`); await page.locator(btn).waitFor({ timeout: 20000 }); await page.waitForFunction((b) => !document.querySelector(b).disabled, btn); await page.click(btn); await page.waitForSelector('.modal-footer .btn-primary'); await settle();
+    await page.goto(`${url}/app/${route}`); await page.locator(btn).waitFor({ timeout: 20000 }); await page.waitForFunction((b) => !document.querySelector(b).disabled, btn); await page.waitForLoadState('networkidle'); await page.click(btn); await page.waitForSelector('.modal-footer .btn-primary'); await settle();
     const m = await box('.modal-overlay .modal'), h = await box('.modal .modal-header'), f = await box('.modal .modal-footer');
     ok(m.t >= 0 && m.b <= 760 && Math.round(m.h) <= 684 + 1, `${name}: النافذة جوه الشاشة (90%)`);
     ok(h.t >= m.t && f.b <= m.b + 1 && f.h > 30, `${name}: العنوان فوق وأزرار الحفظ ظاهرة تحت`);
@@ -48,7 +48,7 @@ const range = (n, f) => Array.from({ length: n }, (_, i) => f(i));
   const multi = page.locator('mb-select:has(#bqfSurveys) .mbs-tr'); await multi.click(); await page.waitForSelector('.mbs-pnl .mbs-opt');
   const p = await box('.mbs-pnl'); ok(p.t >= 0 && p.b <= 760 && p.l >= 0 && p.r <= 1280, 'القايمة كلها ظاهرة جوه الشاشة');
   ok(await page.evaluate(() => { const e = document.querySelector('.mbs-pnl .mbs-opt'), r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }), 'فوق كل العناصر (مش مستخبية ورا الفوتر)');
-  await page.click('.mbs-pnl .mbs-opt'); ok(await page.locator('.mbs-pnl .mbs-box.on').count() === 1 && await page.locator('mb-select:has(#bqfSurveys) .mbs-chip').count() === 1, 'اختيار متعدد بمربعات ووسوم');
+  await page.click('.mbs-pnl .mbs-opt'); await page.waitForSelector('mb-select:has(#bqfSurveys) .mbs-chip', { timeout: 5000 }).catch(() => {}); ok(await page.locator('.mbs-pnl .mbs-box.on').count() === 1 && await page.locator('mb-select:has(#bqfSurveys) .mbs-chip').count() === 1, 'اختيار متعدد بمربعات ووسوم');
   await page.keyboard.press('Escape'); await page.waitForSelector('.mbs-pnl', { state: 'detached', timeout: 3000 }).catch(() => {}); eq(await page.locator('.mbs-pnl').count(), 0, 'Esc بيقفل القايمة'); ok(await page.isVisible('#bqModal'), 'والنافذة فضلت مفتوحة');
 
   console.log('[فواتير الموردين] صفين فلاتر، وجدول عريض برأس وعمود ثابتين');
@@ -84,6 +84,12 @@ const range = (n, f) => Array.from({ length: n }, (_, i) => f(i));
   await page.waitForFunction(() => document.querySelector('#rpStats [data-stat="count"]')?.textContent.trim() === '0', null, { timeout: 10000 });
   eq([(await t('#rpStats [data-stat="base"]')).trim(), (await t('#rpStats [data-stat="withheld"]')).trim()], ['0.00 ج.م', '0.00 ج.م'], 'أصفار واضحة');
   ok(await page.evaluate(() => { const h = document.querySelector('.page h2.page-title').parentElement.parentElement; return h.contains(document.querySelector('#rpExport')) && h.contains(document.querySelector('#rpPrint')); }), 'التصدير والطباعة جوه الهيدر');
+
+  console.log('[متصفح إنجليزي] نفس شكل التاريخ والأرقام');
+  const b2 = await browser.browserType().launch({ args: ['--no-sandbox', '--lang=en-US'] }), c2 = await b2.newContext({ viewport: { width: 1280, height: 760 }, locale: 'en-US', storageState: await page.context().storageState() }), en = await c2.newPage();
+  await en.goto(`${url}/app/client-certificates`); await en.waitForFunction(() => { const b = document.querySelector('#btnNewCert'); return b && !b.disabled; }, null, { timeout: 20000 }); await en.click('#btnNewCert'); await en.waitForSelector('.modal input[type=date].gx-date');
+  eq(await en.evaluate(() => { const e = document.querySelector('.modal input[type=date].gx-date'); return [getComputedStyle(e, '::before').right, /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(e.dataset.text)]; }), ['12px', true], 'التاريخ يوم/شهر/سنة على اليمين');
+  await b2.close();
 
   await browser.close();
   summary(errors);

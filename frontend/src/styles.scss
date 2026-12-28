@@ -950,10 +950,13 @@ html:has(.lx .modal-overlay) body { padding-inline: 0 !important; padding-right:
 
 /* خانة التاريخ بتتعرض يوم/شهر/سنة زي الجداول مهما كانت لغة المتصفح؛ وقت الكتابة بترجع خانة المتصفح */
 .gx-date { position: relative; direction: rtl; white-space: nowrap; }
+.lx-root .lx .gx-date { padding-left: 40px !important; }
 .gx-date:not(:focus)::-webkit-datetime-edit { opacity: 0; }
-.gx-date:not(:focus)::before { content: attr(data-text); position: absolute; inset-inline-start: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; }
+.gx-date:not(:focus)::before { content: attr(data-text); position: absolute; right: 12px; left: auto; top: 50%; transform: translateY(-50%); direction: rtl; pointer-events: none; }
+/* المتصفح بيقلب اتجاه الخانة حسب لغته: الأيقونة مثبتة شمال والتاريخ يمين في أي لغة */
+.gx-date::-webkit-calendar-picker-indicator { position: absolute; left: 10px; right: auto; top: 50%; transform: translateY(-50%); margin: 0; }
 .gx-date.gx-empty:not(:focus)::before { color: #8a836f; }
-table .gx-date:not(:focus)::before { inset-inline-start: 8px; }
+table .gx-date:not(:focus)::before { right: 8px; }
 
 #gxModal div.gx-f > span { color: var(--ink-soft); font-weight: 500; }
 
