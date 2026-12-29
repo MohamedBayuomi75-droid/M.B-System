@@ -38,7 +38,7 @@ const PW = 'Data#User#2026', DAY = new Date().toISOString().slice(0, 10); // ت�
     console.log('[الذمم والمدفوعات] تبويبات مفتوحة والتبويب في الرابط');
     await page.goto(url + '/app/section/accounts'); await page.click('[data-board="parties"] h3 a'); await page.waitForSelector('#partiesHub #oiTable .oi-pay');
     eq([(await page.innerText('#partiesHub h2')).replace(/^\S+\s/, ''), await page.title()], ['الذمم والمدفوعات (لنا وعلينا)', 'الذمم والمدفوعات (لنا وعلينا)'], 'الاسم واحد في الشاشة والتبويب');
-    eq(await texts('#partiesHub [role="tab"]'), ['علينا', 'لنا', 'سجل المدفوعات والمقبوضات'], 'التبويبات');
+    eq(await texts('#partiesHub .ah-tabs [role="tab"]'), ['علينا', 'مستحقات الشهر', 'لنا', 'سجل المدفوعات والمقبوضات'], 'التبويبات');
     ok((await page.textContent('#oiTable')).includes('649.50'), 'باقي فاتورة المورد في «علينا»'); await shot('parties-payable');
     await page.click('#oiIn'); await page.waitForURL(/tab=receivable/); await page.waitForSelector('#oiIn[aria-selected="true"]'); ok(true, 'تبويب «لنا»'); await shot('parties-receivable');
     await page.reload(); await page.waitForSelector('#oiIn[aria-selected="true"]'); ok(true, 'التحديث بيفضل على نفس التبويب');
@@ -55,14 +55,11 @@ const PW = 'Data#User#2026', DAY = new Date().toISOString().slice(0, 10); // ت�
     const [file] = await Promise.all([page.waitForEvent('download'), page.click('#partiesHeader .pt-xlsx')]); ok(/\.xlsx$/.test(file.suggestedFilename()), 'تصدير السجل'); await file.delete();
     await page.click('#plTable tbody .pl-code a'); await page.waitForURL(/\/supplier-payments\?open=/); await page.waitForSelector('.modal-overlay'); ok(true, 'رقم المستند بيفتح الدفعة نفسها');
 
-    console.log('[+ سند صرف] نوع الطرف وطريقة الدفع، وبعدها نافذة الدفع بتاعته');
-    await page.goto(url + '/app/receivables'); await page.click('#btnNewPay'); await page.waitForSelector('#payChooser');
-    eq(await page.$$eval('#payWho [data-target]', (x) => x.map((b) => b.dataset.target)), ['supplier', 'subcontractor', 'workers', 'supervisors', 'drivers', 'employees', 'equipment'], 'كل أنواع الأطراف'); await shot('pay-chooser');
-    await page.click('[data-target="subcontractor"]'); await page.click('#payGo'); await has('#payChooserError', 'اختار المقاول');
-    await page.click('[data-target="supplier"]'); await page.click('[data-method="شيك"]'); await page.click('#payGo'); await page.waitForURL(/\/supplier-payments\?/);
-    eq(at(page), ['/supplier-payments', { add: '1', method: 'شيك' }], 'دفعة المورد بالطريقة المختارة'); await page.waitForSelector('#m_pay_save');
-    await page.goto(url + '/app/receivables?pay=1'); await page.click('[data-target="workers"]'); await page.click('#payGo'); await page.waitForURL(/\/worker-dues\?/); await page.waitForSelector('.modal-overlay .modal'); ok(true, 'العامل: نافذة الصرف اتفتحت على طول');
-    await page.goto(url + '/app/receivables?pay=1&tab=receivable'); await page.waitForSelector('#payChooser'); await page.click('#payChooser .modal-close'); await page.waitForFunction(() => !location.search.includes('pay=')); eq(at(page), ['/receivables', { tab: 'receivable' }], 'القفل بيشيل الطلب من الرابط');
+    console.log('[+ سند صرف] نافذة واحدة لكل الأطراف (الدفع نفسه في pay-window-e2e)');
+    await page.goto(url + '/app/receivables'); await page.click('#btnNewPay'); await page.waitForSelector('#pwModal');
+    eq(await page.$$eval('#pwKind option', (x) => x.map((o) => o.value)), ['', 'supplier', 'subcontractor', 'employee', 'worker', 'supervisor', 'driver', 'equipment', 'asset', 'expense'], 'كل أنواع الأطراف'); await shot('pay-window');
+    await page.click('#pwModal .modal-close'); await page.waitForSelector('#pwModal', { state: 'detached' });
+    await page.goto(url + '/app/receivables?pay=1&tab=receivable'); await page.waitForSelector('#pwModal'); await page.click('#pwModal .modal-close'); await page.waitForFunction(() => !location.search.includes('pay=')); eq(at(page), ['/receivables', { tab: 'receivable' }], 'القفل بيشيل الطلب من الرابط');
     eq(await page.getAttribute('#btnNewReceipt', 'href'), '/app/client-collections?add=1', 'سند القبض');
 
     console.log('[الخزائن والبنوك والشيكات] 3 تبويبات وأزرار كل تبويب');
@@ -84,7 +81,7 @@ const PW = 'Data#User#2026', DAY = new Date().toISOString().slice(0, 10); // ت�
       await page.goto(url + '/app/' + from); await page.waitForFunction((t) => location.pathname === '/app' + t, to, { timeout: 15000 }).catch(() => undefined);
       eq(at(page), [to, q], 'من ' + from);
       if (from === 'accounting/transfers') { await page.waitForSelector('#plTable tbody tr[data-src]'); eq([await page.inputValue('#plMethod'), await page.locator('#plTable tbody tr[data-src]').count()], ['تحويل بنكي', 2], 'التحويلات البنكية بس'); }
-      if (from.startsWith('accounting/pay')) { await page.click('[data-target="supplier"]'); eq(await page.getAttribute('[data-method="شيك"]', 'aria-pressed'), 'true', 'طريقة الدفع من الرابط'); }
+      if (from.startsWith('accounting/pay')) { await page.waitForSelector('#pwModal'); await page.selectOption('#pwKind', 'supplier'); await page.waitForSelector('#pwParty:not([disabled])'); eq(await page.inputValue('#pwMethod'), 'شيك', 'طريقة الدفع من الرابط'); }
     }
 
     console.log('[الصلاحيات] كل مستخدم بيشوف التبويبات والأزرار بتاعته بس');

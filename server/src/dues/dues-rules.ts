@@ -134,13 +134,15 @@ const sameList = (a: unknown[], b: unknown[]) => a.length === b.length && a.ever
 
 // ---------------- المدفوع والخصم والبدلات والتكاليف والمصاريف
 export const paidTotal = (c: Ctx, kind: PKind, id: string, F?: string, T?: string) => sumInt(paysFor(c, id).filter((p) => belongs(p, kind, id) && isActualPayment(p) && inRange(p.date, F, T)), (p) => p.amount);
-export const penaltyTotal = (c: Ctx, kind: PKind, id: string, F?: string, T?: string) => sumInt(paysFor(c, id).filter((p) => belongs(p, kind, id) && isPenalty(p) && inRange(p.date, F, T)), (p) => p.amount);
-export const employeePenaltyTotal = (c: Ctx, id: string, F?: string, T?: string) => sumInt(byEmployee(c.empPens, id).filter((p) => p.employeeId === id && inRange(p.date, F, T)), (p) => p.amount);
+export const penaltiesOf = (c: Ctx, kind: PKind, id: string, F?: string, T?: string) => paysFor(c, id).filter((p) => belongs(p, kind, id) && isPenalty(p) && inRange(p.date, F, T));
+export const penaltyTotal = (c: Ctx, kind: PKind, id: string, F?: string, T?: string) => sumInt(penaltiesOf(c, kind, id, F, T), (p) => p.amount);
+export const employeePenaltiesOf = (c: Ctx, id: string, F?: string, T?: string) => byEmployee(c.empPens, id).filter((p) => p.employeeId === id && inRange(p.date, F, T));
+export const employeePenaltyTotal = (c: Ctx, id: string, F?: string, T?: string) => sumInt(employeePenaltiesOf(c, id, F, T), (p) => p.amount);
 export const costsOf = (c: Ctx, kind: PKind, id: string, F?: string, T?: string) => costsFor(c, id).filter((x) => x && x.personKind === kind && x.personId === id && inRange(x.date, F, T)).sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
 export const costsTotal = (c: Ctx, kind: PKind, id: string, F?: string, T?: string) => sumInt(costsOf(c, kind, id, F, T), (x) => x.amount);
-/** personExtrasTotal: التكاليف + المكافآت المستحقة (bonus/allowance) */
-export function extrasTotal(c: Ctx, kind: PKind, id: string, F?: string, T?: string): number {
-  const bonus = paysFor(c, id).filter((p) => {
+/** البدلات والمكافآت المستحقة للشخص (bonus/allowance) */
+export function bonusesOf(c: Ctx, kind: PKind, id: string, F?: string, T?: string): J[] {
+  return paysFor(c, id).filter((p) => {
     if (!isBonusEntitlement(p)) return false;
     const pt = p.personType || (p.workerId ? 'worker' : '');
     const pid = p.personId || p.workerId || '';
@@ -148,7 +150,10 @@ export function extrasTotal(c: Ctx, kind: PKind, id: string, F?: string, T?: str
     else if (pt !== kind || pid !== id) return false;
     return inRange(p.date, F, T);
   });
-  return toInt(costsTotal(c, kind, id, F, T) + bonus.reduce((s, p) => s + toInt(p.amount || p.extrasAmount), 0));
+}
+/** personExtrasTotal: التكاليف + المكافآت المستحقة (bonus/allowance) */
+export function extrasTotal(c: Ctx, kind: PKind, id: string, F?: string, T?: string): number {
+  return toInt(costsTotal(c, kind, id, F, T) + bonusesOf(c, kind, id, F, T).reduce((s, p) => s + toInt(p.amount || p.extrasAmount), 0));
 }
 /** personExpensesList */
 export function expensesOf(c: Ctx, kind: PKind, id: string, F?: string, T?: string): J[] {
@@ -357,7 +362,7 @@ export function paymentsLog(c: Ctx, kind: PKind, F: string | undefined, T: strin
 export function logView(p: J) {
   const pen = p.type === 'penalty' || p.type === 'deduction', bonus = p.type === 'bonus' || p.type === 'allowance';
   const k = p.payKind || '';
-  const typeLabel = pen ? 'خصم / جزاء' : bonus ? 'إضافة / مكافأة' : k === 'salary' ? 'راتب' : k === 'salary_bonus' ? 'راتب مع إضافات' : k === 'daily' ? 'يومية' : 'دفع مستحق';
+  const typeLabel = pen ? 'خصم / جزاء' : bonus ? 'إضافة / مكافأة' : k === 'advance' ? 'سلفة' : k === 'salary' ? 'راتب' : k === 'salary_bonus' ? 'راتب مع إضافات' : k === 'daily' ? 'يومية' : 'دفع مستحق';
   const item = p.payCategory || p.reason || (p.type === 'penalty' ? 'خصم' : 'دفع مستحقات');
   const salary = pen ? 0 : p.salaryAmount != null && p.salaryAmount !== '' ? toInt(p.salaryAmount) : k === 'salary' || (p.payCategory === 'راتب' && !p.isExtra) ? toInt(p.amount) : 0;
   const extras = pen ? 0 : p.extrasAmount != null && p.extrasAmount !== '' ? toInt(p.extrasAmount) : p.isExtra || (k === 'salary_bonus' && p.payCategory !== 'راتب') ? toInt(p.amount) : 0;
@@ -427,14 +432,21 @@ export function supervisorStatement(c: Ctx, s: J, F?: string, T?: string, ownOnl
   return acrossPerson(c, 'supOwn', 'supervisor', s, F, T, '', () => frozen(supervisorStatementCalc(c, s, F, T, true)));
 }
 /**
- * رصيد الموظف من سجلاته لحد تاريخ (قبل الافتتاحي): المرتب بيتحسب للشهور اللي ليه فيها سجل فعلي بس (حضور، أو صرف، أو خصم، أو مرتب متسجّل، …) —
- * الشهر اللي مالوش أي سجل مابيتفترضش عليه مرتب.
+ * شهور الموظف اللي ليه فيها سجل فعلي لحد تاريخ (حضور، أو صرف، أو خصم، أو مرتب متسجّل، …) — الشهر اللي مالوش أي سجل مابيتفترضش عليه مرتب.
+ * monthOfPay: شهر الصرف لو بيتحسب على شهر غير شهر تاريخه (كشف الشهر).
  */
+export function employeeMonths(c: Ctx, e: J, to: string, monthOfPay?: (p: J) => string): Set<string> {
+  const months = new Set<string>(), last = to.slice(0, 7);
+  const add = (ym: string) => { if (ym && ym <= last) months.add(ym); };
+  const byDate = (x: J) => (/^\d{4}-\d{2}-/.test(String(x?.date || '')) && x.date <= to ? String(x.date).slice(0, 7) : '');
+  for (const p of paysFor(c, e.id)) add(monthOfPay && isActualPayment(p) ? monthOfPay(p) : byDate(p));
+  for (const x of [...costsFor(c, e.id), ...expensesFor(c, e.id), ...byEmployee(c.empPens, e.id), ...byEmployee(c.empAtt, e.id)]) add(byDate(x));
+  for (const x of byEmployee(c.payroll, e.id)) { const ym = `${x.year}-${String(x.month).padStart(2, '0')}`; if (/^\d{4}-\d{2}$/.test(ym)) add(ym); }
+  return months;
+}
+/** رصيد الموظف من سجلاته لحد تاريخ (قبل الافتتاحي): المرتب بيتحسب للشهور اللي ليه فيها سجل فعلي بس */
 export function employeeBalance(c: Ctx, e: J, to: string): string {
-  const months = new Set<string>();
-  for (const x of [...paysFor(c, e.id), ...costsFor(c, e.id), ...expensesFor(c, e.id), ...byEmployee(c.empPens, e.id), ...byEmployee(c.empAtt, e.id)]) if (/^\d{4}-\d{2}-/.test(String(x?.date || '')) && x.date <= to) months.add(String(x.date).slice(0, 7));
-  for (const x of byEmployee(c.payroll, e.id)) { const ym = `${x.year}-${String(x.month).padStart(2, '0')}`; if (/^\d{4}-\d{2}$/.test(ym) && ym <= to.slice(0, 7)) months.add(ym); }
-  return m(Money.sum(['0', ...[...months].map((ym) => String(employeeRow(c, e, `${ym}-01`, `${ym}-31` < to ? `${ym}-31` : to).bal))]));
+  return m(Money.sum(['0', ...[...employeeMonths(c, e, to)].map((ym) => String(employeeRow(c, e, `${ym}-01`, `${ym}-31` < to ? `${ym}-31` : to).bal))]));
 }
 /** للاختبار بس: الحساب المباشر من غير حفظ بين النسخ */
 export const duesDirect = { laborRow: laborRowCalc, employeeRow: employeeRowCalc, equipmentRow: equipmentRowCalc, supervisorStatement: supervisorStatementCalc };

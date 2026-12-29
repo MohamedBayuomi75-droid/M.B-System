@@ -14,8 +14,10 @@ import { SubledgerService, SubledgerType } from './subledger.service';
 
 export type Side = 'receivable' | 'payable';
 export interface Action { type: string; [k: string]: string | null }
-interface Doc { kind: string; kindLabel: string; partyId: string; partyName: string; projectId: string | null; ref: string; date: string; dueDate: string | null; amount: string; action: Action; pending?: string; available?: string }
-export interface OpenRow extends Doc { age: number; bucket: Bucket; overdue: boolean }
+interface Doc { kind: string; kindLabel: string; partyId: string; partyName: string; projectId: string | null; ref: string; date: string; dueDate: string | null; amount: string; action: Action; pending?: string; available?: string; parts?: { date: string; amount: string }[] }
+export interface OpenPart { bucket: Bucket; overdue: boolean; date: string; amount: string }
+/** parts: الشخص سطر واحد بإجمالي رصيده، وجواه أعمار الرصيد ده (الأقدم الأول) */
+export interface OpenRow extends Omit<Doc, 'parts'> { age: number; bucket: Bucket; overdue: boolean; parts?: OpenPart[] }
 
 const LABELS: Record<string, string> = { certificate: 'مستخلص عميل', supply: 'مستخلص توريد', revenue: 'فاتورة إيراد', bounced: 'شيك مرتد', supplier: 'فاتورة مورد', opening: 'رصيد افتتاحي', sub: 'مستخلص مقاول باطن',
   expense: 'مصروف آجل', asset: 'شراء أصل ثابت', worker: 'مستحقات عامل', driver: 'مستحقات سواق', supervisor: 'مستحقات مشرف', employee: 'مرتب موظف', equipment: 'إيجار معدة' };
@@ -40,13 +42,21 @@ export class OpenItemsService {
     const parts = new Set((Object.keys(PAYABLE_PAGES) as PayablePart[]).filter((k) => all || can(PAYABLE_PAGES[k])));
     if (side === 'receivable' ? !can(RECEIVABLE_PAGES) : !parts.size) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية على الذمم دي' });
     const asOf = asOfQ || cairoTodayIso(), upTo = asOfQ || '9999-12-31';
-    const { docs, held } = side === 'receivable' ? await this.receivable(upTo) : await this.payable(parts, upTo, asOfQ);
+    const { docs, held, advances } = side === 'receivable' ? { ...(await this.receivable(upTo)), advances: [] } : await this.payable(parts, upTo, asOfQ);
     const scoped = u.role !== 'admin' && u.projectScope;
     const inScope = (p: string | null) => !scoped || (!!p && u.projectScope!.includes(p));
-    const rows: OpenRow[] = docs.filter((d) => inScope(d.projectId)).map((d) => ({ ...d, ...bucketOf(asOf, d.date, d.dueDate) }))
-      .sort((a, b) => b.age - a.age || a.partyName.localeCompare(b.partyName, 'ar'));
+    const rows: OpenRow[] = docs.filter((d) => inScope(d.projectId)).map(({ parts: list, ...d }) => {
+      const row = { ...d, ...bucketOf(asOf, d.date, d.dueDate) };
+      if (!list) return row;
+      const aged = list.map((p) => { const { bucket, overdue } = bucketOf(asOf, p.date, null); return { bucket, overdue, date: p.date, amount: p.amount }; });
+      return { ...row, overdue: aged.some((p) => p.overdue), parts: aged };
+    }).sort((a, b) => b.age - a.age || a.partyName.localeCompare(b.partyName, 'ar'));
+    // الإجماليات بالأعمار من أجزاء الرصيد نفسها، مش من سطر الشخص
+    const lines = rows.flatMap((r) => r.parts ?? [r]);
     const heldRows = held.filter((h) => inScope(h.projectId));
-    return { side, asOf, rows, totals: summarize(rows), overdue: summarize(rows.filter((r) => r.overdue)).total, held: heldRows, heldTotal: Money.sum(heldRows.map((h) => h.amount)).toFixed() };
+    const ahead = scoped ? [] : advances;
+    return { side, asOf, rows, totals: summarize(lines), overdue: summarize(lines.filter((r) => r.overdue)).total, held: heldRows, heldTotal: Money.sum(heldRows.map((h) => h.amount)).toFixed(),
+      advances: { total: Money.sum(ahead).toFixed(), count: ahead.length } };
   }
 
   private async names(collection: string): Promise<Map<string, string>> { return new Map((await this.repo.rows(collection)).map((r) => [r.id, s(r.data.name)])); }
@@ -84,7 +94,8 @@ export class OpenItemsService {
     // التزام شراء الأصل (2216) باسم المورد والأصل؛ السداد المنتظر الاعتماد مش مخصوم من المتبقي وبيظهر جنبه
     const ast: Doc[] = assets.map((a) => ({ kind: 'asset', kindLabel: a.assetId ? LABELS.asset : 'شراء أصول — رصيد افتتاحي', partyId: a.supplierId, partyName: a.supplierName, projectId: a.projectId, ref: a.assetId ? `${a.assetCode} ${a.assetName}` : '—', date: a.assetId ? a.date : OPENING_PAYABLE_DATE,
       dueDate: null, amount: a.remaining, pending: a.pending, available: a.available, action: { type: 'asset-payment', assetId: a.assetId, supplierId: a.assetId ? null : a.supplierId } }));
-    return { docs: [...suppliers, ...subs.docs, ...exp, ...ast, ...(parts.has('dues') ? await this.dues(asOf) : [])], held: subs.held };
+    const people = parts.has('dues') ? await this.dues(asOf) : { docs: [], advances: [] };
+    return { docs: [...suppliers, ...subs.docs, ...exp, ...ast, ...people.docs], held: subs.held, advances: people.advances };
   }
 
   /** المورد: الإجمالي = رصيد كشف الحساب (F-05) بالظبط؛ المدفوع على فاتورة بيقفلها، والباقي (على الحساب ومرتجعات) الأقدم الأول */
@@ -132,15 +143,15 @@ export class OpenItemsService {
   }
 
   /**
-   * المستحقات: رصيد كل شخص من نفس محرك شاشة المستحقات. العمر: اللي استحق قبل 30/60/90 يوم ولسه ماتدفعش
-   * (المدفوع بيقفل الأقدم الأول)، فالشخص الواحد ممكن يطلع في أكتر من شريحة.
+   * المستحقات: رصيد كل شخص من نفس محرك شاشة المستحقات، سطر واحد لكل شخص. العمر: اللي استحق قبل 30/60/90 يوم ولسه ماتدفعش
+   * (المدفوع بيقفل الأقدم الأول)، فرصيد الشخص الواحد ممكن يتقسم على أكتر من شريحة (parts). اللي واخد أكتر من حقه بيتجمع لوحده في advances.
    */
-  private async dues(asOf?: string): Promise<Doc[]> {
+  private async dues(asOf?: string): Promise<{ docs: Doc[]; advances: string[] }> {
     const [rows, settings, opening] = await Promise.all([Promise.all(DUES_COLLECTIONS.map(async (n) => [n, await this.repo.rows(n)] as const)).then((x) => Object.fromEntries(x)), this.repo.settingsDoc(), this.repo.personOpening()]);
     const c = sharedDuesCtx(rows, settings, opening);
     const today = asOf || cairoTodayIso();
     const back = (days: number) => new Date(Date.parse(today) - days * 86_400_000).toISOString().slice(0, 10);
-    const out: Doc[] = [];
+    const docs: Doc[] = [], advances: string[] = [];
     for (const kind of ['worker', 'driver', 'supervisor', 'employee', 'equipment'] as const) {
       for (const p of c.people[kind]) {
         const figures = (to?: string) => {
@@ -151,8 +162,10 @@ export class OpenItemsService {
           return { earned: Money.of(String(r.baseDue)).plus(String(r.extras)).plus(String(r.opening ?? '0')), bal: Money.of(String(r.bal)) };
         };
         const now = figures(asOf);
+        if (now.bal.isNegative()) advances.push(now.bal.abs().toFixed());
         if (now.bal.cmp('0') <= 0) continue;
         const settled = now.earned.minus(now.bal);
+        const parts: { date: string; amount: string }[] = [];
         let placed = Money.zero();
         // من الأقدم للأحدث: اللي استحق لحد التاريخ ده ناقص المسدَّد
         for (const days of [91, 61, 31, 0]) {
@@ -162,10 +175,11 @@ export class OpenItemsService {
           const part = open.minus(placed);
           if (part.cmp('0') <= 0) continue;
           placed = placed.plus(part);
-          out.push({ kind, kindLabel: LABELS[kind], partyId: p.id, partyName: s(p.name || p.typeLabel || p.code), projectId: null, ref: s(p.code) || '—', date: at, dueDate: null, amount: part.toFixed(), action: { type: 'dues', personType: kind, personId: p.id } });
+          parts.push({ date: at, amount: part.toFixed() });
         }
+        docs.push({ kind, kindLabel: LABELS[kind], partyId: p.id, partyName: s(p.name || p.typeLabel || p.code), projectId: null, ref: s(p.code) || '—', date: parts[0].date, dueDate: null, amount: now.bal.toFixed(), parts, action: { type: 'dues', personType: kind, personId: p.id } });
       }
     }
-    return out;
+    return { docs, advances };
   }
 }

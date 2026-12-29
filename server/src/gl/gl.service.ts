@@ -265,6 +265,8 @@ export class GlService {
     return { required: rows.length > 0, rows: await Promise.all(rows.map(async (t) => ({ id: t.id as string, code: t.code as string, name: t.name as string, kind: t.kind as string, kindLabel: labelOf(TREASURY_KINDS, t.kind),
       available: see ? (await this.funds.available(t.account_id)).available.toFixed() : null }))) };
   }
+  /** أسماء الخزاين والبنوك (والموقوفة كمان) لعرض سجل قديم — من غير أرصدة */
+  async treasuryNames(): Promise<Map<string, { name: string; kind: string }>> { return new Map((await this.repo.treasuries()).map((t) => [String(t.id), { name: String(t.name), kind: String(t.kind) }])); }
   /**
    * د-8: الدفعة الجديدة لازم تختار الخزنة أو البنك — **من أول ما تتعرّف خزنة واحدة على الأقل** (قبل كده الحقل اختياري عشان التشغيل مايقفش).
    * بترجع معرّف الخزنة (أو null) أو بترفض برسالة.

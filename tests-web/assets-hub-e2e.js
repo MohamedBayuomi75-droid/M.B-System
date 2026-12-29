@@ -98,9 +98,9 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await has('#rgTable', 'RG-'); await has('.rg-st', 'ساري'); await page.click('.rg-return'); await page.waitForSelector('#rgActModal'); await page.click('#btnRgAct'); await has('.rg-st', 'مردود');
   console.log('[سداد المورد] من الذمم «علينا»، واعتماد من مستخدم تاني، والمتبقي بيقل');
   await page.goto(url + '/app/receivables'); await page.waitForSelector('#oiOut'); await page.click('#oiOut'); await has('#oiTable', 'حفار 220'); ok((await page.innerText('#oiTable')).includes('مورد معدات تجريبي'), 'المورد والأصل في علينا');
-  // المبلغ أكبر من المتاح في البنك: السداد بيترفض برسالة، والنافذة بتفضل مفتوحة
-  await page.click('.oi-pay'); await page.waitForSelector('#oiForm'); await page.fill('#oiAmount', '4000'); await page.selectOption('#oiTreasury', { index: 1 }); await page.click('#oiSave'); await page.waitForSelector('#oiForm .alert-error');
-  await page.fill('#oiAmount', '2000'); await page.click('#oiSave'); await page.waitForSelector('#oiForm', { state: 'detached' }); await has('.oi-wait', 'بانتظار الاعتماد'); await has('.oi-done', 'بانتظار الاعتماد');
+  // المبلغ أكبر من المتاح في البنك: النافذة بتقول الناقص كام، والحفظ مقفول
+  await page.click('.oi-pay'); await page.waitForSelector('#pwDueLine'); await page.selectOption('#pwMethod', 'تحويل بنكي'); await page.fill('#pwAmount', '4000'); if (!(await page.inputValue('#pwTreasury'))) await page.selectOption('#pwTreasury', { index: 1 }); await page.waitForSelector('#pwShort'); ok(await page.isDisabled('#pwSave'), 'المتاح مش كفاية: الحفظ مقفول');
+  await page.fill('#pwAmount', '2000'); await page.click('#pwSave:not([disabled])'); await page.waitForSelector('#pwModal', { state: 'detached' }); await has('.oi-wait', 'بانتظار الاعتماد'); await has('#payDone', 'بانتظار الاعتماد');
   const ap1 = (await api('GET', '/api/v1/fixed-assets/payments')).body.rows[0]; eq((await as2(`/api/v1/fixed-assets/payments/${ap1.id}/approve`, { rev: ap1.rev })).status, 200, 'اعتماد السداد');
   await page.goto(url + '/app/accounting/assets?open=' + a.id); await page.waitForSelector('#faView'); await has('#faDue', '10,000.00'); await has('#faPays', 'AP-');
   await page.click('#btnPayAsset'); await page.waitForSelector('#apModal'); await page.fill('#apAmount', '99999'); await pick('apTr', 'بنك تجريبي'); await page.click('#btnSaveAp'); await page.waitForFunction(() => /أكبر من المتبقي/.test(document.body.innerText)); ok(await page.isVisible('#apModal'), 'تجاوز المتبقي مرفوض');

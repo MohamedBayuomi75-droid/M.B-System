@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, Min, ValidateNested } from 'class-validator';
+import { IsMoneyString } from '../common/money.validators';
 
 export class CancelDuesDto {
   @ApiProperty() @IsInt() @Min(0) rev: number;
@@ -17,6 +18,26 @@ export class StatementQuery {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(10) from?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(10) to?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) project?: string;
+}
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/, DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+const KINDS = ['worker', 'supervisor', 'driver', 'employee', 'equipment'] as const;
+export class MonthQuery {
+  @ApiPropertyOptional({ example: '2026-12', description: 'الشهر (من غيره: الشهر الحالي، أو شهر القطع لو لسه ماجاش)' }) @IsOptional() @Matches(MONTH) month?: string;
+}
+export class PayManyItemDto {
+  @ApiProperty({ enum: KINDS }) @IsIn(KINDS) personType: (typeof KINDS)[number];
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(80) personId: string;
+  @ApiProperty({ example: '1500.50', description: 'بالقرش (خانتين)' }) @IsMoneyString({ maxScale: 2 }) amount: string;
+}
+export class PayManyDto {
+  @ApiProperty({ example: '2026-12', description: 'الشهر اللي الدفع محسوب عليه' }) @Matches(MONTH) month: string;
+  @ApiProperty({ example: '2027-01-03', description: 'تاريخ الدفع' }) @Matches(DAY) date: string;
+  @ApiPropertyOptional({ enum: ['due', 'advance'], description: 'due = سداد مستحقات (الافتراضي) · advance = سلفة' }) @IsOptional() @IsIn(['due', 'advance']) type?: 'due' | 'advance';
+  @ApiPropertyOptional({ description: 'الخزنة / البنك — إلزامي لو فيه خزاين متعرّفة' }) @IsOptional() @IsString() @MaxLength(80) treasuryId?: string;
+  @ApiPropertyOptional({ description: 'رقم التحويل أو الإيصال' }) @IsOptional() @IsString() @MaxLength(120) reference?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) notes?: string;
+  @ApiPropertyOptional({ description: 'موافقة على تسجيل الزيادة عن الباقي سلفة (DEC-0132)' }) @IsOptional() @IsBoolean() advance?: boolean;
+  @ApiProperty({ type: [PayManyItemDto] }) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => PayManyItemDto) items: PayManyItemDto[];
 }
 export class PayLineDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) item?: string;
