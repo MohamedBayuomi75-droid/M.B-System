@@ -3,6 +3,8 @@ import { dockPanel, revealIn } from './drop-panel';
 import { fmtDate } from './legacy-format';
 import { searchKey } from './search-key';
 import { wideTables } from './wide-tables';
+import { dressWindows } from './window-dress';
+import { dressCards, dressLists } from './card-dress';
 
 /**
  * تحسينات عرض عامة (شكل بس — مفيش أي حساب مالي ولا تغيير في البيانات):
@@ -57,6 +59,8 @@ export class UiEnhancer {
     this.schedule();
     // المؤشر المنزلق (شكل بس): بيتحسب مكانه من الزرار النشط ويتكتب كمتغيرات CSS على الحاوية
     this.so = new MutationObserver(() => this.slideLater());
+    // قبل ما المتصفح يرسم، فالنافذة والكروت بيظهروا بشكلهم النهائي من أول لحظة
+    new MutationObserver(() => { dressWindows(); dressCards(); dressLists(); }).observe(document.body, { childList: true, subtree: true, characterData: true });
     this.so.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
     window.addEventListener('resize', () => this.slideLater());
     this.slideLater();
@@ -118,11 +122,11 @@ export class UiEnhancer {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private later() { clearTimeout(this.timer); this.timer = setTimeout(() => this.schedule(), 100); }
   private schedule() { if (this.raf) return; this.raf = requestAnimationFrame(() => { this.raf = 0; this.run(); }); }
-  private run() { this.cards(); this.tables(); this.filters(); this.cardIcons(); this.selects(); this.dates(); this.numbers(); this.railFill(); this.boards(); wideTables(); this.scrollLock(); }
+  private run() { this.cards(); this.tables(); this.filters(); this.selects(); this.dates(); this.numbers(); this.railFill(); this.boards(); wideTables(); this.scrollLock(); }
   /** عرض شريط سكرول الصفحة: بيتحجز مكانه وقت ما النافذة بتقفل السكرول، عشان الصفحة ماتتحركش */
   private scrollLock() { const d = document.documentElement; if (!document.querySelector('.modal-overlay')) d.style.setProperty('--sbw', `${window.innerWidth - d.clientWidth}px`); }
 
-  // ───── لوحات الأقسام: النجمة بتثبّت اللوحة المفضلة (بتبقى الكبيرة الغامقة)، والاختيار محفوظ على الجهاز لكل صفحة
+  // ───── لوحات الأقسام: النجمة بتثبّت اللوحة المفضلة (بتبقى الأولى والغامقة)، والاختيار محفوظ على الجهاز لكل صفحة
   private pins(): Record<string, string> { try { return JSON.parse(this.read('mbPinnedBoards') ?? '{}') as Record<string, string>; } catch { return {}; } }
   private cardKey(c: HTMLElement, i: number): string { return c.getAttribute('data-board') || c.getAttribute('data-hrh-page') || c.id || c.getAttribute('href') || 'i' + i; }
   private boards() {
@@ -133,10 +137,9 @@ export class UiEnhancer {
       const pin = this.pins()[path];
       const keys = cards.map((c, i) => this.cardKey(c, i));
       let big = pin ? keys.indexOf(pin) : -1; if (big < 0) big = 0;
-      const few = cards.length < 3;
       cards.forEach((c, i) => {
         if (!c.querySelector(':scope > .mb-pin')) {
-          const b = document.createElement('button'); b.type = 'button'; b.className = 'mb-pin'; b.textContent = '★';
+          const b = document.createElement('button'); b.type = 'button'; b.className = 'mb-pin';
           b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); const k = this.cardKey(c, cards.indexOf(c)); const all = this.pins(); if (all[path] === k) delete all[path]; else all[path] = k; this.write('mbPinnedBoards', JSON.stringify(all)); this.schedule(); });
           b.addEventListener('keydown', (e) => e.stopPropagation());
           c.appendChild(b);
@@ -145,18 +148,10 @@ export class UiEnhancer {
         c.classList.toggle('mb-big', isBig);
         c.classList.toggle('mb-pinned', pinned);
         const btn = c.querySelector<HTMLElement>(':scope > .mb-pin')!;
+        const mark = pinned ? '★' : '☆'; if (btn.textContent !== mark) btn.textContent = mark; // الشرط: كل تغيير نص بيشغّل المراقب تاني
         btn.setAttribute('aria-pressed', String(pinned)); btn.title = pinned ? 'إلغاء تثبيت اللوحة' : 'تثبيت كلوحة مفضلة'; btn.setAttribute('aria-label', btn.title);
         c.style.order = isBig ? '-1' : '';
-        c.classList.remove('mb-wide', 'mb-w3');
       });
-      // لو باقي اللوحات عددها فردي، آخر واحدة تتمدّد عشان مايفضلش مكان فاضي
-      const rest = cards.filter((_, i) => i !== big);
-      if (!few) {
-        const last = rest[rest.length - 1], r = rest.length;
-        if (r <= 4) { if (r % 2 === 1) last.classList.add('mb-wide'); }
-        else { const rem = (r - 4) % 3; if (rem === 1 && r >= 8) { rest[r - 4].classList.add('mb-wide'); last.classList.add('mb-wide'); } else if (rem === 1) last.classList.add('mb-w3'); else if (rem === 2) last.classList.add('mb-wide'); }
-      }
-      grid.classList.add('mb-bento'); grid.classList.toggle('mb-few', few);
     });
   }
 
@@ -281,16 +276,6 @@ export class UiEnhancer {
     document.querySelectorAll<HTMLInputElement>('.lx input[type="date"]:not(.gx-date)').forEach((el) => {
       const sync = () => { const t = el.value ? fmtDate(el.value) : 'يوم/شهر/سنة'; if (el.dataset['text'] !== t) el.dataset['text'] = t; el.classList.toggle('gx-empty', !el.value); };
       el.classList.add('gx-date'); this.hookValue(el, sync); sync();
-    });
-  }
-
-  // ───── أيقونة دائرية فوق عنوان كروت الأرقام (عرض بس: attribute على العنوان والرسم من CSS) ─────
-  private static readonly ICONS: [RegExp, string][] = [[/ضريب|دمغ|ق\.?م/, '🏷️'], [/مخصوم|خصم|استقطاع/, '📉'], [/دفع|مدفوع|تحصيل|مسدد/, '💰'], [/صافي|متبقي|رصيد/, '⚖️'], [/عميل|عملاء/, '🤝'], [/مورد/, '🚚'], [/مشروع|مشاريع/, '🏗️'], [/موظف|عامل|عمال|حضور|عمالة/, '👷'], [/معدة|معدات/, '🚜'], [/مخزن|صنف|مخزون/, '📦'], [/قيمة|إجمالي|اجمالي|تكلفة|مصروف|إيراد/, '🧾'], [/عدد/, '📄']];
-  private cardIcons() {
-    document.querySelectorAll<HTMLElement>('.lx .stats-row > .stat-card > .lbl').forEach((l) => {
-      if (l.dataset['ic']) return;
-      const t = l.textContent ?? '';
-      l.dataset['ic'] = UiEnhancer.ICONS.find(([re]) => re.test(t))?.[1] ?? '📊';
     });
   }
 

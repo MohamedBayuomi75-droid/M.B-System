@@ -60,7 +60,7 @@ const API = '/api/v1/client-collections';
     </div>
 
     @if (f(); as fm) {
-      <div class="modal-overlay" id="coModal" (click)="f.set(null)">
+      <div class="modal-overlay" id="coModal">
         <div class="modal" style="max-width:960px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>تحصيل جديد</h3><button type="button" class="modal-close" (click)="f.set(null)">×</button></div>
           <div class="modal-body"><div class="form-grid form-grid-2">
@@ -86,7 +86,6 @@ const API = '/api/v1/client-collections';
           @if (fm.method === 'دفعة مقدمة') { <p id="cofAdvance" style="font-size:.85em;color:var(--ink-soft);">الدفعة المقدمة بتتسجّل التزام للعميل («دفعات مقدمة من العملاء») لحد ما تتخصم من مستخلصاته، فمابتتربطش بمستخلص.</p> }
           <p style="font-size:.85em;color:var(--ink-soft);">التحصيل مستند ثابت — مفيش تعديل بعد الحفظ، والتصحيح بإلغاء بسبب.</p></div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline" (click)="f.set(null)">إلغاء</button>
             <button type="button" class="btn btn-primary" id="btnSaveColl" [disabled]="busy()" (click)="save()">حفظ</button>
           </div>
         </div>

@@ -110,7 +110,7 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
     </div>
 
     @if (modal() === 'edit') {
-      <div class="modal-overlay" id="modalOverlay" (click)="onOverlay($event)">
+      <div class="modal-overlay" id="modalOverlay">
         <div class="modal wide" role="dialog" aria-modal="true">
           <div class="modal-header"><h3>{{ e.id ? 'تعديل الدفعة' + (e.paymentNo ? ' #' + e.paymentNo : '') : 'إضافة دفعة جديدة' }}</h3><button type="button" class="modal-close" aria-label="إغلاق" (click)="close()">×</button></div>
           <div class="modal-body">
@@ -159,13 +159,13 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
           <app-record-files collection="ledger.payments" [recordId]="e.id" [files]="files" [canEdit]="canEdit" inputId="payFile" />
           @if (error()) { <div class="err" role="alert" id="payError" style="margin-top:10px;">{{ error() }}</div> }
           </div>
-          <div class="modal-footer"><button type="button" class="btn btn-outline" id="m_pay_cancel" (click)="close()">إلغاء</button><button type="button" class="btn btn-primary" id="m_pay_save" [disabled]="busy()" (click)="save()">{{ e.id ? 'حفظ التعديل' : 'إضافة الدفعة' }}</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-primary" id="m_pay_save" [disabled]="busy()" (click)="save()">{{ e.id ? 'حفظ التعديل' : 'إضافة الدفعة' }}</button></div>
         </div>
       </div>
     }
 
     @if (modal() === 'view' && view(); as p) {
-      <div class="modal-overlay" id="modalOverlay" (click)="onOverlay($event)">
+      <div class="modal-overlay" id="modalOverlay">
         <div class="modal wide" id="payViewModal">
           <div class="modal-header"><h3>تفاصيل الدفعة @if (p.paymentNo) { <span style="color:var(--ledger-green);">#{{ p.paymentNo }}</span> }@if (p.internalNo) { <span class="pill">{{ p.internalNo }}</span> }</h3><button type="button" class="modal-close" aria-label="إغلاق" (click)="close()">×</button></div>
           <div class="modal-body">
@@ -332,6 +332,4 @@ export class SupplierPaymentsPage implements OnInit {
     } catch (e) { this.toast.show(errorMessage(e, 'تعذر الإلغاء')); } finally { this.busy.set(false); }
   }
   close() { this.modal.set(null); this.error.set(''); }
-  /** إغلاق بالضغط على الخلفية بس. مابيرجّعش قيمة: Angular بيلغي الحدث (preventDefault) لو المعالج رجّع false */
-  onOverlay(ev: MouseEvent) { if (ev.target === ev.currentTarget) this.close(); }
 }

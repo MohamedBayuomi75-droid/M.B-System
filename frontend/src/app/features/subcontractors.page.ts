@@ -234,7 +234,6 @@ const micro = (v: unknown): bigint => { const [i, d = ''] = String(v || '0').spl
             @if (error()) { <div class="err" role="alert" id="subError">{{ error() }}</div> }
             </div>
             <div class="modal-footer">
-              <button class="btn btn-outline" type="button" (click)="adding.set(false)">إلغاء</button>
               <button class="btn btn-primary" type="submit" id="ptSave" [disabled]="saving() || pt.name.trim().length < 2">إضافة</button>
             </div>
           </form>

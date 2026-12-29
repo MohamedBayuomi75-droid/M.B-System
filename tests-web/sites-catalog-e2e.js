@@ -24,7 +24,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.selectOption('#sfCustomer', cu.body.id); await page.fill('#sfValue', '900000');
   await page.click('#siteSave'); await page.waitForSelector('#siteStatusBar'); await settle(500);
   await page.evaluate(() => document.querySelector('.site-set[data-set="visited"]').click()); await settle(900);
-  await page.evaluate(() => document.querySelector('#siteModal .modal-footer .btn-outline').click()); await settle(400);
+  await page.evaluate(() => document.querySelector('#siteModal .modal-close').click()); await settle(400);
   ok((await page.textContent('#sitesTable')).includes('SITE-0001'), 'الموقع ظاهر بكوده التلقائي');
   ok((await page.textContent('#sitesTable')).includes('اتعاين'), 'الحالة اتغيّرت');
   await page.click('.site-convert'); await settle(1500);

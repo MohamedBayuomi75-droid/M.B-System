@@ -93,9 +93,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.click('.btn-arch-open-folder'); await page.waitForSelector('#archFilesTable');
   eq(await texts('#archFilesTable tbody tr td:first-child'), ['بطاقة.pdf'], 'الملف القديم');
   ok(await page.$('#archNewFiles #attList'), 'لوحة المرفقات الجديدة (إصدارات)');
-  await page.goBack(); await page.goBack(); await page.waitForSelector('.arch-sec-board');
-  await page.goBack(); await page.waitForSelector('#btnArchOpenTrash');
-  await page.click('.arch-kind-board[data-arch-kind="project"]'); await page.waitForSelector('.arch-folder-card');
+  await page.goBack(); await page.waitForSelector('.arch-folder-card'); ok(await page.$('.arch-sec-board.on'), 'الرجوع من المجلد لنفس القسم');
+  await page.click('.arch-kind-board[data-arch-kind="project"]'); await page.waitForSelector('.arch-folder-card:has-text("مشروع ألف")');
   eq(await texts('.arch-folder-card .board-card-title'), ['مشروع ألف'], 'المشاريع من غير أقسام');
   await page.goBack(); await page.waitForSelector('#btnArchOpenTrash');
 

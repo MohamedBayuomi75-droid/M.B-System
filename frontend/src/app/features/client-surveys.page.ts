@@ -46,7 +46,7 @@ const STATUSES = ['مسودة', 'معتمد', 'تم التفاوض', 'تم ال�
     </div>
 
     @if (f(); as fm) {
-      <div class="modal-overlay" id="wsModal" (click)="f.set(null)">
+      <div class="modal-overlay" id="wsModal">
         <div class="modal" style="max-width:1100px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>{{ fm.id ? 'تعديل الحصر ' + fm.code : 'حصر جديد' }}</h3><button type="button" class="modal-close" (click)="f.set(null)">×</button></div>
           <div class="modal-body">
@@ -86,7 +86,7 @@ const STATUSES = ['مسودة', 'معتمد', 'تم التفاوض', 'تم ال�
               </tbody></table></div>
             <p style="color:var(--ink-soft);font-size:.85em;">الكمية بالأبعاد (حجم/مساحة/طول/عدد) والإجماليات بتتحسب في السيرفر عند الحفظ.</p>
           </div>
-          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="f.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveSurvey" [disabled]="busy()" (click)="save()">حفظ</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-primary" id="btnSaveSurvey" [disabled]="busy()" (click)="save()">حفظ</button></div>
         </div>
       </div>
     }

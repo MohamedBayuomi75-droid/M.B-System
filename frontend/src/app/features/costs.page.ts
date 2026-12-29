@@ -127,49 +127,29 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
         @if (costTab() === 'projects') { <app-cost-overview (pick)="openBudget($event)" (detail)="step.push(() => openComp())" /> }
         @if (costTab() === 'budget') { <app-cost-analysis [projectId]="budgetProject()" /> }
       </div>
-    } @else if (tab() === '__dues') {
+    } @else {
       <div class="page">
-        <h2 class="page-title" style="margin:0;">مستحقات الأشخاص والمعدات</h2><p class="page-sub" style="margin:4px 0 14px;">مبالغ بتتضاف لحساب عامل أو مشرف أو سائق أو موظف أو معدة، وداخلة في إجمالي التكاليف تحت «تكاليف»</p>
-        <div class="board-grid exp-kind-boards" id="costKinds">
-          @for (k of boards()?.kinds || []; track k.id) {
-            <button type="button" class="board-card cost-kind-board" [attr.data-cost-tab]="k.id" (click)="step.push(() => enterTab(k.id))"><div class="board-card-icon">{{ k.icon }}</div><div class="board-card-title">{{ k.label }}</div>
-              <div class="board-card-meta"><span>{{ k.count }} سجل</span><span class="board-card-amt">{{ cost(k.total) }}</span></div></button>
-          }
-        </div>
-      </div>
-    } @else if (section() === null) {
-      <div class="page">
-        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
           <div>
-            <h2 class="page-title" style="margin:10px 0 0;">{{ t()?.label }}</h2>
-            <p class="page-sub" style="margin:4px 0 0;">أقسام التكاليف — اضغط لوحة للدخول أو أضف قسماً جديداً</p>
+            <h2 class="page-title" style="margin:0;">مستحقات الأشخاص والمعدات</h2><p class="page-sub" style="margin:4px 0 0;">مبالغ بتتضاف لحساب عامل أو مشرف أو سائق أو موظف أو معدة، وداخلة في إجمالي التكاليف تحت «تكاليف»</p>
           </div>
           <div class="btn-row page-header-actions">
             <button type="button" class="btn btn-outline btn-sm" id="btnCostAddSec" [disabled]="!canEdit" (click)="secModal.set('add')">إضافة قسم</button>
             <button type="button" class="btn btn-outline btn-sm" id="btnCostRenSec" [disabled]="!canEdit" (click)="openSec('rename')">تعديل قسم</button>
             <button type="button" class="btn btn-outline btn-sm" id="btnCostDelSec" [disabled]="!canDelete" (click)="openSec('delete')">حذف قسم</button>
-            <button class="btn btn-primary" id="btnAddCost" [disabled]="!canAdd" (click)="openEdit(null)">+ إضافة مستحقات شخص/معدة</button>
-          </div>
-        </div>
-        <div class="board-grid exp-sec-boards" id="costSecs">
-          @for (s of t()?.sections || []; track s.id + s.all) {
-            <button type="button" class="board-card cost-sec-board" [attr.data-cost-sec]="s.id" [attr.data-show-all]="s.all ? '1' : null" (click)="step.push(() => enterSection(s.id))">
-              <div class="board-card-icon">{{ s.all ? '📂' : '📁' }}</div><div class="board-card-title">{{ s.name }}</div>
-              <div class="board-card-meta"><span>{{ s.count }} سجل</span><span class="board-card-amt">{{ fmtMoney(s.total) }}</span></div>
-            </button>
-          }
-        </div>
-      </div>
-    } @else {
-      <div class="page">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-          <div>
-            <h2 class="page-title" style="margin:10px 0 0;">{{ t()?.label }} — {{ section() || 'الكل' }}</h2>
-          </div>
-          <div class="btn-row page-header-actions" style="display:flex;flex-wrap:nowrap;gap:8px;align-items:center;">
             <span class="page-export-bar" style="display:inline-flex;flex-wrap:nowrap;gap:6px;align-items:center;"><app-page-tools table="#cstTable" title="التكاليف" file="التكاليف.xlsx" /></span>
             <button class="btn btn-primary" id="btnAddCost" [disabled]="!canAdd" (click)="openEdit(null)">+ إضافة مستحقات شخص/معدة</button>
           </div>
+        </div>
+        <div class="board-grid tk-tabs" id="costKinds" role="tablist" aria-label="الفئات">
+          @for (k of boards()?.kinds || []; track k.id) {
+            <button type="button" role="tab" class="board-card cost-kind-board" [class.on]="k.id === tab()" [attr.aria-selected]="k.id === tab()" [attr.data-cost-tab]="k.id" (click)="step.push(() => enterTab(k.id))"><div class="board-card-title">{{ k.label }}</div><div class="board-card-meta"><span>{{ k.count }} سجل</span><span class="board-card-amt">{{ cost(k.total) }}</span></div></button>
+          }
+        </div>
+        <div class="board-grid tk-secs" id="costSecs" role="tablist" aria-label="الأقسام">
+          @for (s of t()?.sections || []; track s.id + s.all) {
+            <button type="button" role="tab" class="board-card cost-sec-board" [class.on]="(s.all ? '' : s.id) === section()" [attr.aria-selected]="(s.all ? '' : s.id) === section()" [attr.data-cost-sec]="s.id" [attr.data-show-all]="s.all ? '1' : null" (click)="step.push(() => enterSection(s.id))"><span class="board-card-title">{{ s.name }}</span><span class="board-card-meta">{{ s.count }} سجل</span><span class="board-card-amt">{{ fmtMoney(s.total) }}</span></button>
+          }
         </div>
         <div class="filters-bar">
           <input type="search" id="cstSearch" class="input" placeholder="بحث: اسم، بند..." [(ngModel)]="fq.q" (keydown.enter)="apply()">
@@ -202,7 +182,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
     }
 
     @if (modal() && opts(); as o) {
-      <div class="modal-overlay" id="appModal" (click)="$event.target === $event.currentTarget && close()">
+      <div class="modal-overlay" id="appModal">
         <div class="modal" role="dialog" aria-modal="true">
           <div class="modal-header"><h3>{{ e.id ? 'تعديل مستحقات شخص/معدة' : 'إضافة مستحقات شخص/معدة' }}</h3><button type="button" class="modal-close" (click)="close()">×</button></div>
           <div class="modal-body">
@@ -234,12 +214,12 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
             <app-record-files collection="costs" [recordId]="e.id" [files]="files" [canEdit]="canEdit" inputId="cstFile" />
             @if (error()) { <div class="err" role="alert" id="cstModalError">{{ error() }}</div> }
           </div>
-          <div class="modal-footer"><button class="btn btn-outline" (click)="close()">إلغاء</button><button class="btn btn-primary" id="btnSaveCost" [disabled]="saving()" (click)="save()">{{ e.id ? 'حفظ التعديل' : 'حفظ' }}</button></div>
+          <div class="modal-footer"><button class="btn btn-primary" id="btnSaveCost" [disabled]="saving()" (click)="save()">{{ e.id ? 'حفظ التعديل' : 'حفظ' }}</button></div>
         </div>
       </div>
     }
     @if (itemsModal() && opts(); as o) {
-      <div class="modal-overlay" id="appSubModal" style="z-index:400000;" (click)="$event.target === $event.currentTarget && itemsModal.set(false)">
+      <div class="modal-overlay" id="appSubModal" style="z-index:400000;">
         <div class="modal" role="dialog" aria-modal="true">
           <div class="modal-header"><h3>إدارة بنود التكاليف — {{ kindsLab[e.personKind] }}</h3><button class="modal-close" (click)="itemsModal.set(false)">×</button></div>
           <div class="modal-body">
@@ -257,23 +237,23 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
       </div>
     }
     @if (secModal(); as op) {
-      <div class="modal-overlay" id="appModal" (click)="$event.target === $event.currentTarget && secModal.set('')">
+      <div class="modal-overlay" id="appModal">
         <div class="modal" role="dialog" aria-modal="true">
           @switch (op) {
             @case ('add') {
               <div class="modal-header"><h3>إضافة قسم تكاليف</h3><button class="modal-close" (click)="secModal.set('')">×</button></div>
               <div class="modal-body"><label>اسم القسم *<input class="input" id="costSecName" placeholder="مثال: مواقع، ورشة..." [(ngModel)]="secName"></label></div>
-              <div class="modal-footer"><button class="btn btn-outline" (click)="secModal.set('')">إلغاء</button><button class="btn btn-primary" id="btnDoCostSec" (click)="secOp('add')">إضافة</button></div>
+              <div class="modal-footer"><button class="btn btn-primary" id="btnDoCostSec" (click)="secOp('add')">إضافة</button></div>
             }
             @case ('rename') {
               <div class="modal-header"><h3>تعديل قسم</h3><button class="modal-close" (click)="secModal.set('')">×</button></div>
               <div class="modal-body"><label>القسم<select class="input" id="costRenOld" [(ngModel)]="secOld">@for (s of secList(); track s) { <option [value]="s">{{ s }}</option> }</select></label><label>الاسم الجديد<input class="input" id="costRenNew" [(ngModel)]="secName"></label></div>
-              <div class="modal-footer"><button class="btn btn-outline" (click)="secModal.set('')">إلغاء</button><button class="btn btn-primary" id="btnDoCostRen" (click)="secOp('rename')">حفظ</button></div>
+              <div class="modal-footer"><button class="btn btn-primary" id="btnDoCostRen" (click)="secOp('rename')">حفظ</button></div>
             }
             @default {
               <div class="modal-header"><h3>حذف قسم</h3><button class="modal-close" (click)="secModal.set('')">×</button></div>
               <div class="modal-body"><label>القسم<select class="input" id="costDelSec" [(ngModel)]="secOld">@for (s of secList(); track s) { <option [value]="s">{{ s }}</option> }</select></label></div>
-              <div class="modal-footer"><button class="btn btn-outline" (click)="secModal.set('')">إلغاء</button><button class="btn btn-primary" id="btnDoCostDel" (click)="del.set({ id: '__sec', rev: 0 })">حذف</button></div>
+              <div class="modal-footer"><button class="btn btn-primary" id="btnDoCostDel" (click)="del.set({ id: '__sec', rev: 0 })">حذف</button></div>
             }
           }
         </div>
@@ -301,10 +281,10 @@ export class CostsPage implements OnInit {
   readonly tab = signal('');
   readonly costTab = signal('projects');
   get canGx(): boolean { return this.session.can('expenses', 'view'); }
-  readonly section = signal<string | null>(null);
+  readonly section = signal<string | null>('');
   readonly step = backStep(() => ({ tab: this.tab(), section: this.section() }), (s) => {
     this.tab.set(s.tab); this.section.set(s.section); this.page.set(1);
-    if (!s.tab) return; if (s.tab === '__dues') void this.loadBoards(); else if (s.tab === '__all') void this.loadComp(); else void this.loadTable();
+    if (!s.tab) return; if (s.tab === '__all') { void this.loadComp(); return; } void this.loadBoards(); if (s.tab !== '__dues') void this.loadTable();
   });
   readonly boards = signal<P | null>(null);
   readonly t = signal<P | null>(null);
@@ -358,8 +338,8 @@ export class CostsPage implements OnInit {
     if (q.get('view') === 'dues') this.openDues();
     if (q.get('view') === 'comprehensive') { this.cc = { q: '', from: q.get('from') || '', to: q.get('to') || '' }; this.openComp(); }
   }
-  async loadBoards() { try { this.boards.set(await firstValueFrom(this.http.get<P>('/api/v1/costs/boards'))); } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); } }
-  enterTab(id: string) { this.tab.set(id); this.section.set(null); this.f = { ...EMPTY }; this.fq = { ...EMPTY }; void this.loadTable(); }
+  async loadBoards() { try { this.boards.set(await firstValueFrom(this.http.get<P>('/api/v1/costs/boards'))); const first = this.boards()?.['kinds']?.[0]; if (this.tab() === '__dues' && first) this.enterTab(first.id); } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); } }
+  enterTab(id: string) { this.tab.set(id); this.section.set(''); this.page.set(1); this.f = { ...EMPTY }; this.fq = { ...EMPTY }; void this.loadTable(); }
   enterSection(id: string) { this.section.set(id); this.page.set(1); void this.loadTable(); }
   apply() { this.f = { ...this.fq }; this.page.set(1); void this.loadTable(); }
   private tableSeq = 0;
@@ -431,12 +411,13 @@ export class CostsPage implements OnInit {
       const who = (this.opts()?.people[e.personKind] || []).find((p: P) => p.id === e.personId);
       const warn = await uploadAll(this.http, 'costs', r['id'] ?? e.id, this.files);
       this.modal.set(false); this.toast.show(warn || `تم الحفظ — المبلغ بقى مستحق لـ ${who ? who.name : ''}`, warn ? 9000 : undefined);
+      if (this.boards()) void this.loadBoards();
       await this.loadTable();
     } catch (err) { const m = errorMessage(err, 'تعذّر الحفظ'); this.toast.show(m); this.error.set(m); } finally { this.saving.set(false); }
   }
   async remove(x: { id: string; rev: number }) {
     this.del.set(null);
-    try { const done = await deleteOrCancel(this.http, `/api/v1/costs/${encodeURIComponent(x.id)}`, x.rev); if (done) { this.toast.show(done); await this.loadTable(); } }
+    try { const done = await deleteOrCancel(this.http, `/api/v1/costs/${encodeURIComponent(x.id)}`, x.rev); if (done) { this.toast.show(done); void this.loadBoards(); await this.loadTable(); } }
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر الحذف')); }
   }
   openSec(op: 'rename' | 'delete') {

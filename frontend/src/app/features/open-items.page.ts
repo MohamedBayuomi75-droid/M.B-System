@@ -59,7 +59,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
         }
       }
       @if (row(); as r) {
-        <div class="modal-overlay" id="oiModal" (click)="row.set(null)">
+        <div class="modal-overlay" id="oiModal">
           <form class="modal" id="oiForm" role="dialog" aria-modal="true" (click)="$event.stopPropagation()" (ngSubmit)="save()">
             <div class="modal-header"><h3>{{ side() === 'receivable' ? 'تحصيل' : 'سداد' }} — {{ r.partyName }}</h3><button type="button" class="modal-close" aria-label="إغلاق" (click)="row.set(null)">×</button></div>
             <div class="modal-body">
@@ -83,7 +83,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
               <p class="page-sub" style="margin:12px 0 0;">{{ r.action.type === 'asset-payment' ? 'السداد بيتسجّل بانتظار الاعتماد من مستخدم تاني، وبعد الاعتماد بيترحّل القيد (2216).' : 'الشيكات تتسجل من شاشة المستند نفسه.' }}</p>
               @if (formError()) { <div class="alert alert-error" role="alert">{{ formError() }}</div> }
             </div>
-            <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="row.set(null)">إلغاء</button><button type="submit" class="btn btn-primary" id="oiSave" [disabled]="busy()">حفظ</button></div>
+            <div class="modal-footer"><button type="submit" class="btn btn-primary" id="oiSave" [disabled]="busy()">حفظ</button></div>
           </form>
         </div>
       }`,

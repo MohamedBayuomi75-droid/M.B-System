@@ -45,27 +45,9 @@ const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{
   imports: [JobSelectComponent, PartyDeactivateComponent, FormsModule, RouterLink, AttachmentsPanelComponent, PageToolsComponent, PersonChangeComponent, DayPipe],
   template: `
     @if (changeFor(); as cid) { <mb-person-change kind="worker" [personId]="cid" (closed)="changeFor.set(''); load()" /> }
-    @if (dept() === null) {
-      <div class="page">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;"><div><h2 class="page-title" style="margin:0;">العمال</h2></div></div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;" class="entity-dept-boards" id="wkBoards">
-          @for (b of boards(); track b.id) {
-            <button type="button" class="board-card entity-dept-board" [attr.data-dept]="b.id" style="cursor:pointer;text-align:right;" (click)="step.push(() => enter(b.id))">
-              <div class="board-card-icon" style="font-size:28px;margin-bottom:6px;">{{ b.icon }}</div>
-              <div class="num" style="font-size:22px;">{{ b.count }}</div>
-              <div class="lbl" style="font-size:15px;font-weight:800;color:var(--ink);">{{ b.name }}</div>
-              <div style="font-size:12px;color:var(--ink-soft);margin-top:6px;">اضغط للدخول</div>
-            </button>
-          }
-        </div>
-      </div>
-    } @else {
       <div class="page">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
           <div>
-            <div style="margin-bottom:10px;display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
-              <span style="font-weight:700;font-size:14px;color:var(--ink-soft);">{{ deptLabel() }}</span>
-            </div>
             <h2 class="page-title" style="margin:0;">العمال</h2>
           </div>
           <div class="btn-row">
@@ -76,6 +58,13 @@ const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{
               @if (dept() !== '__core_workers_temp__') { <button type="button" class="btn btn-primary" id="btnAddWorker" (click)="openEdit(null, 'company')">+ إضافة عامل</button> }
             }
           </div>
+        </div>
+        <div class="entity-dept-boards tk-tabs" id="wkBoards" role="tablist" aria-label="الأقسام">
+          @for (b of boards(); track b.id) {
+            <button type="button" role="tab" class="board-card entity-dept-board" [class.on]="b.id === (dept() ?? '')" [attr.aria-selected]="b.id === (dept() ?? '')" [attr.data-dept]="b.id" (click)="step.push(() => enter(b.id))">
+              <div class="num">{{ b.count }}</div><div class="lbl">{{ b.name }}</div>
+            </button>
+          }
         </div>
         <div class="sc-row" id="wkCards">
           @for (c of cards(); track c.label) {
@@ -143,10 +132,9 @@ const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{
           </div>
         </div>
       </div>
-    }
 
     @if (modal() && opts(); as o) {
-      <div class="modal-overlay" id="appModal" (click)="onOverlay($event)">
+      <div class="modal-overlay" id="appModal">
         <div class="modal modal-wide" role="dialog" aria-modal="true">
           <div class="modal-header"><h3>{{ e.id ? 'تعديل عامل' : (e.workerType === 'temporary' ? 'إضافة عامل مؤقت' : 'إضافة عامل جديد') }}</h3><button type="button" class="modal-close" (click)="close()">×</button></div>
           <div class="modal-body">
@@ -191,7 +179,6 @@ const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{
             @if (error()) { <div class="err" role="alert" id="wrkError">{{ error() }}</div> }
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline" (click)="close()">إلغاء</button>
             <button type="button" class="btn btn-primary" id="btnSaveWrk" [disabled]="saving()" (click)="save()">{{ e.id ? 'حفظ التعديلات' : 'إضافة' }}</button>
           </div>
         </div>
@@ -234,7 +221,8 @@ export class WorkersPage implements OnInit {
   readonly pageSize = PAGE_SIZE;
   f = { ...EMPTY };
   /** null = لوحات الأقسام، '' = الكل، وإلا معرّف القسم */
-  readonly dept = signal<string | null>(null);
+  /** التبويب المفتوح: '' = الكل، والصفحة بتفتح عليه على طول */
+  readonly dept = signal<string | null>('');
   readonly step = backStep(() => ({ dept: this.dept() }), (s) => { this.dept.set(s.dept); this.f = { ...EMPTY }; this.page.set(1); void this.load(); });
   readonly boards = signal<Board[]>([]);
   readonly cards = signal<Card[]>([]);
@@ -254,7 +242,6 @@ export class WorkersPage implements OnInit {
   readonly opts = signal<Opts | null>(null);
   readonly wages = computed(() => !this.hidden().includes('dailyWage'));
   readonly section = computed(() => (this.dept() === '__retired_worker__' ? 'retired' : this.dept() === '__resigned_worker__' ? 'resigned' : ''));
-  readonly deptLabel = computed(() => { const d = this.dept(); if (d === null || d === '') return 'الكل'; return this.boards().find((b) => b.id === d)?.name ?? d; });
   readonly pages = computed(() => Math.max(1, Math.ceil(this.rows().length / PAGE_SIZE)));
   readonly curPage = computed(() => Math.min(this.page(), this.pages()));
   readonly pageRows = computed(() => this.rows().slice((this.curPage() - 1) * PAGE_SIZE, this.curPage() * PAGE_SIZE));
@@ -381,7 +368,6 @@ export class WorkersPage implements OnInit {
     return out;
   }
   close() { this.modal.set(false); this.error.set(''); }
-  onOverlay(ev: MouseEvent) { if (ev.target === ev.currentTarget) this.close(); }
 
   readonly dup = signal<{ hard: boolean; title: string; message: string; matches: { code: string; name: string; kind: string; reasons: string[]; strength: string }[] } | null>(null);
   readonly kindLab: Record<string, string> = { employee: 'موظف', worker: 'عامل', supervisor: 'مشرف', driver: 'سائق', equipment: 'معدة/مركبة' };

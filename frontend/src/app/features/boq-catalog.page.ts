@@ -40,9 +40,9 @@ const key = () => ({ headers: new HttpHeaders({ 'Idempotency-Key': `cat-${crypto
           </tbody></table></div>
       }
       @if (f(); as m) {
-        <div class="modal-overlay" id="catModal" (click)="onOverlay($event)">
+        <div class="modal-overlay" id="catModal">
           <div class="modal" style="max-width:560px;">
-            <div class="modal-header"><h3 style="margin:0;">{{ m.id ? 'بند ' + m.code : 'بند جديد' }}</h3></div>
+            <div class="modal-header"><h3 style="margin:0;">{{ m.id ? 'بند ' + m.code : 'بند جديد' }}</h3><button type="button" class="modal-close" (click)="f.set(null)">×</button></div>
             <div class="modal-body" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
               <label style="grid-column:1/-1;">اسم البند *<input class="input" id="cfName" [(ngModel)]="m.name" /></label>
               <label>الكود<input class="input" id="cfCode" [(ngModel)]="m.code" [readonly]="!!m.id" [title]="m.id ? 'الكود ثابت بعد الإنشاء' : 'فاضي = تلقائي'" /></label>
@@ -52,7 +52,7 @@ const key = () => ({ headers: new HttpHeaders({ 'Idempotency-Key': `cat-${crypto
               <label style="grid-column:1/-1;display:flex;gap:6px;align-items:center;"><input type="checkbox" id="cfActive" [(ngModel)]="m.active" /> فعّال (يظهر في اختيار المقايسة)</label>
               @if (merr()) { <div class="err" role="alert" id="catFormError" style="grid-column:1/-1;">{{ merr() }}</div> }
             </div>
-            <div class="modal-footer"><button class="btn btn-outline" type="button" (click)="f.set(null)">إلغاء</button><button class="btn btn-primary" type="button" id="catSave" [disabled]="busy()" (click)="save()">حفظ</button></div>
+            <div class="modal-footer"><button class="btn btn-primary" type="button" id="catSave" [disabled]="busy()" (click)="save()">حفظ</button></div>
           </div>
         </div>
       }
@@ -75,7 +75,6 @@ export class BoqCatalogPage implements OnInit {
   }
   openNew() { this.merr.set(''); this.f.set({ name: '', code: '', unit: '', price: '', category: '', active: true }); }
   edit(i: R) { this.merr.set(''); this.f.set({ ...i, price: i.price === '0.000000' ? '' : i.price }); }
-  onOverlay(e: MouseEvent) { if (e.target === e.currentTarget) this.f.set(null); }
   async save() {
     const m = this.f(); if (!m) return; this.busy.set(true); this.merr.set('');
     const body: R = { name: m.name, unit: m.unit || undefined, price: String(m.price ?? '').trim() || undefined, category: m.category || undefined, active: !!m.active };

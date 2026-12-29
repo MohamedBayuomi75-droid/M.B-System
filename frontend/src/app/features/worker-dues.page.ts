@@ -45,7 +45,7 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
 
 /**
  * المستحقات — بنفس شكل الواجهة القديمة (DEC-0093، DEC-0137): renderWorkerDuesPage وopenUnifiedPayModal (pages-worker-dues.js).
- * لوحات الأنواع ← الأقسام ← الجدول لكل نوع (الكروت، والفترة، والبحث، والصفوف، وسجل الصرف والخصومات) ← نافذة الصرف الموحّدة.
+ * تبويبات الفئات والأقسام فوق الجدول لكل نوع (الكروت، والفترة، والبحث، والصفوف، وسجل الصرف والخصومات) ← نافذة الصرف الموحّدة.
  * الأرقام والحفظ من السيرفر بنفس الدوال القديمة (tests-merge/phase84.js). **المستحق والمتبقي بالحساب الجديد للأيام (DEC-0129)**،
  * و**الصرف فوق المتبقي سلفة بس (DEC-0132)**. وتبويب المعدات بالتكلفة الجديدة (DEC-0140). كشوف الحساب والتصدير من الشاشة الكاملة.
  */
@@ -53,39 +53,10 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
   selector: 'app-worker-dues',
   imports: [FormsModule, RouterLink, PageToolsComponent, DocAttachComponent, RecordFilesComponent],
   template: `
-    @if (!tab()) {
-      <div class="page">
-        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-          <div><a class="page-back" id="duesBack" routerLink="/receivables" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الذمم والمدفوعات</a><h2 class="page-title" style="margin:0;">مستحقات الأفراد والمعدات</h2><p class="page-sub" style="margin:4px 0 0;">اختر فئة — الأقسام مرتبطة بصفحات الناس والمعدات</p></div>
-          <div class="btn-row page-header-actions"><span class="page-export-bar" style="display:inline-flex;gap:6px;"></span></div>
-        </div>
-        <div class="board-grid exp-kind-boards" id="duesKinds">
-          @for (b of boards().kinds; track b.id) {
-            <button type="button" class="board-card dues-kind-board" [attr.data-dues-tab]="b.id" (click)="tab.set(b.id); dept.set(null)"><div class="board-card-icon">{{ b.icon }}</div><div class="board-card-title">{{ b.label }}</div><div class="board-card-meta"><span>{{ b.count }} سجل</span><span>{{ b.depts }} قسم</span></div></button>
-          }
-        </div>
-      </div>
-    } @else if (dept() === null) {
       <div class="page">
         <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
           <div>
-            <button type="button" class="btn btn-outline btn-sm" id="btnDuesBackKinds" (click)="tab.set(''); load()">← كل المستحقات</button>
-            <h2 class="page-title" style="margin:10px 0 0;">{{ label() }}</h2>
-            <p class="page-sub" style="margin:4px 0 0;">أقسام مرتبطة بصفحة {{ label() }} — اضغط لوحة للعرض</p>
-          </div>
-        </div>
-        <div class="board-grid exp-sec-boards" id="duesDepts">
-          @for (d of boards().depts[tab()] || []; track d.id) {
-            <button type="button" class="board-card dues-dept-board" [attr.data-dues-dept]="d.id" (click)="enterDept(d.id)"><div class="board-card-icon">{{ d.icon }}</div><div class="board-card-title">{{ d.name }}</div><div class="board-card-meta"><span>{{ d.count }} سجل</span></div></button>
-          }
-        </div>
-      </div>
-    } @else {
-      <div class="page">
-        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-          <div>
-            <button type="button" class="btn btn-outline btn-sm" id="btnDuesBackDepts" (click)="dept.set(null)">← أقسام {{ label() }}</button>
-            <h2 class="page-title" style="margin:10px 0 0;">{{ label() }} — {{ t().deptName }}</h2>
+            <a class="page-back" id="duesBack" routerLink="/receivables" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الذمم والمدفوعات</a><h2 class="page-title" style="margin:0;">مستحقات الأفراد والمعدات</h2>
             <p class="page-sub" style="margin:4px 0 0;">حسب الفترة المحددة</p>
           </div>
           <div class="btn-row page-header-actions">
@@ -94,6 +65,16 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
             <button type="button" class="btn btn-outline" id="btnAddWExtras" [disabled]="!canAdd" (click)="openPay('extras', '')">بدلات ومكافآت</button>
             <button type="button" class="btn btn-outline" id="btnAddWPen" [disabled]="!canAdd" (click)="openPay('penalty', '')">⚠️ خصم / جزاء</button>
           </div>
+        </div>
+        <div class="board-grid tk-tabs" id="duesKinds" role="tablist" aria-label="الفئات">
+          @for (b of boards().kinds; track b.id) {
+            <button type="button" role="tab" class="board-card dues-kind-board" [class.on]="b.id === tab()" [attr.aria-selected]="b.id === tab()" [attr.data-dues-tab]="b.id" (click)="enterTab(b.id)"><div class="board-card-title">{{ b.label }}</div><div class="board-card-meta"><span>{{ b.count }} سجل</span></div></button>
+          }
+        </div>
+        <div class="board-grid tk-secs" id="duesDepts" role="tablist" aria-label="الأقسام">
+          @for (d of boards().depts[tab()] || []; track d.id) {
+            <button type="button" role="tab" class="board-card dues-dept-board" [class.on]="d.id === dept()" [attr.aria-selected]="d.id === dept()" [attr.data-dues-dept]="d.id" (click)="enterDept(d.id)"><span class="board-card-title">{{ d.name }}</span><span class="board-card-meta">{{ d.count }} سجل</span></button>
+          }
         </div>
         <div class="filters-bar">
           <label style="font-size:13px;">من <input type="date" id="duesFrom" class="input" [(ngModel)]="from"></label>
@@ -177,10 +158,9 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
           <div style="display:flex;gap:8px;align-items:center;"><button type="button" class="btn btn-outline btn-sm" [disabled]="logCur() <= 1" (click)="logPage.set(logCur() - 1)">السابق</button><span style="font-size:13px;font-weight:700;">صفحة {{ logCur() }} / {{ logPages() }}</span><button type="button" class="btn btn-outline btn-sm" [disabled]="logCur() >= logPages()" (click)="logPage.set(logCur() + 1)">التالي</button></div>
         </div>
       </div>
-    }
 
     @if (modal() && opts(); as o) {
-      <div class="modal-overlay" id="appModal" (click)="$event.target === $event.currentTarget && close()">
+      <div class="modal-overlay" id="appModal">
         <div class="modal" role="dialog" aria-modal="true">
           <div class="modal-header"><h3>{{ mode === 'penalty' ? 'خصم / جزاء' : mode === 'extras' ? 'بدلات ومكافآت' : 'دفع مستحق' }}</h3><button type="button" class="modal-close" (click)="close()">×</button></div>
           <div class="modal-body">
@@ -239,7 +219,7 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
             <app-record-files [collection]="attColl()" [files]="files" [canEdit]="canEdit" inputId="upFile" />
             @if (error()) { <div class="err" role="alert" id="upError">{{ error() }}</div> }
           </div>
-          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="close()">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveUp" [disabled]="saving()" (click)="save(false)">حفظ</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-primary" id="btnSaveUp" [disabled]="saving()" (click)="save(false)">حفظ</button></div>
         </div>
       </div>
     }
@@ -254,7 +234,7 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
       </div>
     }
     @if (items(); as it) {
-      <div class="modal-overlay" id="appSubModal" style="z-index:400000;" (click)="$event.target === $event.currentTarget && items.set(null)">
+      <div class="modal-overlay" id="appSubModal" style="z-index:400000;">
         <div class="modal" role="dialog"><div class="modal-header"><h3>إدارة البنود</h3><button type="button" class="modal-close" (click)="items.set(null)">×</button></div>
           <div class="modal-body">
             @for (x of it.list; track x) { <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);"><span>{{ x }}</span><button type="button" class="btn btn-outline btn-sm btn-del-pitem" (click)="saveItems(it.pool, [], [x])">🗑️</button></div> }
@@ -286,7 +266,8 @@ export class WorkerDuesPage implements OnInit {
   /** سجل الصرف والبدلات في workerPayments، وجزاء الموظف في employeePenalties */
   attColl(): string { return this.mode === 'penalty' && this.f['type'] === 'employee' ? 'employeePenalties' : 'workerPayments'; }
   readonly tab = signal('');
-  readonly dept = signal<string | null>(null);
+  /** التبويب المفتوح: '' = الكل، والصفحة بتفتح عليه على طول */
+  readonly dept = signal<string | null>('');
   readonly boards = signal<{ kinds: P[]; depts: Record<string, P[]> }>({ kinds: [], depts: {} });
   readonly t = signal<P>({ rows: [], cards: null, deptName: '', log: { totals: { count: 0, pay: 0, penalty: 0 }, rows: [] } });
   readonly applied = signal({ from: '', to: '' });
@@ -327,10 +308,11 @@ export class WorkerDuesPage implements OnInit {
     void this.load(); const treasuries = this.loadTreasuries();
     const q = this.qroute.snapshot.queryParamMap, k = q.get('kind');
     if (!k || !TYPE_OF_TAB[k]) return;
-    this.tab.set(k); this.dept.set(null); void this.reload();
+    this.enterTab(k);
     if (q.get('pay') && this.canAdd) void treasuries.then(() => this.openPay('pay', '')); // من «+ سند صرف» في الذمم والمدفوعات: نافذة الصرف على طول
   }
-  async load() { try { this.boards.set(await firstValueFrom(this.http.get<P>('/api/v1/dues/boards'))); } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); } }
+  async load() { try { this.boards.set(await firstValueFrom(this.http.get<P>('/api/v1/dues/boards'))); const first = this.boards().kinds[0]; if (!this.tab() && first) this.enterTab(first['id']); } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); } }
+  enterTab(id: string) { this.tab.set(id); this.enterDept(''); }
   enterDept(id: string) { this.dept.set(id); void this.reload(); }
   search() { clearTimeout(this.qTimer); this.qTimer = setTimeout(() => void this.reload(), 350); }
   private seq = 0;

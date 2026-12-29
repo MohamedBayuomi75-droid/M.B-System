@@ -25,7 +25,7 @@ const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
     await page.waitForSelector('#expensesPage');
     ok(new URL(page.url()).pathname === '/app/expenses', 'المصروفات بتفتح');
 
-    // كل لوحات الأقسام بنفس الشكل: هيدر بوصف، كارت داكن واحد، كل كارت بأيقونة ووصف، الرقم مش متغطي، والوسوم مقروءة
+    // كل لوحات الأقسام بنفس الشكل: هيدر بوصف، كارت داكن واحد، كل كارت برسمة صفحته ووصف، الرقم مش متغطي، والوسوم مقروءة
     const check = () => page.evaluate(() => {
       const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
       const ratio = (el) => { const s = getComputedStyle(el), a = lum(s.color), b = lum(s.backgroundColor); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
@@ -36,7 +36,7 @@ const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
         if (!c.querySelector('.hrh-sub').textContent.trim()) bad.push(k + ': من غير وصف');
         if (n && (/[^\d,]/.test(n.textContent) || n.scrollHeight > n.clientHeight + 1 || hit(n.getBoundingClientRect(), c.querySelector('.mb-pin').getBoundingClientRect()))) bad.push(k + ': الرقم مقصوص أو متغطي');
         for (const x of c.querySelectorAll('.hrh-chip')) if (ratio(x) < 4.5) bad.push(k + ': وسم مش مقروء ' + ratio(x).toFixed(1));
-        const go = c.querySelector('.hrh-go').getBoundingClientRect(); if (go.bottom > r.bottom || go.right > r.right) bad.push(k + ': جملة الدخول برة الكارت');
+        const pic = c.querySelector('.hrh-pic svg')?.getBoundingClientRect(); if (!pic || pic.height < 60 || pic.bottom > c.querySelector('.hrh-top').getBoundingClientRect().top + 1 || pic.right > r.right) bad.push(k + ': الرسمة ناقصة أو مش في مكانها');
       }
       return { n: cards.length, big: cards.filter((c) => c.classList.contains('mb-big')).length, head: document.querySelector('.brd-head .page-sub')?.textContent.trim().length ?? 0, wide: document.documentElement.scrollWidth > innerWidth, bad };
     });
@@ -59,7 +59,7 @@ const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
     await page.goto(url + '/app/hr-home'); await page.waitForSelector('[data-board="workers"] .hrh-num');
     ok((await page.innerText('[data-board="workers"] .hrh-num')) === '17', 'عدد العمال');
     // الكارت كله بيفتح الصفحة، والوسم بيفتح شاشته هو
-    await page.click('[data-board="workers"] .hrh-go', { force: true }); await page.waitForURL(/\/app\/workers$/); ok(true, 'الضغط في أي حتة في الكارت بيفتحه');
+    await page.click('[data-board="workers"] .hrh-pic', { force: true }); await page.waitForURL(/\/app\/workers$/); ok(true, 'الضغط في أي حتة في الكارت بيفتحه');
     await page.goto(url + '/app/section/accounts'); await page.click('[data-board="parties"] [data-chip="ledger.suppliers"]'); await page.waitForURL(/\/app\/suppliers$/); ok(true, 'وسم «الموردين» بيفتح الموردين');
     // الأسماء الموحّدة (2026-12-27): الكارت = عنوان الشاشة = تبويب المتصفح
     const clean = (t) => (t || '').replace(/\uFE0F/g, '').replace(/[^\p{L}\p{M}\s]/gu, ' ').replace(/\s+/g, ' ').trim();

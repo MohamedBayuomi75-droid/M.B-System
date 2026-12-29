@@ -58,13 +58,34 @@ const T = {
   imports: [JobSelectComponent, CfInputComponent, PartyDeactivateComponent, FormsModule, RouterLink, AttachmentsPanelComponent, PageToolsComponent, PersonChangeComponent, DayPipe],
   template: `
     @if (changeFor(); as cid) { <mb-person-change [kind]="kind" [personId]="cid" (closed)="changeFor.set(''); load()" /> }
-    @if (dept() === null) {
       <div class="page">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;"><div><h2 class="page-title" style="margin:0;">{{ t.title }}</h2></div>
-          @if (deptRights().add || deptRights().edit) { <div class="btn-row page-header-actions"><button type="button" class="btn btn-outline btn-sm" id="btnDepts" (click)="newDept = ''; deptError.set(''); deptModal.set(true)">⚙️ إدارة الأقسام</button></div> }
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
+          <div>
+            <h2 class="page-title" style="margin:0;">{{ t.title }}</h2>
+          </div>
+          <div class="btn-row page-header-actions">
+            @if (deptRights().add || deptRights().edit) { <button type="button" class="btn btn-outline" id="btnDepts" (click)="newDept = ''; deptError.set(''); deptModal.set(true)">⚙️ إدارة الأقسام</button> }
+            <span class="page-export-bar" style="display:inline-flex;gap:6px;"><app-page-tools table="#pplTable" title="الأشخاص" file="الأشخاص.xlsx" /></span>
+            @if (section()) {
+                          } @else if (canAdd) {
+              @if (kind === 'supervisor') { <button type="button" class="btn btn-primary" id="btnAddSup" (click)="openEdit(null)">+ إضافة مشرف</button> }
+              @else if (kind === 'employee') { <button type="button" class="btn btn-primary" id="btnAddEmployee" (click)="openEdit(null)">+ إضافة موظف</button> }
+              @else {
+                @if (dept() !== ext) { <button type="button" class="btn btn-primary" id="btnAddDriver" (click)="openEdit(null)">+ سائق</button> }
+                @if (dept() !== '__core_drivers__') { <button type="button" class="btn btn-primary" id="btnAddExtDriver" (click)="openEdit(null, true)">+ إضافة سائق خارجي</button> }
+              }
+            }
+          </div>
+        </div>
+        <div class="entity-dept-boards tk-tabs" id="pplBoards" role="tablist" aria-label="الأقسام">
+          @for (b of boards(); track b.id) {
+            <button type="button" role="tab" class="board-card entity-dept-board" [class.on]="b.id === (dept() ?? '')" [attr.aria-selected]="b.id === (dept() ?? '')" [attr.data-dept]="b.id" (click)="step.push(() => enter(b.id))">
+              <div class="num">{{ b.count }}</div><div class="lbl">{{ b.name }}</div>
+            </button>
+          }
         </div>
         @if (deptModal()) {
-          <div class="modal-overlay" id="deptModal" (click)="$event.target === $event.currentTarget && deptModal.set(false)">
+          <div class="modal-overlay" id="deptModal">
             <div class="modal" style="max-width:520px;">
               <div class="modal-header"><h3>أقسام الموظفين</h3><button type="button" class="modal-close" (click)="deptModal.set(false)">×</button></div>
               <div class="modal-body">
@@ -86,39 +107,6 @@ const T = {
             </div>
           </div>
         }
-        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;" class="entity-dept-boards" id="pplBoards">
-          @for (b of boards(); track b.id) {
-            <button type="button" class="board-card entity-dept-board" [attr.data-dept]="b.id" style="cursor:pointer;text-align:right;" (click)="step.push(() => enter(b.id))">
-              <div class="board-card-icon" style="font-size:28px;margin-bottom:6px;">{{ b.icon }}</div>
-              <div class="num" style="font-size:22px;">{{ b.count }}</div>
-              <div class="lbl" style="font-size:15px;font-weight:800;color:var(--ink);">{{ b.name }}</div>
-              <div style="font-size:12px;color:var(--ink-soft);margin-top:6px;">اضغط للدخول</div>
-            </button>
-          }
-        </div>
-      </div>
-    } @else {
-      <div class="page">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
-          <div>
-            <div style="margin-bottom:10px;display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
-              <span style="font-weight:700;font-size:14px;color:var(--ink-soft);">{{ deptLabel() }}</span>
-            </div>
-            <h2 class="page-title" style="margin:0;">{{ t.title }}</h2>
-          </div>
-          <div class="btn-row page-header-actions">
-            <span class="page-export-bar" style="display:inline-flex;gap:6px;"><app-page-tools table="#pplTable" title="الأشخاص" file="الأشخاص.xlsx" /></span>
-            @if (section()) {
-                          } @else if (canAdd) {
-              @if (kind === 'supervisor') { <button type="button" class="btn btn-primary" id="btnAddSup" (click)="openEdit(null)">+ إضافة مشرف</button> }
-              @else if (kind === 'employee') { <button type="button" class="btn btn-primary" id="btnAddEmployee" (click)="openEdit(null)">+ إضافة موظف</button> }
-              @else {
-                @if (dept() !== ext) { <button type="button" class="btn btn-primary" id="btnAddDriver" (click)="openEdit(null)">+ سائق</button> }
-                @if (dept() !== '__core_drivers__') { <button type="button" class="btn btn-primary" id="btnAddExtDriver" (click)="openEdit(null, true)">+ إضافة سائق خارجي</button> }
-              }
-            }
-          </div>
-        </div>
         <div class="sc-row" id="pplCards">
           @for (c of cards(); track c.label) {
             <div class="sc-card {{ c.tone || '' }}"><span class="sc-ico">{{ c.ico }}</span>
@@ -189,10 +177,9 @@ const T = {
           </div>
         </div>
       </div>
-    }
 
     @if (modal() && opts(); as o) {
-      <div class="modal-overlay" id="appModal" (click)="onOverlay($event)">
+      <div class="modal-overlay" id="appModal">
         <div class="modal modal-wide" role="dialog" aria-modal="true">
           <div class="modal-header"><h3>{{ modalTitle() }}</h3><button type="button" class="modal-close" (click)="close()">×</button></div>
           <div class="modal-body">
@@ -270,7 +257,6 @@ const T = {
             @if (error()) { <div class="err" role="alert" id="pplModalError">{{ error() }}</div> }
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline" (click)="close()">إلغاء</button>
             <button type="button" class="btn btn-primary" [id]="saveId" [disabled]="saving()" (click)="save()">{{ e.id ? (kind === 'driver' ? 'حفظ التعديل' : 'حفظ التعديلات') : 'إضافة' }}</button>
           </div>
         </div>
@@ -319,7 +305,8 @@ export class PeoplePage implements OnInit {
   readonly statuses = [{ code: 'active', label: 'نشط' }, { code: 'on_leave', label: 'في إجازة' }, { code: 'resigned', label: 'مستقيل' }, { code: 'retired', label: 'على المعاش' }];
   readonly pageSize = PAGE_SIZE;
   f = { ...EMPTY };
-  readonly dept = signal<string | null>(null);
+  /** التبويب المفتوح: '' = الكل، والصفحة بتفتح عليه على طول */
+  readonly dept = signal<string | null>('');
   readonly step = backStep(() => ({ dept: this.dept() }), (s) => { this.dept.set(s.dept); this.f = { ...EMPTY }; this.page.set(1); void this.load(); });
   readonly boards = signal<Board[]>([]);
   /** مربعات اختيار الصفوف (زي الديسكتوب). من غير «حذف المحدد»: الحذف الجماعي ممنوع */
@@ -342,7 +329,6 @@ export class PeoplePage implements OnInit {
   readonly section = computed(() => { const d = this.dept() || ''; return /^__retired_/.test(d) ? 'retired' : /^__resigned_/.test(d) ? 'resigned' : ''; });
   /** قسم المستقيلين أو المعاشات في صفحة الموظفين: كروت وفلاتر وجدول خاص (employeesInResignedSection) */
   readonly empSection = computed(() => this.kind === 'employee' && !!this.section());
-  readonly deptLabel = computed(() => { const d = this.dept(); if (d === null || d === '') return 'الكل'; return this.boards().find((b) => b.id === d)?.name ?? d; });
   readonly pages = computed(() => Math.max(1, Math.ceil(this.rows().length / PAGE_SIZE)));
   readonly curPage = computed(() => Math.min(this.page(), this.pages()));
   readonly pageRows = computed(() => this.rows().slice((this.curPage() - 1) * PAGE_SIZE, this.curPage() * PAGE_SIZE));
@@ -523,7 +509,6 @@ export class PeoplePage implements OnInit {
     return this.kind === 'employee' ? withDefs(out, this.cf()) : out;
   }
   close() { this.modal.set(false); this.error.set(''); }
-  onOverlay(ev: MouseEvent) { if (ev.target === ev.currentTarget) this.close(); }
 
   async save(confirmDuplicates = false) {
     const e = this.e;

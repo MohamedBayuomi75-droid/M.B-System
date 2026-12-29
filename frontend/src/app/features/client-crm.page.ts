@@ -104,7 +104,7 @@ const API = '/api/v1/client-crm';
     </div>
 
     @if (fo(); as fm) {
-      <div class="modal-overlay" id="crmOppModal" (click)="fo.set(null)">
+      <div class="modal-overlay" id="crmOppModal">
         <div class="modal" style="max-width:640px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>فرصة جديدة</h3><button type="button" class="modal-close" (click)="fo.set(null)">×</button></div>
           <div class="modal-body"><div class="form-grid form-grid-2">
@@ -116,12 +116,12 @@ const API = '/api/v1/client-crm';
             <label>متابعة بتاريخ<input class="input" id="opfNext" type="date" [(ngModel)]="fm.nextFollowUp" /></label>
             <label style="grid-column:1/-1;">ملاحظات<textarea class="input" id="opfNotes" rows="2" [(ngModel)]="fm.notes"></textarea></label>
           </div></div>
-          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="fo.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveOpp" [disabled]="busy()" (click)="saveOpp()">حفظ</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-primary" id="btnSaveOpp" [disabled]="busy()" (click)="saveOpp()">حفظ</button></div>
         </div>
       </div>
     }
     @if (fa(); as fm) {
-      <div class="modal-overlay" id="crmActModal" (click)="fa.set(null)">
+      <div class="modal-overlay" id="crmActModal">
         <div class="modal" style="max-width:560px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>نشاط تواصل</h3><button type="button" class="modal-close" (click)="fa.set(null)">×</button></div>
           <div class="modal-body"><div class="form-grid form-grid-2">
@@ -131,7 +131,7 @@ const API = '/api/v1/client-crm';
             <label>متابعة بتاريخ<input class="input" id="acfNext" type="date" [(ngModel)]="fm.nextDate" /></label>
             <label style="grid-column:1/-1;">الملاحظة *<textarea class="input" id="acfNote" rows="3" [(ngModel)]="fm.note"></textarea></label>
           </div></div>
-          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="fa.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveAct" [disabled]="busy()" (click)="saveAct()">حفظ</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-primary" id="btnSaveAct" [disabled]="busy()" (click)="saveAct()">حفظ</button></div>
         </div>
       </div>
     }`,

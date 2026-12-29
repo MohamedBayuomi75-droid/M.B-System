@@ -179,7 +179,7 @@ const matches = (q: string, fields: unknown[]) => { const t = norm(q).split(/\s+
     </ng-template>
 
     @if (panel(); as p) {
-      <div class="modal-overlay" id="whPanel" (click)="onPanelOverlay($event)">
+      <div class="modal-overlay" id="whPanel">
         <div class="modal modal-wide" style="max-height:90vh;overflow:auto;">
           <div class="modal-header"><h3>{{ panelTitle(p) }}@if (current(); as w) { — {{ w.name }} }</h3><button type="button" class="modal-close" id="whPanelClose" (click)="closePanel()">×</button></div>
           <div class="modal-body"><app-inventory [panel]="p" [warehouse]="loc" [fillAll]="fillAll()" (saved)="load()" /></div>
@@ -217,7 +217,7 @@ const matches = (q: string, fields: unknown[]) => { const t = norm(q).split(/\s+
       </div>
     }
     @if (modal(); as m) {
-      <div class="modal-overlay" id="appModal" (click)="onOverlay($event)">
+      <div class="modal-overlay" id="appModal">
         <div class="modal modal-wide">
           <form id="whModalForm" (ngSubmit)="saveModal()">
             <div class="modal-header"><h3>{{ m.title }}</h3><button type="button" class="modal-close" (click)="close()">×</button></div>
@@ -256,7 +256,7 @@ const matches = (q: string, fields: unknown[]) => { const t = norm(q).split(/\s+
               }
             </div>
             @if (error()) { <div class="err" role="alert" id="whError">{{ error() }}</div> }</div>
-            <div class="modal-footer"><button class="btn btn-outline" type="button" (click)="close()">إلغاء</button><button class="btn btn-primary" type="submit" id="whModalSave" [disabled]="busy()">{{ m.kind === 'adj' ? 'حفظ كمسودة' : 'حفظ' }}</button></div>
+            <div class="modal-footer"><button class="btn btn-primary" type="submit" id="whModalSave" [disabled]="busy()">{{ m.kind === 'adj' ? 'حفظ كمسودة' : 'حفظ' }}</button></div>
           </form>
         </div>
       </div>
@@ -322,7 +322,6 @@ export class WarehousesPage implements OnInit {
   openPanel(p: InvPanel) { this.panel.set(p); }
   panelTitle(p: InvPanel) { return this.actions.find((x) => x[0] === p)![1]; }
   closePanel() { this.fillAll.set(false); this.panel.set(''); void this.load(); }
-  onPanelOverlay(e: MouseEvent) { if (e.target === e.currentTarget) this.closePanel(); }
   current() { return this.locations().find((l) => l.id === this.loc); }
   adjRows() { return this.adjs().filter((a) => !this.loc || a.locationId === this.loc || a.toLocationId === this.loc); }
   units() { return [...new Set([...this.items().map((i) => i.unit).filter(Boolean), 'قطعة', 'متر', 'متر²', 'متر³', 'طن', 'كجم', 'شكارة', 'لتر', 'كرتونة', 'لفة'])] as string[]; }
@@ -402,8 +401,6 @@ export class WarehousesPage implements OnInit {
     this.open('adj', 'طلب تسوية مخزنية', { kind: 'increase', direction: 'in', itemId: this.items()[0].id, locationId: this.locations()[0].id, toLocationId: '', projectId: '', qty: '', reason: '' });
   }
   close() { this.modal.set(null); this.error.set(''); }
-  /** إغلاق بالضغط على الخلفية بس. مابيرجّعش قيمة: Angular بيلغي الحدث (preventDefault) لو المعالج رجّع false */
-  onOverlay(e: MouseEvent) { if (e.target === e.currentTarget) this.close(); }
 
   async saveModal() {
     const m = this.modal(); if (!m) return;

@@ -69,7 +69,7 @@ interface Overview {
     @media (max-width:480px) { .co-cards { grid-template-columns:1fr; } }
     .co-cards .num { line-height:1.5; white-space:nowrap; }
     .co-soft { color:var(--ink-soft); font-size:11.5px; font-weight:400; }
-    .co-cards small { color:var(--ink-soft); font-size:11.5px; } .co-cards .stat-card:nth-child(2) small { color:#e8ddc0; }
+    .co-cards small { color:var(--ink-soft); font-size:11.5px; }
     #caProjects td, #caProjects th { white-space:nowrap; } #caProjects td:first-child { white-space:normal; }
     .co-title { font-size:15px; margin:16px 0 8px; }
     .co-link { background:none; border:0; padding:0; font:inherit; color:inherit; text-decoration:underline; cursor:pointer; text-align:start; }

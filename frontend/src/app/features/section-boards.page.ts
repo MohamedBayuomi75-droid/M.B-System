@@ -68,7 +68,7 @@ export class SectionBoardsPage implements OnInit {
         const lastAt = (id: string) => moves.filter((m) => m.locationId === id || m.toLocationId === id).reduce((d, m) => (String(m.date ?? '') > d ? String(m.date) : d), '');
         cards.splice(home, 1,
           { ...base, label: 'يوميات المخازن', icon: '📒', sub: 'كل حركات الوارد والمنصرف', unit: 'حركة', count: loaded ? moves.length : undefined, query: { tab: 'moves' } },
-          ...this.locations().filter((l) => !l.inactive).map((l) => ({ ...base, key: `loc-${l.id}`, id: null, label: l.name, icon: '🏬', sub: lastAt(l.id) ? `آخر حركة ${dmy(lastAt(l.id))}` : 'مفيش حركة لسه', unit: 'صنف', count: this.stockCount().get(l.id) ?? 0, query: { loc: l.id } })),
+          ...this.locations().filter((l) => !l.inactive).map((l) => ({ ...base, key: `loc-${l.id}`, id: null, label: l.name, icon: '🏬', art: /موقع/.test(l.name) ? 'site' : 'warehouse', sub: lastAt(l.id) ? `آخر حركة ${dmy(lastAt(l.id))}` : 'مفيش حركة لسه', unit: 'صنف', count: this.stockCount().get(l.id) ?? 0, query: { loc: l.id } })),
           { ...base, key: 'warehouses.supply', id: null, label: 'التوريدات', icon: '🚚', sub: 'توريد خامات للعملاء', count: undefined, path: '/warehouses/supply', query: undefined },
           { ...base, key: 'warehouses.items', id: null, label: 'الأصناف', icon: '📦', sub: 'إضافة الأصناف وتعديلها', count: undefined, query: { tab: 'items' } });
       }

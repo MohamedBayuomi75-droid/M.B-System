@@ -60,7 +60,7 @@ const KINDS = [['employee', 'موظف'], ['worker', 'عامل'], ['supervisor', 
     </div>
 
     @if (f(); as fm) {
-      <div class="modal-overlay" id="pfModal" (click)="f.set(null)">
+      <div class="modal-overlay" id="pfModal">
         <div class="modal" style="max-width:600px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>تقييم أداء</h3><button type="button" class="modal-close" (click)="f.set(null)">×</button></div>
           <div class="modal-body"><div class="form-grid form-grid-2">
@@ -76,7 +76,6 @@ const KINDS = [['employee', 'موظف'], ['worker', 'عامل'], ['supervisor', 
             <label style="grid-column:1/-1;">ملاحظات<textarea class="input" id="pfNotes" rows="2" [(ngModel)]="fm.notes"></textarea></label>
           </div></div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline" (click)="f.set(null)">إلغاء</button>
             <button type="button" class="btn btn-primary" id="btnSavePf" [disabled]="busy()" (click)="save()">حفظ</button>
           </div>
         </div>

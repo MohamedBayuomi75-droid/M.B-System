@@ -107,7 +107,7 @@ const norm = (v: unknown) => String(v ?? '').toLowerCase().replace(/[أإآ]/g, 
     } @else if (!error()) { <p>جاري التحميل…</p> }
 
     @if (item; as e) {
-      <div class="modal-overlay" id="sgItemForm" (click)="item = null">
+      <div class="modal-overlay" id="sgItemForm">
         <div class="modal" style="max-width:560px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>{{ e.id ? 'تعديل اقتراح صنف' : 'إضافة اقتراح صنف للمورد' }}</h3><button type="button" class="modal-close" aria-label="إغلاق" (click)="item = null">×</button></div>
           <div class="modal-body">
@@ -121,7 +121,6 @@ const norm = (v: unknown) => String(v ?? '').toLowerCase().replace(/[أإآ]/g, 
           </div>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline" id="li_cancel" (click)="item = null">إلغاء</button>
             <button type="button" class="btn btn-primary" id="li_save" [disabled]="busy()" (click)="saveItem()">حفظ</button>
           </div>
         </div>

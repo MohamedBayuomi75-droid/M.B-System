@@ -53,7 +53,7 @@ const key = () => ({ headers: new HttpHeaders({ 'Idempotency-Key': `ui-${Date.no
     </div>
 
     @if (f(); as fm) {
-      <div class="modal-overlay" id="ccModal" (click)="f.set(null)">
+      <div class="modal-overlay" id="ccModal">
         <div class="modal" style="max-width:680px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>{{ fm.id ? 'تعديل العقد ' + fm.code : 'عقد جديد' }}</h3><button type="button" class="modal-close" (click)="f.set(null)">×</button></div>
           <div class="modal-body"><div class="form-grid form-grid-2">
@@ -70,7 +70,6 @@ const key = () => ({ headers: new HttpHeaders({ 'Idempotency-Key': `ui-${Date.no
             <label style="grid-column:1/-1;">ملاحظات<textarea class="input" id="ccfNotes" rows="2" [(ngModel)]="fm.notes"></textarea></label>
           </div></div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline" (click)="f.set(null)">إلغاء</button>
             <button type="button" class="btn btn-primary" id="btnSaveCc" [disabled]="busy()" (click)="save()">حفظ</button>
           </div>
         </div>
@@ -118,7 +117,7 @@ const key = () => ({ headers: new HttpHeaders({ 'Idempotency-Key': `ui-${Date.no
     }
 
     @if (vo(); as v) {
-      <div class="modal-overlay" id="voModal" (click)="vo.set(null)">
+      <div class="modal-overlay" id="voModal">
         <div class="modal" style="max-width:560px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>أمر تغيير جديد</h3><button type="button" class="modal-close" (click)="vo.set(null)">×</button></div>
           <div class="modal-body"><div class="form-grid form-grid-2">
@@ -129,7 +128,6 @@ const key = () => ({ headers: new HttpHeaders({ 'Idempotency-Key': `ui-${Date.no
             <label style="grid-column:1/-1;">ملاحظة البنود<textarea class="input" id="vofItems" rows="2" [(ngModel)]="v.itemsNote"></textarea></label>
           </div></div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline" (click)="vo.set(null)">إلغاء</button>
             <button type="button" class="btn btn-primary" id="btnSaveVo" [disabled]="busy()" (click)="saveVo()">حفظ كمسودة</button>
           </div>
         </div>

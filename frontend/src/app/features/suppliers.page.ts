@@ -114,7 +114,7 @@ const copy = (s: Supplier): Form => ({ ...s, openingBalance: moneyInput(s.openin
     </div>
 
     @if (adding(); as m) {
-      <div class="modal-overlay" id="modalOverlay" (click)="onOverlay($event)">
+      <div class="modal-overlay" id="modalOverlay">
         <div class="modal wide" role="dialog" aria-modal="true" style="max-width:860px;">
           <form [id]="m.id ? 'supEditForm' : 'supNewForm'" (ngSubmit)="m.id ? save(m) : create()">
             <div class="modal-header"><h3>{{ m.id ? 'تعديل بيانات المورد' : 'إضافة مورد جديد' }}</h3><button type="button" class="modal-close" aria-label="إغلاق" (click)="adding.set(null)">×</button></div>
@@ -147,7 +147,6 @@ const copy = (s: Supplier): Form => ({ ...s, openingBalance: moneyInput(s.openin
               @if (error()) { <div class="err" role="alert" id="supError" style="margin-top:12px;">{{ error() }}</div> }
             </div>
             <div class="modal-footer">
-              <button class="btn btn-outline" type="button" id="m_cancel" (click)="adding.set(null)">إلغاء</button>
               <button class="btn btn-primary" type="submit" [id]="m.id ? 'supSave' : 'm_save'" [disabled]="busy()">{{ m.id ? 'حفظ التعديل' : 'إضافة' }}</button>
             </div>
           </form>
@@ -161,7 +160,6 @@ const copy = (s: Supplier): Form => ({ ...s, openingBalance: moneyInput(s.openin
           <div class="modal-header"><h3>خانة مخصصة جديدة</h3><button type="button" class="modal-close" aria-label="إغلاق" (click)="prompt.set(null)">×</button></div>
           <div class="modal-body"><div class="field"><label for="efPromptInput">اسم الخانة</label><input id="efPromptInput" placeholder="مثال: رقم الشيك" [(ngModel)]="p.label" (keydown.enter)="addField()" /></div></div>
           <div class="modal-footer">
-            <button class="btn btn-outline" type="button" id="efPromptCancel" (click)="prompt.set(null)">إلغاء</button>
             <button class="btn btn-primary" type="button" id="efPromptOk" (click)="addField()">إضافة</button>
           </div>
         </div>
@@ -231,8 +229,6 @@ export class SuppliersPage implements OnInit {
       this.items.set(r.items); this.all.set(r.all); this.obLock.set(r.openingLocked ?? null);
     } catch (e) { if (my === this.seq) this.error.set(errorMessage(e, 'تعذر تحميل الموردين')); }
   }
-  /** إغلاق النافذة بالضغط على الخلفية بس (زي القديمة). مابيرجّعش قيمة: Angular بيلغي الحدث (preventDefault) لو المعالج رجّع false */
-  onOverlay(e: MouseEvent) { if (e.target === e.currentTarget) this.adding.set(null); }
   open(s: Supplier) { this.error.set(''); this.form.set(this.wd(copy(s))); void this.loadStats(s.id); }
   startEdit() { const f = this.form(); if (!f) return; this.error.set(''); this.adding.set({ ...f, extraFields: (f.extraFields ?? []).map((x) => ({ ...x })) }); }
   /** كروت المورد: نفس أرقام صفحات الفواتير والمرتجعات والدفعات لنفس المورد (من السيرفر، عرض بس) */

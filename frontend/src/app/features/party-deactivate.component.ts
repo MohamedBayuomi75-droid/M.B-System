@@ -35,7 +35,7 @@ export class PartyStatusStore {
     @if (store.has(kind(), id())) { <span class="badge badge-muted party-inactive-tag" title="موقوف">موقوف</span> }
     <button type="button" class="icon-btn icon-del btn-deact" [attr.data-id]="id()" [title]="store.has(kind(), id()) ? 'إعادة تفعيل' : 'إيقاف / أرشفة بسبب'" (click)="open($event)">{{ store.has(kind(), id()) ? '♻️' : '🗑️' }}</button>
     @if (show()) {
-      <div class="modal-backdrop" style="position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:100000;display:flex;align-items:center;justify-content:center;" (click)="close($event)">
+      <div class="modal-backdrop" style="position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:100000;display:flex;align-items:center;justify-content:center;" (click)="$event.stopPropagation()">
         <div class="modal party-deact-modal" role="dialog" style="background:#fff;border-radius:12px;padding:18px;max-width:460px;width:92%;" (click)="$event.stopPropagation()">
           <h3 style="margin-top:0;">{{ st()?.inactive ? 'إعادة تفعيل' : 'إيقاف / أرشفة' }} {{ name() }}</h3>
           @if (error()) { <div class="err" role="alert" id="pdError">{{ error() }}</div> }
@@ -74,7 +74,6 @@ export class PartyDeactivateComponent implements OnInit {
     e.stopPropagation(); this.error.set(''); this.reason = ''; this.st.set(null); this.show.set(true);
     try { this.st.set(await firstValueFrom(this.http.get<P>(`/api/v1/party-status/${this.kind()}/${encodeURIComponent(this.id())}`))); } catch (x) { this.error.set(errorMessage(x, 'تعذر التحميل')); }
   }
-  close(e: Event) { e.stopPropagation(); this.show.set(false); }
   async confirm() {
     this.error.set(''); this.busy.set(true);
     const act = this.st()?.inactive ? 'reactivate' : 'deactivate';

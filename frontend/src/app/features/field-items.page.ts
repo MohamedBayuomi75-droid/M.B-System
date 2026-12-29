@@ -102,7 +102,7 @@ const fmtTime = fmtStamp;
     </div>
 
     @if (modal() && opts(); as o) {
-      <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
+      <div class="modal-overlay" id="appModal">
         <div class="modal" role="dialog" aria-modal="true">
           <div class="modal-header"><h3>{{ e.id ? 'تعديل بند ' + e.number : 'بند جديد' }}</h3><button type="button" class="modal-close" (click)="modal.set(false)">×</button></div>
           <div class="modal-body">
@@ -211,12 +211,12 @@ const fmtTime = fmtStamp;
             }
             @if (error()) { <div class="err" role="alert" id="fiModalError">{{ error() }}</div> }
           </div>
-          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="modal.set(false)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveItem" [disabled]="saving()" (click)="save()">{{ e.id ? 'حفظ التعديل' : 'حفظ' }}</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-primary" id="btnSaveItem" [disabled]="saving()" (click)="save()">{{ e.id ? 'حفظ التعديل' : 'حفظ' }}</button></div>
         </div>
       </div>
     }
     @if (detail(); as x) {
-      <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'detail')">
+      <div class="modal-overlay" id="appModal">
         <div class="modal" role="dialog" aria-modal="true" style="max-width:760px;">
           <div class="modal-header"><h3>{{ x.number }} — {{ x.kindLabel }}</h3><button type="button" class="modal-close" (click)="detail.set(null)">×</button></div>
           <div class="modal-body">
@@ -392,8 +392,6 @@ export class FieldItemsPage implements OnInit {
     return h.action === 'created' ? 'اتسجّل' : h.action === 'updated' ? `اتعدّل (${Object.keys(h.changes || {}).length} خانة)` : h.action === 'closed' ? 'اتقفل' : h.action === 'reopened' ? 'اتفتح تاني' : h.action === 'verified' ? 'التحقق من الفعالية' : `${st(h.from_status)} ← ${st(h.to_status)}`;
   }
 
-  /** إغلاق بالضغط على الخلفية بس. مابيرجّعش قيمة: Angular بيلغي الحدث (preventDefault) لو المعالج رجّع false — وده كان بيمنع الـ checkbox */
-  backdrop(ev: Event, which: 'modal' | 'detail') { if (ev.target === ev.currentTarget) { if (which === 'modal') this.modal.set(false); else this.detail.set(null); } }
   private readonly qroute = inject(ActivatedRoute);
   ngOnInit() {
     void this.loadOpts(); void this.load();

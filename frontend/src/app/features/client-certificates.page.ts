@@ -55,7 +55,7 @@ const API = '/api/v1/client-certificates';
     </div>
 
     @if (f(); as fm) {
-      <div class="modal-overlay" id="crModal" (click)="f.set(null)">
+      <div class="modal-overlay" id="crModal">
         <div class="modal" style="max-width:720px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>{{ fm.id ? 'تعديل المستخلص ' + fm.code : 'مستخلص جديد' }}</h3><button type="button" class="modal-close" (click)="f.set(null)">×</button></div>
           <div class="modal-body">
@@ -79,7 +79,6 @@ const API = '/api/v1/client-certificates';
             <p style="font-size:.85em;color:var(--ink-soft);">النسب الضريبية بتتدخل يدويًا وتتعلّم «غير معتمدة» لحد ما المستشار الضريبي يعتمدها. الحساب بيتم عند الحفظ.</p>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline" (click)="f.set(null)">إلغاء</button>
             <button type="button" class="btn btn-primary" id="btnSaveCert" [disabled]="busy()" (click)="save()">حفظ كمسودة</button>
           </div>
         </div>

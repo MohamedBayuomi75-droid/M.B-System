@@ -161,3 +161,8 @@ Date fields keep the icon on the left and the date on the right in every browser
 Expiry tab on the archive board, attachments in equipment and subcontractor cards, attach button in operational rows.
 Accounts entry windows: three fields per row, one large notes box after the fields and a working attachments button.
 One receivables and payments screen and one treasury screen with open tabs, balanced accounts cards, journal total and cost header layout.
+Section boards: a flat drawing on top of every page card, one even grid, the star kept visible and the open-line removed.
+Entry windows: no cancel button in the footer and no closing on an outside click, only the close mark.
+Windows: a terracotta band with the page drawing, a white card over it, field names on the edge of their boxes and a terracotta save button.
+Cards inside pages: a brown band joined to the page header, white cards over it, clearer names and a different symbol per card.
+Section boards become ticket tabs above the table, and every dropdown list takes the same look.

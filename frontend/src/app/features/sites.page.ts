@@ -47,9 +47,9 @@ const key = () => ({ headers: new HttpHeaders({ 'Idempotency-Key': `site-${crypt
       }
 
       @if (f(); as m) {
-        <div class="modal-overlay" id="siteModal" (click)="onOverlay($event)">
+        <div class="modal-overlay" id="siteModal">
           <div class="modal" style="max-width:640px;">
-            <div class="modal-header"><h3 style="margin:0;">{{ m.id ? 'موقع ' + m.code : 'موقع جديد' }}</h3></div>
+            <div class="modal-header"><h3 style="margin:0;">{{ m.id ? 'موقع ' + m.code : 'موقع جديد' }}</h3><button type="button" class="modal-close" (click)="f.set(null)">×</button></div>
             <div class="modal-body" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
               <label style="grid-column:1/-1;">الاسم *<input class="input" id="sfName" [(ngModel)]="m.name" [readonly]="locked()" /></label>
               <label style="grid-column:1/-1;">العنوان<input class="input" id="sfAddress" [(ngModel)]="m.address" [readonly]="locked()" /></label>
@@ -68,7 +68,7 @@ const key = () => ({ headers: new HttpHeaders({ 'Idempotency-Key': `site-${crypt
               @if (m.projectCode) { <p style="grid-column:1/-1;margin:0;">اتحوّل للمشروع <b>{{ m.projectCode }}</b></p> }
               @if (merr()) { <div class="err" role="alert" id="siteFormError" style="grid-column:1/-1;">{{ merr() }}</div> }
             </div>
-            <div class="modal-footer"><button class="btn btn-outline" type="button" (click)="f.set(null)">إغلاق</button>
+            <div class="modal-footer">
               @if (o()?.can.edit || (!m.id && o()?.can.add)) { <button class="btn btn-primary" type="button" id="siteSave" [disabled]="busy()" (click)="save()">حفظ</button> }</div>
           </div>
         </div>
@@ -101,7 +101,6 @@ export class SitesPage implements OnInit {
   }
   openNew() { this.merr.set(''); this.f.set({ name: '', address: '', customerId: '', estValue: '', visitDate: '', notes: '', code: '' }); }
   open(s: R) { this.merr.set(''); this.f.set({ ...s, estValue: s.estValue === '0.000000' ? '' : s.estValue }); }
-  onOverlay(e: MouseEvent) { if (e.target === e.currentTarget) this.f.set(null); }
   private body(m: R) { const b: R = { name: m.name, address: m.address || undefined, customerId: m.customerId || undefined, estValue: String(m.estValue ?? '').trim() || undefined, visitDate: m.visitDate || undefined, notes: m.notes || undefined }; if (!m.id && m.code?.trim()) b.code = m.code.trim(); return b; }
   async save() {
     const m = this.f(); if (!m) return; this.busy.set(true); this.merr.set('');

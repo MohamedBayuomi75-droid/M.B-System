@@ -61,9 +61,9 @@ function pdf(text) {
   const look = await page.evaluate(() => {
     const px = (el) => { const s = getComputedStyle(el), r = el.getBoundingClientRect(); return [Math.round(r.height), s.borderTopLeftRadius].join(); };
     const m = document.querySelector('#docForm > .modal'), h = m.querySelector('.modal-header'), f = m.querySelector('.modal-footer').getBoundingClientRect(), b = m.getBoundingClientRect();
-    return { fields: [...new Set([...m.querySelectorAll('input.input')].map(px))], head: getComputedStyle(h).backgroundImage, color: getComputedStyle(h.querySelector('h3')).color, foot: Math.round(b.bottom - f.bottom), inView: f.bottom <= innerHeight, toggles: /▼/.test(document.body.innerText), date: getComputedStyle(m.querySelector('#docIssue')).content && m.querySelector('#docIssue').dataset.text };
+    return { fields: [...new Set([...m.querySelectorAll('input.input')].map(px))], head: getComputedStyle(m).backgroundImage, color: getComputedStyle(h.querySelector('h3')).color, foot: Math.round(b.bottom - f.bottom), inView: f.bottom <= innerHeight, toggles: /▼/.test(document.body.innerText), date: getComputedStyle(m.querySelector('#docIssue')).content && m.querySelector('#docIssue').dataset.text };
   });
-  eq(look.fields.join('|'), '40,10px', 'الخانات 40px بحواف 10px'); ok(/rgb\(43, 38, 32\)/.test(look.head) && look.color === 'rgb(255, 255, 255)', 'هيدر النافذة داكن', look);
+  eq(look.fields.join('|'), '46,14px', 'الخانات 46px بحواف 14px'); ok(/rgb\(163, 76, 44\)/.test(look.head) && look.color === 'rgb(255, 255, 255)', 'شريط النافذة تيراكوتا', look);
   ok(look.foot <= 1 && look.inView && !look.toggles, 'الفوتر ثابت تحت ومفيش ▼', look); eq(look.date, '1/12/2026', 'التاريخ يوم/شهر/سنة بأرقام إنجليزي');
   await shot('03-modal-upload');
   await page.click('#docSave'); await page.waitForSelector('#docForm', { state: 'detached' }); await page.waitForSelector('#docTable tbody tr[data-doc]');

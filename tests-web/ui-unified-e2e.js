@@ -38,8 +38,8 @@ const range = (n, f) => Array.from({ length: n }, (_, i) => f(i));
     ok(h.t >= m.t && f.b <= m.b + 1 && f.h > 30, `${name}: العنوان فوق وأزرار الحفظ ظاهرة تحت`);
     eq(await page.evaluate(() => [getComputedStyle(document.documentElement).overflowY, getComputedStyle(document.querySelector('.modal .modal-body')).overflowY]), ['hidden', 'auto'], `${name}: الصفحة واقفة والجسم بس بيتحرك`);
     const x = await box('.modal .modal-close'); ok(x.l < (m.l + m.r) / 2, `${name}: زر الإغلاق على الشمال`);
-    const odd = await page.evaluate(() => [...document.querySelectorAll('.modal .modal-body :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]), .mbx > button, .mbs-tr)')].filter((e) => e.offsetWidth > 2 && !e.closest('td, .inv-lines, .pay-inv-row')).filter((e) => Math.abs(e.offsetHeight - 40) > 1 || getComputedStyle(e).borderTopLeftRadius !== '10px').map((e) => e.id || e.className));
-    eq(odd, [], `${name}: كل الخانات 40px و10px`);
+    const odd = await page.evaluate(() => [...document.querySelectorAll('.modal .modal-body :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]), .mbx > button, .mbs-tr)')].filter((e) => e.offsetWidth > 2 && !e.closest('td, .inv-lines, .pay-inv-row')).filter((e) => Math.abs(e.offsetHeight - 46) > 1 || getComputedStyle(e).borderTopLeftRadius !== '14px').map((e) => e.id || e.className));
+    eq(odd, [], `${name}: كل الخانات 46px و14px`);
   }
 
   console.log('[القوايم المنسدلة] شكل واحد ومابتتقصّش');

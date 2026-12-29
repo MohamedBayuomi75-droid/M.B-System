@@ -48,7 +48,7 @@ function previewNet(status: string, wage: number, days: number, ded: number) {
 
 /**
  * اليوميات — بنفس شكل الواجهة القديمة (DEC-0093، DEC-0135): renderWorkerAttendancePage وopenWorkerAttModal وopenWattDaySitesModal (pages-worker-attendance.js).
- * لوحات الأنواع ← الأقسام ← الجدول الشهري (الفترة، والكروت، والفلاتر، والعلامة لكل يوم، و⚑ لأكتر من موقع) ← النافذة.
+ * تبويبات الفئات والأقسام فوق الجدول الشهري (الفترة، والكروت، والفلاتر، والعلامة لكل يوم، و⚑ لأكتر من موقع) ← النافذة.
  * الأشخاص والسجلات والحفظ من السيرفر بنفس الدوال القديمة (tests-merge/phase82.js). **المستحق بالحساب الجديد (DEC-0129/0130)**، ومعاه تقرير الفرق
  * عن القديم (د-2)، وقايمة المراجعة (DEC-0133). الأجر والمستحق مابيظهروش من غير صلاحيتهم (DEC-0134). يوميات المعدات من جدول المعدات (/app/equipment) والتصدير من الشاشة الكاملة.
  */
@@ -56,47 +56,10 @@ function previewNet(status: string, wage: number, days: number, ded: number) {
   selector: 'app-worker-attendance',
   imports: [FormsModule, RouterLink, PageToolsComponent],
   template: `
-    @if (!tab()) {
-      <div class="page">
-        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-          <div><h2 class="page-title" style="margin:0;">اليوميات</h2><p class="page-sub" style="margin:4px 0 0;">اختر فئة — الأقسام مرتبطة بصفحات الناس والمعدات</p></div>
-          <div class="btn-row"><span class="page-export-bar" style="display:inline-flex;gap:6px;"></span></div>
-        </div>
-        <div class="board-grid exp-kind-boards" id="dlKinds">
-          @for (b of boards().kinds; track b.id) {
-            <button type="button" class="board-card dailies-kind-board" [attr.data-dailies-tab]="b.id" (click)="enterTab(b.id)">
-              <div class="board-card-icon">{{ b.icon }}</div><div class="board-card-title">{{ b.label }}</div>
-              <div class="board-card-meta"><span>{{ b.count }} سجل</span><span>{{ b.depts }} قسم</span></div>
-            </button>
-          }
-          <a class="board-card dailies-kind-board" data-dailies-tab="equipment" routerLink="/equipment" [queryParams]="{ view: 'daily' }" title="جدول كشف أيام المعدات (DEC-0139)">
-            <div class="board-card-icon">🛻</div><div class="board-card-title">المعدات والمركبات</div><div class="board-card-meta"><span>جدول كشف الأيام</span></div>
-          </a>
-        </div>
-      </div>
-    } @else if (dept() === null) {
-      <div class="page">
-        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-          <div>
-            <button type="button" class="btn btn-outline btn-sm" id="btnDailiesBackKinds" (click)="tab.set(''); load()">← كل اليوميات</button>
-            <h2 class="page-title" style="margin:10px 0 0;">{{ t().label }}</h2>
-            <p class="page-sub" style="margin:4px 0 0;">أقسام مرتبطة بصفحة {{ t().label }} — اضغط لوحة للعرض</p>
-          </div>
-        </div>
-        <div class="board-grid exp-sec-boards" id="dlDepts">
-          @for (d of boards().depts[tab()] || []; track d.id) {
-            <button type="button" class="board-card dailies-dept-board" [attr.data-dailies-dept]="d.id" (click)="enterDept(d.id)">
-              <div class="board-card-icon">{{ d.id ? '📁' : '📂' }}</div><div class="board-card-title">{{ d.name }}</div><div class="board-card-meta"><span>{{ d.count }} سجل</span></div>
-            </button>
-          }
-        </div>
-      </div>
-    } @else {
       <div class="page">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
           <div>
-            <button type="button" class="btn btn-outline btn-sm" id="btnDailiesBackDepts" (click)="dept.set(null)">← الأقسام</button>
-            <h2 class="page-title" style="margin:10px 0 0;">اليوميات — {{ t().label }}</h2>
+            <h2 class="page-title" style="margin:0;">اليوميات</h2>
             <p class="page-sub" style="margin:4px 0 0;">جدول شهري — علامة ✓ تحت اليوم · اضغط للتعديل</p>
           </div>
           <div class="btn-row page-header-actions" style="display:flex;flex-wrap:nowrap;gap:8px;align-items:center;">
@@ -104,6 +67,21 @@ function previewNet(status: string, wage: number, days: number, ded: number) {
             <button type="button" class="btn btn-outline" id="btnDlReview" (click)="openReview()">🔎 مراجعة اليوميات @if (reviewCount()) { ({{ reviewCount() }}) }</button>
             @if (canAdd) { <button type="button" class="btn btn-primary" id="btnAddWatt" (click)="openEdit(null)">+ تسجيل يومية</button> }
           </div>
+        </div>
+        <div class="board-grid tk-tabs" id="dlKinds" role="tablist" aria-label="الفئات">
+          @for (b of boards().kinds; track b.id) {
+            <button type="button" role="tab" class="board-card dailies-kind-board" [class.on]="b.id === tab()" [attr.aria-selected]="b.id === tab()" [attr.data-dailies-tab]="b.id" (click)="enterTab(b.id)">
+              <div class="board-card-title">{{ b.label }}</div><div class="board-card-meta"><span>{{ b.count }} سجل</span></div>
+            </button>
+          }
+          <a class="board-card dailies-kind-board" data-dailies-tab="equipment" routerLink="/equipment" [queryParams]="{ view: 'daily' }" title="جدول كشف أيام المعدات (DEC-0139)">
+            <div class="board-card-title">المعدات والمركبات</div><div class="board-card-meta"><span>جدول كشف الأيام</span></div>
+          </a>
+        </div>
+        <div class="board-grid tk-secs" id="dlDepts" role="tablist" aria-label="الأقسام">
+          @for (d of boards().depts[tab()] || []; track d.id) {
+            <button type="button" role="tab" class="board-card dailies-dept-board" [class.on]="d.id === dept()" [attr.aria-selected]="d.id === dept()" [attr.data-dailies-dept]="d.id" (click)="enterDept(d.id)"><span class="board-card-title">{{ d.name }}</span><span class="board-card-meta">{{ d.count }} سجل</span></button>
+          }
         </div>
         <div class="sc-row" id="dlCards">
           <div class="sc-card"><span class="sc-ico">👥</span><div class="sc-body"><div class="sc-num">{{ fmtNum(g().cards.people) }}</div><div class="sc-lbl">عدد {{ tab() === 'supervisors' ? 'المشرفين' : tab() === 'drivers' ? 'السائقين' : 'العمال' }}</div></div></div>
@@ -163,10 +141,9 @@ function previewNet(status: string, wage: number, days: number, ded: number) {
           </div>
         </div>
       </div>
-    }
 
     @if (modal() && opts(); as o) {
-      <div class="modal-overlay" id="appModal" (click)="$event.target === $event.currentTarget && close()">
+      <div class="modal-overlay" id="appModal">
         <div class="modal" role="dialog" aria-modal="true">
           <div class="modal-header"><h3>{{ e.id ? 'تعديل يومية' : 'تسجيل يومية' }}</h3><button type="button" class="modal-close" (click)="close()">×</button></div>
           <div class="modal-body">
@@ -196,7 +173,6 @@ function previewNet(status: string, wage: number, days: number, ded: number) {
             @if (error()) { <div class="err" role="alert" id="dlModalError">{{ error() }}</div> }
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline" (click)="close()">إلغاء</button>
             @if (e.id && canDelete) { <button type="button" class="btn btn-outline" id="btnDelWattModal" style="color:var(--debt);" (click)="askDelete()">حذف</button> }
             <button type="button" class="btn btn-outline" id="btnSaveWattMore" title="حفظ هذه اليومية وتسجيل موقع آخر لنفس اليوم" [disabled]="saving()" (click)="save(true)">حفظ + موقع آخر لنفس اليوم</button>
             <button type="button" class="btn btn-primary" id="btnSaveWatt" [disabled]="saving()" (click)="save(false)">{{ e.id ? 'حفظ التعديل' : 'تسجيل' }}</button>
@@ -263,7 +239,8 @@ export class WorkerAttendancePage implements OnInit {
   readonly statuses: Opt[] = [{ code: 'present', label: 'حاضر' }, { code: 'absent', label: 'غائب' }, { code: 'late', label: 'متأخر' }, { code: 'half', label: 'نصف يوم' }, { code: 'holiday', label: 'عطلة' }];
   readonly statusesByLabel = this.statuses.slice().sort((a, b) => a.label.localeCompare(b.label, 'ar', { sensitivity: 'base' }));
   readonly tab = signal('');
-  readonly dept = signal<string | null>(null);
+  /** التبويب المفتوح: '' = الكل، والصفحة بتفتح عليه على طول */
+  readonly dept = signal<string | null>('');
   readonly boards = signal<{ kinds: P[]; depts: Record<string, P[]> }>({ kinds: [], depts: {} });
   readonly g = signal<P>({ rows: [], dates: [], cards: { people: 0, days: '0', pay: null, multi: '0' }, wages: false, options: { projects: [], sites: [], supervisors: [] } });
   readonly diff = signal<P | null>(null);
@@ -292,13 +269,13 @@ export class WorkerAttendancePage implements OnInit {
   ngOnInit() {
     void this.load();
     const q = this.qroute.snapshot.queryParamMap; // 11.2: من لوحة الإدارة — جدول العمال (كل الأقسام) بنفس الفترة والمشروع
-    if (q.get('from') || q.get('to')) { this.f.from = q.get('from') || ''; this.f.to = q.get('to') || ''; this.f.project = q.get('project') || ''; this.enterTab('workers'); this.enterDept(''); }
+    if (q.get('from') || q.get('to')) { this.f.from = q.get('from') || ''; this.f.to = q.get('to') || ''; this.f.project = q.get('project') || ''; this.enterTab('workers'); }
   }
   async load() {
     this.error.set('');
-    try { this.boards.set(await firstValueFrom(this.http.get<P>('/api/v1/dailies/boards'))); } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); }
+    try { this.boards.set(await firstValueFrom(this.http.get<P>('/api/v1/dailies/boards'))); const first = this.boards().kinds[0]; if (!this.tab() && first) this.enterTab(first['id']); } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); }
   }
-  enterTab(id: string) { this.tab.set(id); this.dept.set(null); }
+  enterTab(id: string) { if (id !== 'workers') this.f.supervisorId = ''; this.tab.set(id); this.enterDept(''); }
   enterDept(id: string) { this.dept.set(id); this.page.set(1); void this.loadGrid(); }
   clear() { this.f = { from: '', to: '', supervisorId: '', project: '', site: '', status: '', q: '' }; this.reload(); }
   reload(debounce = false) {
@@ -394,7 +371,7 @@ export class WorkerAttendancePage implements OnInit {
     try {
       if (e['id']) await firstValueFrom(this.http.patch(`/api/v1/dailies/${encodeURIComponent(e['id'])}`, { ...body, rev: e['rev'] }));
       else await firstValueFrom(this.http.post('/api/v1/dailies', body, { headers: new HttpHeaders({ 'Idempotency-Key': `dl-${crypto.randomUUID()}` }) }));
-      this.close(); this.toast.show('تم الحفظ'); await this.loadGrid();
+      this.close(); this.toast.show('تم الحفظ'); void this.load(); await this.loadGrid();
       if (addAnother) await this.openEdit(null, { kind: body['personType'], id: body['personId'], date: body['date'] });
     } catch (err) { const m = errorMessage(err, 'تعذّر الحفظ'); this.toast.show(m); this.error.set(m); } finally { this.saving.set(false); }
   }
@@ -405,7 +382,7 @@ export class WorkerAttendancePage implements OnInit {
     this.delOpen.set(null);
     try {
       await firstValueFrom(this.http.delete(`/api/v1/dailies/${encodeURIComponent(t.id)}`, { params: new HttpParams().set('rev', String(t.rev)) }));
-      this.close(); this.dayView.set(null); this.toast.show('تم الحذف'); await this.loadGrid();
+      this.close(); this.dayView.set(null); this.toast.show('تم الحذف'); void this.load(); await this.loadGrid();
       if (t.dv && t.dv.rows.length > 1) await this.openDay({ kind: t.dv.kind, id: t.dv.id, name: t.dv.name }, t.dv.date);
     } catch (err) { const m = errorMessage(err, 'تعذّر الحذف'); this.toast.show(m); this.error.set(m); }
   }

@@ -39,7 +39,7 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
 
 /**
  * المعدات والمركبات — بنفس شكل الواجهة القديمة (DEC-0093، DEC-0139): renderEquipmentPage وopenEquipmentModal وrenderEquipmentDailyGrid
- * وopenEquipmentDailyModal (pages-equipment.js). لوحات الأقسام ← القايمة (الكروت، والفلاتر، والجدول بتخطيط الأعمدة المحفوظ) ← النافذة؛
+ * وopenEquipmentDailyModal (pages-equipment.js). تبويبات الأقسام فوق القايمة (الكروت، والفلاتر، والجدول بتخطيط الأعمدة المحفوظ) ← النافذة؛
  * و«📅» ← الجدول الشهري ونافذة اليومية. القايمة والحفظ والتكلفة من السيرفر بنفس الدوال القديمة (tests-merge/phase87.js).
  * **التكلفة بالحساب الجديد (DEC-0140)** والقديم جنبها. صفحة المعدة وكشف الأيام والوقود والصيانة والإجراءات الجماعية والتصدير والحذف من الشاشة الكاملة.
  */
@@ -97,27 +97,10 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
           </table></div>
         }
       </div>
-    } @else if (dept() === null) {
-      <div class="page">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;"><div><h2 class="page-title" style="margin:0;">المعدات والمركبات</h2></div></div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;" class="entity-dept-boards" id="eqBoards">
-          @for (b of boards(); track b.id) {
-            <button type="button" class="board-card entity-dept-board" [attr.data-dept]="b.id" style="cursor:pointer;text-align:right;" (click)="step.push(() => enter(b.id))">
-              <div class="board-card-icon" style="font-size:28px;margin-bottom:6px;">{{ b.icon }}</div>
-              <div class="num" style="font-size:22px;">{{ b.count }}</div>
-              <div class="lbl" style="font-size:15px;font-weight:800;color:var(--ink);">{{ b.name }}</div>
-              <div style="font-size:12px;color:var(--ink-soft);margin-top:6px;">اضغط للدخول</div>
-            </button>
-          }
-        </div>
-      </div>
     } @else {
       <div class="page">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
           <div>
-            <div style="margin-bottom:10px;display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
-              <span style="font-weight:700;font-size:14px;color:var(--ink-soft);">{{ deptLabel() }}</span>
-            </div>
             <h2 class="page-title" style="margin:0;">المعدات والمركبات</h2>
           </div>
           <div class="btn-row">
@@ -126,6 +109,13 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
             @if (dept() === ext) { <button type="button" class="btn btn-green-strong" id="btnAddExtCar" [disabled]="!canAdd" (click)="openEdit(null)">+ إضافة سيارة خارجية</button> }
             @else { <button type="button" class="btn btn-primary" id="btnAddEquip" [disabled]="!canAdd" (click)="openEdit(null)">+ إضافة معدة</button> }
           </div>
+        </div>
+        <div class="entity-dept-boards tk-tabs" id="eqBoards" role="tablist" aria-label="الأقسام">
+          @for (b of boards(); track b.id) {
+            <button type="button" role="tab" class="board-card entity-dept-board" [class.on]="b.id === (dept() ?? '')" [attr.aria-selected]="b.id === (dept() ?? '')" [attr.data-dept]="b.id" (click)="step.push(() => enter(b.id))">
+              <div class="num">{{ b.count }}</div><div class="lbl">{{ b.name }}</div>
+            </button>
+          }
         </div>
         <div class="sc-row" id="eqCards">
           @for (c of cards(); track c.label) {
@@ -180,7 +170,7 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
     }
 
     @if (modal() && opts(); as o) {
-      <div class="modal-overlay" id="appModal" (click)="$event.target === $event.currentTarget && close()">
+      <div class="modal-overlay" id="appModal">
         <div class="modal" role="dialog" aria-modal="true">
           <div class="modal-header"><h3>{{ e.id ? 'تعديل مركبة' : 'إضافة مركبة' }}</h3><button type="button" class="modal-close" (click)="close()">×</button></div>
           <div class="modal-body">
@@ -204,7 +194,7 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
             @if (e.id) { <div id="eqDocs" class="rec-docs"><app-attachments collection="equipment" [recordId]="e.id" [canEdit]="canEdit" /></div> }
             @if (error()) { <div class="err" role="alert" id="eqModalError">{{ error() }}</div> }
           </div>
-          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="close()">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveEq" [disabled]="saving()" (click)="save()">{{ e.id ? 'حفظ التعديلات' : 'إضافة' }}</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-primary" id="btnSaveEq" [disabled]="saving()" (click)="save()">{{ e.id ? 'حفظ التعديلات' : 'إضافة' }}</button></div>
         </div>
       </div>
     }
@@ -217,7 +207,7 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
       </div>
     }
     @if (dmodal() && opts(); as o) {
-      <div class="modal-overlay" id="appModal" (click)="$event.target === $event.currentTarget && dmodal.set(false)">
+      <div class="modal-overlay" id="appModal">
         <div class="modal" role="dialog" aria-modal="true">
           <div class="modal-header"><h3>{{ d.id ? 'تعديل يومية معدة' : 'يومية تشغيل معدة' }}</h3><button type="button" class="modal-close" (click)="dmodal.set(false)">×</button></div>
           <div class="modal-body">
@@ -241,7 +231,7 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
             @if (d.id) { <div id="edDocs" class="rec-docs"><app-attachments collection="equipmentDaily" [recordId]="d.id" [canEdit]="canEdit" /></div> }
             @if (error()) { <div class="err" role="alert" id="edError">{{ error() }}</div> }
           </div>
-          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="dmodal.set(false)">إلغاء</button>@if (d.id && canDelDaily) { <button type="button" class="btn btn-outline" id="btnDelEd" style="color:var(--debt);" (click)="del.set({ id: d.id, rev: d.rev })">حذف</button> }<button type="button" class="btn btn-primary" id="btnSaveEd" [disabled]="saving()" (click)="saveDaily()">{{ d.id ? 'حفظ التعديل' : 'حفظ اليومية' }}</button></div>
+          <div class="modal-footer">@if (d.id && canDelDaily) { <button type="button" class="btn btn-outline" id="btnDelEd" style="color:var(--debt);" (click)="del.set({ id: d.id, rev: d.rev })">حذف</button> }<button type="button" class="btn btn-primary" id="btnSaveEd" [disabled]="saving()" (click)="saveDaily()">{{ d.id ? 'حفظ التعديل' : 'حفظ اليومية' }}</button></div>
         </div>
       </div>
     }
@@ -267,7 +257,8 @@ export class EquipmentPage implements OnInit {
   readonly eqKeys = EQ_FIELDS.map((x) => x.id); readonly eqLabel = EQ_LABEL;
   readonly months = Array.from({ length: 12 }, (_, i) => ({ n: i + 1, l: ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'][i] }));
   readonly view = signal<'list' | 'daily'>('list');
-  readonly dept = signal<string | null>(null);
+  /** التبويب المفتوح: '' = الكل، والصفحة بتفتح عليه على طول */
+  readonly dept = signal<string | null>('');
   readonly step = backStep(() => ({ dept: this.dept(), view: this.view() }), (s) => { this.dept.set(s.dept); this.view.set(s.view); this.f = { ...EMPTY }; this.page.set(1); void this.load(); });
   readonly boards = signal<Board[]>([]);
   readonly cards = signal<Card[]>([]);
@@ -282,7 +273,6 @@ export class EquipmentPage implements OnInit {
   readonly opts = signal<P | null>(null);
   readonly dup = signal<{ hard: boolean; title: string; message: string } | null>(null);
   readonly del = signal<{ id: string; rev: number } | null>(null);
-  readonly deptLabel = computed(() => { const d = this.dept(); if (d === null || d === '') return 'الكل'; return this.boards().find((b) => b.id === d)?.name ?? d; });
   readonly pages = computed(() => Math.max(1, Math.ceil(this.rows().length / PAGE_SIZE)));
   readonly curPage = computed(() => Math.min(this.page(), this.pages()));
   readonly pageRows = computed(() => this.rows().slice((this.curPage() - 1) * PAGE_SIZE, this.curPage() * PAGE_SIZE));

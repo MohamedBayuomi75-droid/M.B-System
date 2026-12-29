@@ -82,7 +82,7 @@ const OTHER_TYPES = ['ضمان أعمال صيانة', 'ضمان نهائي', '�
     </div>
 
     @if (f(); as fm) {
-      <div class="modal-overlay" id="gaModal" (click)="f.set(null)">
+      <div class="modal-overlay" id="gaModal">
         <div class="modal" style="max-width:960px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>{{ fm.id ? 'تعديل ' + fm.code : 'خطاب ضمان جديد' }}</h3><button type="button" class="modal-close" (click)="f.set(null)">×</button></div>
           <div class="modal-body">
@@ -117,7 +117,6 @@ const OTHER_TYPES = ['ضمان أعمال صيانة', 'ضمان نهائي', '�
             <p class="page-sub gx-hint">لو فيه غطاء أو عمولة: الخطاب بيستنى اعتماد مستخدم تاني، والقيد بيترحّل مع الاعتماد. من غيرهم بيتسجّل ساري على طول.</p>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline" (click)="f.set(null)">إلغاء</button>
             <button type="button" class="btn btn-primary" id="btnSaveGar" [disabled]="busy() || !!early(fm)" (click)="save()">حفظ</button>
           </div>
         </div>
@@ -125,7 +124,7 @@ const OTHER_TYPES = ['ضمان أعمال صيانة', 'ضمان نهائي', '�
     }
 
     @if (act(); as a) {
-      <div class="modal-overlay" id="gaActModal" (click)="act.set(null)">
+      <div class="modal-overlay" id="gaActModal">
         <div class="modal" style="max-width:720px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>{{ a.title }} — {{ a.g.code }}</h3><button type="button" class="modal-close" (click)="act.set(null)">×</button></div>
           <div class="modal-body">
@@ -146,7 +145,6 @@ const OTHER_TYPES = ['ضمان أعمال صيانة', 'ضمان نهائي', '�
             <label class="gx-f fx-notes">{{ a.kind === 'seize' ? 'السبب *' : 'ملاحظات' }}<textarea class="input" id="gaaNote" rows="4" [(ngModel)]="a.note"></textarea></label>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline" (click)="act.set(null)">إلغاء</button>
             <button type="button" class="btn btn-primary" id="btnGaAct" [disabled]="busy()" (click)="runAction()">تأكيد</button>
           </div>
         </div>

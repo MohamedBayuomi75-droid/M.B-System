@@ -176,7 +176,7 @@ const COST_DOC_TABS: Tab[] = [...COST_TABS, { id: 'gx', label: 'سندات ال�
     </div>
 
       @if (gxf(); as fm) {
-      <div class="modal-overlay" id="gxModal" (click)="gxf.set(null)">
+      <div class="modal-overlay" id="gxModal">
         <div class="modal" style="max-width:960px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>{{ fm.id ? 'تعديل' : 'إضافة' }} {{ side() === 'cost' ? 'تكلفة' : 'مصروف' }}</h3><button type="button" class="modal-close" (click)="gxf.set(null)">×</button></div>
           <div class="modal-body">
@@ -257,7 +257,6 @@ const COST_DOC_TABS: Tab[] = [...COST_TABS, { id: 'gx', label: 'سندات ال�
             <datalist id="gxPeople">@for (n of gxo()?.people ?? []; track n) { <option [value]="n"></option> }</datalist>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline" (click)="gxf.set(null)">إلغاء</button>
             <button type="button" class="btn btn-outline" id="btnGxSave" [disabled]="busy()" (click)="gxSave()">حفظ كمسودة</button>
             <button type="button" class="btn btn-primary" id="btnGxSaveSend" [disabled]="busy()" (click)="gxSave(true)">حفظ وإرسال للاعتماد</button>
           </div>
@@ -266,7 +265,7 @@ const COST_DOC_TABS: Tab[] = [...COST_TABS, { id: 'gx', label: 'سندات ال�
     }
 
     @if (gxrf(); as rf) {
-      <div class="modal-overlay" id="gxrModal" (click)="gxrf.set(null)">
+      <div class="modal-overlay" id="gxrModal">
         <div class="modal" style="max-width:860px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>مصروف متكرر شهرياً</h3><button type="button" class="modal-close" (click)="gxrf.set(null)">×</button></div>
           <div class="modal-body"><div class="form-grid">
@@ -278,12 +277,12 @@ const COST_DOC_TABS: Tab[] = [...COST_TABS, { id: 'gx', label: 'سندات ال�
             @if (rf.payMethod === 'credit') { <label>حساب الالتزام *<select class="input" id="gxrCredit" [(ngModel)]="rf.creditAccountId"><option value="">— اختر —</option>@for (a of gxo()?.creditAccounts ?? []; track a.id) { <option [value]="a.id">{{ a.code }} — {{ a.name }}</option> }</select></label> }
             <label [style.grid-column]="rf.payMethod === 'credit' ? '1 / -1' : null">البيان *<input class="input" id="gxrDesc" [(ngModel)]="rf.description" /></label>
           </div><p style="font-size:12px;color:var(--ink-soft);">بيتولّد مسودة لكل شهر بإجراء «ولّد مسودات الشهر»، ولازم تتبعت وتتعتمد زي أي مصروف.</p></div>
-          <div class="modal-footer"><button type="button" class="btn btn-primary" id="btnGxrSave" [disabled]="busy()" (click)="gxRecSave()">حفظ</button><button type="button" class="btn btn-outline" (click)="gxrf.set(null)">إلغاء</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-primary" id="btnGxrSave" [disabled]="busy()" (click)="gxRecSave()">حفظ</button></div>
         </div>
       </div>
     }
     @if (gxbf(); as bf) {
-      <div class="modal-overlay" id="gxbModal" (click)="gxbf.set(null)">
+      <div class="modal-overlay" id="gxbModal">
         <div class="modal" style="max-width:1080px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>إدخال مجمّع — {{ side() === 'cost' ? 'تكاليف' : 'مصروفات' }}</h3><button type="button" class="modal-close" (click)="gxbf.set(null)">×</button></div>
           <div class="modal-body">
@@ -304,12 +303,12 @@ const COST_DOC_TABS: Tab[] = [...COST_TABS, { id: 'gx', label: 'سندات ال�
             <button type="button" class="btn btn-outline btn-sm" id="btnGxbAdd" (click)="bf.rows.push(gxbRow())">+ سطر</button>
             <p style="font-size:12px;color:var(--ink-soft);margin:8px 0 0;">كل سطر بيتحفظ مسودة لوحده{{ side() === 'cost' ? ' على المشروع أو المركز المختار' : ' على الإدارة العامة' }}، والسطور بتتحفظ كلها أو ولا واحد. الدفع الآجل والمرفقات من نافذة الإضافة العادية.</p>
           </div>
-          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="gxbf.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnGxbSave" [disabled]="busy()" (click)="gxBatchSave()">حفظ المسودات</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-primary" id="btnGxbSave" [disabled]="busy()" (click)="gxBatchSave()">حفظ المسودات</button></div>
         </div>
       </div>
     }
     @if (gxd(); as x) {
-      <div class="modal-overlay" id="gxDetail" (click)="gxd.set(null)">
+      <div class="modal-overlay" id="gxDetail">
         <div class="modal" style="max-width:760px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>مصروف {{ x.code || '(مسودة)' }} — <span id="gxDetStatus">{{ x.status }}</span></h3><button type="button" class="modal-close" (click)="gxd.set(null)">×</button></div>
           <div class="modal-body">

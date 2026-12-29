@@ -85,7 +85,7 @@ export function mulDec(a: string, b: string): string {
     </div>
 
     @if (f(); as fm) {
-      <div class="modal-overlay" id="flModal" (click)="f.set(null)">
+      <div class="modal-overlay" id="flModal">
         <div class="modal" style="max-width:640px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>صرف وقود</h3><button type="button" class="modal-close" (click)="f.set(null)">×</button></div>
           <div class="modal-body"><div class="form-grid form-grid-2">
@@ -101,7 +101,6 @@ export function mulDec(a: string, b: string): string {
             <label style="grid-column:1/-1;">ملاحظات<textarea class="input" id="flNotes" rows="3" [(ngModel)]="fm.notes"></textarea></label>
           </div></div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline" (click)="f.set(null)">إلغاء</button>
             <button type="button" class="btn btn-primary" id="btnSaveFl" [disabled]="busy()" (click)="save()">حفظ</button>
           </div>
         </div>

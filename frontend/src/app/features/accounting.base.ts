@@ -49,7 +49,7 @@ const GL_TITLES: Record<Tab, string> = { accounts: 'دليل الحسابات', 
 /** النوافذ المشتركة (دليل الحسابات، مركز تكلفة، قيد، تفاصيل القيد، خزنة، دفعة ترحيل، قفل/فتح فترة) */
 export const GL_MODALS = `
     @if (modal() === 'account') {
-      <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
+      <div class="modal-overlay" id="appModal">
         <div class="modal" role="dialog" aria-modal="true">
           <div class="modal-header"><h3>{{ e.id ? 'تعديل الحساب ' + e.code : (e.parentId ? 'حساب فرعي تحت ' + e.parentLabel : 'حساب رئيسي') }}</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
           <div class="modal-body"><div class="form-grid form-grid-2">
@@ -61,12 +61,12 @@ export const GL_MODALS = `
             <label class="gx-f fx-notes">ملاحظات<textarea class="input" id="glFDesc" rows="4" placeholder="اختياري" [(ngModel)]="e.description"></textarea></label>
           </div>
           @if (error()) { <div class="err" role="alert" id="glModalError">{{ error() }}</div> }</div>
-          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="modal.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveAcc" [disabled]="saving()" (click)="saveAccount()">حفظ</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-primary" id="btnSaveAcc" [disabled]="saving()" (click)="saveAccount()">حفظ</button></div>
         </div>
       </div>
     }
     @if (modal() === 'cc') {
-      <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
+      <div class="modal-overlay" id="appModal">
         <div class="modal" role="dialog" aria-modal="true">
           <div class="modal-header"><h3>{{ e.id ? 'تعديل مركز التكلفة ' + e.code : 'مركز تكلفة جديد' }}</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
           <div class="modal-body"><div class="form-grid form-grid-2">
@@ -78,12 +78,12 @@ export const GL_MODALS = `
             } @else { <label style="align-self:end;"><input type="checkbox" id="glCcActive" [(ngModel)]="e.active"> شغّال</label> }
           </div>
           @if (error()) { <div class="err" role="alert" id="glModalError">{{ error() }}</div> }</div>
-          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="modal.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveCc" [disabled]="saving()" (click)="saveCc()">حفظ</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-primary" id="btnSaveCc" [disabled]="saving()" (click)="saveCc()">حفظ</button></div>
         </div>
       </div>
     }
     @if (modal() === 'journal' && jopts(); as o) {
-      <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
+      <div class="modal-overlay" id="appModal">
         <div class="modal" role="dialog" aria-modal="true" style="max-width:1160px;">
           <div class="modal-header"><h3>{{ e.id ? 'تعديل قيد (مسودة)' : 'قيد جديد' }}</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
           <div class="modal-body">
@@ -116,12 +116,12 @@ export const GL_MODALS = `
             <app-record-files collection="gl-journals" [recordId]="e.id" [files]="files" [canEdit]="session.can('gl.journals', 'edit')" inputId="glJFile" />
             @if (error()) { <div class="err" role="alert" id="glModalError">{{ error() }}</div> }
           </div>
-          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="modal.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveJournal" [disabled]="saving()" (click)="saveJournal()">حفظ</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-primary" id="btnSaveJournal" [disabled]="saving()" (click)="saveJournal()">حفظ</button></div>
         </div>
       </div>
     }
     @if (modal() === 'jdetail' && jd(); as x) {
-      <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
+      <div class="modal-overlay" id="appModal">
         <div class="modal" role="dialog" aria-modal="true" style="max-width:1040px;">
           <div class="modal-header"><h3>{{ x.voucherNo ? x.voucherNo + ' · ' : '' }}{{ x.number || 'قيد بدون رقم' }} — {{ x.statusLabel }}</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
           <div class="modal-body">
@@ -167,7 +167,7 @@ export const GL_MODALS = `
       </div>
     }
     @if (modal() === 'voucher' && jopts(); as o) {
-      <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
+      <div class="modal-overlay" id="appModal">
         <div class="modal" role="dialog" aria-modal="true">
           <div class="modal-header"><h3>{{ e.type === 'RV' ? 'سند قبض' : e.type === 'PV' ? 'سند صرف' : 'سند تحويل' }} — {{ e.treasuryName }}</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
           <div class="modal-body"><div class="form-grid form-grid-2">
@@ -188,12 +188,12 @@ export const GL_MODALS = `
           @if (e.type !== 'RV') { <p class="muted" style="font-size:12px;margin:6px 0 0;">السند مايتعدّاش الرصيد المتاح (المرحَّل ناقص المعتمد اللي لسه ماترحّلش).</p> }
           <app-record-files collection="gl-journals" [files]="files" [canEdit]="session.can('gl.journals', 'edit')" inputId="vFile" />
           @if (error()) { <div class="err" role="alert" id="glModalError">{{ error() }}</div> }</div>
-          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="modal.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveVoucher" [disabled]="saving()" (click)="saveVoucher()">حفظ</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-primary" id="btnSaveVoucher" [disabled]="saving()" (click)="saveVoucher()">حفظ</button></div>
         </div>
       </div>
     }
     @if (modal() === 'treasury' && trs(); as d) {
-      <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
+      <div class="modal-overlay" id="appModal">
         <div class="modal" role="dialog" aria-modal="true">
           <div class="modal-header"><h3>{{ e.id ? 'تعديل ' + e.name : 'خزنة / حساب بنك جديد' }}</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
           <div class="modal-body"><div class="form-grid form-grid-2">
@@ -210,12 +210,12 @@ export const GL_MODALS = `
           </div>
           <p class="muted" style="font-size:12px;margin:6px 0 0;">كل خزنة مربوطة بحساب تحليلي واحد من الأصول. لو محتاج حساب جديد، ضيفه في الدليل الأول (مثلًا تحت 121).</p>
           @if (error()) { <div class="err" role="alert" id="glModalError">{{ error() }}</div> }</div>
-          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="modal.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveTreasury" [disabled]="saving()" (click)="saveTreasury()">حفظ</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-primary" id="btnSaveTreasury" [disabled]="saving()" (click)="saveTreasury()">حفظ</button></div>
         </div>
       </div>
     }
     @if (modal() === 'batch' && bd(); as x) {
-      <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
+      <div class="modal-overlay" id="appModal">
         <div class="modal" role="dialog" aria-modal="true" style="max-width:900px;">
           <div class="modal-header"><h3>دفعة ترحيل — {{ x.label }} ({{ x.dateFrom | day }} ← {{ x.dateTo | day }})</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
           <div class="modal-body">
@@ -247,24 +247,24 @@ export const GL_MODALS = `
       </div>
     }
     @if (modal() === 'closeAccept') {
-      <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
+      <div class="modal-overlay" id="appModal">
         <div class="modal" role="dialog" aria-modal="true">
           <div class="modal-header"><h3>قفل {{ e.label }} بقبول فروق المطابقة</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
           <div class="modal-body"><div class="err" role="alert" id="glCloseRecon">{{ e.recon }}</div>
             <div style="font-size:13px;margin:8px 0;"><a href="/app/accounting/reconciliation" target="_blank">افتح المطابقة</a> وراجع الفروق. لو هتقفل برضه، اكتب السبب (بيتسجل في سجل القفل).</div>
             <label style="display:block;">سبب قبول الفروق *<textarea class="input" id="glCloseReason" rows="3" [(ngModel)]="e.reason"></textarea></label>
           @if (error() && error() !== e.recon) { <div class="err" role="alert" id="glModalError">{{ error() }}</div> }</div>
-          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="modal.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnCloseAccept" [disabled]="saving() || !(e.reason || '').trim()" (click)="confirmCloseAccept()">اقفل بقبول الفروق</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-primary" id="btnCloseAccept" [disabled]="saving() || !(e.reason || '').trim()" (click)="confirmCloseAccept()">اقفل بقبول الفروق</button></div>
         </div>
       </div>
     }
     @if (modal() === 'reopen') {
-      <div class="modal-overlay" id="appModal" (click)="backdrop($event, 'modal')">
+      <div class="modal-overlay" id="appModal">
         <div class="modal" role="dialog" aria-modal="true">
           <div class="modal-header"><h3>فتح {{ e.label }} تاني</h3><button type="button" class="modal-close" (click)="modal.set(null)">×</button></div>
           <div class="modal-body"><label style="display:block;">السبب *<textarea class="input" id="glReopenReason" rows="3" [(ngModel)]="e.reason"></textarea></label>
           @if (error()) { <div class="err" role="alert" id="glModalError">{{ error() }}</div> }</div>
-          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="modal.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnReopen" [disabled]="saving()" (click)="confirmReopen()">فتح تاني</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-primary" id="btnReopen" [disabled]="saving()" (click)="confirmReopen()">فتح تاني</button></div>
         </div>
       </div>
     }
@@ -353,8 +353,6 @@ export abstract class AccountingBase implements OnInit {
   pageTitle() { return GL_TITLES[this.tab()]; }
   can(action: 'add' | 'edit' | 'delete') { return this.session.can(PAGE[this.tab()], action); }
 
-  /** إغلاق بالضغط على الخلفية بس. مابيرجّعش قيمة: Angular بيلغي الحدث (preventDefault) لو المعالج رجّع false — وده كان بيمنع الـ checkbox */
-  backdrop(ev: Event, _which: 'modal') { if (ev.target === ev.currentTarget) this.modal.set(null); }
   ngOnInit() {
     const q = this.route.snapshot.queryParamMap; // 11.2: القوائم من لوحة الإدارة بنفس الفترة
     if (q.get('from')) this.sf.from = q.get('from'); if (q.get('to')) this.sf.to = q.get('to');

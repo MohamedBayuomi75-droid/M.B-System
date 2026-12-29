@@ -109,26 +109,24 @@ import { TaskClaimComponent } from './task-claim.component';
     </div>
 
     @if (form(); as f) {
-      <div class="modal-overlay" (click)="form.set(null)">
+      <div class="modal-overlay">
         <div class="modal" id="taskForm" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>＋ مهمة جديدة</h3><button type="button" class="modal-close" (click)="form.set(null)">×</button></div>
           <div class="modal-body">
-            <label class="form-label">الموظف / المسؤول</label>
-            <select class="input" id="tWhoUser" [(ngModel)]="f.whoUserId">
-              @for (u of d()?.users ?? []; track u.id) { <option [value]="u.id">{{ u.name }}</option> }
-              <option value="">اسم تاني (يتكتب)…</option>
-            </select>
-            @if (!f.whoUserId) { <input class="input" id="tWhoName" style="margin-top:6px;" [(ngModel)]="f.who" placeholder="اكتب الاسم" maxlength="200"> }
-            <label class="form-label" style="margin-top:10px;">المهمة (هيعمل إيه)</label>
-            <textarea class="input" id="tText" rows="3" [(ngModel)]="f.text" placeholder="مثال: متابعة توريد الحديد للمشروع" maxlength="1000"></textarea>
-            <label class="form-label" style="margin-top:10px;">التاريخ</label>
-            <input class="input" type="date" id="tDate" [(ngModel)]="f.date">
+            <div class="form-grid">
+              <label>الموظف / المسؤول<select class="input" id="tWhoUser" [(ngModel)]="f.whoUserId">
+                @for (u of d()?.users ?? []; track u.id) { <option [value]="u.id">{{ u.name }}</option> }
+                <option value="">اسم تاني (يتكتب)…</option>
+              </select></label>
+              @if (!f.whoUserId) { <label>الاسم<input class="input" id="tWhoName" [(ngModel)]="f.who" placeholder="اكتب الاسم" maxlength="200"></label> }
+              <label>التاريخ<input class="input" type="date" id="tDate" [(ngModel)]="f.date"></label>
+            </div>
+            <label class="fx-notes">المهمة (هيعمل إيه)<textarea class="input" id="tText" rows="3" [(ngModel)]="f.text" placeholder="مثال: متابعة توريد الحديد للمشروع" maxlength="1000"></textarea></label>
             <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="tProof" [(ngModel)]="f.needProof"> «خلصت» محتاجة صورة أو مستند</label>
             @if (formError()) { <div class="alert alert-danger" id="taskFormError" style="margin-top:8px;">{{ formError() }}</div> }
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-primary" id="btnTaskSave" [disabled]="busy()" (click)="save()">حفظ</button>
-            <button type="button" class="btn btn-outline" (click)="form.set(null)">إلغاء</button>
           </div>
         </div>
       </div>

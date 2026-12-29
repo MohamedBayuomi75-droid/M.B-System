@@ -68,6 +68,10 @@ const D = '2027-02-10';
   await go('accounting/treasury', '.btn-voucher-in');
   const V = '.modal-overlay .modal';
   await page.waitForSelector('#vAmt'); await looks('سند القبض', V);
+  await page.fill('#vAmt', '77'); await page.mouse.click(6, 6); await page.mouse.click(1350, 890); await page.waitForTimeout(400);
+  eq(await page.locator('#vAmt').inputValue().catch(() => 'النافذة اتقفلت'), '77', 'الضغط برة النافذة مابيقفلهاش واللي اتكتب بيفضل');
+  eq(await page.locator(V + ' .modal-footer button').allInnerTexts(), ['حفظ'], 'آخر النافذة: حفظ بس من غير إلغاء');
+  await page.click(V + ' .modal-close'); await gone('#vAmt'); await page.click('.btn-voucher-in'); await page.waitForSelector('#vAmt');
   await page.setInputFiles('#vFile', { name: 'برنامج.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('MZ') });
   ok((await page.innerText(V + ' app-record-files .err')).includes('برنامج.exe'), 'النوع الغلط بيترفض قبل الحفظ وباسم الملف');
   await page.setInputFiles('#vFile', [pic('إيصال-1.png'), pic('إيصال-2.png')]);
@@ -100,9 +104,7 @@ const D = '2027-02-10';
   eq(await attached('ledger.payments', pay.id), ['تحويل.png'], 'ملف الدفعة اتسجّل عليها');
 
   console.log('[4] المستحقات: الملف بيظهر بعد كده في السجل');
-  await go('worker-dues?kind=workers', '.board-card, .btn-pay-row');
-  for (let i = 0; i < 3 && !(await page.locator('.btn-pay-row').count()); i++) { await page.locator('.board-card').first().click().catch(() => {}); await page.waitForTimeout(800); }
-  if (!(await page.locator('#btnSaveUp').count())) await page.locator('.btn-pay-row').first().click();
+  await go('worker-dues?kind=workers', '.btn-pay-row');
   await looks('دفع المستحق', V);
   ok(!/ج\.م\s*ج\.م/.test(await page.innerText(V)), 'العملة مكتوبة مرة واحدة');
   await page.selectOption('#upTreasury', cash.id); await page.fill('#upDate', D);

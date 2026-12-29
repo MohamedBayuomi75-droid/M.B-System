@@ -66,7 +66,7 @@ const API = '/api/v1/received-guarantees';
     </div>
 
     @if (f(); as fm) {
-      <div class="modal-overlay" id="rgModal" (click)="f.set(null)">
+      <div class="modal-overlay" id="rgModal">
         <div class="modal" style="max-width:860px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>{{ fm.id ? 'تعديل ' + fm.code : 'خطاب ضمان وارد' }}</h3><button type="button" class="modal-close" (click)="f.set(null)">×</button></div>
           <div class="modal-body">
@@ -89,12 +89,12 @@ const API = '/api/v1/received-guarantees';
             <app-record-files collection="received-guarantees" [recordId]="fm.id" [files]="fm.files" [canEdit]="!!o()?.can?.edit" inputId="rgfFile" />
             <p class="page-sub gx-hint">سجل متابعة بس: مابيعملش قيد ومابيأثرش على الخزنة، إلا لو سيّلت الخطاب لصالح الشركة.</p>
           </div>
-          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="f.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveRg" [disabled]="busy()" (click)="save()">حفظ</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-primary" id="btnSaveRg" [disabled]="busy()" (click)="save()">حفظ</button></div>
         </div>
       </div>
     }
     @if (act(); as a) {
-      <div class="modal-overlay" id="rgActModal" (click)="act.set(null)">
+      <div class="modal-overlay" id="rgActModal">
         <div class="modal" style="max-width:720px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>{{ a.title }} — {{ a.g.code }}</h3><button type="button" class="modal-close" (click)="act.set(null)">×</button></div>
           <div class="modal-body">
@@ -108,7 +108,7 @@ const API = '/api/v1/received-guarantees';
             </div>
             <label class="gx-f fx-notes">ملاحظات<textarea class="input" id="rgaNote" rows="4" placeholder="اختياري" [(ngModel)]="a.note"></textarea></label>
           </div>
-          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="act.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnRgAct" [disabled]="busy()" (click)="runAction()">تأكيد</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-primary" id="btnRgAct" [disabled]="busy()" (click)="runAction()">تأكيد</button></div>
         </div>
       </div>
     }`,

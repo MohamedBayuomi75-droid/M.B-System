@@ -113,7 +113,7 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
     } @else if (!error()) { <p>جاري التحميل…</p> }
 
     @if (f(); as fm) {
-      <div class="modal-overlay" id="faModal" (click)="f.set(null)">
+      <div class="modal-overlay" id="faModal">
         <div class="modal" style="max-width:960px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>{{ fm.id ? 'تعديل الأصل ' + fm.code : 'أصل ثابت جديد' }}</h3><button type="button" class="modal-close" (click)="f.set(null)">×</button></div>
           <div class="modal-body">
@@ -144,13 +144,13 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
             <label class="gx-f fx-notes">ملاحظات<textarea class="input" id="fafNotes" rows="4" placeholder="اختياري" [(ngModel)]="fm.notes"></textarea></label>
             <app-record-files collection="fixed-assets" [recordId]="fm.id" [files]="fm.files" [canEdit]="!!d()?.can?.edit" inputId="fafFile" />
           </div>
-          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="f.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveAsset" [disabled]="busy() || !!assetEarly(fm)" (click)="save()">{{ fm.locked ? 'حفظ' : 'حفظ وإرسال للاعتماد' }}</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-primary" id="btnSaveAsset" [disabled]="busy() || !!assetEarly(fm)" (click)="save()">{{ fm.locked ? 'حفظ' : 'حفظ وإرسال للاعتماد' }}</button></div>
         </div>
       </div>
     }
 
     @if (s(); as sm) {
-      <div class="modal-overlay" id="dsModal" (click)="s.set(null)">
+      <div class="modal-overlay" id="dsModal">
         <div class="modal" style="max-width:760px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>بيع / استبعاد — {{ sm.a.code }} {{ sm.a.name }}</h3><button type="button" class="modal-close" (click)="s.set(null)">×</button></div>
           <div class="modal-body">
@@ -169,13 +169,13 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
             @if (sm.calc; as c) { <div class="fa-info" id="dsCalc"><div><b>التكلفة</b>{{ money(c.cost) }}</div><div><b>مجمع الإهلاك</b>{{ money(c.accumulated) }}</div><div><b>صافي القيمة الدفترية</b>{{ money(c.nbv) }}</div>
               <div id="dsResult"><b>{{ zero(c.loss) ? 'ربح (4211)' : 'خسارة (6511)' }}</b>{{ money(zero(c.loss) ? c.gain : c.loss) }}</div></div> }
           </div>
-          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="s.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveDs" [disabled]="busy() || !sm.calc || !!early(sm.date)" (click)="saveDispose()">حفظ وإرسال للاعتماد</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-primary" id="btnSaveDs" [disabled]="busy() || !sm.calc || !!early(sm.date)" (click)="saveDispose()">حفظ وإرسال للاعتماد</button></div>
         </div>
       </div>
     }
 
     @if (x(); as x) {
-      <div class="modal-overlay" id="faView" (click)="x$(null)">
+      <div class="modal-overlay" id="faView">
         <div class="modal" style="max-width:920px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>{{ x.code }} — {{ x.name }} ({{ x.displayStatus }})</h3><button type="button" class="modal-close" (click)="x$(null)">×</button></div>
           <div class="modal-body">
@@ -220,7 +220,7 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
     }
 
     @if (pf(); as pm) {
-      <div class="modal-overlay" id="apModal" (click)="pf.set(null)">
+      <div class="modal-overlay" id="apModal">
         <div class="modal" style="max-width:760px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>سداد {{ pm.r.supplierName }} — {{ pm.r.assetId ? pm.r.assetCode + ' ' : '' }}{{ pm.r.assetName }}</h3><button type="button" class="modal-close" (click)="pf.set(null)">×</button></div>
           <div class="modal-body">
@@ -237,7 +237,7 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
             @if (pm.r.assetId) { <app-record-files collection="fixed-assets" [files]="pm.files" [canEdit]="!!d()?.can?.edit" inputId="apFile" /> }
             @if (early(pm.date); as t) { <div class="alert alert-danger gx-hint" role="alert" id="apEarly">{{ t }}</div> }
           </div>
-          <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="pf.set(null)">إلغاء</button><button type="button" class="btn btn-primary" id="btnSaveAp" [disabled]="busy() || !!early(pm.date)" (click)="savePay()">حفظ وإرسال للاعتماد</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-primary" id="btnSaveAp" [disabled]="busy() || !!early(pm.date)" (click)="savePay()">حفظ وإرسال للاعتماد</button></div>
         </div>
       </div>
     }`,

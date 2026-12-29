@@ -120,7 +120,7 @@ const fmtMoney = (n: unknown) => formatCost((n ?? 0) as string | number);
     </div>
 
     @if (modal() === 'edit' && opts(); as o) {
-      <div class="modal-overlay" id="appModal" (click)="onOverlay($event)">
+      <div class="modal-overlay" id="appModal">
         <div class="modal modal-wide" role="dialog" aria-modal="true">
           <div class="modal-header"><h3>{{ e.id ? 'تعديل مشروع' : 'مشروع جديد' }}</h3><button class="modal-close" (click)="close()">×</button></div>
           <div class="modal-body">
@@ -153,7 +153,6 @@ const fmtMoney = (n: unknown) => formatCost((n ?? 0) as string | number);
             @if (error()) { <div class="err" role="alert" id="prError">{{ error() }}</div> }
           </div>
           <div class="modal-footer">
-            <button class="btn btn-outline" (click)="close()">إلغاء</button>
             <button class="btn btn-primary" id="btnSavePr" [disabled]="saving()" (click)="save()">حفظ</button>
           </div>
         </div>
@@ -281,7 +280,6 @@ export class ProjectsPage implements OnInit {
 
 
   close() { this.modal.set(''); this.error.set(''); }
-  onOverlay(ev: MouseEvent) { if (ev.target === ev.currentTarget) this.close(); }
 
   async save() {
     const e = this.e;

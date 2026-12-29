@@ -134,7 +134,7 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
     </div>
 
     @if (modal() === 'edit') {
-      <div class="modal-overlay" id="modalOverlay" (click)="onOverlay($event)">
+      <div class="modal-overlay" id="modalOverlay">
         <div class="modal wide">
           <div class="modal-header"><h3>{{ e.id ? (e.isReturn ? 'تعديل مرتجع' : 'تعديل الفاتورة') : (e.isReturn ? 'إضافة مرتجع جديد' : 'إضافة فاتورة جديدة') }}</h3><button type="button" class="modal-close" aria-label="إغلاق" (click)="close()">×</button></div>
           <div class="modal-body">
@@ -224,7 +224,6 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
           @if (error()) { <div class="err" role="alert" id="invError" style="margin-top:10px;">{{ error() }}</div> }
           </div>
           <div class="modal-footer">
-            <button class="btn btn-outline" id="m_cancel" (click)="close()">إلغاء</button>
             <button class="btn btn-primary" id="m_save" [disabled]="busy()" (click)="save()">{{ e.id ? 'حفظ التعديل' : 'إضافة الفاتورة' }}</button>
           </div>
         </div>
@@ -232,7 +231,7 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
     }
 
     @if (modal() === 'view' && view(); as v) {
-      <div class="modal-overlay" id="modalOverlay" (click)="onOverlay($event)">
+      <div class="modal-overlay" id="modalOverlay">
         <div class="modal wide" id="invViewModal">
           <div class="modal-header"><h3>تفاصيل {{ v.isReturn ? 'المرتجع' : 'الفاتورة' }} @if (v.isReturn) { <span class="pill" style="background:var(--debt);color:#fff;">مرتجع</span> }@if (v.cancelled) { <span class="pill" style="background:#6b7280;color:#fff;">فاتورة ملغاة</span> }@if (v.postReturnWht) { <span class="pill" style="background:#b45309;color:#fff;">إشعار بعد مرتجع</span> }</h3><button type="button" class="modal-close" aria-label="إغلاق" (click)="close()">×</button></div>
           <div class="modal-body">
@@ -491,6 +490,4 @@ export class SupplierInvoicesPage implements OnInit {
     catch (e) { this.error.set(errorMessage(e, 'تعذر فتح الفاتورة')); }
   }
   close() { this.modal.set(null); this.error.set(''); }
-  /** إغلاق بالضغط على الخلفية بس. مابيرجّعش قيمة: Angular بيلغي الحدث (preventDefault) لو المعالج رجّع false */
-  onOverlay(ev: MouseEvent) { if (ev.target === ev.currentTarget) this.close(); }
 }

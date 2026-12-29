@@ -11,10 +11,10 @@ import { LegacyToast } from './legacy-toast';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type R = any;
-type Level = 'kinds' | 'sections' | 'people' | 'folder' | 'trash';
+type Level = 'people' | 'folder' | 'trash';
 
 /**
- * أرشيف الموارد البشرية (archive) — 13م.4د، DEC-0156 م-2، بنفس مستويات pages-archive.js: لوحات الأنواع (ومعاها سلة المهملات) ← أقسام النوع
+ * أرشيف الموارد البشرية (archive) — 13م.4د، DEC-0156 م-2، بنفس مستويات pages-archive.js: تبويبات الأنواع (ومعاها سلة المهملات) وتحتها أقسام النوع
  * ← مجلدات الأشخاص (بحث بالاسم/الكود) ← المجلد (ملفاته القديمة + المرفقات الجديدة بإصدارات)، وسلة المهملات (استرجاع بس، مفيش حذف نهائي).
  * البيانات من `/api/v1/hr-archive` (نفس السجلات: الكيان ومستنداته وarchiveTrash).
  */
@@ -25,44 +25,33 @@ type Level = 'kinds' | 'sections' | 'people' | 'folder' | 'trash';
     <div class="page" id="hrArchivePage">
       @if (error()) { <div class="alert alert-danger" id="arError">{{ error() }}</div> }
 
-      @if (level() === 'kinds') {
-        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-          <div><h2 class="page-title" style="margin:0;">أرشيف الموارد البشرية</h2><p class="page-sub" style="margin:4px 0 0;">اختر لوحة للدخول إلى الأقسام ثم مجلدات الأشخاص</p></div>
-        </div>
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+        <div><h2 class="page-title" style="margin:0;">أرشيف الموارد البشرية</h2><p class="page-sub" style="margin:4px 0 0;">مجلد لكل شخص ومعدة ومشروع بكل مرفقاته</p></div>
+      </div>
+      <div class="board-grid tk-tabs arch-kind-boards" role="tablist" aria-label="الفئات">
         @if (kinds(); as k) {
-          <div class="board-grid exp-kind-boards arch-kind-boards">
-            @for (b of k.kinds; track b.id) {
-              <button type="button" class="board-card arch-kind-board" [attr.data-arch-kind]="b.id" (click)="step.push(() => openKind(b.id))">
-                <div class="board-card-icon">{{ b.icon }}</div><div class="board-card-title">{{ b.label }}</div>
-                <div class="board-card-meta"><span>{{ b.people }} مجلد</span><span class="board-card-amt">{{ b.files }} مرفق</span></div>
-              </button>
-            }
-            <button type="button" class="board-card arch-kind-board" id="btnArchOpenTrash" data-arch-special="trash" (click)="step.push(() => openTrash())">
-              <div class="board-card-icon">🗑️</div><div class="board-card-title">سلة المهملات</div>
-              <div class="board-card-meta"><span>{{ k.trash }} عنصر</span><span class="board-card-amt">قابل للاسترجاع</span></div>
+          @for (b of k.kinds; track b.id) {
+            <button type="button" role="tab" class="board-card arch-kind-board" [class.on]="level() !== 'trash' && b.id === kind()" [attr.aria-selected]="level() !== 'trash' && b.id === kind()" [attr.data-arch-kind]="b.id" (click)="step.push(() => openKind(b.id))">
+              <div class="board-card-title">{{ b.label }}</div><div class="board-card-meta"><span>{{ b.people }} مجلد</span><span>{{ b.files }} مرفق</span></div>
             </button>
-          </div>
-        } @else if (!error()) { <p>جاري التحميل…</p> }
-      }
-
-      @if (level() === 'sections') {
-        @if (sections(); as s) {
-          <div style="margin-bottom:14px;">
-            <h2 class="page-title" style="margin:10px 0 0;">{{ s.label }}</h2><p class="page-sub" style="margin:4px 0 0;">أقسام مربوطة بصفحات الأشخاص والمعدات — اضغط لوحة للدخول</p></div>
-          <div class="board-grid exp-sec-boards">
-            <button type="button" class="board-card arch-sec-board" data-arch-sec="" (click)="step.push(() => openSection(''))"><div class="board-card-icon">📂</div><div class="board-card-title">الكل</div><div class="board-card-meta"><span>{{ s.all.count }} مجلد</span><span>{{ s.all.files }} مرفق</span></div></button>
-            <button type="button" class="board-card arch-sec-board" data-arch-sec="__none__" (click)="step.push(() => openSection('__none__'))"><div class="board-card-icon">📭</div><div class="board-card-title">بدون قسم</div><div class="board-card-meta"><span>{{ s.none.count }} مجلد</span><span>{{ s.none.files }} مرفق</span></div></button>
-            @for (x of s.sections; track x.id) {
-              <button type="button" class="board-card arch-sec-board" [attr.data-arch-sec]="x.id" (click)="step.push(() => openSection(x.id))"><div class="board-card-icon">📁</div><div class="board-card-title">{{ x.name }}</div><div class="board-card-meta"><span>{{ x.count }} مجلد</span><span>{{ x.files }} مرفق</span></div></button>
-            }
-          </div>
-        } @else if (!error()) { <p>جاري التحميل…</p> }
+          }
+          <button type="button" role="tab" class="board-card arch-kind-board" [class.on]="level() === 'trash'" [attr.aria-selected]="level() === 'trash'" id="btnArchOpenTrash" data-arch-special="trash" (click)="step.push(() => openTrash())">
+            <div class="board-card-title">سلة المهملات</div><div class="board-card-meta"><span>{{ k.trash }} عنصر</span></div>
+          </button>
+        }
+      </div>
+      @if (level() !== 'trash' && sections(); as s) {
+        <div class="board-grid tk-secs" role="tablist" aria-label="الأقسام">
+          <button type="button" role="tab" class="board-card arch-sec-board" [class.on]="section() === ''" [attr.aria-selected]="section() === ''" data-arch-sec="" (click)="step.push(() => openSection(''))"><span class="board-card-title">الكل</span><span class="board-card-meta">{{ s.all.count }} مجلد</span></button>
+          <button type="button" role="tab" class="board-card arch-sec-board" [class.on]="section() === '__none__'" [attr.aria-selected]="section() === '__none__'" data-arch-sec="__none__" (click)="step.push(() => openSection('__none__'))"><span class="board-card-title">بدون قسم</span><span class="board-card-meta">{{ s.none.count }} مجلد</span></button>
+          @for (x of s.sections; track x.id) {
+            <button type="button" role="tab" class="board-card arch-sec-board" [class.on]="section() === x.id" [attr.aria-selected]="section() === x.id" [attr.data-arch-sec]="x.id" (click)="step.push(() => openSection(x.id))"><span class="board-card-title">{{ x.name }}</span><span class="board-card-meta">{{ x.count }} مجلد</span></button>
+          }
+        </div>
       }
 
       @if (level() === 'people') {
         @if (people(); as p) {
-          <div style="margin-bottom:14px;">
-            <h2 class="page-title" style="margin:10px 0 0;">{{ p.label }} · {{ p.sectionName }}</h2><p class="page-sub" style="margin:4px 0 0;">اضغط فتح المجلد لإدارة المرفقات</p></div>
           <div class="filters-bar" style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
             <input type="search" id="archQ" class="input" placeholder="بحث بالاسم أو الكود..." [(ngModel)]="q" (keydown.enter)="loadPeople()" (input)="loadPeopleSoon()" style="min-width:200px;flex:1;" />
           </div>
@@ -82,8 +71,7 @@ type Level = 'kinds' | 'sections' | 'people' | 'folder' | 'trash';
 
       @if (level() === 'folder') {
         @if (folder(); as f) {
-          <div style="margin-bottom:14px;">
-            <h2 class="page-title" style="margin:10px 0 0;">📁 {{ f.name }}</h2><p class="page-sub" style="margin:4px 0 0;">كود: {{ f.code || '—' }} · {{ f.kindLabel }}</p></div>
+          <h3 class="section-title" id="archFolderTitle" style="margin:0 0 12px;">{{ f.name }} · {{ f.code || '—' }} · {{ f.kindLabel }}</h3>
           <div class="table-wrap"><table class="data-table" id="archFilesTable">
             <thead><tr><th>اسم الملف (من سطح المكتب)</th><th>المصدر</th><th>تاريخ الإضافة</th></tr></thead>
             <tbody>
@@ -97,8 +85,6 @@ type Level = 'kinds' | 'sections' | 'people' | 'folder' | 'trash';
       }
 
       @if (level() === 'trash') {
-        <div style="margin-bottom:14px;">
-          <h2 class="page-title" style="margin:10px 0 0;">🗑️ سلة المهملات</h2><p class="page-sub" style="margin:4px 0 0;">مجلدات الأشخاص المنقولة — يمكن استرجاعها</p></div>
         @if (trash(); as t) {
           <div class="table-wrap"><table class="data-table" id="archTrashTable">
             <thead><tr><th>النوع</th><th>الكود</th><th>الاسم</th><th>القسم السابق</th><th>المرفقات</th><th>تاريخ الحذف</th><th></th></tr></thead>
@@ -120,25 +106,24 @@ type Level = 'kinds' | 'sections' | 'people' | 'folder' | 'trash';
 export class HrArchivePage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly toast = new LegacyToast();
-  readonly level = signal<Level>('kinds');
+  readonly level = signal<Level>('people');
   private folderId = '';
-  readonly step = backStep(() => ({ level: this.level(), kind: this.kind, section: this.section, folderId: this.folderId }), (s) => {
-    this.kind = s.kind; this.section = s.section;
-    if (s.level === 'kinds') this.goKinds();
-    else if (s.level === 'sections') void this.openKind(s.kind);
-    else if (s.level === 'people') { this.level.set('people'); this.folder.set(null); void this.loadPeople(); }
+  readonly step = backStep(() => ({ level: this.level(), kind: this.kind(), section: this.section(), folderId: this.folderId }), (s) => {
+    if (s.kind !== this.kind()) { this.kind.set(s.kind); void this.loadSections(); }
+    this.section.set(s.section);
+    if (s.level === 'people') { this.level.set('people'); this.folder.set(null); void this.loadPeople(); }
     else if (s.level === 'folder') void this.openFolder(s.folderId);
     else void this.openTrash();
   });
   readonly kinds = signal<R>(null); readonly sections = signal<R>(null); readonly people = signal<R>(null); readonly folder = signal<R>(null); readonly trash = signal<R>(null);
   readonly error = signal(''); readonly busy = signal(false);
-  kind = 'worker'; section = ''; q = '';
+  readonly kind = signal(''); readonly section = signal(''); q = '';
   fmtDate = fmtDate;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   private readonly openAt = inject(ActivatedRoute).snapshot.queryParamMap.get('view');
   ngOnInit() {
-    void this.loadKinds();
+    void this.loadKinds(true);
     const saved = this.step.saved();
     if (saved) dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
     else if (this.openAt === 'trash') void this.openTrash();
@@ -147,29 +132,31 @@ export class HrArchivePage implements OnInit {
     this.error.set('');
     try { return await firstValueFrom(this.http.get<T>(url, { params })); } catch (e) { if (live()) this.error.set(errorMessage(e, 'تعذر التحميل')); return null; }
   }
-  async loadKinds() { this.kinds.set(await this.get('/api/v1/hr-archive')); }
-  goKinds() { this.level.set('kinds'); this.sections.set(null); this.people.set(null); this.folder.set(null); this.trash.set(null); void this.loadKinds(); }
+  async loadKinds(open = false) { const k: R = await this.get('/api/v1/hr-archive'); if (k) this.kinds.set(k); if (open && !this.kind() && this.level() === 'people' && k?.kinds?.length) await this.openKind(k.kinds[0].id); }
   private secSeq = 0; private seq = 0;
   async openKind(k: string) {
+    if (k !== this.kind()) { this.sections.set(null); this.people.set(null); }
+    this.kind.set(k); this.section.set(''); this.q = ''; this.folder.set(null); this.level.set('people');
+    await Promise.all([this.loadSections(), this.loadPeople()]);
+  }
+  private async loadSections() {
     const my = ++this.secSeq, live = () => my === this.secSeq; // رد متأخر من نوع سابق مايكتبش فوق الأحدث
-    this.kind = k; this.section = ''; this.q = ''; this.sections.set(null); this.people.set(null);
-    if (k === 'project') { this.level.set('people'); await this.loadPeople(); return; } // المشاريع من غير أقسام
-    this.level.set('sections');
-    const d = await this.get('/api/v1/hr-archive/sections', new HttpParams().set('kind', k), live);
+    if (this.kind() === 'project') { this.sections.set(null); return; } // المشاريع من غير أقسام
+    const d = await this.get('/api/v1/hr-archive/sections', new HttpParams().set('kind', this.kind()), live);
     if (live()) this.sections.set(d);
   }
-  async openSection(s: string) { this.section = s; this.q = ''; this.people.set(null); this.level.set('people'); await this.loadPeople(); }
+  async openSection(s: string) { this.section.set(s); this.q = ''; this.folder.set(null); this.level.set('people'); await this.loadPeople(); }
   async loadPeople() {
     const my = ++this.seq, live = () => my === this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
-    const d = await this.get('/api/v1/hr-archive/people', new HttpParams().set('kind', this.kind).set('section', this.section).set('q', this.q), live);
+    const d = await this.get('/api/v1/hr-archive/people', new HttpParams().set('kind', this.kind()).set('section', this.section()).set('q', this.q), live);
     if (live()) this.people.set(d);
   }
   loadPeopleSoon() { clearTimeout(this.timer); this.timer = setTimeout(() => void this.loadPeople(), 250); }
-  async openFolder(id: string) { this.folderId = id; this.folder.set(null); this.level.set('folder'); this.folder.set(await this.get(`/api/v1/hr-archive/folder/${this.kind}/${encodeURIComponent(id)}`)); }
+  async openFolder(id: string) { this.folderId = id; this.folder.set(null); this.level.set('folder'); this.folder.set(await this.get(`/api/v1/hr-archive/folder/${this.kind()}/${encodeURIComponent(id)}`)); }
   async openTrash() { this.trash.set(null); this.level.set('trash'); this.trash.set(await this.get('/api/v1/hr-archive/trash')); }
   async restore(x: R) {
     this.busy.set(true);
-    try { await firstValueFrom(this.http.post(`/api/v1/hr-archive/trash/${x.id}/restore`, {})); this.toast.show(`تم استرجاع «${x.name}» مع المرفقات`); this.trash.set(await this.get('/api/v1/hr-archive/trash')); }
+    try { await firstValueFrom(this.http.post(`/api/v1/hr-archive/trash/${x.id}/restore`, {})); this.toast.show(`تم استرجاع «${x.name}» مع المرفقات`); this.trash.set(await this.get('/api/v1/hr-archive/trash')); void this.loadKinds(); }
     catch (e) { this.toast.show(errorMessage(e, 'تعذّر الاسترجاع')); }
     finally { this.busy.set(false); }
   }

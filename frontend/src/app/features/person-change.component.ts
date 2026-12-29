@@ -21,7 +21,7 @@ const STATUS: Record<string, string> = { pending: 'مستني الاعتماد',
   selector: 'mb-person-change',
   imports: [FormsModule, JobSelectComponent, DayPipe],
   template: `
-    <div class="modal-overlay" id="changeModal" (click)="$event.target === $event.currentTarget && closed.emit()">
+    <div class="modal-overlay" id="changeModal">
       <div class="modal" role="dialog" aria-modal="true" style="max-width:640px;">
         <div class="modal-header"><h3>طلب تغيير وظيفي@if (info(); as i) { — {{ i.person.name }} }</h3><button type="button" class="modal-close" (click)="closed.emit()">×</button></div>
         <div class="modal-body">
@@ -71,7 +71,6 @@ const STATUS: Record<string, string> = { pending: 'مستني الاعتماد',
           }
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-outline" (click)="closed.emit()">إغلاق</button>
           @if (info()?.canRequest) { <button type="button" class="btn btn-primary" id="btnSendChange" [disabled]="busy()" (click)="send()">إرسال للاعتماد</button> }
         </div>
       </div>

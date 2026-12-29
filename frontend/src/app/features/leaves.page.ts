@@ -108,7 +108,7 @@ function calcLeaveDays(from: string, to: string, excludeFridays: boolean): numbe
     </div>
 
     @if (modal() && opts(); as o) {
-      <div class="modal-overlay" id="appModal" (click)="$event.target === $event.currentTarget && close()">
+      <div class="modal-overlay" id="appModal">
         <div class="modal" role="dialog" aria-modal="true">
           <div class="modal-header"><h3>{{ e.id ? 'تعديل إجازة' : 'طلب إجازة' }}</h3><button type="button" class="modal-close" (click)="close()">×</button></div>
           <div class="modal-body">
@@ -142,7 +142,6 @@ function calcLeaveDays(from: string, to: string, excludeFridays: boolean): numbe
             @if (error()) { <div class="err" role="alert" id="lvModalError">{{ error() }}</div> }
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline" (click)="close()">إلغاء</button>
             <button type="button" class="btn btn-primary" id="btnSaveLv" [disabled]="saving()" (click)="save()">{{ e.id ? 'حفظ التعديل' : 'إرسال الطلب' }}</button>
           </div>
         </div>

@@ -242,7 +242,7 @@ const withBody = async (r) => {
     // جسم الرد ممكن يختفي لو الصفحة اتحدّثت بعد الحفظ (Network.getResponseBody على الـ CI) ← نقرا السجل من السيرفر
     const res = (await api('GET', '/api/v1/workers/w2', null, adminTok)).body;
     eq([res.status, res.departmentId, res.archiveGroup], ['resigned', '__resigned_worker__', 'resigned'], 'resign moves to the resigned department');
-    await A.page.goBack(); await A.page.waitForSelector('#wkBoards');
+    await A.page.waitForSelector('#wkBoards');
     await A.page.waitForFunction(() => document.querySelector('#wkBoards .entity-dept-board[data-dept="__resigned_worker__"] .num')?.textContent.trim() === '1', null, { timeout: 15000 }).catch(() => {});
     ok((await A.page.$eval('#wkBoards .entity-dept-board[data-dept="__resigned_worker__"] .num', (e) => e.textContent.trim())) === '1', 'resigned board counts him');
   }
@@ -600,11 +600,13 @@ const withBody = async (r) => {
     await A.page.selectOption('#inv_supplier', 'si-ui-sup'); await A.page.fill('#inv_number', 'ui-1'); await A.page.fill('#inv_date', '2026-05-02'); await A.page.fill('#inv_baseValue', '5');
     await A.page.click('#m_save'); await A.page.waitForSelector('#invError');
     ok((await A.page.textContent('#invError')).includes('B-31'), 'duplicate supplier number refused (B-31) with the server message');
-    await A.page.click('#m_cancel');
+    await A.page.click('#modalOverlay .modal-close');
     // مرتجع كامل مربوط من صفحة المرتجعات ← الأصل ملغي (شارة «فاتورة ملغاة»)
     await A.page.goto(srv.base + '/app/supplier-returns'); await A.page.waitForSelector('#invTable');
     ok(!(await A.page.$('#invFilterOverdue')) && !(await A.page.$('#openAddInvoiceModalBtnGlobal')), 'returns page: no overdue filter, no add-invoice button (legacy)');
-    await A.page.click('#openAddReturnModalBtn'); await A.page.waitForSelector('#inv_linkedWrap');
+    // النافذة مابتفتحش قبل ما قايمة الموردين تتحمّل (البرنامج بيقول «أضِف مورداً أولاً») فبنعيد الضغط لحد ما تفتح
+    for (let i = 0; i < 40 && !(await A.page.$('#inv_linkedWrap')); i++) { await A.page.click('#openAddReturnModalBtn'); await A.page.waitForSelector('#inv_linkedWrap', { timeout: 500 }).catch(() => {}); }
+    await A.page.waitForSelector('#inv_linkedWrap');
     await A.page.selectOption('#inv_supplier', 'si-ui-sup');
     await A.page.waitForFunction((id) => !!document.querySelector(`#inv_linkedInvoice option[value="${id}"]`), inv.id);
     await A.page.selectOption('#inv_linkedInvoice', inv.id);

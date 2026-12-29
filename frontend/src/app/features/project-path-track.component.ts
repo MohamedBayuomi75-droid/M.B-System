@@ -175,14 +175,13 @@ const settled = (s: PathStep) => s.status === 'done' || s.status === 'skipped';
             @if (error()) { <div class="err" role="alert">{{ error() }}</div> }
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline" (click)="settings.set(null)">إلغاء</button>
             <button type="button" class="btn btn-primary" id="ssSave" [disabled]="busy()" (click)="saveSettings()">💾 حفظ</button>
           </div>
         </div>
       </div>
     }
     @if (step(); as sp) {
-      <div class="modal-overlay" id="stepModal" (click)="onOverlay($event)">
+      <div class="modal-overlay" id="stepModal">
         <div class="modal" role="dialog" aria-modal="true" style="max-width:640px;">
           <div class="modal-header"><h3>تفاصيل الخطوة — {{ sp.label }} <small>({{ label(sp.status) }})</small></h3><button class="modal-close" (click)="close()">×</button></div>
           <div class="modal-body">
@@ -310,7 +309,6 @@ export class ProjectPathTrackComponent implements OnInit {
   /** إعادة التحميل عشان عدد المرفقات على الكارت */
   close() { this.step.set(null); this.error.set(''); void this.reload(); }
   private reload() { return firstValueFrom(this.http.get<ProjectPath>(this.url())).then((p) => this.set(p)).catch((e) => this.error.set(errorMessage(e, 'تعذر تحميل المسار'))); }
-  onOverlay(ev: MouseEvent) { if (ev.target === ev.currentTarget) this.close(); }
 
   readonly busy = signal(false);
   readonly settings = signal<StepSettingsView | null>(null);

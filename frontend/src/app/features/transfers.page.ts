@@ -61,7 +61,7 @@ const PAGE = 50;
     </div>
 
     @if (f(); as fm) {
-      <div class="modal-overlay" id="trModal" (click)="f.set(null)">
+      <div class="modal-overlay" id="trModal">
         <div class="modal" style="max-width:640px;" (click)="$event.stopPropagation()">
           <div class="modal-header"><h3>أمر نقل مورد</h3><button type="button" class="modal-close" (click)="f.set(null)">×</button></div>
           <div class="modal-body"><div class="form-grid form-grid-2">
@@ -78,7 +78,6 @@ const PAGE = 50;
             <label style="grid-column:1/-1;">سبب النقل<input class="input" id="trReason" [(ngModel)]="fm.reason" placeholder="نقل لمشروع جديد، صيانة..." /></label>
           </div></div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline" (click)="f.set(null)">إلغاء</button>
             <button type="button" class="btn btn-primary" id="btnSaveTr" [disabled]="busy()" (click)="save()">تنفيذ النقل</button>
           </div>
         </div>

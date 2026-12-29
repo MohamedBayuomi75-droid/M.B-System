@@ -13,7 +13,7 @@ import { MbOption, MbSelectComponent } from './mb-select.component';
   selector: 'app-doc-form',
   imports: [FormsModule, MbSelectComponent],
   template: `
-    <div class="modal-overlay arc-modal" id="docForm" (click)="closed.emit()">
+    <div class="modal-overlay arc-modal" id="docForm">
       <div class="modal arc-narrow" role="dialog" aria-modal="true" [attr.aria-label]="heading()" (click)="$event.stopPropagation()">
         <div class="modal-header"><h3>{{ heading() }}</h3><button type="button" class="modal-close" aria-label="إغلاق" (click)="closed.emit()">×</button></div>
         <div class="modal-body">
@@ -35,7 +35,6 @@ import { MbOption, MbSelectComponent } from './mb-select.component';
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-outline" (click)="closed.emit()">إلغاء</button>
           <button type="button" class="btn btn-primary" id="docSave" [disabled]="busy()" (click)="save()">{{ busy() ? 'جاري الحفظ…' : 'حفظ' }}</button>
         </div>
       </div>

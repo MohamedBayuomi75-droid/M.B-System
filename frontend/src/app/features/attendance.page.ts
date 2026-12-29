@@ -83,7 +83,7 @@ const byLabel = (xs: { code: string; label: string }[]) => xs.slice().sort((a, b
       </div>
     </div>
     @if (modal()) {
-      <div class="modal-overlay" id="appModal" (click)="$event.target === $event.currentTarget && close()">
+      <div class="modal-overlay" id="appModal">
         <div class="modal" role="dialog" aria-modal="true">
           <div class="modal-header"><h3>{{ e.id ? 'تعديل حضور موظف' : 'تسجيل حضور موظف' }}</h3><button type="button" class="modal-close" (click)="close()">×</button></div>
           <div class="modal-body">
@@ -99,7 +99,6 @@ const byLabel = (xs: { code: string; label: string }[]) => xs.slice().sort((a, b
             @if (error()) { <div class="err" role="alert" id="attModalError">{{ error() }}</div> }
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline" (click)="close()">إلغاء</button>
             <button type="button" class="btn btn-primary" id="btnSaveAtt" [disabled]="saving()" (click)="save()">حفظ</button>
           </div>
         </div>

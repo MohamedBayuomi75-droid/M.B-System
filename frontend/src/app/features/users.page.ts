@@ -116,7 +116,7 @@ const dt = (s: string | null) => fmtStamp(s) || '—';
     </div>
 
     @if (form(); as f) {
-      <div class="modal-overlay" id="appModal" (click)="onOverlay($event)">
+      <div class="modal-overlay" id="appModal">
         <div class="modal modal-wide">
           <form id="userForm" (ngSubmit)="save()">
             <div class="modal-header"><h3>{{ f.id ? 'تعديل صلاحيات المستخدم' : 'مستخدم جديد' }}</h3><button type="button" class="modal-close" (click)="close()">×</button></div>
@@ -124,7 +124,7 @@ const dt = (s: string | null) => fmtStamp(s) || '—';
               <div class="form-grid form-grid-2">
                 <label>اسم المستخدم *<input class="input" id="uUser" name="username" dir="ltr" autocomplete="off" [(ngModel)]="f.username" [readonly]="!!f.id" /></label>
                 <label>الاسم الظاهر<input class="input" id="uName" name="name" [(ngModel)]="f.name" /></label>
-                @if (!f.id) { <label>كلمة المرور * <span style="font-weight:400;color:var(--ink-soft);">(10 حروف على الأقل)</span><input class="input" id="uPass" name="password" type="password" autocomplete="new-password" [(ngModel)]="f.password" /></label> }
+                @if (!f.id) { <label>كلمة المرور *<input class="input" id="uPass" placeholder="10 حروف على الأقل" name="password" type="password" autocomplete="new-password" [(ngModel)]="f.password" /></label> }
                 <label>الدور
                   <select class="input" id="uRole" name="role" [ngModel]="f.role" (ngModelChange)="pickRole(f, $event)">
                     @for (r of roles(); track r.key) { <option [value]="r.key">{{ r.label }}</option> }
@@ -165,7 +165,6 @@ const dt = (s: string | null) => fmtStamp(s) || '—';
             </div>
             <div class="modal-footer">
               <button type="submit" class="btn btn-primary" id="btnSaveUser" [disabled]="busy()">حفظ</button>
-              <button type="button" class="btn btn-outline" (click)="close()">إلغاء</button>
             </div>
           </form>
         </div>
@@ -173,7 +172,7 @@ const dt = (s: string | null) => fmtStamp(s) || '—';
     }
 
     @if (reset(); as r) {
-      <div class="modal-overlay" id="resetModal" (click)="onOverlay($event)">
+      <div class="modal-overlay" id="resetModal">
         <div class="modal">
           <form id="resetForm" (ngSubmit)="doReset()">
             <div class="modal-header"><h3>كلمة مرور جديدة — {{ r.user.name || r.user.username }}</h3><button type="button" class="modal-close" (click)="close()">×</button></div>
@@ -185,7 +184,6 @@ const dt = (s: string | null) => fmtStamp(s) || '—';
             </div>
             <div class="modal-footer">
               <button type="submit" class="btn btn-primary" id="btnDoReset" [disabled]="busy()">حفظ</button>
-              <button type="button" class="btn btn-outline" (click)="close()">إلغاء</button>
             </div>
           </form>
         </div>
@@ -260,7 +258,6 @@ export class UsersPage implements OnInit {
     f.editData = t.editData; f.deleteData = t.deleteData; f.manageUsers = t.manageUsers; f.matrix = this.matrixFrom(role, []);
   }
   close() { this.form.set(null); this.reset.set(null); this.error.set(''); }
-  onOverlay(e: MouseEvent) { if ((e.target as HTMLElement).classList.contains('modal-overlay')) this.close(); }
 
   async save() {
     const f = this.form(); if (!f) return;
