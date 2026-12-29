@@ -188,6 +188,31 @@ describe('document archive (phase 2)', () => {
     for (const c of ['company.docs', 'projects', 'safety.docs', 'client-contracts']) expect([c, await locked(c, 'none')]).toEqual([c, false]);
   });
 
+  it('an invoice or a cost saved from its screen (by project name) shows in the project folder, with the same access as before', async () => {
+    const seeded = await sync(t, admin, { changes: [up('projects', 'p3', { name: 'محطة الأمل', code: 'P-3' }), up('projects', 'p4', { name: 'سور', code: 'P-4' }), up('projects', 'p5', { name: 'سور', code: 'P-5' })] });
+    expect(seeded.status).toBe(200);
+    const worker = (await post('/api/v1/workers', { name: 'عامل الأمل', workerType: 'temporary', dailyWage: '100' }).expect(201)).body.id;
+    const cost = async (project: string, item: string) => (await post('/api/v1/costs', { personKind: 'worker', personId: worker, date: '2027-01-06', project, section: 'مواد', lines: [{ item, amount: '50' }] }).expect(201)).body.id;
+    const invoice = (await post('/api/v1/supplier-invoices', { supplierId: 's1', invoiceNo: 'F-88', date: '2027-01-05', isReturn: false, baseValue: '1000', project: 'محطة الأمل' }).expect(201)).body.id;
+    const sand = await cost('محطة الأمل', 'رمل');
+    await upload(admin, 'ledger.invoices', invoice, 'فاتورة الأمل.pdf').expect(201);
+    const receipt = (await upload(admin, 'costs', sand, 'إيصال رمل.pdf').expect(201)).body.id;
+    await upload(admin, 'costs', await cost('محطه الامل', 'زلط'), 'إيصال زلط.pdf').expect(201); // نفس قاعدة ربط المشروعات: الهمزات والتاء المربوطة
+    await upload(admin, 'costs', await cost('سور', 'سلك'), 'إيصال سلك.pdf').expect(201);
+    await upload(admin, 'costs', await cost('مشروع مش مسجّل', 'خيش'), 'إيصال خيش.pdf').expect(201);
+    expect(names(await ok(admin, '?folder=project:p3'))).toEqual(['إيصال رمل.pdf', 'إيصال زلط.pdf', 'فاتورة الأمل.pdf'].sort());
+    expect(names(await ok(admin, '?projectId=p3'))).toEqual(['إيصال رمل.pdf', 'إيصال زلط.pdf', 'فاتورة الأمل.pdf'].sort());
+    expect((await ok(admin, '/folders/project:p3')).docs).toBe(3);
+    // اسم مكرر أو مش مسجّل: مابنخمّنش
+    for (const p of ['p4', 'p5']) expect((await ok(admin, `?folder=project:${p}`)).total).toBe(0);
+    // الربط للعرض بس: اللي نطاقه المشروع ومالوش صلاحية على السجل الأصلي مايشوفش حاجة زيادة
+    const site = (await newUser(t, admin, 'arc_site', 'custom', { pages: [all('costs'), all('projects')], projectScope: ['p3'] })).token;
+    expect((await ok(site, '?folder=project:p3')).total).toBe(0);
+    await t.http().get(`/api/attachments/${receipt}/content`).set(bearer(site)).expect(403);
+    await upload(site, 'costs', sand, 'زيادة.pdf').expect(403);
+    expect(names(await ok(u.ledger, '?folder=project:p3'))).toEqual(['فاتورة الأمل.pdf']);
+  });
+
   it('the bulk check gives the same answer as the single-record check for every role', async () => {
     const docs: { id: string }[] = await t.ds.query(`SELECT id FROM attachments WHERE deleted_at IS NULL AND superseded_at IS NULL`);
     for (const tok of [admin, u.safety, u.other, u.ledger, u.finance, u.hr, u.subs]) {

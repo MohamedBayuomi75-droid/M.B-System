@@ -4,6 +4,8 @@ import { DataSource } from 'typeorm';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import type { PageAction } from '../authz/roles';
+import { sharedRows } from '../common/coalesce';
+import { linkAll, LINK_SOURCES } from '../projects/project-rules';
 import { isResignedStatus } from '../workers/worker-rules';
 import { COLLECTIONS_MAP } from '../data/collections-map.generated';
 import { canRead, canWrite, inProjectScope, projectIdsOf } from '../data/policy';
@@ -98,14 +100,26 @@ export class DocumentOwners {
       // الفاتورة والدفعة باسم موردها: في العرض والبحث
       const supplierIds = [...new Set([...records.values()].map((d) => s(d.supplierId)).filter(Boolean))];
       const suppliers = supplierIds.length ? await this.legacy('ledger.suppliers', supplierIds) : new Map<string, J>();
+      const byName = await this.projectsByName(collection, records);
       for (const [id, data] of records) {
-        const projects = projectIdsOf(collection, { ...data, id });
-        put(id, { data, projects, folders: legacyFolders(collection, id, data), name: [s(data.name) || s(data.title) || s(data.invoiceNo) || s(data.typeLabel) || s(data.code), s(suppliers.get(s(data.supplierId))?.name)].filter(Boolean).join(' — ') });
+        const scope = projectIdsOf(collection, { ...data, id });
+        put(id, { data, scope, projects: [...new Set([...scope, ...(byName.get(id) ?? [])])], folders: legacyFolders(collection, id, data), name: [s(data.name) || s(data.title) || s(data.invoiceNo) || s(data.typeLabel) || s(data.code), s(suppliers.get(s(data.supplierId))?.name)].filter(Boolean).join(' — ') });
       }
     }
     // كل سجل مربوط بمشروع مستنداته بتظهر في مجلد المشروع (بنفس صلاحية السجل)
     for (const r of out.values()) r.folders = [...new Set([...r.folders, ...r.projects.filter(Boolean).map((p) => `project:${p}`)])];
     return out;
+  }
+  /**
+   * السجل اللي شاشته بتحفظ اسم المشروع من غير معرّفه (فاتورة المورد وبند التكلفة): مشروعه بنفس قاعدة ربط المشروعات، والاسم المكرر أو اللي
+   * مش مسجّل مابيتربطش. ده للمجلد بس، ونطاق الصلاحية بيفضل من المعرّفات المتخزنة.
+   */
+  private async projectsByName(collection: string, records: Map<string, J>): Promise<Map<string, string[]>> {
+    const fields = LINK_SOURCES.filter(([c]) => c === collection);
+    const open = [...records].filter(([, d]) => fields.some(([, name, id]) => s(d[name]) && !s(d[id]))).map(([id, d]) => ({ id, copy: { ...d } }));
+    if (!open.length) return new Map();
+    linkAll((await sharedRows(this.ds, 'projects')).map((p) => ({ ...p.data, id: p.id })), { [collection]: open.map((x) => x.copy) });
+    return new Map(open.map(({ id, copy }) => [id, fields.map(([, , f]) => s(copy[f])).filter(Boolean)]));
   }
   private async legacy(collection: string, ids: string[]): Promise<Map<string, J>> {
     const rows: { id: string; data: J }[] = await this.ds.query(`SELECT id, data FROM legacy_records WHERE collection = $1 AND id = ANY($2) AND deleted_at IS NULL`, [collection, [...new Set(ids)]]);
