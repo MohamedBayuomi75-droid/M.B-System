@@ -83,7 +83,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   eq((await texts('.arch-kind-board .board-card-title')).length, 7, 'ست لوحات + السلة');
   ok((await page.innerText('#btnArchOpenTrash')).includes('2 عنصر'), 'عدد السلة');
   ok((await page.innerText('.arch-kind-board[data-arch-kind="worker"]')).includes('1 مجلد'), 'عدد مجلدات العمال');
-  await page.click('.arch-kind-board[data-arch-kind="worker"]'); await page.waitForSelector('.arch-sec-board');
+  await page.click('.arch-kind-board[data-arch-kind="worker"]'); await page.waitForSelector('.arch-sec-board:has-text("عمالة عامة")'); // أقسام الموظفين بتبقى لسه مرسومة لحظة بعد الضغطة، وبعدها بتتمسح لحد ما رد العمال يوصل
   const secs = await texts('.arch-sec-board .board-card-title'); ok(secs.slice(0, 2).join() === 'الكل,بدون قسم' && secs.includes('عمالة عامة'), 'أقسام العمال ' + secs.join('|'));
   await page.click('.arch-sec-board[data-arch-sec=""]'); await page.waitForSelector('.arch-folder-card');
   eq(await texts('.arch-folder-card .board-card-title'), ['عامل أول'], 'المجلد');
