@@ -44,7 +44,7 @@ export const GL_HEAD_END = `
       @if (error() && !modal()) { <div class="err" role="alert" id="glError">{{ error() }}</div> }
 
 `;
-const GL_TITLES: Record<Tab, string> = { accounts: 'دليل الحسابات', costCenters: 'مراكز التكلفة', periods: 'الفترات المالية والإقفال', journals: 'القيود اليومية', reports: 'دفتر الأستاذ وميزان المراجعة', statements: 'القوائم المالية', treasury: 'أرصدة الخزائن والبنوك', posting: 'قوالب الترحيل والمستندات المتخطّاة', recon: 'مطابقة الحسابات الفرعية', opening: 'الأرصدة الافتتاحية' };
+const GL_TITLES: Record<Tab, string> = { accounts: 'دليل الحسابات', costCenters: 'مراكز التكلفة', periods: 'الفترات المالية والإقفال', journals: 'القيود اليومية', reports: 'دفتر الأستاذ وميزان المراجعة', statements: 'القوائم المالية', treasury: 'الخزائن والبنوك والشيكات', posting: 'قوالب الترحيل والمستندات المتخطّاة', recon: 'مطابقة الحسابات الفرعية', opening: 'الأرصدة الافتتاحية' };
 
 /** النوافذ المشتركة (دليل الحسابات، مركز تكلفة، قيد، تفاصيل القيد، خزنة، دفعة ترحيل، قفل/فتح فترة) */
 export const GL_MODALS = `
@@ -92,7 +92,7 @@ export const GL_MODALS = `
               <label style="grid-column:span 2;">البيان<input class="input" id="glJDesc" [(ngModel)]="e.description"></label>
             </div>
             <div class="table-wrap" style="margin-top:10px;"><table class="data-table" id="glJLines">
-              <thead><tr><th>#</th><th style="min-width:220px;">الحساب</th><th style="min-width:180px;">الطرف</th><th style="min-width:150px;">مركز التكلفة</th><th>مدين</th><th>دائن</th><th>بيان السطر</th><th></th></tr></thead>
+              <thead><tr><th>#</th><th style="min-width:220px;">الحساب</th><th style="min-width:180px;">الطرف</th><th style="min-width:150px;">مركز التكلفة</th><th>مدين</th><th>دائن</th><th style="min-width:170px;">بيان السطر</th><th style="width:50px;"></th></tr></thead>
               <tbody>
                 @for (l of e.lines; track $index) {
                   <tr class="gl-line"><td>{{ $index + 1 }}</td>
@@ -349,7 +349,7 @@ export abstract class AccountingBase implements OnInit {
   fmtTime = fmtTime;
   readonly accRows = computed<P[]>(() => this.acc()?.rows || []);
   /** رابط الرجوع: الصفحة الرئيسية اللي الصفحة جواها (الدفتر العام) أو قسم التقارير */
-  back() { return this.tab() === 'reports' || this.tab() === 'statements' ? { path: '/section/reports', label: 'التقارير' } : this.tab() === 'posting' ? { path: '/section/settings', label: 'الإعدادات' } : this.tab() === 'treasury' ? { path: '/hub/banks', label: 'الخزائن والبنوك' } : this.tab() === 'journals' ? { path: '/section/accounts', label: 'المحاسبة والحسابات' } : { path: '/hub/ledger', label: 'الدفتر العام' }; }
+  back() { return this.tab() === 'reports' || this.tab() === 'statements' ? { path: '/section/reports', label: 'التقارير' } : this.tab() === 'posting' ? { path: '/section/settings', label: 'الإعدادات' } : { path: '/section/accounts', label: 'المحاسبة والحسابات' }; }
   pageTitle() { return GL_TITLES[this.tab()]; }
   can(action: 'add' | 'edit' | 'delete') { return this.session.can(PAGE[this.tab()], action); }
 

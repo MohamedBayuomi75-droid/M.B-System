@@ -11,5 +11,9 @@ describe('docLink: from a journal to its document', () => {
     expect(docLink({ sourceType: 'expense-prepaid', sourceId: 'e1:3' })?.queryParams).toEqual({ open: 'e1' });
     expect(docLink({ sourceType: 'worker-payment', sourceId: 'w1', lines: [{ partyType: 'driver', partyId: 'd1' }] })?.queryParams).toEqual({ kind: 'drivers', focus: 'w1' });
   });
+  it('opens cheques inside the treasury screen, and a voucher as its journal', () => {
+    expect(docLink({ sourceType: 'cheque-settlement', sourceId: 'n1' })).toEqual({ path: '/accounting/treasury', queryParams: { tab: 'cheques', focus: 'n1' } });
+    expect(docLink({ sourceType: 'voucher', sourceId: 'j1' })).toEqual({ path: '/accounting/journals', queryParams: { open: 'j1' } });
+  });
   it('has nothing to open for a manual journal', () => { expect(docLink({ sourceType: null, sourceId: null })).toBeNull(); });
 });

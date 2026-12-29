@@ -127,7 +127,7 @@ export class UiEnhancer {
   private cardKey(c: HTMLElement, i: number): string { return c.getAttribute('data-board') || c.getAttribute('data-hrh-page') || c.id || c.getAttribute('href') || 'i' + i; }
   private boards() {
     const path = location.pathname;
-    document.querySelectorAll<HTMLElement>('.lx .hrh-grid:not(#payTargets)').forEach((grid) => {
+    document.querySelectorAll<HTMLElement>('.lx .hrh-grid').forEach((grid) => {
       const cards = Array.from(grid.querySelectorAll<HTMLElement>(':scope > .hrh-card'));
       if (!cards.length) return;
       const pin = this.pins()[path];

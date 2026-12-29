@@ -67,6 +67,7 @@ interface Overview {
     .co-cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-bottom:14px; }
     @media (max-width:900px) { .co-cards { grid-template-columns:repeat(2,minmax(0,1fr)); } }
     @media (max-width:480px) { .co-cards { grid-template-columns:1fr; } }
+    .co-cards .num { line-height:1.5; white-space:nowrap; }
     .co-soft { color:var(--ink-soft); font-size:11.5px; font-weight:400; }
     .co-cards small { color:var(--ink-soft); font-size:11.5px; } .co-cards .stat-card:nth-child(2) small { color:#e8ddc0; }
     #caProjects td, #caProjects th { white-space:nowrap; } #caProjects td:first-child { white-space:normal; }

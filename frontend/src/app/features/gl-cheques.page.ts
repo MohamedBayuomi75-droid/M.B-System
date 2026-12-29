@@ -6,7 +6,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { errorMessage, SessionService } from '../core/session.service';
-import { PageToolsComponent } from './client-tools';
+import type { ToolsSpec } from './client-tools';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
@@ -15,22 +15,15 @@ const money = (v: unknown) => Number(v || 0).toLocaleString('en-US', { minimumFr
 const OUTCOME: Record<string, string> = { cleared: 'اتحصّل / اتصرف', bounced: 'ارتد' };
 
 /**
- * الشيكات (قسم المحاسبة): بيان الشيكات الواردة تحت التحصيل والصادرة تحت الصرف، وإشعارات البنك.
+ * تبويب «حافظة الشيكات» في الخزائن والبنوك والشيكات: بيان الشيكات الواردة تحت التحصيل والصادرة تحت الصرف، وإشعارات البنك.
  * اختيار شيك أو أكتر ← إشعار واحد (اتحصّل/اتصرف أو ارتد)؛ القيد بيترحّل لوحده مع تسجيل الإشعار (بعد اعتماد القالب).
  * كل الحساب والصلاحية على السيرفر (صلاحية «الخزائن والبنوك»).
  */
 @Component({
   selector: 'app-gl-cheques',
-  imports: [FormsModule, RouterLink, PageToolsComponent],
+  imports: [FormsModule, RouterLink],
   template: `
-    <div class="page">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-        <div><a class="page-back" routerLink="/hub/banks" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الخزائن والبنوك</a>
-          <h2 class="page-title" style="margin:0;">الشيكات</h2>
-          <p class="page-sub" style="margin:4px 0 0;">واردة تحت التحصيل · صادرة تحت الصرف · إشعارات البنك (اتحصّل/اتصرف أو ارتد)</p></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">@if (can('add')) { <a class="btn btn-primary btn-sm" id="chqAddIn" routerLink="/client-collections" [queryParams]="{ add: 1, method: 'شيك' }">+ شيك وارد (تحصيل عميل)</a> <a class="btn btn-outline btn-sm" id="chqAddOut" routerLink="/supplier-payments" [queryParams]="{ add: 1, method: 'شيك' }">+ شيك صادر (دفعة مورد)</a> }<app-page-tools /></div>
-      </div>
-      <p class="page-sub" id="chqHint" style="margin:-6px 0 12px;font-size:12.5px;">الشيك بيتسجّل مع التحصيل أو الدفعة (طريقة «شيك») وبيظهر هنا تحت التحصيل/الصرف لحد ما يجي إشعار البنك. اكتب رقم الشيك في خانة المرجع.</p>
+      <p class="page-sub" id="chqHint" style="margin:0 0 12px;font-size:12.5px;">الشيك بيتسجّل مع التحصيل أو الدفعة (طريقة «شيك») وبيظهر هنا تحت التحصيل/الصرف لحد ما يجي إشعار البنك. اكتب رقم الشيك في خانة المرجع.</p>
       @if (error()) { <div class="err" role="alert" id="chqError">{{ error() }}</div> }
       @if (done()) { <div class="ok" role="status" id="chqDone" style="background:#e8f5e9;border:1px solid #a5d6a7;padding:8px 12px;border-radius:8px;margin-bottom:10px;">{{ done() }}</div> }
       @for (dir of dirs; track dir) {
@@ -42,10 +35,10 @@ const OUTCOME: Record<string, string> = { cleared: 'اتحصّل / اتصرف', 
               <tbody>
                 @for (r of d.rows; track r.sourceType + r.sourceId) {
                   <tr>@if (can('add')) { <td><input type="checkbox" class="chq-pick" [checked]="picked().has(key(r))" (change)="toggle(r, dir)"></td> }
-                    <td style="font-family:monospace;">{{ r.code }}@if (r.depositDate) { <br><span class="badge badge-muted chq-deposited">في البنك من {{ fmtDate(r.depositDate) }}</span> @if (can('edit')) { <button type="button" class="btn btn-outline btn-sm chq-undeposit" (click)="undeposit(r)">رجّعه الخزنة</button> } }</td><td style="font-family:monospace;">{{ r.ref || '—' }}</td><td>{{ r.bank || '—' }}</td><td [style.color]="overdue(r) ? 'var(--danger,#b3261e)' : null">{{ fmtDate(r.due) || '—' }}@if (overdue(r)) { <span class="badge badge-err">متأخر</span> } @else if (soon(r)) { <span class="badge badge-warn">خلال 7 أيام</span> }</td><td>{{ r.sourceTypeLabel }}</td><td>{{ r.partyName }}</td><td>{{ fmtDate(r.date) }}</td><td style="text-align:left;">{{ m(r.amount) }}</td></tr>
+                    <td style="font-family:monospace;">{{ r.code }}@if (r.depositDate) { <br><span class="badge badge-muted chq-deposited">في البنك من {{ fmtDate(r.depositDate) }}</span> @if (can('edit')) { <button type="button" class="btn btn-outline btn-sm chq-undeposit" (click)="undeposit(r)">رجّعه الخزنة</button> } }</td><td style="font-family:monospace;">{{ r.ref || '—' }}</td><td>{{ r.bank || '—' }}</td><td [style.color]="overdue(r) ? 'var(--danger,#b3261e)' : null">{{ fmtDate(r.due) || '—' }}@if (overdue(r)) { <span class="badge badge-err">متأخر</span> } @else if (soon(r)) { <span class="badge badge-warn">خلال 7 أيام</span> }</td><td>{{ r.sourceTypeLabel }}</td><td>{{ r.partyName }}</td><td>{{ fmtDate(r.date) }}</td><td>{{ m(r.amount) }}</td></tr>
                 } @empty { <tr><td [attr.colspan]="can('add') ? 9 : 8" style="text-align:center;color:var(--ink-soft);padding:24px;">مفيش شيكات {{ dir === 'in' ? 'تحت التحصيل' : 'تحت الصرف' }}</td></tr> }
               </tbody>
-              <tfoot><tr><td [attr.colspan]="can('add') ? 8 : 7" style="font-weight:700;">الإجمالي ({{ d.totals.count }} شيك)</td><td class="chq-total" style="text-align:left;font-weight:700;">{{ m(d.totals.amount) }}</td></tr></tfoot>
+              <tfoot><tr><td [attr.colspan]="can('add') ? 8 : 7" style="font-weight:700;">الإجمالي ({{ d.totals.count }} شيك)</td><td class="chq-total" style="font-weight:700;">{{ m(d.totals.amount) }}</td></tr></tfoot>
             </table></div>
             @if (can('add') && picked().size && pickDir() === dir) {
               <div id="chqForm" style="border-top:1px solid var(--line,#ddd);margin-top:12px;padding-top:12px;">
@@ -87,10 +80,10 @@ const OUTCOME: Record<string, string> = { cleared: 'اتحصّل / اتصرف', 
           <thead><tr><th>الإشعار</th><th>الاتجاه</th><th>المستند</th><th>الطرف</th><th>تاريخ الارتداد</th><th>من (يوم)</th><th>المبلغ</th><th></th></tr></thead>
           <tbody>
             @for (r of bounced(); track r.id) {
-              <tr><td style="font-family:monospace;">{{ r.noticeCode }}</td><td>{{ r.direction === 'in' ? 'وارد' : 'صادر' }}</td><td>{{ r.sourceCode }}</td><td>{{ r.partyName }}</td><td>{{ fmtDate(r.date) }}</td><td [style.color]="age(r) > 30 ? 'var(--danger,#b3261e)' : null">{{ age(r) }}</td><td style="text-align:left;">{{ m(r.amount) }}</td>
+              <tr><td style="font-family:monospace;">{{ r.noticeCode }}</td><td>{{ r.direction === 'in' ? 'وارد' : 'صادر' }}</td><td>{{ r.sourceCode }}</td><td>{{ r.partyName }}</td><td>{{ fmtDate(r.date) }}</td><td [style.color]="age(r) > 30 ? 'var(--danger,#b3261e)' : null">{{ age(r) }}</td><td>{{ m(r.amount) }}</td>
                 <td>@if (can('add')) {
                   @if (r.direction === 'in') { <a class="btn btn-outline btn-sm chq-recollect" routerLink="/client-collections" [queryParams]="{ add: 1, method: 'تحويل بنكي' }">تحصيل بديل</a> }
-                  @else { <a class="btn btn-outline btn-sm chq-repay" routerLink="/accounting/pay" [queryParams]="{ method: 'تحويل بنكي' }">دفع بديل</a> }
+                  @else { <a class="btn btn-outline btn-sm chq-repay" routerLink="/receivables" [queryParams]="{ pay: 1, method: 'تحويل بنكي' }">دفع بديل</a> }
                 }</td></tr>
             } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:18px;">مفيش شيكات مرتدة 👌</td></tr> }
           </tbody>
@@ -102,14 +95,13 @@ const OUTCOME: Record<string, string> = { cleared: 'اتحصّل / اتصرف', 
           <thead><tr><th>الإشعار</th><th>الاتجاه</th><th>النتيجة</th><th>المستند</th><th>الطرف</th><th>التاريخ</th><th>المبلغ</th><th>الحالة</th><th></th></tr></thead>
           <tbody>
             @for (r of notices(); track r.id) {
-              <tr [attr.data-notice]="r.noticeId" [attr.data-doc]="r.id"><td style="font-family:monospace;">{{ r.noticeCode }}</td><td>{{ r.direction === 'in' ? 'وارد' : 'صادر' }}</td><td>{{ outcome(r.outcome) }}</td><td>{{ r.sourceCode }}</td><td>{{ r.partyName }}</td><td>{{ fmtDate(r.date) }}</td><td style="text-align:left;">{{ m(r.amount) }}</td>
+              <tr [attr.data-notice]="r.noticeId" [attr.data-doc]="r.id"><td style="font-family:monospace;">{{ r.noticeCode }}</td><td>{{ r.direction === 'in' ? 'وارد' : 'صادر' }}</td><td>{{ outcome(r.outcome) }}</td><td>{{ r.sourceCode }}</td><td>{{ r.partyName }}</td><td>{{ fmtDate(r.date) }}</td><td>{{ m(r.amount) }}</td>
                 <td><span class="badge {{ r.status === 'مسجّل' ? 'badge-ok' : 'badge-muted' }}">{{ r.status }}</span></td>
                 <td>@if (can('edit') && r.status === 'مسجّل') { <button type="button" class="btn btn-outline btn-sm chq-cancel" (click)="cancel(r)">إلغاء الإشعار</button> }</td></tr>
             } @empty { <tr><td colspan="9" style="text-align:center;color:var(--ink-soft);padding:24px;">مفيش إشعارات لسه</td></tr> }
           </tbody>
         </table></div>
-      </div>
-    </div>`,
+      </div>`,
 })
 export class GlChequesPage implements OnInit {
   private readonly http = inject(HttpClient);
@@ -149,6 +141,10 @@ export class GlChequesPage implements OnInit {
     const m = this.pickDir() === dir ? new Map(this.picked()) : new Map<string, P>();
     if (m.has(this.key(r))) m.delete(this.key(r)); else m.set(this.key(r), r);
     this.pickDir.set(m.size ? dir : ''); this.f = { ...this.f, outcome: 'cleared', treasuryId: '' }; this.picked.set(m);
+  }
+  toolsSpec(): ToolsSpec {
+    const rows = this.dirs.flatMap((dir) => ((this.pend()[dir]?.rows ?? []) as P[]).map((r) => [dir === 'in' ? 'وارد تحت التحصيل' : 'صادر تحت الصرف', r.code, r.ref, r.bank, r.due, r.sourceTypeLabel, r.partyName, r.date, r.amount]));
+    return { title: 'الشيكات تحت التحصيل والصرف', file: 'حافظة-الشيكات.xlsx', numCols: [8], head: ['الاتجاه', 'المستند', 'رقم الشيك / المرجع', 'البنك', 'الاستحقاق', 'النوع', 'الطرف', 'التاريخ', 'المبلغ'], rows };
   }
   private idem() { return { headers: new HttpHeaders({ 'Idempotency-Key': `chq-${crypto.randomUUID()}` }) }; }
   async save() {

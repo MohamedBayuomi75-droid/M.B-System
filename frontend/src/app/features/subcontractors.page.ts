@@ -310,7 +310,7 @@ export class SubcontractorsPage implements OnInit {
   async ngOnInit() {
     await this.load();
     this.treasuries.set(await loadTreasuryOptions(this.http));
-    // فتح مباشر من «دفع جديد»: المقاول + تبويب الدفعات + طريقة الدفع
+    // فتح مباشر من «+ سند صرف» في الذمم والمدفوعات: المقاول + تبويب الدفعات + طريقة الدفع
     const q = this.qroute.snapshot.queryParamMap; const id = q.get('open');
     const p = id ? this.parties().find((x) => x.id === id) : null;
     if (p) { this.open(p); if (q.get('tab') === 'payments') this.setTab('payments'); const m = q.get('method'); if (m) this.py.method = m; }

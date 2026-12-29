@@ -39,7 +39,7 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
   template: `
     <div class="page">
     <div class="page-header" id="payHeader" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
-      <div><a class="page-back" id="payBack" routerLink="/hub/banks" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الخزائن والبنوك</a>
+      <div><a class="page-back" id="payBack" routerLink="/receivables" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الذمم والمدفوعات</a>
         <h2 class="page-title" style="margin:0;">كل الدفعات</h2><p class="page-sub" style="margin:4px 0 0;">سجل شامل لكل الدفعات مع إمكانية ربط الدفعة بفاتورة أو تسجيلها كدفعة عامة</p></div>
       <div class="btn-row page-header-actions" id="payHeaderActions">
       <app-page-tools table="#payTable" title="دفعات الموردين" file="دفعات-الموردين.xlsx" />
@@ -234,7 +234,7 @@ export class SupplierPaymentsPage implements OnInit {
   readonly treasuries = signal<TreasuryOption[]>([]); readonly treasuryText = treasuryText;
   private async loadTreasuries() { this.treasuries.set(await loadTreasuryOptions(this.http)); }
   private readonly qroute = inject(ActivatedRoute);
-  ngOnInit() { const q = this.qroute.snapshot.queryParamMap; if (q.get('from')) this.f.from = q.get('from')!; if (q.get('to')) this.f.to = q.get('to')!; if (q.get('supplierId')) this.f.supplierId = q.get('supplierId')!; void this.load(); const sup = this.loadSuppliers(); void this.loadTreasuries(); if (q.get('open')) void this.openView(q.get('open')!); if (q.get('add')) void sup.then(() => { this.openEdit(null); if (q.get('method') && this.e) this.e['method'] = q.get('method'); }); } // 11.2 + فتح نافذة دفعة من صفحة الشيكات
+  ngOnInit() { const q = this.qroute.snapshot.queryParamMap; if (q.get('from')) this.f.from = q.get('from')!; if (q.get('to')) this.f.to = q.get('to')!; if (q.get('supplierId')) this.f.supplierId = q.get('supplierId')!; void this.load(); const sup = this.loadSuppliers(); void this.loadTreasuries(); if (q.get('open')) void this.openView(q.get('open')!); if (q.get('add')) void sup.then(() => { this.openEdit(null); if (q.get('method') && this.e) this.e['method'] = q.get('method'); }); } // 11.2 + فتح نافذة دفعة من «+ سند صرف» أو حافظة الشيكات
   private async loadSuppliers() {
     try { this.suppliers.set((await firstValueFrom(this.http.get<{ suppliers: Sup[] }>('/api/v1/supplier-invoices/options'))).suppliers); } catch { /* القايمة بتفضل فاضية */ }
   }

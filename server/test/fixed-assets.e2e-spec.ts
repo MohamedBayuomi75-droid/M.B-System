@@ -213,6 +213,20 @@ describe('fixed assets: register, monthly depreciation, disposal', () => {
     expect([row.months, row.amount, row.final]).toEqual([['2027-01'], '50.000000', true]);
   });
 
+  it('the accounts card counts the active assets the user can see, like the register', async () => {
+    const card = async (tok: string) => { const r = await t.http().get('/api/v1/section-boards').set(bearer(tok)); return [r.status, r.body.counts?.['gl.assets']]; };
+    const center = (await t.ds.query(`SELECT id FROM cost_centers WHERE project_id = 'p1'`))[0].id;
+    await asset({ name: 'خلاطة المشروع', costCenterId: center }); await asset({ name: 'حفار الشركة' }); await asset({ name: 'لسه منتظر', costCenterId: center }, false);
+    const view = { pages: [{ page: 'gl.assets', view: true, add: false, edit: false, delete: false }] };
+    const all = (await newUser(t, admin, 'fa_view', 'custom', view)).token, one = (await newUser(t, admin, 'fa_scoped', 'custom', { ...view, projectScope: ['p1'] })).token;
+    const register = async (tok: string) => (await get(F, tok)).cards.count;
+    expect(await card(admin)).toEqual([200, await register(admin)]);
+    expect(await card(all)).toEqual([200, await register(all)]);
+    const mine = await register(one);
+    expect(await card(one)).toEqual([200, mine]);
+    expect(mine).toBeGreaterThan(0); expect(mine).toBeLessThan(await register(admin));
+  });
+
   it('the books stay balanced and nothing is left unposted', async () => {
     const [{ d, c }] = await t.ds.query(`SELECT sum(l.debit)::text AS d, sum(l.credit)::text AS c FROM gl_journal_lines l JOIN gl_journals j ON j.id = l.journal_id WHERE j.status = 'posted'`);
     expect(d).toBe(c);

@@ -1,14 +1,15 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { fmtDate } from '../core/legacy-format';
 import { loadTreasuryOptions, TreasuryOption, treasuryText } from '../core/treasury-options';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import { formatMoney } from '../core/money';
-import { PAYABLE_PAGES, RECEIVABLE_PAGES } from '../core/page-routes';
 import { errorMessage, SessionService } from '../core/session.service';
 import { uploadAll } from '../core/document-files';
+import type { ToolsSpec } from './client-tools';
 import { RecordFilesComponent } from './record-files.component';
 
 type Side = 'receivable' | 'payable';
@@ -20,18 +21,14 @@ type Treasury = Pick<TreasuryOption, 'id' | 'name' | 'kind' | 'available'>;
 
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
 
-/** «الذمم»: اللي لينا واللي علينا في مكان واحد بأعماره، و«تحصيل/سداد الآن» بيعمل المستند الأصلي نفسه (مفيش تسجيل تاني) */
+/** تبويب «علينا» أو «لنا» في الذمم والمدفوعات: المفتوح بأعماره، و«تحصيل/سداد الآن» بيعمل المستند الأصلي نفسه (مفيش تسجيل تاني) */
 @Component({
   selector: 'app-open-items',
-  imports: [FormsModule, RecordFilesComponent],
+  imports: [FormsModule, RouterLink, RecordFilesComponent],
   template: `
-    <div class="page">
-      <h2 class="page-title" style="margin:0;">الذمم</h2>
-      <p class="page-sub" style="margin:4px 0 12px;">اللي لينا عند الناس واللي علينا، بعمره</p>
       <div class="oi-row">
-        @if (sides.receivable) { <button type="button" id="oiIn" class="btn btn-sm" [class.btn-primary]="side() === 'receivable'" [class.btn-outline]="side() !== 'receivable'" (click)="show('receivable')">لينا</button> }
-        @if (sides.payable) { <button type="button" id="oiOut" class="btn btn-sm" [class.btn-primary]="side() === 'payable'" [class.btn-outline]="side() !== 'payable'" (click)="show('payable')">علينا</button> }
         <label>حتى تاريخ <input class="input" type="date" id="oiAsOf" [(ngModel)]="asOf" (ngModelChange)="load()"></label>
+        @if (side() === 'payable' && canDues) { <a class="btn btn-outline btn-sm" id="oiDues" routerLink="/worker-dues">مستحقات الأفراد والمعدات</a> }
       </div>
       @if (error()) { <div class="alert alert-error" role="alert">{{ error() }}</div> }
       @if (done()) { <p class="oi-done" role="status">{{ done() }}</p> }
@@ -89,12 +86,11 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
             <div class="modal-footer"><button type="button" class="btn btn-outline" (click)="row.set(null)">إلغاء</button><button type="submit" class="btn btn-primary" id="oiSave" [disabled]="busy()">حفظ</button></div>
           </form>
         </div>
-      }
-    </div>`,
+      }`,
   styles: `
     .oi-row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
     .oi-done { margin:0 0 12px; padding:8px 12px; border-radius:8px; background:#eaf5ec; color:#1d6b34; }
-    .oi-row label { display:flex; gap:6px; align-items:center; }
+    .oi-row label { display:flex; gap:6px; align-items:center; white-space:nowrap; }
     .oi-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin-bottom:12px; }
     .oi-card { cursor:pointer; font:inherit; color:inherit; text-align:start; }
     .oi-card.on { outline:2px solid var(--accent, #2563eb); }
@@ -103,14 +99,13 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
     .oi-wait { font-size:12px; color:#8f5b00; }
   `,
 })
-export class OpenItemsPage implements OnInit {
+export class OpenItemsComponent {
   private readonly http = inject(HttpClient);
   private readonly session = inject(SessionService);
 
   readonly buckets = [{ id: 'd30', label: '0-30 يوم' }, { id: 'd60', label: '31-60 يوم' }, { id: 'd90', label: '61-90 يوم' }, { id: 'over', label: 'أكتر من 90' }] as const;
-  /** كل واحد بيشوف الجزء اللي صفحاته عنده (السيرفر بيفرض نفس القاعدة) */
-  readonly sides = { receivable: RECEIVABLE_PAGES.some((p) => this.session.can(p)), payable: PAYABLE_PAGES.some((p) => this.session.can(p)) };
-  readonly side = signal<Side>(this.sides.receivable ? 'receivable' : 'payable');
+  readonly side = input.required<Side>();
+  readonly canDues = this.session.can('workerDues');
   readonly fmtDate = fmtDate; readonly treasuryText = treasuryText;
   readonly data = signal<Data | null>(null);
   readonly bucket = signal('');
@@ -136,11 +131,17 @@ export class OpenItemsPage implements OnInit {
 
   private idem() { return { headers: new HttpHeaders({ 'Idempotency-Key': `oi-${crypto.randomUUID()}` }) }; }
 
-  ngOnInit(): void { void this.load(); }
+  constructor() {
+    effect(() => { this.side(); untracked(() => { this.bucket.set(''); this.done.set(''); void this.load(); }); });
+  }
 
   money(v: string): string { return formatMoney(v); }
 
-  show(side: Side): void { this.side.set(side); this.bucket.set(''); this.done.set(''); void this.load(); }
+  toolsSpec(): ToolsSpec {
+    const side = this.side() === 'receivable' ? 'لنا' : 'علينا';
+    return { title: `الذمم — ${side}`, file: `الذمم-${side}.xlsx`, numCols: [5, 6], head: ['الجهة', 'النوع', 'المستند', 'التاريخ', 'الاستحقاق', 'العمر (يوم)', 'المتبقي'],
+      rows: this.rows().map((r) => { const old = r.date === '1900-01-01'; return [r.partyName, r.kindLabel, r.ref, old ? '' : r.date, r.dueDate, old ? '' : r.age, r.amount]; }) };
+  }
 
   private seq = 0;
   async load(): Promise<void> {

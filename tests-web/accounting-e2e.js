@@ -117,7 +117,10 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   eq((await api('POST', '/api/v1/approvals/config/workflows', { documentType: 'gl-journal', levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: fmId || fmUser.id }] }] })).status, 201, 'مسار اعتماد القيود');
 
   await page.goto(url + '/app/accounting/journals'); await page.waitForSelector('#btnAddJournal'); await settle(300);
+  eq(await page.$$eval('#glJCards .stat-card', (x) => x.filter((c) => getComputedStyle(c).backgroundImage !== 'none').map((c) => c.querySelector('.lbl').textContent.trim())), ['مرحّل'], 'الكارت الداكن على «مرحّل»');
   await page.click('#btnAddJournal'); await page.waitForSelector('#appModal #glJLines');
+  await page.locator('.gl-line-acc').nth(0).selectOption(await page.evaluate(() => [...document.querySelector('.gl-line-acc').options].find((o) => o.text.startsWith('1221 ')).value)); await page.waitForSelector('.gl-line-party', { state: 'attached' }); await settle(600);
+  eq(await page.$$eval('#glJLines tbody tr:first-child :is(input, button.mbx)', (x) => { const s = x.filter((e) => e.offsetWidth > 4).map((e) => { const c = getComputedStyle(e); return [c.borderTopWidth, c.borderTopStyle, c.borderTopColor, c.borderTopLeftRadius, e.offsetHeight].join(' '); }); return [s.length, new Set(s).size, s[0].split(' ').at(-2)]; }), [6, 1, '6px'], 'سطر القيد: الحساب والطرف والمركز ومدين ودائن والبيان بنفس الإطار');
   await page.fill('#glJDate', '2027-01-20'); await page.fill('#glJDesc', 'إيداع رأس المال');
   const accOpt = (code) => page.evaluate((c) => [...document.querySelector('.gl-line-acc').options].find((o) => o.text.startsWith(c + ' ')).value, code);
   await page.locator('.gl-line-acc').nth(0).selectOption(await accOpt('1213')); await page.locator('.gl-line-dr').nth(0).fill('50000');
@@ -156,6 +159,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   const [jx] = await Promise.all([page.waitForEvent('download'), page.click('#btnJExcel')]); ok(/\.xlsx$/.test(jx.suggestedFilename()), 'القيد اتصدّر Excel');
   await page.click('#appModal .modal-close'); await settle(200);
   ok((await page.locator('app-page-tools').count()) > 0, 'قايمة القيود بتتطبع وبتتصدّر');
+  ok(await page.evaluate(() => { const edge = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect().right; }; const t = document.querySelector('#glJTable'), i = [...t.tHead.rows[0].cells].findIndex((c) => c.textContent.includes('الإجمالي')); return Math.abs(edge(t.tHead.rows[0].cells[i]) - edge(t.tBodies[0].rows[0].cells[i])) <= 2; }), 'رقم الإجمالي تحت عنوانه بالظبط');
   // حساب مراقبة: لازم طرف
   await page.click('#btnAddJournal'); await page.waitForSelector('#appModal #glJLines'); await page.fill('#glJDate', '2027-01-22'); await page.fill('#glJDesc', 'تسوية مورد');
   await page.locator('.gl-line-acc').nth(0).selectOption(await accOpt('3111')); await page.locator('.gl-line-dr').nth(0).fill('0.000001');
@@ -225,15 +229,15 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   const cashId = (await api('GET', '/api/v1/gl/treasuries/options')).body.rows[0].id;
   const pay37 = await api('POST', '/api/v1/supplier-payments', { supplierId: 'sup-gl', date: '2027-01-11', direction: 'pay', method: 'تحويل بنكي', transferRef: 'TR-37', amount: '500', treasuryId: cashId, allocations: [{ invoiceId: 'inv-37', amount: '500' }] });
   eq(pay37.status, 201, 'دفعة على الفاتورة');
-  await page.goto(url + '/app/accounting/transfers'); await page.waitForSelector('#trfTable .trf-bank'); await settle(300);
-  eq([await page.innerText('#trfTable .trf-bank'), (await page.innerText('#trfTable tbody tr')).includes('11/1/2027')], ['الخزينة الرئيسية', true], 'عمود البنك وصيغة التاريخ في التحويلات');
+  await page.goto(url + '/app/accounting/transfers'); await page.waitForSelector('#plTable tbody tr[data-src]');
+  const trf = await page.innerText('#plTable tbody tr'); eq([await page.locator('#plTable tbody tr').count(), trf.includes('الخزينة الرئيسية'), trf.includes('11/1/2027'), trf.includes('TR-37')], [1, true, true, true], 'التحويلات البنكية في السجل: البنك وصيغة التاريخ والمرجع');
   await page.goto(url + '/app/supplier-payments'); await page.waitForSelector('[data-viewpay-btn]'); await settle(300);
   await page.evaluate(() => { window.__sameApp = true; });
   await page.click('[data-viewpay-btn]'); await page.waitForSelector('#m_pay_view_inv'); await page.click('#m_pay_view_inv');
   await page.waitForFunction(() => /supplier-invoices/.test(location.pathname) && document.body.innerText.includes('F-37') && document.querySelector('.modal-overlay'), null, { timeout: 15000 });
   eq(await page.evaluate(() => window.__sameApp === true), true, 'الفاتورة المرتبطة اتفتحت من غير إعادة تحميل');
   await page.goto(url + '/app/supplier-payments'); await page.waitForSelector('[data-viewpay-btn]'); await settle(300);
-  eq(await page.innerText('#payBack'), '→ الخزائن والبنوك', 'زرار الرجوع باسم الصفحة اللي بيرجع لها');
+  eq(await page.innerText('#payBack'), '→ الذمم والمدفوعات', 'زرار الرجوع باسم الصفحة اللي بيرجع لها');
   await page.click('[data-viewpay-btn]'); await page.waitForSelector('#m_pay_void');
   page.once('dialog', (d) => d.accept('مبلغ غلط'));
   const [void37] = await Promise.all([waitRes((x) => /\/supplier-payments\/.+\/cancel$/.test(x.url())), page.click('#m_pay_void')]);

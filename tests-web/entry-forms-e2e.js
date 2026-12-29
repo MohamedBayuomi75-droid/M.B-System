@@ -117,7 +117,7 @@ const D = '2027-02-10';
   eq(await attached('costs', cost.id), ['كشف.png'], 'ملف المستحقات اتسجّل عليها');
 
   console.log('[6] السداد من الذمم، ورسالة فشل الرفع');
-  await page.goto(url + '/app/receivables'); await page.click('button:has-text("علينا")'); await page.fill('#oiAsOf', '2027-12-31'); await page.waitForSelector('tr:has-text("مورد تجريبي") .oi-pay', { timeout: 20000 });
+  await page.goto(url + '/app/receivables'); await page.click('#oiOut'); await page.fill('#oiAsOf', '2027-12-31'); await page.waitForSelector('tr:has-text("مورد تجريبي") .oi-pay', { timeout: 20000 });
   await page.locator('tr:has-text("مورد تجريبي") .oi-pay').first().click(); await looks('السداد من الذمم', '#oiForm');
   await page.fill('#oiAmount', '100'); await page.fill('#oiDate', D); await page.selectOption('#oiTreasury', cash.id); await page.fill('#oiNotes', 'ملاحظة سداد'); await page.setInputFiles('#oiFile', pic('سداد.png'));
   const failUpload = (r) => r.request().method() === 'POST' ? r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"message":"عطل تجريبي"}}' }) : r.continue();

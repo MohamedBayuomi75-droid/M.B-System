@@ -37,8 +37,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   eq((await api('POST', '/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-01', direction: 'pay', method: 'شيك', amount: '300', general: true, treasuryId: bank.body.id, transferRef: 'E-OUT-300' })).status, 201, 'دفعة مورد بشيك');
 
   console.log('[الشيكات الواردة] من زرار صفحة الخزائن');
-  await page.goto(url + '/app/accounting/treasury'); await page.waitForSelector('#btnCheques', { timeout: 20000 });
-  await page.click('#btnCheques'); await page.waitForSelector('#chqPending-in .chq-pick', { timeout: 15000 });
+  await page.goto(url + '/app/accounting/treasury'); await page.waitForSelector('#banksTab-cheques', { timeout: 20000 });
+  await page.click('#banksTab-cheques'); await page.waitForSelector('#chqPending-in .chq-pick', { timeout: 15000 });
   eq(await page.locator('#chqPending-in .chq-pick').count(), 2, 'شيكين تحت التحصيل');
   ok(/540/.test(await page.locator('#chqPending-in .chq-total').innerText()), 'إجمالي 540');
   await page.locator('#chqPending-in .chq-pick').nth(0).check(); await page.waitForSelector('#chqSave', { timeout: 10000 });
@@ -46,7 +46,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.waitForSelector('#chqPending-in .chq-deposited', { timeout: 15000 }); ok(true, 'الشيك اتسجّل «في البنك»');
   await page.locator('#chqPending-in .chq-pick').nth(0).check(); await page.waitForSelector('#chqSave', { timeout: 10000 });
   await page.selectOption('#chqOutcome', 'bounced'); await page.fill('#chqDate', '2027-02-20'); await page.click('#chqSave');
-  await page.waitForSelector('#chqDone', { timeout: 15000 }); ok(/CHQ-/.test(await page.innerText('#chqDone')), 'رقم الإشعار ظهر');
+  await page.waitForSelector('#chqDone:has-text("CHQ-")', { timeout: 15000 }); ok(/CHQ-/.test(await page.innerText('#chqDone')), 'رقم الإشعار ظهر');
   await settle(500); eq(await page.locator('#chqPending-in .chq-pick').count(), 1, 'الشيك اللي ارتد خرج من البيان');
 
   console.log('[الشيكات الصادرة] اتحصّل من البنك');

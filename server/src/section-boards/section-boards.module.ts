@@ -41,14 +41,21 @@ export class SectionBoardsService {
     if (!hasPagePermission(u.permissions, c.page, 'view') || !canRead(u, c.collection)) return false;
     return !(c.scopedUsersHidden && u.projectScope && u.role !== 'admin');
   }
+  /** الأصول الثابتة في جدولها المباشر: النشطة بس وفي نطاق مشاريع المستخدم، نفس رقم «أصول نشطة» في السجل */
+  private async activeAssets(u: AuthUser): Promise<number> {
+    const scope = u.role !== 'admin' && u.projectScope ? u.projectScope : null;
+    const [r] = await this.ds.query(`SELECT count(*)::int AS n FROM fixed_assets WHERE status = 'نشط' AND ($1::text[] IS NULL OR project_id = ANY($1::text[]))`, [scope]);
+    return r.n;
+  }
   async counts(u: AuthUser) {
-    const mine = COUNTS.filter((c) => this.allowed(u, c));
-    if (!mine.length) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'ليس لديك صلاحية' });
-    const entries = await Promise.all(mine.map(async (c) => {
+    const mine = COUNTS.filter((c) => this.allowed(u, c)), assets = hasPagePermission(u.permissions, 'gl.assets', 'view');
+    if (!mine.length && !assets) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'ليس لديك صلاحية' });
+    const entries = await Promise.all(mine.map(async (c): Promise<readonly [string, number]> => {
       const rows = await sharedRows(this.ds, c.collection);
       const visible = rows.filter((r) => inProjectScope(u, c.collection, { ...r.data, id: r.id }) && (!c.keep || c.keep(r.data as J)));
-      return [c.page, visible.length] as const;
+      return [c.page, visible.length];
     }));
+    if (assets) entries.push(['gl.assets', await this.activeAssets(u)]);
     return { counts: Object.fromEntries(entries) };
   }
 }

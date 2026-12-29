@@ -112,7 +112,13 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
       <div class="page">
         <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:18px;">
           <div><h2 class="page-title" style="margin:0;">التكاليف</h2><p class="page-sub" style="margin:4px 0 0;">تكاليف المشروعات والمواقع والمعدات (المجموعة 5) وعُهد المواقع</p></div>
-          <div class="btn-row page-header-actions"><button type="button" class="btn btn-outline btn-sm" id="btnCostDues" (click)="step.push(() => openDues())">مستحقات الأشخاص والمعدات</button></div>
+          <div class="btn-row page-header-actions">
+            @if (gxPage(); as g) { @if (g.d(); as d) {
+              <button type="button" class="btn btn-primary" id="btnAddGx" [disabled]="!d.can.add" (click)="g.addNew()">+ إضافة تكلفة</button>
+              @if (g.tab() === 'gx') { <button type="button" class="btn btn-outline btn-sm" id="expExport" (click)="g.exportGx()">تصدير Excel</button> }
+            } }
+            <button type="button" class="btn btn-outline btn-sm" id="btnCostDues" (click)="step.push(() => openDues())">مستحقات الأشخاص والمعدات</button>
+          </div>
         </div>
         @if (canGx) { <app-expenses side="cost" [startTab]="costTab()" (tabChange)="costTab.set($event)" /> }
         @else { <div class="gx-tabs" role="tablist" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
@@ -321,7 +327,7 @@ export class CostsPage implements OnInit {
   readonly cost = formatCost;
   readonly costTabs = COST_TABS;
   readonly budgetProject = signal('');
-  private readonly gxPage = viewChild(ExpensesPage);
+  readonly gxPage = viewChild(ExpensesPage);
   dateText(v: string): string { return fmtDate(v) === '—' ? 'يوم/شهر/سنة' : fmtDate(v); }
   openDues() { this.tab.set('__dues'); void this.loadBoards(); }
   /** اسم المشروع في الجدول بيفتح بنود موازنته في التبويب التاني */

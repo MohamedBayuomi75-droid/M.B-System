@@ -633,9 +633,10 @@ const withBody = async (r) => {
     await A.page.waitForSelector('#payTable');
     // قلب التوجيه (موافقة 2026-11-22): لوحة «الدفعات» في قسم «الحسابات» بتفتح الشاشة الجديدة
     await A.page.click('#nav [data-section="accounts"]'); await A.page.waitForSelector('#sectionBoards a');
-    // الدفع اتنقل لـ «الخزاين والبنوك»: «دفع جديد» ← مورد ← شاشة الدفعات
-    await A.page.goto(srv.base + '/app/hub/banks'); await A.page.waitForSelector('a[href$="/accounting/pay"]');
-    ok(!!(await A.page.$('a[href$="/accounting/pay"]')), 'banks hub links to the pay page');
+    // الدفع بقى من «+ سند صرف» في «الذمم والمدفوعات»: مورد ← شاشة الدفعات (والرابط القديم بيفتح نفس الاختيار)
+    await A.page.goto(srv.base + '/app/accounting/pay'); await A.page.waitForSelector('#payChooser [data-target="supplier"]');
+    await A.page.click('[data-target="supplier"]'); await A.page.click('#payGo'); await A.page.waitForURL(/\/supplier-payments\?/); await A.page.waitForSelector('#m_pay_save');
+    ok(true, 'the pay voucher chooser opens the supplier payment window');
     await A.page.goto(srv.base + '/app/supplier-payments'); await A.page.waitForSelector('#payTable');
     ok(!!(await A.page.$('.filters-row #paymentsSearchBox')) && (await A.page.$$('#payStats .stat-card')).length === 2 && (await A.page.$$('#payTable thead th')).length === 11, 'legacy layout: filters row, 2 cards, 11 columns');
     // دفعة موزّعة من النافذة: 700 على PUI-1 من 1000 ← سجلين بنفس الـ batch (الفاتورة + الباقي 300)

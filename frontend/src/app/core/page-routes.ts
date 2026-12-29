@@ -38,7 +38,8 @@ import { ARCHIVE_SECTIONS } from './archive-sections';
 /** اللي بيشوفوا «لينا» و«علينا» في الذمم — نفس قايمة السيرفر (gl/open-items.service.ts) */
 export const RECEIVABLE_PAGES = ['gl.reports', 'clients.collections', 'clients.accounts'];
 export const PAYABLE_PAGES = ['gl.reports', 'ledger.payments', 'ledger.suppliers', 'subcontractors.home', 'expenses', 'gl.assets', 'workerDues'];
-const OPEN_ITEMS_PAGES = [...new Set([...RECEIVABLE_PAGES, ...PAYABLE_PAGES])];
+/** اللي بيشوفوا سجل المدفوعات والمقبوضات (gl/payments-log.service.ts): أصحاب الذمم، وصفحة الخزائن بتشوف التحويلات والشيكات والسندات */
+export const PAYMENTS_LOG_PAGES = [...new Set([...RECEIVABLE_PAGES, ...PAYABLE_PAGES, 'gl.treasury'])];
 export interface PageRoute { key: string; label: string; icon: string; target: 'angular'; path?: string; pilot?: boolean; manageUsers?: boolean; permission?: string; /** صفحة رئيسية: بتظهر لو المستخدم يقدر يعرض أي صفحة من دول */ anyOf?: readonly string[] }
 
 /** مجلدات الأرشيف المركزي: كل قسم بيتفتح بصلاحية أي صفحة من صفحاته */
@@ -86,18 +87,11 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'gl.costCenters', label: 'مراكز التكلفة', icon: 'hub', target: 'angular', path: '/accounting/cost-centers' },
   { key: 'gl.periods', label: 'الفترات المالية والإقفال', icon: 'event', target: 'angular', path: '/accounting/periods' },
   { key: 'gl.journals', label: 'القيود اليومية', icon: 'receipt_long', target: 'angular', path: '/accounting/journals' },
-  { key: 'gl.treasury', label: 'أرصدة الخزائن والبنوك', icon: 'account_balance', target: 'angular', path: '/accounting/treasury' },
+  { key: 'gl.treasury', label: 'الخزائن والبنوك والشيكات', icon: 'account_balance', target: 'angular', path: '/accounting/treasury' },
   { key: 'gl.reports', label: 'دفتر الأستاذ وميزان المراجعة', icon: 'assessment', target: 'angular', path: '/accounting/reports' },
-  { key: 'gl.openItems', label: 'الذمم وأعمارها', icon: 'balance', target: 'angular', path: '/receivables', anyOf: OPEN_ITEMS_PAGES },
+  { key: 'gl.openItems', label: 'الذمم والمدفوعات (لنا وعلينا)', icon: 'balance', target: 'angular', path: '/receivables', anyOf: PAYMENTS_LOG_PAGES },
   { key: 'hub.revenue', label: 'الإيرادات', icon: 'trending_up', target: 'angular', path: '/revenue', anyOf: RECEIVABLE_PAGES },
-  { key: 'hub.payments', label: 'المستحقات', icon: 'payments', target: 'angular', path: '/hub/payments', anyOf: ['workerDues', 'subcontractors.home'] },
-  { key: 'hub.banks', label: 'الخزائن والبنوك', icon: 'account_balance', target: 'angular', path: '/hub/banks', anyOf: ['gl.treasury', 'ledger.payments'] },
   { key: 'hub.assets', label: 'الأصول الثابتة وخطابات الضمان', icon: 'domain', target: 'angular', path: '/accounting/assets', anyOf: ['gl.assets', 'clients.guarantees'] },
-  { key: 'gl.cheques', label: 'الشيكات', icon: 'request_quote', target: 'angular', path: '/accounting/cheques', permission: 'gl.treasury' },
-  { key: 'gl.transfers', label: 'التحويلات البنكية', icon: 'swap_horiz', target: 'angular', path: '/accounting/transfers', permission: 'gl.treasury' },
-  { key: 'gl.pay', label: 'دفع جديد', icon: 'payments', target: 'angular', path: '/accounting/pay', permission: 'ledger.payments' },
-  { key: 'gl.bankrec', label: 'المطابقة البنكية', icon: 'balance', target: 'angular', path: '/accounting/bank-rec', permission: 'gl.treasury' },
-  { key: 'hub.ledger', label: 'الدفتر العام', icon: 'menu_book', target: 'angular', path: '/hub/ledger', anyOf: ['gl.accounts', 'gl.costCenters', 'gl.periods', 'gl.opening', 'gl.reconciliation'] },
   { key: 'gl.posting', label: 'قوالب الترحيل', icon: 'sync_alt', target: 'angular', path: '/accounting/posting' },
   { key: 'gl.opening', label: 'الأرصدة الافتتاحية', icon: 'flag', target: 'angular', path: '/accounting/opening' },
   { key: 'gl.statements', label: 'القوائم المالية والمركز المالي', icon: 'summarize', target: 'angular', path: '/accounting/statements' },

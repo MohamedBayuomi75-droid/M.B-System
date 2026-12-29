@@ -47,7 +47,7 @@ import { DayPipe } from '../core/display.pipes';
               <thead><tr><th>المستند</th><th>الفترة</th><th>القيود</th><th>متخطّى</th><th>الإجمالي</th><th>الحالة</th><th>ولّدها</th><th></th></tr></thead>
               <tbody>
                 @for (r of b.rows; track r.id) {
-                  <tr [attr.data-id]="r.id"><td>{{ r.label }}</td><td>{{ r.dateFrom | day }} ← {{ r.dateTo | day }}</td><td>{{ r.journalCount }}</td><td>{{ r.skippedCount }}</td><td style="text-align:left;">{{ money(r.total) }}</td>
+                  <tr [attr.data-id]="r.id"><td>{{ r.label }}</td><td>{{ r.dateFrom | day }} ← {{ r.dateTo | day }}</td><td>{{ r.journalCount }}</td><td>{{ r.skippedCount }}</td><td>{{ money(r.total) }}</td>
                     <td><span class="badge {{ r.status === 'posted' ? 'badge-ok' : r.status === 'approved' ? 'badge-warn' : 'badge-muted' }}">{{ r.statusLabel }}</span></td><td>{{ r.createdBy }}</td>
                     <td><button type="button" class="icon-btn btn-view-batch" [attr.data-id]="r.id" title="التفاصيل" (click)="openBatch(r.id)">👁️</button></td></tr>
                 } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:20px;">لا دفعات</td></tr> }

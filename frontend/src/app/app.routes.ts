@@ -1,12 +1,15 @@
 import { inject } from '@angular/core';
-import { Router, Routes } from '@angular/router';
+import { Params, RedirectFunction, Router, Routes } from '@angular/router';
 import { ARCHIVE_SECTIONS } from './core/archive-sections';
-import { authGuard, financeRulesGuard, manageUsersGuard, pageGuard } from './core/guards';
+import { authGuard, financeRulesGuard, firstOf, manageUsersGuard, pageGuard } from './core/guards';
 import { ChangePasswordPage } from './features/change-password.page';
 import { ForbiddenPage, NotFoundPage } from './features/home.page';
 import { LoginPage } from './features/login.page';
 import { ShellComponent } from './features/shell.component';
 import { TwoFactorPage } from './features/two-factor.page';
+
+/** شاشة اتدمجت في شاشة تانية: الرابط القديم (بمعامِلاته زي focus) بيفتح مكانها الجديد */
+const moved = (path: string, query: Params): RedirectFunction => ({ queryParams }) => inject(Router).createUrlTree([path], { queryParams: { ...queryParams, ...query } });
 
 export const routes: Routes = [
   { path: 'login', component: LoginPage, title: 'تسجيل الدخول — M.B System' },
@@ -56,12 +59,13 @@ export const routes: Routes = [
       { path: 'accounting/reports', canActivate: [pageGuard], data: { page: 'gl.reports', skin: 'legacy', tab: 'reports' }, loadComponent: () => import('./features/gl-reports.page').then((m) => m.GlReportsPage), title: 'دفتر الأستاذ وميزان المراجعة — المحاسبة والحسابات' },
       { path: 'accounting/statements', canActivate: [pageGuard], data: { page: 'gl.statements', skin: 'legacy', tab: 'statements' }, loadComponent: () => import('./features/gl-statements.page').then((m) => m.GlStatementsPage), title: 'القوائم المالية — المحاسبة والحسابات' },
       { path: 'accounting/activation', redirectTo: 'accounting/posting', pathMatch: 'full' },
-      { path: 'accounting/treasury', canActivate: [pageGuard], data: { page: 'gl.treasury', skin: 'legacy', tab: 'treasury' }, loadComponent: () => import('./features/gl-treasury.page').then((m) => m.GlTreasuryPage), title: 'أرصدة الخزائن والبنوك — المحاسبة والحسابات' },
+      // الخزائن والبنوك والشيكات: 3 تبويبات في شاشة واحدة (2026-12-29)، والروابط القديمة بتفتح تبويبها
+      { path: 'accounting/treasury', canActivate: [pageGuard], data: { page: 'gl.treasury', skin: 'legacy', tab: 'treasury' }, loadComponent: () => import('./features/banks-hub.page').then((m) => m.BanksHubPage), title: 'الخزائن والبنوك والشيكات' },
       { path: 'accounting/assets', canActivate: [pageGuard], data: { page: 'hub.assets', skin: 'legacy' }, loadComponent: () => import('./features/assets-hub.page').then((m) => m.AssetsHubPage), title: 'الأصول الثابتة وخطابات الضمان' },
-      { path: 'accounting/cheques', canActivate: [pageGuard], data: { page: 'gl.treasury', skin: 'legacy', tab: 'cheques' }, loadComponent: () => import('./features/gl-cheques.page').then((m) => m.GlChequesPage), title: 'الشيكات — المحاسبة والحسابات' },
-      { path: 'accounting/transfers', canActivate: [pageGuard], data: { page: 'gl.treasury', skin: 'legacy' }, loadComponent: () => import('./features/gl-transfers.page').then((m) => m.GlTransfersPage), title: 'التحويلات البنكية' },
-      { path: 'accounting/pay', canActivate: [pageGuard], data: { page: 'ledger.payments', skin: 'legacy' }, loadComponent: () => import('./features/gl-pay.page').then((m) => m.GlPayPage), title: 'دفع جديد' },
-      { path: 'accounting/bank-rec', canActivate: [pageGuard], data: { page: 'gl.treasury', skin: 'legacy' }, loadComponent: () => import('./features/gl-bankrec.page').then((m) => m.GlBankrecPage), title: 'المطابقة البنكية' },
+      { path: 'accounting/cheques', redirectTo: moved('/accounting/treasury', { tab: 'cheques' }) },
+      { path: 'accounting/transfers', redirectTo: moved('/receivables', { tab: 'log', method: 'تحويل بنكي' }) },
+      { path: 'accounting/pay', redirectTo: moved('/receivables', { pay: '1' }) },
+      { path: 'accounting/bank-rec', redirectTo: moved('/accounting/treasury', { tab: 'bankrec' }) },
       { path: 'accounting/posting', canActivate: [pageGuard], data: { page: 'gl.posting', skin: 'legacy', tab: 'posting' }, loadComponent: () => import('./features/gl-posting.page').then((m) => m.GlPostingPage), title: 'قوالب الترحيل — الإعدادات' },
       { path: 'accounting/reconciliation', canActivate: [pageGuard], data: { page: 'gl.reconciliation', skin: 'legacy', tab: 'recon' }, loadComponent: () => import('./features/gl-reconciliation.page').then((m) => m.GlReconciliationPage), title: 'مطابقة الحسابات الفرعية — المحاسبة والحسابات' },
       { path: 'accounting/opening', canActivate: [pageGuard], data: { page: 'gl.opening', skin: 'legacy', tab: 'opening' }, loadComponent: () => import('./features/gl-opening.page').then((m) => m.GlOpeningPage), title: 'الأرصدة الافتتاحية — المحاسبة والحسابات' },
@@ -101,10 +105,15 @@ export const routes: Routes = [
       { path: 'expenses-summary', redirectTo: 'expenses', pathMatch: 'full' },
       // اتدمج ملخص التكاليف جوه «التكاليف» (الدفعة 3): الرابط القديم بيفضل شغّال
       { path: 'costs-summary', redirectTo: 'costs', pathMatch: 'full' },
-      { path: 'receivables', canActivate: [pageGuard], data: { page: 'gl.openItems', skin: 'legacy' }, loadComponent: () => import('./features/open-items.page').then((m) => m.OpenItemsPage), title: 'الذمم' },
+      // الذمم والمدفوعات: علينا ولنا وسجل المدفوعات والمقبوضات في شاشة واحدة (2026-12-29)
+      { path: 'receivables', canActivate: [pageGuard], data: { page: 'gl.openItems', skin: 'legacy' }, loadComponent: () => import('./features/parties-hub.page').then((m) => m.PartiesHubPage), title: 'الذمم والمدفوعات (لنا وعلينا)' },
       // اتدمج «المركز المالي» جوه «القوائم المالية» (الدفعة 4): الرابط القديم بيفضل شغّال
       { path: 'financial-position', redirectTo: () => inject(Router).createUrlTree(['/accounting/statements'], { queryParams: { view: 'position' } }) },
-      { path: 'hub/:id', loadComponent: () => import('./features/hub.page').then((m) => m.HubPage), data: { skin: 'legacy' }, title: 'المحاسبة والحسابات' },
+      // لوحات الكروت الوسيطة اتلغت (2026-12-29): الرابط القديم بيفتح أول شاشة من شاشاتها المستخدم يقدر يشوفها
+      { path: 'hub/revenue', redirectTo: 'revenue', pathMatch: 'full' },
+      { path: 'hub/payments', canActivate: [firstOf('workerDues', 'subcontractors.home')], component: NotFoundPage },
+      { path: 'hub/banks', canActivate: [firstOf('gl.treasury', 'gl.openItems')], component: NotFoundPage },
+      { path: 'hub/ledger', canActivate: [firstOf('gl.reports')], component: NotFoundPage },
       { path: 'all-costs', data: { page: 'costs', skin: 'legacy' }, redirectTo: () => inject(Router).createUrlTree(['/costs'], { queryParams: { view: 'comprehensive' } }) },
       { path: 'account-statements', canActivate: [pageGuard], data: { page: 'reports.statements', skin: 'legacy' }, loadComponent: () => import('./features/account-statements.page').then((m) => m.AccountStatementsPage), title: 'كشوف الحسابات' },
       { path: 'accounts-reports', canActivate: [pageGuard], data: { page: 'accounts.reports', skin: 'legacy' }, loadComponent: () => import('./features/accounts-reports.page').then((m) => m.AccountsReportsPage), title: 'تقارير الحسابات' },

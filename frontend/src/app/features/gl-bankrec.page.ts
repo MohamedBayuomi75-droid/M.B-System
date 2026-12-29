@@ -2,9 +2,9 @@ import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { fmtDate } from '../core/legacy-format';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { errorMessage } from '../core/session.service';
+import type { ToolsSpec } from './client-tools';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
@@ -13,18 +13,16 @@ const money = (v: unknown) => Number(v || 0).toLocaleString('en-US', { minimumFr
 const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
 
 /**
- * المطابقة البنكية (لوحة جوه «الخزائن والبنوك»): قارن رصيد كشف البنك برصيد حساب البنك في الدفاتر.
+ * تبويب «المطابقة البنكية» في الخزائن والبنوك والشيكات: قارن رصيد كشف البنك برصيد حساب البنك في الدفاتر.
  * ورقة عمل للمراجعة بس (من غير تخزين): بتعرض الفرق والشيكات اللي لسه ما اتحصّلتش/ما اتصرفتش اللي بتفسّر جزء من الفروق.
  * الشيك الصادر مش بيخرج من حساب البنك في الدفاتر إلا لما إشعار البنك يتسجّل (أوراق الدفع)، والوارد مش بيدخله إلا بإشعار التحصيل.
  */
 @Component({
   selector: 'app-gl-bankrec',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule],
   template: `
-    <div class="page" id="brPage">
-      <div style="margin-bottom:14px;"><a class="page-back" routerLink="/hub/banks" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الخزائن والبنوك</a>
-        <h2 class="page-title" style="margin:0;">⚖️ المطابقة البنكية</h2>
-        <p class="page-sub" style="margin:4px 0 0;">قارن رصيد كشف البنك برصيد الحساب في الدفاتر (ورقة مراجعة — من غير تخزين)</p></div>
+    <div id="brPage">
+      <p class="page-sub" style="margin:0 0 12px;">قارن رصيد كشف البنك برصيد الحساب في الدفاتر. ورقة مراجعة بس، ومفيش حاجة بتتخزن.</p>
       @if (error()) { <div class="err" role="alert" id="brError">{{ error() }}</div> }
       <div class="card" style="padding:14px;margin-bottom:14px;">
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
@@ -47,16 +45,16 @@ const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
         }
         <div class="card" style="padding:14px;margin-bottom:14px;">
           <h3 style="margin:0 0 8px;">شيكات صادرة لسه ما اتصرفتش ({{ out().rows.length }}) — {{ m(out().total) }}</h3>
-          <p class="page-sub" style="margin:0 0 8px;">لما البنك يصرفها سجّل «إشعار بنك» من لوحة الشيكات، وتنزل من حساب البنك في الدفاتر.</p>
+          <p class="page-sub" style="margin:0 0 8px;">لما البنك يصرفها سجّل «إشعار بنك» من تبويب «حافظة الشيكات»، وتنزل من حساب البنك في الدفاتر.</p>
           <div class="table-wrap"><table class="data-table" id="brOut"><thead><tr><th>المستند</th><th>رقم الشيك</th><th>الطرف</th><th>الاستحقاق</th><th>المبلغ</th></tr></thead><tbody>
-            @for (r of out().rows; track r.sourceId) { <tr><td style="font-family:monospace;">{{ r.code }}</td><td style="font-family:monospace;">{{ r.ref || '—' }}</td><td>{{ r.partyName }}</td><td>{{ fmtDate(r.due) || '—' }}</td><td style="text-align:left;">{{ m(r.amount) }}</td></tr> } @empty { <tr><td colspan="5" style="text-align:center;color:var(--ink-soft);">مفيش</td></tr> }
+            @for (r of out().rows; track r.sourceId) { <tr><td style="font-family:monospace;">{{ r.code }}</td><td style="font-family:monospace;">{{ r.ref || '—' }}</td><td>{{ r.partyName }}</td><td>{{ fmtDate(r.due) || '—' }}</td><td>{{ m(r.amount) }}</td></tr> } @empty { <tr><td colspan="5" style="text-align:center;color:var(--ink-soft);">مفيش</td></tr> }
           </tbody></table></div>
         </div>
         <div class="card" style="padding:14px;">
           <h3 style="margin:0 0 8px;">شيكات واردة لسه ما اتحصّلتش ({{ inn().rows.length }}) — {{ m(inn().total) }}</h3>
           <p class="page-sub" style="margin:0 0 8px;">لما البنك يحصّلها سجّل «إشعار بنك» ويدخل حساب البنك في الدفاتر.</p>
           <div class="table-wrap"><table class="data-table" id="brIn"><thead><tr><th>المستند</th><th>رقم الشيك</th><th>الطرف</th><th>الاستحقاق</th><th>المبلغ</th></tr></thead><tbody>
-            @for (r of inn().rows; track r.sourceId) { <tr><td style="font-family:monospace;">{{ r.code }}</td><td style="font-family:monospace;">{{ r.ref || '—' }}</td><td>{{ r.partyName }}</td><td>{{ fmtDate(r.due) || '—' }}</td><td style="text-align:left;">{{ m(r.amount) }}</td></tr> } @empty { <tr><td colspan="5" style="text-align:center;color:var(--ink-soft);">مفيش</td></tr> }
+            @for (r of inn().rows; track r.sourceId) { <tr><td style="font-family:monospace;">{{ r.code }}</td><td style="font-family:monospace;">{{ r.ref || '—' }}</td><td>{{ r.partyName }}</td><td>{{ fmtDate(r.due) || '—' }}</td><td>{{ m(r.amount) }}</td></tr> } @empty { <tr><td colspan="5" style="text-align:center;color:var(--ink-soft);">مفيش</td></tr> }
           </tbody></table></div>
         </div>
       }
@@ -76,6 +74,13 @@ export class GlBankrecPage implements OnInit {
   readonly diff = computed<number | null>(() => { const b = this.bank(); const s = this.stmtNum(); return b && s !== null ? round6(s - Number(b.balance || 0)) : null; });
   readonly out = computed(() => ({ rows: this.pendOut().rows as P[], total: this.pendOut().totals.amount }));
   readonly inn = computed(() => ({ rows: this.pendIn().rows as P[], total: this.pendIn().totals.amount }));
+
+  toolsSpec(): ToolsSpec | null {
+    const b = this.bank(); if (!b) return null;
+    const list = (label: string, rows: P[]) => rows.map((r) => [label, r.code, r.ref, r.partyName, r.due, r.amount]);
+    return { title: `المطابقة البنكية — ${b.name}`, file: 'المطابقة-البنكية.xlsx', numCols: [5], head: ['البند', 'المستند', 'رقم الشيك', 'الطرف', 'الاستحقاق', 'المبلغ'],
+      rows: [['رصيد الدفاتر', '', '', '', '', b.balance], ['رصيد كشف البنك', '', '', '', '', this.stmtNum() ?? ''], ['الفرق (الكشف − الدفاتر)', '', '', '', '', this.diff() ?? ''], ...list('شيك صادر لسه ما اتصرفش', this.out().rows), ...list('شيك وارد لسه ما اتحصّلش', this.inn().rows)] };
+  }
 
   async ngOnInit() {
     try {

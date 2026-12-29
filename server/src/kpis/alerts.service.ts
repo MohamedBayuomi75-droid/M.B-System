@@ -174,7 +174,7 @@ export class AlertsService {
             const late = due < today;
             out.push({ key: `cheque-due:${r.sourceType}:${r.sourceId}`, rule: 'cheque-due', level: late ? 'danger' : 'warn', title: `${dir === 'in' ? 'شيك وارد' : 'شيك صادر'} ${late ? 'استحق ولسه' : 'يستحق خلال 7 أيام'}`,
               subject: `${r.partyName || ''} — شيك ${r.ref || r.code || ''}${r.bank ? ' (' + r.bank + ')' : ''}`, detail: `المبلغ ${Number(r.amount).toFixed(2)} · الاستحقاق ${due}`, date: due, value: Number(r.amount),
-              link: { path: '/accounting/cheques', query: {} } });
+              link: { path: '/accounting/treasury', query: { tab: 'cheques' } } });
           }
         }
         return out;

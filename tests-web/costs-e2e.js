@@ -87,6 +87,18 @@ const eq = (a, b, name) => { if (b === ANY) return lib.ok(a !== undefined && a !
   ok(Number(grand) > 0 && !(await page.innerText('#costSplit')).includes('سلف'), 'السلف مش فئة تكلفة', grand);
   await page.click('#btnCostDetail'); await page.waitForSelector('#ccTable'); await settle(400);
   eq(await num('app-costs .stats-row .stat-card .num'), grand, 'صفحة التفصيل بنفس الرقم');
+  await page.goto(url + '/app/costs'); await page.waitForSelector('#btnAddGx');
+  const inHead = () => page.$$eval('app-costs .page > div:first-child .page-header-actions button', (x) => x.map((b) => b.id));
+  eq(await inHead(), ['btnAddGx', 'btnCostDues'], 'زرار الإضافة والمستحقات جوه الهيدر');
+  await page.click('#expTab-gx'); await page.waitForSelector('#expExport'); eq(await inHead(), ['btnAddGx', 'expExport', 'btnCostDues'], 'والتصدير معاهم في تبويب السندات');
+  // رقم الإجمالي كامل جوه الكارت، وشريط الجدول العريض مايغطيهوش لو آخر الشاشة عنده بالظبط
+  for (const width of [1400, 800, 390]) {
+    await page.setViewportSize({ width, height: 900 }); await page.goto(url + '/app/costs'); await page.waitForSelector('#costGrand'); await settle(500);
+    const bottom = await page.evaluate(() => Math.ceil(document.querySelector('#costGrand').getBoundingClientRect().bottom));
+    await page.setViewportSize({ width, height: bottom + 6 }); await settle(500);
+    eq(await page.evaluate(() => { const n = document.querySelector('#costGrand'), c = n.closest('.stat-card').getBoundingClientRect(), g = document.createRange(); g.selectNodeContents(n); const t = g.getBoundingClientRect(); return { inside: t.left >= c.left && t.right <= c.right && t.top >= c.top, seen: document.elementFromPoint((t.left + t.right) / 2, t.bottom - 3) === n }; }), { inside: true, seen: true }, 'رقم إجمالي التكاليف مش مقصوص ولا متغطي على عرض ' + width);
+  }
+  await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto(url + '/app/costs'); await page.click('#caProjects .co-link >> nth=0'); await page.waitForSelector('#caBoq');
   eq(await page.getAttribute('#expTab-budget', 'aria-selected'), 'true', 'اسم المشروع بيفتح الموازنة مقابل الفعلي');
   ok(await page.inputValue('#caProject'), 'المشروع متختار لوحده');

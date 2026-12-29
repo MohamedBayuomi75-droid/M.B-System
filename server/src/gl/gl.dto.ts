@@ -230,3 +230,14 @@ export class OpenItemsQuery {
   @ApiProperty({ enum: ['receivable', 'payable'] }) @IsIn(['receivable', 'payable']) side!: 'receivable' | 'payable';
   @ApiPropertyOptional() @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) asOf?: string;
 }
+/** سجل المدفوعات والمقبوضات: كل الفلاتر اختيارية */
+const LOG_PART_IDS = ['collections', 'revenue', 'suppliers', 'subs', 'dues', 'expenses', 'assets', 'vouchers'] as const;
+export class PaymentsLogQuery {
+  @ApiPropertyOptional({ enum: ['in', 'out'], description: 'مقبوضات أو مدفوعات' }) @IsOptional() @IsIn(['in', 'out', '']) direction?: 'in' | 'out' | '';
+  @ApiPropertyOptional({ enum: LOG_PART_IDS }) @IsOptional() @IsIn(LOG_PART_IDS) part?: (typeof LOG_PART_IDS)[number];
+  @ApiPropertyOptional({ enum: ['نقدي', 'تحويل بنكي', 'شيك', 'دفعة مقدمة'] }) @IsOptional() @IsIn(['نقدي', 'تحويل بنكي', 'شيك', 'دفعة مقدمة', '']) method?: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) from?: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) to?: string;
+  @ApiPropertyOptional({ description: 'بحث في الجهة والرقم والمرجع والخزنة' }) @IsOptional() @IsString() @MaxLength(100) q?: string;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100000) page?: number;
+}

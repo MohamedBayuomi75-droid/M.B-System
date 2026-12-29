@@ -25,8 +25,8 @@ export class NavService {
     if (r?.anyOf) return !!this.session.me() && r.anyOf.some((k) => this.session.can(k, 'view'));
     return !!this.session.me() && this.session.can(r?.permission ?? key, 'view');
   }
-  /** الصفحة الرئيسية اللي الصفحة دي جواها (لتمييز القسم الحالي) */
-  hubKeyOf(page: string | undefined): string | undefined { return page ? hubOfPage(page)?.key : undefined; }
+  /** الشاشة اللي الصفحة دي جواها (لتمييز القسم الحالي) */
+  hubKeyOf(page: string | undefined): string | undefined { return page ? hubOfPage(page) : undefined; }
   private finance() { const m = this.session.me(); return !!(m?.permissions?.manageUsers || m?.docActions?.approve); }
 
   private link(key: string, label: string): NavLink | null {

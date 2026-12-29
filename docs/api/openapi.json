@@ -21780,6 +21780,125 @@
     ]
    }
   },
+  "/api/v1/gl/payments-log": {
+   "get": {
+    "operationId": "PaymentsLogController_list",
+    "parameters": [
+     {
+      "description": "مقبوضات أو مدفوعات",
+      "in": "query",
+      "name": "direction",
+      "required": false,
+      "schema": {
+       "enum": [
+        "in",
+        "out"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "part",
+      "required": false,
+      "schema": {
+       "enum": [
+        "collections",
+        "revenue",
+        "suppliers",
+        "subs",
+        "dues",
+        "expenses",
+        "assets",
+        "vouchers"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "method",
+      "required": false,
+      "schema": {
+       "enum": [
+        "نقدي",
+        "تحويل بنكي",
+        "شيك",
+        "دفعة مقدمة"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "بحث في الجهة والرقم والمرجع والخزنة",
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page",
+      "required": false,
+      "schema": {
+       "type": "number"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "سجل المدفوعات والمقبوضات من مستندات الأقسام (قراءة بس)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/payments-log/internal": {
+   "get": {
+    "operationId": "PaymentsLogController_internal",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "التحويلات الداخلية بين الخزائن والبنوك والعُهد (سندات TV)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
   "/api/v1/gl/periods/{id}/close": {
    "post": {
     "operationId": "GlController_closePeriod",

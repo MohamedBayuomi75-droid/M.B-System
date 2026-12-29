@@ -24,7 +24,8 @@ export function docLink(j: JournalSource): DocLink | null {
     case 'asset-payment': return j.sourceParentId ? open('/accounting/assets', j.sourceParentId) : { path: '/accounting/assets' };
     case 'expense-general': case 'expense-advance': return focus('/expenses');
     case 'cost': return open('/costs');
-    case 'cheque-settlement': return focus('/accounting/cheques');
+    case 'cheque-settlement': return focus('/accounting/treasury', { tab: 'cheques' });
+    case 'voucher': return open('/accounting/journals');
     case 'supply-extract': return focus('/warehouses/supply');
     case 'revenue-invoice': return focus('/revenue', { tab: 'other' });
     case 'stock-receipt': case 'stock-issue': case 'stock-adjustment': return focus('/warehouses', { tab: 'movements', q: id });

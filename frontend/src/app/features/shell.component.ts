@@ -122,7 +122,7 @@ export class ShellComponent {
     if (url.startsWith('/archive/')) return this.sections().find((s) => s.id === 'archive');
     if (page === 'hrHome' || page === 'personDetail') return this.sections().find((s) => s.id === 'hr');
     const has = (f: (p: { key: string; path?: string }) => boolean) => this.sections().find((s) => this.nav.pagesOf(s).some(f));
-    return has((p) => !!p.path && p.path === url) ?? has((p) => !!page && p.key === page) ?? has((p) => !!page && p.key === this.nav.hubKeyOf(page)) ?? has((p) => p.key.startsWith('hub.') && url.startsWith('/hub/'));
+    return has((p) => !!p.path && p.path === url) ?? has((p) => !!page && p.key === page) ?? has((p) => !!page && p.key === this.nav.hubKeyOf(page));
   });
   sectionLink(s: LegacyNavSection) { return this.nav.sectionLink(s); }
 

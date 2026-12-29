@@ -12,7 +12,7 @@ const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   try {
     await page.goto(url + '/app/section/accounts');
     await page.waitForSelector('#ahNumbers');
-    ok((await page.locator('#ahSettings a').count()) === 3, 'شريط الإعدادات: 3 روابط');
+    ok((await page.locator('#ahSettings a').count()) === 5, 'شريط الإعدادات: 5 روابط');
     ok((await page.locator('#ahNumbers [data-num]').count()) === 4, '4 أرقام');
     ok(!/[٠-٩]/.test(await page.innerText('app-accounts-home')) && /ج\.م/.test(await page.innerText('#ahNumbers')), 'أرقام اللوحة إنجليزي');
     if (process.env.OUT) { await page.waitForTimeout(900); await page.screenshot({ path: path.join(process.env.OUT, 'home.png'), fullPage: true }); }
@@ -42,11 +42,17 @@ const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
     });
     for (const width of [1400, 390]) {
       await page.setViewportSize({ width, height: 900 });
-      for (const p of ['hr-home', ...['accounts', 'clients', 'warehouses', 'subcontractors', 'equipment', 'projects', 'safety', 'reports', 'archive', 'settings'].map((x) => 'section/' + x), 'hub/ledger', 'hub/banks']) {
+      for (const p of ['hr-home', ...['accounts', 'clients', 'warehouses', 'subcontractors', 'equipment', 'projects', 'safety', 'reports', 'archive', 'settings'].map((x) => 'section/' + x)]) {
         await page.goto(url + '/app/' + p); await page.waitForSelector('#sectionBoards > .mb-big .mb-pin'); await page.waitForLoadState('networkidle').catch(() => undefined);
         const r = await check();
         ok(r.n >= 1 && r.big === 1 && r.head > 5 && !r.wide && !r.bad.length, `لوحات ${p} على عرض ${width}`, r);
       }
+    }
+    // 9 كروت في صفوف كاملة: مفيش فراغ في آخر أي صف على أي عرض
+    for (const width of [1920, 1400, 900, 390]) {
+      await page.setViewportSize({ width, height: 900 }); await page.goto(url + '/app/section/accounts'); await page.waitForSelector('#sectionBoards > .mb-big .mb-pin'); await page.waitForTimeout(300);
+      const r = await page.$$eval('#sectionBoards > .hrh-card', (cards) => { const g = cards[0].parentElement, s = getComputedStyle(g), b = g.getBoundingClientRect(), l = b.left + parseFloat(s.paddingLeft) + parseFloat(s.borderLeftWidth), e = b.right - parseFloat(s.paddingRight) - parseFloat(s.borderRightWidth), rows = {}; for (const c of cards) { const x = c.getBoundingClientRect(); (rows[Math.round(x.top)] ??= []).push(x); } return Object.values(rows).map((x) => ({ n: x.length, full: Math.min(...x.map((y) => y.left)) <= l + 2 && Math.max(...x.map((y) => y.right)) >= e - 2 })); });
+      ok(r.every((x) => x.full) && Math.max(...r.map((x) => x.n)) === (width >= 1400 ? 3 : width === 900 ? 2 : 1), 'كروت الحسابات متوازنة على عرض ' + width, r);
     }
     await page.setViewportSize({ width: 1400, height: 900 });
     await page.goto(url + '/app/section/tasks'); await page.waitForSelector('.brd-head .page-sub'); ok(!(await page.$('#sectionBoards')), 'الاعتمادات والمهام: هيدر بوصف وشغلها زي ما هو');
@@ -65,7 +71,7 @@ const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
       'section/equipment': { equipment: 'المعدات والمركبات', transfers: 'حركة ونقل الموارد' },
       'section/reports': { reports: 'تقارير الموارد البشرية', 'ledger.reports': 'تقارير الموردين', 'costs.all': 'تكاليف المشروعات والتشغيل', 'gl.reports': 'دفتر الأستاذ وميزان المراجعة' },
       'section/archive': { archive: 'أرشيف الموارد البشرية', 'company.docs': 'أرشيف الشركة', 'archive.supply': 'أرشيف المخازن والموردين', 'clients.archive': 'أرشيف العملاء', 'archive.trash': 'سلة المستندات' }, 'section/settings': { departments: 'الوظائف' },
-      'hub/ledger': { 'gl.periods': 'الفترات المالية والإقفال' }, 'hub/banks': { 'gl.treasury': 'أرصدة الخزائن والبنوك' }, 'hub/payments': { workerDues: 'مستحقات الأفراد والمعدات' },
+      'section/accounts': { banks: 'الخزائن والبنوك والشيكات', parties: 'الذمم والمدفوعات (لنا وعلينا)', journals: 'القيود اليومية', ledger: 'دفتر الأستاذ وميزان المراجعة' },
     };
     for (const [p, names] of Object.entries(NAMES)) for (const [key, name] of Object.entries(names)) {
       await page.goto(url + '/app/' + p); await page.waitForSelector(`[data-board="${key}"] .hrh-link`);
@@ -78,7 +84,12 @@ const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
       ok(card === want && got, 'الاسم واحد في الكارت والشاشة والتبويب: ' + name, { card, title: await page.title() });
     }
     await page.goto(url + '/app/section/clients'); await page.waitForSelector('[data-board="clients.guarantees"]'); ok(clean(await page.innerText('[data-board="clients.guarantees"] .hrh-link')) === 'خطابات الضمان', 'كارت خطابات الضمان');
-    await page.goto(url + '/app/worker-dues'); await page.waitForSelector('#duesBack'); ok(/المستحقات/.test(await page.innerText('#duesBack')), 'رابط الرجوع باسم «المستحقات»');
+    await page.goto(url + '/app/worker-dues'); await page.waitForSelector('#duesBack'); ok(/الذمم والمدفوعات/.test(await page.innerText('#duesBack')), 'رابط الرجوع باسم «الذمم والمدفوعات»');
+    for (const name of ['دليل الحسابات', 'مراكز التكلفة', 'الفترات المالية والإقفال', 'الأرصدة الافتتاحية', 'مطابقة الحسابات الفرعية']) {
+      await page.goto(url + '/app/section/accounts'); await page.click(`#ahSettings a:has-text("${name}")`);
+      ok(await page.waitForFunction((w) => document.title.includes(w) && [...document.querySelectorAll('h1, h2, h3')].some((h) => h.textContent.includes(w)), name, { timeout: 15000 }).then(() => true, () => false), 'رابط الإعدادات بيفتح شاشة بنفس الاسم: ' + name, await page.title());
+    }
+    await page.goto(url + '/app/section/accounts'); await page.click('[data-chip="workerDues"]'); await page.waitForURL(/\/app\/worker-dues$/); ok(await page.waitForFunction(() => document.title.includes('مستحقات الأفراد والمعدات'), null, { timeout: 15000 }).then(() => true, () => false), 'وسم المستحقات');
     const nav = await page.innerText('#nav'); ok(nav.includes('المخازن والموردون') && nav.includes('مقاولو الباطن'), 'أسماء الأقسام في القايمة');
     const seen = await page.evaluate(() => document.body.innerText); ok(!/الخزاين|الوظايف|معدات ومركبات/.test(seen), 'مفيش إملاء قديم');
   } finally { await browser.close(); }

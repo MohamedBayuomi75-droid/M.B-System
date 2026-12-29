@@ -9,7 +9,7 @@ import { LEGACY_NAV, LegacyNavSection } from './legacy-nav';
 const RENAMED: Record<string, string> = {
   employees: 'الموظفون', equipment: 'المعدات والمركبات', transfers: 'حركة ونقل الموارد', expenses: 'المصروفات', workerDues: 'مستحقات الأفراد والمعدات',
   'ledger.suppliers': 'الموردون', 'ledger.invoices': 'فواتير الموردين', 'clients.guarantees': 'خطابات الضمان', 'clients.comparison': 'مقارنة المقايسة بالمنفّذ', 'clients.crm': 'متابعة فرص العملاء', 'clients.archive': 'أرشيف العملاء',
-  'gl.periods': 'الفترات المالية والإقفال', 'gl.treasury': 'أرصدة الخزائن والبنوك',
+  'gl.periods': 'الفترات المالية والإقفال', 'gl.treasury': 'الخزائن والبنوك والشيكات',
 };
 const NAMED: readonly LegacyNavSection[] = LEGACY_NAV.map((s) => ({ ...s, pages: s.pages.map(([k, l]) => [k, RENAMED[k] ?? l] as const) }));
 const byId = new Map(NAMED.map((s) => [s.id, s]));
@@ -29,23 +29,17 @@ export const WEB_ONLY_PAGES: readonly [string, string][] = [
   ['gl.reconciliation', 'مطابقة الحسابات الفرعية'],
   ['reports.statements', 'كشوف الحسابات'],
   ['costs.all', 'تكاليف المشروعات والتشغيل'],
-  // صفحات رئيسية (hubs) في المحاسبة والحسابات
+  // شاشات مجمّعة بتبويبات في المحاسبة والحسابات
   ['hub.revenue', 'الإيرادات'],
-  ['hub.payments', 'المستحقات'],
-  ['hub.banks', 'الخزائن والبنوك'],
   ['hub.assets', 'الأصول الثابتة وخطابات الضمان'],
-  ['gl.cheques', 'الشيكات'],
-  ['gl.transfers', 'التحويلات البنكية'],
-  ['gl.pay', 'دفع جديد'],
-  ['gl.bankrec', 'المطابقة البنكية'],
-  ['hub.ledger', 'الدفتر العام'],
+  ['gl.openItems', 'الذمم والمدفوعات (لنا وعلينا)'],
   // الأرشيف المركزي: صفحة مجلدات لكل قسم
   ...ARCHIVE_SECTIONS.map((s) => [s.key, s.label] as [string, string]),
 ];
 /** «المخازن والموردين» (طلب المستخدم 2026-12-22): بترتيب خط سير الشغل — المورد ثم الفاتورة ثم المخزن ثم المرتجع */
 const SUPPLY_PAGES = ['ledger.suppliers', 'ledger.invoices', 'warehouses.home', 'ledger.returns', 'ledger.quarterly'];
-/** قسم «المحاسبة والحسابات»: الدفتر العام ثم الحسابات الفرعية (المستحقات والدفعات والمصاريف والتكاليف والإيرادات). التقارير المالية في قسم التقارير */
-const ACCOUNTING_PAGES = ['expenses', 'costs', 'hub.revenue', 'hub.payments', 'hub.banks', 'hub.assets', 'gl.journals', 'hub.ledger'];
+/** قسم «المحاسبة والحسابات»: شاشات الشغل اليومي، وبعدها إعدادات الدفتر (شريط فوق الكروت). التقارير المالية في قسم التقارير */
+const ACCOUNTING_PAGES = ['expenses', 'costs', 'hub.revenue', 'gl.openItems', 'workerDues', 'gl.treasury', 'hub.assets', 'gl.journals', 'gl.accounts', 'gl.costCenters', 'gl.periods', 'gl.opening', 'gl.reconciliation'];
 const made = (id: string, label: string, keys: readonly string[]): LegacyNavSection => ({ id, label, pages: keys.map(page) });
 
 export const NAV_SECTIONS: readonly LegacyNavSection[] = [

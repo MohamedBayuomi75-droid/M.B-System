@@ -80,14 +80,16 @@ export class PageToolsComponent implements OnDestroy {
   ngOnDestroy() { this.mo?.disconnect(); }
 
   readonly spec = input<ToolsSpec | null>(null);
+  /** قايمة بصفحات من السيرفر: بتجيب كل الصفوف وقت التصدير، مش الصفحة المعروضة بس */
+  readonly all = input<(() => Promise<ToolsSpec>) | null>(null);
   /** بديل: selector لجدول معروض (التصدير بيطابق اللي على الشاشة، من غير أي حساب في الواجهة). */
   readonly table = input('');
   readonly title = input('تقرير');
   readonly file = input('تقرير.xlsx');
   readonly err = signal('');
   async xlsx() {
-    const s = this.table() ? this.fromTable() : this.spec(); if (!s) return;
     try {
+      const s = this.table() ? this.fromTable() : (await this.all()?.()) ?? this.spec(); if (!s) return;
       // باك لوج #7: الأرقام خلايا رقمية حقيقية (SUM) بدقتها العشرية، والأكواد والتليفونات بتفضل نص
       const b = buildRows(s.head, s.rows, s.numCols);
       const tot = s.total ? buildRows(s.head, [s.total], s.numCols).rows[0] : undefined;

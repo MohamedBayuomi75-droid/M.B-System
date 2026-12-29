@@ -56,7 +56,7 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
     @if (!tab()) {
       <div class="page">
         <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-          <div><a class="page-back" id="duesBack" routerLink="/hub/payments" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ المستحقات</a><h2 class="page-title" style="margin:0;">مستحقات الأفراد والمعدات</h2><p class="page-sub" style="margin:4px 0 0;">اختر فئة — الأقسام مرتبطة بصفحات الناس والمعدات</p></div>
+          <div><a class="page-back" id="duesBack" routerLink="/receivables" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الذمم والمدفوعات</a><h2 class="page-title" style="margin:0;">مستحقات الأفراد والمعدات</h2><p class="page-sub" style="margin:4px 0 0;">اختر فئة — الأقسام مرتبطة بصفحات الناس والمعدات</p></div>
           <div class="btn-row page-header-actions"><span class="page-export-bar" style="display:inline-flex;gap:6px;"></span></div>
         </div>
         <div class="board-grid exp-kind-boards" id="duesKinds">
@@ -323,7 +323,13 @@ export class WorkerDuesPage implements OnInit {
   readonly treasuries = signal<TreasuryOption[]>([]); readonly treasuryText = treasuryText;
   private async loadTreasuries() { this.treasuries.set(await loadTreasuryOptions(this.http)); }
   private readonly qroute = inject(ActivatedRoute);
-  ngOnInit() { void this.load(); void this.loadTreasuries(); const k = this.qroute.snapshot.queryParamMap.get('kind'); if (k && TYPE_OF_TAB[k]) { this.tab.set(k); this.dept.set(null); void this.reload(); } }
+  ngOnInit() {
+    void this.load(); const treasuries = this.loadTreasuries();
+    const q = this.qroute.snapshot.queryParamMap, k = q.get('kind');
+    if (!k || !TYPE_OF_TAB[k]) return;
+    this.tab.set(k); this.dept.set(null); void this.reload();
+    if (q.get('pay') && this.canAdd) void treasuries.then(() => this.openPay('pay', '')); // من «+ سند صرف» في الذمم والمدفوعات: نافذة الصرف على طول
+  }
   async load() { try { this.boards.set(await firstValueFrom(this.http.get<P>('/api/v1/dues/boards'))); } catch (err) { this.error.set(errorMessage(err, 'تعذر التحميل')); } }
   enterDept(id: string) { this.dept.set(id); void this.reload(); }
   search() { clearTimeout(this.qTimer); this.qTimer = setTimeout(() => void this.reload(), 350); }

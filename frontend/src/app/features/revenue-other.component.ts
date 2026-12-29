@@ -21,7 +21,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
   imports: [FormsModule, RouterLink],
   template: `
     @if (canAdd) { <button type="button" class="btn btn-primary btn-sm" id="riAdd" (click)="openForm()">+ فاتورة إيراد</button> }
-    <a class="btn btn-outline btn-sm" id="riOpenItems" routerLink="/receivables">تحصيل الآجل (الذمم)</a>
+    <a class="btn btn-outline btn-sm" id="riOpenItems" routerLink="/receivables" [queryParams]="{ tab: 'receivable' }">تحصيل الآجل (الذمم)</a>
     @if (error()) { <div class="alert alert-error" role="alert">{{ error() }}</div> }
     @if (form()) {
       <form class="ri-form" id="riForm" (ngSubmit)="save()">

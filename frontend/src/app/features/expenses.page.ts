@@ -67,11 +67,6 @@ const COST_DOC_TABS: Tab[] = [...COST_TABS, { id: 'gx', label: 'سندات ال�
               <button type="button" class="btn btn-primary" id="btnAddGx" [disabled]="!d.can.add" (click)="addNew()">+ إضافة مصروف</button>
             </div>
           </div>
-          } @else {
-          <div class="btn-row" style="justify-content:flex-end;margin-bottom:10px;">
-            @if (tab() === 'gx') { <button type="button" class="btn btn-outline btn-sm" id="expExport" (click)="exportGx()">تصدير Excel</button> }
-            <button type="button" class="btn btn-primary" id="btnAddGx" [disabled]="!d.can.add" (click)="addNew()">+ إضافة تكلفة</button>
-          </div>
           }
           <div class="gx-tabs" role="tablist">
             @for (t of tabs(); track t.id) { <button type="button" role="tab" class="btn btn-sm" [id]="'expTab-' + t.id" [attr.aria-selected]="tab() === t.id" [class.btn-primary]="tab() === t.id" [class.btn-outline]="tab() !== t.id" (click)="showTab(t.id)">{{ t.label }}</button> }

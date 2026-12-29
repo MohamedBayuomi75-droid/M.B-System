@@ -1,7 +1,7 @@
 /**
  * الجداول العريضة (شكل بس): الصفحة هي اللي بتتحرك لفوق وتحت، والجدول بيتحرك يمين وشمال جوه إطاره.
  * - رأس الجدول بيفضل ظاهر فوق وانت نازل (نسخة عرض من الرأس بتمشي مع الحركة الأفقية، والضغط عليها بيوصل للرأس الأصلي)
- * - أول عمود تعريفي ثابت، وشريط السكرول ثابت تحت الشاشة لحد آخر الجدول
+ * - أول عمود تعريفي ثابت، وشريط السكرول ثابت تحت الشاشة من أول ما الجدول يبان لحد آخره (قبل كده كان بيغطي الكروت اللي فوقه)
  */
 interface Parts { head: HTMLElement; bar: HTMLElement; sync: () => void }
 const parts = new Map<HTMLElement, Parts>();
@@ -29,6 +29,8 @@ function build(wrap: HTMLElement): Parts {
       box.style.width = wrap.clientWidth + 'px'; box.scrollLeft = wrap.scrollLeft;
     }
     if (head.hidden === show) head.hidden = !show;
+    const seen = w.top + th.offsetHeight + bar.offsetHeight < window.innerHeight ? '' : 'hidden';
+    if (bar.style.visibility !== seen) bar.style.visibility = seen;
     if (bar.scrollLeft !== wrap.scrollLeft) bar.scrollLeft = wrap.scrollLeft;
   };
   wrap.addEventListener('scroll', sync, { passive: true });
