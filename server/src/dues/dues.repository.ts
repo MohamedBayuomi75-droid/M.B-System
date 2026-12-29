@@ -20,6 +20,22 @@ export class DuesRepository {
   /** رصيد أول المدة للأشخاص من القيد الافتتاحي المرحَّل */
   personOpening(em?: EntityManager): Promise<PersonOpening | null> { return loadPersonOpening(em ?? this.ds.manager); }
   async docValue(key: string, em: EntityManager = this.ds.manager): Promise<unknown> { return (await this.doc(key, em))?.data; }
+  /** الصرف اللي اتلغى بسبب (في السلة، مش محذوف): بيفضل ظاهر في سجل الشهر */
+  cancelledPayments(): Promise<{ id: string; data: Row['data']; reason: string; at: string }[]> {
+    return this.ds.query(`SELECT r.id, r.data, e.reason, e.at FROM legacy_records r JOIN LATERAL (
+        SELECT payload->>'reason' AS reason, to_char(occurred_at AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD') AS at FROM integration_events
+        WHERE aggregate_type = 'payment' AND aggregate_id = r.id AND event_type = 'payment.cancelled' ORDER BY seq DESC LIMIT 1) e ON true
+      WHERE r.collection = 'workerPayments' AND r.deleted_at IS NOT NULL AND coalesce(r.data->>'type', 'pay') = 'pay'`);
+  }
+  async fileCounts(collection: string, ids: string[]): Promise<Map<string, number>> {
+    if (!ids.length) return new Map();
+    const rows: { id: string; n: number }[] = await this.ds.query(`SELECT owner_id AS id, count(*)::int AS n FROM attachments WHERE owner_collection = $1 AND owner_id = ANY($2) AND deleted_at IS NULL AND content IS NOT NULL AND superseded_at IS NULL GROUP BY 1`, [collection, ids]);
+    return new Map(rows.map((r) => [r.id, r.n]));
+  }
+  /** مرفقات العملية المجمّعة: لو السجل اللي شايلها اتلغى بتتنقل لسجل لسه شغّال في نفس العملية (الملف نفسه مابيتغيّرش) */
+  async moveFiles(em: EntityManager, collection: string, from: string, to: string): Promise<void> {
+    await em.query(`UPDATE attachments SET owner_id = $3 WHERE owner_collection = $1 AND owner_id = $2 AND deleted_at IS NULL`, [collection, from, to]);
+  }
   async addEvent(em: EntityManager, action: string, id: string, payload: Record<string, unknown>, by: string): Promise<void> {
     const [{ n }] = await em.query(`SELECT count(*)::int AS n FROM integration_events WHERE aggregate_type = 'payment' AND aggregate_id = $1`, [id]);
     await em.query(`INSERT INTO integration_events (event_type, aggregate_type, aggregate_id, idempotency_key, payload, created_by) VALUES ($1, 'payment', $2, $3, $4::jsonb, $5)

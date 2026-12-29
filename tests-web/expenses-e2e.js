@@ -220,10 +220,10 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const sent = (await api('POST', '/api/v1/general-expenses/' + due.id + '/submit', { rev: due.rev })).body;
   eq((await asFm('/api/v1/general-expenses/' + due.id + '/approve', { rev: sent.rev })).status, 200, 'الآجل اتعتمد');
   await page.goto(url + '/app/receivables'); await page.waitForSelector('#oiTable'); await page.click('#oiOut');
-  await page.click('#oiTable .oi-pay'); await page.selectOption('#oiMethod', 'sites');
-  await page.waitForSelector('#oiTreasury option[value="' + a1212.id + '"]', { state: 'attached' }); await page.selectOption('#oiTreasury', a1212.id);
-  const [paid] = await Promise.all([page.waitForResponse((x) => /\/payments$/.test(x.url()) && x.request().method() === 'POST'), page.click('#oiSave')]);
-  eq([paid.status(), paid.request().postDataJSON().payAccountId], [201, a1212.id], 'اتسدد من العُهدة');
+  await page.click('#oiTable .oi-pay'); await page.waitForSelector('#pwDueLine');
+  await page.waitForSelector('#pwTreasury option[value="' + a1212.id + '"]', { state: 'attached' }); await page.selectOption('#pwTreasury', a1212.id);
+  const [paid] = await Promise.all([page.waitForResponse((x) => /\/payments$/.test(x.url()) && x.request().method() === 'POST'), page.click('#pwSave:not([disabled])')]);
+  eq([paid.status(), paid.request().postDataJSON().payMethod, paid.request().postDataJSON().payAccountId], [201, 'sites', a1212.id], 'اتسدد من العُهدة');
 
   console.log('[التكاليف من الأستاذ] الرد المتأخر');
   await page.goto(url + '/app/costs'); await page.click('#btnCostDetail'); await page.click('#btnLedger'); await page.waitForSelector('#ledgerPanel #ledgerTable'); await page.waitForTimeout(500);

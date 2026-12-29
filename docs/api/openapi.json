@@ -5549,6 +5549,83 @@
     ],
     "type": "object"
    },
+   "PayManyDto": {
+    "properties": {
+     "advance": {
+      "description": "موافقة على تسجيل الزيادة عن الباقي سلفة (DEC-0132)",
+      "type": "boolean"
+     },
+     "date": {
+      "description": "تاريخ الدفع",
+      "example": "2027-01-03",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/PayManyItemDto"
+      },
+      "type": "array"
+     },
+     "month": {
+      "description": "الشهر اللي الدفع محسوب عليه",
+      "example": "2026-12",
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "reference": {
+      "description": "رقم التحويل أو الإيصال",
+      "type": "string"
+     },
+     "treasuryId": {
+      "description": "الخزنة / البنك — إلزامي لو فيه خزاين متعرّفة",
+      "type": "string"
+     },
+     "type": {
+      "description": "due = سداد مستحقات (الافتراضي) · advance = سلفة",
+      "enum": [
+       "due",
+       "advance"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "month",
+     "date",
+     "items"
+    ],
+    "type": "object"
+   },
+   "PayManyItemDto": {
+    "properties": {
+     "amount": {
+      "description": "بالقرش (خانتين)",
+      "example": "1500.50",
+      "type": "string"
+     },
+     "personId": {
+      "type": "string"
+     },
+     "personType": {
+      "enum": [
+       "worker",
+       "supervisor",
+       "driver",
+       "employee",
+       "equipment"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "personType",
+     "personId",
+     "amount"
+    ],
+    "type": "object"
+   },
    "PeriodActionDto": {
     "properties": {
      "acceptDifferences": {
@@ -16073,6 +16150,37 @@
     ]
    }
   },
+  "/api/v1/dues/month": {
+   "get": {
+    "operationId": "DuesController_month",
+    "parameters": [
+     {
+      "description": "الشهر (من غيره: الشهر الحالي، أو شهر القطع لو لسه ماجاش)",
+      "in": "query",
+      "name": "month",
+      "required": false,
+      "schema": {
+       "example": "2026-12",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "كشف مستحقات شهر لكل الناس والمعدات: باقي سابق، والمستحق، والبدلات، والسلف، والخصم، والمدفوع، والباقي، وسجل صرف الشهر",
+    "tags": [
+     "v1 dues"
+    ]
+   }
+  },
   "/api/v1/dues/pay": {
    "post": {
     "operationId": "DuesController_pay",
@@ -16098,6 +16206,36 @@
      }
     ],
     "summary": "دفع مستحق، أو بدلات ومكافآت (مستحق)، أو خصم — بنفس سجلات النافذة القديمة؛ فوق المتبقي = سلفة بس (DEC-0132) — Idempotency-Key إلزامي",
+    "tags": [
+     "v1 dues"
+    ]
+   }
+  },
+  "/api/v1/dues/pay-many": {
+   "post": {
+    "operationId": "DuesController_payMany",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PayManyDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "دفع مستحقات أو سلف لكذا شخص مرة واحدة عن شهر معيّن (الكل أو ولا حد)؛ الزيادة عن الباقي بس سلفة — Idempotency-Key إلزامي",
     "tags": [
      "v1 dues"
     ]

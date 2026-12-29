@@ -3,7 +3,8 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser, RequirePerms } from '../authz/decorators';
 import { Idempotent } from '../common/idempotency';
-import { CancelDuesDto, DuesQuery, ItemsDto, PayDto, StatementQuery } from './dues.dto';
+import { CancelDuesDto, DuesQuery, ItemsDto, MonthQuery, PayDto, PayManyDto, StatementQuery } from './dues.dto';
+import { DuesMonthService } from './dues-month.service';
 import { DuesService } from './dues.service';
 
 /** المستحقات والصرف (8.6.3، DEC-0137). مستحقات المعدات في 8.7، وكشوف الحساب للطباعة والتصدير من الشاشة الكاملة */
@@ -11,10 +12,14 @@ import { DuesService } from './dues.service';
 @ApiBearerAuth()
 @Controller('v1/dues')
 export class DuesController {
-  constructor(private readonly svc: DuesService) {}
+  constructor(private readonly svc: DuesService, private readonly months: DuesMonthService) {}
   @Get('boards') @ApiOperation({ summary: 'لوحات الأنواع والأقسام' }) boards(@CurrentUser() u: AuthUser) { return this.svc.boards(u); }
   @Get('table') @ApiOperation({ summary: 'جدول المستحقات لنوع (المستحق والمتبقي بالحساب الجديد DEC-0129، ومعاهم القديم)، والكروت، وسجل الصرف والخصومات' })
   table(@CurrentUser() u: AuthUser, @Query() q: DuesQuery) { return this.svc.table(u, q); }
+  @Get('month') @RequirePerms({ page: 'workerDues', action: 'view' }) @ApiOperation({ summary: 'كشف مستحقات شهر لكل الناس والمعدات: باقي سابق، والمستحق، والبدلات، والسلف، والخصم، والمدفوع، والباقي، وسجل صرف الشهر' })
+  month(@CurrentUser() u: AuthUser, @Query() q: MonthQuery) { return this.months.month(u, q); }
+  @Post('pay-many') @RequirePerms({ page: 'workerDues', action: 'add' }) @Idempotent() @ApiOperation({ summary: 'دفع مستحقات أو سلف لكذا شخص مرة واحدة عن شهر معيّن (الكل أو ولا حد)؛ الزيادة عن الباقي بس سلفة — Idempotency-Key إلزامي' })
+  payMany(@CurrentUser() u: AuthUser, @Body() dto: PayManyDto) { return this.months.payMany(u, dto); }
   @Get('supervisor-statement/:id') @ApiOperation({ summary: 'كشف حساب المشرف الكامل: المشرف وعماله (حسب المشروع) ومعداته ومصاريفه وتكاليفه، بفلتر الفترة والمشروع' })
   statement(@CurrentUser() u: AuthUser, @Param('id') id: string, @Query() q: StatementQuery) { return this.svc.supervisorStatement(u, id, q); }
   @Get('pay-options') @ApiOperation({ summary: 'خيارات نافذة الصرف: الأشخاص، والإضافات المستحقة، والراتب المسجّل، والمتبقي، والبنود' })

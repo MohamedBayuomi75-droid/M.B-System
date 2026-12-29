@@ -34,4 +34,10 @@ async function staleReply(page, { name, match, older, newer, read, quiet, tamper
     ok(got === want && oldBody !== newBody, name, got === want ? 'الردين متطابقين: الاختبار مش بيفرّق' : { got: String(got).slice(0, 160), want: String(want).slice(0, 160) });
   } finally { release.fire(); await page.unroute(hit, hold); await cdp.detach(); }
 }
-module.exports = { ok, eq, summary, baseUser, staleReply };
+/** بيستنى القراءة توصل للمتوقع (الشاشة بتتحدّث بعد الضغطة بلحظة) بدل وقت ثابت، ولو ماوصلتش بيسجّل آخر قراءة */
+async function soon(read, want, name, ms = 8000) {
+  const W = JSON.stringify(want), until = Date.now() + ms; let got;
+  do { got = await read(); if (JSON.stringify(got) === W) break; await new Promise((r) => setTimeout(r, 100)); } while (Date.now() < until);
+  eq(got, want, name);
+}
+module.exports = { ok, eq, summary, baseUser, staleReply, soon };

@@ -215,9 +215,9 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   ok(/1211/.test(await page.innerText('#glStTitle')) && (await page.innerText('#glStClosing')) === '8,000.00', 'زرار «كشف» بيفتح كشف حساب الخزنة');
   eq((await api('POST', '/api/sync', { changes: [{ collection: 'ledger.suppliers', id: 'sup-gl', op: 'upsert', baseRev: 0, set: { id: 'sup-gl', name: 'مورد تجريبي', openingBalance: 0, extraFields: [], attachments: [] } }] })).status, 200, 'مورد تجريبي');
   await page.goto(url + '/app/supplier-payments'); await page.waitForSelector('#openAddPaymentPageBtn'); await settle(400);
-  await page.click('#openAddPaymentPageBtn'); await page.waitForSelector('#m_pay_treasury'); await settle(200);
-  eq(await page.evaluate(() => [...document.querySelectorAll('#m_pay_treasury option')].map((o) => o.textContent.trim())), ['— اختر —', 'CASH-1 — الخزينة الرئيسية — المتاح 8,000.00'], 'شاشة الدفعات بتطلب الخزنة وبتعرض المتاح');
-  await page.click('#modalOverlay .modal-close'); await settle(200);
+  await page.click('#openAddPaymentPageBtn'); await page.waitForSelector('#pwTreasury'); await settle(200);
+  eq(await page.evaluate(() => [...document.querySelectorAll('#pwTreasury option')].map((o) => o.textContent.trim())), ['اختار…', 'الخزينة الرئيسية — المتاح 8,000.00'], 'نافذة الدفعة بتطلب الخزنة وبتعرض المتاح');
+  await page.click('#pwModal .modal-close'); await settle(200);
 
   console.log('[3.7] الفاتورة المرتبطة جوه البرنامج، وإلغاء الدفعة بسبب، وخزنة التحصيل، وبنك التحويل');
   eq((await api('POST', '/api/sync', { changes: [

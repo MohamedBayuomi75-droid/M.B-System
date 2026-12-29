@@ -14,6 +14,7 @@ import { RecordFilesComponent } from './record-files.component';
 import { uploadAll } from '../core/document-files';
 import { PageToolsComponent } from './client-tools';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
+import { PayStart, PayWindowComponent } from './pay-window.component';
 
 interface Pay {
   id: string; rev: number; paymentNo?: number; internalNo?: string; supplierId: string; supplierName: string; date: string; amount: number; method?: string; direction?: string;
@@ -35,15 +36,15 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
  */
 @Component({
   selector: 'app-supplier-payments',
-  imports: [FormsModule, RouterLink, PageToolsComponent, AttachmentsPanelComponent, RecordFilesComponent],
+  imports: [FormsModule, RouterLink, PageToolsComponent, AttachmentsPanelComponent, RecordFilesComponent, PayWindowComponent],
   template: `
     <div class="page">
     <div class="page-header" id="payHeader" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
       <div><a class="page-back" id="payBack" routerLink="/receivables" style="font-size:12.5px;color:var(--ink-soft);text-decoration:none;">→ الذمم والمدفوعات</a>
-        <h2 class="page-title" style="margin:0;">كل الدفعات</h2><p class="page-sub" style="margin:4px 0 0;">سجل شامل لكل الدفعات مع إمكانية ربط الدفعة بفاتورة أو تسجيلها كدفعة عامة</p></div>
+        <h2 class="page-title" style="margin:0;">دفعات الموردين</h2><p class="page-sub" style="margin:4px 0 0;">كل دفعات الموردين، مربوطة بفواتيرها أو على الحساب</p></div>
       <div class="btn-row page-header-actions" id="payHeaderActions">
       <app-page-tools table="#payTable" title="دفعات الموردين" file="دفعات-الموردين.xlsx" />
-      @if (canAdd) { <button class="btn btn-primary" id="openAddPaymentPageBtn" (click)="openEdit(null)">+ إضافة دفعة</button> }
+      @if (canAdd) { <button class="btn btn-outline" id="openCollectBtn" (click)="openEdit(null)">+ تحصيل من مورد</button><button class="btn btn-primary" id="openAddPaymentPageBtn" (click)="paying.set({ party: f.supplierId })">+ إضافة دفعة</button> }
             @if (unclassifiedCount()) {
         <button class="btn btn-sm" [class.btn-gold]="review()" [class.btn-outline]="!review()" id="payReviewBtn" (click)="review.set(!review()); page.set(1)" title="الدفعات من غير اتجاه — مابتدخلش الرصيد لحد مراجعتها (B-53)">
           {{ review() ? 'إلغاء مراجعة غير المصنّفة' : 'دفعات غير مصنّفة (' + unclassifiedCount() + ')' }}</button>
@@ -109,17 +110,18 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
       </div>
     </div>
 
+    @if (paying(); as p) { <app-pay-window only="supplier" [start]="p" (closed)="paying.set(null)" (saved)="paid($event)" /> }
     @if (modal() === 'edit') {
       <div class="modal-overlay" id="modalOverlay">
         <div class="modal wide" role="dialog" aria-modal="true">
-          <div class="modal-header"><h3>{{ e.id ? 'تعديل الدفعة' + (e.paymentNo ? ' #' + e.paymentNo : '') : 'إضافة دفعة جديدة' }}</h3><button type="button" class="modal-close" aria-label="إغلاق" (click)="close()">×</button></div>
+          <div class="modal-header"><h3>{{ e.id ? 'تعديل الدفعة' + (e.paymentNo ? ' #' + e.paymentNo : '') : 'تحصيل من مورد' }}</h3><button type="button" class="modal-close" aria-label="إغلاق" (click)="close()">×</button></div>
           <div class="modal-body">
           <div class="form-grid">
             <div class="field"><label for="m_pay_supplier">اسم المورد *</label><div class="ss-cell ss-cell-wide"><select id="m_pay_supplier" [(ngModel)]="e.supplierId" (ngModelChange)="loadOpen()"><option value="">ابحث أو اكتب اسم المورد...</option>@for (s of suppliers(); track s.id) { <option [value]="s.id">{{ s.name }}</option> }</select></div></div>
             <div class="field"><label>رقم التسجيل الضريبي</label><input id="m_pay_taxid" disabled [value]="sup()?.taxId ?? ''" /></div>
             <div class="field"><label>السجل التجاري</label><input id="m_pay_commreg" disabled [value]="sup()?.commercialReg ?? ''" /></div>
             <div class="field"><label for="m_pay_date">التاريخ</label><input type="date" id="m_pay_date" [(ngModel)]="e.date" /></div>
-            <div class="field"><label for="m_pay_direction">نوع الحركة *</label><select id="m_pay_direction" [(ngModel)]="e.direction">
+            <div class="field"><label for="m_pay_direction">نوع الحركة *</label><select id="m_pay_direction" [disabled]="!e.id" [(ngModel)]="e.direction">
             <option value="pay">دائن — علينا له (سداد للمورد)</option><option value="collect">مدين — عليه لنا (قيد مدين / تحصيل)</option></select></div>
             <div class="field"><label for="m_pay_method">طريقة الدفع</label><select id="m_pay_method" [(ngModel)]="e.method">@for (m of methods; track m) { <option [value]="m">{{ m }}</option> }</select></div>
             @if (!e.id && treasuries().length) { <div class="field"><label for="m_pay_treasury">الخزنة / البنك *</label><select id="m_pay_treasury" [(ngModel)]="e.treasuryId"><option value="">— اختر —</option>@for (t of treasuries(); track t.id) { <option [value]="t.id">{{ t.code }} — {{ treasuryText(t) }}</option> }</select></div> }
@@ -159,7 +161,7 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
           <app-record-files collection="ledger.payments" [recordId]="e.id" [files]="files" [canEdit]="canEdit" inputId="payFile" />
           @if (error()) { <div class="err" role="alert" id="payError" style="margin-top:10px;">{{ error() }}</div> }
           </div>
-          <div class="modal-footer"><button type="button" class="btn btn-primary" id="m_pay_save" [disabled]="busy()" (click)="save()">{{ e.id ? 'حفظ التعديل' : 'إضافة الدفعة' }}</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-primary" id="m_pay_save" [disabled]="busy()" (click)="save()">{{ e.id ? 'حفظ التعديل' : 'حفظ التحصيل' }}</button></div>
         </div>
       </div>
     }
@@ -210,6 +212,9 @@ export class SupplierPaymentsPage implements OnInit {
   readonly jstate = signal<Record<string, JournalState>>({});
   jlabel = (id: string) => journalLabel(this.jstate()[id]);
   private readonly jfx = effect(() => { const ids = this.pageRows().map((p) => p.id); if (ids.length) void loadJournalStates(this.http, 'supplier-payment', ids).then((r) => this.jstate.update((o) => ({ ...o, ...r }))); });
+  /** الدفعة الجديدة من نافذة الصرف الموحّدة؛ والنافذة القديمة للتعديل ولتحصيل فلوس من مورد */
+  readonly paying = signal<PayStart | null>(null);
+  async paid(text: string) { this.paying.set(null); this.toast.show(text, 6000); await this.load(); void this.loadTreasuries(); }
   readonly modal = signal<'edit' | 'view' | null>(null); readonly view = signal<Pay | null>(null);
   f = { ...EMPTY };
   e: any = {}; // eslint-disable-line @typescript-eslint/no-explicit-any -- نموذج النافذة بنفس خانات القديمة (نصوص)
@@ -234,9 +239,11 @@ export class SupplierPaymentsPage implements OnInit {
   readonly treasuries = signal<TreasuryOption[]>([]); readonly treasuryText = treasuryText;
   private async loadTreasuries() { this.treasuries.set(await loadTreasuryOptions(this.http)); }
   private readonly qroute = inject(ActivatedRoute);
-  ngOnInit() { const q = this.qroute.snapshot.queryParamMap; if (q.get('from')) this.f.from = q.get('from')!; if (q.get('to')) this.f.to = q.get('to')!; if (q.get('supplierId')) this.f.supplierId = q.get('supplierId')!; void this.load(); const sup = this.loadSuppliers(); void this.loadTreasuries(); if (q.get('open')) void this.openView(q.get('open')!); if (q.get('add')) void sup.then(() => { this.openEdit(null); if (q.get('method') && this.e) this.e['method'] = q.get('method'); }); } // 11.2 + فتح نافذة دفعة من «+ سند صرف» أو حافظة الشيكات
+  ngOnInit() { const q = this.qroute.snapshot.queryParamMap; if (q.get('from')) this.f.from = q.get('from')!; if (q.get('to')) this.f.to = q.get('to')!; if (q.get('supplierId')) this.f.supplierId = q.get('supplierId')!; void this.load(); void this.loadSuppliers(); void this.loadTreasuries(); if (q.get('open')) void this.openView(q.get('open')!); if (q.get('add') && this.canAdd) this.paying.set({ party: this.f.supplierId, method: q.get('method') ?? '' }); } // 11.2 + فتح نافذة دفعة من «+ سند صرف» أو حافظة الشيكات
   private async loadSuppliers() {
-    try { this.suppliers.set((await firstValueFrom(this.http.get<{ suppliers: Sup[] }>('/api/v1/supplier-invoices/options'))).suppliers); } catch { /* القايمة بتفضل فاضية */ }
+    try { this.suppliers.set((await firstValueFrom(this.http.get<{ suppliers: Sup[] }>('/api/v1/supplier-invoices/options'))).suppliers); return; } catch { /* مالوش صلاحية الفواتير */ }
+    // الأسماء بس، بصلاحية الدفعات نفسها
+    try { this.suppliers.set((await firstValueFrom(this.http.get<{ supplierId: string; name: string }[]>('/api/v1/supplier-payments/balances'))).map((x) => ({ id: x.supplierId, name: x.name, taxId: '', commercialReg: '' }))); } catch { /* القايمة بتفضل فاضية */ }
   }
   reload(debounce = false) { this.page.set(1); if (this.timer) clearTimeout(this.timer); if (debounce) this.timer = setTimeout(() => void this.load(), 250); else void this.load(); }
   private seq = 0;
@@ -252,13 +259,13 @@ export class SupplierPaymentsPage implements OnInit {
     } catch (e) { if (my === this.seq) this.error.set(errorMessage(e, 'تعذر تحميل الدفعات')); }
   }
 
-  // ---------------- النافذة (زي openPaymentModal)
+  // ---------------- نافذة التعديل والتحصيل (زي openPaymentModal)
   openEdit(p: Pay | null) {
     this.files = [];
-    if (!this.suppliers().length && !p) { this.toast.show('أضِف مورداً أولاً قبل تسجيل دفعة'); return; }
+    if (!this.suppliers().length && !p) { this.toast.show('أضِف مورداً أولاً'); return; }
     this.e = p ? { id: p.id, rev: p.rev, paymentNo: p.paymentNo, supplierId: p.supplierId, date: p.date, direction: p.direction === 'collect' ? 'collect' : 'pay', method: p.method || 'نقدي', amount: String(p.amount ?? ''),
       general: !p.invoiceId, invoiceId: p.invoiceId || '', transferRef: p.transferRef || '', chequeBank: p.chequeBank || '', chequeDue: p.chequeDue || '', notes: p.notes || '', extraFields: Array.isArray(p.extraFields) ? p.extraFields.map((x) => ({ ...x })) : [], attachments: p.attachments ?? [] }
-      : { supplierId: this.f.supplierId || '', date: new Date().toISOString().slice(0, 10), direction: 'pay', method: 'نقدي', amount: '', general: false, transferRef: '', chequeBank: '', chequeDue: '', notes: '', extraFields: [], attachments: [], treasuryId: this.treasuries().length === 1 ? this.treasuries()[0].id : '' };
+      : { supplierId: this.f.supplierId || '', date: new Date().toISOString().slice(0, 10), direction: 'collect', method: 'نقدي', amount: '', general: false, transferRef: '', chequeBank: '', chequeDue: '', notes: '', extraFields: [], attachments: [], treasuryId: this.treasuries().length === 1 ? this.treasuries()[0].id : '' };
     this.error.set(''); this.open.set([]); this.modal.set('edit');
     void this.loadOpen();
   }
@@ -306,7 +313,7 @@ export class SupplierPaymentsPage implements OnInit {
         const r = await firstValueFrom(this.http.post<Pay>('/api/v1/supplier-payments', { ...common, general: !!e['general'], allocations: checked.map((i) => ({ invoiceId: i.id, amount: plain(i.amount) })), ...(e['treasuryId'] ? { treasuryId: e['treasuryId'] } : {}) },
           { headers: new HttpHeaders({ 'Idempotency-Key': `pay-${crypto.randomUUID()}` }) }));
         const n = r.batch?.length ?? 1, warn = await uploadAll(this.http, 'ledger.payments', r.id, this.files);
-        this.toast.show(warn || (n > 1 ? `تم تسجيل الدفعة وتوزيعها على ${n} بند` : 'تم إضافة الدفعة'), warn ? 9000 : undefined);
+        this.toast.show(warn || (n > 1 ? `تم تسجيل الدفعة وتوزيعها على ${n} بند` : 'اتسجّل التحصيل'), warn ? 9000 : undefined);
       }
       this.modal.set(null); await this.load();
     } catch (err) { this.error.set(errorMessage(err, 'تعذر الحفظ')); } finally { this.busy.set(false); }

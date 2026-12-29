@@ -13,4 +13,6 @@ export class PartyActiveService {
   async assertActive(kind: PartyKind, id: string | null | undefined, qr?: Tx): Promise<void> {
     if (id && (await this.repo.active(kind, String(id), qr))) throw new ConflictException({ statusCode: 409, code: 'PARTY_INACTIVE', message: `${KIND_META[kind].label} موقوف — أعد تفعيله الأول` });
   }
+  /** كل الموقوفين دلوقتي (`النوع:المعرّف`) — لفحص قايمة أشخاص باستعلام واحد */
+  async stopped(): Promise<Set<string>> { return new Set((await this.repo.list()).filter((r) => !r.reactivated_at).map((r) => `${r.kind}:${r.entity_id}`)); }
 }

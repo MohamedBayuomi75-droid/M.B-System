@@ -24,7 +24,7 @@ import { DUES_COLLECTIONS, sharedDuesCtx } from '../gl/accruals';
 
 type QueryRunner = Parameters<NonNullable<NonNullable<Parameters<DataService['sync']>[2]>['before']>>[0];
 type Em = QueryRunner['manager'];
-const uid = () => `id_${Date.now().toString(36)}${randomBytes(4).toString('hex').slice(0, 7)}`;
+export const uid = () => `id_${Date.now().toString(36)}${randomBytes(4).toString('hex').slice(0, 7)}`;
 const PAGE = 'workerDues';
 const PAYS = 'workerPayments', PENS = 'employeePenalties';
 const BOARDS = [
@@ -58,14 +58,14 @@ export class DuesService {
   constructor(private readonly data: DataService, private readonly repo: DuesRepository, private readonly gl: GlService, private readonly funds: FundsService, private readonly partyActive: PartyActiveService) {}
 
   /** 11.8: القراية اللي شغّالة في نفس اللحظة بتشارك سياق واحد (coalesce) — جوه transaction بيتحمّل لوحده */
-  private ctx(em?: Em): Promise<Ctx & { rows: { pays: Row[]; pens: Row[] } }> { return em ? this.buildCtx(em) : coalesce('dues:ctx', () => this.buildCtx()); }
+  ctx(em?: Em): Promise<Ctx & { rows: { pays: Row[]; pens: Row[] } }> { return em ? this.buildCtx(em) : coalesce('dues:ctx', () => this.buildCtx()); }
   private async buildCtx(em?: Em): Promise<Ctx & { rows: { pays: Row[]; pens: Row[] } }> {
     const [r, doc, opening] = await Promise.all([Promise.all(DUES_COLLECTIONS.map((n) => this.repo.rows(n, em))), this.repo.doc('settings', em), this.repo.personOpening(em)]);
     // 11.8: نفس كائن السياق اللي المطابقة والاستحقاق بيستخدموه (sharedDuesCtx) — الفهارس والحسابات المحفوظة بتتعمل مرة
     const c = sharedDuesCtx(Object.fromEntries(DUES_COLLECTIONS.map((n, i) => [n, r[i]])), doc, opening);
     return Object.assign(c, { rows: { pays: r[DUES_COLLECTIONS.indexOf(PAYS)], pens: r[DUES_COLLECTIONS.indexOf(PENS)] } });
   }
-  private assert(u: AuthUser, action: 'view' | 'add' | 'edit' | 'delete') {
+  assert(u: AuthUser, action: 'view' | 'add' | 'edit' | 'delete') {
     const ok = action === 'view' ? canRead(u, PAYS) && hasPagePermission(u.permissions, PAGE, 'view') : hasPagePermission(u.permissions, PAGE, action);
     if (!ok) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية' });
   }
@@ -366,6 +366,7 @@ export class DuesService {
   }
   private async drop(u: AuthUser, src: string, id: string, rev: number, reason?: string): Promise<void> {
     const coll = src === 'empPen' ? PENS : PAYS;
+    let filesTo = '';
     await this.data.sync(u, { changes: [] }, {
       posted: { cancel: !!reason, reason },
       before: async (qr) => {
@@ -373,6 +374,9 @@ export class DuesService {
         if (!cur) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'السجل غير موجود' });
         if (cur.rev !== rev) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'السجل اتعدّل من مستخدم تاني — حدّث الصفحة' });
         const changes = [{ collection: coll, id, op: 'delete', baseRev: cur.rev } as RecordChangeDto];
+        // دفع مجمّع: مرفقاته على أول سجل شغّال فيه، فبتتنقل للي بعده قبل ما ده يروح السلة
+        const batch = cur.data.batchId ? rows.filter((r) => r.data.batchId === cur.data.batchId).sort((a, b) => Number(a.data.batchNo) - Number(b.data.batchNo)) : [];
+        if (batch.length > 1 && batch[0].id === id) filesTo = batch[1].id;
         // الإضافة اللي الصرف ده دفعها بترجع «مستحقة» — غير كده بتختفي من المستحقات من غير ما تتدفع
         const bonus = cur.data.linkedBonusId ? rows.find((r) => r.id === cur.data.linkedBonusId && r.data.status === 'paid') : undefined;
         if (bonus) changes.push({ collection: coll, id: bonus.id, op: 'upsert', baseRev: bonus.rev, set: { status: 'accrued' }, unset: ['paidDate'] } as RecordChangeDto);
@@ -380,7 +384,8 @@ export class DuesService {
       },
       after: async (qr, res) => {
         if (res.conflicts.length) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'السجل اتعدّل من مستخدم تاني — حدّث الصفحة' });
-        await this.repo.addEvent(qr.manager, reason ? 'cancelled' : 'deleted', id, { id, collection: coll, ...(reason ? { reason } : {}) }, u.id);
+        if (filesTo) await this.repo.moveFiles(qr.manager, coll, id, filesTo);
+        await this.repo.addEvent(qr.manager, reason ? 'cancelled' : 'deleted', id, { id, collection: coll, ...(reason ? { reason } : {}), ...(filesTo ? { filesTo } : {}) }, u.id);
       },
     });
   }

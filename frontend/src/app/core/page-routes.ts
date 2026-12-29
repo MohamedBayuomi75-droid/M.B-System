@@ -51,7 +51,7 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'ledger.suppliers', label: 'الموردون', icon: 'local_shipping', target: 'angular', path: '/suppliers' },
   { key: 'ledger.invoices', label: 'فواتير الموردين', icon: 'receipt_long', target: 'angular', path: '/supplier-invoices' },
   { key: 'ledger.returns', label: 'المرتجعات', icon: 'assignment_return', target: 'angular', path: '/supplier-returns' },
-  { key: 'ledger.payments', label: 'الدفعات', icon: 'payments', target: 'angular', path: '/supplier-payments' },
+  { key: 'ledger.payments', label: 'دفعات الموردين', icon: 'payments', target: 'angular', path: '/supplier-payments' },
   { key: 'ledger.quarterly', label: 'إشعارات الخصم', icon: 'request_quote', target: 'angular', path: '/withholding-notices' },
   { key: 'ledger.reports', label: 'تقارير الموردين', icon: 'summarize', target: 'angular', path: '/supplier-reports' },
   { key: 'ledger.archive', label: 'أرشيف الموردين', icon: 'folder_open', target: 'angular', path: '/supplier-archive' },

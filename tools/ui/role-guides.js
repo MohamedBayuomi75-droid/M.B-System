@@ -52,7 +52,7 @@ const GUIDES = [
       { route: '/app/suppliers', wait: '#supNew', title: 'الموردون', text: ['قايمة الموردين برصيد كل واحد.'] },
       { route: '/app/supplier-invoices', wait: '#openAddInvoiceModalBtnGlobal', title: 'الفواتير', text: ['الكروت فوق: الإجماليات. والفلاتر: المورد، والسنة، والشهر، والحالة، و«متأخرة فقط».'] },
       { route: '/app/supplier-invoices', wait: '#openAddInvoiceModalBtnGlobal', click: '#openAddInvoiceModalBtnGlobal', title: 'إضافة فاتورة', text: ['اختار المورد، واكتب رقم فاتورته، والتاريخ، والأصناف.', 'نفس رقم الفاتورة لنفس المورد مش هيتقبل مرتين.', 'الفاتورة بتاخد رقم داخلي `PI-<السنة>-00001`.'] },
-      { route: '/app/supplier-payments', wait: '#openAddPaymentPageBtn', title: 'الدفعات', text: ['الدفعة بتتربط بفاتورة أو تبقى دفعة على الحساب، والرصيد بيتحدّث على طول.'] },
+      { route: '/app/supplier-payments', wait: '#openAddPaymentPageBtn', title: 'دفعات الموردين', text: ['الدفعة بتتربط بفاتورة أو تبقى دفعة على الحساب، والرصيد بيتحدّث على طول.'] },
       { route: '/app/reports/suppliers', wait: '.shell-body router-outlet + *', title: 'تقرير الموردين', text: ['أرصدة كل الموردين وأعمار المديونية.'] },
     ] },
   { role: 'projectManager', scope: true, title: 'مدير المشروع', intro: ['بيشوف **مشاريعه بس**: التكلفة، والعمالة، وبنود السلامة والجودة، والاعتمادات المطلوبة منه.'],

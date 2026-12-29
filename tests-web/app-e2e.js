@@ -635,26 +635,23 @@ const withBody = async (r) => {
     await A.page.waitForSelector('#payTable');
     // قلب التوجيه (موافقة 2026-11-22): لوحة «الدفعات» في قسم «الحسابات» بتفتح الشاشة الجديدة
     await A.page.click('#nav [data-section="accounts"]'); await A.page.waitForSelector('#sectionBoards a');
-    // الدفع بقى من «+ سند صرف» في «الذمم والمدفوعات»: مورد ← شاشة الدفعات (والرابط القديم بيفتح نفس الاختيار)
-    await A.page.goto(srv.base + '/app/accounting/pay'); await A.page.waitForSelector('#payChooser [data-target="supplier"]');
-    await A.page.click('[data-target="supplier"]'); await A.page.click('#payGo'); await A.page.waitForURL(/\/supplier-payments\?/); await A.page.waitForSelector('#m_pay_save');
-    ok(true, 'the pay voucher chooser opens the supplier payment window');
+    // الدفع من «+ سند صرف» في «الذمم والمدفوعات»: نافذة واحدة لكل الأطراف (والرابط القديم بيفتحها)
+    await A.page.goto(srv.base + '/app/accounting/pay'); await A.page.waitForSelector('#pwModal #pwKind');
+    await A.page.selectOption('#pwKind', 'supplier'); await A.page.waitForSelector('#pwParty:not([disabled]) option[value="pay-ui-sup"]', { state: 'attached' });
+    ok(true, 'the old pay link opens the unified payment window');
     await A.page.goto(srv.base + '/app/supplier-payments'); await A.page.waitForSelector('#payTable');
     ok(!!(await A.page.$('.filters-row #paymentsSearchBox')) && (await A.page.$$('#payStats .stat-card')).length === 2 && (await A.page.$$('#payTable thead th')).length === 11, 'legacy layout: filters row, 2 cards, 11 columns');
     // دفعة موزّعة من النافذة: 700 على PUI-1 من 1000 ← سجلين بنفس الـ batch (الفاتورة + الباقي 300)
-    await A.page.click('#openAddPaymentPageBtn'); await A.page.waitForSelector('#m_pay_save');
-    await A.page.selectOption('#m_pay_supplier', 'pay-ui-sup');
-    eq(await A.page.inputValue('#m_pay_taxid'), '321', 'supplier tax id shown');
-    await A.page.waitForSelector('.m_pay_inv_cb[value="pay-ui-i1"]');
-    ok(!(await A.page.$('.m_pay_inv_cb[value="pay-ui-ic"]')), 'cancelled invoice not offered for allocation');
-    await A.page.fill('#m_pay_amount', '1000');
-    await A.page.check('.m_pay_inv_cb[value="pay-ui-i1"]');
-    await A.page.waitForFunction(() => document.querySelector('.m_pay_inv_amt[data-invid="pay-ui-i1"]')?.value !== '', null, { timeout: 5000 }).catch(() => {});
-    eq(await A.page.inputValue('.m_pay_inv_amt[data-invid="pay-ui-i1"]'), '1130', 'checking an invoice pre-fills its remaining (legacy)');
-    await A.page.fill('.m_pay_inv_amt[data-invid="pay-ui-i1"]', '700');
-    ok((await A.page.textContent('#m_pay_allocHint')).includes('متبقي للتوزيع'), 'allocation hint: remainder');
+    await A.page.click('#openAddPaymentPageBtn'); await A.page.waitForSelector('#pwParty:not([disabled]) option[value="pay-ui-sup"]', { state: 'attached' });
+    await A.page.selectOption('#pwParty', 'pay-ui-sup');
+    const pwAmt = '#pwInvoices tr[data-invid="pay-ui-i1"] .pw-inv-amt'; await A.page.waitForSelector('#pwInvoices tr[data-invid="pay-ui-i1"]');
+    ok(!(await A.page.$('#pwInvoices tr[data-invid="pay-ui-ic"]')), 'cancelled invoice not offered for allocation');
+    await A.page.check('#pwInvoices tr[data-invid="pay-ui-i1"] .pw-inv'); await A.page.waitForSelector(pwAmt);
+    eq([await A.page.inputValue(pwAmt), await A.page.inputValue('#pwAmount')], ['1130.00', '1130.00'], 'checking an invoice pre-fills its remaining, and the amount follows');
+    await A.page.fill('#pwAmount', '1000'); await A.page.fill(pwAmt, '700'); await A.page.waitForSelector('#pwHint');
+    eq(await A.page.innerText('#pwHint'), '300.00 من غير فاتورة، وهيتسجّلوا على حساب المورد.', 'allocation hint: remainder');
     // الـ body بيتقري أول ما الرد يوصل (قبل ما الشاشة تحدّث نفسها — وإلا Playwright بيرمي «No data found for resource»)
-    const [pr] = await Promise.all([A.page.waitForResponse((r) => r.url().endsWith('/api/v1/supplier-payments') && r.request().method() === 'POST').then(withBody).then(async (r) => ({ status: r.status(), body: await r.json() })), A.page.click('#m_pay_save')]);
+    const [pr] = await Promise.all([A.page.waitForResponse((r) => r.url().endsWith('/api/v1/supplier-payments') && r.request().method() === 'POST').then(withBody).then(async (r) => ({ status: r.status(), body: await r.json() })), A.page.click('#pwSave:not([disabled])')]);
     eq(pr.status, 201, 'saved from the modal (Idempotency-Key sent)');
     // آخر حل لو الجسم ضاع ونسخة الصفحة ماوصلتش (CI 207): نقرا الدفعة اللي اتحفظت من السيرفر (أحدث دفعة للمورد ده)
     let pay = pr.body;
