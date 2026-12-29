@@ -54,7 +54,14 @@ const D = '2027-02-10';
     return { cols: [...new Set(cols)].join(), afterFields: !!note && R(note).top >= last - 1, big: !!note && R(note).height >= 100 && R(note).width >= R(body).width * 0.9, add: !!add && R(add).top >= (note ? R(note).bottom : last) - 1, spill: body.scrollWidth - body.clientWidth };
   }, box);
   const looks = async (name, box, files = true) => { await page.waitForSelector(box); await page.waitForTimeout(250); eq(await shape(box), { cols: '3', afterFields: true, big: true, add: files, spill: 0 }, `${name}: 3 خانات في الصف والملاحظات كبيرة في الآخر${files ? ' وزر المرفقات تحتها' : ''}`); };
-  const post = (re, click) => Promise.all([page.waitForResponse((r) => re.test(r.url()) && r.request().method() === 'POST'), page.click(click)]).then(([r]) => r.json());
+  // جسم رد الحفظ بيتقرا في Node قبل ما يوصل للصفحة (زي D-0001 في accounting-e2e): المتصفح أحيانًا بيضيّعه في CI
+  const bodies = new Map();
+  await page.context().route(/\/api\/v1\/(gl\/vouchers|supplier-invoices|supplier-payments|dues\/pay|costs)$/, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const response = await route.fetch(), body = await response.text();
+    bodies.set(new URL(route.request().url()).pathname, body); return route.fulfill({ response, body });
+  });
+  const post = (re, click) => Promise.all([page.waitForResponse((r) => re.test(r.url()) && r.request().method() === 'POST'), page.click(click)]).then(([r]) => JSON.parse(bodies.get(new URL(r.url()).pathname)));
   const gone = async (box) => { try { await page.waitForSelector(box, { state: 'detached', timeout: 15000 }); } catch (e) { throw new Error('النافذة ماقفلتش: ' + (await page.locator('.modal .err, .modal .alert-error').allInnerTexts()).join(' | ')); } };
 
   console.log('[1] سند قبض: اختيار الملفات والرفع على القيد');
