@@ -78,24 +78,28 @@ function previewNet(status: string, wage: number, days: number, ded: number) {
             <span class="board-card-title">المعدات والمركبات</span>
           </a>
         </div>
-        <div class="board-grid tk-secs" id="dlDepts" role="tablist" aria-label="الأقسام">
+        <div class="board-grid tk-secs" id="dlDepts" [attr.data-hold]="boards().kinds.length || error() ? null : 'dlDepts'" role="tablist" aria-label="الأقسام">
           @for (d of boards().depts[tab()] || []; track d.id) {
             <button type="button" role="tab" class="board-card dailies-dept-board" [class.on]="d.id === dept()" [attr.aria-selected]="d.id === dept()" [attr.data-dailies-dept]="d.id" (click)="enterDept(d.id)"><span class="board-card-title">{{ d.name }}</span><span class="board-card-meta">{{ d.count }} سجل</span></button>
           }
         </div>
-        <div class="sc-row" id="dlCards">
+        <div class="sc-row" id="dlCards" [attr.data-hold]="g().dates.length || error() ? null : 'dlCards'">
+          @if (g().dates.length) {
           <div class="sc-card"><span class="sc-ico">👥</span><div class="sc-body"><div class="sc-num">{{ fmtNum(g().cards.people) }}</div><div class="sc-lbl">عدد {{ tab() === 'supervisors' ? 'المشرفين' : tab() === 'drivers' ? 'السائقين' : 'العمال' }}</div></div></div>
           <div class="sc-card ok"><span class="sc-ico">📅</span><div class="sc-body"><div class="sc-num">{{ g().cards.days }}</div><div class="sc-lbl">أيام العمل في الشهر</div></div></div>
           @if (g().wages) { <div class="sc-card"><span class="sc-ico">💰</span><div class="sc-body"><div class="sc-num">{{ fmtMoney(g().cards.pay) }}</div><div class="sc-lbl">مستحق الشهر</div></div></div> }
           <div class="sc-card" [class.warn]="g().cards.multi !== '0'"><span class="sc-ico">⚑</span><div class="sc-body"><div class="sc-num">{{ g().cards.multi }}</div><div class="sc-lbl">أيام في أكثر من مشروع</div></div></div>
+          }
         </div>
-        @if (g().wages && diff(); as d) {
+        @if (g().wages || (!g().dates.length && !error())) { <div class="dl-diff-slot">
+        @if (diff(); as d) {
           <!-- تقرير الفرق (د-2): الحساب الجديد (DEC-0129/0130) قدام القديم لنفس الفترة -->
           <div class="dl-diff" id="dlDiff" style="margin:-4px 0 12px;font-size:12.5px;color:var(--ink-soft);">
             الحساب الجديد (DEC-0129): {{ fmtMoney(d.newTotal) }} — بالحساب القديم: {{ fmtMoney(d.legacyTotal) }} — الفرق {{ fmtMoney(d.difference) }} في {{ d.changed }} يومية
             @if (d.byReason?.review) { · منها {{ d.byReason.review }} مستنية مراجعة }
           </div>
         }
+        </div> }
         <div class="dly-filters">
           <label class="dly-f"><span>من</span><input type="date" id="wattFrom" class="input" [(ngModel)]="f.from" (change)="reload()"></label>
           <label class="dly-f"><span>إلى</span><input type="date" id="wattTo" class="input" [(ngModel)]="f.to" (change)="reload()"></label>

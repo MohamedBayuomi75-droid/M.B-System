@@ -107,7 +107,7 @@ const T = {
             </div>
           </div>
         }
-        <div class="sc-row" id="pplCards">
+        <div class="sc-row" id="pplCards" [attr.data-hold]="cards().length || error() ? null : 'pplCards'">
           @for (c of cards(); track c.label) {
             <div class="sc-card {{ c.tone || '' }}"><span class="sc-ico">{{ c.ico }}</span>
               <div class="sc-body">

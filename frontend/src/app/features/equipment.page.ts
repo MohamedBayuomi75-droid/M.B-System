@@ -117,7 +117,7 @@ const DATE_FIELDS = new Set(['Inspection', 'LicIssue', 'VehLicExp', 'PurchaseDat
             </button>
           }
         </div>
-        <div class="sc-row" id="eqCards">
+        <div class="sc-row" id="eqCards" [attr.data-hold]="cards().length || error() ? null : 'eqCards'">
           @for (c of cards(); track c.label) {
             <div class="sc-card {{ c.tone || '' }}"><span class="sc-ico">{{ c.ico }}</span>
               <div class="sc-body">

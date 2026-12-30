@@ -398,6 +398,15 @@ html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }
   .lx-root .lx .shell-head .nav.nav-sections { margin-bottom: 8px; }
 }
 
+/* ===== مكان محجوز (core/hold-place.ts): صف كروت أو أقسام لسه بياناته جاية، فاللي تحته مابيتزقش ===== */
+@media screen {
+  .lx-root .lx .shell-body [data-hold]:empty { display: block !important; box-sizing: border-box; min-height: var(--hold, var(--first, 128px)); margin: 0 0 15px !important; padding: 0; border-radius: 20px; background: #f4ecd8; }
+  .lx-root .lx .shell-body .tk-secs.tk-secs[data-hold]:empty { display: block !important; min-height: var(--hold, 38px); margin-bottom: 14px !important; background: none; }
+  .lx [data-hold='wkCards'], .lx [data-hold='pplCards'] { --first: 251px; } /* أول فتح على الجهاز: لسه مفيش ارتفاع محفوظ */
+  .lx [data-hold='eqCards'] { --first: 134px; }
+  .lx [data-hold='projStats'] { --first: 116px; }
+  .lx .dl-diff-slot { display: flow-root; min-height: 32px; }
+}
 /* ===== التبويبات «متصلة بالصفحة» (نموذج 21، اختيار المستخدم 2026-12-30): الشريط امتداد لهيدر الصفحة، والتبويب المفتوح بلون الصفحة ونازل عليها. الرموز والعلامات من core/card-dress.ts، والأقسام تحتها صف أصغر ===== */
 .lx .tk-tabs { min-height: 54px; }
 @media screen {

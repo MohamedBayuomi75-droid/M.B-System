@@ -66,7 +66,7 @@ const fmtDate = (v: unknown) => { const m = String(v || '').match(/^(\d{4})-(\d{
             </button>
           }
         </div>
-        <div class="sc-row" id="wkCards">
+        <div class="sc-row" id="wkCards" [attr.data-hold]="cards().length || error() ? null : 'wkCards'">
           @for (c of cards(); track c.label) {
             <div class="sc-card {{ c.tone || '' }}"><span class="sc-ico">{{ c.ico }}</span>
               <div class="sc-body">

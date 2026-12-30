@@ -5,6 +5,7 @@ import { searchKey } from './search-key';
 import { wideTables } from './wide-tables';
 import { dressWindows } from './window-dress';
 import { dressCards, dressLists } from './card-dress';
+import { holdPlaces, rememberPlaces } from './hold-place';
 
 /**
  * تحسينات عرض عامة (شكل بس — مفيش أي حساب مالي ولا تغيير في البيانات):
@@ -60,7 +61,7 @@ export class UiEnhancer {
     // المؤشر المنزلق (شكل بس): بيتحسب مكانه من الزرار النشط ويتكتب كمتغيرات CSS على الحاوية
     this.so = new MutationObserver(() => this.slideLater());
     // قبل ما المتصفح يرسم، فالنافذة والكروت بيظهروا بشكلهم النهائي من أول لحظة
-    new MutationObserver(() => { dressWindows(); dressCards(); dressLists(); }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    new MutationObserver(() => { dressWindows(); holdPlaces(); dressCards(); dressLists(); this.newFields(); }).observe(document.body, { childList: true, subtree: true, characterData: true });
     this.so.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
     window.addEventListener('resize', () => { this.slideLater(); dressCards(); });
     this.slideLater();
@@ -101,7 +102,7 @@ export class UiEnhancer {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     document.querySelectorAll<HTMLTableSectionElement>('.lx .table-wrap tbody').forEach((tb) => {
       const sig = tb.rows.length + '|' + (tb.rows[0]?.textContent ?? '').slice(0, 40) + '|' + (tb.rows[tb.rows.length - 1]?.textContent ?? '').slice(0, 40);
-      const prev = this.bodySig.get(tb);
+      const old = this.bodySig.get(tb), prev = old && !/^[01]\|/.test(old) ? old : undefined; // «جاري التحميل» أو جدول فاضي: أول ظهور للبيانات، من غير حركة
       this.bodySig.set(tb, sig);
       if (prev !== undefined && prev !== sig) Array.from(tb.rows).slice(0, 12).forEach((r, i) => r.animate([{ transform: 'translateY(16px)' }, { transform: 'none' }], { duration: 480, delay: i * 35, easing: 'cubic-bezier(.22, .61, .36, 1)', fill: 'backwards' }));
     });
@@ -121,8 +122,13 @@ export class UiEnhancer {
 
   private timer: ReturnType<typeof setTimeout> | undefined;
   private later() { clearTimeout(this.timer); this.timer = setTimeout(() => this.schedule(), 100); }
+  /** القوايم وخانات التاريخ الجديدة بتاخد شكلها قبل الرسم، بدل ما تظهر بشكل المتصفح وبعدين تتبدّل */
+  private newFields() {
+    if (document.querySelector('.lx select:not(.mbx-native):not([multiple]):not([size]):not(.st-dup select):not(mb-select select)')) this.selects();
+    if (document.querySelector('.lx input[type="date"]:not(.gx-date)')) this.dates();
+  }
   private schedule() { if (this.raf) return; this.raf = requestAnimationFrame(() => { this.raf = 0; this.run(); }); }
-  private run() { this.cards(); this.tables(); this.filters(); this.selects(); this.dates(); this.numbers(); this.railFill(); this.boards(); wideTables(); this.scrollLock(); }
+  private run() { this.cards(); this.tables(); this.filters(); this.selects(); this.dates(); this.numbers(); this.railFill(); this.boards(); rememberPlaces(); wideTables(); this.scrollLock(); }
   /** عرض شريط سكرول الصفحة: بيتحجز مكانه وقت ما النافذة بتقفل السكرول، عشان الصفحة ماتتحركش */
   private scrollLock() { const d = document.documentElement; if (!document.querySelector('.modal-overlay')) d.style.setProperty('--sbw', `${window.innerWidth - d.clientWidth}px`); }
 

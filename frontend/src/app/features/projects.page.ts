@@ -49,7 +49,7 @@ const fmtMoney = (n: unknown) => formatCost((n ?? 0) as string | number);
         </div>
       </div>
 
-      <div class="stats-row" id="projStats" style="margin-bottom:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;">
+      <div class="stats-row" id="projStats" [attr.data-hold]="cards() || error() ? null : 'projStats'" style="margin-bottom:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;">
         @if (cards(); as c) {
           @if (c.inSection) {
             <div class="stat-card"><div class="num">{{ c.count }}</div><div class="lbl">مشاريع «{{ section }}»</div></div>

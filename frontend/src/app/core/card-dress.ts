@@ -86,7 +86,11 @@ function fit(row: HTMLElement) {
 function dressTabs(path: string, heads: Set<Element>) {
   document.querySelectorAll<HTMLElement>('.lx .tk-tabs').forEach((row) => {
     const tabs = Array.from(row.children).filter((c): c is HTMLElement => c.matches('button, a'));
-    if (!tabs.length) return;
+    if (!tabs.length) { // الأقسام لسه جاية: الشريط بياخد مكانه وشكله من الأول
+      const head = headOf(row);
+      if (head) heads.add(head);
+      put(row, 'tabs', head ? 'joined' : 'band'); return;
+    }
     const names = tabs.map((t) => (t.querySelector(NAME)?.textContent ?? t.textContent ?? '').replace(/\(.*?\)|\d+/g, '').trim()), sig = path + '|' + names.join('|');
     if (row.dataset['cardsSig'] !== sig || tabs.some((t) => !t.dataset['sym'])) {
       row.dataset['cardsSig'] = sig;
@@ -103,7 +107,11 @@ export function dressCards(path = location.pathname) {
   dressTabs(path, heads);
   document.querySelectorAll<HTMLElement>(ROWS).forEach((row) => {
     const cards = Array.from(row.children).filter((c): c is HTMLElement => c.matches(CARD));
-    if (!cards.length) return;
+    if (!cards.length) { // مكان محجوز (hold-place): الهيدر بيلزق فيه من الأول زي ما هيبقى والكروت موجودة
+      const head = row.hasAttribute('data-hold') ? headOf(row) : null;
+      if (head) heads.add(head);
+      return;
+    }
     const names = cards.map((c) => c.querySelector(NAME)?.textContent ?? '');
     const sig = path + '|' + names.join('|');
     if (row.dataset['cardsSig'] !== sig || cards.some((c) => !c.dataset['sym'])) {

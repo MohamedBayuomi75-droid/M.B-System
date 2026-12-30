@@ -71,7 +71,7 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
             <button type="button" role="tab" class="board-card dues-kind-board" [class.on]="b.id === tab()" [attr.aria-selected]="b.id === tab()" [attr.data-dues-tab]="b.id" (click)="enterTab(b.id)"><span class="board-card-title">{{ b.label }}</span><span class="num">{{ b.count }}</span></button>
           }
         </div>
-        <div class="board-grid tk-secs" id="duesDepts" role="tablist" aria-label="الأقسام">
+        <div class="board-grid tk-secs" id="duesDepts" [attr.data-hold]="boards().kinds.length || error() ? null : 'duesDepts'" role="tablist" aria-label="الأقسام">
           @for (d of boards().depts[tab()] || []; track d.id) {
             <button type="button" role="tab" class="board-card dues-dept-board" [class.on]="d.id === dept()" [attr.aria-selected]="d.id === dept()" [attr.data-dues-dept]="d.id" (click)="enterDept(d.id)"><span class="board-card-title">{{ d.name }}</span><span class="board-card-meta">{{ d.count }} سجل</span></button>
           }
@@ -97,8 +97,9 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
           @if (c.legacyBal !== +c.bal) { <div id="duesDiff" style="margin:-4px 0 12px;font-size:12.5px;color:var(--ink-soft);">المتبقي بالحساب الجديد للأيام (DEC-0129) — بالحساب القديم: {{ fmtMoney(c.legacyBal) }}</div> }
           }
         }
+        @if (!t().tab && tab() && tab() !== 'employees' && !error()) { <div class="stats-row" data-hold="duesCards"></div> }
         <app-page-tools table="#duesTable" title="المستحقات" file="المستحقات.xlsx" />
-        <div class="table-wrap" [style.overflow]="tab() === 'supervisors' ? 'auto' : null"><table class="data-table" id="duesTable">
+        <div class="table-wrap" [style.overflow]="tab() === 'supervisors' ? 'auto' : null" [style.min-height.px]="t().tab || error() ? null : 480"><table class="data-table" id="duesTable">
           <thead><tr>
             @switch (tab()) {
               @case ('workers') { <th>الكود</th><th>الاسم</th><th>المشرف</th><th>اليومية</th><th>أيام العمل</th><th>غياب</th><th>بدلات ومكافآت</th><th>المستحق</th><th>خصم / جزاء</th><th>المصاريف</th><th>المدفوع</th>@if (t().openingDate) { <th>رصيد أول المدة</th> }<th>المتبقي</th><th>حالة</th><th></th> }
