@@ -21,6 +21,10 @@ describe('card symbols', () => {
     expect(k(['الإجمالي', '0-30 يوم', '31-60 يوم', '61-90 يوم', 'أكتر من 90', 'متأخر'])).toEqual(['sum', 'd30', 'd60', 'd90', 'over', 'alarm']);
     expect(k(['الكل', 'بدون قسم أو وظيفة', 'المستقيلين', 'المعاشات', 'الموظفين'], '/app/employees')).toEqual(['team', 'unsorted', 'exit', 'chair', 'tie']);
   });
+  it('knows the cost families of the chart of accounts, code first', () => {
+    const keys = symbolsFor(['511 — المواد', '512 — العمالة', '513 — المعدات', '514 — مقاولي الباطن', '515 — مصروفات مواقع أخرى', '516 — تكاليف العقد']).map((s) => s.key);
+    expect(keys.filter((k) => k.startsWith('letters:'))).toEqual([]); expect(new Set(keys).size).toBe(6);
+  });
   it('does not read a word inside another word', () => { expect(symbolsFor(['عدد الفواتير (بعد الفلترة)', 'قسم النجارين', 'الوقود (لتر)']).map((s) => s.key.split(':')[0])).toEqual(['invoice', 'letters', 'fuel']); });
   it('never repeats a symbol in one row', () => {
     const s = symbolsFor(['إجمالي', 'إجمالي', 'إجمالي أول', 'الحدادين', 'النجارين']); expect(new Set(s.map((x) => x.key)).size).toBeGreaterThanOrEqual(4);

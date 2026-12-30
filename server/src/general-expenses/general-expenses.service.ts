@@ -1,7 +1,8 @@
 import { AutoPostingService } from '../gl/auto-posting.service';
 import { centerRuleOf } from '../gl/cost-center-rules';
 import { COST_CENTER_KINDS, labelOf } from '../gl/gl-rules';
-import { AUTO_FED_KEYS, costTypeOf, itemDefaults } from '../gl/expense-items-rules';
+import { costTypeOf, guideOf, itemDefaults, lockedMessage, manualEntryOf } from '../gl/expense-items-rules';
+import { groupLabel, lineSourceLabel } from '../gl/ledger-source';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -38,16 +39,16 @@ const EDITABLE: string[] = [GX_STATUS.draft, GX_STATUS.rejected];
  * المعتمد قيده بيترحّل مع اعتماده (قالب expense-item بعد اعتماد القالب). المرحَّل ما بيتعدّلش ولا بيتلغيش.
  * فصل المهام: اللي أنشأ أو أرسل مايعتمدش. مفيش حذف نهائي — الإلغاء بسبب بيحفظ الرقم.
  */
-/** خصائص البند: المحفوظة، ولو لسه ماتزامنش فالافتراضية. البنود اللي بتتغذّى تلقائياً مسموح فيها الإدخال اليدوي بتنبيه */
+/** خصائص البند: المحفوظة، ولو لسه ماتزامنش فالافتراضية. اللي شاشة تانية بتسجّله مقفول هنا (expense-items-rules) */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function effectiveItem(a: Record<string, any>): Record<string, any> | null {
-  const autoFed = !!a.system_key && AUTO_FED_KEYS.includes(a.system_key);
+  const guide = guideOf(a.system_key), manual_entry = manualEntryOf(a as { system_key: string | null; manual_entry: boolean | null });
   if (a.manual_entry == null) {
     if (!costTypeOf(a.code)) return null;
     const d = itemDefaults(a as { code: string; system_key: string | null });
-    return { ...a, autoFed, cost_type: d.costType, manual_entry: true, requires_project: d.requiresProject, requires_attachment: d.requiresAttachment, splittable: d.splittable, max_amount: d.maxAmount };
+    return { ...a, guide, manual_entry, cost_type: d.costType, requires_project: d.requiresProject, requires_attachment: d.requiresAttachment, splittable: d.splittable, max_amount: d.maxAmount };
   }
-  return { ...a, autoFed, manual_entry: a.manual_entry || autoFed };
+  return { ...a, guide, manual_entry };
 }
 
 @Injectable()
@@ -90,16 +91,16 @@ export class GeneralExpensesService {
   async options(u: AuthUser) {
     const [accounts, credit, centers, threshold, treasuries] = await Promise.all([this.repo.items(), this.repo.creditAccounts(), this.repo.costCenters(), this.repo.attachThreshold(), this.repo.treasuries()]);
     const equipment = await this.repo.equipment();
-    // كل الحسابات التحليلية النشطة تحت فروع المصروفات؛ اللي بيترحّل تلقائياً بيظهر بعلامة تنبيه
-    const items = accounts.map(effectiveItem).filter((i): i is Record<string, any> => !!i && !!i.manual_entry);
+    // كل الحسابات التحليلية النشطة تحت فروع المصروفات. المقفول بيظهر ومعاه شاشته (guide)، واللي المحاسب قفله مابيظهرش
+    const items = accounts.map(effectiveItem).filter((i): i is Record<string, any> => !!i && (i.manual_entry || !!i.guide?.locked));
     return {
       equipment,
-      items: items.map((i) => ({ autoFed: i.autoFed, accountId: i.id, code: i.code, name: i.name, group: i.group_name ?? '', costType: i.cost_type, requiresProject: i.requires_project, requiresAttachment: i.requires_attachment, splittable: i.splittable, maxAmount: i.max_amount == null ? null : money(i.max_amount),
+      items: items.map((i) => ({ guide: i.guide, accountId: i.id, code: i.code, name: i.name, group: i.group_name ?? '', costType: i.cost_type, requiresProject: i.requires_project, requiresAttachment: i.requires_attachment, splittable: i.splittable, maxAmount: i.max_amount == null ? null : money(i.max_amount),
         // المركز حسب البند: الأنواع المسموحة (null = أي مركز)، والنوع اللي بيتختار لوحده
         centerKinds: i.requires_project ? centerRuleOf(i.code).kinds : null, centerAuto: centerRuleOf(i.code).auto })),
       treasuries: await this.treasuryOptions(u, treasuries), defaults: await this.defaultBalances(u),
       creditAccounts: credit.map((a) => ({ id: a.id, code: a.code, name: a.name })), costCenters: centers.map((c) => ({ id: c.id, code: c.code, name: c.name, kind: c.kind, kindLabel: labelOf(COST_CENTER_KINDS, c.kind), projectId: c.project_id })),
-      people: hasPagePermission(u.permissions, 'expenses', 'add') ? await this.repo.peopleNames() : [], payMethods: PAY_METHODS, docTypes: DOC_TYPES, attachThreshold: money(threshold), approvalLimit: money(await this.repo.approvalLimit()), canSetLimit: isFinanceApprover(u),
+      people: hasPagePermission(u.permissions, 'expenses', 'add') ? await this.repo.peopleNames(this.scopeOf(u)) : [], payMethods: PAY_METHODS, docTypes: DOC_TYPES, attachThreshold: money(threshold), approvalLimit: money(await this.repo.approvalLimit()), canSetLimit: isFinanceApprover(u),
     };
   }
 
@@ -117,6 +118,8 @@ export class GeneralExpensesService {
   }
 
   // ======================= القراءة
+  /** مشروعات المستخدم، وnull = كلها */
+  private scopeOf(u: AuthUser): string[] | null { return u.role === 'admin' || !u.projectScope ? null : u.projectScope; }
   private async view(u: AuthUser, r: J, names?: Map<string, string>, limit?: string) {
     const lim = limit ?? await this.repo.approvalLimit();
     const needsFinance = overLimit(r.total, lim);
@@ -141,28 +144,30 @@ export class GeneralExpensesService {
   }
 
   async list(u: AuthUser, q: GxListQuery) {
-    const scope = u.role === 'admin' || !u.projectScope ? null : u.projectScope;
     const limit = await this.repo.approvalLimit();
-    const res = await this.repo.list({ q: q.q?.trim() || undefined, status: q.status || undefined, from: q.from, to: q.to, accountId: q.accountId, codes: q.codes, attention: q.attention === '1', ledger: q.ledger === '1', scope, offset: q.offset ?? 0, limit: q.limit ?? 50 });
+    const res = await this.repo.list({ q: q.q?.trim() || undefined, status: q.status || undefined, from: q.from, to: q.to, accountId: q.accountId, codes: q.codes, attention: q.attention === '1', ledger: q.ledger === '1', source: q.source, scope: this.scopeOf(u), offset: q.offset ?? 0, limit: q.limit ?? 50 });
     const names = await this.repo.userNames([...new Set(res.rows.flatMap((r) => [r.created_by, r.submitted_by, r.approved_by, r.cancelled_by]).filter(Boolean))]);
-    const by = (s: string) => res.byStatus.find((x) => x.status === s);
-    const sum = Money.of(res.sum).plus(res.ledger.sum).toFixed();
+    // مصدر واحد مختار: أرقام الكروت بتاعته بس، وتقسيم المصادر (sources) فاضل على الكل عشان مجموعه = الإجمالي
+    const src = res.source, d = src && src !== 'docs' ? { n: 0, live: 0, sum: '0', unposted: 0, noFiles: 0 } : res.docs;
+    const gl = res.groups.filter((g) => !src || g.source === src), glCount = gl.reduce((n, g) => n + g.n, 0), glSum = Money.sum(gl.map((g) => g.sum));
+    const by = (s: string) => (d === res.docs ? res.byStatus.find((x) => x.status === s) : undefined);
+    const sum = glSum.plus(d.sum).toFixed();
     return {
-      total: res.total, sum, offset: q.offset ?? 0, limit: q.limit ?? 50,
-      cards: { count: res.live + res.ledger.n, sum, ledgerCount: res.ledger.n, ledgerSum: money(res.ledger.sum), unposted: res.unposted, noFiles: res.noFiles, pending: by(GX_STATUS.submitted)?.n ?? 0, drafts: by(GX_STATUS.draft)?.n ?? 0, approved: by(GX_STATUS.approved)?.n ?? 0, approvedSum: money(by(GX_STATUS.approved)?.sum ?? 0) },
+      total: d.n + glCount, sum, offset: q.offset ?? 0, limit: q.limit ?? 50,
+      cards: { count: d.live + glCount, sum, ledgerCount: glCount, ledgerSum: glSum.toFixed(), unposted: d.unposted, noFiles: d.noFiles, pending: by(GX_STATUS.submitted)?.n ?? 0, drafts: by(GX_STATUS.draft)?.n ?? 0, approved: by(GX_STATUS.approved)?.n ?? 0, approvedSum: money(by(GX_STATUS.approved)?.sum ?? 0) },
+      sources: res.ledger ? [{ source: 'docs', n: res.docs.live, sum: res.docs.sum }, ...res.groups].map((g) => ({ source: g.source, label: groupLabel(g.source), count: g.n, sum: money(g.sum) })) : [],
       rows: await Promise.all(res.rows.map(async (r) => (r.ledger ? this.ledgerView(r) : this.view(u, r, names, limit)))),
     };
   }
   /** سطر قيد مرحَّل من غير مستند مصروف: للعرض بس، ومفيش عليه أي إجراء من هنا */
   private ledgerView(r: J) {
     return { id: `gl-${r.id}`, ledger: true, code: null, status: 'قيد مرحَّل', expenseDate: r.date, description: r.title, accountId: r.account_id, accountCode: r.account_code, accountName: r.account_name,
-      costCenterName: r.cost_center_name ?? null, payMethodLabel: '', total: money(r.amount), journal: { number: r.number, status: 'posted' } };
+      costCenterName: r.cost_center_name ?? null, payMethodLabel: '', total: money(r.amount), journal: { number: r.number, status: 'posted' }, journalId: r.journal_id, source: r.source, sourceId: r.source_id ?? null, sourceLabel: lineSourceLabel(r as never) };
   }
 
   /** شجرة المصروفات بالحسابات: كل أب مجموع أولاده، وكروت الإجمالي. مع القيود (ledger) الفروع بتفضل ظاهرة حتى لو مفيش عليها حركة (زي 63 و66) */
   async tree(u: AuthUser, q: GxTreeQuery) {
-    const scope = u.role === 'admin' || !u.projectScope ? null : u.projectScope;
-    const ledger = q.ledger === '1' && q.attention !== '1', codes = (q.codes ?? '').split(',');
+    const scope = this.scopeOf(u), ledger = q.ledger === '1' && q.attention !== '1', codes = (q.codes ?? '').split(',');
     const d = await this.repo.treeData({ from: q.from, to: q.to, codes: q.codes, attention: q.attention === '1', ledger, scope });
     const t = buildExpenseTree(d.accounts as never, d.aggs.map((a) => ({ account_id: a.account_id, status: a.status, n: a.n, sum: a.sum, attention: a.attention })),
       (a) => ledger && a.code.length <= 3 && codes.some((c) => a.code.startsWith(c)));
@@ -236,7 +241,8 @@ export class GeneralExpensesService {
     const raw = await this.repo.item(dto.accountId, em);
     const item = raw && raw.type === 'expense' && raw.active && !raw.child_count ? effectiveItem(raw) : null;
     if (!item) throw bad('اختار بند مصروف من الدليل');
-    if (!item.manual_entry) throw bad(`الحساب ${item.code} بيتغذّى تلقائياً من مصدر تاني — مينفعش إدخال يدوي عليه`, 'AUTO_FED');
+    if (item.guide?.locked) throw bad(lockedMessage(item.name, item.guide), 'AUTO_FED');
+    if (!item.manual_entry) throw bad(`البند ${item.code} مقفول للتسجيل من إعدادات البنود`, 'ITEM_CLOSED');
     if (dto.projectId) {
       if (!inScope(u, dto.projectId)) throw forbid('المشروع خارج نطاق مشروعاتك', 'OUT_OF_PROJECT_SCOPE');
       if (!(await this.repo.projectExists(dto.projectId, em))) throw bad('المشروع غير موجود');
@@ -260,6 +266,7 @@ export class GeneralExpensesService {
     if (dto.payMethod === 'credit') {
       if (!dto.creditAccountId) throw bad('الدفع الآجل محتاج حساب الالتزام');
       if (!(await this.repo.creditAccount(dto.creditAccountId, em))) throw bad('حساب الالتزام لازم يكون حساب خصوم تحليلي شغّال، ومش من حسابات الموردين أو المقاولين أو العملاء أو الأجور (دي أرصدتها من مستنداتها)');
+      if (!dto.partyName?.trim()) throw bad('المصروف الآجل محتاج اسم الطرف اللي ليه الفلوس', 'PARTY_REQUIRED');
     } else if (dto.creditAccountId) throw bad('حساب الالتزام للدفع الآجل بس');
     await this.checkPayAccount(dto.payMethod, dto.payAccountId, em);
     const totals: Money[] = [];
@@ -378,6 +385,8 @@ export class GeneralExpensesService {
       if (r.status !== GX_STATUS.submitted) throw bad('المصروف مش بانتظار الاعتماد', 'NOT_SUBMITTED');
       if (r.row_version !== dto.rev) throw conflict();
       if (r.created_by === u.id || r.submitted_by === u.id) throw forbid('اللي أنشأ المصروف أو أرسله مايعتمدوش (فصل المهام)', 'SEPARATION_OF_DUTIES');
+      const item = await this.repo.item(r.account_id, em), guide = guideOf(item?.system_key);
+      if (guide?.locked) throw bad(`${lockedMessage(item!.name, guide)} ارفض السند وسجّله من هناك.`, 'AUTO_FED');
       await this.partyActive.assertActive('project', r.project_id);
       await this.auto.assertAfterOpening(em, r.expense_date_s);
       if (r.pay_method !== 'credit') await this.funds.assertFunds(em, await this.funds.accountIdOfPayMethod(r.pay_method, r.pay_account_id, em), money(r.total));

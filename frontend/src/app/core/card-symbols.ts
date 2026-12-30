@@ -171,6 +171,7 @@ const RULES: [RegExp, ...string[]][] = [
   [/العملاء|عملاء/, 'client'], [/عدد الفواتير|فواتير/, 'invoice'], [/أصول/, 'asset'], [/السائق/, 'wheel'], [/المشرف/, 'megaphone'], [/العمال|العمالة|عمالة/, 'helmet'], [/الموظف/, 'tie'], [/المعدات/, 'tractor'],
   [/مشاريع|المشروع|المشاريع/, 'crane'], [/المستحق|مستحق/, 'coins', 'sum'], [/الرصيد|أرصدة/, 'scale'], [/سجلات/, 'records'], [/مرفقات|مجلدات/, 'folder'], [/ملفات الأفراد/, 'idcard'], [/كل المستندات/, 'inbox'], [/مستندات/, 'records'],
   [/قيمة|القيم|القيمة/, 'coins', 'sum'], [/إجمالي القسم/, 'payroll'], [/الإجمالي|إجمالي/, 'sum', 'coins'], [/عدد/, 'count'], [/^كل /, 'all'],
+  [/المواد/, 'boxes'], [/الباطن/, 'contract'],
 ];
 /** «الكل» مالوش معنى لوحده، فبياخد رمز الصفحة نفسها */
 const ALL: [RegExp, string][] = [[/equipment/, 'keys'], [/employees|supervisors|drivers|workers|worker-/, 'team'], [/archive/, 'folder']];

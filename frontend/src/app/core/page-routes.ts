@@ -64,7 +64,7 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'hrHome', label: 'لوحات الموارد البشرية', icon: 'dashboard', target: 'angular', path: '/hr-home' },
   { key: 'personDetail', label: 'صفحة الشخص', icon: 'person', target: 'angular', path: '/person' },
   { key: 'employeeDetail', label: 'صفحة الموظف', icon: 'badge', target: 'angular', path: '/person' },
-  { key: 'fuel', label: 'صرف الوقود', icon: 'local_gas_station', target: 'angular', path: '/fuel-logs' },
+  { key: 'fuel', label: 'صرف الوقود', icon: 'local_gas_station', target: 'angular', path: '/fuel-logs', anyOf: ['equipment', 'drivers'] }, // نفس صفحات السيرفر (fuel.module.ts)
   { key: 'documents', label: 'المستندات (اسم قديم)', icon: 'folder_open', target: 'angular', path: '/archive/hr' },
   { key: 'departments', label: 'الأقسام (اسم قديم)', icon: 'dashboard', target: 'angular', path: '/hr-home' },
   { key: 'payroll', label: 'المستحقات (اسم قديم)', icon: 'payments', target: 'angular', path: '/payroll' },

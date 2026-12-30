@@ -17,12 +17,40 @@ export const COST_TYPE_CODES: string[] = COST_TYPES.map((c) => c.code);
 /** الفروع اللي ينفع حساباتها التحليلية تبقى بنود مصروف (الإهلاك والمخصصات 63 بيتولّدوا من النظام والقيود) */
 const BRANCHES: Record<string, string> = { '511': 'material', '512': 'labor', '513': 'equipment', '514': 'subcontract', '515': 'site', '516': 'site', '517': 'material', '52': 'site', '61': 'admin', '62': 'admin', '64': 'finance', '65': 'finance' };
 
-/** حسابات بتتغذّى تلقائياً من مصدر تاني (مستحقات، مخزن، وقود، فواتير…) — الإدخال اليدوي عليها يعمل عدّ مزدوج */
-export const AUTO_FED_KEYS: readonly string[] = [
-  'cost.materials', 'cost.direct_purchases', 'cost.labor', 'cost.site_staff', 'cost.equipment', 'cost.fuel', 'cost.maintenance', 'cost.supply',
-  'cost.subcontractors', 'cost.depreciation', 'cost.labor_office', 'cost.contracting_insurance', 'cost.inventory_variance',
-  'expense.admin_salaries', 'expense.social_insurance', 'expense.discount_allowed',
-];
+/** الشاشة اللي بتسجّل البند. مقفول = مستندها بيرحّل على نفس الحساب فالإدخال هنا يحسبه مرتين، ومفتوح = تنبيه بس */
+export interface ItemGuide { locked: boolean; screen: string | null; path: string | null; note: string }
+const DUES = ['مستحقات الأفراد والمعدات', '/worker-dues'], ASSETS = ['الأصول الثابتة وخطابات الضمان', '/accounting/assets'], STORES = ['المخازن', '/warehouses'], CERTS = ['المستخلصات', '/client-certificates'];
+const closed = ([screen, path]: string[], note: string): ItemGuide => ({ locked: true, screen, path, note });
+const open = ([screen, path]: (string | null)[], note: string): ItemGuide => ({ locked: false, screen, path, note });
+const GUIDES: Record<string, ItemGuide> = {
+  'cost.labor': closed(DUES, 'أجور العمال بتتحسب من اليوميات في «مستحقات الأفراد والمعدات»، وبتتدفع من هناك.'),
+  'cost.site_staff': closed(DUES, 'رواتب المشرفين والسواقين بتتحسب في «مستحقات الأفراد والمعدات»، وبتتدفع من هناك.'),
+  'cost.equipment': closed(DUES, 'أيام المعدات والسيارات المؤجرة بتتحسب في «مستحقات الأفراد والمعدات»، وبتتدفع من هناك.'),
+  'expense.admin_salaries': closed(DUES, 'رواتب الموظفين بتتحسب في «مستحقات الأفراد والمعدات»، وبتتدفع من هناك.'),
+  'cost.depreciation': closed(ASSETS, 'إهلاك المعدات بيتحسب كل شهر من «الأصول الثابتة وخطابات الضمان».'),
+  'expense.depreciation': closed(ASSETS, 'الإهلاك بيتحسب كل شهر من «الأصول الثابتة وخطابات الضمان».'),
+  'expense.asset_loss': closed(ASSETS, 'خسارة بيع الأصل بتتحسب لوحدها لما تسجّل البيع من «الأصول الثابتة وخطابات الضمان».'),
+  'cost.materials': closed(STORES, 'الخامات بتتحسب على المشروع لما تتصرف له من «المخازن».'),
+  'cost.inventory_variance': closed(STORES, 'العجز والتلف بيتسجّل بتسوية جرد من «المخازن».'),
+  'cost.supply': closed(['التوريدات', '/warehouses/supply'], 'تكلفة الخامات المباعة بتتحسب من مستخلص التوريد في «التوريدات».'),
+  'cost.subcontractors': closed(['مستخلصات مقاولي الباطن', '/subcontractor-certificates'], 'شغل مقاول الباطن بيتسجّل بمستخلص من «مستخلصات مقاولي الباطن».'),
+  'cost.direct_purchases': open(['فواتير الموردين', '/supplier-invoices'], 'فاتورة المورد بتنزل على البند ده لوحدها من «فواتير الموردين». سجّل هنا المشتريات الصغيرة اللي من غير فاتورة مورد بس.'),
+  'cost.fuel': open(['صرف الوقود', '/fuel-logs'], 'اللي بيتسجّل في «صرف الوقود» محسوب في تكلفة المشروع لوحده. تسجيل نفس المبلغ هنا على المشروع يحسبه مرتين.'),
+  'cost.labor_office': open(CERTS, 'خصم مكتب العمل بينزل لوحده مع مستخلص العميل من «المستخلصات». سجّل هنا اللي مش مخصوم في مستخلص بس.'),
+  'cost.contracting_insurance': open(CERTS, 'التأمينات المخصومة بتنزل لوحدها مع مستخلص العميل من «المستخلصات». سجّل هنا اللي مش مخصوم في مستخلص بس.'),
+  'cost.guarantee_fees': open(ASSETS, 'عمولة إصدار الخطاب وتجديده بتنزل لوحدها من حركته في «الأصول الثابتة وخطابات الضمان». سجّل هنا الرسوم التانية بس.'),
+  'expense.social_insurance': open([null, null], 'استحقاق الرواتب مش محسوب فيه حصة الشركة في التأمينات، فسجّلها هنا.'),
+};
+export const guideOf = (systemKey?: string | null): ItemGuide | null => (systemKey && GUIDES[systemKey]) || null;
+export const lockedMessage = (item: string, g: ItemGuide): string => `«${item}» بيتسجّل من شاشة «${g.screen}» وبينزل الدفتر لوحده. تسجيله هنا كمان يحسب نفس المبلغ مرتين.`;
+
+/** المزامنة القديمة حفظت على البنود دي «مقفول» من غير ما يتطبّق، والقفل بقى من GUIDES بس، فعلامتهم المحفوظة مابتتقريش */
+const FLAG_IGNORED: readonly string[] = ['cost.direct_purchases', 'cost.fuel', 'cost.maintenance', 'cost.labor_office', 'cost.contracting_insurance', 'expense.social_insurance', 'expense.discount_allowed'];
+/** مسموح يتسجّل هنا؟ المقفول من القاعدة، والباقي بإعداد المحاسب على البند */
+export function manualEntryOf(a: { system_key: string | null; manual_entry?: boolean | null }): boolean {
+  if (guideOf(a.system_key)?.locked) return false;
+  return FLAG_IGNORED.includes(a.system_key ?? '') || (a.manual_entry ?? true);
+}
 
 export function costTypeOf(code: string): string | null {
   for (const p of [code.slice(0, 3), code.slice(0, 2)]) if (BRANCHES[p]) return BRANCHES[p];
@@ -36,7 +64,7 @@ export function itemDefaults(a: { code: string; system_key: string | null }) {
   const costType = costTypeOf(a.code) as string;
   const direct = a.code.startsWith('51');
   const cost = a.code.startsWith('5');
-  return { costType, manualEntry: !(a.system_key && AUTO_FED_KEYS.includes(a.system_key)), requiresProject: direct, requiresAttachment: false, splittable: cost, maxAmount: null as string | null };
+  return { costType, manualEntry: manualEntryOf({ system_key: a.system_key }), requiresProject: direct, requiresAttachment: false, splittable: cost, maxAmount: null as string | null };
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');

@@ -3,7 +3,7 @@ import { COA_TEMPLATE } from '../src/gl/coa-template';
 
 /**
  * خصائص بنود المصروفات على شجرة الحسابات (المرحلة أ): كل حساب تحليلي تحت 51 و52 و54 له خصائص (نوع التكلفة، مشروع/مرفق/تقسيم، حد أقصى).
- * الحسابات اللي بتتغذّى تلقائياً من مصادر تانية (مستحقات، وقود، مخزن…) مقفولة للإدخال اليدوي عشان مايحصلش عدّ مزدوج.
+ * الحسابات اللي شاشة تانية بترحّل عليها (مستحقات، مخزن، إهلاك…) مقفولة للإدخال اليدوي عشان مايحصلش عدّ مزدوج.
  */
 describe('gl expense items (account properties)', () => {
   let t: TestApp;
@@ -47,13 +47,14 @@ describe('gl expense items (account properties)', () => {
     expect(s2.body.created).toBe(0);
   });
 
-  it('defaults by branch: cost type, project required, manual entry blocked on auto-fed accounts', async () => {
+  it('defaults by branch: cost type, project required, manual entry blocked where another screen posts the item', async () => {
     const rows = (await get(`${G}/expense-items`)).body.rows as { code: string; costType: string; requiresProject: boolean; splittable: boolean; manualEntry: boolean; configured: boolean; path: string }[];
     const by = (c: string) => rows.find((r) => r.code === c)!;
     expect([by('5151').costType, by('5151').requiresProject, by('5151').splittable, by('5151').manualEntry]).toEqual(['site', true, true, true]);
     expect([by('6121').costType, by('6121').requiresProject, by('6121').manualEntry]).toEqual(['admin', false, true]);
     expect([by('6411').costType, by('6411').manualEntry]).toEqual(['finance', true]);
-    for (const c of ['5121', '5122', '5131', '5132', '5133', '5111', '5112', '5141', '6111', '6112']) expect([c, by(c).manualEntry]).toEqual([c, false]);
+    for (const c of ['5121', '5122', '5131', '5136', '5111', '5141', '5156', '5171', '6111', '6511']) expect([c, by(c).manualEntry]).toEqual([c, false]);
+    for (const c of ['5112', '5132', '5133', '5154', '5155', '6112', '6412']) expect([c, by(c).manualEntry]).toEqual([c, true]);
     expect(by('5151').configured).toBe(true);
     expect(by('5151').path).toBe('تكاليف المشروعات والتشغيل › تكاليف المشروعات المباشرة › مصروفات مواقع أخرى › نقل ومشال');
   });

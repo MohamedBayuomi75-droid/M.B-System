@@ -25,6 +25,11 @@ export class NavService {
     if (r?.anyOf) return !!this.session.me() && r.anyOf.some((k) => this.session.can(k, 'view'));
     return !!this.session.me() && this.session.can(r?.permission ?? key, 'view');
   }
+  /** المستخدم يقدر يفتح المسار ده؟ اللي مالوش سطر في الجدول (زي /warehouses/supply) بصلاحية أقرب صفحة فوقه */
+  canOpen(path: string): boolean {
+    const r = PAGE_ROUTES.filter((p) => p.path === path || path.startsWith(p.path + '/')).reduce<(typeof PAGE_ROUTES)[number] | null>((best, p) => (best && best.path!.length >= p.path!.length ? best : p), null);
+    return !!r && this.visible(r.key);
+  }
   /** الشاشة اللي الصفحة دي جواها (لتمييز القسم الحالي) */
   hubKeyOf(page: string | undefined): string | undefined { return page ? hubOfPage(page) : undefined; }
   private finance() { const m = this.session.me(); return !!(m?.permissions?.manageUsers || m?.docActions?.approve); }

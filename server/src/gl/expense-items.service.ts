@@ -3,7 +3,7 @@ import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
 import { TransactionRunner } from '../common/transaction';
-import { COST_TYPES, isExpenseItemAccount, itemDefaults } from './expense-items-rules';
+import { COST_TYPES, guideOf, isExpenseItemAccount, itemDefaults, lockedMessage, manualEntryOf } from './expense-items-rules';
 import { ExpenseItemsRepository } from './expense-items.repository';
 import type { UpdateExpenseItemDto } from './gl.dto';
 import { GlRepository } from './gl.repository';
@@ -30,7 +30,7 @@ export class ExpenseItemsService {
     return {
       accountId: a.id, code: a.code, name: a.name, path: path.join(' › '), configured: !!s,
       costType, costTypeLabel: COST_TYPES.find((t) => t.code === costType)?.label ?? costType,
-      manualEntry: s ? s.manual_entry : d.manualEntry, requiresProject: s ? s.requires_project : d.requiresProject,
+      manualEntry: manualEntryOf({ system_key: a.system_key, manual_entry: s?.manual_entry }), requiresProject: s ? s.requires_project : d.requiresProject,
       requiresAttachment: s ? s.requires_attachment : d.requiresAttachment, splittable: s ? s.splittable : d.splittable,
       maxAmount: s ? (s.max_amount == null ? null : Money.of(String(s.max_amount)).toFixed()) : null,
       systemKey: a.system_key, rev: s ? s.row_version : 0,
@@ -74,7 +74,11 @@ export class ExpenseItemsService {
       if (s.row_version !== dto.rev) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'السجل اتعدّل من مستخدم تاني — حدّث الصفحة' });
       const set: J = {};
       if (dto.costType !== undefined) set.cost_type = dto.costType;
-      if (dto.manualEntry !== undefined) set.manual_entry = dto.manualEntry;
+      if (dto.manualEntry !== undefined) {
+        const guide = guideOf(a.system_key);
+        if (manualEntryOf({ system_key: a.system_key, manual_entry: dto.manualEntry }) !== dto.manualEntry) throw guide?.locked ? bad(lockedMessage(a.name, guide), 'AUTO_FED') : bad(`«${a.name}» بند مفتوح دايمًا ومابيتقفلش من هنا`);
+        set.manual_entry = dto.manualEntry;
+      }
       if (dto.requiresProject !== undefined) set.requires_project = dto.requiresProject;
       if (dto.requiresAttachment !== undefined) set.requires_attachment = dto.requiresAttachment;
       if (dto.splittable !== undefined) set.splittable = dto.splittable;

@@ -62,8 +62,8 @@ export class GeneralExpensesExtrasService {
     const id = randomUUID();
     await this.tx.run(async (em) => {
       // نفس تحقق المصروف العادي على شهر تجريبي، من غير ما نحفظ حاجة (الـ rollback بالاستثناء)
-      const probe = this.asExpense({ account_id: dto.accountId, description: dto.description, amount: dto.amount, project_id: dto.projectId ?? null, cost_center_id: dto.costCenterId ?? null, pay_method: dto.payMethod, credit_account_id: dto.creditAccountId ?? null, party_name: dto.partyName ?? '', day_of_month: dto.dayOfMonth }, '2000-01', dto.name);
-      await this.gx.validateDraft(em, u, probe);
+      const probe = this.asExpense({ account_id: dto.accountId, description: dto.description, amount: dto.amount, project_id: dto.projectId ?? null, cost_center_id: dto.costCenterId ?? null, pay_method: dto.payMethod, credit_account_id: dto.creditAccountId ?? null, party_name: '', day_of_month: dto.dayOfMonth }, '2000-01', dto.name);
+      await this.gx.validateDraft(em, u, { ...probe, partyName: dto.partyName }); // القالب الجديد مابياخدش اسمه بدل الطرف؛ القديم بس
       await this.repo.insertRecurring(em, { id, name: dto.name.trim(), account_id: dto.accountId, description: dto.description.trim(), amount: Money.of(dto.amount).toFixed(), day_of_month: dto.dayOfMonth,
         project_id: dto.projectId || null, cost_center_id: dto.costCenterId || null, pay_method: dto.payMethod, credit_account_id: dto.payMethod === 'credit' ? dto.creditAccountId : null, party_name: (dto.partyName || '').trim(), created_by: u.id });
       await this.core.addEvent(em, 'general-expense.recurring-created', id, { id, name: dto.name }, u.id);

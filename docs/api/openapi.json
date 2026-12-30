@@ -4343,6 +4343,7 @@
       "type": "string"
      },
      "partyName": {
+      "description": "اسم الطرف — إلزامي للدفع الآجل",
       "type": "string"
      },
      "payAccountId": {
@@ -4529,6 +4530,7 @@
       "type": "string"
      },
      "partyName": {
+      "description": "اسم الطرف — إلزامي للدفع الآجل",
       "type": "string"
      },
      "payMethod": {
@@ -8564,6 +8566,7 @@
       "type": "string"
      },
      "partyName": {
+      "description": "اسم الطرف — إلزامي للدفع الآجل",
       "type": "string"
      },
      "payAccountId": {
@@ -19995,6 +19998,15 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "description": "مع ledger=1: مصدر واحد من sources (docs = السندات بس، manual = قيود يدوية، أو نوع المستند)",
+      "in": "query",
+      "name": "source",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -21154,6 +21166,15 @@
       "description": "no-center = بدون مركز، unallocated = مركز مش مشروع",
       "in": "query",
       "name": "exception",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "مصدر واحد من sources في الملخص (manual = قيود يدوية، أو نوع المستند)",
+      "in": "query",
+      "name": "source",
       "required": false,
       "schema": {
        "type": "string"

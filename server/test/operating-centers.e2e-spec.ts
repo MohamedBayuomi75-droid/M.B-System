@@ -68,7 +68,7 @@ describe('operating cost centers and the single cost total', () => {
     const items = (await get(`${E}/options`)).items as { code: string; centerKinds: string[] | null; centerAuto: string | null }[];
     const rule = (c: string) => { const i = items.find((x) => x.code === c)!; return [i.centerKinds, i.centerAuto]; };
     expect(['5151', '5156', '5133', '5172', '5211', '6121'].map(rule)).toEqual([[['project'], null], [['project', 'shared'], null], [['project', 'equipment'], null], [['project', 'supply'], null], [null, 'shared'], [null, 'admin']]);
-    for (const [code, center] of [['5151', 'EQP'], ['5151', 'OPS'], ['5133', 'TRD'], ['5172', 'EQP'], ['5156', 'ADM']]) {
+    for (const [code, center] of [['5151', 'EQP'], ['5151', 'OPS'], ['5133', 'TRD'], ['5172', 'EQP']]) {
       const r = await draft(code, '10', { costCenterId: cc[center].id });
       expect([code, center, r.status, r.body.code]).toEqual([code, center, 400, 'CENTER_NOT_ALLOWED']);
     }

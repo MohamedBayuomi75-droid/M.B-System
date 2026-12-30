@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import { IsMoneyString } from '../common/money.validators';
+import { SOURCE_PATTERN } from '../gl/ledger-source';
 import { DOC_TYPE_CODES, PAY_METHOD_CODES } from './general-expenses-rules';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -24,7 +25,7 @@ export class GxBaseDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) costCenterId?: string;
   @ApiPropertyOptional({ description: 'بند المقايسة (اختياري، لنفس المشروع)' }) @IsOptional() @IsString() @MaxLength(36) boqItemId?: string;
   @ApiPropertyOptional({ description: 'المعدة اللي المصروف عليها (من options.equipment)' }) @IsOptional() @IsString() @MaxLength(80) equipmentId?: string;
-  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) partyName?: string;
+  @ApiPropertyOptional({ description: 'اسم الطرف — إلزامي للدفع الآجل' }) @IsOptional() @IsString() @MaxLength(200) partyName?: string;
   @ApiPropertyOptional({ enum: DOC_TYPE_CODES }) @IsOptional() @IsIn(DOC_TYPE_CODES) docType?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) externalRef?: string;
   @ApiProperty({ enum: PAY_METHOD_CODES }) @IsIn(PAY_METHOD_CODES) payMethod: string;
@@ -71,6 +72,7 @@ export class GxListQuery {
   @ApiPropertyOptional({ description: 'بدايات أكواد الحسابات مفصولة بفاصلة (مثلاً 612,613)' }) @IsOptional() @Matches(CODES) codes?: string;
   @ApiPropertyOptional({ description: '1 = اللي يحتاج انتباه بس' }) @IsOptional() @IsIn(['1']) attention?: string;
   @ApiPropertyOptional(LEDGER_DOC) @IsOptional() @IsIn(['1']) ledger?: string;
+  @ApiPropertyOptional({ description: 'مع ledger=1: مصدر واحد من sources (docs = السندات بس، manual = قيود يدوية، أو نوع المستند)' }) @IsOptional() @Matches(SOURCE_PATTERN) source?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) offset?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
 }

@@ -52,8 +52,8 @@ describe('general expenses (item document → approval → journal)', () => {
     expect((await get(E, viewer)).status).toBe(200);
     const o = (await get(`${E}/options`)).body;
     expect(items.some((i) => i.code === '5151')).toBe(true);
-    for (const fed of ['5121', '5131', '5111', '5141', '6111']) expect(items.find((i) => i.code === fed)).toMatchObject({ autoFed: true });
-    expect(items.find((i) => i.code === '5151')).toMatchObject({ autoFed: false });
+    for (const fed of ['5121', '5131', '5111', '5141', '6111']) expect(items.find((i) => i.code === fed)).toMatchObject({ guide: { locked: true } });
+    expect(items.find((i) => i.code === '5151')).toMatchObject({ guide: null });
     expect(o.creditAccounts.some((c: { code: string }) => c.code === '2242')).toBe(true);
     expect(o.costCenters.some((c: { kind: string }) => c.kind === 'admin')).toBe(true);
   });
@@ -138,7 +138,7 @@ describe('general expenses (item document → approval → journal)', () => {
     const pc = (await get(`${E}/${cash.id}/preview`)).body;
     expect([pc.ok, pc.balanced, pc.lines.map((l: { accountCode: string; debit: string; credit: string }) => [l.accountCode, l.debit, l.credit])]).toEqual([true, true, [['5151', '12500.000000', '0.000000'], ['1211', '0.000000', '12500.000000']]]);
     expect(pc.lines[0].costCenter).toBe('برج النيل');
-    const credit = await mk({ payMethod: 'credit', creditAccountId: acc['2242'].id });
+    const credit = await mk({ payMethod: 'credit', creditAccountId: acc['2242'].id, partyName: 'مكتب النقل' });
     const pk = (await get(`${E}/${credit.id}/preview`)).body;
     expect(pk.lines.map((l: { accountCode: string }) => l.accountCode)).toEqual(['5151', '2242']);
     for (const [m, code] of [['sites', '1212'], ['bank', '1213']]) {
@@ -240,7 +240,7 @@ describe('general expenses (item document → approval → journal)', () => {
     const pay = (id: string, b: Record<string, unknown>, tok = admin) => post(`${E}/${id}/payments`, { payDate: '2027-03-01', payMethod: 'bank', ...b }, tok);
     expect((await pay(cash.id, { amount: '10' })).body.code).toBe('NOT_CREDIT');
     expect((await pay(cash.id, { amount: '10' }, viewer)).status).toBe(403);
-    const d = await mk({ accountId: acc['6121'].id, projectId: undefined, description: 'صيانة آجل', payMethod: 'credit', creditAccountId: acc['2242'].id, lines: [line({ quantity: '1', unitPrice: '9000' })] });
+    const d = await mk({ accountId: acc['6121'].id, projectId: undefined, description: 'صيانة آجل', partyName: 'ورشة الصيانة', payMethod: 'credit', creditAccountId: acc['2242'].id, lines: [line({ quantity: '1', unitPrice: '9000' })] });
     expect((await pay(d.id, { amount: '10' })).body.code).toBe('NOT_APPROVED');
     const s = (await submit(d)).body;
     expect((await post(`${E}/${d.id}/approve`, { rev: s.rev })).status).toBe(200);
