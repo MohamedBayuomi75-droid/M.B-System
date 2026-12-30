@@ -32,6 +32,11 @@ interface Summary {
           <button type="button" class="btn btn-primary btn-sm" id="rvAdd" [attr.aria-expanded]="adding()" (click)="adding.set(!adding())">+ إيراد جديد</button>
         </div>
       </div>
+      <div class="tk-tabs">
+        <button type="button" id="rvTabAll" class="btn btn-sm" [class.btn-primary]="tab() === 'all'" [class.btn-outline]="tab() !== 'all'" (click)="show('all')">كل الإيرادات</button>
+        <button type="button" id="rvTabContracting" class="btn btn-sm" [class.btn-primary]="tab() === 'contracting'" [class.btn-outline]="tab() !== 'contracting'" (click)="show('contracting')">المقاولات (قراءة بس)</button>
+        <button type="button" id="rvTabOther" class="btn btn-sm" [class.btn-primary]="tab() === 'other'" [class.btn-outline]="tab() !== 'other'" (click)="show('other')">إيرادات غير المقاولات</button>
+      </div>
       @if (adding()) {
         <div class="rv-actions rv-add" id="rvAddMenu">
           @for (a of addLinks(); track a.path) { <a class="btn btn-outline btn-sm" [routerLink]="a.path">{{ a.label }}</a> }
@@ -40,11 +45,6 @@ interface Summary {
       <nav class="rv-actions rv-links">
         @for (l of links(); track l.path) { <a [routerLink]="l.path">{{ l.label }}</a> }
       </nav>
-      <div class="rv-actions rv-tabs">
-        <button type="button" id="rvTabAll" class="btn btn-sm" [class.btn-primary]="tab() === 'all'" [class.btn-outline]="tab() !== 'all'" (click)="show('all')">كل الإيرادات</button>
-        <button type="button" id="rvTabContracting" class="btn btn-sm" [class.btn-primary]="tab() === 'contracting'" [class.btn-outline]="tab() !== 'contracting'" (click)="show('contracting')">المقاولات (قراءة بس)</button>
-        <button type="button" id="rvTabOther" class="btn btn-sm" [class.btn-primary]="tab() === 'other'" [class.btn-outline]="tab() !== 'other'" (click)="show('other')">إيرادات غير المقاولات</button>
-      </div>
       @if (error()) { <div class="alert alert-error" role="alert">{{ error() }}</div> }
       @if (tab() === 'other' && data()) { <app-revenue-other [projects]="data()!.projects" (changed)="load()" /> }
       @if (data(); as d) {
@@ -57,7 +57,7 @@ interface Summary {
           <label>من <input class="input" type="date" id="rvFrom" [(ngModel)]="from" (ngModelChange)="load()"></label>
           <label>إلى <input class="input" type="date" id="rvTo" [(ngModel)]="to" (ngModelChange)="load()"></label>
         </div>
-        <div class="rv-grid">
+        <div class="stats-row">
           <div class="stat-card"><div class="num" id="rvDue">{{ money(d.totals.due) }}</div><div class="lbl">المستحق</div></div>
           <div class="stat-card"><div class="num" id="rvCollected">{{ money(d.totals.collected) }}</div><div class="lbl">المحصّل</div></div>
           <div class="stat-card"><div class="num" id="rvOutstanding">{{ money(d.totals.outstanding) }}</div><div class="lbl">لسه عند العملاء</div></div>
@@ -65,7 +65,7 @@ interface Summary {
         </div>
        @if (tab() === 'all') {
         <h3 class="rv-sub">مصادر الإيراد</h3>
-        <div class="rv-grid">
+        <div class="stats-row">
           <button type="button" class="stat-card rv-card" data-fam="" [class.on]="!family()" [attr.aria-pressed]="!family()" (click)="family.set('')"><div class="lbl">الكل</div><div class="num">{{ money(d.totals.due) }}</div></button>
           @for (c of d.cards; track c.code) {
             <button type="button" class="stat-card rv-card" [attr.data-fam]="c.code" [class.on]="family() === c.code" [attr.aria-pressed]="family() === c.code" (click)="family.set(c.code)"><div class="lbl">{{ c.name }}</div><div class="num">{{ money(c.due) }}</div></button>
@@ -105,11 +105,7 @@ interface Summary {
     .rv-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
     .rv-add, .rv-links { margin-top:8px; }
     .rv-links a { font-size:13px; color:var(--ink-soft, inherit); text-decoration:underline; }
-    .rv-tabs { margin:12px 0; }
     .filters-bar { margin:12px 0; }
-    .rv-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-bottom:12px; }
-    .rv-card { cursor:pointer; text-align:start; font:inherit; color:inherit; }
-    .rv-card.on { outline:2px solid var(--accent, #2563eb); }
     .rv-sub { margin:8px 0; font-size:15px; }
   `,
 })

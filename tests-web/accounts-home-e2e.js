@@ -70,7 +70,7 @@ const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
       'section/subcontractors': { 'subcontractors.home': 'مقاولو الباطن', 'subcontractors.certificates': 'مستخلصات مقاولي الباطن' },
       'section/equipment': { equipment: 'المعدات والمركبات', transfers: 'حركة ونقل الموارد' },
       'section/reports': { reports: 'تقارير الموارد البشرية', 'ledger.reports': 'تقارير الموردين', 'costs.all': 'تكاليف المشروعات والتشغيل', 'gl.reports': 'دفتر الأستاذ وميزان المراجعة' },
-      'section/archive': { archive: 'أرشيف الموارد البشرية', 'company.docs': 'أرشيف الشركة', 'archive.supply': 'أرشيف المخازن والموردين', 'clients.archive': 'أرشيف العملاء', 'archive.trash': 'سلة المستندات' }, 'section/settings': { departments: 'الوظائف' },
+      'section/archive': { archive: 'أرشيف الموارد البشرية', 'company.docs': 'أرشيف الشركة', 'archive.supply': 'أرشيف المخازن والموردين', 'clients.archive': 'أرشيف العملاء', 'accounts.archive': 'أرشيف الحسابات', 'archive.trash': 'سلة الأرشيف' }, 'section/settings': { departments: 'الوظائف' },
       'section/accounts': { banks: 'الخزائن والبنوك والشيكات', parties: 'الذمم والمدفوعات (لنا وعلينا)', journals: 'القيود اليومية', ledger: 'دفتر الأستاذ وميزان المراجعة' },
     };
     for (const [p, names] of Object.entries(NAMES)) for (const [key, name] of Object.entries(names)) {

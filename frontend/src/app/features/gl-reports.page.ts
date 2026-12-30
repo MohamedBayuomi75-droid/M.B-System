@@ -9,7 +9,7 @@ import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_IMPORTS, GL_MODALS } fro
   template: GL_HEAD_START + `` + GL_HEAD_END + `
       @switch (tab()) {
         @case ('reports') {
-          <div class="tabs no-print" id="glRepTabs" style="margin-bottom:10px;">
+          <div class="tk-tabs no-print" id="glRepTabs">
             <button type="button" class="tab-btn" data-tab="tb" [class.active]="rtab() === 'tb'" (click)="showReport('tb')">ميزان المراجعة</button>
             <button type="button" class="tab-btn" data-tab="ledger" [class.active]="rtab() === 'ledger'" (click)="showReport('ledger')">دفتر الأستاذ</button>
           </div>

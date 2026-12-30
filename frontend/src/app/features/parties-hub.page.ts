@@ -21,7 +21,7 @@ const TABS: { id: TabId; btn: string; label: string; pages: readonly string[] }[
 @Component({
   selector: 'app-parties-hub',
   imports: [RouterLink, PageToolsComponent, OpenItemsComponent, PaymentsLogComponent, DuesMonthComponent, PayWindowComponent],
-  styles: [`.ah-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; } .ph-done { margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: #eaf5ec; color: #1d6b34; font-weight: 700; }`],
+  styles: [`.ph-done { margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: #eaf5ec; color: #1d6b34; font-weight: 700; }`],
   template: `
     <div class="page" id="partiesHub">
       <div class="page-header" id="partiesHeader">
@@ -33,10 +33,10 @@ const TABS: { id: TabId; btn: string; label: string; pages: readonly string[] }[
           @if (canPay) { <button type="button" class="btn btn-primary btn-sm" id="btnNewPay" (click)="open({})">+ سند صرف / سلفة</button> }
         </div>
       </div>
-      @if (done()) { <p class="ph-done" role="status" id="payDone">{{ done() }}</p> }
-      <div class="ah-tabs" role="tablist">
+      <div class="tk-tabs" role="tablist">
         @for (t of tabs; track t.id) { <button type="button" role="tab" class="btn btn-sm" [id]="t.btn" [attr.aria-selected]="tab() === t.id" [class.btn-primary]="tab() === t.id" [class.btn-outline]="tab() !== t.id" (click)="show(t.id)">{{ t.label }}</button> }
       </div>
+      @if (done()) { <p class="ph-done" role="status" id="payDone">{{ done() }}</p> }
       <div style="display:contents" (click)="done.set('')">
         @switch (tab()) {
           @case ('log') { <app-payments-log [startMethod]="method()" /> }

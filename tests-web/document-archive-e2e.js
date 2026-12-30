@@ -35,14 +35,14 @@ function pdf(text) {
   }, [m, u, body || null, tok]);
   const shot = async (name) => { if (process.env.SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: path.join(process.env.SHOTS, name + '.png'), fullPage: !/modal/.test(name) }); } };
   const text = (sel) => page.innerText(sel);
-  let answer = true; page.on('dialog', (d) => { void (answer ? d.accept() : d.dismiss()); });
+  page.on('dialog', (d) => { void d.accept(); });
 
   console.log('[الأرشيف] اللوحة');
   await page.goto(url + '/app/section/archive'); await page.waitForSelector('#sectionBoards [data-board="company.docs"] .hrh-num', { timeout: 20000 });
   const boards = await page.$$eval('#sectionBoards > .hrh-card', (x) => x.map((c) => c.dataset.board));
   eq(boards.join(), 'company.docs,archive.projects,archive.supply,archive.equipment,archive.subcontractors,archive.safety,clients.archive,archive,accounts.archive,archive.trash', 'كروت الأقسام بالترتيب');
-  eq(await page.$$eval('[data-board="archive.supply"] [data-chip]', (x) => x.map((c) => c.dataset.chip).join()), 'ledger.archive,warehouses.archive', 'أرشيف الموردين والمخازن القديم جوه كارت القسم');
-  await page.waitForSelector('[data-board="archive"] [data-chip="hrTrash"]'); ok(true, 'سلة ملفات الأفراد جوه كارت الموارد البشرية');
+  eq(await page.$$eval('#sectionBoards [data-chip]', (x) => x.length), 0, 'مفيش وسوم لصفحات أرشيف قديمة');
+  await page.waitForSelector('[data-board="archive.trash"] .hrh-num'); ok(true, 'سلة واحدة بعددها');
   await shot('01-home');
 
   console.log('[الشركة] مجلد ورفع بالبيانات');
@@ -90,7 +90,7 @@ function pdf(text) {
   await page.click('[data-tab="warehouse"]'); await page.waitForSelector('[data-folder="warehouse:LOC-01"]'); await page.click('[data-folder="warehouse:LOC-01"]');
   await page.click('#btnDocAdd'); await page.setInputFiles('#docFile', { name: 'محضر.png', mimeType: 'image/png', buffer: png() }); await page.click('#docSave');
   await page.waitForSelector('#docTable tr[data-doc^="SUP-"]'); ok(true, 'أول مستند بيفعّل مجلد المخزن وياخد رقم SUP');
-  await page.goBack(); await page.waitForSelector('[data-folder="warehouse:LOC-01"]'); ok(await page.$('[data-tab="warehouse"].btn-primary'), 'الرجوع لنفس التبويب');
+  await page.goBack(); await page.waitForSelector('[data-folder="warehouse:LOC-01"]'); ok(await page.$('[data-tab="warehouse"].on'), 'الرجوع لنفس التبويب');
   await page.goto(url + '/app/archive/folder/safety:p1'); await page.waitForSelector('#arcSubs [data-sub="permits"]'); await page.click('#arcSubs [data-sub="permits"]');
   await page.click('#btnDocAdd'); await page.waitForSelector('#docForm .mbs-tr'); ok(/التصاريح/.test(await text('#docForm .mbs-tr')), 'مكان الحفظ على القسم المفتوح');
   await page.setInputFiles('#docFile', { name: 'تصريح.pdf', mimeType: 'application/pdf', buffer: pdf('Permit') }); await page.fill('#docTitle', 'تصريح حفر'); await page.click('#docSave');
@@ -115,8 +115,8 @@ function pdf(text) {
 
   console.log('[السلة] نقل واسترجاع وحماية المحاسبة');
   await page.goto(url + '/app/archive/folder/company:tax-card'); await page.waitForSelector('.btn-doc-trash');
-  answer = false; await page.click('.btn-doc-trash'); eq(await page.$$eval('#docTable tr[data-doc]', (x) => x.length), 1, 'إلغاء التأكيد مابينقلش');
-  answer = true; await page.click('.btn-doc-trash'); await page.waitForSelector('#docTable .table-empty');
+  await page.click('.btn-doc-trash'); await page.waitForSelector('#askBox'); ok(/بكل إصداراته/.test(await text('#askText')), 'سؤال التأكيد بشكل البرنامج'); await shot('08-modal-ask'); await page.click('#askNo'); await page.waitForSelector('#askBox', { state: 'detached' }); eq(await page.$$eval('#docTable tr[data-doc]', (x) => x.length), 1, 'إلغاء التأكيد مابينقلش');
+  await page.click('.btn-doc-trash'); await page.click('#askYes'); await page.waitForSelector('#docTable .table-empty');
   await page.goto(url + '/app/archive/trash'); await page.waitForSelector(`#docTrashTable tr[data-doc="${no}"]`); ok(!/حذف نهائي/.test(await text('#arcTrashPage')), 'مفيش حذف نهائي'); await shot('08-trash');
   await page.click('.btn-doc-restore'); await page.waitForSelector('#docTrashTable .table-empty');
   await page.goto(url + '/app/archive/folder/company:tax-card'); await page.waitForSelector(`#docTable tr[data-doc="${no}"]`); ok(true, 'رجع مكانه بنفس الرقم');
@@ -160,7 +160,7 @@ function pdf(text) {
   const docs = (await api('GET', '/api/v1/documents?pageSize=200')).body.items, of = (p) => docs.find((d) => p(d));
   const dated = async (d, title, days) => eq((await api('PATCH', '/api/v1/documents/' + d.id, { title, expiryDate: dplus(days) })).status, 200, 'تاريخ ' + title);
   await dated(of((d) => d.prefix === 'CO'), 'البطاقة الضريبية', -3); await dated(of((d) => d.collection === 'subcontractor-contracts'), 'عقد الفواصل', 45); await dated(of((d) => d.collection === 'subcontractors'), 'سجل المقاول', 200);
-  await page.goto(url + '/app/section/archive'); await page.waitForSelector('#arcViews [data-view="expiry"]'); ok(/\(3\)/.test(await text('#arcViews [data-view="expiry"]')), 'العدد على التبويب', await text('#arcViews'));
+  await page.goto(url + '/app/section/archive'); await page.waitForSelector('#arcViews [data-view="expiry"]'); ok(/\b3$/.test((await text('#arcViews [data-view="expiry"]')).trim()), 'العدد على التبويب', await text('#arcViews'));
   await page.click('#arcViews [data-view="expiry"]'); await page.waitForSelector('#arcExpiry tr[data-doc]');
   const stat = () => page.$$eval('.arc-stat b', (x) => x.map((b) => b.textContent).join()), expRows = () => page.$$eval('#arcExpiry tr[data-doc] .arc-open', (x) => x.map((b) => b.textContent.trim()).join());
   eq(await stat(), '1,1,2', 'الكروت: منتهية وخلال 30 وخلال 60 (بتشمل الـ30)'); eq(await expRows(), 'البطاقة الضريبية,رخصة الحفار,عقد الفواصل', 'الأقرب انتهاء الأول، والبعيد مش ظاهر');

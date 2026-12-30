@@ -29,7 +29,8 @@ export const routes: Routes = [
       { path: 'hr-home', data: { skin: 'legacy', page: 'hrHome' }, loadComponent: () => import('./features/hr-home.page').then((m) => m.HrHomePage), title: 'لوحات الموارد البشرية' },
       // 13م.4د (DEC-0156 م-2): صرف الوقود، وأرشيف الموارد البشرية (والاسم القديم documents)، والأقسام (= لوحات الموارد البشرية)
       { path: 'fuel-logs', data: { skin: 'legacy', page: 'equipment' }, loadComponent: () => import('./features/fuel-logs.page').then((m) => m.FuelLogsPage), title: 'صرف الوقود' },
-      { path: 'hr-archive', data: { skin: 'legacy', page: 'archive' }, loadComponent: () => import('./features/hr-archive.page').then((m) => m.HrArchivePage), title: 'أرشيف الموارد البشرية' },
+      // صفحات الأرشيف القديمة اتدمجت في الأرشيف المركزي (2026-12-30): الروابط القديمة بتفتح القسم بتاعها
+      { path: 'hr-archive', redirectTo: ({ queryParams }) => inject(Router).createUrlTree([queryParams['view'] === 'trash' ? '/archive/trash' : '/archive/hr'], { queryParams: queryParams['view'] === 'trash' ? { tab: 'people' } : {} }) },
       // 13م.4هـ (DEC-0156 م-2، ق-4): تقارير الموارد البشرية (التقارير التشغيلية)
       { path: 'hr-reports', canActivate: [pageGuard], data: { skin: 'legacy', page: 'reports' }, loadComponent: () => import('./features/hr-reports.page').then((m) => m.HrReportsPage), title: 'تقارير الموارد البشرية' },
       { path: 'reports', pathMatch: 'full', redirectTo: 'hr-reports' },
@@ -37,7 +38,7 @@ export const routes: Routes = [
       { path: 'departments', pathMatch: 'full', redirectTo: 'hr-home' },
       { path: 'payroll', pathMatch: 'full', redirectTo: 'worker-dues' },
       { path: 'assistant', pathMatch: 'full', redirectTo: 'dashboard' },
-      { path: 'documents', pathMatch: 'full', redirectTo: 'hr-archive' },
+      { path: 'documents', pathMatch: 'full', redirectTo: 'archive/hr' },
       { path: 'workers', canActivate: [pageGuard], data: { page: 'workers', skin: 'legacy' }, loadComponent: () => import('./features/workers.page').then((m) => m.WorkersPage), title: 'العمال' },
       { path: 'supervisors', canActivate: [pageGuard], data: { page: 'supervisors', skin: 'legacy', kind: 'supervisor' }, loadComponent: () => import('./features/people.page').then((m) => m.PeoplePage), title: 'المشرفون' },
       { path: 'drivers', canActivate: [pageGuard], data: { page: 'drivers', skin: 'legacy', kind: 'driver' }, loadComponent: () => import('./features/people.page').then((m) => m.PeoplePage), title: 'السائقون' },
@@ -95,11 +96,11 @@ export const routes: Routes = [
       // الأرشيف المركزي (المرحلة 2): قسم ← مجلد ← مستندات، والسلة. اللوحة والبحث المركزي في /section/archive
       ...ARCHIVE_SECTIONS.map((s) => ({ path: 'archive/' + s.id, canActivate: [pageGuard], data: { page: s.key, section: s.id, skin: 'legacy' }, loadComponent: () => import('./features/archive-section.page').then((m) => m.ArchiveSectionPage), title: s.label })),
       { path: 'archive/folder/:key', data: { skin: 'legacy' }, loadComponent: () => import('./features/archive-folder.page').then((m) => m.ArchiveFolderPage), title: 'مجلد الأرشيف' },
-      { path: 'archive/trash', data: { skin: 'legacy' }, loadComponent: () => import('./features/archive-trash.page').then((m) => m.ArchiveTrashPage), title: 'سلة المستندات' },
+      { path: 'archive/trash', data: { skin: 'legacy' }, loadComponent: () => import('./features/archive-trash.page').then((m) => m.ArchiveTrashPage), title: 'سلة الأرشيف' },
       { path: 'archive', pathMatch: 'full', redirectTo: 'section/archive' },
-      { path: 'warehouse-archive', canActivate: [pageGuard], data: { page: 'warehouses.archive', hub: 'warehouses', skin: 'legacy' }, loadComponent: () => import('./features/archive-hub.page').then((m) => m.ArchiveHubPage), title: 'أرشيف المخازن' },
-      { path: 'accounts-archive', canActivate: [pageGuard], data: { page: 'accounts.archive', hub: 'accounts', skin: 'legacy' }, loadComponent: () => import('./features/archive-hub.page').then((m) => m.ArchiveHubPage), title: 'أرشيف الحسابات' },
-      { path: 'client-archive', canActivate: [pageGuard], data: { page: 'clients.archive', skin: 'legacy' }, loadComponent: () => import('./features/client-archive.page').then((m) => m.ClientArchivePage), title: 'أرشيف العملاء' },
+      { path: 'warehouse-archive', redirectTo: moved('/archive/supply', { tab: 'warehouse' }) },
+      { path: 'accounts-archive', pathMatch: 'full', redirectTo: 'archive/accounts' },
+      { path: 'client-archive', pathMatch: 'full', redirectTo: 'archive/clients' },
       { path: 'revenue', data: { page: 'hub.revenue', skin: 'legacy' }, loadComponent: () => import('./features/revenue.page').then((m) => m.RevenuePage), title: 'الإيرادات' },
       // اتدمجت في «المصروفات» (الدفعة 1): الرابط القديم بيفضل شغّال
       { path: 'expenses-summary', redirectTo: 'expenses', pathMatch: 'full' },
@@ -125,7 +126,7 @@ export const routes: Routes = [
       // 7.2: فواتير ومرتجعات الموردين — التوجيه من القايمة اتقلب بموافقة البوابة (2026-11-22، page-routes)
       { path: 'withholding-notices', canActivate: [pageGuard], data: { page: 'ledger.quarterly', skin: 'legacy', bodyClass: 'module-ledger', kind: 'withholding' }, loadComponent: () => import('./features/invoice-period-report.page').then((m) => m.InvoicePeriodReportPage), title: 'إشعارات الخصم' },
       { path: 'supplier-reports', canActivate: [pageGuard], data: { page: 'ledger.reports', skin: 'legacy', bodyClass: 'module-ledger', kind: 'periodic' }, loadComponent: () => import('./features/invoice-period-report.page').then((m) => m.InvoicePeriodReportPage), title: 'تقارير الموردين' },
-      { path: 'supplier-archive', canActivate: [pageGuard], data: { page: 'ledger.archive', skin: 'legacy', bodyClass: 'module-ledger' }, loadComponent: () => import('./features/supplier-archive.page').then((m) => m.SupplierArchivePage), title: 'أرشيف الموردين' },
+      { path: 'supplier-archive', pathMatch: 'full', redirectTo: 'archive/supply' },
       { path: 'suggestions', canActivate: [pageGuard], data: { page: 'ledger.categories', skin: 'legacy', bodyClass: 'module-ledger' }, loadComponent: () => import('./features/suggestions.page').then((m) => m.SuggestionsPage), title: 'الاقتراحات' },
       { path: 'supplier-invoices', canActivate: [pageGuard], data: { page: 'ledger.invoices', skin: 'legacy', bodyClass: 'module-ledger', mode: 'invoices' }, loadComponent: () => import('./features/supplier-invoices.page').then((m) => m.SupplierInvoicesPage), title: 'فواتير الموردين' },
       { path: 'supplier-returns', canActivate: [pageGuard], data: { page: 'ledger.returns', skin: 'legacy', bodyClass: 'module-ledger', mode: 'returns' }, loadComponent: () => import('./features/supplier-invoices.page').then((m) => m.SupplierInvoicesPage), title: 'المرتجعات' },

@@ -3989,12 +3989,40 @@
        "equipment",
        "driver",
        "subcontractor",
-       "safety"
+       "safety",
+       "item",
+       "wh-moves",
+       "wh-docs",
+       "customer",
+       "employee",
+       "supervisor",
+       "worker",
+       "acc-exp",
+       "acc-rev",
+       "acc-tax",
+       "acc-docs"
       ],
       "type": "string"
      },
+     "manage": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/HubFolderDto"
+       }
+      ],
+      "description": "مجلد يدوي والمستخدم يقدر يعيد تسميته أو ينقله للسلة (من archive-hub)",
+      "nullable": true,
+      "type": "object"
+     },
      "name": {
       "type": "string"
+     },
+     "oldFiles": {
+      "description": "أسامي الملفات القديمة من نسخة سطح المكتب (الملف نفسه على جهازها)",
+      "items": {
+       "$ref": "#/components/schemas/OldFileDto"
+      },
+      "type": "array"
      },
      "subs": {
       "items": {
@@ -4017,7 +4045,9 @@
      "code",
      "docs",
      "subs",
-     "targets"
+     "targets",
+     "oldFiles",
+     "manage"
     ],
     "type": "object"
    },
@@ -4028,6 +4058,10 @@
      },
      "docs": {
       "type": "number"
+     },
+     "group": {
+      "description": "القسم (مجلدات الأفراد)، وفاضي = بدون قسم",
+      "type": "string"
      },
      "key": {
       "example": "supplier:s1",
@@ -4040,6 +4074,10 @@
      },
      "name": {
       "type": "string"
+     },
+     "oldFiles": {
+      "description": "ملفات قديمة متسجّلة بالاسم بس من نسخة سطح المكتب",
+      "type": "number"
      }
     },
     "required": [
@@ -4047,12 +4085,24 @@
      "name",
      "code",
      "docs",
-     "lastDate"
+     "lastDate",
+     "group",
+     "oldFiles"
     ],
     "type": "object"
    },
    "FolderListDto": {
     "properties": {
+     "create": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/HubBoardDto"
+       }
+      ],
+      "description": "لوحة مجلدات يدوية والمستخدم يقدر ينشئ فيها (من archive-hub)",
+      "nullable": true,
+      "type": "object"
+     },
      "items": {
       "items": {
        "$ref": "#/components/schemas/FolderDto"
@@ -4068,14 +4118,26 @@
        "equipment",
        "driver",
        "subcontractor",
-       "safety"
+       "safety",
+       "item",
+       "wh-moves",
+       "wh-docs",
+       "customer",
+       "employee",
+       "supervisor",
+       "worker",
+       "acc-exp",
+       "acc-rev",
+       "acc-tax",
+       "acc-docs"
       ],
       "type": "string"
      }
     },
     "required": [
      "kind",
-     "items"
+     "items",
+     "create"
     ],
     "type": "object"
    },
@@ -4563,6 +4625,45 @@
      "time",
      "db",
      "migrations"
+    ],
+    "type": "object"
+   },
+   "HubBoardDto": {
+    "properties": {
+     "board": {
+      "example": "tax",
+      "type": "string"
+     },
+     "hub": {
+      "enum": [
+       "warehouses",
+       "accounts"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "hub",
+     "board"
+    ],
+    "type": "object"
+   },
+   "HubFolderDto": {
+    "properties": {
+     "hub": {
+      "enum": [
+       "warehouses",
+       "accounts"
+      ],
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "hub",
+     "id"
     ],
     "type": "object"
    },
@@ -5196,6 +5297,26 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "OldFileDto": {
+    "properties": {
+     "date": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "source": {
+      "description": "نوع الورقة أو المستند اللي كانت عليه",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "source",
+     "date"
+    ],
     "type": "object"
    },
    "OpeningActionDto": {
@@ -15555,7 +15676,18 @@
         "equipment",
         "driver",
         "subcontractor",
-        "safety"
+        "safety",
+        "item",
+        "wh-moves",
+        "wh-docs",
+        "customer",
+        "employee",
+        "supervisor",
+        "worker",
+        "acc-exp",
+        "acc-rev",
+        "acc-tax",
+        "acc-docs"
        ],
        "type": "string"
       }

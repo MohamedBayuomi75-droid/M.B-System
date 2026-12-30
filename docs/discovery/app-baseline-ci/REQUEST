@@ -168,3 +168,5 @@ Cards inside pages: a brown band joined to the page header, white cards over it,
 Section boards become ticket tabs above the table, and every dropdown list takes the same look.
 One payment window for every party, a month sheet of wages and dues with group payment, and one row per person in payables.
 Rows of number cards always end full: the shared rule picks the number of cards per row from the strip's own width (projects 5, customers 3+3, supplier file 4+3).
+One archive: the old supplier, warehouse, staff, client and accounts archive pages are gone, their folders and buttons are tabs in the new archive, with one trash.
+Every row of tabs is part of the page header now, with the open tab flowing into the page; the last old button tabs are gone.

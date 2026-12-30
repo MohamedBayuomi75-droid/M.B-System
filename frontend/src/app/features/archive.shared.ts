@@ -9,9 +9,10 @@ export interface ArchiveDoc {
 }
 export interface DocPage { total: number; page: number; pageSize: number; docTypes: string[]; items: ArchiveDoc[] }
 export interface ArchiveOverview { sections: { id: string; prefix: string; docs: number }[]; total: number; trash: number }
-export interface Folder { key: string; name: string; code: string; docs: number; lastDate: string | null }
+export interface Folder { key: string; name: string; code: string; docs: number; lastDate: string | null; /** القسم (الأفراد) */ group: string; /** أسامي ملفات قديمة من نسخة سطح المكتب */ oldFiles: number }
+export interface FolderList { items: Folder[]; create: { hub: string; board: string } | null }
 export interface FolderTarget { collection: string; recordId: string | null; label: string; sub: string; autoKey: string | null }
-export interface FolderDetail { key: string; kind: string; name: string; code: string; docs: number; subs: { id: string; label: string; docs: number }[]; targets: FolderTarget[] }
+export interface FolderDetail { key: string; kind: string; name: string; code: string; docs: number; subs: { id: string; label: string; docs: number }[]; targets: FolderTarget[]; oldFiles: { name: string; source: string; date: string }[]; manage: { hub: string; id: string } | null }
 
 export const DOCS_API = '/api/v1/documents';
 const daysText = (n: number) => (n === 1 ? 'يوم' : n === 2 ? 'يومين' : `${n} ${n <= 10 ? 'أيام' : 'يوم'}`);

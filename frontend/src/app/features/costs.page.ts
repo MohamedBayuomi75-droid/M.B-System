@@ -121,7 +121,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
           </div>
         </div>
         @if (canGx) { <app-expenses side="cost" [startTab]="costTab()" (tabChange)="costTab.set($event)" /> }
-        @else { <div class="gx-tabs" role="tablist" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+        @else { <div class="tk-tabs" role="tablist">
           @for (x of costTabs; track x.id) { <button type="button" role="tab" class="btn btn-sm" [id]="'expTab-' + x.id" [attr.aria-selected]="costTab() === x.id" [class.btn-primary]="costTab() === x.id" [class.btn-outline]="costTab() !== x.id" (click)="costTab.set(x.id)">{{ x.label }}</button> }
         </div> }
         @if (costTab() === 'projects') { <app-cost-overview (pick)="openBudget($event)" (detail)="step.push(() => openComp())" /> }
@@ -143,7 +143,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
         </div>
         <div class="board-grid tk-tabs" id="costKinds" role="tablist" aria-label="الفئات">
           @for (k of boards()?.kinds || []; track k.id) {
-            <button type="button" role="tab" class="board-card cost-kind-board" [class.on]="k.id === tab()" [attr.aria-selected]="k.id === tab()" [attr.data-cost-tab]="k.id" (click)="step.push(() => enterTab(k.id))"><div class="board-card-title">{{ k.label }}</div><div class="board-card-meta"><span>{{ k.count }} سجل</span><span class="board-card-amt">{{ cost(k.total) }}</span></div></button>
+            <button type="button" role="tab" class="board-card cost-kind-board" [class.on]="k.id === tab()" [attr.aria-selected]="k.id === tab()" [attr.data-cost-tab]="k.id" [title]="'الإجمالي ' + cost(k.total)" (click)="step.push(() => enterTab(k.id))"><span class="board-card-title">{{ k.label }}</span><span class="num">{{ k.count }}</span></button>
           }
         </div>
         <div class="board-grid tk-secs" id="costSecs" role="tablist" aria-label="الأقسام">

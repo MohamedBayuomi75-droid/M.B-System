@@ -9,7 +9,8 @@ import { linkAll, LINK_SOURCES } from '../projects/project-rules';
 import { isResignedStatus } from '../workers/worker-rules';
 import { COLLECTIONS_MAP } from '../data/collections-map.generated';
 import { canRead, canWrite, inProjectScope, projectIdsOf } from '../data/policy';
-import { COMPANY_FOLDERS, SAFETY_FOLDERS, safetySubOf } from './folder-rules';
+import { documentPrefix } from './doc-prefix';
+import { COMPANY_FOLDERS, CUSTOMER_DOCS, hubKind, PERSON_KINDS, SAFETY_FOLDERS, safetySubOf } from './folder-rules';
 
 /** مستندات العملاء الجديدة اللي تقبل مرفقات: اسم المجموعة (زي مسار الـ API) ← جدولها وصفحة صلاحيتها */
 export const CLIENT_DOC_OWNERS: Record<string, { table: string; page: string; noArchive?: boolean }> = {
@@ -91,8 +92,9 @@ export class DocumentOwners {
       for (const r of rows) put(r.id, { status: r.status, scope: r.project_id ? [r.project_id] : r.party, projects: r.project_id ? [r.project_id] : [], name: `${r.code} — ${r.name}`, folders: [`subcontractor:${r.sub}`], sub: 'payments' });
     } else if (clientDoc) {
       const equipment = clientDoc.table === 'fixed_assets' || clientDoc.table === 'general_expenses' ? 'equipment_id::text' : 'NULL::text';
-      const rows = await this.ds.query(`SELECT id::text AS id, project_id::text AS project_id, status, code, ${equipment} AS equipment_id FROM ${clientDoc.table} WHERE id::text = ANY($1)`, [ids]);
-      for (const r of rows) put(r.id, { status: r.status, projects: r.project_id ? [r.project_id] : [], name: s(r.code), folders: r.equipment_id ? [`equipment:${r.equipment_id}`] : [] });
+      const customer = CUSTOMER_DOCS[collection] ? 'customer_id::text' : 'NULL::text';
+      const rows = await this.ds.query(`SELECT id::text AS id, project_id::text AS project_id, status, code, ${equipment} AS equipment_id, ${customer} AS customer_id FROM ${clientDoc.table} WHERE id::text = ANY($1)`, [ids]);
+      for (const r of rows) put(r.id, { status: r.status, projects: r.project_id ? [r.project_id] : [], name: s(r.code), folders: [...(r.equipment_id ? [`equipment:${r.equipment_id}`] : []), ...(r.customer_id ? [`customer:${r.customer_id}`] : [])] });
     } else if (collection === 'dailyTasks' || collection === 'followUps') {
       for (const r of await this.ds.query(`SELECT id, data FROM records WHERE collection = $1 AND id = ANY($2) AND deleted_at IS NULL`, [collection, ids])) put(r.id, { data: r.data ?? {}, name: s(r.data?.title ?? r.data?.task ?? r.data?.text) });
     } else {
@@ -250,16 +252,22 @@ export class DocumentOwners {
   }
 }
 
-/** المجلدات اللي سجل قديم مستنداته بتظهر فيها: المورد والمخزن والمعدة والسائق ومقاول الباطن */
+/** المجلدات اللي سجل قديم مستنداته بتظهر فيها: المورد والمخزن والصنف والمعدة والعميل والأفراد ومقاول الباطن، والمجلد اليدوي نفسه */
 function legacyFolders(collection: string, id: string, d: J): string[] {
-  const own: Record<string, string> = { 'ledger.suppliers': 'supplier', 'warehouses.locations': 'warehouse', equipment: 'equipment', drivers: 'driver' };
+  const own: Record<string, string> = { 'ledger.suppliers': 'supplier', 'warehouses.locations': 'warehouse', equipment: 'equipment', drivers: 'driver', 'warehouses.items': 'item', 'clients.customers': 'customer', employees: 'employee', supervisors: 'supervisor', workers: 'worker' };
   const out = own[collection] ? [`${own[collection]}:${id}`] : [];
   const add = (kind: string, v: unknown) => { if (s(v)) out.push(`${kind}:${s(v)}`); };
   add('supplier', d.supplierId); add('subcontractor', d.subcontractorId);
   // السائق المسجّل على المعدة مايشيلش ورق المعدة في مجلده
   if (collection !== 'equipment') { add('equipment', d.equipmentId); add('driver', d.driverId); }
   if (collection.startsWith('warehouses.')) { add('warehouse', d.locationId); add('warehouse', d.toLocationId); }
-  if (collection === 'warehouses.archiveFolders' && s(d.autoKey).startsWith('loc:')) add('warehouse', s(d.autoKey).slice(4));
-  if (collection === 'personDocuments' && d.kind === 'driver') add('driver', d.personId);
-  return out;
+  if (collection === 'warehouses.archiveFolders' || collection === 'accounts.archiveFolders') {
+    const [kind, ref] = s(d.autoKey).split(':');
+    if (kind) add(kind === 'loc' ? 'warehouse' : 'item', ref);
+    else { const manual = hubKind(collection.split('.')[0], s(d.board)); if (manual) out.push(`${manual}:${id}`); }
+  }
+  // ورق الشخص وسجلاته (الإجازات والمرتبات والجزاءات…)
+  const person = s(d.personKind) || s(d.kind);
+  if (documentPrefix(collection) === 'HR' && PERSON_KINDS.includes(person)) add(person, d.personId);
+  return [...new Set(out)];
 }

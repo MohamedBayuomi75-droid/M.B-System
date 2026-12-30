@@ -9,8 +9,8 @@ import { fmtDate } from '../core/legacy-format';
 import { NavService } from '../core/nav.service';
 import { SessionService } from '../core/session.service';
 import { ArchiveOverview, DocPage, DOCS_API, ExpirySummary, Folder } from './archive.shared';
-import { BOARD_LOOK, SECTION_LOOK } from './board-look';
-import { Board, BoardChip, BoardsComponent } from './boards.component';
+import { SECTION_LOOK } from './board-look';
+import { Board, BoardsComponent } from './boards.component';
 import { DocumentListComponent } from './document-list.component';
 import { MbOption, MbSelectComponent } from './mb-select.component';
 
@@ -19,8 +19,8 @@ type Filters = Record<(typeof FIELDS)[number], string>;
 /** تبويب الصلاحية: القسم والمدة */
 type ExpiryFilters = Record<'state' | 'dept', string>;
 const EMPTY: Filters = { q: '', section: '', projectId: '', docType: '', from: '', to: '' };
-/** صفحات الأرشيف الأقدم اللي بقت جوه كارت القسم بتاعها */
-const INSIDE: Record<string, string> = { 'ledger.archive': 'archive.supply', 'warehouses.archive': 'archive.supply' };
+/** سلال الأرشيف اللي مش جوه السجل المركزي: عددها بيتجمع على كارت السلة */
+const BINS = [{ page: 'warehouses.archive', api: '/api/v1/archive-hub/warehouses' }, { page: 'accounts.archive', api: '/api/v1/archive-hub/accounts' }, { page: 'archive', api: '/api/v1/hr-archive' }] as const;
 
 /**
  * لوحة الأرشيف: بحث مركزي واحد في كل المستندات (الفلاتر في الرابط، فالرجوع بيرجّع نفس النتيجة)، وتحته كروت الأقسام بعدد المستندات
@@ -33,9 +33,9 @@ const INSIDE: Record<string, string> = { 'ledger.archive': 'archive.supply', 'wa
   template: `
     <app-boards [icon]="look[0]" heading="الأرشيف" [sub]="look[1]" [boards]="view() === 'expiry' || active() ? null : cards()">
       @if (expiry(); as s) {
-        <div class="arc arc-tabs" id="arcViews" role="tablist">
-          <button type="button" role="tab" class="btn btn-sm" data-view="sections" [attr.aria-selected]="view() === 'sections'" [class.btn-primary]="view() === 'sections'" [class.btn-outline]="view() !== 'sections'" (click)="show('sections')">أقسام الأرشيف</button>
-          <button type="button" role="tab" class="btn btn-sm" data-view="expiry" [attr.aria-selected]="view() === 'expiry'" [class.btn-primary]="view() === 'expiry'" [class.btn-outline]="view() !== 'expiry'" (click)="show('expiry')">المستندات القريبة من الانتهاء والمنتهية ({{ s.expired + s.in60 }})</button>
+        <div class="board-grid tk-secs" id="arcViews" role="tablist" aria-label="الأرشيف">
+          <button type="button" role="tab" class="board-card" data-view="sections" [class.on]="view() === 'sections'" [attr.aria-selected]="view() === 'sections'" (click)="show('sections')"><span class="board-card-title">أقسام الأرشيف</span></button>
+          <button type="button" role="tab" class="board-card" data-view="expiry" [class.on]="view() === 'expiry'" [attr.aria-selected]="view() === 'expiry'" (click)="show('expiry')"><span class="board-card-title">المستندات القريبة من الانتهاء والمنتهية</span><span class="board-card-meta">{{ s.expired + s.in60 }}</span></button>
         </div>
       }
       @if (view() === 'expiry') {
@@ -79,7 +79,8 @@ export class ArchiveHomeComponent implements OnInit {
   readonly expiry = signal<ExpirySummary | null>(null);
   readonly projects = signal<MbOption[]>([]);
   private readonly docTypes = signal<string[]>([]);
-  private readonly hrTrash = signal<number | null>(null);
+  private readonly bins = BINS.filter((b) => this.session.can(b.page, 'view'));
+  private readonly binned = signal<number | null>(null);
   private timer: ReturnType<typeof setTimeout> | undefined;
   f: Filters = { ...EMPTY };
   x: ExpiryFilters = { state: '', dept: '' };
@@ -120,27 +121,26 @@ export class ArchiveHomeComponent implements OnInit {
   readonly cards = computed<Board[]>(() => {
     const s = this.nav.sections().find((x) => x.id === 'archive'); if (!s) return [];
     const pages = this.nav.pagesOf(s), o = this.overview(), docs = new Map((o?.sections ?? []).map((x) => [x.id, x.docs]));
-    const inside = new Map<string, BoardChip[]>();
-    for (const p of pages) { const to = INSIDE[p.key]; if (to) inside.set(to, [...(inside.get(to) ?? []), { key: p.key, label: p.label, path: p.path }]); }
-    if (this.hrTrash() !== null) inside.set('archive', [{ key: 'hrTrash', label: 'سلة ملفات الأفراد', count: this.hrTrash()!, path: '/hr-archive', query: { view: 'trash' } }]);
-    const cards = pages.filter((p) => !INSIDE[p.key]).map((p): Board => {
-      const own = ARCHIVE_SECTIONS.find((x) => x.key === p.key), [icon, sub] = own ? [own.icon, own.sub] : BOARD_LOOK[p.key];
-      return { key: p.key, label: p.label, path: p.path!, icon, sub, unit: 'مستند', count: docs.get(REGISTER_SECTIONS.find((x) => x.key === p.key)!.id), chips: inside.get(p.key) };
+    const cards = pages.map((p): Board => {
+      const own = ARCHIVE_SECTIONS.find((x) => x.key === p.key)!;
+      return { key: p.key, label: p.label, path: p.path!, icon: own.icon, sub: own.sub, unit: 'مستند', count: docs.get(own.id) };
     });
-    if (this.session.me()?.permissions.deleteData) cards.push({ key: 'archive.trash', label: 'سلة المستندات', path: '/archive/trash', icon: '🗑️', sub: 'استرجاع المستندات المنقولة للسلة', unit: 'مستند', count: o?.trash });
+    const mine = !!this.session.me()?.permissions.deleteData;
+    if (mine || this.bins.length) cards.push({ key: 'archive.trash', label: 'سلة الأرشيف', path: '/archive/trash', icon: '🗑️', sub: 'استرجاع المستندات والمجلدات وملفات الأفراد', unit: 'عنصر', count: o && this.binned() !== null ? o.trash + this.binned()! : undefined });
     return cards;
   });
 
   ngOnInit() {
     void this.count();
     if (this.session.can('projects', 'view')) void this.soft<{ items: Folder[] }>(`${DOCS_API}/folders?kind=project`).then((r) => { if (r?.items.length) this.projects.set([{ value: '', label: 'كل المشاريع' }, ...r.items.map((x) => ({ value: x.key.slice('project:'.length), label: x.name, count: x.docs }))]); });
-    if (this.session.can('archive', 'view')) void this.soft<{ trash: number }>('/api/v1/hr-archive').then((r) => r && this.hrTrash.set(r.trash));
   }
   /** الأعداد إضافة للعرض: لو الطلب فشل الكروت بتظهر من غير أرقام */
   private async soft<T>(url: string): Promise<T | null> { try { return await firstValueFrom(this.http.get<T>(url)); } catch { return null; } }
   async count() {
     const [o, x] = await Promise.all([this.soft<ArchiveOverview>(`${DOCS_API}/overview`), this.soft<ExpirySummary>(`${DOCS_API}/expiry`)]);
     if (o) this.overview.set(o); if (x) this.expiry.set(x);
+    const n = await Promise.all(this.bins.map((b) => this.soft<{ trash: number }>(b.api)));
+    if (n.every(Boolean)) this.binned.set(n.reduce((a, r) => a + r!.trash, 0));
   }
   onLoaded(d: DocPage) { this.docTypes.set(d.docTypes); }
   text(v: string) { return fmtDate(v) || 'يوم/شهر/سنة'; }

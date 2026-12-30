@@ -124,10 +124,26 @@ export class FolderDto {
   @ApiProperty() code: string;
   @ApiProperty() docs: number;
   @ApiProperty({ nullable: true, description: 'تاريخ آخر مستند' }) lastDate: string | null;
+  @ApiProperty({ description: 'القسم (مجلدات الأفراد)، وفاضي = بدون قسم' }) group: string;
+  @ApiProperty({ description: 'ملفات قديمة متسجّلة بالاسم بس من نسخة سطح المكتب' }) oldFiles: number;
+}
+export class HubBoardDto {
+  @ApiProperty({ enum: ['warehouses', 'accounts'] }) hub: string;
+  @ApiProperty({ example: 'tax' }) board: string;
+}
+export class HubFolderDto {
+  @ApiProperty({ enum: ['warehouses', 'accounts'] }) hub: string;
+  @ApiProperty() id: string;
+}
+export class OldFileDto {
+  @ApiProperty() name: string;
+  @ApiProperty({ description: 'نوع الورقة أو المستند اللي كانت عليه' }) source: string;
+  @ApiProperty() date: string;
 }
 export class FolderListDto {
   @ApiProperty({ enum: FOLDER_KINDS }) kind: string;
   @ApiProperty({ type: [FolderDto] }) items: FolderDto[];
+  @ApiProperty({ type: HubBoardDto, nullable: true, description: 'لوحة مجلدات يدوية والمستخدم يقدر ينشئ فيها (من archive-hub)' }) create: HubBoardDto | null;
 }
 export class FolderSubDto {
   @ApiProperty() id: string;
@@ -149,4 +165,6 @@ export class FolderDetailDto {
   @ApiProperty() docs: number;
   @ApiProperty({ type: [FolderSubDto] }) subs: FolderSubDto[];
   @ApiProperty({ type: [FolderTargetDto], description: 'أماكن الرفع المتاحة لصلاحية المستخدم (فاضية = عرض بس)' }) targets: FolderTargetDto[];
+  @ApiProperty({ type: [OldFileDto], description: 'أسامي الملفات القديمة من نسخة سطح المكتب (الملف نفسه على جهازها)' }) oldFiles: OldFileDto[];
+  @ApiProperty({ type: HubFolderDto, nullable: true, description: 'مجلد يدوي والمستخدم يقدر يعيد تسميته أو ينقله للسلة (من archive-hub)' }) manage: HubFolderDto | null;
 }

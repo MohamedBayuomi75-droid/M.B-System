@@ -18,7 +18,6 @@ const TABS: { id: TabId; page: string; label: string; add: AddButton }[] = [
 @Component({
   selector: 'app-assets-hub',
   imports: [RouterLink, PageToolsComponent, FixedAssetsComponent, ClientGuaranteesComponent, ReceivedGuaranteesComponent],
-  styles: [`.ah-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }`],
   template: `
     <div class="page" id="assetsHub">
       <div class="page-header" id="assetsHeader">
@@ -28,7 +27,7 @@ const TABS: { id: TabId; page: string; label: string; add: AddButton }[] = [
           @if (add(); as b) { <app-page-tools [spec]="spec()" /><button type="button" class="btn btn-primary btn-sm" [id]="b.id" [disabled]="!view()?.canAdd()" (click)="view()?.openNew()">{{ b.label }}</button> }
         </div>
       </div>
-      <div class="ah-tabs" role="tablist">
+      <div class="tk-tabs" role="tablist">
         @for (t of tabs; track t.id) { <button type="button" role="tab" class="btn btn-sm" [id]="'assetsTab-' + t.id" [attr.aria-selected]="tab() === t.id" [class.btn-primary]="tab() === t.id" [class.btn-outline]="tab() !== t.id" (click)="show(t.id)">{{ t.label }}</button> }
       </div>
       @switch (tab()) {

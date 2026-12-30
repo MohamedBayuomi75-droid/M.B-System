@@ -68,18 +68,10 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   ok(await page.$('#rpExport'), 'زرار التصدير');
 
   console.log('[13م.3] أرشيف الموردين');
-  await page.goto(url + '/app/supplier-archive'); await page.waitForSelector('#arSuppliers .cat-card');
-  ok(await navHas('supplier-archive'), 'القايمة: الرابط بيفتح /app/supplier-archive');
-  eq(await txt('#arSuppliers [data-supplier="sx1"] [data-c="invoices"]'), '📄 3', 'عدد فواتير المورد في المجلد');
-  await Promise.all([resp(/supplier-archive/), page.fill('#arSearch', 'F-2').then(() => page.press('#arSearch', 'Enter'))]); await settle();
-  eq(await page.$$eval('#arSuppliers .cat-card', (x) => x.map((e) => e.getAttribute('data-supplier'))), ['sx1'], 'البحث برقم فاتورة');
-  await Promise.all([resp(/supplier-archive\/sx1/), page.click('#arSuppliers [data-supplier="sx1"]')]); await page.waitForSelector('#arSubs');
-  await page.click('#arSubs [data-sub="papers"]'); await page.waitForSelector('#arPapers');
-  ok(/بطاقة ضريبية/.test(await txt('#arPapers')), 'أوراق المورد بنوع المستند');
-  await page.click('#arBack'); await page.click('#arSubs [data-sub="notices"]'); await page.waitForSelector('#arNotices');
-  eq(await ids('#arNotices'), ['i2', 'i1'], 'إشعارات المورد (الأحدث أولاً)');
-  await page.click('#arBack'); await page.click('#arSubs [data-sub="payments"]'); await page.waitForSelector('#arPayments');
-  eq(await ids('#arPayments'), ['px1'], 'دفعات المورد');
+  await page.goto(url + '/app/supplier-archive'); await page.waitForURL(/\/app\/archive\/supply/); await page.waitForSelector('[data-folder="supplier:sx1"]'); ok(true, 'الرابط القديم بيفتح أرشيف المخازن والموردين');
+  await page.click('[data-folder="supplier:sx1"]'); await page.waitForSelector('#arcOldTable');
+  ok(/بطاقة ضريبية/.test(await txt('#arcOldTable')), 'أوراق المورد القديمة بنوع المستند');
+  await page.click('#arcSource'); await page.waitForURL(/\/app\/supplier-statement\?supplierId=sx1/); ok(true, 'فواتير المورد ودفعاته في كشف حسابه بضغطة');
 
   console.log('[13م.3] الاقتراحات: نفس قوايم القديمة، والحذف للقايمة بس (ق-2)');
   await page.goto(url + '/app/suggestions'); await page.waitForSelector('#sgCats');

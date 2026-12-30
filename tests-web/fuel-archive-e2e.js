@@ -31,8 +31,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   })).status, 200, 'بيانات مصطنعة');
 
   console.log('[13م.4د] الأسماء القديمة');
-  for (const [from, to] of [['fuel', 'fuel-logs'], ['documents', 'hr-archive'], ['departments', 'hr-home']]) {
-    await page.goto(url + '/app/' + from); await page.waitForURL('**/app/' + to, { timeout: 15000 });
+  for (const [from, to] of [['fuel', 'fuel-logs'], ['documents', 'archive/hr'], ['hr-archive', 'archive/hr'], ['hr-archive?view=trash', 'archive/trash'], ['departments', 'hr-home']]) {
+    await page.goto(url + '/app/' + from); await page.waitForURL((u) => u.pathname.endsWith('/app/' + to), { timeout: 15000 });
     ok(page.url().includes('/app/' + to), `/${from} ← ${to}`);
   }
 
@@ -78,40 +78,33 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await Promise.all([page.waitForResponse((x) => /\/api\/v1\/fuel\/.+/.test(x.url()) && x.request().method() === 'DELETE'), page.click('.btn-del-fl >> nth=0')]); await settle(500);
   eq(await page.innerText('#flCount'), '1', 'اتحذف');
 
-  console.log('[13م.4د] الأرشيف: اللوحات والأقسام والمجلدات');
-  await page.goto(url + '/app/hr-archive'); await page.waitForSelector('.arch-kind-board', { timeout: 20000 }); await settle(300);
-  eq((await texts('.arch-kind-board .board-card-title')).length, 7, 'ست لوحات + السلة');
-  ok((await page.innerText('#btnArchOpenTrash')).includes('2 عنصر'), 'عدد السلة');
-  ok((await page.innerText('.arch-kind-board[data-arch-kind="worker"]')).includes('1 مجلد'), 'عدد مجلدات العمال');
-  await page.click('.arch-kind-board[data-arch-kind="worker"]'); await page.waitForSelector('.arch-sec-board:has-text("عمالة عامة")'); // أقسام الموظفين بتبقى لسه مرسومة لحظة بعد الضغطة، وبعدها بتتمسح لحد ما رد العمال يوصل
-  const secs = await texts('.arch-sec-board .board-card-title'); ok(secs.slice(0, 2).join() === 'الكل,بدون قسم' && secs.includes('عمالة عامة'), 'أقسام العمال ' + secs.join('|'));
-  await page.click('.arch-sec-board[data-arch-sec=""]'); await page.waitForSelector('.arch-folder-card');
-  eq(await texts('.arch-folder-card .board-card-title'), ['عامل أول'], 'المجلد');
-  await page.fill('#archQ', 'مش موجود'); await settle(700);
-  eq((await texts('.arch-folder-card')).length, 0, 'البحث بيفلتر');
-  await page.fill('#archQ', 'WRK-001'); await settle(700);
-  await page.click('.btn-arch-open-folder'); await page.waitForSelector('#archFilesTable');
-  eq(await texts('#archFilesTable tbody tr td:first-child'), ['بطاقة.pdf'], 'الملف القديم');
-  ok(await page.$('#archNewFiles #attList'), 'لوحة المرفقات الجديدة (إصدارات)');
-  await page.goBack(); await page.waitForSelector('.arch-folder-card'); ok(await page.$('.arch-sec-board.on'), 'الرجوع من المجلد لنفس القسم');
-  await page.click('.arch-kind-board[data-arch-kind="project"]'); await page.waitForSelector('.arch-folder-card:has-text("مشروع ألف")');
-  eq(await texts('.arch-folder-card .board-card-title'), ['مشروع ألف'], 'المشاريع من غير أقسام');
-  await page.goBack(); await page.waitForSelector('#btnArchOpenTrash');
+  console.log('[13م.4د] الأرشيف: التبويبات والأقسام والمجلدات');
+  await page.goto(url + '/app/archive/hr'); await page.waitForSelector('#arcTabs [data-tab="worker"]', { timeout: 20000 });
+  eq(await texts('#arcTabs .board-card-title'), ['الموظفون', 'المشرفون', 'العمال', 'كل المستندات'], 'تبويبات القسم');
+  await page.click('#arcTabs [data-tab="worker"]'); await page.waitForSelector('[data-folder="worker:w1"]');
+  eq(await texts('#arcGroups .board-card-title'), ['الكل', 'عمالة عامة'], 'أقسام العمال');
+  await page.click('#arcGroups [data-group="عمالة عامة"]'); await page.waitForSelector('#arcGroups .on[data-group="عمالة عامة"]');
+  eq(await texts('#arcFolders .arc-name b'), ['عامل أول'], 'المجلد');
+  await page.fill('#arcFolderQ', 'مش موجود'); await page.waitForSelector('#arcFolders .arc-card', { state: 'detached' }); ok(true, 'البحث بيفلتر');
+  await page.fill('#arcFolderQ', 'WRK-001'); await page.click('[data-folder="worker:w1"]'); await page.waitForSelector('#arcOldTable');
+  eq(await texts('#arcOldTable tbody tr td:first-child'), ['بطاقة.pdf'], 'الملف القديم');
+  ok(await page.$('#btnDocAdd'), 'رفع مستند جديد في نفس المجلد');
+  await page.goBack(); await page.waitForSelector('#arcGroups .on[data-group="عمالة عامة"]'); ok(true, 'الرجوع من المجلد لنفس القسم');
 
   console.log('[13م.4د] السلة: استرجاع بس، من غير حذف نهائي');
-  await page.click('#btnArchOpenTrash'); await page.waitForSelector('#archTrashTable');
-  eq(await texts('#archTrashTable tbody tr td:nth-child(3)'), ['عامل أول', 'سائق محذوف'], 'عناصر السلة (الأحدث أولًا)');
-  await Promise.all([page.waitForResponse((x) => /trash\/tr1\/restore/.test(x.url())), page.click('.btn-arch-restore[data-id="tr1"]')]); await settle(500);
-  eq(await texts('#archTrashTable tbody tr td:nth-child(3)'), ['سائق محذوف'], 'اتشال من السلة');
+  await page.goto(url + '/app/archive/trash?tab=people'); await page.waitForSelector('#docTrashTable tr[data-trash]');
+  eq(await texts('#docTrashTable tbody tr td:nth-child(2)'), ['عامل أول', 'سائق محذوف'], 'عناصر السلة (الأحدث أولًا)');
+  await Promise.all([page.waitForResponse((x) => /trash\/tr1\/restore/.test(x.url())), page.click('tr[data-trash="tr1"] .btn-doc-restore')]); await settle(500);
+  eq(await texts('#docTrashTable tbody tr td:nth-child(2)'), ['سائق محذوف'], 'اتشال من السلة');
   const fo = (await api('GET', '/api/v1/hr-archive/folder/worker/w1')).body;
   eq(fo.legacy.map((x) => x.name), ['بطاقة.pdf', 'جديد.pdf'], 'المرفقات رجعت للمجلد');
-  await Promise.all([page.waitForResponse((x) => /trash\/tr2\/restore/.test(x.url())), page.click('.btn-arch-restore[data-id="tr2"]')]); await settle(500);
+  await Promise.all([page.waitForResponse((x) => /trash\/tr2\/restore/.test(x.url())), page.click('tr[data-trash="tr2"] .btn-doc-restore')]); await settle(500);
   eq((await api('GET', '/api/v1/hr-archive/folder/driver/gone')).status, 200, 'الكيان المحذوف اتعمل من النسخة');
-  ok(await page.$('#archTrashTable tbody tr td[colspan]'), 'السلة فاضية');
+  ok(await page.$('#docTrashTable .table-empty'), 'السلة فاضية');
   // عنصر جديد: مفيش زرار حذف نهائي ولا لمدير النظام
   eq((await api('POST', '/api/sync', { changes: [up('archiveTrash', 'tr3', { kind: 'worker', personId: 'zz', name: 'للحذف', deletedAt: '2026-04-01T00:00:00Z', attachments: [] })] })).status, 200, 'عنصر في السلة');
-  await page.goto(url + '/app/hr-archive'); await page.waitForSelector('#btnArchOpenTrash'); await page.click('#btnArchOpenTrash'); await page.waitForSelector('.btn-arch-restore[data-id="tr3"]');
-  ok(!/حذف نهائي/.test(await page.innerText('#archTrashTable')), 'مفيش حذف نهائي في السلة');
+  await page.goto(url + '/app/hr-archive?view=trash'); await page.waitForSelector('tr[data-trash="tr3"] .btn-doc-restore');
+  ok(!/حذف نهائي/.test(await page.innerText('#docTrashTable')), 'مفيش حذف نهائي في السلة');
 
   console.log('[13م.4د] «عرض فقط»');
   eq((await api('POST', '/api/sync', { changes: [up('archiveTrash', 'tr4', { kind: 'worker', personId: 'yy', name: 'لعرض فقط', deletedAt: '2026-05-01T00:00:00Z', attachments: [] })] })).status, 200, 'عنصر');
@@ -124,8 +117,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await p2.waitForURL((u) => !u.pathname.endsWith('/login'), { timeout: 20000 });
   await p2.goto(url + '/app/fuel-logs'); await p2.waitForSelector('#flTable', { timeout: 20000 }); await p2.waitForTimeout(300);
   ok(await p2.$('#btnAddFuel:disabled') && await p2.$('.btn-del-fl:disabled'), 'الوقود: مفيش إضافة ولا حذف');
-  await p2.goto(url + '/app/hr-archive'); await p2.waitForSelector('#btnArchOpenTrash'); await p2.click('#btnArchOpenTrash'); await p2.waitForSelector('#archTrashTable');
-  ok(await p2.$('.btn-arch-restore:disabled'), 'الأرشيف: الاسترجاع متعطّل');
+  await p2.goto(url + '/app/archive/trash?tab=people'); await p2.waitForSelector('tr[data-trash="tr4"]');
+  ok(!(await p2.$('.btn-doc-restore')), 'الأرشيف: مفيش استرجاع');
   ok(!p2err.some((x) => /40[0-9]/.test(x)), 'مفيش أخطاء طلبات في الكونسول', p2err);
   await ctx2.close();
 

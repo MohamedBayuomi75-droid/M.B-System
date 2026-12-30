@@ -33,7 +33,7 @@ type State = 'left' | 'done' | 'all';
     .dm-month button:disabled { color: #cfc6ae; cursor: default; }
     .dm-seg { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid #d8cdaf; border-radius: 14px; background: #f3ecd8; }
     .dm-seg button { min-height: 36px; padding: 0 18px; border: 0; border-radius: 10px; background: none; font: inherit; font-size: 14px; font-weight: 700; color: #57513f; cursor: pointer; }
-    .dm-seg button[aria-selected='true'] { background: #2b2620; color: #fff; }
+    .dm-seg button[aria-selected='true'] { background: #a34c2c; color: #fff; }
     .dm-seg span { opacity: .75; font-weight: 600; }
     .dm-done { margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: #eaf5ec; color: #1d6b34; font-weight: 700; }
     .dm-lock { margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: #fdf3dc; color: #6a4a00; }

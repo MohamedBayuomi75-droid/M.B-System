@@ -70,7 +70,7 @@ const matches = (q: string, fields: unknown[]) => { const t = norm(q).split(/\s+
         </div>
       </div>
       @if (tab() !== 'items' && tab() !== 'locations') {
-        <div class="btn-row" style="margin-bottom:12px;flex-wrap:wrap;gap:6px;" id="whTabs">
+        <div class="tk-tabs" id="whTabs">
           @for (t of tabs; track t[0]) { <button type="button" class="btn btn-sm wh-tab" [class.btn-primary]="tab() === t[0]" [class.btn-outline]="tab() !== t[0]" [attr.data-tab]="t[0]" (click)="setTab(t[0])">{{ t[1] }}</button> }
         </div>
       }

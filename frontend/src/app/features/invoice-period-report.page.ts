@@ -30,6 +30,9 @@ const EMPTY = { q: '', supplierId: '', month: '', category: '', project: '', kin
         <button type="button" class="btn btn-outline" id="rpPrint" (click)="print()">🖨️ طباعة / PDF</button>
       </div>
     </div>
+    <div class="tk-tabs" id="rpPeriods" role="tablist" aria-label="الفترة">
+      @for (p of quarters; track p.key) { <button type="button" role="tab" [class.on]="p.key === period" [attr.aria-selected]="p.key === period" [attr.data-period]="p.key" [title]="p.key === 'ALL' ? '' : p.months" (click)="period = p.key; reload()">{{ p.label }}</button> }
+    </div>
     <div class="filters-row flt-grid" id="rpFilters">
       <div class="field" [class.flt-3]="notice" [class.flt-2]="!notice"><label for="rpSearch">بحث</label><input id="rpSearch" [(ngModel)]="f.q" (keyup.enter)="reload()" (change)="reload()" placeholder="مورد، رقم ضريبي، رقم فاتورة، بيان..." title="كلمات متعددة = كلها مطلوبة" /></div>
       <div class="field"><label>المورد</label><select id="rpSupplier" [(ngModel)]="f.supplierId" (ngModelChange)="reload()"><option value="">كل الموردين</option>@for (s of r()?.options?.suppliers ?? []; track s.id) { <option [value]="s.id">{{ s.name }}</option> }</select></div>
@@ -48,9 +51,6 @@ const EMPTY = { q: '', supplierId: '', month: '', category: '', project: '', kin
       <div class="field"><label>الصافي إلى</label><input id="rpMax" inputmode="decimal" [(ngModel)]="f.max" (change)="reload()"></div>
       <div class="field" [class.flt-2]="notice"><label>الترتيب</label><select id="rpSort" [(ngModel)]="f.sort" (ngModelChange)="reload()">@for (s of sorts; track s[0]) { <option [value]="s[0]">{{ s[1] }}</option> }</select></div>
       <button type="button" class="btn btn-outline" [class.flt-2]="notice" id="rpReset" (click)="reset()">مسح الفلاتر</button>
-    </div>
-    <div class="quarter-tabs" id="rpPeriods">
-      @for (p of quarters; track p.key) { <button type="button" class="qtab" [class.active]="p.key === period" [attr.data-period]="p.key" (click)="period = p.key; reload()">{{ p.label }}@if (p.key !== 'ALL') { <span style="opacity:.7;font-weight:400;"> ({{ p.months }})</span> }</button> }
     </div>
     @if (error()) { <div class="alert alert-danger" id="rpError">{{ error() }}</div> }
     @if (r(); as d) {

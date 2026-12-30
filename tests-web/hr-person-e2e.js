@@ -131,7 +131,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   await page.goto(url + '/app/fuel'); await page.waitForURL(/\/app\/fuel-logs/); ok(true, 'fuel ← صرف الوقود (13م.4د)');
   await page.goto(url + '/app/payroll'); await page.waitForURL(/\/app\/worker-dues/); ok(true, 'payroll ← المستحقات');
   await page.goto(url + '/app/assistant'); await page.waitForURL(/\/app\/dashboard/); ok(true, 'assistant ← اللوحة');
-  await page.goto(url + '/app/documents'); await page.waitForURL(/\/app\/hr-archive/); ok(true, 'documents ← أرشيف الموارد البشرية (13م.4د)');
+  await page.goto(url + '/app/documents'); await page.waitForURL(/\/app\/archive\/hr/); ok(true, 'documents ← أرشيف الموارد البشرية (13م.4د)');
 
   console.log('[13م.4أ] الصلاحيات: «عرض فقط»');
   await page.goto(url + '/app/'); await page.waitForFunction(() => typeof WebSession !== 'undefined' && WebSession.token(), null, { timeout: 15000 });

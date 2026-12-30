@@ -31,4 +31,9 @@ describe('card symbols', () => {
     expect(rows.flatMap(({ at, labels }) => symbolsFor([...new Set(labels)]).filter((s) => s.key.startsWith('letters:')).map((s) => `${at} ${s.key}`))).toEqual([]);
   });
   it('escapes user-written names', () => { expect(symbolsFor(['<b>&'])[0].svg).not.toMatch(/<b>|&(?!#)/); });
+  it('has a different drawing for every tab of the pages that had old tabs', () => {
+    const rows = [['علينا', 'مستحقات الشهر', 'لنا', 'سجل المدفوعات والمقبوضات'], ['قائمة الدخل', 'الميزانية', 'التدفقات النقدية', 'المركز المالي'], ['استلام', 'استلام من فاتورة', 'مرتجع لمورد', 'تحويل خامات', 'تحويل بين المخازن', 'صرف', 'التقييم', 'الجرد'],
+      ['كل الحالات', 'مسددة', 'مسددة جزئياً', 'غير مسددة', 'متأخرة', 'مرتجعات'], ['الربع الأول', 'الربع الثاني', 'الربع الثالث', 'الربع الرابع', 'السنة كاملة'], ['الشركة', 'أوراق العمل', 'تعديلات مخصصة', 'باقي الإعدادات'], ['البيانات', 'العقود', 'المستخلصات', 'الدفعات', 'كشف الحساب']];
+    for (const row of rows) { const keys = symbolsFor(row).map((x) => x.key); expect(keys.filter((x) => x.startsWith('letters:'))).toEqual([]); expect(new Set(keys).size).toBe(row.length); }
+  });
 });

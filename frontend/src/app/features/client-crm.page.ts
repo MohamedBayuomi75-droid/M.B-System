@@ -24,11 +24,13 @@ const API = '/api/v1/client-crm';
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
         <div><h2 class="page-title" style="margin:0;">🤝 متابعة فرص العملاء</h2><p class="page-sub" style="margin:4px 0 0;">فرص المبيعات · أنشطة التواصل والمتابعة</p></div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-outline" id="crmTabOpps" (click)="setTab('opps')">الفرص</button>
-          <button type="button" class="btn btn-outline" id="crmTabActs" (click)="setTab('acts')">الأنشطة</button>
           @if (tab() === 'opps') { <button type="button" class="btn btn-primary" id="btnNewOpp" [disabled]="!o()?.can?.add" (click)="openOpp()">+ فرصة</button> }
           @else { <button type="button" class="btn btn-primary" id="btnNewAct" [disabled]="!o()?.can?.add" (click)="openAct()">+ نشاط</button> }
         </div>
+      </div>
+      <div class="tk-tabs" role="tablist">
+        <button type="button" role="tab" id="crmTabOpps" [class.on]="tab() === 'opps'" [attr.aria-selected]="tab() === 'opps'" (click)="setTab('opps')">الفرص</button>
+        <button type="button" role="tab" id="crmTabActs" [class.on]="tab() === 'acts'" [attr.aria-selected]="tab() === 'acts'" (click)="setTab('acts')">الأنشطة</button>
       </div>
       @if (error()) { <div class="alert alert-danger" id="crmError">{{ error() }}</div> }
       @if (tab() === 'opps') {

@@ -2,6 +2,18 @@
 
 آخر commit عليه CI أخضر بالكامل: `f0a796a` على `dev` (شكل الكروت والنوافذ الجديد `6c7fe3b` مدموج مع الدفعة 2 `439d8f8`: نافذة صرف واحدة والدفع لأكتر من شخص، وتحته الدفعة 1: دمج شاشات الحسابات `d190cb5`، ونوافذ إدخال الحسابات `41f0ec1`، والأرشيف المركزي المرحلة 3 `1a2cd52`، و تقسيم الـ CI `4840f89` و توحيد الشكل `2872556` والأرشيف المركزي المرحلة 2 `3238e51`).
 
+## التبويبات: نموذج 21 (2026-12-30)
+واجهة بس. أي صف تبويبات = `class="tk-tabs"` تحت `.page-header` على طول، والمختار بأي علامة من (`.on`، `.active`، `.btn-primary`، `aria-selected="true"`). الشكل في `styles.scss` («متصلة بالصفحة»)، والرمز والتوصيل بالهيدر والتضييق على الكمبيوتر من `core/card-dress.ts` (`dressTabs`)، ورمز كل اسم من `EXACT` في `core/card-symbols.ts`. الصف التاني (أقسام أو فلتر) `tk-secs`. مركز المتابعة ليه تبويباته (`.dz-tabs`).
+
+## أرشيف واحد (2026-12-30)
+واجهة ومسارات قراءة. مفيش migration ولا تغيير في الصلاحيات.
+- صفحات `supplier-archive` و`warehouse-archive` و`hr-archive` و`client-archive` و`accounts-archive` اتشالت من الواجهة، وروابطها redirect لـ `/archive/*` في `app.routes.ts`. مفاتيح الصلاحية زي ما هي (`ledger.archive` و`warehouses.archive` جوه `archive.supply` في `core/hubs.ts`).
+- الأقسام وأنواع المجلدات من `core/archive-sections.ts`، وفي السيرفر `files/folder-rules.ts` (النوع ⇐ الصفحة) و`files/folder-source.ts` (المجلدات وأسامي الملفات القديمة).
+- السلة الواحدة `/archive/trash` بتقرا من 3 مصادر: `documents/trash` و`archive-hub/:hub/trash` و`hr-archive/trash`.
+- مسارات السيرفر القديمة (`client-archive` و`supplier-archive` وقراءات `hr-archive`) لسه موجودة: `architecture.spec.ts` محمي وبيذكر `client-archive`، وشيلها محتاج موافقة.
+- مكوّنات للاستخدام في أي شاشة: `ask.component.ts` (سؤال تأكيد بدل `confirm`) و`list-tools.component.ts` (Excel وطباعة).
+- الاختبارات: `server/test/archive-merge.e2e-spec.ts`، و`archive-hub` و`client-archive` و`fuel-archive` و`document-archive` في `tests-web`.
+
 ## صفوف كروت الأرقام من غير فراغ (2026-12-30)
 شكل بس. القاعدة واحدة لكل الشاشات، ومفيش عدد أعمدة مكتوب في أي صفحة.
 - **العدد في كل صف** من `spread()` في `core/card-dress.ts`: بيكتب على كل كارت `--k2` لـ `--k5` (كام كارت في صفه لو الشريط بيساع 2 لـ 5). الصفوف بتفرق كارت واحد بالكتير: 5 كروت في مساحة 4 = 3+2، و6 = 3+3، و7 = 4+3.

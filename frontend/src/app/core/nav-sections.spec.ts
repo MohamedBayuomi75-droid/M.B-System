@@ -17,7 +17,8 @@ describe('web section order', () => {
     // الدفعات والتقارير والأرشيف والاقتراحات في أماكنها الأصلية
     expect(HUB_MOVED_KEYS).toContain('ledger.payments');
     expect(keys('reports')).toContain('ledger.reports');
-    expect(keys('archive')).toContain('ledger.archive');
+    expect(keys('archive')).toEqual(['company.docs', 'archive.projects', 'archive.supply', 'archive.equipment', 'archive.subcontractors', 'archive.safety', 'clients.archive', 'archive', 'accounts.archive']);
+    expect(HUB_MOVED_KEYS).toEqual(expect.arrayContaining(['ledger.archive', 'warehouses.archive'])); // جوه «أرشيف المخازن والموردين»
     expect(keys('settings')).toContain('ledger.categories');
     expect(keys('clients')).toContain('clients.invoices'); // مستخلصات العملاء مكانها
     expect(NAV_SECTIONS.find((s) => s.id === 'warehouses')!.label).toBe('المخازن والموردون');

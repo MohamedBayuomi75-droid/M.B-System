@@ -18,7 +18,6 @@ const TABS: { id: TabId; label: string }[] = [
 @Component({
   selector: 'app-banks-hub',
   imports: [RouterLink, PageToolsComponent, GlTreasuryPage, GlChequesPage, GlBankrecPage],
-  styles: [`.ah-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }`],
   template: `
     <div class="page" id="banksHub">
       <div class="page-header" id="banksHeader">
@@ -31,7 +30,7 @@ const TABS: { id: TabId; label: string }[] = [
           @if (tab() === 'balances' && canAdd) { <button type="button" class="btn btn-primary btn-sm" id="btnAddTreasury" (click)="balances()?.openTreasury(null)">+ خزنة / بنك / عُهدة</button> }
         </div>
       </div>
-      <div class="ah-tabs" role="tablist">
+      <div class="tk-tabs" role="tablist">
         @for (t of tabs; track t.id) { <button type="button" role="tab" class="btn btn-sm" [id]="'banksTab-' + t.id" [attr.aria-selected]="tab() === t.id" [class.btn-primary]="tab() === t.id" [class.btn-outline]="tab() !== t.id" (click)="show(t.id)">{{ t.label }}</button> }
       </div>
       @switch (tab()) {

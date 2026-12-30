@@ -78,8 +78,8 @@ export class DocumentFormComponent implements OnInit {
       this.saved.emit(docNo);
     } catch (e) { this.error.set((this.uploaded ? 'الملف اترفع، بس بياناته لسه: ' : '') + errorMessage(e, 'تعذر الحفظ')); } finally { this.busy.set(false); }
   }
-  /** مجلد المخزن بيتفعّل أول مرة بيترفع عليه مستند */
+  /** مجلد المخزن والصنف بيتفعّل أول مرة بيترفع عليه مستند */
   private async activate(t: FolderTarget): Promise<string> {
-    return (await firstValueFrom(this.http.post<{ id: string }>('/api/v1/archive-hub/warehouses/folders', { board: 'loc', autoKey: t.autoKey }))).id;
+    return (await firstValueFrom(this.http.post<{ id: string }>('/api/v1/archive-hub/warehouses/folders', { board: t.autoKey!.split(':')[0], autoKey: t.autoKey }))).id;
   }
 }

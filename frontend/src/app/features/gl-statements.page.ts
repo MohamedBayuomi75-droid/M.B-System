@@ -15,7 +15,7 @@ const VIEWS: readonly [View, string][] = [['income', 'قائمة الدخل'], [
   template: GL_HEAD_START + `` + GL_HEAD_END + `
       @switch (tab()) {
         @case ('statements') {
-          <div class="tabs no-print" id="glFsTabs" style="margin-bottom:10px;">@for (v of views; track v[0]) { <button type="button" class="tab-btn" [attr.data-tab]="v[0]" [class.active]="fsView() === v[0]" (click)="show(v[0])">{{ v[1] }}</button> }</div>
+          <div class="tk-tabs no-print" id="glFsTabs">@for (v of views; track v[0]) { <button type="button" class="tab-btn" [attr.data-tab]="v[0]" [class.active]="fsView() === v[0]" (click)="show(v[0])">{{ v[1] }}</button> }</div>
           @if (fsView() === 'position') { <app-position [embedded]="true" /> }
           @else {
             <div class="filters-bar" id="glFsFilters">

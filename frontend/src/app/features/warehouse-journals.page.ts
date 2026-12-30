@@ -16,6 +16,7 @@ type Kind = 'purchases' | 'transfers' | 'conversions' | 'items' | 'item';
   selector: 'app-warehouse-journals',
   imports: [FormsModule, RouterLink, AmountPipe, DayPipe],
   template: `
+    <div class="page">
     <div class="page-header">
       <div><h2 class="page-title">📒 يوميات المخازن</h2>
         <p class="page-sub">المشتريات والتحويلات وتحويل الخامات وحركة الصنف — <a routerLink="/warehouses">رجوع للمخازن</a></p></div>
@@ -24,7 +25,7 @@ type Kind = 'purchases' | 'transfers' | 'conversions' | 'items' | 'item';
         <button type="button" class="btn btn-outline btn-sm" id="wjPrint" (click)="print()" [disabled]="!r()">🖨️ طباعة</button>
       </div>
     </div>
-    <div class="btn-row no-print" style="margin-bottom:10px;gap:6px;flex-wrap:wrap;" id="wjTabs">
+    <div class="tk-tabs no-print" id="wjTabs">
       @for (t of tabs; track t[0]) { <button type="button" class="btn btn-sm" [class.btn-primary]="kind() === t[0]" [class.btn-outline]="kind() !== t[0]" [attr.data-kind]="t[0]" (click)="setKind(t[0])">{{ t[1] }}</button> }
     </div>
     <div class="filters no-print" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px;">
@@ -72,7 +73,9 @@ type Kind = 'purchases' | 'transfers' | 'conversions' | 'items' | 'item';
           }
         }
       </div>
-    }`,
+    }
+    </div>
+  `,
 })
 export class WarehouseJournalsPage implements OnInit {
   private readonly http = inject(HttpClient);

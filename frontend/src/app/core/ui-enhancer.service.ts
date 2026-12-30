@@ -62,7 +62,7 @@ export class UiEnhancer {
     // قبل ما المتصفح يرسم، فالنافذة والكروت بيظهروا بشكلهم النهائي من أول لحظة
     new MutationObserver(() => { dressWindows(); dressCards(); dressLists(); }).observe(document.body, { childList: true, subtree: true, characterData: true });
     this.so.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
-    window.addEventListener('resize', () => this.slideLater());
+    window.addEventListener('resize', () => { this.slideLater(); dressCards(); });
     this.slideLater();
     // مزامنة وجوه القوائم بعد أي ضغطة (مثلاً «مسح الفلاتر» بيغيّر قيمة الـ select من غير حدث)
     document.addEventListener('click', () => setTimeout(() => this.schedule(), 60), true);

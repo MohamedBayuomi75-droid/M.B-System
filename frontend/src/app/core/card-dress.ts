@@ -4,14 +4,17 @@ import { symbolsFor } from './card-symbols';
  * شكل لوحات الأقسام وكروت الأرقام «شريط بني والكروت راكبة عليه» (شكل بس): رمز لكل كارت من card-symbols.ts، والشريط متوصل بهيدر الصفحة لو الكروت تحته على طول.
  * الرمز خلفية من CSS (`--ic`) مش عنصر، فنص الكارت ما بيتغيرش. التنسيق في styles.scss («لوحات الأقسام وكروت الأرقام»).
  */
-const ROWS = '.lx :is(.stats-row:not(.dashboard-stats), .sc-row, .board-grid:not(.tk-secs), .entity-dept-boards, .oi-grid, .sp-cards)';
+const ROWS = '.lx :is(.stats-row:not(.dashboard-stats), .sc-row, .board-grid:not(.tk-secs, .tk-tabs), .entity-dept-boards:not(.tk-tabs), .oi-grid, .sp-cards)';
 const CARD = ':is(.stat-card, .sc-card, .sp-card, .board-card:not(.arch-folder-card))';
 const NAME = '.lbl, .sc-lbl, .board-card-title, :scope > b + span', NUMBER = '.num, .sc-num, :scope > b';
 const put = (el: HTMLElement, k: string, v: string) => { if (el.dataset[k] !== v) el.dataset[k] = v; };
 
+/** التبويب المفتوح بأي علامة الصفحة بتستخدمها (نفس القايمة في styles.scss) */
+const ON = ':scope > :is(.on, .active, .btn-primary, [aria-selected="true"])';
+
 /** التبويب المختار يفضل باين لو التبويبات أعرض من الشاشة (بيتحرك الصف بس مش الصفحة) */
 function showOn(row: HTMLElement) {
-  const on = row.querySelector<HTMLElement>(':scope > .on'), key = on?.dataset['sym'] ?? '';
+  const on = row.querySelector<HTMLElement>(ON), key = on?.dataset['sym'] ?? '';
   if (!on || row.dataset['on'] === key) return;
   row.dataset['on'] = key;
   const a = on.getBoundingClientRect(), b = row.getBoundingClientRect();
@@ -61,8 +64,43 @@ function measure(row: HTMLElement, cards: HTMLElement[]) {
 
 const svgUrl = (svg: string) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 
+/** هيدر الصفحة لو الصف تحته على طول، حتى لو الصف جوه مكوّن لوحده */
+function headOf(row: HTMLElement): Element | null {
+  let at: Element = row;
+  while (!at.previousElementSibling && at.parentElement && !at.parentElement.matches('.page, .modal, .shell-body')) at = at.parentElement;
+  const prev = at.previousElementSibling;
+  if (!prev || row.closest('.modal')) return null;
+  return prev.matches('.page-header') || (prev.matches('.page > div, .page > div > div') && !!prev.querySelector(':scope > div > h2.page-title')) ? prev : null;
+}
+
+/** الشريط على الكمبيوتر مابيتسحبش بالصباع: لو التبويبات أعرض منه بتقرّب من بعض (1)، ولو لسه أعرض بتسيب الرمز وتخلي الاسم والعدد (2) */
+function fit(row: HTMLElement) {
+  const key = `${window.innerWidth}|${row.textContent}`;
+  if (row.dataset['fit'] === key) return;
+  row.dataset['fit'] = key; delete row.dataset['tight'];
+  if (window.innerWidth <= 900) return;
+  for (const step of ['1', '2']) if (row.scrollWidth > row.clientWidth) row.dataset['tight'] = step;
+}
+
+/** التبويبات «متصلة بالصفحة»: رمز لكل تبويب، والشريط لازق في هيدر الصفحة لو تحته على طول */
+function dressTabs(path: string, heads: Set<Element>) {
+  document.querySelectorAll<HTMLElement>('.lx .tk-tabs').forEach((row) => {
+    const tabs = Array.from(row.children).filter((c): c is HTMLElement => c.matches('button, a'));
+    if (!tabs.length) return;
+    const names = tabs.map((t) => (t.querySelector(NAME)?.textContent ?? t.textContent ?? '').replace(/\(.*?\)|\d+/g, '').trim()), sig = path + '|' + names.join('|');
+    if (row.dataset['cardsSig'] !== sig || tabs.some((t) => !t.dataset['sym'])) {
+      row.dataset['cardsSig'] = sig;
+      symbolsFor(names, path).forEach((s, i) => { tabs[i].dataset['sym'] = s.key; tabs[i].style.setProperty('--ic', svgUrl(s.svg)); });
+    }
+    const head = headOf(row);
+    if (head) heads.add(head);
+    put(row, 'tabs', head ? 'joined' : 'band'); fit(row); showOn(row);
+  });
+}
+
 export function dressCards(path = location.pathname) {
   const heads = new Set<Element>();
+  dressTabs(path, heads);
   document.querySelectorAll<HTMLElement>(ROWS).forEach((row) => {
     const cards = Array.from(row.children).filter((c): c is HTMLElement => c.matches(CARD));
     if (!cards.length) return;
@@ -74,11 +112,9 @@ export function dressCards(path = location.pathname) {
       spread(cards);
     }
     measure(row, cards);
-    const tabs = row.matches('.tk-tabs'), prev = row.previousElementSibling;
-    const joined = !!prev && !row.closest('.modal') && (prev.matches('.page-header') || (prev.matches('.page > div, .page > div > div') && !!prev.querySelector(':scope > div > h2.page-title')));
-    if (joined) heads.add(prev);
-    if (tabs) { put(row, 'tabs', joined ? 'joined' : 'band'); showOn(row); return; }
-    put(row, 'cards', joined ? 'joined' : row.parentElement?.querySelector(':scope > .tk-tabs') ? 'plain' : 'band');
+    const head = headOf(row);
+    if (head) heads.add(head);
+    put(row, 'cards', head ? 'joined' : row.closest('.modal, .page, .main-panel, .shell-body')?.querySelector('.tk-tabs') ? 'plain' : 'band');
   });
   document.querySelectorAll('[data-cards-head]').forEach((h) => { if (!heads.has(h)) h.removeAttribute('data-cards-head'); });
   heads.forEach((h) => { if (!h.hasAttribute('data-cards-head')) h.setAttribute('data-cards-head', ''); });

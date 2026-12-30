@@ -31,10 +31,10 @@ const KINDS = [['employee', 'موظف'], ['worker', 'عامل'], ['supervisor', 
       </div>
       @if (error()) { <div class="alert alert-danger" id="pfError">{{ error() }}</div> }
       @if (d(); as d) {
-        <div class="stats-row">@for (s of d.sections; track s.kind) { <div class="stat-card" [attr.data-pf-stat]="s.kind"><div class="num">{{ s.count }}</div><div class="lbl">{{ s.stat }}</div></div> }</div>
-        <div class="tabs" id="pfTabs" role="tablist" style="display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin:6px 0 4px;">
-          @for (s of d.sections; track s.kind) { <button type="button" role="tab" class="tab-btn" [class.active]="cur(d) === s.kind" [attr.aria-selected]="cur(d) === s.kind" [attr.data-pf-tab]="s.kind" (click)="tab.set(s.kind)">{{ s.title }} ({{ s.count }})</button> }
+        <div class="tk-tabs" id="pfTabs" role="tablist">
+          @for (s of d.sections; track s.kind) { <button type="button" role="tab" class="tab-btn" [class.active]="cur(d) === s.kind" [attr.aria-selected]="cur(d) === s.kind" [attr.data-pf-tab]="s.kind" (click)="tab.set(s.kind)"><span class="lbl">{{ s.title.replace(emoji, '') }}</span><span class="num">{{ s.count }}</span></button> }
         </div>
+        <div class="stats-row">@for (s of d.sections; track s.kind) { <div class="stat-card" [attr.data-pf-stat]="s.kind"><div class="num">{{ s.count }}</div><div class="lbl">{{ s.stat }}</div></div> }</div>
         @for (s of d.sections; track s.kind) {
          @if (cur(d) === s.kind) {
           <div class="section-title" style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
@@ -96,6 +96,7 @@ export class PerformancePage implements OnInit {
   readonly kinds = KINDS;
   readonly lead = /^[^ ]+ /;
   readonly f = signal<R>(null);
+  readonly emoji = /[\p{Extended_Pictographic}\u200d\ufe0f]+\s*/gu;
   readonly tab = signal('');
   /** التبويب الحالي: المختار، وإلا أول قسم فيه تقييمات (وإلا أول قسم) */
   curKind(): string { const d = this.d(); return d ? this.cur(d) : 'worker'; }

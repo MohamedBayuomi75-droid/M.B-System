@@ -5,6 +5,7 @@
 const INSIDE: Readonly<Record<string, readonly string[]>> = {
   'hub.revenue': ['clients.collections', 'clients.accounts'],
   'gl.openItems': ['ledger.payments'],
+  'archive.supply': ['ledger.archive', 'warehouses.archive'],
 };
 /** الصفحات اللي جوه شاشة تانية (للاختبار: كل صفحة ليها مكان واحد) */
 export const HUB_MOVED_KEYS: readonly string[] = Object.values(INSIDE).flat();

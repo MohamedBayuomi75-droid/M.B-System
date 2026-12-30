@@ -8,7 +8,7 @@ import { PAGE_ROUTES } from './page-routes';
 /** صفحات مالهاش رسمة بمفتاحها أو مسارها */
 const ALIAS: Record<string, string> = {
   '/sites': 'site', '/warehouses': 'warehouse', '/warehouses/supply': 'warehouses.supply',
-  '/accounting/journals': 'journals', '/receivables': 'parties', '/revenue': 'revenue', '/costs': 'costs', '/accounting/treasury': 'banks', '/accounting/assets': 'assets', '/subcontractor-certificates': 'subcontractors.certificates', '/hr-archive': 'archive',
+  '/accounting/journals': 'journals', '/receivables': 'parties', '/revenue': 'revenue', '/costs': 'costs', '/accounting/treasury': 'banks', '/accounting/assets': 'assets', '/subcontractor-certificates': 'subcontractors.certificates',
 };
 const KEY_BY_PATH = new Map(PAGE_ROUTES.filter((p) => p.path).map((p) => [p.path!, p.key]));
 

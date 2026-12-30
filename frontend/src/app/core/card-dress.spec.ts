@@ -30,6 +30,12 @@ describe('dressCards', () => {
     expect(syms()).toEqual(['helmet', 'wheel', 'sum']);
     expect(document.querySelector('.page-header')!.hasAttribute('data-cards-head')).toBe(true);
   });
+  it('gives plain button tabs a drawing, also inside a child component, and a band when there is no header above', () => {
+    page(`<div class="page"><div class="page-header"><h2 class="page-title">أ</h2></div><app-x><div class="tk-tabs"><button class="btn btn-primary">علينا</button><button class="btn">لنا</button></div></app-x><p>x</p><div class="tk-tabs" id="b"><a class="active">الملف</a><a>كشف الحساب</a></div></div>`);
+    expect(syms()).toEqual(['fromUs', 'toUs', 'folder', 'ledger']);
+    expect([...document.querySelectorAll<HTMLElement>('.tk-tabs')].map((t) => t.dataset['tabs'])).toEqual(['joined', 'band']);
+    expect(document.querySelector('.tk-tabs')!.textContent).toBe('علينالنا');
+  });
   it('splits the cards into rows that differ by one card at most, for every number that fits in a row', () => {
     const rows = (n: number, fit: number) => {
       page(`<div class="stats-row">${card('بند').repeat(n)}</div>`);

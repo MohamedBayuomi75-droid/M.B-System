@@ -43,7 +43,6 @@ const COST_DOC_TABS: Tab[] = [...COST_TABS, { id: 'gx', label: 'سندات ال�
     .filters-bar .gx-check { display: flex; flex-direction: row !important; align-items: center; gap: 6px; flex: 0 0 auto !important; width: auto !important; min-width: 0 !important; height: 40px; white-space: nowrap; }
     .filters-bar .gx-check input { width: 16px !important; height: 16px !important; min-height: 0 !important; }
     .gxt-toggle { margin-inline-end: 6px; }
-    .gx-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
     .gx-custody { margin-bottom: 18px; } .gx-custody-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
     .gx-head { display: grid; grid-template-columns: 2fr 80px 80px 110px 90px 36px; gap: 6px; font-size: 12px; color: var(--ink-soft); margin-bottom: 4px; }
     .gxb-wrap { overflow-x: auto; }
@@ -68,7 +67,7 @@ const COST_DOC_TABS: Tab[] = [...COST_TABS, { id: 'gx', label: 'سندات ال�
             </div>
           </div>
           }
-          <div class="gx-tabs" role="tablist">
+          <div class="tk-tabs" role="tablist">
             @for (t of tabs(); track t.id) { <button type="button" role="tab" class="btn btn-sm" [id]="'expTab-' + t.id" [attr.aria-selected]="tab() === t.id" [class.btn-primary]="tab() === t.id" [class.btn-outline]="tab() !== t.id" (click)="showTab(t.id)">{{ t.label }}</button> }
           </div>
 

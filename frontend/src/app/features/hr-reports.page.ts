@@ -40,6 +40,9 @@ const FULL = ['overview', 'alerts', 'alertsSummary', 'docsmatrix', 'person', 'em
           <button type="button" class="btn btn-primary btn-sm" id="btnRepPrint" (click)="print()">طباعة</button>
         </div>
       </div>
+      <div class="tk-tabs" id="repTabs">
+        @for (t of tabsList(); track t.id) { <button type="button" class="btn btn-sm rep-tab" [class.btn-primary]="tab === t.id" [class.btn-outline]="tab !== t.id" [attr.data-tab]="t.id" (click)="go(t.id)">{{ t.label }}</button> }
+      </div>
       <div class="filters-bar">
         <label style="font-size:13px;">السنة <input type="number" class="input" id="repYear" style="width:90px;" [(ngModel)]="year" /></label>
         <label style="font-size:13px;">الشهر
@@ -50,9 +53,6 @@ const FULL = ['overview', 'alerts', 'alertsSummary', 'docsmatrix', 'person', 'em
         <button type="button" class="btn btn-outline btn-sm" id="btnRepApply" (click)="apply()">تطبيق</button>
         <button type="button" class="btn btn-outline btn-sm" id="btnRepClearDates" (click)="clearDates()">مسح التواريخ</button>
       </div>
-      <div class="btn-row" style="flex-wrap:wrap;gap:6px;margin-bottom:16px;" id="repTabs">
-        @for (t of tabsList(); track t.id) { <button type="button" class="btn btn-sm rep-tab" [class.btn-primary]="tab === t.id" [class.btn-outline]="tab !== t.id" [attr.data-tab]="t.id" (click)="go(t.id)">{{ t.label }}</button> }
-              </div>
       @if (error()) { <div class="alert alert-danger" id="repError">{{ error() }}</div> }
       @if (d(); as d) {
         <div id="repContent">

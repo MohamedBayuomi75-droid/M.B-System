@@ -71,11 +71,11 @@ function previewNet(status: string, wage: number, days: number, ded: number) {
         <div class="board-grid tk-tabs" id="dlKinds" role="tablist" aria-label="الفئات">
           @for (b of boards().kinds; track b.id) {
             <button type="button" role="tab" class="board-card dailies-kind-board" [class.on]="b.id === tab()" [attr.aria-selected]="b.id === tab()" [attr.data-dailies-tab]="b.id" (click)="enterTab(b.id)">
-              <div class="board-card-title">{{ b.label }}</div><div class="board-card-meta"><span>{{ b.count }} سجل</span></div>
+              <span class="board-card-title">{{ b.label }}</span><span class="num">{{ b.count }}</span>
             </button>
           }
           <a class="board-card dailies-kind-board" data-dailies-tab="equipment" routerLink="/equipment" [queryParams]="{ view: 'daily' }" title="جدول كشف أيام المعدات (DEC-0139)">
-            <div class="board-card-title">المعدات والمركبات</div><div class="board-card-meta"><span>جدول كشف الأيام</span></div>
+            <span class="board-card-title">المعدات والمركبات</span>
           </a>
         </div>
         <div class="board-grid tk-secs" id="dlDepts" role="tablist" aria-label="الأقسام">

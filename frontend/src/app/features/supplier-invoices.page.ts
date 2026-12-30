@@ -56,7 +56,7 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
         <app-page-tools table="#invTable" title="فواتير الموردين" file="فواتير-الموردين.xlsx" /></div>
     </div>
 
-    <div class="tabs inv-status-tabs" id="invStatusTabs" role="tablist" aria-label="حالة الفواتير">@for (s of statuses; track s[0]) { <button type="button" role="tab" class="tab-btn" [class.active]="f.status === s[0]" [attr.aria-selected]="f.status === s[0]" [attr.data-status]="s[0]" (click)="f.status = s[0]; reload()">{{ s[1] }}</button> }</div>
+    <div class="tk-tabs" id="invStatusTabs" role="tablist" aria-label="حالة الفواتير">@for (s of statuses; track s[0]) { <button type="button" role="tab" class="tab-btn" [class.active]="f.status === s[0]" [attr.aria-selected]="f.status === s[0]" [attr.data-status]="s[0]" (click)="f.status = s[0]; reload()">{{ s[1] }}</button> }</div>
     <div class="filters-row flt-grid" id="invFilters">
       <div class="field flt-3"><label for="invSearchBox">بحث</label><input id="invSearchBox" [(ngModel)]="f.q" (ngModelChange)="reload(true)" placeholder="رقم فاتورة، مورد، بيان، كود، مبلغ..." title="كلمات متعددة = كلها مطلوبة" autocomplete="off" /></div>
       <div class="field"><label>المورد</label><mb-select inputId="invFilterSupplier" ariaLabel="المورد" placeholder="كل الموردين" [options]="supplierOpts()" [(ngModel)]="f.supplierId" (ngModelChange)="reload()" /></div>

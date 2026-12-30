@@ -33,15 +33,15 @@ const ELSEWHERE: [string, string][] = [
   imports: [FormsModule, CfInputComponent],
   template: `
     <div class="page settings-page" id="settingsPage">
-      <div style="margin-bottom:16px;">
+      <div class="page-header"><div>
         <h2 class="page-title" style="margin:0;">إعدادات M.B System</h2>
-        <p class="page-sub" style="margin:4px 0 0;">بيانات الشركة · أوراق العمل المطلوبة</p>
-      </div>
-      <div class="settings-tabs" id="settingsTabs" role="tablist">
-        <button type="button" class="settings-tab set-tab" [class.active]="tab() === 'company'" data-panel="company" role="tab" (click)="tab.set('company')"><span class="st-ico">🏢</span>الشركة</button>
-        <button type="button" class="settings-tab set-tab" [class.active]="tab() === 'reqdocs'" data-panel="reqdocs" role="tab" (click)="tab.set('reqdocs')"><span class="st-ico">📋</span>أوراق العمل</button>
-        <button type="button" class="settings-tab set-tab" [class.active]="tab() === 'custom'" data-panel="custom" role="tab" (click)="openCustom()"><span class="st-ico">🧩</span>تعديلات مخصصة</button>
-        <button type="button" class="settings-tab set-tab" [class.active]="tab() === 'other'" data-panel="other" role="tab" (click)="tab.set('other')"><span class="st-ico">ℹ️</span>باقي الإعدادات</button>
+        <p class="page-sub" style="margin:4px 0 0;">بيانات الشركة وأوراق العمل المطلوبة</p>
+      </div></div>
+      <div class="tk-tabs" id="settingsTabs" role="tablist">
+        <button type="button" class="set-tab" [class.active]="tab() === 'company'" data-panel="company" role="tab" (click)="tab.set('company')">الشركة</button>
+        <button type="button" class="set-tab" [class.active]="tab() === 'reqdocs'" data-panel="reqdocs" role="tab" (click)="tab.set('reqdocs')">أوراق العمل</button>
+        <button type="button" class="set-tab" [class.active]="tab() === 'custom'" data-panel="custom" role="tab" (click)="openCustom()">تعديلات مخصصة</button>
+        <button type="button" class="set-tab" [class.active]="tab() === 'other'" data-panel="other" role="tab" (click)="tab.set('other')">باقي الإعدادات</button>
       </div>
       @if (error()) { <div class="err" role="alert" id="settingsError">{{ error() }}</div> }
 

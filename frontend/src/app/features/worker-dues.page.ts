@@ -68,7 +68,7 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
         </div>
         <div class="board-grid tk-tabs" id="duesKinds" role="tablist" aria-label="الفئات">
           @for (b of boards().kinds; track b.id) {
-            <button type="button" role="tab" class="board-card dues-kind-board" [class.on]="b.id === tab()" [attr.aria-selected]="b.id === tab()" [attr.data-dues-tab]="b.id" (click)="enterTab(b.id)"><div class="board-card-title">{{ b.label }}</div><div class="board-card-meta"><span>{{ b.count }} سجل</span></div></button>
+            <button type="button" role="tab" class="board-card dues-kind-board" [class.on]="b.id === tab()" [attr.aria-selected]="b.id === tab()" [attr.data-dues-tab]="b.id" (click)="enterTab(b.id)"><span class="board-card-title">{{ b.label }}</span><span class="num">{{ b.count }}</span></button>
           }
         </div>
         <div class="board-grid tk-secs" id="duesDepts" role="tablist" aria-label="الأقسام">

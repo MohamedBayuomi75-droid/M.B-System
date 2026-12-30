@@ -33,6 +33,7 @@ import { ARCHIVE_SECTIONS } from './archive-sections';
  * 13م.5أ (قلب التوجيه بموافقة المستخدم 2026-12-10 — قرار الخطة الموحّدة، DEC-0156 م-5): «warehouses.reports» → /reports/warehouses (تقرير المخازن 11.4: الأرصدة وحركة الفترة والحد الأدنى). التقييم (قيمة المخزون) مؤجّل لـ B-20 (E-03) زي ما كان. الرجوع: السطرين.
  * 13م.4هـ (قلب التوجيه بموافقة المستخدم 2026-12-10 — قرار الخطة الموحّدة): «reports» → /hr-reports (التقارير التشغيلية؛ النظرة العامة والتنبيهات والتقرير الفردي في الشاشة الكاملة). الرجوع: السطرين.
  * 13م.4د (قلب التوجيه بموافقة المستخدم 2026-12-10 — قرار الخطة الموحّدة): «archive» (والاسم القديم documents) → /hr-archive، و«fuel» → /fuel-logs، و«departments» → /hr-home. الرجوع: الأربع سطور دول.
+ * 2026-12-30 (بموافقة المستخدم): صفحات الأرشيف القديمة (الموردين والمخازن والموارد البشرية والعملاء والحسابات) اتدمجت في أقسام الأرشيف المركزي ⇒ /archive/*.
  */
 /** `manageUsers`: الرابط بيظهر لمدير النظام بس (نفس حماية الشاشة — manageUsersGuard) */
 /** اللي بيشوفوا «لينا» و«علينا» في الذمم — نفس قايمة السيرفر (gl/open-items.service.ts) */
@@ -54,7 +55,7 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'ledger.payments', label: 'دفعات الموردين', icon: 'payments', target: 'angular', path: '/supplier-payments' },
   { key: 'ledger.quarterly', label: 'إشعارات الخصم', icon: 'request_quote', target: 'angular', path: '/withholding-notices' },
   { key: 'ledger.reports', label: 'تقارير الموردين', icon: 'summarize', target: 'angular', path: '/supplier-reports' },
-  { key: 'ledger.archive', label: 'أرشيف الموردين', icon: 'folder_open', target: 'angular', path: '/supplier-archive' },
+  { key: 'ledger.archive', label: 'أرشيف الموردين', icon: 'folder_open', target: 'angular', path: '/archive/supply' },
   { key: 'ledger.categories', label: 'الاقتراحات', icon: 'category', target: 'angular', path: '/suggestions' },
   { key: 'employees', label: 'الموظفون', icon: 'badge', target: 'angular', path: '/employees' },
   { key: 'workers', label: 'العمال', icon: 'engineering', target: 'angular', path: '/workers' },
@@ -64,8 +65,7 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'personDetail', label: 'صفحة الشخص', icon: 'person', target: 'angular', path: '/person' },
   { key: 'employeeDetail', label: 'صفحة الموظف', icon: 'badge', target: 'angular', path: '/person' },
   { key: 'fuel', label: 'صرف الوقود', icon: 'local_gas_station', target: 'angular', path: '/fuel-logs' },
-  { key: 'archive', label: 'أرشيف الموارد البشرية', icon: 'folder_open', target: 'angular', path: '/hr-archive' },
-  { key: 'documents', label: 'المستندات (اسم قديم)', icon: 'folder_open', target: 'angular', path: '/hr-archive' },
+  { key: 'documents', label: 'المستندات (اسم قديم)', icon: 'folder_open', target: 'angular', path: '/archive/hr' },
   { key: 'departments', label: 'الأقسام (اسم قديم)', icon: 'dashboard', target: 'angular', path: '/hr-home' },
   { key: 'payroll', label: 'المستحقات (اسم قديم)', icon: 'payments', target: 'angular', path: '/payroll' },
   { key: 'assistant', label: 'مركز المتابعة (اسم قديم)', icon: 'dashboard', target: 'angular', path: '/assistant' },
@@ -103,9 +103,7 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'clients.reports', label: 'تقارير العملاء', icon: 'assessment', target: 'angular', path: '/client-reports' },
   { key: 'clients.crm', label: 'متابعة فرص العملاء', icon: 'handshake', target: 'angular', path: '/client-crm' },
   { key: 'clients.comparison', label: 'مقارنة المقايسة بالمنفّذ', icon: 'compare_arrows', target: 'angular', path: '/client-comparison' },
-  { key: 'clients.archive', label: 'أرشيف العملاء', icon: 'folder_open', target: 'angular', path: '/client-archive' },
-  { key: 'warehouses.archive', label: 'أرشيف المخازن', icon: 'folder_open', target: 'angular', path: '/warehouse-archive' },
-  { key: 'accounts.archive', label: 'أرشيف الحسابات', icon: 'folder_open', target: 'angular', path: '/accounts-archive' },
+  { key: 'warehouses.archive', label: 'أرشيف المخازن', icon: 'folder_open', target: 'angular', path: '/archive/supply' },
   ...ARCHIVE_ROUTES,
   { key: 'reports.all', label: 'التقارير الشاملة', icon: 'dashboard', target: 'angular', path: '/all-reports' },
   { key: 'reports.statements', label: 'كشوف الحسابات', icon: 'description', target: 'angular', path: '/account-statements' },

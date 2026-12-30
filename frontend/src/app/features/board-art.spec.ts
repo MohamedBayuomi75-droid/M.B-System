@@ -13,7 +13,7 @@ const BOARDS: Record<string, string[]> = {
   settings: [...pages('settings'), ...extra('settings')],
   warehouses: [...pages('warehouses'), 'warehouse', 'site', 'warehouses.supply', 'warehouses.items'],
   accounts: SCREENS.map((s) => s.id),
-  archive: [...ARCHIVE_SECTIONS.map((s) => s.key), 'clients.archive', 'archive', 'accounts.archive', 'archive.trash'],
+  archive: [...ARCHIVE_SECTIONS.map((s) => s.key), 'archive.trash'],
 };
 
 describe('page card drawings', () => {

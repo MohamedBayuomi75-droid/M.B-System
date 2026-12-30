@@ -9,6 +9,7 @@ import { CurrentUser } from '../authz/decorators';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { sharedRows } from '../common/coalesce';
 import type { DocChangeDto } from '../data/data.dto';
+import { PAPER_TYPE_NAMES, paperLabel } from '../files/folder-rules';
 import { DataModule } from '../data/data.module';
 import { DataService } from '../data/data.service';
 import {
@@ -30,11 +31,6 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const s = (v: unknown) => (v == null ? '' : String(v));
 /** state.js CATEGORY_SUGGESTIONS */
 export const CATEGORY_SUGGESTIONS = ['مصاريف', 'تكاليف', 'أصول ثابتة', 'مخزون / مشتريات'];
-/** pages-archive.js SUPPLIER_DOC_TYPES (للعرض بس) */
-const DOC_TYPES: Record<string, string> = {
-  tax_card: 'بطاقة ضريبية', commercial_reg: 'سجل تجاري', national_id: 'بطاقة شخصية', authorization: 'تفويض', contract: 'عقد',
-  registration_cert: 'شهادة تسجيل', bank_letter: 'خطاب بنكي',
-};
 const PERIODS = ['Q1', 'Q2', 'Q3', 'Q4', 'ALL'] as const;
 const quarterOf = (d: unknown) => { const t = s(d).slice(0, 10); const m = Number(t.slice(5, 7)); return /^\d{4}-\d{2}/.test(t) && m >= 1 && m <= 12 ? { year: Number(t.slice(0, 4)), quarter: Math.ceil(m / 3) } : null; };
 
@@ -163,7 +159,6 @@ export class SupplierExtrasService {
   }
 
   // ---------------- الأرشيف ----------------
-  private paperLabel(a: J) { return s(a.docTypeLabel) || (a.docType ? DOC_TYPES[s(a.docType)] ?? s(a.docType) : '') || s(a.subject) || 'مستند'; }
   private paperKind(a: J) {
     const mime = s(a.mime || a.type).toLowerCase(), ext = s(a.name).split('.').pop()?.toLowerCase() ?? '';
     if (/^(jpg|jpeg|png|gif|webp|bmp)$/.test(ext) || mime.startsWith('image/')) return 'image';
@@ -180,13 +175,13 @@ export class SupplierExtrasService {
     const newAtt = await this.newAttachmentCounts();
     const tokens = searchTokens(f.q);
     const invNo = new Map(all.map((i) => [i.id, s(i.invoiceNo)]));
-    const docLabels = new Set<string>(Object.values(DOC_TYPES));
+    const docLabels = new Set<string>(PAPER_TYPE_NAMES);
     const out: J[] = [];
     for (const sup of suppliers.values()) {
       let invs = all.filter((i) => i.supplierId === sup.id && !i.cancelled);
       let pays = payments.filter((p) => p.supplierId === sup.id);
       let atts = (Array.isArray(sup.attachments) ? sup.attachments : []).filter(Boolean) as J[];
-      atts.forEach((a) => docLabels.add(this.paperLabel(a)));
+      atts.forEach((a) => docLabels.add(paperLabel(a)));
       if (f.year) {
         invs = invs.filter((i) => s(i.date).slice(0, 4) === f.year);
         pays = pays.filter((p) => s(p.date).slice(0, 4) === f.year);
@@ -197,14 +192,14 @@ export class SupplierExtrasService {
       c.total = c.papers + c.invoices + c.payments + c.notices;
       if (f.content === 'empty' && c.total > 0) continue;
       if (f.content && f.content !== 'empty' && !c[f.content as 'papers']) continue;
-      if (f.doc && !atts.some((a) => this.paperLabel(a) === f.doc)) continue;
+      if (f.doc && !atts.some((a) => paperLabel(a) === f.doc)) continue;
       const hints: string[] = [];
       if (tokens.length) {
         const base = searchSupplierText(sup);
         const parts = [
           ...invs.map((i) => ({ lbl: `فاتورة ${s(i.invoiceNo)}`, t: searchNorm([searchFlatten(i, 0), searchDateText(i.date), this.attNames(i.attachments)].join(' ')) })),
           ...pays.map((p) => ({ lbl: `دفعة #${p.paymentNo ?? ''}`, t: searchNorm(['دفعة', searchFlatten(p, 0), searchDateText(p.date), invNo.get(s(p.invoiceId)) ?? '', this.attNames(p.attachments)].join(' ')) })),
-          ...atts.map((a) => ({ lbl: `مستند: ${s(a.name) || this.paperLabel(a)}`, t: searchNorm(`${s(a.name)} ${this.paperLabel(a)}`) })),
+          ...atts.map((a) => ({ lbl: `مستند: ${s(a.name) || paperLabel(a)}`, t: searchNorm(`${s(a.name)} ${paperLabel(a)}`) })),
         ];
         let ok = true;
         for (const tok of tokens) {
@@ -243,7 +238,7 @@ export class SupplierExtrasService {
     const files: { id: string; filename: string; mime: string; created_at: Date }[] = await this.ds.query(
       `SELECT id, filename, mime, created_at FROM attachments WHERE owner_collection = 'ledger.suppliers' AND owner_id = $1 AND deleted_at IS NULL AND superseded_at IS NULL ORDER BY created_at DESC`, [id]);
     const legacy = ((Array.isArray(sup.attachments) ? sup.attachments : []).filter(Boolean) as J[])
-      .map((a) => ({ source: 'legacy', id: s(a.id), name: s(a.name || a.storedName) || 'ملف', label: this.paperLabel(a), kind: this.paperKind(a), addedAt: s(a.addedAt) }));
+      .map((a) => ({ source: 'legacy', id: s(a.id), name: s(a.name || a.storedName) || 'ملف', label: paperLabel(a), kind: this.paperKind(a), addedAt: s(a.addedAt) }));
     const fresh = files.map((a) => ({ source: 'app', id: a.id, name: a.filename, label: 'مستند', kind: this.paperKind({ name: a.filename, mime: a.mime }), addedAt: new Date(a.created_at).toISOString() }));
     const mine = all.filter((i) => i.supplierId === id);
     return {

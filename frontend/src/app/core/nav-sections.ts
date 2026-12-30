@@ -33,8 +33,8 @@ export const WEB_ONLY_PAGES: readonly [string, string][] = [
   ['hub.revenue', 'الإيرادات'],
   ['hub.assets', 'الأصول الثابتة وخطابات الضمان'],
   ['gl.openItems', 'الذمم والمدفوعات (لنا وعلينا)'],
-  // الأرشيف المركزي: صفحة مجلدات لكل قسم
-  ...ARCHIVE_SECTIONS.map((s) => [s.key, s.label] as [string, string]),
+  // الأرشيف المركزي: صفحة مجلدات لكل قسم (اللي ليه مفتاح في القايمة الأصلية بيفضل بمفتاحه)
+  ...ARCHIVE_SECTIONS.filter((s) => !LEGACY_NAV.some((n) => n.pages.some(([k]) => k === s.key))).map((s) => [s.key, s.label] as [string, string]),
 ];
 /** «المخازن والموردين» (طلب المستخدم 2026-12-22): بترتيب خط سير الشغل — المورد ثم الفاتورة ثم المخزن ثم المرتجع */
 const SUPPLY_PAGES = ['ledger.suppliers', 'ledger.invoices', 'warehouses.home', 'ledger.returns', 'ledger.quarterly'];
@@ -54,8 +54,7 @@ export const NAV_SECTIONS: readonly LegacyNavSection[] = [
   keep('safety'),
   { ...made('accounts', 'المحاسبة والحسابات', ACCOUNTING_PAGES), pages: ACCOUNTING_PAGES.map((k) => (k === 'costs' ? ['costs', 'التكاليف'] : page(k)) as [string, string]) },
   { ...keep('reports'), pages: [page('gl.statements'), ['gl.reports', 'دفتر الأستاذ وميزان المراجعة'], ...keep('reports').pages, page('reports.statements'), page('costs.all'), page('warehouses.reports')] },
-  // مجلدات الأقسام الأول، وبعدها صفحات الأرشيف اللي ليها شاشتها
-  { ...keep('archive'), pages: [...ARCHIVE_SECTIONS.map((s) => page(s.key)), ...['clients.archive', 'archive', 'accounts.archive', 'ledger.archive', 'warehouses.archive'].map(page)] },
+  { ...keep('archive'), pages: ARCHIVE_SECTIONS.map((s) => page(s.key)) },
   // قوالب الترحيل ومعالجة المستندات المتخطّاة: إعدادات متقدمة، مش شغل يومي
   { ...keep('settings'), pages: [...keep('settings').pages, page('gl.posting')] },
 ];

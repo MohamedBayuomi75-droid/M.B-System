@@ -77,7 +77,7 @@ const copy = (s: Supplier): Form => ({ ...s, openingBalance: moneyInput(s.openin
               @if (balances().get(f.id ?? '')?.differs) { <small id="supBalanceDiffers">⚠️ مختلف عن الطريقة الحالية</small> }</div>
           </div>
           <div class="sp-bar">
-            <div class="tabs">
+            <div class="tk-tabs">
               <button class="tab-btn active" type="button">الملف</button>
               <a class="tab-btn" id="supTabInvoices" [href]="'/app/supplier-invoices?supplierId=' + (f.id ?? '')">الفواتير</a>
               <a class="tab-btn" id="supTabPayments" [href]="'/app/supplier-payments?supplierId=' + (f.id ?? '')">الدفعات</a>

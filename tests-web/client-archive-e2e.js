@@ -28,20 +28,13 @@ function png() {
   const ct = await api('POST', '/api/v1/client-contracts', { customerId: 'cu1', projectId: 'pA', title: 'عقد تجريبي', originalValue: '1000000', retentionPct: '10' }); eq(ct.status, 201, 'عقد');
 
   console.log('[13م.6ح] الأرشيف: رفع وتجميع وتنزيل');
-  await page.goto(url + '/app/client-archive'); await page.waitForSelector('#caTable', { timeout: 20000 }); await settle(300);
-  eq(await num('#caTotal'), '0', 'مفيش مرفقات في الأول');
-  await page.selectOption('#caUpType', 'client-contracts'); await page.selectOption('#caUpDoc', ct.body.id); await page.waitForSelector('#attUpload', { state: 'attached' });
-  await page.setInputFiles('#attUpload', { name: 'contract-signed.png', mimeType: 'image/png', buffer: png() }); await page.locator('#attList', { hasText: 'contract-signed.png' }).waitFor({ timeout: 20000 });
-  ok((await page.innerText('#attList')).includes('contract-signed.png'), 'المرفق ظهر في لوحة المستند');
-  await page.click('#caClear'); await settle(700);
-  eq(await num('#caTotal'), '1', 'الأرشيف عدّ المرفق'); eq((await page.$$('#caTable tbody tr[data-att]')).length, 1, 'صف واحد');
-  ok((await page.innerText('#caTable')).includes('contract-signed.png') && (await page.innerText('#caTable')).includes('عقد'), 'اسم الملف ونوع المستند');
-  await page.selectOption('#caType', 'ضمان'); await settle(600);
-  eq((await page.$$('#caTable tbody tr[data-att]')).length, 0, 'فلتر النوع بيخفي غير المطابق');
-  await page.selectOption('#caType', ''); await page.fill('#caSearch', 'signed'); await settle(700);
-  eq((await page.$$('#caTable tbody tr[data-att]')).length, 1, 'البحث بالاسم');
-  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), page.click('.btn-ca-dl')]);
-  eq(dl.suggestedFilename(), 'contract-signed.png', 'التنزيل بنفس اسم الملف');
+  await page.goto(url + '/app/client-archive'); await page.waitForURL(/\/app\/archive\/clients/); await page.waitForSelector('[data-folder="customer:cu1"]', { timeout: 20000 });
+  await page.click('[data-folder="customer:cu1"]'); await page.waitForSelector('#btnDocAdd'); await page.click('#btnDocAdd'); await page.waitForSelector('#docForm .mbs-tr');
+  await page.click('#docForm .mbs-tr'); await page.click('.mbs-opt:has-text("عقد")');
+  await page.setInputFiles('#docFile', { name: 'contract-signed.png', mimeType: 'image/png', buffer: png() }); await page.click('#docSave');
+  await page.waitForSelector('#docTable tbody tr[data-doc^="CLI-"]'); ok(/contract-signed/.test(await page.innerText('#docTable')), 'المستند في مجلد العميل وعلى العقد');
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.click('#listXlsx')]); ok(/عميل-تجريبي.*\.xlsx$/.test(dl.suggestedFilename()), 'تصدير المجلد Excel', dl.suggestedFilename());
+  await page.goto(url + '/app/client-contracts'); await page.click('.btn-doc-attach'); await page.locator('.doc-attach-modal #attList', { hasText: 'contract-signed.png' }).waitFor({ timeout: 20000 }); ok(true, 'نفس الملف ظاهر على العقد في صفحته');
 
   console.log('[13م.6ح] تقارير الحسابات');
   await page.goto(url + '/app/accounts-reports'); await page.waitForSelector('#arTable', { timeout: 20000 }); await settle(400);

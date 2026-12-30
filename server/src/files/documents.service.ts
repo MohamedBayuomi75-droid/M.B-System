@@ -8,15 +8,15 @@ import { hasPagePermission } from '../authz/effective-permissions';
 import { sharedRows } from '../common/coalesce';
 import { arBase } from '../common/collate';
 import { normAr, smartMatch } from '../common/smart-search';
-import { inProjectScope } from '../data/policy';
 import { DocPrefix, documentPrefix } from './doc-prefix';
 import { DocumentOwners, OwnerRow } from './document-owners';
+import { FolderSource } from './folder-source';
 import {
-  ArchiveOverviewDto, DocumentDto, DocumentListDto, DocumentListQueryDto, DocumentTrashDto, DocumentVersionDto, ExpirySummaryDto, FolderDetailDto, FolderDto, FolderListDto, FolderListQueryDto, FolderSubDto, FolderTargetDto, TrashQueryDto,
+  ArchiveOverviewDto, DocumentDto, DocumentListDto, DocumentListQueryDto, DocumentTrashDto, DocumentVersionDto, ExpirySummaryDto, FolderDetailDto, FolderDto, FolderListDto, FolderListQueryDto, FolderSubDto, FolderTargetDto, HubBoardDto, TrashQueryDto,
   UpdateDocumentDto,
 } from './documents.dto';
 import { daysLeft, EXPIRY_HORIZON_DAYS, ExpiryFilter, ExpiryState, expiryState, inExpiryFilter } from './expiry';
-import { COMPANY_FOLDERS, FolderKind, KIND_COLLECTION, KIND_PAGES, PARTY_SUBS, partySubOf, PREFIX_LABEL, SAFETY_FOLDERS, SECTIONS, sourceLabel } from './folder-rules';
+import { FolderKind, HUB_BOARD, KIND_COLLECTION, KIND_PAGES, PARTY_SUBS, partySubOf, PREFIX_LABEL, SAFETY_FOLDERS, SECTIONS, sourceLabel } from './folder-rules';
 
 interface Row {
   id: string; version_of: string | null; doc_no: string | null; version: number; filename: string; kind: string; size_bytes: string; doc_title: string | null; doc_type: string | null;
@@ -24,7 +24,6 @@ interface Row {
 }
 export interface ExpiringDoc { id: string; root: string; docNo: string | null; prefix: DocPrefix; title: string; owner: string; source: string; expiryDate: string; state: ExpiryState; daysLeft: number }
 interface Doc { r: Row; o: OwnerRow }
-interface Folder { key: string; name: string; code: string }
 const COLS = `id, version_of, doc_no, version, filename, kind, size_bytes, doc_title, doc_type, to_char(issue_date, 'YYYY-MM-DD') AS issue_date,
   to_char(expiry_date, 'YYYY-MM-DD') AS expiry_date, to_char(coalesce(issue_date, (created_at AT TIME ZONE 'Africa/Cairo')::date), 'YYYY-MM-DD') AS doc_date,
   owner_collection, owner_id, created_at, deleted_at, deleted_by`;
@@ -39,7 +38,7 @@ const ownerKey = (c: string, id: string) => `${c}|${id}`;
 /** السجل المركزي: قايمة ومجلدات فوق المرفقات، وكل مستند بيظهر بس لو المستخدم يقدر يقرا سجله الأصلي. */
 @Injectable()
 export class DocumentsService {
-  constructor(@InjectDataSource() private readonly ds: DataSource, private readonly owners: DocumentOwners, private readonly audit: AuditService) {}
+  constructor(@InjectDataSource() private readonly ds: DataSource, private readonly owners: DocumentOwners, private readonly source: FolderSource, private readonly audit: AuditService) {}
 
   /** تحميل السجلات المالكة مرة واحدة لكل مجموعة */
   private async loadOwners(user: AuthUser, rows: Row[]): Promise<Map<string, OwnerRow>> {
@@ -147,44 +146,35 @@ export class DocumentsService {
   /** لوحة الأرشيف: الأقسام المتاحة للمستخدم بعدد المستندات اللي يقدر يفتحها فعلاً */
   async overview(user: AuthUser): Promise<ArchiveOverviewDto> {
     const docs = await this.visible(user, CURRENT);
-    const mine = SECTIONS.filter((x) => (x.page ? hasPagePermission(user.permissions, x.page, 'view') : x.kinds.some((k) => this.canKind(user, k))));
+    const mine = SECTIONS.filter((x) => x.kinds.some((k) => this.canKind(user, k)));
     return { sections: mine.map((x) => ({ id: x.id, prefix: x.prefix, docs: docs.filter((d) => this.inSection(d, x.id)).length })), total: docs.length, trash: (await this.trashed(user)).length };
   }
 
-  /** كل المجلدات التلقائية لنوع معيّن من بيانات النظام نفسها، في نطاق مشروعات المستخدم */
-  private async entities(user: AuthUser, kind: FolderKind): Promise<Folder[]> {
-    if (kind === 'company') return COMPANY_FOLDERS.map((f) => ({ key: `company:${f.id}`, name: f.label, code: '' }));
-    if (kind === 'subcontractor') {
-      const rows: { id: string; code: string; name: string; projects: string[] }[] = await this.ds.query(
-        `SELECT p.id::text AS id, p.code, p.name, ARRAY(SELECT DISTINCT c.project_id FROM subcontractor_contracts c WHERE c.subcontractor_id = p.id) AS projects FROM subcontractors p`);
-      const scope = user.role === 'admin' ? null : user.projectScope;
-      return rows.filter((r) => !scope || r.projects.some((p) => scope.includes(p))).map((r) => ({ key: `subcontractor:${r.id}`, name: r.name, code: r.code })).sort((a, b) => arBase(a.name, b.name));
-    }
-    const collection = KIND_COLLECTION[kind]!;
-    return (await sharedRows(this.ds, collection)).filter((r) => inProjectScope(user, collection, { ...r.data, id: r.id }))
-      .map((r) => { const d = r.data as Record<string, unknown>; return { key: `${kind}:${r.id}`, name: s(d.name) || s(d.typeLabel) || s(d.code) || r.id, code: s(d.code) || s(d.plate) }; })
-      .sort((a, b) => arBase(a.name, b.name));
+  /** لوحة مجلدات يدوية للي يقدر يعدّل فيها */
+  private hubOf(user: AuthUser, kind: FolderKind): HubBoardDto | null {
+    const b = HUB_BOARD[kind];
+    return b && hasPagePermission(user.permissions, `${b.hub}.archive`, 'edit') && user.permissions.editData ? b : null;
   }
 
   async folders(user: AuthUser, q: FolderListQueryDto): Promise<FolderListDto> {
     const kind = q.kind as FolderKind;
     if (!this.canKind(user, kind)) throw denied();
-    const [list, docs] = await Promise.all([this.entities(user, kind), this.visible(user, CURRENT)]);
+    const [list, docs] = await Promise.all([this.source.entities(user, kind), this.visible(user, CURRENT)]);
     const stats = new Map<string, { docs: number; last: string }>();
     for (const d of docs) for (const f of d.o.folders) {
       const x = stats.get(f) ?? { docs: 0, last: '' };
       stats.set(f, { docs: x.docs + 1, last: d.r.doc_date > x.last ? d.r.doc_date : x.last });
     }
-    const needle = q.q?.trim() ?? '';
+    const needle = q.q?.trim() ?? '', old = await this.source.oldFiles(user, kind, list);
     const items: FolderDto[] = list.filter((f) => !needle || smartMatch(`${f.name} ${f.code}`, needle) || normAr(`${f.name} ${f.code}`).includes(normAr(needle)))
-      .map((f) => ({ ...f, docs: stats.get(f.key)?.docs ?? 0, lastDate: stats.get(f.key)?.last ?? null }));
-    return { kind, items };
+      .map((f) => ({ ...f, docs: stats.get(f.key)?.docs ?? 0, lastDate: stats.get(f.key)?.last ?? null, oldFiles: old.get(f.key)?.length ?? 0 }));
+    return { kind, items, create: this.hubOf(user, kind) };
   }
 
   async folder(user: AuthUser, key: string): Promise<FolderDetailDto> {
     const kind = key.split(':')[0] as FolderKind, id = key.slice(kind.length + 1);
     if (!this.canKind(user, kind)) throw denied();
-    const f = (await this.entities(user, kind)).find((x) => x.key === key);
+    const f = (await this.source.entities(user, kind)).find((x) => x.key === key);
     if (!f) throw notFound('المجلد غير موجود');
     const docs = (await this.visible(user, CURRENT)).filter((d) => d.o.folders.includes(key));
     const count = (sub: string) => docs.filter((d) => this.subOf(d, kind) === sub).length;
@@ -205,20 +195,24 @@ export class DocumentsService {
       subs = [{ id: 'papers', label: 'أوراق المقاول', docs: count('papers') }, ...(count('payments') ? [{ id: 'payments', label: 'الدفعات', docs: count('payments') }] : []), ...[...new Set(mine.map((c) => c.project_id))].map((p) => ({ id: p, label: projects.get(p) ?? p, docs: count(p) }))];
       target('subcontractors', id, 'أوراق المقاول', 'papers');
       mine.filter((c) => c.status !== 'ملغي').forEach((c) => target('subcontractor-contracts', c.id, `عقد ${c.code} — ${projects.get(c.project_id) ?? c.project_id}`, c.project_id));
-    } else {
+    } else if (HUB_BOARD[kind]) target(`${HUB_BOARD[kind]!.hub}.archiveFolders`, id, f.name);
+    else {
       subs = (PARTY_SUBS[kind] ?? []).map((x) => ({ ...x, docs: count(x.id) })).filter((x) => x.docs > 0 || x.id === 'papers');
-      if (kind === 'warehouse') {
-        const rec = (await sharedRows(this.ds, 'warehouses.archiveFolders')).find((r) => (r.data as Record<string, unknown>).autoKey === `loc:${id}`);
-        target('warehouses.archiveFolders', rec?.id ?? null, 'أوراق المخزن', 'papers', `loc:${id}`);
+      if (kind === 'warehouse' || kind === 'item') {
+        const autoKey = `${kind === 'item' ? 'item' : 'loc'}:${id}`;
+        const rec = (await sharedRows(this.ds, 'warehouses.archiveFolders')).find((r) => (r.data as Record<string, unknown>).autoKey === autoKey);
+        target('warehouses.archiveFolders', rec?.id ?? null, subs[0].label, 'papers', autoKey);
       } else target(KIND_COLLECTION[kind]!, id, subs[0].label, 'papers');
+      if (kind === 'customer') for (const d of await this.source.customerDocs(id)) target(d.collection, d.id, d.label, d.collection);
     }
-    const allowed = await Promise.all(targets.map((t) => this.canUpload(user, t)));
-    targets = targets.filter((_, i) => allowed[i]);
-    return { ...f, kind, docs: docs.length, subs, targets };
+    const hub = this.hubOf(user, kind);
+    return { key: f.key, name: f.name, code: f.code, kind, docs: docs.length, subs, targets: await this.uploadable(user, targets), oldFiles: (await this.source.oldFiles(user, kind, [f])).get(key) ?? [], manage: hub && { hub: hub.hub, id } };
   }
-  private async canUpload(user: AuthUser, t: FolderTargetDto): Promise<boolean> {
-    if (!t.recordId) return hasPagePermission(user.permissions, 'warehouses.archive', 'edit') && user.permissions.editData;
-    return this.owners.allows(user, t.collection, (await this.owners.load(user, t.collection, [t.recordId])).get(t.recordId), 'write');
+  /** أماكن الرفع اللي صلاحية السجل نفسه بتسمح بيها (كل مجموعة بتتحمّل مرة واحدة) */
+  private async uploadable(user: AuthUser, targets: FolderTargetDto[]): Promise<FolderTargetDto[]> {
+    const rows = new Map<string, Map<string, OwnerRow>>();
+    for (const c of new Set(targets.map((t) => t.collection))) rows.set(c, await this.owners.load(user, c, targets.flatMap((t) => (t.collection === c && t.recordId ? [t.recordId] : []))));
+    return targets.filter((t) => (t.recordId ? this.owners.allows(user, t.collection, rows.get(t.collection)!.get(t.recordId), 'write') : hasPagePermission(user.permissions, 'warehouses.archive', 'edit') && user.permissions.editData));
   }
 
   // ---------------- مستند واحد ----------------

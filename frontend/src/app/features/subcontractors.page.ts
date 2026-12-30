@@ -89,7 +89,7 @@ const micro = (v: unknown): bigint => { const [i, d = ''] = String(v || '0').spl
               <div class="btn-row no-print"><button type="button" class="btn btn-outline btn-sm" id="ptToggle" [disabled]="saving()" (click)="toggle(p)">{{ p.active ? 'إيقاف المقاول' : 'تنشيط المقاول' }}</button></div>
             }
           </div>
-          <div class="tabs">
+          <div class="tk-tabs">
             @for (t of tabs; track t[0]) { <button type="button" class="tab-btn" [class.active]="tab() === t[0]" [attr.data-tab]="t[0]" (click)="setTab(t[0])">{{ t[1] }}</button> }
           </div>
 

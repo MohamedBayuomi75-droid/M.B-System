@@ -20,12 +20,13 @@ const norm = (v: unknown) => String(v ?? '').toLowerCase().replace(/[أإآ]/g, 
   selector: 'app-suggestions',
   imports: [FormsModule],
   template: `
-    <h2 class="page-title">إدارة الاقتراحات</h2>
-    <p class="page-sub">{{ tab === 'categories' ? 'إدارة التصنيفات والمشاريع واقتراحات أصناف وأكواد كل مورد' : tab === 'projects' ? 'مشاريع الفواتير — إضافة وتعديل وحذف' : 'اقتراحات أكواد وأصناف لكل مورد — مربوطة بحقول الفاتورة والمرتجع (الصنف / كود المورد / الكود الداخلي / الوصف)' }}</p>
-    <div class="btn-row" id="sgTabs" style="margin-bottom:14px;flex-wrap:wrap;gap:6px;">
-      <button type="button" class="btn btn-sm" [class.btn-gold]="tab === 'categories'" [class.btn-outline]="tab !== 'categories'" data-tab="categories" (click)="setTab('categories')">التصنيفات</button>
-      <button type="button" class="btn btn-sm" [class.btn-gold]="tab === 'projects'" [class.btn-outline]="tab !== 'projects'" data-tab="projects" (click)="setTab('projects')">المشاريع</button>
-      <button type="button" class="btn btn-sm" [class.btn-gold]="tab === 'items'" [class.btn-outline]="tab !== 'items'" data-tab="items" (click)="setTab('items')">اقتراحات أكواد وأصناف الموردين</button>
+    <div class="page">
+    <div class="page-header"><div><h2 class="page-title">إدارة الاقتراحات</h2>
+    <p class="page-sub">{{ tab === 'categories' ? 'إدارة التصنيفات والمشاريع واقتراحات أصناف وأكواد كل مورد' : tab === 'projects' ? 'مشاريع الفواتير — إضافة وتعديل وحذف' : 'اقتراحات أكواد وأصناف لكل مورد — مربوطة بحقول الفاتورة والمرتجع (الصنف / كود المورد / الكود الداخلي / الوصف)' }}</p></div></div>
+    <div class="tk-tabs" id="sgTabs" role="tablist">
+      <button type="button" role="tab" [class.on]="tab === 'categories'" [attr.aria-selected]="tab === 'categories'" data-tab="categories" (click)="setTab('categories')">التصنيفات</button>
+      <button type="button" role="tab" [class.on]="tab === 'projects'" [attr.aria-selected]="tab === 'projects'" data-tab="projects" (click)="setTab('projects')">المشاريع</button>
+      <button type="button" role="tab" [class.on]="tab === 'items'" [attr.aria-selected]="tab === 'items'" data-tab="items" (click)="setTab('items')">اقتراحات أكواد وأصناف الموردين</button>
     </div>
     @if (error()) { <div class="alert alert-danger" id="sgError">{{ error() }}</div> }
     @if (d(); as d) {
@@ -125,7 +126,9 @@ const norm = (v: unknown) => String(v ?? '').toLowerCase().replace(/[أإآ]/g, 
           </div>
         </div>
       </div>
-    }`,
+    }
+    </div>
+  `,
 })
 export class SuggestionsPage implements OnInit {
   private readonly http = inject(HttpClient);

@@ -141,13 +141,13 @@ body { color-scheme: light; background: var(--mat-sys-surface); color: var(--mat
 
 /* شكل الجداول الموحّد في البرنامج: رأس غامق، صفوف متبادلة، وصف إجمالي. للشاشة بس (الطباعة زي ما هي) */
 @media screen and (min-width: 601px) {
-  .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #arPapers, #arPayments, #sgItems, #sgProjects) { border: 0; border-collapse: separate; border-spacing: 0; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 10px rgba(60, 45, 30, .07); font-variant-numeric: tabular-nums; }
-  .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #arPapers, #arPayments, #sgItems, #sgProjects) thead th { background: #2b2620 !important; color: #fff !important; font-weight: 600; border: 0 !important; padding: 10px 12px; }
-  .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #arPapers, #arPayments, #sgItems, #sgProjects) tbody td, .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #arPapers, #arPayments, #sgItems, #sgProjects) tfoot td { border: 0 !important; border-bottom: 1px solid #f0ebe2 !important; padding: 10px 12px; }
-  .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #arPapers, #arPayments, #sgItems, #sgProjects) tbody tr:nth-child(odd) td { background: #fff !important; }
-  .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #arPapers, #arPayments, #sgItems, #sgProjects) tbody tr:nth-child(even) td { background: #fbf8f3 !important; }
-  .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #arPapers, #arPayments, #sgItems, #sgProjects) tbody tr:hover td { background: #fdf2e9 !important; }
-  .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #arPapers, #arPayments, #sgItems, #sgProjects) tbody tr.total td, .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #arPapers, #arPayments, #sgItems, #sgProjects) tfoot td { background: #fbeade !important; font-weight: 700; }
+  .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #sgItems, #sgProjects) { border: 0; border-collapse: separate; border-spacing: 0; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 10px rgba(60, 45, 30, .07); font-variant-numeric: tabular-nums; }
+  .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #sgItems, #sgProjects) thead th { background: #2b2620 !important; color: #fff !important; font-weight: 600; border: 0 !important; padding: 10px 12px; }
+  .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #sgItems, #sgProjects) tbody td, .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #sgItems, #sgProjects) tfoot td { border: 0 !important; border-bottom: 1px solid #f0ebe2 !important; padding: 10px 12px; }
+  .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #sgItems, #sgProjects) tbody tr:nth-child(odd) td { background: #fff !important; }
+  .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #sgItems, #sgProjects) tbody tr:nth-child(even) td { background: #fbf8f3 !important; }
+  .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #sgItems, #sgProjects) tbody tr:hover td { background: #fdf2e9 !important; }
+  .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #sgItems, #sgProjects) tbody tr.total td, .lx :is(table.data-table, table.tbl, table.ast-table, .table-wrap > table, #invTable, #payTable, #sgItems, #sgProjects) tfoot td { background: #fbeade !important; font-weight: 700; }
 }
 .lx table.data-table.dz-table { width: 100%; }
 .lx table.data-table.dz-table th, .lx table.data-table.dz-table td { text-align: right; }
@@ -322,7 +322,6 @@ $sel: 'select:not([multiple], [size])';
 
 /* فلاتر الفواتير: قايمة الحالة بتتعرض كتبويبات فوق */
 .lx .filters-row > .st-dup { display: none; }
-.lx .inv-status-tabs { margin-bottom: 12px; }
 
 /* ===== البنود 3 و5 و6 و7 و8 (شكل فقط) ===== */
 @media screen {
@@ -399,24 +398,26 @@ html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }
   .lx-root .lx .shell-head .nav.nav-sections { margin-bottom: 8px; }
 }
 
-/* ===== تبويبات الأقسام «تيكت متعلّق في الشريط» (اختيار المستخدم 2026-12-29): الفئات تيكتات نازلة من هيدر الصفحة، والأقسام تحتها صف أصغر، والجدول ظاهر على طول ===== */
-.lx .tk-tabs { min-height: 136px; }
+/* ===== التبويبات «متصلة بالصفحة» (نموذج 21، اختيار المستخدم 2026-12-30): الشريط امتداد لهيدر الصفحة، والتبويب المفتوح بلون الصفحة ونازل عليها. الرموز والعلامات من core/card-dress.ts، والأقسام تحتها صف أصغر ===== */
+.lx .tk-tabs { min-height: 54px; }
 @media screen {
-  .lx-root .lx .shell-body .tk-tabs[data-tabs] { display: flex !important; align-items: flex-start; gap: 12px !important; box-sizing: border-box; min-height: 144px; margin: 0 0 6px !important; padding: 0 16px 10px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: #c9b98f transparent; background: linear-gradient(90deg, #2b2620, #4a3b30) top / 100% 9px no-repeat; }
-  .lx-root .lx .shell-body .tk-tabs[data-tabs] > .board-card { position: relative; display: grid !important; grid-template-columns: 1fr auto auto 1fr; align-content: end; justify-items: center; align-items: center; gap: 4px 9px; flex: 1 0 122px; max-width: 220px; box-sizing: border-box; min-width: 0; min-height: 116px; margin: 0; padding: 25px 8px 10px !important; border: 0 !important; border-radius: 0 0 15px 15px !important; background: #f1e4c2 !important; box-shadow: none !important; color: #2b2620; font-family: inherit; text-align: center; text-decoration: none; cursor: pointer; transform: none !important; }
-  .lx-root .lx .shell-body .tk-tabs[data-tabs] > .board-card::before { content: ''; display: block !important; position: absolute; inset: 5px auto auto calc(50% - 8px); width: 16px; height: 16px; box-sizing: border-box; border: 3px solid #b08a2e; border-radius: 50%; background: #fffdf7; }
-  .lx-root .lx .shell-body .tk-tabs[data-tabs] > .board-card::after { content: ''; grid-area: 1 / 2; width: 36px; height: 36px; border-radius: 10px; background: var(--ic) center / 32px no-repeat; pointer-events: none; }
-  .lx-root .lx .shell-body .tk-tabs[data-tabs] > .board-card:not(:has(> .num))::after { grid-column: 1 / -1; }
-  .lx-root .lx .shell-body .tk-tabs[data-tabs] .num { grid-area: 1 / 3; margin: 0; color: #6b4322; font-size: 23px !important; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; }
-  .lx-root .lx .shell-body .tk-tabs[data-tabs] :is(.lbl, .board-card-title) { grid-column: 1 / -1; margin: 0; color: inherit !important; font-size: 15px !important; font-weight: 800 !important; line-height: 1.4; text-align: center; }
-  .lx-root .lx .shell-body .tk-tabs[data-tabs] .board-card-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 9px; margin: 0; color: #57482a !important; font-size: 12.5px; line-height: 1.45; }
-  .lx-root .lx .shell-body .tk-tabs[data-tabs] .board-card-amt { color: inherit; font-size: 13px; font-weight: 800; }
-  .lx-root .lx .shell-body .tk-tabs[data-tabs] > .board-card.on { min-height: 132px; background: #a34c2c !important; color: #fff; }
-  .lx-root .lx .shell-body .tk-tabs[data-tabs] > .board-card.on .num { color: #ffe3a0; }
-  .lx-root .lx .shell-body .tk-tabs[data-tabs] > .board-card.on .board-card-meta { color: #fff !important; }
-  .lx-root .lx .shell-body .tk-tabs[data-tabs] > .board-card.on::after { background-color: #fff3d3; background-size: 28px; }
-  .lx-root .lx .shell-body .tk-tabs[data-tabs] > .board-card:not(.on):hover { background: #ead8aa !important; }
-  :is(.lx-root .lx .shell-body .tk-tabs[data-tabs], .lx-root .lx .shell-body .tk-secs) > .board-card:focus-visible { outline: 3px solid #b08a2e; outline-offset: -3px; }
+  .lx-root .lx .shell-body .tk-tabs[data-tabs] { --page: #fffdf7; contain: inline-size; display: flex !important; flex-wrap: nowrap; align-items: flex-end; gap: 2px !important; box-sizing: border-box; width: 100%; min-height: 54px; margin: 0 0 16px !important; padding: 8px 20px 0; border: 0 !important; border-radius: 16px; overflow: auto hidden; scrollbar-width: none; background: linear-gradient(90deg, #2b2620, #4a3b30); }
+  .lx-root .lx .shell-body .tk-tabs[data-tabs][data-tabs='joined'] { padding-top: 0; min-height: 46px; border-start-start-radius: 0; border-start-end-radius: 0; }
+  .lx-root .lx .shell-body .tk-tabs[data-tabs]::-webkit-scrollbar { display: none; }
+  .lx-root .lx .shell-body .tk-tabs[data-tabs] > [data-sym] { position: relative; display: inline-flex !important; flex: none; flex-direction: row; align-items: center; justify-content: center; gap: 9px; box-sizing: border-box; width: auto; min-width: 0; max-width: none; height: 46px; min-height: 46px; margin: 0 !important; padding: 0 18px !important; border: 0 !important; border-radius: 12px 12px 0 0 !important; background: transparent !important; box-shadow: none !important; color: #e3d8c5 !important; font-family: inherit; font-size: 14.5px !important; font-weight: 700; line-height: 1.3; white-space: nowrap; text-decoration: none; cursor: pointer; transform: none !important; transition: color .15s, background-color .15s; }
+  .lx-root .lx .shell-body .tk-tabs[data-tabs] > [data-sym]::before { content: '' !important; display: block !important; position: static; order: 0; flex: none; width: 26px; height: 26px; border-radius: 8px; background: #f3ead3 var(--ic) center / 18px no-repeat; }
+  .lx-root .lx .shell-body .tk-tabs[data-tabs] > [data-sym^='letters']::before { display: none !important; }
+  .lx-root .lx .shell-body .tk-tabs[data-tight] { gap: 0 !important; }
+  .lx-root .lx .shell-body .tk-tabs[data-tight] > [data-sym] { gap: 7px; padding: 0 11px !important; }
+  .lx-root .lx .shell-body .tk-tabs[data-tight='2'] > [data-sym]::before { display: none !important; }
+  .lx-root .lx .shell-body .tk-tabs[data-tabs] :is(.lbl, .board-card-title) { order: 1; margin: 0; color: inherit !important; font-size: 14.5px !important; font-weight: 700 !important; line-height: 1.3; }
+  .lx-root .lx .shell-body .tk-tabs[data-tabs] .num { order: 2; min-width: 24px; box-sizing: border-box; margin: 0; padding: 0 6px; border-radius: 6px; background: rgba(255, 255, 255, .14); color: #f3ead3; font-size: 12.5px !important; font-weight: 700; line-height: 21px; text-align: center; font-variant-numeric: tabular-nums; }
+  .lx-root .lx .shell-body .tk-tabs[data-tabs] > [data-sym]:not(:is(.on, .active, .btn-primary, [aria-selected='true'])):hover { background: rgba(255, 255, 255, .08) !important; color: #fff !important; }
+  .lx-root .lx .shell-body .tk-tabs[data-tabs] > :is(.on, .active, .btn-primary, [aria-selected='true']) { z-index: 1; background: var(--page) !important; color: #2b2620 !important; }
+  .lx-root .lx .shell-body .tk-tabs[data-tabs] > :is(.on, .active, .btn-primary, [aria-selected='true'])::after { content: ''; display: block; position: absolute; inset: auto -12px 0; width: auto; height: 12px; pointer-events: none; background: radial-gradient(circle at 0 0, transparent 11.5px, var(--page) 12px) left / 12px 12px no-repeat, radial-gradient(circle at 100% 0, transparent 11.5px, var(--page) 12px) right / 12px 12px no-repeat; }
+  .lx-root .lx .shell-body .tk-tabs[data-tabs] > :is(.on, .active, .btn-primary, [aria-selected='true']) .num { background: #f0e3c2; color: #6b4322; }
+  .lx-root .lx .shell-body .tk-tabs[data-tabs] > [data-sym]:focus-visible { outline: 3px solid #e0b84e; outline-offset: -4px; }
+  .lx-root .lx .shell-body .tk-secs > .board-card:focus-visible { outline: 3px solid #b08a2e; outline-offset: -3px; }
   .lx-root .lx .shell-body .tk-secs { display: flex !important; flex-wrap: wrap; gap: 7px !important; margin: 0 0 14px !important; padding: 0 16px; }
   .lx-root .lx .shell-body .tk-secs > .board-card { display: inline-flex !important; flex-direction: row; align-items: center; gap: 8px; width: auto; height: auto; white-space: nowrap; min-height: 38px; margin: 0; padding: 0 14px !important; border: 0 !important; border-radius: 11px !important; background: #f6ebce !important; box-shadow: none !important; color: #2b2620; font-family: inherit; cursor: pointer; transform: none !important; }
   .lx-root .lx .shell-body .tk-secs .board-card-title { margin: 0; color: inherit; font-size: 14px; font-weight: 700; }
@@ -428,8 +429,8 @@ html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }
   .lx-root .lx .shell-body [data-cards][data-cards='plain'] { background: #f3ecd8; }
 }
 @media screen and (max-width: 640px) {
-  .lx-root .lx .shell-body .tk-tabs[data-tabs] { gap: 9px !important; padding-inline: 10px; }
-  .lx-root .lx .shell-body .tk-tabs[data-tabs] > .board-card { flex-basis: 108px; }
+  .lx-root .lx .shell-body .tk-tabs[data-tabs] { padding-inline: 12px; }
+  .lx-root .lx .shell-body .tk-tabs[data-tabs] > [data-sym] { padding: 0 13px !important; }
   .lx-root .lx .shell-body .tk-secs { flex-wrap: nowrap; padding: 0 10px 4px; overflow-x: auto; scrollbar-width: thin; }
   .lx-root .lx .shell-body .tk-secs > .board-card { flex: none; min-height: 44px; }
 }
@@ -667,7 +668,6 @@ html:has(.lx .modal-overlay) body { padding-inline: 0 !important; padding-right:
   .lx .sp-card.due b.debt { color: var(--debt); }
   .lx .sp-card.due b.credit { color: var(--credit); }
   .lx .sp-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
-  .lx .sp-bar .tabs { margin: 0; }
   .lx .sp-bar .btn-row { margin: 0; gap: 8px; }
   .lx .sp-file { border: 1px solid var(--line); border-radius: 14px; background: #fff; overflow: hidden; }
   .lx .sp-head { display: flex; align-items: center; gap: 14px; padding: 14px 20px; background: linear-gradient(120deg, #2b2620, #4a3b22); }
@@ -1094,7 +1094,7 @@ table .gx-date:not(:focus)::before { right: 8px; }
   .lx .arc-f .input { width: 100%; }
   .lx .arc-search { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin: 0 0 14px; padding: 12px 14px; border: 1px solid #d8cdaf; border-radius: 16px; background: #faf6ea; }
   .lx-root .lx .arc-search > .btn { min-height: 40px; }
-  .lx .arc-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+  .lx .arc-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin: 0 0 10px; } .lx .arc-bar .arc-count { margin: 0; } .lx .arc-grid > .arc-none { grid-column: 1 / -1; }
   .lx .arc-count { margin: 0 0 8px; font-size: 12.5px; font-weight: 700; color: #6b6555; }
   .lx .arc-none { padding: 28px; text-align: center; color: #6b6555; }
 

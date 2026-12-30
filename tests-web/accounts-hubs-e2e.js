@@ -38,7 +38,7 @@ const PW = 'Data#User#2026', DAY = new Date().toISOString().slice(0, 10); // ت�
     console.log('[الذمم والمدفوعات] تبويبات مفتوحة والتبويب في الرابط');
     await page.goto(url + '/app/section/accounts'); await page.click('[data-board="parties"] h3 a'); await page.waitForSelector('#partiesHub #oiTable .oi-pay');
     eq([(await page.innerText('#partiesHub h2')).replace(/^\S+\s/, ''), await page.title()], ['الذمم والمدفوعات (لنا وعلينا)', 'الذمم والمدفوعات (لنا وعلينا)'], 'الاسم واحد في الشاشة والتبويب');
-    eq(await texts('#partiesHub .ah-tabs [role="tab"]'), ['علينا', 'مستحقات الشهر', 'لنا', 'سجل المدفوعات والمقبوضات'], 'التبويبات');
+    eq(await texts('#partiesHub .tk-tabs [role="tab"]'), ['علينا', 'مستحقات الشهر', 'لنا', 'سجل المدفوعات والمقبوضات'], 'التبويبات');
     ok((await page.textContent('#oiTable')).includes('649.50'), 'باقي فاتورة المورد في «علينا»'); await shot('parties-payable');
     await page.click('#oiIn'); await page.waitForURL(/tab=receivable/); await page.waitForSelector('#oiIn[aria-selected="true"]'); ok(true, 'تبويب «لنا»'); await shot('parties-receivable');
     await page.reload(); await page.waitForSelector('#oiIn[aria-selected="true"]'); ok(true, 'التحديث بيفضل على نفس التبويب');

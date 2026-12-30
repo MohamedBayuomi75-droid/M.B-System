@@ -36,7 +36,7 @@ function png() {
   ok((await page.innerText('#attList')).includes('contract-signed.png'), 'المرفق اتسجل من صفحة العقود');
 
   console.log('[13م.7أ] تصدير Excel وطباعة');
-  const pages = ['client-contracts', 'client-accounts', 'client-reports', 'accounts-reports', 'client-archive'];
+  const pages = ['client-contracts', 'client-accounts', 'client-reports', 'accounts-reports'];
   for (const p of pages) {
     await page.goto(url + '/app/' + p); await page.waitForSelector('.pt-xlsx', { timeout: 20000 }); await settle(500);
     ok((await page.$('.pt-print')) !== null, 'زر الطباعة في ' + p);
