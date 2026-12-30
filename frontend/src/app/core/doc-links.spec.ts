@@ -1,4 +1,4 @@
-import { docLink } from './doc-links';
+import { docLink, ledgerLink } from './doc-links';
 
 describe('docLink: from a journal to its document', () => {
   it('opens the document itself, and a reversal opens the same document', () => {
@@ -16,4 +16,27 @@ describe('docLink: from a journal to its document', () => {
     expect(docLink({ sourceType: 'voucher', sourceId: 'j1' })).toEqual({ path: '/accounting/journals', queryParams: { open: 'j1' } });
   });
   it('has nothing to open for a manual journal', () => { expect(docLink({ sourceType: null, sourceId: null })).toBeNull(); });
+  it('knows the dues tab and the person from the accrual itself when there are no party lines', () => {
+    expect(docLink({ sourceType: 'labor-accrual', sourceId: 'employee:emp1:2026-11' })).toEqual({ path: '/worker-dues', queryParams: { kind: 'employees', focus: 'emp1' } });
+    expect(docLink({ sourceType: 'equipment-accrual', sourceId: 'equipment:e7:2026-11' })?.queryParams).toEqual({ kind: 'equipment', focus: 'e7' });
+    expect(docLink({ sourceType: 'labor-accrual', sourceId: 'x', lines: [{ partyType: 'driver', partyId: 'd1' }] })?.queryParams).toEqual({ kind: 'drivers', focus: 'd1' });
+  });
+  it('opens depreciation, asset sales and guarantee movements inside the assets screen', () => {
+    expect(['asset-depreciation', 'asset-disposal', 'guarantee-event'].map((t) => docLink({ sourceType: t, sourceId: 'a1' }))).toEqual([
+      { path: '/accounting/assets', queryParams: { tab: 'assets' } }, { path: '/accounting/assets', queryParams: { tab: 'assets' } }, { path: '/accounting/assets', queryParams: { tab: 'issued' } },
+    ]);
+  });
+});
+
+describe('ledgerLink: from a ledger line to where its figure came from', () => {
+  const all = () => true, only = (...paths: string[]) => (p: string) => paths.includes(p);
+  it('opens the document, and the journal itself for a manual entry or a voucher', () => {
+    expect(ledgerLink({ source: 'supplier-invoice', sourceId: 'i1', journalId: 'j1' }, all)).toEqual({ path: '/supplier-invoices', queryParams: { open: 'i1' } });
+    for (const source of ['manual', 'voucher']) expect(ledgerLink({ source, sourceId: null, journalId: 'j2' }, all)).toEqual({ path: '/accounting/journals', queryParams: { open: 'j2' } });
+  });
+  it('falls back to the journal when the document page is closed for the user, and to nothing when both are', () => {
+    const line = { source: 'labor-accrual', sourceId: 'worker:w1:2026-11', journalId: 'j3' };
+    expect(ledgerLink(line, only('/accounting/journals'))?.queryParams).toEqual({ open: 'j3' });
+    expect(ledgerLink(line, only('/costs'))).toBeNull();
+  });
 });

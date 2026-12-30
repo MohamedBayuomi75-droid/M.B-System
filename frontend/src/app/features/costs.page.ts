@@ -8,9 +8,12 @@ import { Component, computed, inject, OnInit, signal, viewChild } from '@angular
 import { formatCost, formatQty } from '../core/money';
 import { deleteOrCancel } from '../core/cancel-posted';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { DayPipe } from '../core/display.pipes';
+import { DocLink, ledgerLink } from '../core/doc-links';
+import { NavService } from '../core/nav.service';
+import { SourceBarComponent, SourceSum } from './source-bar.component';
 
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
@@ -37,7 +40,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
  */
 @Component({
   selector: 'app-costs',
-  imports: [FormsModule, PageToolsComponent, DocAttachComponent, CostOverviewComponent, CostAnalysisComponent, ExpensesPage, DayPipe, RecordFilesComponent],
+  imports: [FormsModule, PageToolsComponent, DocAttachComponent, CostOverviewComponent, CostAnalysisComponent, ExpensesPage, DayPipe, RecordFilesComponent, RouterLink, SourceBarComponent],
   template: `
     @if (tab() === '__all') {
       <div class="page comp-costs" data-owner="costs">
@@ -56,7 +59,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
           <div id="ledgerPanel" style="border:1px solid var(--line,#ddd);border-radius:10px;padding:12px;margin-bottom:14px;">
             @if (ledger(); as L) {
               <div class="stats-row" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:10px;">
-                @for (c of L.cards; track c.code) { <div class="stat-card" [attr.data-fam]="c.code" style="cursor:pointer;" (click)="ledgerFam(c.code)"><div class="num">{{ cost(c.net) }}</div><div class="lbl">{{ c.code }} — {{ c.name }}</div>@if (c.pendingCount) { <div style="font-size:11px;color:var(--ink-soft);">ملتزم لسه ماترحّلش: {{ cost(c.pendingSum) }}</div> }</div> }
+                @for (c of L.cards; track c.code) { <div class="stat-card" [attr.data-fam]="c.code" style="cursor:pointer;" (click)="ledgerFilter({ family: c.code })"><div class="num">{{ cost(c.net) }}</div><div class="lbl">{{ c.code }} — {{ c.name }}</div>@if (c.pendingCount) { <div style="font-size:11px;color:var(--ink-soft);">ملتزم لسه ماترحّلش: {{ cost(c.pendingSum) }}</div> }</div> }
                 <div class="stat-card"><div class="num" id="ledgerTotal">{{ cost(L.total) }}</div><div class="lbl">إجمالي التكاليف (مرحَّل)</div></div>
               </div>
               <div id="ledgerRecon" style="font-size:12.5px;margin-bottom:8px;" [style.color]="L.reconciliation.balanced ? 'inherit' : 'var(--debt)'">
@@ -64,16 +67,17 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
                 <span class="badge" [class.badge-ok]="L.reconciliation.balanced">{{ L.reconciliation.balanced ? 'متطابقة' : 'فيه فرق' }}</span>
               </div>
               <div id="ledgerExc" style="font-size:12.5px;display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-                <button type="button" class="btn btn-outline btn-sm" id="exNoCenter" (click)="ledgerExc('no-center')">بدون مركز تكلفة: {{ L.exceptions.noCenter.lines }} ({{ cost(L.exceptions.noCenter.net) }})</button>
-                <button type="button" class="btn btn-outline btn-sm" id="exUnalloc" (click)="ledgerExc('unallocated')">غير موزَّع على مشروع: {{ L.exceptions.unallocated.lines }} ({{ cost(L.exceptions.unallocated.net) }})</button>
+                <button type="button" class="btn btn-outline btn-sm" id="exNoCenter" (click)="ledgerFilter({ exception: 'no-center' })">بدون مركز تكلفة: {{ L.exceptions.noCenter.lines }} ({{ cost(L.exceptions.noCenter.net) }})</button>
+                <button type="button" class="btn btn-outline btn-sm" id="exUnalloc" (click)="ledgerFilter({ exception: 'unallocated' })">غير موزَّع على مشروع: {{ L.exceptions.unallocated.lines }} ({{ cost(L.exceptions.unallocated.net) }})</button>
                 <span class="badge" id="exCommit" [title]="L.commitments.note">ملتزم ولسه ماترحّلش (خارج الأرقام): {{ L.commitments.count }} ({{ cost(L.commitments.sum) }})</span>
-                @if (lf.family || lf.exception) { <button type="button" class="btn btn-outline btn-sm" id="exClear" (click)="ledgerExc(''); ledgerFam('')">مسح الفلتر</button> }
+                @if (lf.family || lf.exception || lf.source) { <button type="button" class="btn btn-outline btn-sm" id="exClear" (click)="ledgerFilter(noLf)">مسح الفلتر</button> }
               </div>
+              <app-source-bar id="ledgerSources" [sources]="ledgerSources()" [picked]="lf.source" [fmt]="cost" (pick)="ledgerFilter({ source: $event })" />
               @if (ledgerLines(); as LL) {
                 <div class="table-wrap"><table class="data-table" id="ledgerTable">
                   <thead><tr><th>القيد</th><th>التاريخ</th><th>المصدر</th><th>الحساب</th><th>مركز التكلفة</th><th>الصافي</th><th>البيان</th></tr></thead>
                   <tbody>
-                    @for (x of LL.rows; track $index) { <tr><td>{{ x.journalNumber }}</td><td>{{ x.date | day }}</td><td>{{ x.sourceLabel }}@if (x.docCode) { <div style="font-size:11px;color:var(--ink-soft);">{{ x.docCode }}</div> }</td><td>{{ x.accountCode }} — {{ x.accountName }}</td><td>{{ x.costCenter || '— (بدون)' }}</td><td>{{ cost(x.net) }}</td><td>{{ x.description }}</td></tr> }
+                    @for (x of LL.rows; track $index) { <tr><td>{{ x.journalNumber }}</td><td>{{ x.date | day }}</td><td>@if (srcLink(x); as l) { <a class="lg-src" [routerLink]="l.path" [queryParams]="l.queryParams">{{ x.sourceLabel }}</a> } @else { {{ x.sourceLabel }} }@if (x.docCode) { <div style="font-size:11px;color:var(--ink-soft);">{{ x.docCode }}</div> }</td><td>{{ x.accountCode }} — {{ x.accountName }}</td><td>{{ x.costCenter || '— (بدون)' }}</td><td>{{ cost(x.net) }}</td><td>{{ x.description }}</td></tr> }
                     @empty { <tr><td colspan="7" style="text-align:center;color:var(--ink-soft);">مفيش سطور تكلفة مرحَّلة في الفترة دي</td></tr> }
                   </tbody>
                 </table></div>
@@ -323,7 +327,12 @@ export class CostsPage implements OnInit {
   readonly ledger = signal<P | null>(null);
   readonly ledgerLines = signal<P | null>(null);
   readonly ledgerErr = signal('');
-  lf = { family: '', exception: '', offset: 0 };
+  readonly noLf = { family: '', exception: '', source: '' };
+  lf = { ...this.noLf, offset: 0 };
+  /** الإجمالي المرحَّل متقسّم بالمستند اللي رحّله */
+  readonly ledgerSources = computed<SourceSum[]>(() => (this.ledger()?.['sources'] ?? []).map((s: P) => ({ source: s.source, label: s.label, count: s.lines, sum: s.net })));
+  private readonly nav = inject(NavService);
+  srcLink(x: P): DocLink | null { return ledgerLink(x, (p) => this.nav.canOpen(p)); }
   e: P = {}; lines: Line[] = [];
   newItem = ''; secName = ''; secOld = '';
   private qTimer?: ReturnType<typeof setTimeout>;
@@ -355,19 +364,20 @@ export class CostsPage implements OnInit {
   openComp() { this.tab.set('__all'); void this.loadComp(); }
   async toggleLedger() { this.ledgerOn.set(!this.ledgerOn()); if (this.ledgerOn()) await this.loadLedger(); }
   ledgerEnd(l: P) { return Math.min(l.offset + l.limit, l.total); }
-  ledgerFam(f: string) { this.lf = { ...this.lf, family: f, offset: 0 }; void this.loadLedger(); }
-  ledgerExc(e: string) { this.lf = { ...this.lf, exception: e, offset: 0 }; void this.loadLedger(); }
+  ledgerFilter(f: Partial<typeof this.noLf>) { this.lf = { ...this.lf, ...f, offset: 0 }; void this.loadLedger(); }
   ledgerPage(d: number) { this.lf = { ...this.lf, offset: Math.max(0, this.lf.offset + d * 50) }; void this.loadLedger(); }
   private ledgerSeq = 0;
   async loadLedger() {
     const my = ++this.ledgerSeq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
     let p = new HttpParams(); if (this.cc.from) p = p.set('from', this.cc.from); if (this.cc.to) p = p.set('to', this.cc.to);
-    let lp = p.set('limit', '50').set('offset', String(this.lf.offset)); if (this.lf.family) lp = lp.set('family', this.lf.family); if (this.lf.exception) lp = lp.set('exception', this.lf.exception);
     this.ledgerErr.set('');
     try {
       const d = await firstValueFrom(this.http.get<P>('/api/v1/gl/cost-ledger/summary', { params: p }));
       if (my !== this.ledgerSeq) return;
       this.ledger.set(d);
+      if (this.lf.source && !d['sources'].some((s: P) => s.source === this.lf.source)) this.lf = { ...this.lf, source: '', offset: 0 }; // المصدر المختار مالوش سطور في الفترة الجديدة
+      let lp = p.set('limit', '50').set('offset', String(this.lf.offset));
+      for (const k of ['family', 'exception', 'source'] as const) if (this.lf[k]) lp = lp.set(k, this.lf[k]);
       const l = await firstValueFrom(this.http.get<P>('/api/v1/gl/cost-ledger/lines', { params: lp }));
       if (my === this.ledgerSeq) this.ledgerLines.set(l);
     } catch (err) { if (my !== this.ledgerSeq) return; this.ledger.set(null); this.ledgerErr.set(errorMessage(err, 'تعذر تحميل تكاليف الأستاذ')); }

@@ -22,6 +22,8 @@ export function docLink(j: JournalSource): DocLink | null {
     case 'expense-payment': return j.sourceParentId ? open('/expenses', j.sourceParentId) : { path: '/expenses' };
     case 'asset-acquisition': return open('/accounting/assets');
     case 'asset-payment': return j.sourceParentId ? open('/accounting/assets', j.sourceParentId) : { path: '/accounting/assets' };
+    case 'asset-depreciation': case 'asset-disposal': return { path: '/accounting/assets', queryParams: { tab: 'assets' } };
+    case 'guarantee-event': return { path: '/accounting/assets', queryParams: { tab: 'issued' } };
     case 'expense-general': case 'expense-advance': return focus('/expenses');
     case 'cost': return open('/costs');
     case 'cheque-settlement': return focus('/accounting/treasury', { tab: 'cheques' });
@@ -30,13 +32,21 @@ export function docLink(j: JournalSource): DocLink | null {
     case 'revenue-invoice': return focus('/revenue', { tab: 'other' });
     case 'stock-receipt': case 'stock-issue': case 'stock-adjustment': return focus('/warehouses', { tab: 'movements', q: id });
     case 'worker-payment': case 'labor-accrual': case 'equipment-accrual': {
-      const p = party(Object.keys(DUES_TAB)), kind = p ? DUES_TAB[p.partyType!] : type === 'equipment-accrual' ? 'equipment' : 'workers';
-      return type === 'worker-payment' ? focus('/worker-dues', { kind }) : { path: '/worker-dues', queryParams: { kind } };
+      // رقم الاستحقاق فيه صاحبه: «نوع:رقم:شهر»، فالتبويب والشخص بيتعرفوا حتى من غير سطور القيد
+      const p = party(Object.keys(DUES_TAB)), [k, who] = id.split(':');
+      const kind = DUES_TAB[p?.partyType ?? k] ?? (type === 'equipment-accrual' ? 'equipment' : 'workers'), person = p?.partyId ?? who;
+      return type === 'worker-payment' ? focus('/worker-dues', { kind }) : { path: '/worker-dues', queryParams: person ? { kind, focus: person } : { kind } };
     }
     case 'opening': return { path: '/accounting/opening' };
     case 'year-closing': return { path: '/accounting/periods' };
     default: return null;
   }
+}
+
+/** سطر في الدفتر ← مستنده، وللقيد اليدوي أو سند الصرف والقبض أو لو صفحة المستند مقفولة على المستخدم: القيد نفسه */
+export function ledgerLink(l: { source: string; sourceId?: string | null; journalId: string }, canOpen: (path: string) => boolean): DocLink | null {
+  const journal: DocLink = { path: '/accounting/journals', queryParams: { open: l.journalId } };
+  return [docLink({ sourceType: l.source, sourceId: l.sourceId }), journal].find((x) => x && canOpen(x.path)) ?? null;
 }
 
 /** بعد فتح صفحة بـ `?focus=<id>`: يستنى صف المستند ويعلّم عليه. بترجع false لو ماظهرش */

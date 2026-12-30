@@ -4,6 +4,7 @@ import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Ma
 import { IsMoneyString } from '../common/money.validators';
 import { COST_TYPE_CODES } from './expense-items-rules';
 import { ACCOUNT_TYPES, COST_CENTER_KINDS } from './gl-rules';
+import { SOURCE_PATTERN } from './ledger-source';
 import { PARTY_TYPES } from './parties';
 
 export class CreateAccountDto {
@@ -210,6 +211,7 @@ export class CostLedgerQuery {
 export class CostLedgerLinesQuery extends CostLedgerQuery {
   @ApiPropertyOptional({ description: 'فرع التكلفة 511..517 و521' }) @IsOptional() @IsIn(['511', '512', '513', '514', '515', '516', '517', '521']) family?: string;
   @ApiPropertyOptional({ description: 'no-center = بدون مركز، unallocated = مركز مش مشروع' }) @IsOptional() @IsIn(['no-center', 'unallocated']) exception?: string;
+  @ApiPropertyOptional({ description: 'مصدر واحد من sources في الملخص (manual = قيود يدوية، أو نوع المستند)' }) @IsOptional() @Matches(SOURCE_PATTERN) source?: string;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) offset?: number;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
 }

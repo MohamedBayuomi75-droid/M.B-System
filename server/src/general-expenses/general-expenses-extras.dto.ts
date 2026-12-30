@@ -23,7 +23,7 @@ export class GxRecurringDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) costCenterId?: string;
   @ApiProperty({ enum: PAY_METHOD_CODES }) @IsIn(PAY_METHOD_CODES) payMethod: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) creditAccountId?: string;
-  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) partyName?: string;
+  @ApiPropertyOptional({ description: 'اسم الطرف — إلزامي للدفع الآجل' }) @IsOptional() @IsString() @MaxLength(200) partyName?: string;
 }
 const CODES_DOC = { description: 'بدايات أكواد حسابات البنود مفصولة بفاصلة (مثلاً 6 = المصروفات بس)' };
 export class GxRecurringQuery {

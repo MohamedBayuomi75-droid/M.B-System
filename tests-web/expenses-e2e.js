@@ -3,7 +3,7 @@
 'use strict';
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, eq, ok, soon, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9, projects: [{ id: 'pA', code: 'PRJ-001', name: 'مشروع الشروق', status: 'active' }] };
@@ -36,6 +36,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     const starts = (sel) => page.waitForFunction(([x, c]) => document.querySelector(x)?.textContent.trim().startsWith(c), [sel, code]);
     await page.click(itemBtn); await page.fill('#gxRow1 .mbs-sb input', q); await starts('#gxRow1 .mbs-opt'); await page.click('#gxRow1 .mbs-opt >> nth=0'); await starts(itemBtn); await page.waitForTimeout(100);
   };
+  const goes = (sel) => page.$eval(sel, (a) => a.getAttribute('href').replace(/[0-9a-f]{8}-[0-9a-f-]{27}/, 'ID')); // الرابط رايح فين
   const openTab = async (id) => { await page.click('#expTab-' + id); await page.click('#btnAddGx'); await page.waitForSelector('#gxModal'); };
   const close = () => page.click('#gxModal .modal-close');
 
@@ -63,9 +64,11 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     await asFm('/api/v1/approvals/requests/' + j.approvalRequestId + '/approve', {});
     return asFm('/api/v1/gl/journals/' + j.id + '/post', { rev: (await api('GET', '/api/v1/gl/journals/' + j.id)).body.rev });
   };
+  const ccA = (await api('GET', '/api/v1/general-expenses/options')).body.costCenters.find((c) => c.projectId === 'pA').id;
   const posted = await postJournal('إهلاك الشهر', { accountId: idOf('6311'), costCenterId: cc }, '450.75');
   const funded = await postJournal('تغذية العُهدة', { accountId: a1212.id }, '5000');
-  eq([posted.status, funded.status], [201, 201], 'القيود اترحّلت');
+  const onSite = await postJournal('تكلفة موقع بقيد', { accountId: idOf('5151'), costCenterId: ccA }, '900');
+  eq([posted.status, funded.status, onSite.status], [201, 201, 201], 'القيود اترحّلت');
 
   console.log('[المصروفات] ستة تبويبات من غير أرشيف ولا عُهد ولا ملخص');
   await page.goto(url + '/app/expenses'); await page.waitForSelector('#gxStats', { timeout: 20000 });
@@ -76,6 +79,15 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   ok(row.includes('6311') && row.includes(posted.body.number) && row.includes(shown), 'الإهلاك ظاهر في «الكل» من القيد', row);
   eq(await page.$$eval('#gxTable tr[data-ledger] .gx-view', (x) => x.length), 0, 'للعرض بس');
   ok((await page.innerText('#gxStats')).includes('(1)'), 'محسوب في الكارت');
+  const sources = (box) => page.$$eval(box + ' [data-src]', (x) => x.map((b) => [b.dataset.src, b.getAttribute('aria-pressed'), b.textContent.trim()]));
+  eq(await sources('#gxSources'), [['', 'true', 'الكل'], ['docs', 'false', 'سندات المصروفات (0)0.00'], ['manual', 'false', 'قيد يدوي (1)450.75']], 'الإجمالي متقسّم بمصدره');
+  eq([await page.innerText('#gxTable tr[data-ledger] .gx-src'), await goes('#gxTable tr[data-ledger] .gx-src')], ['قيد يدوي', '/app/accounting/journals?open=ID'], 'السطر مكتوب عليه مصدره وبيفتحه');
+  await page.click('#gxSources [data-src="docs"]');
+  await soon(() => page.evaluate(() => [document.querySelectorAll('#gxTable tr[data-ledger]').length, document.querySelector('#gxSum').textContent.trim()]), [0, '0.00'], 'مصدر واحد: الجدول والكارت بتوعه بس');
+  eq((await sources('#gxSources')).map((x) => x[1]), ['false', 'true', 'false'], 'التقسيم فاضل على الكل');
+  await page.click('#gxSources [data-src="manual"]'); await soon(() => page.textContent('#gxSum').then((x) => x.trim()), '450.75', 'والقيود لوحدها');
+  await page.fill('#gxFrom', '2099-01-01'); await soon(() => sources('#gxSources'), [], 'فترة من غير قيود: رجع للكل');
+  await page.fill('#gxFrom', ''); await soon(async () => (await sources('#gxSources')).map((x) => x[1]), ['true', 'false', 'false'], 'ومفيش مصدر متعلّق');
   await page.click('#btnGxTree'); await page.waitForSelector('#gxTreePanel tr[data-acc="6311"]');
   ok(await page.$('#gxTreeTable tr[data-acc="63"]') && await page.$('#gxTreeTable tr[data-acc="66"]'), '63 و66 في الشجرة');
   eq(await page.$$eval('#gxTable', (x) => x.length), 0, 'الشجرة بدل الجدول');
@@ -117,10 +129,31 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   }
   await page.setViewportSize({ width: 1400, height: 900 });
   await close();
+
+  console.log('[المصروفات] البند اللي ليه شاشة تانية مقفول هنا');
+  const saves = () => page.$$eval('#btnGxSave, #btnGxSaveSend', (x) => x.map((b) => b.disabled));
   await openTab('payroll');
-  await pickItem('6111'); await page.waitForSelector('#gxAutoNote');
-  ok((await page.innerText('#gxAutoNote')).includes('مسيّر الرواتب'), 'تنبيه المسيّر');
+  await page.click(itemBtn); await page.waitForSelector('#gxRow1 .mbs-opt');
+  ok((await page.$$eval('#gxRow1 .mbs-opt', (x) => x.map((o) => o.textContent))).some((x) => x.includes('6111') && x.includes('بيتسجّل من «مستحقات الأفراد والمعدات»')), 'القايمة بتقول البند بيتسجّل منين');
+  await page.click(itemBtn);
+  await pickItem('6111'); await page.waitForSelector('#gxLocked');
+  ok((await page.innerText('#gxLocked')).includes('رواتب الموظفين بتتحسب في «مستحقات الأفراد والمعدات»'), 'السبب مكتوب');
+  eq([await goes('#gxLocked a'), await saves()], ['/app/worker-dues', [true, true]], 'رابط الشاشة الصح، والحفظ مقفول');
+  await pickItem('6112'); await page.waitForSelector('#gxAutoNote');
+  eq([await page.$$eval('#gxLocked', (x) => x.length), await saves()], [0, [false, false]], 'التأمينات مفتوحة بتنبيه');
+  ok((await page.innerText('#gxAutoNote')).includes('حصة الشركة في التأمينات'), 'والتنبيه بيقول ليه');
   await close();
+
+  console.log('[المصروفات] الآجل باسم الطرف');
+  await openTab('office'); await pickItem('6122');
+  await page.fill('#gxDesc', 'اشتراك نت آجل'); await page.fill('#gxAmount', '300'); await page.selectOption('#gxPay', 'credit'); await page.waitForSelector('#gxCredit');
+  await page.selectOption('#gxCredit', idOf('2242'));
+  ok(/الجهة المستفيدة \*/.test(await page.$eval('#gxParty', (x) => x.closest('label').textContent)), 'الخانة عليها نجمة');
+  await page.click('#btnGxSave'); await page.waitForFunction(() => /محتاج اسم الطرف/.test(document.body.textContent)); ok(await page.$('#gxModal'), 'من غير اسم مابيتحفظش');
+  await page.fill('#gxParty', 'شركة الاتصالات');
+  const [owed] = await Promise.all([page.waitForResponse((x) => /\/api\/v1\/general-expenses$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnGxSave')]);
+  eq([owed.status(), bodyOf(owed).partyName], [201, 'شركة الاتصالات'], 'اتحفظ باسمه');
+  await page.waitForSelector('#gxDetail'); await page.click('#gxDetail .modal-close');
   await openTab('tenders');
   await pickItem('6211');
   await page.waitForFunction(() => /المناقصة/.test(document.querySelector('#gxRow2').textContent)); ok(true, 'خانة المناقصة');
@@ -144,10 +177,11 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.waitForSelector('#gxDetail'); await page.click('#gxDetail .modal-close');
 
   console.log('[إدخال مجمّع]');
-  await page.click('#btnGxBatch'); await page.waitForSelector('#gxbModal .gxb-row');
+  await page.click('#expTab-all'); await page.click('#btnGxBatch'); await page.waitForSelector('#gxbModal .gxb-row');
   eq(await page.$$eval('#gxbModal .gxb-project, #gxbModal .gxb-treasury option[value^="sites"]', (x) => x.length), 0, 'من غير مشروع ولا عُهدة في المصروفات');
   ok((await page.textContent('#gxbModal .gxb-treasury')).includes('المتاح'), 'الخزنة برصيدها');
-  await page.selectOption('#gxbModal .gxb-item >> nth=0', { index: 1 });
+  eq(await page.$eval('#gxbModal .gxb-item option[value="' + idOf('6111') + '"]', (o) => [o.disabled, /من «مستحقات الأفراد والمعدات»/.test(o.textContent)]), [true, true], 'البند المقفول ظاهر باسم شاشته ومايتختارش');
+  await page.selectOption('#gxbModal .gxb-item >> nth=0', idOf('6121'));
   await page.fill('#gxbModal .gxb-desc >> nth=0', 'مصروف مجمّع'); await page.fill('#gxbModal .gxb-amount >> nth=0', '75');
   const [bt] = await Promise.all([page.waitForResponse((x) => /general-expenses\/batch$/.test(x.url())), page.click('#btnGxbSave')]);
   eq([bt.status(), bodyOf(bt).created], [201, 1], 'اتحفظ المجمّع');
@@ -155,9 +189,19 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   console.log('[المصاريف الدورية]');
   await page.click('#expTab-recurring'); await page.waitForSelector('#gxRecurringTable');
   ok(await page.$('#btnGxrGen'), 'زرار توليد مسودات الشهر');
+  await page.click('#btnGxrNew'); await page.waitForSelector('#gxrModal');
+  eq([await page.$eval('#gxrAcc option[value="' + idOf('6111') + '"]', (o) => o.disabled), await page.$$eval('#gxrParty', (x) => x.length)], [true, 0], 'البند المقفول مايتكررش');
+  await page.fill('#gxrName', 'إيجار مخزن الأدوات'); await page.selectOption('#gxrAcc', idOf('6121')); await page.fill('#gxrAmt', '700'); await page.fill('#gxrDesc', 'إيجار المخزن');
+  await page.selectOption('#gxrPay', 'credit'); await page.waitForSelector('#gxrParty'); await page.selectOption('#gxrCredit', idOf('2242'));
+  await page.click('#btnGxrSave'); ok(await page.$('#gxrModal'), 'المتكرر الآجل كمان محتاج الطرف');
+  await page.fill('#gxrParty', 'صاحب المخزن');
+  const [rec] = await Promise.all([page.waitForResponse((x) => /\/recurring$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnGxrSave')]);
+  eq([rec.status(), rec.request().postDataJSON().partyName], [201, 'صاحب المخزن'], 'المتكرر اتحفظ باسم الطرف');
+  await page.waitForSelector('#gxRecurringTable tr[data-rec]');
+  await page.click('#gxRecurringTable .gxr-toggle'); await page.waitForFunction(() => /موقوف/.test(document.querySelector('#gxRecurringTable tr[data-rec]').textContent));
   eq((await api('POST', '/api/v1/general-expenses/recurring', { name: 'اشتراك الإنترنت', accountId: idOf('6122'), description: 'اشتراك الإنترنت', amount: '850', dayOfMonth: 1, payMethod: 'cash' })).status, 201, 'مصروف دوري');
-  await page.click('#expTab-all'); await page.click('#expTab-recurring'); await page.waitForSelector('#gxRecurringTable tr[data-rec]');
-  await page.click('#btnGxrGen'); await page.waitForFunction((m) => document.querySelector('#gxRecurringTable tr[data-rec]').textContent.includes(m), shown.split('/').slice(1).join('/'));
+  await page.click('#expTab-all'); await page.click('#expTab-recurring'); await page.waitForFunction(() => document.querySelectorAll('#gxRecurringTable tr[data-rec]').length === 2);
+  await page.click('#btnGxrGen'); await page.waitForFunction((m) => [...document.querySelectorAll('#gxRecurringTable tr[data-rec]')].some((r) => /اشتراك الإنترنت/.test(r.textContent) && r.textContent.includes(m)), shown.split('/').slice(1).join('/'));
   await page.click('#expTab-all'); await page.waitForFunction(() => [...document.querySelectorAll('#gxTable tr[data-gx]')].some((r) => /اشتراك الإنترنت/.test(r.textContent) && /الإدارة العامة/.test(r.cells[4].textContent)));
   ok(true, 'مسودة الشهر اتولّدت على الإدارة العامة');
 
@@ -193,6 +237,10 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await pickItem('5156'); eq(await kinds(), ['مشروع مقاولة', 'التشغيل المشترك'], '5156: مشروع أو المخزن المركزي');
   await pickItem('5211'); eq(await page.$eval('#gxCc', (x) => x.selectedOptions[0].textContent.includes('التشغيل المشترك والمخزن المركزي')), true, 'فرع 521: المشترك لوحده');
   await pickItem('5151'); eq([await kinds(), await page.inputValue('#gxCc')], [['مشروع مقاولة'], ''], 'فرع 515: مشروع بس');
+  for (const [code, to] of [['5111', '/app/warehouses'], ['5141', '/app/subcontractor-certificates'], ['5121', '/app/worker-dues'], ['5136', '/app/accounting/assets']]) { await pickItem(code); await soon(() => goes('#gxLocked a').catch(() => ''), to, 'بند ' + code + ' بيتسجّل من شاشته'); }
+  await pickItem('5132'); await page.waitForSelector('#gxAutoNote'); eq([await goes('#gxAutoNote a'), await saves()], ['/app/fuel-logs', [false, false]], 'الوقود مفتوح بتنبيه');
+  await pickItem('5133'); eq(await page.$$eval('#gxLocked, #gxAutoNote', (x) => x.length), 0, 'والصيانة من غير تنبيه');
+  await pickItem('5151');
   eq(await page.$$eval('#gxPrepaid', (x) => x.length), 0, 'من غير مدفوع مقدماً في التكاليف');
   await page.click('#btnGxDetail'); await page.waitForSelector('#gxModal .gx-line'); await page.click('#btnGxDetail'); await page.waitForSelector('#gxAmount');
   await page.fill('#gxDesc', 'نقل ومشال'); await page.fill('#gxAmount', '300');
@@ -205,7 +253,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.click('#expTab-gx'); await page.waitForFunction(() => document.querySelectorAll('#gxTable tr[data-gx]').length >= 2);
   eq(await page.$$eval('#gxTable tbody tr[data-gx]', (x) => x.map((r) => r.cells[2].textContent.trim()[0]).join('')), '55', 'سندات التكاليف فيها المجموعة 5 بس');
   await page.click('#btnGxBatch'); await page.waitForSelector('#gxbModal .gxb-project');
-  await page.selectOption('#gxbModal .gxb-item >> nth=0', { index: 1 });
+  await page.selectOption('#gxbModal .gxb-item >> nth=0', idOf('5151'));
   await page.fill('#gxbModal .gxb-desc >> nth=0', 'تكلفة مجمّعة'); await page.fill('#gxbModal .gxb-amount >> nth=0', '60');
   await page.click('#btnGxbSave');
   ok(await page.$('#gxbModal'), 'المشروع إلزامي في المجمّع');
@@ -216,7 +264,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   ok(true, 'تكلفة المشاريع في تبويبها');
 
   console.log('[الذمم] سداد تكلفة آجلة من العُهدة');
-  const due = (await api('POST', '/api/v1/general-expenses', { expenseDate: day, description: 'إيجار سقالات', accountId: idOf('5151'), projectId: 'pA', payMethod: 'credit', creditAccountId: idOf('2242'), dueDate: day, docType: 'none', lines: [{ description: 'إيجار سقالات', quantity: '1', unitPrice: '200' }] })).body;
+  const due = (await api('POST', '/api/v1/general-expenses', { expenseDate: day, description: 'إيجار سقالات', accountId: idOf('5151'), projectId: 'pA', partyName: 'مؤسسة السقالات', payMethod: 'credit', creditAccountId: idOf('2242'), dueDate: day, docType: 'none', lines: [{ description: 'إيجار سقالات', quantity: '1', unitPrice: '200' }] })).body;
   const sent = (await api('POST', '/api/v1/general-expenses/' + due.id + '/submit', { rev: due.rev })).body;
   eq((await asFm('/api/v1/general-expenses/' + due.id + '/approve', { rev: sent.rev })).status, 200, 'الآجل اتعتمد');
   await page.goto(url + '/app/receivables'); await page.waitForSelector('#oiTable'); await page.click('#oiOut');
@@ -225,8 +273,13 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const [paid] = await Promise.all([page.waitForResponse((x) => /\/payments$/.test(x.url()) && x.request().method() === 'POST'), page.click('#pwSave:not([disabled])')]);
   eq([paid.status(), paid.request().postDataJSON().payMethod, paid.request().postDataJSON().payAccountId], [201, 'sites', a1212.id], 'اتسدد من العُهدة');
 
-  console.log('[التكاليف من الأستاذ] الرد المتأخر');
+  console.log('[التكاليف من الأستاذ] مصدر كل رقم، والرد المتأخر');
   await page.goto(url + '/app/costs'); await page.click('#btnCostDetail'); await page.click('#btnLedger'); await page.waitForSelector('#ledgerPanel #ledgerTable'); await page.waitForTimeout(500);
+  eq(await sources('#ledgerSources'), [['', 'true', 'الكل'], ['manual', 'false', 'قيد يدوي (1)900.00 ج.م']], 'إجمالي التكاليف متقسّم بمصدره');
+  eq([await page.innerText('#ledgerTable .lg-src'), await goes('#ledgerTable .lg-src')], ['قيد يدوي', '/app/accounting/journals?open=ID'], 'سطر التكلفة بيفتح مصدره');
+  const [lines] = await Promise.all([page.waitForResponse((x) => /cost-ledger\/lines/.test(x.url())), page.click('#ledgerSources [data-src="manual"]')]);
+  eq([new URL(lines.url()).searchParams.get('source'), (await sources('#ledgerSources')).map((x) => x[1])], ['manual', ['false', 'true']], 'والضغط على المصدر بيعرض سطوره');
+  await page.click('#exClear'); await soon(async () => (await sources('#ledgerSources')).map((x) => x[1]), ['true', 'false'], 'ومسح الفلتر بيرجّع الكل');
   await staleReply(page, { name: 'تكاليف الأستاذ: رد فترة قديمة مايكتبش فوق الأحدث', match: '/api/v1/gl/cost-ledger/summary', read: '#ledgerPanel', older: () => page.fill('#ccFrom', '2099-01-01'), newer: () => page.fill('#ccFrom', '') });
 
   console.log('[عرض فقط]');
