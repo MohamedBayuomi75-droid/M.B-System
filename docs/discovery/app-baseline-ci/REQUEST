@@ -167,3 +167,4 @@ Windows: a terracotta band with the page drawing, a white card over it, field na
 Cards inside pages: a brown band joined to the page header, white cards over it, clearer names and a different symbol per card.
 Section boards become ticket tabs above the table, and every dropdown list takes the same look.
 One payment window for every party, a month sheet of wages and dues with group payment, and one row per person in payables.
+Rows of number cards always end full: the shared rule picks the number of cards per row from the strip's own width (projects 5, customers 3+3, supplier file 4+3).

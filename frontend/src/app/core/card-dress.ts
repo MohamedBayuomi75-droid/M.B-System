@@ -6,7 +6,7 @@ import { symbolsFor } from './card-symbols';
  */
 const ROWS = '.lx :is(.stats-row:not(.dashboard-stats), .sc-row, .board-grid:not(.tk-secs), .entity-dept-boards, .oi-grid, .sp-cards)';
 const CARD = ':is(.stat-card, .sc-card, .sp-card, .board-card:not(.arch-folder-card))';
-const NAME = '.lbl, .sc-lbl, .board-card-title, :scope > b + span';
+const NAME = '.lbl, .sc-lbl, .board-card-title, :scope > b + span', NUMBER = '.num, .sc-num, :scope > b';
 const put = (el: HTMLElement, k: string, v: string) => { if (el.dataset[k] !== v) el.dataset[k] = v; };
 
 /** التبويب المختار يفضل باين لو التبويبات أعرض من الشاشة (بيتحرك الصف بس مش الصفحة) */
@@ -31,6 +31,34 @@ export function dressLists() {
   });
 }
 
+/**
+ * كام كارت في صف كل كارت، لو الشريط بيساع من 2 لـ 5 كروت: الصفوف بتفرق كارت واحد بالكتير، فآخر صف مليان زي اللي فوقه (5 كروت في مساحة 4 = 3+2).
+ * الـ CSS بيختار من الأربعة على حسب عرض الشريط نفسه («كام كارت في الصف» في styles.scss).
+ */
+function spread(cards: HTMLElement[]) {
+  for (const fit of [2, 3, 4, 5]) {
+    const rows = Math.ceil(cards.length / fit), base = Math.floor(cards.length / rows), longer = cards.length % rows;
+    cards.forEach((c, i) => c.style.setProperty('--k' + fit, String(i < longer * (base + 1) ? base + 1 : base)));
+  }
+}
+
+/** أطول مبلغ (بالحروف) بيتقري في كارت عرضه نص الموبايل: 125,000,000.00 */
+const HALF_PHONE = 14;
+
+/**
+ * طول الأرقام بالحروف، والـ CSS بيصغّرها لو الكارت أضيق منها («الرقم» في styles.scss): `--len` أطول رقم في الشريط، و`--own` رقم الكارت نفسه.
+ * و`--k1` كام كارت في الصف على الموبايل: كارتين كارتين، والمبلغ الطويل في صف لوحده.
+ */
+function measure(row: HTMLElement, cards: HTMLElement[]) {
+  const put = (e: HTMLElement, name: string, v: number) => { if (e.style.getPropertyValue(name) !== String(v)) e.style.setProperty(name, String(v)); };
+  const len = cards.map((c) => (c.querySelector(NUMBER)?.textContent ?? '').trim().replace(/\s+/g, ' ').length);
+  put(row, '--len', Math.max(...len));
+  for (let i = 0; i < cards.length;) {
+    const k = i + 1 < cards.length && len[i] <= HALF_PHONE && len[i + 1] <= HALF_PHONE ? 2 : 1;
+    for (const end = i + k; i < end; i++) { put(cards[i], '--k1', k); put(cards[i], '--own', len[i]); }
+  }
+}
+
 const svgUrl = (svg: string) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 
 export function dressCards(path = location.pathname) {
@@ -43,7 +71,9 @@ export function dressCards(path = location.pathname) {
     if (row.dataset['cardsSig'] !== sig || cards.some((c) => !c.dataset['sym'])) {
       row.dataset['cardsSig'] = sig;
       symbolsFor(names, path).forEach((s, i) => { cards[i].dataset['sym'] = s.key; cards[i].style.setProperty('--ic', svgUrl(s.svg)); });
+      spread(cards);
     }
+    measure(row, cards);
     const tabs = row.matches('.tk-tabs'), prev = row.previousElementSibling;
     const joined = !!prev && !row.closest('.modal') && (prev.matches('.page-header') || (prev.matches('.page > div, .page > div > div') && !!prev.querySelector(':scope > div > h2.page-title')));
     if (joined) heads.add(prev);

@@ -121,9 +121,8 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
     .oi-done { margin:0 0 12px; padding:8px 12px; border-radius:8px; background:#eaf5ec; color:#1d6b34; }
     .oi-row label { display:flex; gap:6px; align-items:center; white-space:nowrap; }
     .oi-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin-bottom:12px; }
-    /* 6 كروت: صف واحد على الكمبيوتر و3+3 على التابلت، من غير فراغ في آخر الصف */
-    @media screen and (min-width: 1151px) { #oiCards { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; } #oiCards .num { font-size: 20px !important; } }
-    @media screen and (min-width: 641px) and (max-width: 1150px) { #oiCards { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; } }
+    /* الـ 6 كروت في صف واحد على الكمبيوتر، وعلى الأصغر القاعدة المشتركة (3+3) */
+    @media screen and (min-width: 1151px) { #oiCards .stat-card { --k: 6; } }
     .oi-card { cursor:pointer; font:inherit; color:inherit; text-align:start; }
     .oi-card.on { outline:2px solid var(--accent, #2563eb); }
     .oi-late .num { color:var(--debt, #b42318); }

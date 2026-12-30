@@ -42,10 +42,6 @@ type State = 'left' | 'done' | 'all';
     .dm-flt { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
     .dm-flt label { display: grid; gap: 5px; align-content: start; font-size: 12.5px; font-weight: 700; color: #57513f; }
     .dm-flt .input { width: 100%; box-sizing: border-box; }
-    /* 5 كروت: صف واحد على الكمبيوتر، وعلى الأصغر «الباقي عليك» بياخد مكان كارتين فمايبقاش فراغ */
-    @media screen and (min-width: 1151px) { #dmCards { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; } #dmCards .num { font-size: 20px !important; } }
-    @media screen and (min-width: 641px) and (max-width: 1150px) { #dmCards { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; } }
-    @media screen and (max-width: 1150px) { #dmCards .debt { grid-column: span 2; } }
     @media screen and (max-width: 820px) { .dm-cur { display: none; } } /* المليونات تفضل جوه الكارت على التابلت والموبايل */
     .dm-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
     .dm-ck { width: 40px; text-align: center; }

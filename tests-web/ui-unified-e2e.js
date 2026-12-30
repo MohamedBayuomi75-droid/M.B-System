@@ -85,6 +85,27 @@ const range = (n, f) => Array.from({ length: n }, (_, i) => f(i));
   eq([(await t('#rpStats [data-stat="base"]')).trim(), (await t('#rpStats [data-stat="withheld"]')).trim()], ['0.00 ج.م', '0.00 ج.م'], 'أصفار واضحة');
   ok(await page.evaluate(() => { const h = document.querySelector('.page h2.page-title').parentElement.parentElement; return h.contains(document.querySelector('#rpExport')) && h.contains(document.querySelector('#rpPrint')); }), 'التصدير والطباعة جوه الهيدر');
 
+  console.log('[كروت الأرقام] كل صف مليان لآخره، والصفوف متقاربة في العدد');
+  const strips = () => page.evaluate(() => [...document.querySelectorAll('[data-cards]')].filter((c) => c.offsetWidth).map((c) => {
+    const s = getComputedStyle(c), b = c.getBoundingClientRect(), left = b.left + parseFloat(s.paddingLeft), right = b.right - parseFloat(s.paddingRight), by = {};
+    for (const k of c.children) { const r = k.getBoundingClientRect(); if (r.width) (by[Math.round(r.top)] ||= []).push(r); }
+    const rows = Object.values(by), count = rows.map((x) => x.length);
+    return { name: c.id || c.children.length + ' كروت', rows: count.join('+'), uneven: Math.max(...count) - Math.min(...count) > 1, empty: Math.round(Math.max(...rows.map((x) => Math.min(...x.map((r) => r.left)) - left + right - Math.max(...x.map((r) => r.right))))),
+      // عرض النص نفسه مش scrollWidth: الرقم بيخرج من ناحية الشمال والمتصفح مابيحسبهوش
+      out: [...c.children].flatMap((card) => { const n = card.querySelector('.num, .sc-num, :scope > b'); if (!n) return []; const t = document.createRange(); t.selectNodeContents(n); const x = t.getBoundingClientRect(), k = card.getBoundingClientRect(), p = parseFloat(getComputedStyle(card).paddingLeft); return x.width && (x.left < k.left + p - 1 || x.right > k.right - p + 1 || parseFloat(getComputedStyle(n).fontSize) < 13) ? [`${n.textContent.trim()} ${getComputedStyle(n).fontSize}`] : []; }) };
+  }));
+  const WIDTHS = [1366, 1150, 1024, 900, 768, 640, 390], wrong = [], look = {};
+  const check = async (where) => { for (const w of WIDTHS) { await page.setViewportSize({ width: w, height: 760 }); await settle(80); for (const x of await strips()) { if (x.empty > 1 || x.uneven || x.out.length) wrong.push(`${where} ${w}: ${x.name} ${x.rows} فراغ ${x.empty} ${x.out[0] ?? ''}`); if (w === 1366) look[x.name] = x.rows; } } await page.setViewportSize({ width: 1366, height: 760 }); };
+  for (const [route, sel] of [['projects', '#projStats'], ['workers', '#wkCards'], ['customers', '#cusStats'], ['suppliers', '#supList [data-id="su1"]']]) {
+    await page.goto(`${url}/app/${route}`); await page.waitForSelector(sel, { timeout: 20000 }); if (route === 'suppliers') { await page.click(sel); await page.waitForSelector('#supCards[data-cards]'); } await settle(); await check(route);
+  }
+  eq([look.projStats, look.wkCards, look.cusStats, look.supCards], ['5', '4+3', '3+3', '4+3'], 'المشاريع في صف واحد، والعمال وملف المورد 4+3، والعملاء 3+3');
+  // نفس القاعدة على أي عدد كروت من 1 لـ 12 وأي مبلغ لحد المليارات، جوه الصفحة وجوه نافذة
+  await page.evaluate(() => { const sums = ['7', '1,250,000.00 ج.م', '12,500,000.00 ج.م', '125,000,000.00', '1,250,000,000.00 ج.م'], strip = (n) => `<div class="stats-row">${Array.from({ length: n }, (_, i) => `<div class="stat-card"><div class="num">${sums[(n + i) % 5]}</div><div class="lbl">بند ${n}-${i}</div></div>`).join('')}</div>`, all = Array.from({ length: 12 }, (_, i) => strip(i + 1)).join('');
+    const p = document.querySelector('.shell-body'), a = document.createElement('div'); a.innerHTML = all + `<div class="modal" style="position:static">${all}</div>`; p.append(a); });
+  await settle(); await check('أي عدد');
+  eq(wrong, [], 'مفيش فراغ في آخر أي صف، ولا رقم خارج من كارته ولا أصغر من 13px، على 7 مقاسات');
+
   console.log('[متصفح إنجليزي] نفس شكل التاريخ والأرقام');
   const b2 = await browser.browserType().launch({ args: ['--no-sandbox', '--lang=en-US'] }), c2 = await b2.newContext({ viewport: { width: 1280, height: 760 }, locale: 'en-US', storageState: await page.context().storageState() }), en = await c2.newPage();
   await en.goto(`${url}/app/client-certificates`); await en.waitForFunction(() => { const b = document.querySelector('#btnNewCert'); return b && !b.disabled; }, null, { timeout: 20000 }); await en.click('#btnNewCert'); await en.waitForSelector('.modal input[type=date].gx-date');

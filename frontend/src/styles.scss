@@ -436,10 +436,16 @@ html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }
 
 /* ===== لوحات الأقسام وكروت الأرقام (اختيار المستخدم 2026-12-29): شريط بني والكروت البيضا راكبة عليه، اسم الكارت واضح فوق الرقم، ورمز مختلف لكل كارت (core/card-dress.ts) ===== */
 @media screen {
-  .lx-root .lx .shell-body [data-cards] { display: grid !important; grid-template-columns: repeat(auto-fit, minmax(min(212px, 100%), 1fr)) !important; gap: 12px !important; margin: 0 0 16px !important; padding: 14px; border-radius: 20px; background: linear-gradient(90deg, #2b2620, #4a3b30) top / 100% 58px no-repeat, #e9dcbd; }
+  .lx-root .lx .shell-body [data-cards] { --gap: 12px; --pad: 15px; --num: 22px; container: cards / inline-size; display: flex !important; flex-wrap: wrap; gap: var(--gap) !important; margin: 0 0 16px !important; padding: 14px; border-radius: 20px; background: linear-gradient(90deg, #2b2620, #4a3b30) top / 100% 58px no-repeat, #e9dcbd; }
+  /* كام كارت في الصف: على حسب عرض الشريط نفسه (الكارت مايقلش عن 204px)، والأعداد محسوبة في card-dress.ts فمابيفضلش مكان فاضي في آخر صف */
+  .lx-root .lx .shell-body [data-cards] > [data-sym] { --k: var(--k2); --room: calc((100cqi - (var(--k) - 1) * var(--gap)) / var(--k) - 2 * var(--pad)); }
+  .lx-root .lx .shell-body [data-cards][data-cards] > [data-sym] { flex: 1 1 calc((100% - (var(--k) - 1) * var(--gap)) / var(--k) - 1px); }
+  @container cards (min-width: 636px) { .lx-root .lx .shell-body [data-cards] > [data-sym] { --k: var(--k3); } .lx-root .lx .shell-body .sp-cards[data-cards] > [data-sym] { --k: var(--k4); } }
+  @container cards (min-width: 852px) { .lx-root .lx .shell-body [data-cards] > [data-sym] { --k: var(--k4); } }
+  @container cards (min-width: 1068px) { .lx-root .lx .shell-body [data-cards] > [data-sym] { --k: var(--k5); } }
   .lx-root .lx .shell-body [data-cards='joined'] { padding-top: 2px; border-start-start-radius: 0; border-start-end-radius: 0; background-size: 100% 46px; }
   .lx-root .lx .shell-body [data-cards-head][data-cards-head] { margin-bottom: 0 !important; border-end-start-radius: 0; border-end-end-radius: 0; background: linear-gradient(90deg, #2b2620, #4a3b30); box-shadow: none; }
-  .lx-root .lx .shell-body [data-cards] > [data-sym] { position: relative; display: flex !important; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; box-sizing: border-box; min-width: 0; min-height: 96px; margin: 0; padding: 12px 15px 13px !important; border: 0 !important; border-radius: 16px !important; background: #fff !important; box-shadow: 0 3px 10px rgba(74, 56, 20, .16) !important; color: #2b2620; font-family: inherit; text-align: right; }
+  .lx-root .lx .shell-body [data-cards] > [data-sym] { position: relative; display: flex !important; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; box-sizing: border-box; min-width: 0; min-height: 96px; margin: 0; padding: 12px var(--pad) 13px !important; border: 0 !important; border-radius: 16px !important; background: #fff !important; box-shadow: 0 3px 10px rgba(74, 56, 20, .16) !important; color: #2b2620; font-family: inherit; text-align: right; }
   .lx-root .lx .shell-body [data-cards] > [data-sym]::after { content: ''; position: absolute; top: 12px; inset-inline-end: 13px; width: 42px; height: 42px; background: var(--ic) center / contain no-repeat; pointer-events: none; }
   .lx-root .lx .shell-body [data-cards] > [data-sym]::before { display: none !important; }
   .lx-root .lx .shell-body [data-cards] > button[data-sym]:hover { box-shadow: 0 0 0 2px #b08a2e, 0 6px 16px rgba(74, 56, 20, .2) !important; }
@@ -448,8 +454,8 @@ html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }
   .lx-root .lx .shell-body [data-cards] > .stat-key[data-sym] { background: linear-gradient(#fff3d3, #fff3d3) !important; }
   /* الاسم */
   .lx-root .lx .shell-body [data-cards] > [data-sym] :is(.lbl, .sc-lbl, .board-card-title), .lx-root .lx .shell-body [data-cards] > .sp-card[data-sym] > span { order: -1; display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 0 5px; box-sizing: border-box; width: 100%; min-height: 42px; margin: 0 !important; padding: 0; padding-inline-end: 50px; color: #2b2620 !important; font-size: 15px !important; font-weight: 800 !important; line-height: 1.4; text-align: right; }
-  /* الرقم */
-  .lx-root .lx .shell-body [data-cards] > [data-sym] :is(.num, .sc-num), .lx-root .lx .shell-body [data-cards] > .sp-card[data-sym] > b { width: 100%; margin: 3px 0 0; color: #6b4322 !important; font-size: 22px !important; font-weight: 800; line-height: 1.35; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap !important; }
+  /* الرقم: --num، ولو أطول رقم في الشريط (--len من card-dress.ts) مش هيساعه الكارت بيصغر على قده فمايخرجش منه. الحرف بخط 800 أقل من 0.56em */
+  .lx-root .lx .shell-body [data-cards] > [data-sym] :is(.num, .sc-num), .lx-root .lx .shell-body [data-cards] > .sp-card[data-sym] > b { width: 100%; margin: 3px 0 0; color: #6b4322 !important; font-size: min(var(--num), calc(var(--room) / (var(--len, 1) * .56))) !important; font-weight: 800; line-height: 1.35; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap !important; }
   .lx-root .lx .shell-body [data-cards] > :is(.debt, .oi-late)[data-sym] .num, .lx-root .lx .shell-body [data-cards] > .sc-card.warn[data-sym] .sc-num, .lx-root .lx .shell-body [data-cards] > .sp-card[data-sym] > b.debt { color: #9b2c2c !important; }
   .lx-root .lx .shell-body [data-cards] > [data-sym] :is(small, .stat-note, .board-card-meta) { width: 100%; margin: 0; color: #5f5747 !important; font-size: 12.5px; line-height: 1.5; text-align: right; }
   .lx-root .lx .shell-body [data-cards] > [data-sym] .board-card-meta { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 10px; margin-top: 3px; font-size: 13.5px; }
@@ -459,14 +465,17 @@ html .lx-root { --ledger-green: #2b2620; --ledger-green-2: #8f6d12; }
   /* الرمز القديم لقارئ الشاشة بس */
   .lx-root .lx .shell-body [data-cards] > [data-sym] :is(.sc-ico, .board-card-icon) { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
   /* جوه النوافذ: من غير شريط */
-  .lx-root .lx .shell-body .modal [data-cards] { padding: 12px; border-radius: 16px; background: #f3ecd8; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)) !important; }
+  .lx-root .lx .shell-body .modal [data-cards] { container-name: window-cards; padding: 12px; border-radius: 16px; background: #f3ecd8; }
+  @container window-cards (min-width: 564px) { .lx-root .lx .shell-body [data-cards] > [data-sym] { --k: var(--k3); } }
+  @container window-cards (min-width: 756px) { .lx-root .lx .shell-body [data-cards] > [data-sym] { --k: var(--k4); } }
+  @container window-cards (min-width: 948px) { .lx-root .lx .shell-body [data-cards] > [data-sym] { --k: var(--k5); } }
 }
 @media screen and (max-width: 640px) {
-  .lx-root .lx .shell-body [data-cards] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 9px !important; padding: 10px; }
-  .lx-root .lx .shell-body [data-cards] > [data-sym] { padding: 10px 11px !important; }
+  .lx-root .lx .shell-body [data-cards] { --gap: 9px; --pad: 11px; --num: clamp(14px, 4.3vw, 19px); padding: 10px; }
+  .lx-root .lx .shell-body [data-cards] > [data-sym] { padding-block: 10px !important; }
+  @container (max-width: 360px) { .lx-root .lx .shell-body [data-cards] > [data-sym] { --k: var(--k1); --len: var(--own); } }
   .lx-root .lx .shell-body [data-cards] > [data-sym]::after { top: 11px; inset-inline-end: 9px; width: 32px; height: 32px; }
   .lx-root .lx .shell-body [data-cards] > [data-sym] :is(.lbl, .sc-lbl, .board-card-title), .lx-root .lx .shell-body [data-cards] > .sp-card[data-sym] > span { padding-inline-end: 36px; font-size: 13.5px !important; }
-  .lx-root .lx .shell-body [data-cards] > [data-sym] :is(.num, .sc-num), .lx-root .lx .shell-body [data-cards] > .sp-card[data-sym] > b { font-size: clamp(14px, 4.3vw, 19px) !important; }
 }
 
 /* حركة الانتقال بين الصفحات: View Transitions (تلاشي ناعم للقديمة والجديدة). المتصفح اللي مابيدعمهاش بياخد تلاشي الدخول بس */

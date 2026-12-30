@@ -30,6 +30,30 @@ describe('dressCards', () => {
     expect(syms()).toEqual(['helmet', 'wheel', 'sum']);
     expect(document.querySelector('.page-header')!.hasAttribute('data-cards-head')).toBe(true);
   });
+  it('splits the cards into rows that differ by one card at most, for every number that fits in a row', () => {
+    const rows = (n: number, fit: number) => {
+      page(`<div class="stats-row">${card('بند').repeat(n)}</div>`);
+      return [...document.querySelectorAll<HTMLElement>('.stat-card')].map((c) => c.style.getPropertyValue('--k' + fit)).join('');
+    };
+    expect([rows(5, 5), rows(5, 4), rows(5, 2)]).toEqual(['55555', '33322', '22221']);
+    expect([rows(6, 5), rows(7, 5), rows(7, 3)]).toEqual(['333333', '4444333', '3332222']);
+    expect([rows(10, 5), rows(10, 4), rows(1, 5), rows(2, 3)]).toEqual(['5555555555', '4444333333', '1', '22']);
+  });
+  it('tells the strip how long its longest amount is, and follows the amount when it changes', () => {
+    page(`<div class="stats-row"><div class="stat-card"><div class="num">7</div><div class="lbl">عدد</div></div><div class="stat-card"><div class="num"> 12,500,000.00
+      <span>ج.م</span></div><div class="lbl">قيمة</div></div></div><div class="sp-cards"><div class="sp-card"><b>1,250.00</b><span>دفعات</span></div></div>`);
+    const len = (s: string) => document.querySelector<HTMLElement>(s)!.style.getPropertyValue('--len');
+    expect([len('.stats-row'), len('.sp-cards')]).toEqual(['17', '8']);
+    document.querySelectorAll('.num')[1].textContent = '900.00 ج.م'; dressCards();
+    expect(len('.stats-row')).toBe('10');
+  });
+  it('on a phone gives a card with a long amount a row of its own, so its number and the others stay readable', () => {
+    const phone = (...sums: string[]) => { page(`<div class="stats-row">${sums.map((s) => `<div class="stat-card"><div class="num">${s}</div><div class="lbl">عدد</div></div>`).join('')}</div>`);
+      const cards = [...document.querySelectorAll<HTMLElement>('.stat-card')]; return ['--k1', '--own'].map((k) => cards.map((c) => c.style.getPropertyValue(k)).join(' ')); };
+    expect(phone('1', '1', '0', '12,500,000.00 ج.م', '1')).toEqual(['2 2 1 1 1', '1 1 1 17 1']);
+    expect(phone('12,500,000.00', '125,000,000.00', '3')).toEqual(['2 2 1', '13 14 1']);
+    expect(phone('1,250,000.00 ج.م', '7', '8')).toEqual(['1 2 2', '16 1 1']);
+  });
   it('draws symbols in a list of known words only', () => {
     const list = (...x: string[]) => { document.body.innerHTML = `<div class="mbx-lst">${x.map((o) => `<div class="mbx-opt">${o}</div>`).join('')}</div>`; dressLists(); return syms(); };
     expect(list('كل الحالات', 'نشط', 'في إجازة', 'مستقيل', 'على المعاش')).toEqual(['all', 'pulse', 'umbrella', 'exit', 'chair']);
