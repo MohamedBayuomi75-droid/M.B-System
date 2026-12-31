@@ -3,6 +3,7 @@ import { lockedCode } from '../common/code-lock';
 import { randomBytes } from 'node:crypto';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
+import { THRESHOLD_DEFAULTS, thresholdsOf } from '../common/alert-periods';
 import { Money } from '../common/money';
 import { DataService } from '../data/data.service';
 import { canRead, hiddenFields, inProjectScope } from '../data/policy';
@@ -50,7 +51,7 @@ const daysUntil = (today: string, iso: unknown): number | null => {
  * clProjectsOfCustomer/clProjectBelongsTo (helpers.js:60)، وأطوال المصفوفات، وcustomerNotesIssues (core/alerts-center.js:263)
  * بحالة الضمان الفعلية clGuaranteeEffStatus (guarantees.js:26). مقارنة بالدوال القديمة نفسها: tests-merge/phase64.js.
  */
-export function customerSummary(c: Json, id: string, projects: Json[], today: string) {
+export function customerSummary(c: Json, id: string, projects: Json[], today: string, soonDays = THRESHOLD_DEFAULTS.guaranteeSoonDays) {
   const belongs = (p: Json) => (p.customerId ? p.customerId === id : !!(p.customerName || p.customer) && clNormName(p.customerName || p.customer) === clNormName(c.name));
   const len = (k: string) => (Array.isArray(c[k]) ? (c[k] as unknown[]).length : 0);
   const projectsCount = projects.filter(belongs).length;
@@ -62,7 +63,7 @@ export function customerSummary(c: Json, id: string, projects: Json[], today: st
     const st = String(g.status || 'ساري');
     const eff = (st === 'ساري' || st === 'قيد التجديد') && g.expiryDate && String(g.expiryDate) < today ? 'منتهي' : st;
     const d = daysUntil(today, g.expiryDate);
-    if ((eff === 'ساري' || eff === 'قيد التجديد') && d != null && d <= 30) issues.push('ضمان ' + String(g.letterNo || g.id) + (d < 0 ? ' منتهي' : ' ينتهي بعد ' + d + ' يوم'));
+    if ((eff === 'ساري' || eff === 'قيد التجديد') && d != null && d <= soonDays) issues.push('ضمان ' + String(g.letterNo || g.id) + (d < 0 ? ' منتهي' : ' ينتهي بعد ' + d + ' يوم'));
   }
   return { counts: { projects: projectsCount, contracts: len('contracts'), invoices: len('invoices'), workSurveys: len('workSurveys'), boqs: len('boqs') }, issues };
 }
@@ -94,7 +95,7 @@ export class PartiesService {
     if (!canRead(user, 'projects')) return [];
     return (await this.repo.all('projects')).map((r) => ({ ...r.data, id: r.id })).filter((p) => inProjectScope(user, 'projects', p));
   }
-  private customerDto(user: AuthUser, r: PartyRow, projects?: Json[], today?: string) {
+  private customerDto(user: AuthUser, r: PartyRow, projects?: Json[], today?: string, soonDays?: number) {
     const d = r.data; const hidden = hiddenFields(user, CUSTOMERS);
     return {
       id: r.id, code: str(d.code), name: str(d.name), phone: str(d.phone), email: str(d.email), city: str(d.city), category: str(d.category),
@@ -102,7 +103,7 @@ export class PartiesService {
       openingBalance: hidden.includes('openingBalance') ? null : moneyOut(d.openingBalance),
       contacts: Array.isArray(d.contacts) ? d.contacts : [], extraFields: Array.isArray(d.extraFields) ? d.extraFields : [],
       createdAt: str(d.createdAt), updatedAt: str(d.updatedAt), rev: r.rev,
-      ...(projects ? customerSummary(d, r.id, projects, today ?? cairoTodayIso()) : {}),
+      ...(projects ? customerSummary(d, r.id, projects, today ?? cairoTodayIso(), soonDays) : {}),
     };
   }
   private static match(q: string | undefined, fields: unknown[]) {
@@ -127,10 +128,10 @@ export class PartiesService {
   }
   async listCustomers(user: AuthUser, q?: string) {
     this.assertRead(user, CUSTOMERS);
-    const [rows, projects, openingLocked] = await Promise.all([this.repo.all(CUSTOMERS), this.visibleProjects(user), this.repo.openingDate()]);
-    const today = cairoTodayIso();
+    const [rows, projects, openingLocked, settings] = await Promise.all([this.repo.all(CUSTOMERS), this.visibleProjects(user), this.repo.openingDate(), this.repo.settings()]);
+    const today = cairoTodayIso(), soonDays = thresholdsOf(settings).guaranteeSoonDays;
     const items = rows.filter((r) => PartiesService.match(q, [r.data.name, r.data.code, r.data.phone, r.data.email, r.data.city, r.data.taxId]))
-      .map((r) => this.customerDto(user, r, projects, today)).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+      .map((r) => this.customerDto(user, r, projects, today, soonDays)).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
     return { items, total: items.length, all: rows.length, openingLocked };
   }
   async getCustomer(user: AuthUser, id: string) {

@@ -34,6 +34,8 @@ export class PartiesRepository {
     }
     return m;
   }
+  /** مستند الإعدادات (مدد التنبيه) */
+  async settings(): Promise<Record<string, unknown>> { return (await this.ds.query(`SELECT data FROM docs WHERE key = 'settings'`))[0]?.data ?? {}; }
   async clientsSettings(): Promise<Record<string, unknown>> {
     const [r] = await this.ds.query(`SELECT data FROM docs WHERE key = 'clients.settings'`);
     return (r?.data && typeof r.data === 'object') ? r.data : {};

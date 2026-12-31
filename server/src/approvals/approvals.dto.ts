@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsBoolean, IsIn, IsInt, IsOptional, IsString, Length, Matches, MaxLength, Min, ValidateNested } from 'class-validator';
 import { IsMoneyString } from '../common/money.validators';
@@ -30,6 +30,9 @@ export class CreateWorkflowDto {
   @ApiPropertyOptional({ description: 'مرجع اعتماد الإدارة للاستثناء — إلزامي لو أي استثناء من فصل المهام متفعّل (B-04)' }) @IsOptional() @IsString() @Length(3, 300) sodExceptionRef?: string;
   @ApiProperty({ type: [LevelDto], description: 'المستويات بالترتيب (B-03) — مفيش عدد افتراضي' }) @ValidateNested({ each: true }) @Type(() => LevelDto) @ArrayMinSize(1) @ArrayMaxSize(10) levels: LevelDto[];
 }
+
+/** تعديل مسار نوع مستند معروف: نفس المسار من غير النوع (النوع في الرابط) */
+export class PathDto extends OmitType(CreateWorkflowDto, ['documentType'] as const) {}
 
 export class SubmitDto {
   @ApiProperty() @IsString() @Length(1, 62) documentType: string;

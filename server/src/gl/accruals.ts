@@ -1,6 +1,7 @@
 import { memoOn, stableMap } from '../common/coalesce';
 import { Money } from '../common/money';
 import type { PersonOpening } from '../common/person-opening';
+import { idlePercentOf } from '../common/work-rules';
 import { flagsOf, newNet } from '../dailies/dailies-rules';
 import { acrossPerson, attOf, Ctx, employeeRow, equipmentRow, laborRow, supervisorStatement, expenseAmount, costsOf } from '../dues/dues-rules';
 import { toInt } from '../dailies/dailies-rules';
@@ -28,7 +29,7 @@ export function duesCtx(rows: Record<string, { id: string; data: J; rev: number 
   return {
     people, att, empAtt: flat('attendance'), pays: flat('workerPayments'), empPens: flat('employeePenalties'), costs: flat('costs'), expenses: flat('expenses'),
     supExpenses: flat('supervisorExpenses'), eqDaily: flat('equipmentDaily'), payroll: flat('payroll'), settings, departments: flat('departments'),
-    idlePercent: settings.equipmentIdlePercent !== undefined && Number(settings.equipmentIdlePercent) >= 0 ? Number(settings.equipmentIdlePercent) : 50,
+    idlePercent: idlePercentOf(settings),
     flags: memoOn('flags', [rows.workerAttendance || [], rows.workers || [], rows.supervisors || [], rows.drivers || []], () => flagsOf(att, { worker: people.worker, supervisor: people.supervisor, driver: people.driver })),
   };
 }

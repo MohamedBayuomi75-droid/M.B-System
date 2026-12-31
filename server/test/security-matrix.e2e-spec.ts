@@ -18,6 +18,8 @@ const ANY_USER: Record<string, Allowed> = {
   'GET /api/roles': { status: [200], why: 'أسماء الأدوار بس (من غير مستخدمين)' },
   'GET /api/health': { status: [200], why: 'فحص التشغيل' },
   'GET /api/v1/brand': { status: [200], why: 'اسم الشركة بس لترويسة البرنامج (settings.e2e)' },
+  'GET /api/v1/brand/print': { status: [200], why: 'بيانات الشركة اللي بتتطبع على كل ورقة (work-rules-effect.e2e)' },
+  'GET /api/v1/alerts/periods': { status: [200], why: 'مدد التنبيهات: أرقام بس، بتلوّن حالة المستندات في كل الشاشات (work-rules-effect.e2e)' },
   'GET /api/v1/brand/logo': { status: [302], why: 'لوجو الشركة عام (للدخول والطباعة): بيحوّل لملف اللوجو (settings.e2e)' },
   'GET /api/v1/brand/icon.ico': { status: [302], why: 'أيقونة سطح المكتب عامة: بتحوّل لملف الأيقونة (settings.e2e)' },
   'POST /api/auth/change-password': { status: [400], why: 'خدمة ذاتية: محتاجة كلمة المرور الحالية' },

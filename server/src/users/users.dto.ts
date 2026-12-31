@@ -57,6 +57,21 @@ export class UserDto {
   @ApiProperty({ type: String, nullable: true, format: 'date-time' }) lockedUntil: Date | null;
   @ApiProperty({ type: String, nullable: true, format: 'date-time' }) lastLoginAt: Date | null;
   @ApiProperty({ type: String, format: 'date-time' }) createdAt: Date;
+  @ApiProperty({ description: 'التحقق بخطوتين مفعّل' }) twoFactorEnabled: boolean;
+}
+
+export class SessionDto {
+  @ApiProperty() id: string;
+  @ApiProperty() userId: string;
+  @ApiProperty() username: string;
+  @ApiProperty() name: string;
+  @ApiProperty({ enum: ROLE_KEYS }) role: string;
+  @ApiProperty({ type: String, nullable: true }) ip: string | null;
+  @ApiProperty({ type: String, nullable: true }) userAgent: string | null;
+  @ApiProperty({ type: String, format: 'date-time', description: 'آخر تجديد للجلسة' }) lastActivityAt: Date;
+  @ApiProperty({ type: String, format: 'date-time' }) expiresAt: Date;
+  @ApiProperty({ description: 'جلستي اللي شغّال عليها دلوقتي' }) current: boolean;
+  @ApiProperty({ description: 'ينفع أنهيها' }) canRevoke: boolean;
 }
 
 export class MeDto {

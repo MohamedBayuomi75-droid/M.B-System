@@ -1,10 +1,11 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser, RequirePerms } from '../authz/decorators';
 import { Idempotent } from '../common/idempotency';
-import { CreateDocumentTypeDto, CreateWorkflowDto, DecisionDto, SubmitDto } from './approvals.dto';
+import { CreateDocumentTypeDto, CreateWorkflowDto, DecisionDto, PathDto, SubmitDto } from './approvals.dto';
+import { ApprovalsAdminGuard } from './approvals-admin.guard';
 import { ApprovalsService } from './approvals.service';
 
 /** إعداد محرك الاعتمادات — مدير النظام بس. مفيش أي إعداد افتراضي (B-01…B-08). */
@@ -15,10 +16,14 @@ import { ApprovalsService } from './approvals.service';
 export class ApprovalsConfigController {
   constructor(private readonly svc: ApprovalsService) {}
   @Get('document-types') documentTypes() { return this.svc.listDocumentTypes(); }
-  @Post('document-types') @ApiOperation({ summary: 'نوع مستند خاضع للاعتماد (B-01)' })
+  @Get('paths') @ApiOperation({ summary: 'مسارات الاعتماد الثمانية: المسار الشغّال لكل نوع، والتنبيهات' })
+  paths(@CurrentUser() u: AuthUser) { return this.svc.paths(u); }
+  @Put('paths/:code') @UseGuards(ApprovalsAdminGuard) @ApiOperation({ summary: 'حفظ مسار نوع مستند (نسخة جديدة)', description: 'لمدير النظام نفسه بس. الأنواع اللي فصل المهام فيها إلزامي بترفض أي استثناء (422).' })
+  savePath(@Param('code') code: string, @Body() dto: PathDto, @CurrentUser() u: AuthUser, @Req() req: Request) { return this.svc.savePath(code, dto, u, req); }
+  @Post('document-types') @UseGuards(ApprovalsAdminGuard) @ApiOperation({ summary: 'نوع مستند خاضع للاعتماد (B-01)' })
   createDocumentType(@Body() dto: CreateDocumentTypeDto, @CurrentUser() u: AuthUser, @Req() req: Request) { return this.svc.createDocumentType(dto, u, req); }
   @Get('workflows') workflows(@Query('documentType') documentType?: string) { return this.svc.listWorkflows(documentType); }
-  @Post('workflows') @ApiOperation({ summary: 'مسار اعتماد (نسخة جديدة) — المستويات والمعتمدين والنطاق وفصل المهام كلها إلزامية من الإعداد' })
+  @Post('workflows') @UseGuards(ApprovalsAdminGuard) @ApiOperation({ summary: 'مسار اعتماد (نسخة جديدة) — المستويات والمعتمدين والنطاق وفصل المهام كلها إلزامية من الإعداد' })
   createWorkflow(@Body() dto: CreateWorkflowDto, @CurrentUser() u: AuthUser, @Req() req: Request) { return this.svc.createWorkflow(dto, u, req); }
 }
 

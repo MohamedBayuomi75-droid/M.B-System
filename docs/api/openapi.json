@@ -421,6 +421,19 @@
     ],
     "type": "object"
    },
+   "BackupDto": {
+    "properties": {
+     "password": {
+      "description": "كلمة مرور الملف: من غيرها النسخة مابتتفتحش، ومابتتسجّلش في أي مكان",
+      "minLength": 12,
+      "type": "string"
+     }
+    },
+    "required": [
+     "password"
+    ],
+    "type": "object"
+   },
    "BatchActionDto": {
     "properties": {
      "reason": {
@@ -1014,6 +1027,10 @@
      "companyChairman": {
       "type": "string"
      },
+     "companyCommercialRegister": {
+      "description": "رقم السجل التجاري",
+      "type": "string"
+     },
      "companyEmail": {
       "type": "string"
      },
@@ -1023,7 +1040,15 @@
      "companyName": {
       "type": "string"
      },
+     "companyNameEn": {
+      "description": "الاسم الإنجليزي (بيظهر تحت الاسم العربي في الطباعة)",
+      "type": "string"
+     },
      "companyPhone": {
+      "type": "string"
+     },
+     "companyPrintFooter": {
+      "description": "سطر آخر الصفحة المطبوعة",
       "type": "string"
      },
      "companyTaxId": {
@@ -3556,11 +3581,11 @@
       "type": "object"
      },
      "expiry": {
-      "description": "منتهي، أو ينتهي خلال 30 أو 60 يوم",
+      "description": "منتهي، أو قرب، أو في مدة التنبيه المبكر (المدد من الإعدادات)",
       "enum": [
        "expired",
-       "30",
-       "60"
+       "soon",
+       "later"
       ],
       "nullable": true,
       "type": "string"
@@ -3935,19 +3960,19 @@
       "description": "معرّف القسم (نفس فلتر `section`). المستند ممكن يتعدّ في أكتر من قسم: رخصة السائق في الموارد البشرية وفي المعدات",
       "type": "string"
      },
-     "in30": {
+     "later": {
+      "description": "في مدة التنبيه المبكر (بيشمل القريبة)",
       "type": "number"
      },
-     "in60": {
-      "description": "خلال 60 يوم (بيشمل خلال 30)",
+     "soon": {
       "type": "number"
      }
     },
     "required": [
      "id",
      "expired",
-     "in30",
-     "in60"
+     "soon",
+     "later"
     ],
     "type": "object"
    },
@@ -3956,11 +3981,12 @@
      "expired": {
       "type": "number"
      },
-     "in30": {
+     "later": {
+      "description": "في مدة التنبيه المبكر (بيشمل القريبة)",
       "type": "number"
      },
-     "in60": {
-      "description": "خلال 60 يوم (بيشمل خلال 30)",
+     "laterDays": {
+      "description": "مدة التنبيه المبكر من الإعدادات (يوم)",
       "type": "number"
      },
      "sections": {
@@ -3969,15 +3995,24 @@
       },
       "type": "array"
      },
+     "soon": {
+      "type": "number"
+     },
+     "soonDays": {
+      "description": "مدة القريبة من الإعدادات (يوم)",
+      "type": "number"
+     },
      "today": {
       "type": "string"
      }
     },
     "required": [
      "today",
+     "soonDays",
+     "laterDays",
      "expired",
-     "in30",
-     "in60",
+     "soon",
+     "later",
      "sections"
     ],
     "type": "object"
@@ -5643,6 +5678,44 @@
     ],
     "type": "object"
    },
+   "PathDto": {
+    "properties": {
+     "allowSameApproverAcrossLevels": {
+      "default": false,
+      "description": "استثناء: نفس الشخص يعتمد في أكتر من مستوى (B-04: ممنوع افتراضيًا)",
+      "type": "boolean"
+     },
+     "allowSelfApproval": {
+      "default": false,
+      "description": "استثناء: مقدّم الطلب يعتمد مستنده (B-04: ممنوع افتراضيًا)",
+      "type": "boolean"
+     },
+     "amountFrom": {
+      "description": "بداية نطاق القيمة (نص عشري) — من غير = مفتوح",
+      "example": "0.0000",
+      "type": "string"
+     },
+     "amountTo": {
+      "example": "50000.0000",
+      "type": "string"
+     },
+     "levels": {
+      "description": "المستويات بالترتيب (B-03) — مفيش عدد افتراضي",
+      "items": {
+       "$ref": "#/components/schemas/LevelDto"
+      },
+      "type": "array"
+     },
+     "sodExceptionRef": {
+      "description": "مرجع اعتماد الإدارة للاستثناء — إلزامي لو أي استثناء من فصل المهام متفعّل (B-04)",
+      "type": "string"
+     }
+    },
+    "required": [
+     "levels"
+    ],
+    "type": "object"
+   },
    "PayDto": {
     "properties": {
      "advance": {
@@ -7243,6 +7316,80 @@
     ],
     "type": "object"
    },
+   "SessionDto": {
+    "properties": {
+     "canRevoke": {
+      "description": "ينفع أنهيها",
+      "type": "boolean"
+     },
+     "current": {
+      "description": "جلستي اللي شغّال عليها دلوقتي",
+      "type": "boolean"
+     },
+     "expiresAt": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "ip": {
+      "nullable": true,
+      "type": "string"
+     },
+     "lastActivityAt": {
+      "description": "آخر تجديد للجلسة",
+      "format": "date-time",
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "role": {
+      "enum": [
+       "admin",
+       "hr",
+       "viewer",
+       "payroll",
+       "clientsSales",
+       "clientsAccounts",
+       "clientsProjects",
+       "warehouse",
+       "ledgerAccountant",
+       "projectManager",
+       "safetyQuality",
+       "glAccountant",
+       "financeManager",
+       "custom"
+      ],
+      "type": "string"
+     },
+     "userAgent": {
+      "nullable": true,
+      "type": "string"
+     },
+     "userId": {
+      "type": "string"
+     },
+     "username": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "userId",
+     "username",
+     "name",
+     "role",
+     "ip",
+     "userAgent",
+     "lastActivityAt",
+     "expiresAt",
+     "current",
+     "canRevoke"
+    ],
+    "type": "object"
+   },
    "SiteDto": {
     "properties": {
      "address": {
@@ -7522,14 +7669,44 @@
       "minimum": 1,
       "type": "number"
      },
+     "archiveLaterDays": {
+      "description": "التنبيه المبكر لمستندات الأرشيف (يوم)، ومايقلّش عن القريب",
+      "maximum": 730,
+      "minimum": 1,
+      "type": "number"
+     },
+     "archiveSoonDays": {
+      "description": "قرب انتهاء مستندات الأرشيف (يوم)",
+      "maximum": 365,
+      "minimum": 1,
+      "type": "number"
+     },
      "budgetWarnPct": {
       "description": "تحذير الميزانية (% من الميزانية)",
       "maximum": 100,
       "minimum": 50,
       "type": "number"
      },
+     "chequeSoonDays": {
+      "description": "قرب استحقاق الشيك (يوم)",
+      "maximum": 180,
+      "minimum": 1,
+      "type": "number"
+     },
      "docSoonDays": {
       "description": "قرب انتهاء المستندات (يوم)",
+      "maximum": 365,
+      "minimum": 1,
+      "type": "number"
+     },
+     "guaranteeSoonDays": {
+      "description": "قرب انتهاء خطاب الضمان (يوم)",
+      "maximum": 365,
+      "minimum": 1,
+      "type": "number"
+     },
+     "invoiceDueDays": {
+      "description": "مهلة سداد فاتورة المورد اللي مالهاش تاريخ استحقاق (يوم)",
       "maximum": 365,
       "minimum": 1,
       "type": "number"
@@ -9738,6 +9915,10 @@
       ],
       "type": "string"
      },
+     "twoFactorEnabled": {
+      "description": "التحقق بخطوتين مفعّل",
+      "type": "boolean"
+     },
      "username": {
       "type": "string"
      }
@@ -9756,7 +9937,8 @@
      "pages",
      "lockedUntil",
      "lastLoginAt",
-     "createdAt"
+     "createdAt",
+     "twoFactorEnabled"
     ],
     "type": "object"
    },
@@ -9847,10 +10029,44 @@
    },
    "WorkRulesDto": {
     "properties": {
+     "defaultFuelPrice": {
+      "description": "سعر لتر الوقود الافتراضي في يومية المعدة الجديدة. فاضي = مفيش سعر افتراضي",
+      "example": "15.75",
+      "type": "string"
+     },
+     "defaultLeaveDays": {
+      "description": "رصيد الإجازات السنوي للي مالوش رصيد خاص في ملفه (بيسري فورًا)",
+      "maximum": 365,
+      "minimum": 1,
+      "type": "number"
+     },
+     "employeeSalaryMode": {
+      "description": "المرتب الشهري: ثابت، أو بيتخصم منه أيام الغياب (الشهري ÷ أيام العمل)",
+      "enum": [
+       "fixed",
+       "deductAbsence"
+      ],
+      "type": "string"
+     },
+     "equipmentIdlePercent": {
+      "description": "تكلفة يوم توقف المعدة كنسبة من يوميتها",
+      "maximum": 100,
+      "minimum": 0,
+      "type": "number"
+     },
      "from": {
-      "description": "تاريخ السريان: أول يوم في شهر، بعد آخر فترة مقفولة وآخر شهر مستحقات مرحّل",
+      "description": "تاريخ السريان: أول يوم في شهر، بعد آخر فترة مقفولة وآخر شهر مستحقات مرحّل. مطلوب مع القواعد اللي بتغيّر فلوس (أيام العمل، خصم الغياب، نسبة التوقف)",
       "example": "2027-02-01",
       "type": "string"
+     },
+     "leaveExcludeFridays": {
+      "description": "أيام الجمعة مابتتحسبش من الإجازة (بيسري فورًا على الإجازات الجديدة)",
+      "type": "boolean"
+     },
+     "retirementAge": {
+      "maximum": 80,
+      "minimum": 40,
+      "type": "number"
      },
      "rev": {
       "description": "نسخة مستند الإعدادات اللي اتقرت (للتعارض)",
@@ -9864,8 +10080,7 @@
      }
     },
     "required": [
-     "rev",
-     "from"
+     "rev"
     ],
     "type": "object"
    },
@@ -10740,6 +10955,72 @@
     ]
    }
   },
+  "/api/users/sessions": {
+   "get": {
+    "operationId": "UsersController_sessions",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/SessionDto"
+         },
+         "type": "array"
+        }
+       }
+      },
+      "description": ""
+     },
+     "403": {
+      "description": "مفيش صلاحية manageUsers"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "الجلسات المفتوحة لكل المستخدمين",
+    "tags": [
+     "users"
+    ]
+   }
+  },
+  "/api/users/sessions/{id}/revoke": {
+   "post": {
+    "description": "بتسري فورًا. جلسة مستخدم صلاحياته أعلى = لمدير النظام بس.",
+    "operationId": "UsersController_endSession",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": ""
+     },
+     "403": {
+      "description": "مفيش صلاحية manageUsers"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "إنهاء جلسة واحدة",
+    "tags": [
+     "users"
+    ]
+   }
+  },
   "/api/users/{id}": {
    "get": {
     "operationId": "UsersController_get",
@@ -11056,7 +11337,45 @@
     ]
    }
   },
+  "/api/v1/alerts/periods": {
+   "get": {
+    "operationId": "AlertsController_periods",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مدد قرب الانتهاء اللي الشاشات بتعرض بيها (أي مستخدم مسجّل دخول)",
+    "tags": [
+     "v1 alerts"
+    ]
+   }
+  },
   "/api/v1/alerts/thresholds": {
+   "get": {
+    "operationId": "AlertsController_getThresholds",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مدد التنبيه والحدود السارية (المدير أو المدير المالي أو إدارة المستخدمين)",
+    "tags": [
+     "v1 alerts"
+    ]
+   },
    "put": {
     "operationId": "AlertsController_thresholds",
     "parameters": [],
@@ -11128,6 +11447,66 @@
      }
     ],
     "summary": "نوع مستند خاضع للاعتماد (B-01)",
+    "tags": [
+     "v1 approvals: config"
+    ]
+   }
+  },
+  "/api/v1/approvals/config/paths": {
+   "get": {
+    "operationId": "ApprovalsConfigController_paths",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مسارات الاعتماد الثمانية: المسار الشغّال لكل نوع، والتنبيهات",
+    "tags": [
+     "v1 approvals: config"
+    ]
+   }
+  },
+  "/api/v1/approvals/config/paths/{code}": {
+   "put": {
+    "description": "لمدير النظام نفسه بس. الأنواع اللي فصل المهام فيها إلزامي بترفض أي استثناء (422).",
+    "operationId": "ApprovalsConfigController_savePath",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "code",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PathDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حفظ مسار نوع مستند (نسخة جديدة)",
     "tags": [
      "v1 approvals: config"
     ]
@@ -12115,6 +12494,26 @@
      }
     ],
     "summary": "لوجو الشركة (PNG). من غير لوجو مرفوع بيحوّل للوجو الأصلي",
+    "tags": [
+     "v1 settings"
+    ]
+   }
+  },
+  "/api/v1/brand/print": {
+   "get": {
+    "operationId": "BrandController_print",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "بيانات الشركة لترويسة وتذييل المستندات المطبوعة (أي مستخدم مسجّل دخول). الحقول الفاضية مابترجعش",
     "tags": [
      "v1 settings"
     ]
@@ -15787,7 +16186,7 @@
       }
      },
      {
-      "description": "منتهية، أو تنتهي خلال 30 أو 60 يوم (الأقرب انتهاءً الأول). all = كل اللي محتاج تجديد",
+      "description": "expired = منتهية، وsoon = قربت، وlater = التنبيه المبكر (بيشمل القريبة). المدد من الإعدادات، والأقرب انتهاءً الأول. all = كل اللي محتاج تجديد",
       "in": "query",
       "name": "expiry",
       "required": false,
@@ -15795,8 +16194,8 @@
        "enum": [
         "all",
         "expired",
-        "30",
-        "60"
+        "soon",
+        "later"
        ],
        "type": "string"
       }
@@ -15865,7 +16264,7 @@
       "bearer": []
      }
     ],
-    "summary": "المستندات المنتهية واللي تنتهي خلال 30 و60 يوم: العدد لكل قسم من اللي المستخدم يقدر يفتحه بس (التفاصيل من القايمة بفلتر expiry)",
+    "summary": "المستندات المنتهية واللي قربت (المدد من الإعدادات): العدد لكل قسم من اللي المستخدم يقدر يفتحه بس (التفاصيل من القايمة بفلتر expiry)",
     "tags": [
      "v1 documents"
     ]
@@ -27842,6 +28241,26 @@
     ]
    }
   },
+  "/api/v1/settings/company-papers": {
+   "get": {
+    "operationId": "SettingsController_companyPapers",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حالة ورق السجل التجاري والبطاقة الضريبية في أرشيف الشركة (لمن له صلاحية أوراق الشركة)",
+    "tags": [
+     "v1 settings"
+    ]
+   }
+  },
   "/api/v1/settings/custom-fields": {
    "get": {
     "operationId": "CustomFieldsAdminController_all",
@@ -30945,6 +31364,94 @@
     "summary": "صرفات التوريد غير المفوترة لعميل ومشروع لحد تاريخ",
     "tags": [
      "v1 supply"
+    ]
+   }
+  },
+  "/api/v1/system/backup": {
+   "post": {
+    "description": "لمدير النظام بس. واحدة في نفس الوقت (409). بتتسجّل في سجل التدقيق.",
+    "operationId": "SystemController_backup",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BackupDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/octet-stream": {
+        "schema": {
+         "format": "binary",
+         "type": "string"
+        }
+       }
+      },
+      "description": ""
+     },
+     "403": {
+      "description": "مفيش صلاحية manageUsers"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "نسخة كاملة دلوقتي: القاعدة بالمرفقات في ملف مشفّر",
+    "tags": [
+     "v1 system"
+    ]
+   }
+  },
+  "/api/v1/system/numbering/audit": {
+   "get": {
+    "operationId": "SystemController_numberingAudit",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     },
+     "403": {
+      "description": "مفيش صلاحية manageUsers"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "فحص فجوات الترقيم في كل العدّادات",
+    "tags": [
+     "v1 system"
+    ]
+   }
+  },
+  "/api/v1/system/status": {
+   "get": {
+    "operationId": "SystemController_status",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     },
+     "403": {
+      "description": "مفيش صلاحية manageUsers"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حالة النسخ الاحتياطي، والترقيم، وثوابت البرنامج (قراية بس)",
+    "tags": [
+     "v1 system"
     ]
    }
   },

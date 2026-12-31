@@ -391,7 +391,7 @@ describe('11.1 KPI engine', () => {
       up('workers', 'w5', { code: 'WRK-005', name: 'عامل البطاقة السليمة', status: 'active', dailyWage: 200, idCardExpiry: shift(100) }),
     ] })).status).toBe(200);
     const a = await get('/api/v1/alerts');
-    expect(a.thresholds).toEqual({ budgetWarnPct: 90, supplierAgeDays: 90, approvalDays: 3, docSoonDays: 30 });
+    expect(a.thresholds).toEqual({ budgetWarnPct: 90, supplierAgeDays: 90, approvalDays: 3, docSoonDays: 30, archiveSoonDays: 30, archiveLaterDays: 60, guaranteeSoonDays: 30, chequeSoonDays: 7, invoiceDueDays: 30 });
     expect(a.canEditThresholds).toBe(true);
     const by = (rule: string) => (a.rows as R[]).filter((x) => x.rule === rule);
     const K = await kpis();
@@ -431,7 +431,7 @@ describe('11.1 KPI engine', () => {
     expect((await put({ supplierAgeDays: 'x' })).status).toBe(400);
     const s = await put({ budgetWarnPct: 95, supplierAgeDays: 60, approvalDays: 10, docSoonDays: 5 });
     expect(s.status).toBe(200);
-    expect(s.body.thresholds).toEqual({ budgetWarnPct: 95, supplierAgeDays: 60, approvalDays: 10, docSoonDays: 5 });
+    expect(s.body.thresholds).toEqual({ budgetWarnPct: 95, supplierAgeDays: 60, approvalDays: 10, docSoonDays: 5, archiveSoonDays: 30, archiveLaterDays: 60, guaranteeSoonDays: 30, chequeSoonDays: 7, invoiceDueDays: 30 });
     const a = await get('/api/v1/alerts');
     const keys = (rule: string) => (a.rows as R[]).filter((x) => x.rule === rule).map((x) => x.key).sort();
     expect(keys('supplier-age')).toEqual(['supplier-age:i2', 'supplier-age:i3']);
@@ -446,13 +446,14 @@ describe('11.1 KPI engine', () => {
     expect((au.rows as R[]).every((x) => x.entityId === 'settings' && x.entityLabel === 'الإعدادات والقوائم')).toBe(true);
     expect((au.rows as R[]).some((x) => x.fields.includes('alertSupplierAgeDays') && x.username === 'admin')).toBe(true);
     expect((au.rows as R[]).some((x) => x.fields.includes('alertApprovalDays') && x.username === 'kp_r7_fm')).toBe(true);
-    expect((await put({ budgetWarnPct: 90, supplierAgeDays: 90, approvalDays: 3, docSoonDays: 30 })).body.thresholds).toEqual({ budgetWarnPct: 90, supplierAgeDays: 90, approvalDays: 3, docSoonDays: 30 });
+    expect((await put({ budgetWarnPct: 90, supplierAgeDays: 90, approvalDays: 3, docSoonDays: 30 })).body.thresholds).toEqual({ budgetWarnPct: 90, supplierAgeDays: 90, approvalDays: 3, docSoonDays: 30, archiveSoonDays: 30, archiveLaterDays: 60, guaranteeSoonDays: 30, chequeSoonDays: 7, invoiceDueDays: 30 });
   });
 
   it('11.7 alerts permissions: a rule is available only when its source screens open; scope applies', async () => {
     const SRC: Record<string, string[][]> = {
       budget: [['/api/v1/projects', '/api/v1/project-cost']], 'supplier-age': [['/api/v1/supplier-invoices']], approval: [['/api/v1/approvals/inbox']],
       'project-steps': [['/api/v1/projects']], 'field-item': [['/api/v1/field-items']], 'stock-min': [['/api/v1/warehouses']], 'equip-doc': [['/api/v1/equipment']], 'cheque-due': [['/api/v1/cheques/pending?direction=in']],
+    'invoice-due': [['/api/v1/supplier-invoices']], guarantee: [['/api/v1/client-guarantees']],
       'person-doc': [['/api/v1/workers'], ['/api/v1/supervisors'], ['/api/v1/drivers'], ['/api/v1/employees']], document: [['/api/v1/documents/expiry']],
     };
     for (const [name, role, extra] of [['kp_r7_wh', 'warehouse', {}], ['kp_r7_gl', 'glAccountant', {}], ['kp_r7_pm', 'projectManager', { projectScope: ['pC'] }], ['kp_r7_hr', 'hr', {}]] as [string, string, R][]) {

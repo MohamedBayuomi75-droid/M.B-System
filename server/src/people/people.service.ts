@@ -4,7 +4,8 @@ import { randomBytes } from 'node:crypto';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { DUP_TEXT, findEntityDuplicates } from '../common/person-duplicates';
-import { workDaysAt } from '../common/work-rules';
+import { docSoonDays } from '../common/alert-periods';
+import { defaultLeaveDays, workDaysAt } from '../common/work-rules';
 import type { RecordChangeDto } from '../data/data.dto';
 import { DataService } from '../data/data.service';
 import { LeavesService } from '../leaves/leaves.service';
@@ -48,7 +49,7 @@ export class PeopleService {
       this.repo.doc('settings', em), this.repo.doc('requiredDocsByKind', em), this.repo.doc('requiredDocsEmpty', em)]);
     const flat = (xs: Row[]) => xs.map((r) => ({ ...r.data, id: r.id }));
     return {
-      today: cairoTodayIso(), soonDays: Number(settings.alertSoonDays) > 0 ? Number(settings.alertSoonDays) : 30,
+      today: cairoTodayIso(), soonDays: docSoonDays(settings as Record<string, unknown>),
       departments: flat(departments), supervisors: flat(supervisors), leaves: flat(leaves), personDocuments: flat(personDocuments),
       requiredDocsByKind: reqDocs as Record<string, J[]>, requiredDocsEmpty: reqEmpty as Record<string, boolean>,
       workDaysPerMonth: workDaysAt(settings as Record<string, unknown>, cairoTodayIso()), raw: { departments },
@@ -120,7 +121,7 @@ export class PeopleService {
     return {
       nextCode: nextCode(LABEL[kind].code, rows.map((r) => r.data)), today: cairoTodayIso(), statuses: EMPLOYEE_STATUS, contractTypes: CONTRACT_TYPE_OPTS,
       licenseGrades: ['درجة أولى', 'درجة ثانية', 'درجة ثالثة', 'رخصة شخصية'], hiddenFields: hiddenFields(u, coll),
-      ...(kind === 'employee' ? { employmentTypes: EMPLOYMENT_TYPES, insuranceStatuses: INSURANCE_STATUS_OPTS, defaultLeaveDays: (await this.repo.doc('settings')).defaultLeaveDays || 21 } : {}),
+      ...(kind === 'employee' ? { employmentTypes: EMPLOYMENT_TYPES, insuranceStatuses: INSURANCE_STATUS_OPTS, defaultLeaveDays: defaultLeaveDays((await this.repo.doc('settings')) as Record<string, unknown>) } : {}),
     };
   }
 

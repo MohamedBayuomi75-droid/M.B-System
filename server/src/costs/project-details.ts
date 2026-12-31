@@ -5,6 +5,7 @@
  */
 import { firstById } from '../common/indexed';
 import { Money } from '../common/money';
+import { idleAt } from '../common/work-rules';
 import { newNet, ownerOf, toInt } from '../dailies/dailies-rules';
 import { daysCredit } from '../dailies/dailies-rules';
 import { newCost } from '../equipment/equipment-rules';
@@ -42,7 +43,7 @@ export function projectLedger(c: CostCtx, name: string, from?: string, to?: stri
     if (amount === '0' && !daysCredit(a)) continue;
     ledger.push({ date: s(a.date), type: 'labor', who: who(attKind(a), attPerson(a)), kind: attKind(a), refId: attPerson(a), status: a.status || 'present', days: daysCredit(a), note: s(a.notes), amount });
   }
-  for (const d of mine(c.eqDaily)) ledger.push({ date: s(d.date), type: 'equip', who: who('equipment', d.equipmentId), kind: 'equipment', days: Number(d.days) || 0, hours: Number(d.hours) || 0, note: Number(d.fuelLiters) ? `وقود ${Number(d.fuelLiters)} ل` : '', amount: money(newCost(d, eqById.get(d.equipmentId), c.idlePercent)) });
+  for (const d of mine(c.eqDaily)) ledger.push({ date: s(d.date), type: 'equip', who: who('equipment', d.equipmentId), kind: 'equipment', days: Number(d.days) || 0, hours: Number(d.hours) || 0, note: Number(d.fuelLiters) ? `وقود ${Number(d.fuelLiters)} ل` : '', amount: money(newCost(d, eqById.get(d.equipmentId), idleAt(c.idlePercent, d.date))) });
   for (const f of mine(c.fuelLogs)) ledger.push({ date: s(f.date), type: 'fuel', who: who('equipment', f.equipmentId), kind: 'equipment', note: [Number(f.liters) ? `${Number(f.liters)} لتر` : '', s(f.notes)].filter(Boolean).join(' — '), amount: money(String(toInt(f.cost))) });
   for (const l of mine(c.equipmentLogs)) ledger.push({ date: s(l.date), type: 'maint', who: who('equipment', l.equipmentId), kind: 'equipment', note: [s(l.type) || 'صيانة', s(l.notes)].filter(Boolean).join(' — '), amount: money(String(toInt(l.cost))) });
   for (const pd of mine(c.projectDaily)) ledger.push({ date: s(pd.date), type: 'daily', who: '', kind: '', note: [`عمالة ${toInt(pd.laborCost)} · معدات ${toInt(pd.equipCost)} · وقود ${toInt(pd.fuelCost)}`, s(pd.notes)].filter(Boolean).join(' — '), amount: sum([toInt(pd.laborCost), toInt(pd.equipCost), toInt(pd.fuelCost)]) });
@@ -106,7 +107,7 @@ export function projectMembers(c: CostCtx, transfers: J[], name: string, rows: {
     return [{
       id, name: String(q.name || q.code || ''), code: String(q.code || ''), join: j.join, current: j.current,
       days: round(used.reduce((n, d) => n + (Number(d.days) || (Number(d.hours) ? Number(d.hours) / 8 : 0)), 0)),
-      cost: sum(used.map((d) => m(Money.zero().plus(newCost(d, q, c.idlePercent) as unknown as string)))),
+      cost: sum(used.map((d) => m(Money.zero().plus(newCost(d, q, idleAt(c.idlePercent, d.date)) as unknown as string)))),
     }];
   }).sort((a, b) => ar(a.name, b.name));
 

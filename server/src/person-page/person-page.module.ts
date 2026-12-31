@@ -8,6 +8,7 @@ import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { CurrentUser } from '../authz/decorators';
 import { sharedRows } from '../common/coalesce';
+import { docSoonDays } from '../common/alert-periods';
 import { workDaysAt } from '../common/work-rules';
 import { DataModule } from '../data/data.module';
 import { DataService } from '../data/data.service';
@@ -65,7 +66,7 @@ export class PersonPageService {
     const flat = async (c: string) => (await sharedRows(this.ds, c)).map((r) => ({ ...r.data, id: r.id }));
     const [departments, supervisors, leaves, personDocuments, settings, reqDocs, reqEmpty] = await Promise.all([
       flat('departments'), flat('supervisors'), flat('leaves'), flat('personDocuments'), doc('settings'), doc('requiredDocsByKind'), doc('requiredDocsEmpty')]);
-    return { today: cairoTodayIso(), soonDays: Number(settings.alertSoonDays) > 0 ? Number(settings.alertSoonDays) : 30, departments, supervisors, leaves, personDocuments,
+    return { today: cairoTodayIso(), soonDays: docSoonDays(settings as Record<string, unknown>), departments, supervisors, leaves, personDocuments,
       requiredDocsByKind: reqDocs as Record<string, J[]>, requiredDocsEmpty: reqEmpty as Record<string, boolean>, workDaysPerMonth: workDaysAt(settings as Record<string, unknown>, cairoTodayIso()) };
   }
   /** السجل بنفس قراية صفحة القايمة: الصلاحية والنطاق والحقول المحمية */

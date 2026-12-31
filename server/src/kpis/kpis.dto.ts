@@ -42,4 +42,9 @@ export class ThresholdsDto {
   @ApiPropertyOptional({ minimum: 1, maximum: 3650, description: 'عمر مستحق المورد (يوم)' }) @IsOptional() @IsInt() @Min(1) @Max(3650) supplierAgeDays?: number;
   @ApiPropertyOptional({ minimum: 1, maximum: 365, description: 'تأخير طلب الاعتماد (يوم)' }) @IsOptional() @IsInt() @Min(1) @Max(365) approvalDays?: number;
   @ApiPropertyOptional({ minimum: 1, maximum: 365, description: 'قرب انتهاء المستندات (يوم)' }) @IsOptional() @IsInt() @Min(1) @Max(365) docSoonDays?: number;
+  @ApiPropertyOptional({ minimum: 1, maximum: 365, description: 'قرب انتهاء مستندات الأرشيف (يوم)' }) @IsOptional() @IsInt() @Min(1) @Max(365) archiveSoonDays?: number;
+  @ApiPropertyOptional({ minimum: 1, maximum: 730, description: 'التنبيه المبكر لمستندات الأرشيف (يوم)، ومايقلّش عن القريب' }) @IsOptional() @IsInt() @Min(1) @Max(730) archiveLaterDays?: number;
+  @ApiPropertyOptional({ minimum: 1, maximum: 365, description: 'قرب انتهاء خطاب الضمان (يوم)' }) @IsOptional() @IsInt() @Min(1) @Max(365) guaranteeSoonDays?: number;
+  @ApiPropertyOptional({ minimum: 1, maximum: 180, description: 'قرب استحقاق الشيك (يوم)' }) @IsOptional() @IsInt() @Min(1) @Max(180) chequeSoonDays?: number;
+  @ApiPropertyOptional({ minimum: 1, maximum: 365, description: 'مهلة سداد فاتورة المورد اللي مالهاش تاريخ استحقاق (يوم)' }) @IsOptional() @IsInt() @Min(1) @Max(365) invoiceDueDays?: number;
 }

@@ -5,11 +5,13 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { BrandService } from '../core/brand.service';
+import { identityLine, identitySignatures } from '../core/company-identity';
 import { downloadShortcutInstaller } from '../core/desktop-shortcut';
 import { LegacyNavSection } from '../core/legacy-nav';
 import { NavService } from '../core/nav.service';
 import { SessionService } from '../core/session.service';
 import { UiEnhancer } from '../core/ui-enhancer.service';
+import { AskHostComponent } from './ask-host.component';
 import { GlobalSearchComponent } from './global-search.component';
 import { NotificationsBellComponent } from './notifications-bell.component';
 
@@ -23,7 +25,7 @@ const ROLE_LABEL: Record<string, string> = { admin: 'مدير', hr: 'موارد 
  */
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, NotificationsBellComponent, GlobalSearchComponent],
+  imports: [RouterOutlet, RouterLink, NotificationsBellComponent, GlobalSearchComponent, AskHostComponent],
   template: `
     <div class="lx-root" [class]="'lx-root ' + bodyClass()" [class.density-compact]="density() === 0" [class.density-wide]="density() === 2">
       <div class="lx"><div class="app shell-head">
@@ -63,18 +65,32 @@ const ROLE_LABEL: Record<string, string> = { admin: 'مدير', hr: 'موارد 
       </div></div>
       <div [class.lx]="skin()"><div class="app shell-body" [style.zoom]="zoom()">
         @if (brand.company()) {
-          <div class="print-brand" aria-hidden="true"><img [src]="brand.logoUrl()" alt="" /><div><b>{{ brand.company() }}</b><span dir="ltr">M.B System</span></div></div>
+          <div class="print-brand" aria-hidden="true"><img [src]="brand.logoUrl()" alt="" /><div><b>{{ brand.company() }}</b><span dir="ltr">{{ brand.print().companyNameEn || 'M.B System' }}</span></div>
+            @if (coLine().length) { <div class="print-co">@for (x of coLine(); track x.label) { <span>{{ x.label }}: <bdi [attr.dir]="x.ltr ? 'ltr' : null">{{ x.value }}</bdi></span> }</div> }</div>
         }
         <router-outlet />
+        @if (brand.company() && (coSigs().length || brand.print().companyPrintFooter)) {
+          <div class="print-foot" aria-hidden="true">
+            @if (coSigs().length) { <div class="print-sigs">@for (s of coSigs(); track s.title) { <div>{{ s.title }}<b>{{ s.name }}</b></div> }</div> }
+            @if (brand.print().companyPrintFooter; as f) { <p>{{ f }}</p> }
+          </div>
+        }
+        <app-ask-host />
       </div></div>
     </div>`,
   styles: [`
-    .print-brand { display: none; }
+    .print-brand, .print-foot { display: none; }
     @media print {
       .print-brand { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; padding-bottom: 6px; border-bottom: 2px solid #999; }
       .print-brand img { width: 44px; height: 44px; object-fit: contain; }
       .print-brand b { display: block; font-size: 17px; }
       .print-brand span { display: block; font-size: 11px; color: #555; }
+      .print-co { margin-inline-start: auto; max-width: 55%; }
+      .print-foot { display: block; break-inside: avoid; }
+      .print-sigs { display: flex; gap: 24px; margin-top: 32px; }
+      .print-sigs > div { flex: 1; text-align: center; font-size: 13px; padding-bottom: 34px; border-bottom: 1px solid #000; margin: 0 8%; }
+      .print-sigs b { display: block; margin-top: 4px; }
+      .print-foot p { margin: 18px 0 0; padding-top: 6px; border-top: 1px solid #999; text-align: center; font-size: 11px; color: #444; white-space: pre-line; }
     }
     .shell-head { padding-bottom: 0; }
     .shell-body { padding-top: 6px; }
@@ -83,6 +99,8 @@ const ROLE_LABEL: Record<string, string> = { admin: 'مدير', hr: 'موارد 
 })
 export class ShellComponent {
   readonly brand = inject(BrandService);
+  readonly coLine = computed(() => identityLine(this.brand.print()));
+  readonly coSigs = computed(() => identitySignatures(this.brand.print()));
   installIcon() { downloadShortcutInstaller(); }
   readonly menuOpen = signal(false);
   @HostListener('document:click') closeMenu() { if (this.menuOpen()) this.menuOpen.set(false); }

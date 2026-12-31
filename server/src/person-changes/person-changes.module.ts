@@ -99,12 +99,12 @@ export class PersonChangesService implements OnModuleInit {
         ...(wage ? { salary: String(p.salary ?? p.basicSalary ?? ''), dailyWage: String(p.dailyWage ?? '') } : {}),
       },
       departments: await this.departments(kind), supervisors, projects, history, hiddenWage: !wage,
-      approverId: await this.approverId(), canRequest: hasPagePermission(u.permissions, `${kind}s`, 'edit'), canSetApprover: !!u.permissions.manageUsers,
+      approverId: await this.approverId(), canRequest: hasPagePermission(u.permissions, `${kind}s`, 'edit'), canSetApprover: u.role === 'admin',
     };
   }
 
   async setApprover(u: AuthUser, userId: string, req: Request) {
-    if (!u.permissions.manageUsers) throw forbidden('تحديد المعتمِد لمدير النظام بس');
+    if (u.role !== 'admin') throw forbidden('تحديد المعتمِد لمدير النظام بس');
     if (!userId) throw bad('المعتمِد مطلوب');
     const types: J[] = await this.approvals.listDocumentTypes();
     if (!types.some((t) => t.code === PERSON_CHANGE_DOC)) await this.approvals.createDocumentType({ code: PERSON_CHANGE_DOC, name: 'تغيير وظيفي', module: 'workers' }, u, req);

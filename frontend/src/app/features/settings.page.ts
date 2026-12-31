@@ -1,16 +1,13 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
-import { BrandService } from '../core/brand.service';
-import { DmyPipe } from '../core/display.pipes';
-import { checkLogoFile, logoToPngBase64 } from '../core/logo-image';
 import { errorMessage } from '../core/session.service';
 import { CfDef, CfInputComponent } from './custom-fields';
 import { LegacyToast } from './legacy-toast';
+import { SettingsCompanyComponent } from './settings-company.component';
+import { WorkRulesComponent } from './work-rules.component';
 
-interface Company { companyName: string; companyChairman: string; companyManager: string; companyEmail: string; companyPhone: string; companyTaxId: string; companyAddress: string; rev: number }
-interface WorkRules { rev: number; today: string; minFrom: string | null; minReason: string; suggestedFrom: string; workDaysPerMonth: { current: number; base: number; history: { from: string; value: number }[] } }
 interface Doc { code: string; label: string }
 interface ReqDocs { rev: { byKind: number; empty: number }; kinds: Record<string, { docs: Doc[]; source: 'custom' | 'empty' | 'default' }> }
 
@@ -32,7 +29,7 @@ const ELSEWHERE: [string, string][] = [
  */
 @Component({
   selector: 'app-settings',
-  imports: [FormsModule, CfInputComponent, DmyPipe],
+  imports: [FormsModule, CfInputComponent, SettingsCompanyComponent, WorkRulesComponent],
   template: `
     <div class="page settings-page" id="settingsPage">
       <div class="page-header"><div>
@@ -40,61 +37,16 @@ const ELSEWHERE: [string, string][] = [
         <p class="page-sub" style="margin:4px 0 0;">بيانات الشركة وأوراق العمل المطلوبة</p>
       </div></div>
       <div class="tk-tabs" id="settingsTabs" role="tablist">
-        <button type="button" class="set-tab" [class.active]="tab() === 'company'" data-panel="company" role="tab" (click)="tab.set('company')">الشركة</button>
-        <button type="button" class="set-tab" [class.active]="tab() === 'reqdocs'" data-panel="reqdocs" role="tab" (click)="tab.set('reqdocs')">أوراق العمل</button>
+        <button type="button" class="set-tab" [class.active]="tab() === 'company'" data-panel="company" role="tab" (click)="show('company')">الهوية والطباعة</button>
+        <button type="button" class="set-tab" [class.active]="tab() === 'rules'" data-panel="rules" role="tab" (click)="show('rules')">قواعد العمل</button>
+        <button type="button" class="set-tab" [class.active]="tab() === 'reqdocs'" data-panel="reqdocs" role="tab" (click)="show('reqdocs')">أوراق العمل</button>
         <button type="button" class="set-tab" [class.active]="tab() === 'custom'" data-panel="custom" role="tab" (click)="openCustom()">تعديلات مخصصة</button>
-        <button type="button" class="set-tab" [class.active]="tab() === 'other'" data-panel="other" role="tab" (click)="tab.set('other')">باقي الإعدادات</button>
+        <button type="button" class="set-tab" [class.active]="tab() === 'other'" data-panel="other" role="tab" (click)="show('other')">باقي الإعدادات</button>
       </div>
       @if (error()) { <div class="err" role="alert" id="settingsError">{{ error() }}</div> }
 
-      @if (tab() === 'company' && company(); as c) {
-        <div class="settings-panel" data-panel="company">
-          <div class="settings-card" id="logoCard">
-            <div class="section-title" style="margin-top:0;">لوجو الشركة</div>
-            <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
-              <img id="logoPreview" [src]="brand.logoUrl()" alt="لوجو الشركة" style="width:96px;height:96px;object-fit:contain;border:1px solid #ddd;border-radius:10px;background:#fff;" />
-              <div>
-                <div class="btn-row">
-                  <button type="button" class="btn btn-primary" id="btnPickLogo" [disabled]="busy()" (click)="logoFile.click()">🖼 تغيير اللوجو</button>
-                  <button type="button" class="btn btn-outline" id="btnResetLogo" [disabled]="busy()" (click)="resetLogo()">رجوع للوجو الأصلي</button>
-                </div>
-                <input #logoFile type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" hidden (change)="pickLogo($event)" />
-                <p class="page-sub" style="margin:8px 0 0;">PNG أو JPG أو WebP (حتى 5 ميجا). بيتصغّر لمربع 256 بكسل. بيظهر في الترويسة وصفحة الدخول وأيقونة المتصفح وأعلى التقارير المطبوعة. أيقونة سطح المكتب بتتحدّث بإعادة تشغيل «⬇ أيقونة سطح المكتب».</p>
-              </div>
-            </div>
-          </div>
-          <form class="settings-card" id="companyForm" (ngSubmit)="saveCompany()">
-            <div class="section-title" style="margin-top:0;">بيانات الشركة</div>
-            <div class="form-grid form-grid-2">
-              <label>اسم الشركة<input class="input" id="setCompany" name="companyName" [(ngModel)]="c.companyName" /></label>
-              <label>رئيس مجلس الإدارة<input class="input" id="setChairman" name="companyChairman" placeholder="رئيس مجلس إدارة الشركة" [(ngModel)]="c.companyChairman" /></label>
-              <label>مدير الشركة<input class="input" id="setManager" name="companyManager" placeholder="يظهر في التوقيع على الكشوف" [(ngModel)]="c.companyManager" /></label>
-              <label>إيميل الشركة<input class="input" id="setEmail" name="companyEmail" type="email" dir="ltr" placeholder="info@company.com" [(ngModel)]="c.companyEmail" /></label>
-              <label>الهاتف<input class="input" id="setPhone" name="companyPhone" [(ngModel)]="c.companyPhone" /></label>
-              <label>الرقم الضريبي<input class="input" id="setTaxId" name="companyTaxId" [(ngModel)]="c.companyTaxId" /></label>
-              <label style="grid-column:1/-1;">العنوان<input class="input" id="setAddress" name="companyAddress" placeholder="عنوان الشركة بالكامل" [(ngModel)]="c.companyAddress" /></label>
-            </div>
-            <div class="btn-row" style="margin-top:14px;"><button class="btn btn-primary" type="submit" id="btnSaveSettings" [disabled]="busy()">💾 حفظ الإعدادات</button></div>
-          </form>
-          @if (rules(); as r) {
-            <form class="settings-card" id="workDaysForm" (ngSubmit)="saveWorkDays()">
-              <div class="section-title" style="margin-top:0;">أيام العمل الشهرية</div>
-              <div class="alert alert-warning" id="workDaysWarn" role="note">⚠️ الرقم ده بيدخل في حساب خصم الغياب في المستحقات (الشهري ÷ أيام العمل). التغيير بيبدأ من تاريخ السريان، والشهور اللي قبله بتفضل بالرقم القديم.</div>
-              <div class="form-grid" style="margin-top:12px;">
-                <label>الساري دلوقتي<input class="input" id="workDaysNow" name="now" [value]="r.workDaysPerMonth.current + ' يوم'" readonly /></label>
-                <label>القيمة الجديدة *<input class="input" id="setWorkDays" name="workDaysPerMonth" type="number" min="1" max="31" step="1" [(ngModel)]="workDays" /></label>
-                <label>تاريخ السريان *<select class="input" id="setWorkDaysFrom" name="workDaysFrom" [(ngModel)]="workDaysFrom">@for (d of months(); track d) { <option [value]="d">{{ d | dmy }}</option> }</select></label>
-              </div>
-              @if (r.minFrom) { <p class="page-sub" id="workDaysMin" style="margin:10px 0 0;">أقدم تاريخ مسموح {{ r.minFrom | dmy }}: {{ r.minReason }}.</p> }
-              @if (r.workDaysPerMonth.history.length) {
-                <table class="data-table" id="workDaysHistory" style="margin-top:12px;"><thead><tr><th>من تاريخ</th><th>أيام العمل الشهرية</th></tr></thead>
-                  <tbody><tr><td>من البداية</td><td>{{ r.workDaysPerMonth.base }}</td></tr>@for (h of r.workDaysPerMonth.history; track h.from) { <tr><td>{{ h.from | dmy }}</td><td>{{ h.value }}</td></tr> }</tbody></table>
-              }
-              <div class="btn-row" style="margin-top:14px;"><button class="btn btn-primary" type="submit" id="btnSaveWorkDays" [disabled]="busy()">حفظ أيام العمل</button></div>
-            </form>
-          }
-        </div>
-      }
+      @if (tab() === 'company') { <app-settings-company /> }
+      @if (tab() === 'rules') { <app-work-rules /> }
 
       @if (tab() === 'reqdocs' && docs(); as d) {
         <div class="settings-panel" data-panel="reqdocs">
@@ -184,10 +136,9 @@ const ELSEWHERE: [string, string][] = [
 })
 export class SettingsPage implements OnInit {
   private readonly http = inject(HttpClient);
-  protected readonly brand = inject(BrandService);
   private readonly toast = new LegacyToast();
   readonly kinds = KINDS; readonly elsewhere = ELSEWHERE;
-  readonly tab = signal<'company' | 'reqdocs' | 'custom' | 'other'>('company');
+  readonly tab = signal<'company' | 'rules' | 'reqdocs' | 'custom' | 'other'>('company');
   readonly cfTypes: [string, string][] = [['text', 'نص'], ['number', 'رقم'], ['date', 'تاريخ'], ['list', 'قايمة']];
   readonly cfEntities = signal<{ id: string; label: string; fields: CfDef[] }[]>([]);
   readonly cfEnt = signal('customers'); private cfRev = 0;
@@ -196,8 +147,10 @@ export class SettingsPage implements OnInit {
   typeLabel(t: string) { return this.cfTypes.find((x) => x[0] === t)?.[1] ?? t; }
   splitOpts(v: string) { return v.split(/[,،]/).map((x) => x.trim()).filter(Boolean); }
   cfAdd() { this.cfFields().push({ label: '', type: 'text', required: false, options: [], active: true }); this.cfEntities.update((x) => [...x]); }
+  /** رسالة الغلط بتاعت تبويب ماتفضلش ظاهرة في التاني */
+  show(t: 'company' | 'rules' | 'reqdocs' | 'custom' | 'other') { this.tab.set(t); this.error.set(''); }
   async openCustom() {
-    this.tab.set('custom'); this.error.set('');
+    this.show('custom');
     try { const d = await firstValueFrom(this.http.get<{ rev: number; entities: { id: string; label: string; fields: CfDef[] }[] }>('/api/v1/settings/custom-fields')); this.cfRev = d.rev; this.cfEntities.set(d.entities); }
     catch (e) { this.error.set(errorMessage(e, 'تعذر تحميل التعديلات المخصصة')); }
   }
@@ -209,17 +162,7 @@ export class SettingsPage implements OnInit {
       this.cfRev = d.rev; this.cfEntities.set(d.entities); this.toast.show('تم حفظ التعديلات المخصصة');
     } catch (e) { this.error.set(errorMessage(e, 'تعذر الحفظ')); } finally { this.busy.set(false); }
   }
-  readonly rules = signal<WorkRules | null>(null); workDays: number | null = null; workDaysFrom = '';
-  /** أول كل شهر من أقدم تاريخ مسموح (أو سنة فاتت) لحد سنة قدام */
-  readonly months = computed(() => {
-    const r = this.rules(); if (!r) return [];
-    const [y, m] = r.today.split('-').map(Number), out: string[] = [];
-    for (let i = -12; i <= 12; i++) { const n = y * 12 + m - 1 + i, d = `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}-01`; if (!r.minFrom || d >= r.minFrom) out.push(d); }
-    if (!out.includes(r.suggestedFrom)) out.push(r.suggestedFrom);
-    return out.sort();
-  });
-  private setRules(r: WorkRules) { this.rules.set(r); this.workDays = r.workDaysPerMonth.current; this.workDaysFrom = r.suggestedFrom; }
-  readonly company = signal<Company | null>(null); readonly docs = signal<ReqDocs | null>(null);
+  readonly docs = signal<ReqDocs | null>(null);
   readonly kind = signal('employee'); readonly editing = signal(-1);
   readonly busy = signal(false); readonly error = signal('');
   newName = ''; editLabel = '';
@@ -227,51 +170,7 @@ export class SettingsPage implements OnInit {
   ngOnInit() { void this.load(); }
   list(): Doc[] { return this.docs()?.kinds[this.kind()]?.docs ?? []; }
   async load() {
-    try {
-      const [w, c, d] = await Promise.all([firstValueFrom(this.http.get<WorkRules>('/api/v1/settings/work-rules')), firstValueFrom(this.http.get<Company>('/api/v1/settings/company')), firstValueFrom(this.http.get<ReqDocs>('/api/v1/settings/required-docs'))]);
-      this.setRules(w); this.company.set(c); this.docs.set(d); this.error.set('');
-    } catch (e) { this.error.set(errorMessage(e, 'تعذر تحميل الإعدادات')); }
-  }
-  async saveCompany() {
-    const c = this.company(); if (!c) return;
-    this.busy.set(true); this.error.set('');
-    try {
-      this.company.set(await firstValueFrom(this.http.put<Company>('/api/v1/settings/company', this.companyBody(c))));
-      this.setRules(await firstValueFrom(this.http.get<WorkRules>('/api/v1/settings/work-rules'))); // نفس المستند: النسخة اتغيّرت
-      this.toast.show('تم حفظ الإعدادات');
-      void this.brand.refresh();
-    } catch (e) { this.error.set(errorMessage(e, 'تعذر الحفظ')); } finally { this.busy.set(false); }
-  }
-  /** أيام العمل بتترجع مع البيانات للعرض بس — مابتتبعتش من هنا */
-  private companyBody(c: Company): Company { const { workDaysPerMonth: _omit, ...rest } = c as Company & { workDaysPerMonth?: number }; return rest; }
-  async saveWorkDays() {
-    const r = this.rules(); if (!r) return;
-    const days = Number(this.workDays);
-    if (!Number.isInteger(days) || days < 1 || days > 31) { this.error.set('أيام العمل الشهرية رقم صحيح من 1 لـ 31'); return; }
-    if (!this.workDaysFrom) { this.error.set('اختار تاريخ السريان'); return; }
-    this.busy.set(true); this.error.set('');
-    try {
-      this.setRules(await firstValueFrom(this.http.put<WorkRules>('/api/v1/settings/work-rules', { rev: r.rev, from: this.workDaysFrom, workDaysPerMonth: days })));
-      this.company.set(await firstValueFrom(this.http.get<Company>('/api/v1/settings/company')));
-      this.toast.show('تم حفظ أيام العمل من تاريخ السريان');
-    } catch (e) { this.error.set(errorMessage(e, 'تعذر الحفظ')); } finally { this.busy.set(false); }
-  }
-
-  async pickLogo(ev: Event) {
-    const input = ev.target as HTMLInputElement; const f = input.files?.[0]; input.value = '';
-    if (!f) return;
-    const bad = checkLogoFile(f); if (bad) { this.error.set(bad); return; }
-    this.busy.set(true); this.error.set('');
-    try {
-      const png = await logoToPngBase64(f);
-      await firstValueFrom(this.http.put('/api/v1/settings/logo', { png }));
-      this.brand.logoChanged(); this.toast.show('تم تغيير اللوجو');
-    } catch (e) { this.error.set(errorMessage(e, 'تعذر رفع اللوجو')); } finally { this.busy.set(false); }
-  }
-  async resetLogo() {
-    this.busy.set(true); this.error.set('');
-    try { await firstValueFrom(this.http.delete('/api/v1/settings/logo')); this.brand.logoChanged(); this.toast.show('رجع اللوجو الأصلي'); }
-    catch (e) { this.error.set(errorMessage(e, 'تعذر الرجوع للوجو الأصلي')); } finally { this.busy.set(false); }
+    try { this.docs.set(await firstValueFrom(this.http.get<ReqDocs>('/api/v1/settings/required-docs'))); } catch (e) { this.error.set(errorMessage(e, 'تعذر تحميل الإعدادات')); }
   }
 
   pickKind(k: string) { this.kind.set(k); this.editing.set(-1); }

@@ -1,6 +1,5 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, inject, OnInit, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { exportReport } from '../core/report-export';
@@ -10,12 +9,6 @@ import { errorMessage } from '../core/session.service';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
 const num = (n: unknown) => (n === null || n === undefined ? '—' : (Number(n) || 0).toLocaleString('en-US'));
-const TH = [
-  { k: 'budgetWarnPct', label: 'تحذير الميزانية (%)', min: 50, max: 100 },
-  { k: 'supplierAgeDays', label: 'عمر مستحق المورد (يوم)', min: 1, max: 3650 },
-  { k: 'approvalDays', label: 'تأخير الاعتماد (يوم)', min: 1, max: 365 },
-  { k: 'docSoonDays', label: 'قرب انتهاء المستندات (يوم)', min: 1, max: 365 },
-] as const;
 
 /**
  * مركز التنبيهات (11.7، DEC-0150 د-9): القواعد بحدودها من الإعدادات — الميزانية، ومستحقات الموردين القديمة، والاعتمادات المتأخرة، وخطوات المشاريع،
@@ -23,7 +16,7 @@ const TH = [
  */
 @Component({
   selector: 'app-alerts',
-  imports: [FormsModule, RouterLink, DayPipe],
+  imports: [RouterLink, DayPipe],
   template: `
     <div class="page-header">
       <div><h2 class="page-title">🔔 مركز التنبيهات</h2>
@@ -62,17 +55,7 @@ const TH = [
           <tfoot><tr><th colspan="6">المعروض {{ num(d.rows.length) }} من {{ num(d.totals.total) }}</th></tr></tfoot>
         </table>
       </div>
-      <div class="no-print" id="alThresholds" style="margin-top:14px;">
-        <strong>⚙️ حدود التنبيهات</strong>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:8px;">
-          @for (t of th; track t.k) {
-            <label style="font-size:13px;">{{ t.label }} <input class="input" type="number" [id]="'alTh_' + t.k" [min]="t.min" [max]="t.max" style="width:90px;" [(ngModel)]="edit[t.k]" [disabled]="!d.canEditThresholds"></label>
-          }
-          @if (d.canEditThresholds) { <button type="button" class="btn btn-primary btn-sm" id="alThSave" [disabled]="saving()" (click)="save()">حفظ الحدود</button> }
-        </div>
-        @if (saved()) { <p style="color:#2e7d32;font-size:12px;" id="alThSaved">✓ الحدود اتحفظت، والتنبيهات اتحسبت من جديد</p> }
-        <p style="font-size:11px;color:#999;">الحدود بتتحفظ في الإعدادات، وبتتطبق على التنبيهات وعلى مؤشرات اللوحة (الميزانية والاعتمادات).@if (!d.canEditThresholds) { التعديل للمدير أو المدير المالي. }</p>
-      </div>
+      <p class="page-sub no-print" id="alThresholds" style="margin-top:14px;">المدد والحدود بتطبّق على التنبيهات ومركز المتابعة والأرشيف.@if (d.canEditThresholds) { <a routerLink="/controls" [queryParams]="{ tab: 'alerts' }">تعديل المدد والحدود</a> } @else { التعديل للمدير أو المدير المالي. }</p>
     } @else if (!error()) { <p>جاري التحميل…</p> }`,
 })
 export class AlertsPage implements OnInit {
@@ -80,11 +63,7 @@ export class AlertsPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   readonly r = signal<P>(null);
   readonly error = signal('');
-  readonly saving = signal(false);
-  readonly saved = signal(false);
   f = { rule: '', level: '' };
-  edit: Record<string, number> = {};
-  readonly th = TH;
   num = num;
 
   ngOnInit() {
@@ -99,17 +78,8 @@ export class AlertsPage implements OnInit {
     this.error.set('');
     let params = new HttpParams();
     for (const [k, v] of Object.entries(this.f)) if (v) params = params.set(k, v);
-    try { const d = await firstValueFrom(this.http.get<P>('/api/v1/alerts', { params })); if (my !== this.seq) return; this.r.set(d); this.edit = { ...d.thresholds }; }
+    try { const d = await firstValueFrom(this.http.get<P>('/api/v1/alerts', { params })); if (my !== this.seq) return; this.r.set(d); }
     catch (err) { if (my !== this.seq) return; this.r.set(null); this.error.set(errorMessage(err, 'تعذر تحميل التنبيهات')); }
-  }
-  async save() {
-    this.saving.set(true); this.saved.set(false); this.error.set('');
-    try {
-      const body = Object.fromEntries(TH.map((t) => [t.k, Math.round(Number(this.edit[t.k]))]));
-      await firstValueFrom(this.http.put<P>('/api/v1/alerts/thresholds', body));
-      await this.load(); this.saved.set(true);
-    } catch (err) { this.error.set(errorMessage(err, 'تعذر حفظ الحدود')); }
-    finally { this.saving.set(false); }
   }
   print() { window.print(); }
   async exportXlsx() {

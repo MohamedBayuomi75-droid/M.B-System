@@ -743,14 +743,14 @@ html:has(.lx .modal-overlay) body { padding-inline: 0 !important; padding-right:
 .lx .supplier-item.active { background: linear-gradient(90deg,#f5ebc8,#F6F1E4) !important; }
 .lx .view-controls .vc-btn:hover { border-color: rgba(176, 138, 46, .25) !important; background: rgba(176, 138, 46, .06) !important; }
 .lx .disc-notice .dn-amt-box.hi .l { color: #d8cdaf !important; }
-.lx .mb-logo3d { background: linear-gradient(145deg, #2d6a4f 0%, #2b2620 55%, #0f2a1f 100%) !important; box-shadow: 0 10px 20px rgba(176, 138, 46, .35),
-    0 2px 0 rgba(255,255,255,.12) inset,
+.lx .mb-logo3d { background: linear-gradient(145deg, #2d6a4f 0%, #2b2620 55%, #0f2a1f 100%) !important; box-shadow: 0 10px 20px rgba(176, 138, 46, .35),
+    0 2px 0 rgba(255,255,255,.12) inset,
     0 -3px 8px rgba(0,0,0,.25) inset !important; }
-.lx .mb-logo-img, .lx img.mark-logo { border: 1px solid rgba(176, 138, 46, .22) !important; box-shadow: 0 10px 22px rgba(176, 138, 46, .18),
-    0 2px 0 rgba(255,255,255,.85) inset,
+.lx .mb-logo-img, .lx img.mark-logo { border: 1px solid rgba(176, 138, 46, .22) !important; box-shadow: 0 10px 22px rgba(176, 138, 46, .18),
+    0 2px 0 rgba(255,255,255,.85) inset,
     0 -2px 6px rgba(15,80,120,.12) inset !important; }
-.lx .mb-logo-img { background: linear-gradient(160deg, #ffffff 0%, #f5ebc8 55%, #d7eef8 100%) !important; border: 1px solid rgba(176, 138, 46, .28) !important; box-shadow: 0 12px 24px rgba(176, 138, 46, .16),
-    0 1px 0 rgba(255,255,255,.9) inset,
+.lx .mb-logo-img { background: linear-gradient(160deg, #ffffff 0%, #f5ebc8 55%, #d7eef8 100%) !important; border: 1px solid rgba(176, 138, 46, .28) !important; box-shadow: 0 12px 24px rgba(176, 138, 46, .16),
+    0 1px 0 rgba(255,255,255,.9) inset,
     0 -3px 8px rgba(20,90,140,.1) inset !important; }
 .lx .dn-brand-row .mb-logo-img { box-shadow: 0 3px 10px rgba(176, 138, 46, .15) !important; }
 .lx .asp-table tbody tr:nth-child(even) { background: rgba(176, 138, 46, .04) !important; }
@@ -776,9 +776,9 @@ html:has(.lx .modal-overlay) body { padding-inline: 0 !important; padding-right:
 .lx .role-badge.admin { background: #2b2620 !important; }
 .lx .status-dot::before { background: #8f6d12 !important; }
 .lx .net-banner { background: linear-gradient(135deg, #f5ebc8 0%, #f5ebc8 100%) !important; border: 1px solid rgba(176, 138, 46, .15) !important; }
-.lx .login-screen::before { background: radial-gradient(ellipse 80% 55% at 0% 0%, rgba(176, 138, 46, .45) 0%, transparent 55%),
-    radial-gradient(ellipse 60% 50% at 100% 100%, rgba(201,162,39,.12) 0%, transparent 50%),
-    radial-gradient(ellipse 40% 35% at 60% 30%, rgba(176, 138, 46, .5) 0%, transparent 45%),
+.lx .login-screen::before { background: radial-gradient(ellipse 80% 55% at 0% 0%, rgba(176, 138, 46, .45) 0%, transparent 55%),
+    radial-gradient(ellipse 60% 50% at 100% 100%, rgba(201,162,39,.12) 0%, transparent 50%),
+    radial-gradient(ellipse 40% 35% at 60% 30%, rgba(176, 138, 46, .5) 0%, transparent 45%),
     linear-gradient(155deg, #0a1a12 0%, #2b2620 35%, #2b2620 70%, #2b2620 100%) !important; }
 .lx .login-aside { background: #2b2620 !important; }
 .lx .login-logo-wrap { background: linear-gradient(145deg, #c9a227, #2b2620) !important; box-shadow: 0 6px 20px rgba(176, 138, 46, .14) !important; }
@@ -786,17 +786,17 @@ html:has(.lx .modal-overlay) body { padding-inline: 0 !important; padding-right:
 .lx .login-mode-chip { color: #2b2620 !important; background: #f5ebc8 !important; border: 1px solid rgba(176, 138, 46, .1) !important; }
 .lx .login-mode-chip::before { background: #8f6d12 !important; }
 .lx .login-mode-chip.host { background: #f5ebc8 !important; }
-.lx .login-field .input:focus,
+.lx .login-field .input:focus,
 .lx .login-field input:focus { border-color: #2b2620 !important; box-shadow: 0 0 0 3px rgba(176, 138, 46, .12) !important; }
 .lx .login-row input[type=checkbox] { accent-color: #2b2620 !important; }
 .lx .login-btn { background: #2b2620 !important; box-shadow: 0 4px 14px rgba(176, 138, 46, .25) !important; }
 .lx .login-btn:hover { box-shadow: 0 6px 18px rgba(176, 138, 46, .3) !important; }
 .lx .login-btn:active { background: #2b2620 !important; }
-.lx .dashboard-stats .stat-card,
+.lx .dashboard-stats .stat-card,
 .lx button.stat-card.dash-link { border: 1px solid rgba(176, 138, 46, .12) !important; box-shadow: 0 2px 8px rgba(176, 138, 46, .04), 0 1px 2px rgba(176, 138, 46, .03) !important; }
-.lx .dashboard-stats .stat-card::before,
+.lx .dashboard-stats .stat-card::before,
 .lx button.stat-card.dash-link::before { background: linear-gradient(90deg, var(--ledger-green,#8f6d12), #5a9a6e) !important; }
-.lx .dashboard-stats .stat-card:hover,
+.lx .dashboard-stats .stat-card:hover,
 .lx button.stat-card.dash-link:hover { box-shadow: 0 10px 24px rgba(176, 138, 46, .1) !important; border-color: rgba(176, 138, 46, .28) !important; }
 .lx .dashboard-stats .stat-card .num { color: var(--ledger-green, #2b2620) !important; }
 .lx .page .section-title { border-bottom: 1px solid rgba(176, 138, 46, .1) !important; }
@@ -846,7 +846,7 @@ html:has(.lx .modal-overlay) body { padding-inline: 0 !important; padding-right:
 .lx .ppt2-stage.is-current .ppt2-node { box-shadow: 0 0 0 4px rgba(176, 138, 46, .18) !important; }
 .lx .ppt2-step.is-current { box-shadow: 0 0 0 2px rgba(176, 138, 46, .12) !important; }
 .lx .ppt2-step.st-done { background: rgba(176, 138, 46, .06) !important; }
-.lx .ppt-wrap { border: 1px solid rgba(176, 138, 46, .12) !important; box-shadow: 0 1px 0 rgba(255,255,255,.8) inset,
+.lx .ppt-wrap { border: 1px solid rgba(176, 138, 46, .12) !important; box-shadow: 0 1px 0 rgba(255,255,255,.8) inset,
     0 8px 24px rgba(176, 138, 46, .06) !important; }
 .lx .ppt-head-title { color: #6b6555 !important; }
 .lx .ppt-head-now { background: rgba(176, 138, 46, .08) !important; }
@@ -854,10 +854,10 @@ html:has(.lx .modal-overlay) body { padding-inline: 0 !important; padding-right:
 .lx .ppt-pct-bar i { background: linear-gradient(90deg, #2b2620, #8f6d12) !important; }
 .lx .ppt-scroll { scrollbar-color: #d8cdaf transparent !important; }
 .lx .ppt-scroll::-webkit-scrollbar-thumb { background: #d8cdaf !important; }
-.lx .ppt-node-stage { border: 3px solid #d8cdaf !important; color: #6b6555 !important; box-shadow: 0 2px 0 rgba(255,255,255,.9) inset,
+.lx .ppt-node-stage { border: 3px solid #d8cdaf !important; color: #6b6555 !important; box-shadow: 0 2px 0 rgba(255,255,255,.9) inset,
     0 4px 12px rgba(176, 138, 46, .1) !important; }
 .lx .ppt-stage.done .ppt-node-stage { background: linear-gradient(145deg, #2d6a4f 0%, #2b2620 100%) !important; border-color: #2b2620 !important; box-shadow: 0 4px 14px rgba(176, 138, 46, .35) !important; }
-.lx .ppt-stage.active .ppt-node-stage { box-shadow: 0 0 0 5px rgba(176, 138, 46, .14),
+.lx .ppt-stage.active .ppt-node-stage { box-shadow: 0 0 0 5px rgba(176, 138, 46, .14),
     0 6px 16px rgba(176, 138, 46, .18) !important; }
 .lx .ppt-node-step { border: 2.5px solid #d8cdaf !important; }
 .lx .ppt-step.done .ppt-node-step { background: linear-gradient(145deg, #8f6d12, #2d6a4f) !important; }
@@ -1126,7 +1126,7 @@ table .gx-date:not(:focus)::before { right: 8px; }
   .lx .arc-tag { display: inline-block; margin-inline-start: 6px; padding: 1px 8px; border-radius: 999px; background: #f5ebc8; color: #6f5410; font-size: 11.5px; font-weight: 700; line-height: 1.7; white-space: nowrap; }
   .lx .arc-tag.arc-locked { margin: 0; padding: 4px 10px; background: #efe9de; color: #4a3f2d; }
   .lx .arc-tag[data-expiry='expired'] { background: #fbeaea; color: #8e2626; }
-  .lx .arc-tag[data-expiry='30'] { background: #fde8cf; color: #7a4300; }
+  .lx .arc-tag[data-expiry='soon'] { background: #fde8cf; color: #7a4300; }
   .lx .arc-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 0 0 14px; }
   .lx-root .lx .arc-stat { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; border: 1px solid #d8cdaf; border-top: 3px solid #b08a2e; border-radius: 16px; background: #fff; color: #2b2620; font: inherit; text-align: start; cursor: pointer; }
   .lx-root .lx .arc-stat[data-state='expired'] { border-top-color: #8e2626; }
@@ -1195,3 +1195,41 @@ table .gx-date:not(:focus)::before { right: 8px; }
 .lx .au-values li { overflow-wrap: anywhere; }
 .lx .au-values .au-before { color: #8e2626; }
 .lx .au-values .au-after { color: #1b4332; font-weight: 700; }
+
+/* ===== الإعدادات والضوابط: خانات في 3 أعمدة متساوية، وسطر توضيح تحت الخانة ===== */
+.lx .set-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 16px; align-items: start; }
+.lx .set-grid.set-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.lx .set-grid label { display: flex; flex-direction: column; gap: 5px; min-width: 0; margin: 0; font-size: 13px; font-weight: 700; }
+.lx .set-grid :is(.input, .mbx) { width: 100%; min-width: 0; box-sizing: border-box; }
+.lx .set-grid input.input { height: 40px; border-radius: 10px; }
+.lx .set-grid textarea.input { min-height: 84px; resize: vertical; border-radius: 10px; }
+.lx .set-grid small, .lx .set-dim { color: #6b6555; font-size: 12px; font-weight: 400; line-height: 1.6; }
+.lx .set-grid .set-wide { grid-column: 1 / -1; }
+.lx label.set-check, .lx .set-grid label.set-check { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 8px 0; font-weight: 600; }
+.lx .set-f { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.lx .set-paper { font-size: 12px; font-weight: 600; line-height: 1.6; color: #734500; }
+.lx .set-paper[data-status='valid'] { color: #5c6b1e; }
+.lx .set-paper[data-status='expired'] { color: #8e2626; }
+.lx .set-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: start; }
+.lx .set-line > .btn { min-height: 40px; margin-top: 25px; }
+.lx .set-logo { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.lx .set-logo > div { flex: 1 1 260px; min-width: 0; }
+.lx .set-logo img { width: 96px; height: 96px; object-fit: contain; border: 1px solid #ddd; border-radius: 10px; background: #fff; }
+.lx .set-warn { color: #734500; font-size: 12.5px; line-height: 1.7; }
+.lx .set-warn.bad { color: #8e2626; font-weight: 700; }
+.lx .sys-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.lx .sys-facts > div { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid #e4d8b8; border-radius: 12px; background: #fffdf7; min-width: 0; }
+.lx .sys-facts span { color: #6b6555; font-size: 12.5px; }
+.lx .sys-facts b { font-size: 15.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.lx .sys-facts small { color: #6b6555; font-size: 12px; }
+.lx .path-level { margin: 0 0 14px; padding: 14px; border: 1px solid #e4d8b8; border-radius: 14px; }
+.lx .path-level > * + * { margin-top: 12px; }
+.lx .path-level label { display: block; }
+.lx .set-lb { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.lx .set-lb > span { color: #6b6555; font-size: 13px; font-weight: 600; }
+.lx .path-level-h { display: flex; justify-content: space-between; align-items: center; min-height: 34px; }
+@media (max-width: 1000px) { .lx .set-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lx .sys-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px) { .lx .set-grid, .lx .set-grid.set-2 { grid-template-columns: minmax(0, 1fr); } }
+
+/* الضوابط والنظام: نفس المسافة بين الكروت */
+.lx #controlsPage .settings-card + .settings-card { margin-top: 14px; }

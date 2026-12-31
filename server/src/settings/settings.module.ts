@@ -2,22 +2,26 @@ import { BadRequestException, Body, ConflictException, Controller, Delete, Get, 
 import { InjectDataSource } from '@nestjs/typeorm';
 import { ApiBearerAuth, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsDefined, IsEmail, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsDefined, IsEmail, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
 import type { Response } from 'express';
 import { DataSource } from 'typeorm';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser, Public, RequirePerms } from '../authz/decorators';
+import { hasPagePermission } from '../authz/effective-permissions';
+import { thresholdsOf } from '../common/alert-periods';
 import { dmy } from '../common/date-only';
-import { historyOf, withChange, workDaysAt } from '../common/work-rules';
+import { IsMoneyString } from '../common/money.validators';
+import { defaultFuelPrice, defaultLeaveDays, excludeFridays, historyOf, idleAt, idlePercentOf, retirementAge, SALARY_MODES, SalaryMode, salaryModeAt, withChange, workDaysAt } from '../common/work-rules';
 import { DataModule } from '../data/data.module';
 import { DataService } from '../data/data.service';
 import { EQUIPMENT_REQUIRED_DOCS } from '../equipment/equipment-rules';
+import { daysLeft, expiryState } from '../files/expiry';
 import { cairoTodayIso } from '../parties/parties.service';
 import { requiredDocs } from '../workers/worker-rules';
 import { parseLogoPng, pngToIco } from './brand-logo';
 
 /** حقول «بيانات الشركة» في مستند الإعدادات — نفس أسماء الواجهة القديمة (pages-backup.js، btnSaveSettings) */
-export const COMPANY_FIELDS = ['companyName', 'companyChairman', 'companyManager', 'companyEmail', 'companyPhone', 'companyTaxId', 'companyAddress'] as const;
+export const COMPANY_FIELDS = ['companyName', 'companyChairman', 'companyManager', 'companyEmail', 'companyPhone', 'companyTaxId', 'companyAddress', 'companyNameEn', 'companyCommercialRegister', 'companyPrintFooter'] as const;
 export const DOC_KINDS = ['employee', 'worker', 'supervisor', 'driver', 'equipment', 'resigned'] as const;
 type DocKind = (typeof DOC_KINDS)[number];
 
@@ -29,15 +33,28 @@ export class CompanySettingsDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(50) companyPhone?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(50) companyTaxId?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) companyAddress?: string;
+  @ApiPropertyOptional({ description: 'الاسم الإنجليزي (بيظهر تحت الاسم العربي في الطباعة)' }) @IsOptional() @IsString() @MaxLength(200) companyNameEn?: string;
+  @ApiPropertyOptional({ description: 'رقم السجل التجاري' }) @IsOptional() @IsString() @MaxLength(50) companyCommercialRegister?: string;
+  @ApiPropertyOptional({ description: 'سطر آخر الصفحة المطبوعة' }) @IsOptional() @IsString() @MaxLength(500) companyPrintFooter?: string;
   @ApiProperty({ description: 'نسخة مستند الإعدادات اللي اتقرت (للتعارض)' }) @IsInt() @Min(0) rev: number;
 }
 
+/** قواعد بتغيّر مبالغ محسوبة: بتاريخ سريان */
+export const DATED_KEYS = ['workDaysPerMonth', 'employeeSalaryMode', 'equipmentIdlePercent'] as const;
+/** قواعد بتسري فورًا (مابتغيّرش مبالغ اتحسبت) */
+const INSTANT_KEYS = ['defaultLeaveDays', 'leaveExcludeFridays', 'retirementAge', 'defaultFuelPrice'] as const;
 /** قواعد بتدخل في حساب فلوس: التغيير بتاريخ سريان (أول شهر)، والشهور اللي قبله مابتتغيّرش */
 export class WorkRulesDto {
   @ApiProperty({ description: 'نسخة مستند الإعدادات اللي اتقرت (للتعارض)' }) @IsInt() @Min(0) rev: number;
-  @ApiProperty({ example: '2027-02-01', description: 'تاريخ السريان: أول يوم في شهر، بعد آخر فترة مقفولة وآخر شهر مستحقات مرحّل' }) @Matches(/^\d{4}-(0[1-9]|1[0-2])-01$/, { message: 'تاريخ السريان لازم يكون أول يوم في شهر' }) from: string;
+  @ApiPropertyOptional({ example: '2027-02-01', description: 'تاريخ السريان: أول يوم في شهر، بعد آخر فترة مقفولة وآخر شهر مستحقات مرحّل. مطلوب مع القواعد اللي بتغيّر فلوس (أيام العمل، خصم الغياب، نسبة التوقف)' }) @ValidateIf((o) => DATED_KEYS.some((k) => o[k] !== undefined) || o.from !== undefined) @Matches(/^\d{4}-(0[1-9]|1[0-2])-01$/, { message: 'تاريخ السريان لازم يكون أول يوم في شهر' }) from?: string;
   @ApiPropertyOptional({ minimum: 1, maximum: 31, description: 'بيدخل في حساب المستحقات والرواتب (أجر اليوم = الشهري ÷ أيام العمل)' })
   @IsOptional() @IsInt({ message: 'أيام العمل رقم صحيح' }) @Min(1) @Max(31) workDaysPerMonth?: number;
+  @ApiPropertyOptional({ enum: SALARY_MODES, description: 'المرتب الشهري: ثابت، أو بيتخصم منه أيام الغياب (الشهري ÷ أيام العمل)' }) @IsOptional() @IsIn(SALARY_MODES, { message: 'طريقة حساب الغياب مش معروفة' }) employeeSalaryMode?: SalaryMode;
+  @ApiPropertyOptional({ minimum: 0, maximum: 100, description: 'تكلفة يوم توقف المعدة كنسبة من يوميتها' }) @IsOptional() @IsInt({ message: 'نسبة التوقف رقم صحيح' }) @Min(0) @Max(100) equipmentIdlePercent?: number;
+  @ApiPropertyOptional({ minimum: 1, maximum: 365, description: 'رصيد الإجازات السنوي للي مالوش رصيد خاص في ملفه (بيسري فورًا)' }) @IsOptional() @IsInt({ message: 'رصيد الإجازات رقم صحيح' }) @Min(1) @Max(365) defaultLeaveDays?: number;
+  @ApiPropertyOptional({ description: 'أيام الجمعة مابتتحسبش من الإجازة (بيسري فورًا على الإجازات الجديدة)' }) @IsOptional() @IsBoolean() leaveExcludeFridays?: boolean;
+  @ApiPropertyOptional({ minimum: 40, maximum: 80 }) @IsOptional() @IsInt({ message: 'سن المعاش رقم صحيح' }) @Min(40) @Max(80) retirementAge?: number;
+  @ApiPropertyOptional({ example: '15.75', description: 'سعر لتر الوقود الافتراضي في يومية المعدة الجديدة. فاضي = مفيش سعر افتراضي' }) @IsOptional() @ValidateIf((o) => o.defaultFuelPrice !== '') @IsMoneyString() defaultFuelPrice?: string;
 }
 
 export class RequiredDocDto {
@@ -71,6 +88,25 @@ export class SettingsService {
   async brand() {
     const { data } = await this.doc('settings');
     return { companyName: data.companyName == null ? '' : String(data.companyName).trim() };
+  }
+
+  /** بيانات الشركة اللي بتتطبع على المستندات الرسمية (لأي مستخدم مسجّل دخول). الفاضي مابيتبعتش */
+  async printIdentity() {
+    const { data } = await this.doc('settings');
+    return Object.fromEntries(COMPANY_FIELDS.map((k) => [k, data[k] == null ? '' : String(data[k]).trim()]).filter(([, v]) => v)) as Partial<Record<(typeof COMPANY_FIELDS)[number], string>>;
+  }
+
+  /** ورق السجل التجاري والبطاقة الضريبية من أرشيف الشركة (قراية بس، من غير تخزين مكرر): آخر مستند في كل مجلد وحالته */
+  async companyPapers(u: AuthUser) {
+    if (!hasPagePermission(u.permissions, 'company.docs', 'view')) return { allowed: false, papers: [] };
+    const rows: { folder: string; id: string; doc_no: string | null; title: string; expiry: string | null }[] = await this.ds.query(`SELECT DISTINCT ON (owner_id) owner_id AS folder, id, doc_no, coalesce(doc_title, doc_type, filename) AS title, to_char(expiry_date, 'YYYY-MM-DD') AS expiry
+      FROM attachments WHERE owner_collection = 'company.docs' AND owner_id = ANY($1) AND deleted_at IS NULL AND superseded_at IS NULL ORDER BY owner_id, expiry_date DESC NULLS LAST, created_at DESC`, [['register', 'tax-card']]);
+    const { data } = await this.doc('settings'), per = thresholdsOf(data), today = cairoTodayIso();
+    return { allowed: true, papers: ['register', 'tax-card'].map((folder) => {
+      const r = rows.find((x) => x.folder === folder);
+      return { folder, docNo: r?.doc_no ?? null, title: r?.title ?? null, expiryDate: r?.expiry ?? null, daysLeft: r?.expiry ? daysLeft(r.expiry, today) : null,
+        status: !r ? 'missing' : !r.expiry ? 'no-date' : expiryState(r.expiry, today, per) ?? 'valid' };
+    }) };
   }
 
   /** لوجو الشركة المخزّن (PNG 256×256) أو null لو مفيش — بيتخزن في مستند brandLogo (من غير جدول جديد) */
@@ -136,15 +172,22 @@ export class SettingsService {
     return {
       rev, today, minFrom: min.from, minReason: min.reason, suggestedFrom: min.from && min.from > next ? min.from : next,
       workDaysPerMonth: { current: workDaysAt(data, today), base: workDaysAt({ workDaysPerMonth: data.workDaysPerMonth }, today), history: historyOf(data, 'workDaysPerMonth') },
+      employeeSalaryMode: { current: salaryModeAt(data, today), base: salaryModeAt({ employeeSalaryMode: data.employeeSalaryMode }, today), history: historyOf(data, 'employeeSalaryMode') },
+      equipmentIdlePercent: { current: idleAt(idlePercentOf(data), today), base: idleAt(idlePercentOf({ equipmentIdlePercent: data.equipmentIdlePercent }), today), history: historyOf(data, 'equipmentIdlePercent') },
+      defaultLeaveDays: defaultLeaveDays(data), leaveExcludeFridays: excludeFridays(data), retirementAge: retirementAge(data), defaultFuelPrice: defaultFuelPrice(data),
     };
   }
 
   async saveWorkRules(u: AuthUser, dto: WorkRulesDto) {
     const [cur, min] = await Promise.all([this.doc('settings'), this.earliestChange()]);
     if (cur.rev !== dto.rev) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'الإعدادات اتعدّلت من مستخدم تاني — حدّث الصفحة' });
-    if (min.from && dto.from < min.from) throw new BadRequestException({ statusCode: 400, code: 'EFFECTIVE_DATE_LOCKED', message: `تاريخ السريان لازم يكون ${dmy(min.from)} أو بعده — ${min.reason}` });
+    const dated = DATED_KEYS.filter((k) => dto[k] !== undefined);
+    if (dated.length && min.from && dto.from! < min.from) throw new BadRequestException({ statusCode: 400, code: 'EFFECTIVE_DATE_LOCKED', message: `تاريخ السريان لازم يكون ${dmy(min.from)} أو بعده — ${min.reason}` });
     const set: Record<string, unknown> = {};
-    if (dto.workDaysPerMonth !== undefined && workDaysAt(cur.data, dto.from) !== dto.workDaysPerMonth) set.workDaysPerMonthHistory = withChange(cur.data, 'workDaysPerMonth', dto.from, dto.workDaysPerMonth);
+    const at = { workDaysPerMonth: workDaysAt(cur.data, dto.from), employeeSalaryMode: salaryModeAt(cur.data, dto.from), equipmentIdlePercent: idleAt(idlePercentOf(cur.data), dto.from) };
+    for (const k of dated) if (at[k] !== dto[k]) set[`${k}History`] = withChange(cur.data, k, dto.from!, dto[k]);
+    const now = { defaultLeaveDays: defaultLeaveDays(cur.data), leaveExcludeFridays: excludeFridays(cur.data), retirementAge: retirementAge(cur.data), defaultFuelPrice: defaultFuelPrice(cur.data) };
+    for (const k of INSTANT_KEYS) if (dto[k] !== undefined && now[k] !== dto[k]) set[k] = dto[k];
     if (Object.keys(set).length) {
       const r = await this.data.sync(u, { docs: [{ key: 'settings', baseRev: cur.rev, op: 'patch', set }] }, { trusted: true });
       if (r.docConflicts.length) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'الإعدادات اتعدّلت من مستخدم تاني — حدّث الصفحة' });
@@ -217,6 +260,8 @@ export class SettingsController {
   company() { return this.svc.company(); }
   @Put('company') @ApiOperation({ summary: 'حفظ بيانات الشركة (rev للتعارض)' })
   saveCompany(@CurrentUser() u: AuthUser, @Body() dto: CompanySettingsDto) { return this.svc.saveCompany(u, dto); }
+  @Get('company-papers') @ApiOperation({ summary: 'حالة ورق السجل التجاري والبطاقة الضريبية في أرشيف الشركة (لمن له صلاحية أوراق الشركة)' })
+  companyPapers(@CurrentUser() u: AuthUser) { return this.svc.companyPapers(u); }
   @Get('work-rules') @ApiOperation({ summary: 'قواعد العمل السارية وتغييراتها بتاريخ السريان، وأقدم تاريخ مسموح' })
   workRules() { return this.svc.workRules(); }
   @Put('work-rules') @ApiOperation({ summary: 'تغيير قاعدة عمل من تاريخ سريان. الشهور اللي قبله والفترات المقفولة والمستحقات المرحّلة مابتتغيّرش' })
@@ -241,6 +286,9 @@ export class BrandController {
   constructor(private readonly svc: SettingsService) {}
   @Get() @ApiOperation({ summary: 'اسم الشركة لعرضه في ترويسة البرنامج (أي مستخدم مسجّل دخول)' })
   brand() { return this.svc.brand(); }
+
+  @Get('print') @ApiOperation({ summary: 'بيانات الشركة لترويسة وتذييل المستندات المطبوعة (أي مستخدم مسجّل دخول). الحقول الفاضية مابترجعش' })
+  print() { return this.svc.printIdentity(); }
 
   /** الصورة بس (من غير بيانات الشركة)، من غير تسجيل دخول عشان تظهر في صفحة الدخول. من غير لوجو مرفوع بنرجّع للأصلي */
   @Public() @Get('logo') @ApiOperation({ summary: 'لوجو الشركة (PNG). من غير لوجو مرفوع بيحوّل للوجو الأصلي' })

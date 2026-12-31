@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import type { RecordChangeDto } from '../data/data.dto';
+import { defaultLeaveDays, excludeFridays } from '../common/work-rules';
 import { DataService } from '../data/data.service';
 import { canRead } from '../data/policy';
 import { cairoTodayIso } from '../parties/parties.service';
@@ -39,7 +40,7 @@ export class LeavesService {
     const people = Object.fromEntries(KINDS.map((k, i) => [k, rows[i].map((r) => ({ ...r.data, id: r.id }) as J)])) as unknown as People;
     return { people, raw };
   }
-  private async settings(em?: Em) { const s = await this.repo.doc('settings', em); return { excludeFridays: !!s.leaveExcludeFridays, defaultDays: Number(s.defaultLeaveDays) || 21 }; }
+  private async settings(em?: Em) { const s = await this.repo.doc('settings', em); return { excludeFridays: excludeFridays(s), defaultDays: defaultLeaveDays(s) }; }
   private assert(u: AuthUser, action: 'view' | 'add' | 'edit' | 'delete') {
     const ok = action === 'view' ? canRead(u, COLL) : hasPagePermission(u.permissions, COLL, action);
     if (!ok) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: action === 'view' ? 'ليس لديك صلاحية على الإجازات' : '🔒 ماعندكش صلاحية على الإجازات' });

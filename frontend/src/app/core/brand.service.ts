@@ -1,6 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { AlertPeriodsService } from './alert-periods.service';
+import { CompanyIdentity, setIdentity } from './company-identity';
 
 const KEY = 'mb.company';
 const read = (): string => { try { return localStorage.getItem(KEY) ?? ''; } catch { return ''; } };
@@ -13,6 +15,9 @@ const read = (): string => { try { return localStorage.getItem(KEY) ?? ''; } cat
 export class BrandService {
   private readonly http = inject(HttpClient);
   readonly company = signal(read());
+  private readonly periods = inject(AlertPeriodsService);
+  /** بيانات الطباعة (بعد الدخول بس، ومابتتحفظش على الجهاز) */
+  readonly print = signal<CompanyIdentity>({});
   /** بيتغيّر لما اللوجو يترفع/يتمسح عشان المتصفح يجيب الصورة الجديدة */
   private readonly stamp = signal(0);
   /** لوجو الشركة (الأصلي لو مفيش لوجو مرفوع) — متاح من غير تسجيل دخول */
@@ -37,6 +42,10 @@ export class BrandService {
       const name = (r.companyName ?? '').trim();
       this.company.set(name);
       try { if (name) localStorage.setItem(KEY, name); else localStorage.removeItem(KEY); } catch { /* التخزين مقفول */ }
-    } catch { /* السيرفر مش متاح: نسيب آخر اسم معروف */ }
+    } catch { return; /* السيرفر مش متاح: نسيب آخر اسم معروف */ }
+    void this.loadPrint(); void this.periods.load();
+  }
+  private async loadPrint(): Promise<void> {
+    try { const id = await firstValueFrom(this.http.get<CompanyIdentity>('/api/v1/brand/print')); this.print.set(id); setIdentity(id); } catch { /* الورقة بتطلع باسم الشركة بس */ }
   }
 }

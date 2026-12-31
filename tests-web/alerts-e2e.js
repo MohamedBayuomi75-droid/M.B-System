@@ -93,18 +93,23 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   eq(await page.inputValue('#whSearch'), 'أسمنت', 'المخازن متفلترة على الصنف');
 
   console.log('[11.7] الحدود من الإعدادات');
+  const setTh = async (v) => {
+    await gotoAlerts(); await page.click('#alThresholds a'); await page.waitForSelector('#alertsForm #th_supplierAgeDays'); await settle(200);
+    const before = await page.inputValue('#th_supplierAgeDays');
+    for (const [k, x] of Object.entries(v)) await page.fill('#th_' + k, String(x));
+    await Promise.all([page.waitForResponse((x) => /\/api\/v1\/alerts\/thresholds$/.test(x.url()) && x.request().method() === 'PUT'), page.click('#thSave')]); await settle(300);
+    return before;
+  };
+  eq(await setTh({ supplierAgeDays: 300, docSoonDays: 5 }), '90', 'الافتراضي 90 يوم');
   await gotoAlerts();
-  eq(await page.inputValue('#alTh_supplierAgeDays'), '90', 'الافتراضي 90 يوم');
-  await page.fill('#alTh_supplierAgeDays', '300'); await page.fill('#alTh_docSoonDays', '5');
-  await Promise.all([page.waitForResponse((x) => /\/api\/v1\/alerts\/thresholds/.test(x.url())), page.click('#alThSave')]); await page.waitForSelector('#alThSaved'); await settle(300);
   const A2 = (await api('GET', '/api/v1/alerts')).body;
-  eq(A2.thresholds, { budgetWarnPct: 90, supplierAgeDays: 300, approvalDays: 3, docSoonDays: 5 }, 'الحدود اتحفظت');
+  eq(A2.thresholds, { budgetWarnPct: 90, supplierAgeDays: 300, approvalDays: 3, docSoonDays: 5, archiveSoonDays: 30, archiveLaterDays: 60, guaranteeSoonDays: 30, chequeSoonDays: 7, invoiceDueDays: 30 }, 'الحدود اتحفظت');
   const k2 = await rowsOf();
   ok(!k2.includes('supplier-age:i1') && !k2.includes('person-doc:workers:w2:idCardExpiry') && k2.includes('person-doc:workers:w1:idCardExpiry'), 'التنبيهات اتحسبت بالحدود الجديدة', JSON.stringify(k2));
   eq(k2, A2.rows.map((x) => x.key), 'الشاشة = API بعد الحفظ');
-  await page.fill('#alTh_supplierAgeDays', '90'); await page.fill('#alTh_docSoonDays', '30');
-  await Promise.all([page.waitForResponse((x) => /\/api\/v1\/alerts\/thresholds/.test(x.url())), page.click('#alThSave')]); await settle(500);
+  await setTh({ supplierAgeDays: 90, docSoonDays: 30 });
   eq((await api('GET', '/api/v1/alerts')).body.thresholds.supplierAgeDays, 90, 'رجعت للافتراضي');
+  await gotoAlerts();
 
   console.log('[11.7] التصدير والطباعة');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#alExport')]);
@@ -127,7 +132,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   const shown = await p2.evaluate(() => [...new Set([...document.querySelectorAll('#alTable tbody tr[data-id]')].map((r) => r.getAttribute('data-rule')))]);
   ok(off.includes('supplier-age') && off.includes('person-doc') && !off.includes('stock-min'), 'القواعد اللي مالوش صلاحية على مصدرها «مش متاحة»', JSON.stringify(off));
   ok(shown.every((r) => !off.includes(r)) && shown.includes('stock-min'), 'التنبيهات من القواعد المتاحة بس', JSON.stringify(shown));
-  ok(!(await p2.$('#alThSave')) && await p2.isDisabled('#alTh_budgetWarnPct'), 'الحدود للعرض بس');
+  ok(!(await p2.$('#alThresholds a')), 'مفيش تعديل للحدود');
+  await p2.goto(url + '/app/controls'); await p2.waitForTimeout(600); ok(p2.url().includes('/forbidden'), 'الضوابط والنظام: ممنوع');
   await ctx2.close();
 
   console.log('[11.8] أداة مطابقة البروفة (بتقرا بس): كل مؤشر = تقريره، والتنبيهات = المؤشرات، وأعداد ومجاميع بس برّه المستودع');

@@ -12,7 +12,10 @@ const MAX = 400;
 const FIELD: Record<string, string> = {
   companyName: 'اسم الشركة', companyNameEn: 'الاسم الإنجليزي', companyChairman: 'رئيس مجلس الإدارة', companyManager: 'مدير الشركة', companyEmail: 'إيميل الشركة', companyPhone: 'هاتف الشركة', companyTaxId: 'الرقم الضريبي',
   companyCommercialRegister: 'السجل التجاري', companyAddress: 'عنوان الشركة', companyPrintFooter: 'تذييل الطباعة', workDaysPerMonth: 'أيام العمل الشهرية', workDaysPerMonthHistory: 'أيام العمل الشهرية (بتاريخ السريان)',
-  nextPaymentNo: 'عدّاد أرقام الدفعات', png: 'صورة اللوجو', jobTitles: 'الوظائف', attachThreshold: 'حد المرفق الإجباري', alertSoonDays: 'تنبيه قرب انتهاء الورق (يوم)',
+  nextPaymentNo: 'عدّاد أرقام الدفعات', png: 'صورة اللوجو', jobTitles: 'الوظائف', attachThreshold: 'حد المرفق الإجباري', alertSoonDays: 'تنبيه قرب انتهاء الورق (يوم)', alertBudgetWarnPct: 'تحذير الميزانية (%)', alertSupplierAgeDays: 'عمر مستحق المورد (يوم)', alertApprovalDays: 'تأخير طلب الاعتماد (يوم)', alertArchiveSoonDays: 'قرب انتهاء مستندات الأرشيف (يوم)',
+  alertArchiveLaterDays: 'التنبيه المبكر للأرشيف (يوم)', alertGuaranteeSoonDays: 'قرب انتهاء خطاب الضمان (يوم)', alertChequeSoonDays: 'قرب استحقاق الشيك (يوم)', alertInvoiceDueDays: 'مهلة سداد الفاتورة (يوم)',
+  employeeSalaryMode: 'طريقة حساب الغياب', employeeSalaryModeHistory: 'طريقة حساب الغياب (بتاريخ السريان)', equipmentIdlePercent: 'نسبة توقف المعدة (%)', equipmentIdlePercentHistory: 'نسبة توقف المعدة (بتاريخ السريان)',
+  defaultLeaveDays: 'رصيد الإجازات السنوي', leaveExcludeFridays: 'استبعاد الجمعة من الإجازة', retirementAge: 'سن المعاش', defaultFuelPrice: 'سعر الوقود الافتراضي',
   employee: 'أوراق الموظفين', worker: 'أوراق العمال', supervisor: 'أوراق المشرفين', driver: 'أوراق السائقين', equipment: 'أوراق المعدات', resigned: 'أوراق المستقيلين',
   name: 'الاسم', role: 'الدور', active: 'الحالة', canEditData: 'تعديل البيانات', canDeleteData: 'حذف البيانات', canManageUsers: 'إدارة المستخدمين', projectScope: 'المشاريع المسموحة',
   approve: 'اعتماد', reject: 'رفض', print: 'طباعة', export: 'تصدير', pay: 'صرف', cancel: 'إلغاء', post: 'ترحيل',

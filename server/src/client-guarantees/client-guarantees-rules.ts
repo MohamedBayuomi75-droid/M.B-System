@@ -1,3 +1,4 @@
+import { THRESHOLD_DEFAULTS } from '../common/alert-periods';
 import { Money } from '../common/money';
 
 export const TYPES = ['ضمان ابتدائي (مناقصة)', 'ضمان دفعة مقدمة', 'ضمان حسن تنفيذ', 'ضمان أعمال صيانة', 'ضمان نهائي', 'ضمان احتجاز', 'خطاب ضمان بنكي', 'أخرى'] as const;
@@ -8,7 +9,6 @@ export const SEIZE_ACCOUNTS = [{ key: 'expense.penalties', label: '6512 غرام
 export const INCOME_ACCOUNTS = [{ key: 'income.compensation', label: '4216 تعويضات محصّلة' }, { key: 'income.misc', label: '4213 إيرادات متنوعة' }] as const;
 export const RECEIVED_TYPES = ['ضمان نهائي / حسن تنفيذ', 'ضمان دفعة مقدمة', 'ضمان ابتدائي', 'ضمان أعمال صيانة', 'أخرى'] as const;
 export const isDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d;
-export const ALERT_DAYS = 30;
 export const codeOf = (y: number, n: number) => `GR-${y}-${String(n).padStart(5, '0')}`;
 export const year = (d: Date = new Date()) => d.getUTCFullYear();
 export const todayISO = () => new Date().toISOString().slice(0, 10);
@@ -23,12 +23,12 @@ export function daysUntil(expiry: string | null, today = todayISO()): number | n
   return Math.round((Date.parse(String(expiry).slice(0, 10) + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86400000);
 }
 export interface Totals { live: string; liveCount: number; expired: string; expiredCount: number; soon: number; released: string; seized: string }
-export function totals(rows: { amount: string; status: string; expiry_date: string | null }[], today = todayISO()): Totals {
+export function totals(rows: { amount: string; status: string; expiry_date: string | null }[], today = todayISO(), soonDays = THRESHOLD_DEFAULTS.guaranteeSoonDays): Totals {
   let live = Money.zero(), expired = Money.zero(), released = Money.zero(), seized = Money.zero();
   let liveCount = 0, expiredCount = 0, soon = 0;
   for (const r of rows) {
     const s = effStatus(r.status, r.expiry_date, today);
-    if (s === 'ساري' || s === 'قيد التجديد') { live = live.plus(r.amount); liveCount++; const d = daysUntil(r.expiry_date, today); if (d != null && d <= ALERT_DAYS) soon++; }
+    if (s === 'ساري' || s === 'قيد التجديد') { live = live.plus(r.amount); liveCount++; const d = daysUntil(r.expiry_date, today); if (d != null && d <= soonDays) soon++; }
     else if (s === 'منتهي') { expired = expired.plus(r.amount); expiredCount++; }
     else if (s === 'محرَّر') released = released.plus(r.amount);
     else if (s === 'مصادَر') seized = seized.plus(r.amount);

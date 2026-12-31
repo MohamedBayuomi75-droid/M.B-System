@@ -1,10 +1,17 @@
-import { Body, Controller, Get, Headers, Put, Query } from '@nestjs/common';
+import { Body, CanActivate, Controller, ExecutionContext, Get, Headers, Injectable, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../authz/decorators';
 import { AlertsService } from './alerts.service';
 import { AlertsQuery, AuditQuery, KpisQuery, ThresholdsDto, WarehousesReportQuery } from './kpis.dto';
 import { KpisService } from './kpis.service';
+
+/** 403 قبل فحص البيانات: صلاحية تعديل الحدود بتتشاف قبل الـ body */
+@Injectable()
+export class ThresholdsGuard implements CanActivate {
+  constructor(private readonly svc: AlertsService) {}
+  canActivate(ctx: ExecutionContext): boolean { this.svc.assertEdit(ctx.switchToHttp().getRequest().user); return true; }
+}
 
 /** 11.8: معرّف تحميل اللوحة — الشاشة بتبعته مع طلباتها المتوازية عشان الحساب المشترك يتعمل مرة جوه التحميل ده بس */
 const LOAD_HEADER = { name: 'x-load-id', required: false, description: 'معرّف تحميل اللوحة (8–64 حرف/رقم/-/_): الطلبات بنفس المعرّف بتشارك الحساب المشترك جوه التحميل ده بس' };
@@ -52,6 +59,10 @@ export class AlertsController {
   constructor(private readonly svc: AlertsService) {}
   @Get() @ApiHeader(LOAD_HEADER) @ApiOperation({ summary: 'التنبيهات: الميزانية، ومستحقات الموردين القديمة، والاعتمادات المتأخرة، وخطوات المشاريع، وبنود السلامة والجودة، ومستندات الأشخاص، ومستندات الأرشيف المنتهية والقريبة من الانتهاء، والأصناف تحت الحد الأدنى — كل قاعدة بصلاحية مصدرها' })
   list(@CurrentUser() u: AuthUser, @Query() q: AlertsQuery, @Headers('x-load-id') load?: string) { this.svc.bindLoad(u, load); return this.svc.list(u, q); }
-  @Put('thresholds') @ApiOperation({ summary: 'حفظ حدود التنبيهات في الإعدادات (المدير أو المدير المالي)' })
+  @Get('thresholds') @ApiOperation({ summary: 'مدد التنبيه والحدود السارية (المدير أو المدير المالي أو إدارة المستخدمين)' })
+  getThresholds(@CurrentUser() u: AuthUser) { return this.svc.getThresholds(u); }
+  @Get('periods') @ApiOperation({ summary: 'مدد قرب الانتهاء اللي الشاشات بتعرض بيها (أي مستخدم مسجّل دخول)' })
+  periods() { return this.svc.periods(); }
+  @Put('thresholds') @UseGuards(ThresholdsGuard) @ApiOperation({ summary: 'حفظ حدود التنبيهات في الإعدادات (المدير أو المدير المالي)' })
   thresholds(@CurrentUser() u: AuthUser, @Body() dto: ThresholdsDto) { return this.svc.saveThresholds(u, dto); }
 }

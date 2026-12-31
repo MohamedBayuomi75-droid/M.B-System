@@ -2,6 +2,7 @@ import { deepFreeze } from '../common/coalesce';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { bucket, firstById, groupBy } from '../common/indexed';
 import { Money } from '../common/money';
+import { idleAt, idleKey, IdlePercent } from '../common/work-rules';
 import { attType, DKind, Flag, legacyNet, newNet, ownerOf, People, round2, toInt } from '../dailies/dailies-rules';
 import { equipmentDailyCost } from '../dues/dues-rules';
 import { newCost } from '../equipment/equipment-rules';
@@ -38,7 +39,7 @@ export interface CostCtx {
   subcontract?: J[];
   /** المصروفات المعتمدة المخصّصة للمشروع من شاشة «مصروف جديد» — بتدخل في «المصاريف» (الحساب الجديد بس) */
   general?: J[];
-  expenses: J[]; costs: J[]; invoices: J[]; suppliers: J[]; movements: J[]; items: J[]; clientInvoices: J[]; idlePercent: number;
+  expenses: J[]; costs: J[]; invoices: J[]; suppliers: J[]; movements: J[]; items: J[]; clientInvoices: J[]; idlePercent: IdlePercent;
 }
 const inRange = (d: unknown, from?: string, to?: string) => !((from && s(d) < from) || (to && s(d) > to));
 const onProject = (x: J, name: string) => !!x && s(x.project) === name;
@@ -120,7 +121,7 @@ function newSummaryCalc(c: CostCtx, projectName: string, from?: string, to?: str
   const z = () => Money.zero();
   let labor = z(), equip = z(), fuel = z(), maint = z(), expenses = z(), costsAmt = z(), suppliers = z(), warehouse = z(); let pendingDailies = 0;
   for (const a of onP(c.att, name)) if (onProject(a, name) && inRange(a.date, from, to)) { const r = newNet(a, ownerOf(a, c.people), c.flags.get(a.id) || []); if (r.pending) pendingDailies++; labor = labor.plus(r.net); }
-  for (const d of onP(c.eqDaily, name)) if (onProject(d, name) && inRange(d.date, from, to)) equip = equip.plus(newCost(d, firstById(c.equipment).get(d.equipmentId), c.idlePercent));
+  for (const d of onP(c.eqDaily, name)) if (onProject(d, name) && inRange(d.date, from, to)) equip = equip.plus(newCost(d, firstById(c.equipment).get(d.equipmentId), idleAt(c.idlePercent, d.date)));
   for (const f of onP(c.fuelLogs, name)) if (onProject(f, name) && inRange(f.date, from, to)) fuel = fuel.plus(String(toInt(f.cost)));
   for (const l of onP(c.equipmentLogs, name)) if (onProject(l, name) && inRange(l.date, from, to)) maint = maint.plus(String(toInt(l.cost)));
   for (const pd of onP(c.projectDaily, name)) if (onProject(pd, name) && inRange(pd.date, from, to)) { labor = labor.plus(String(toInt(pd.laborCost))); equip = equip.plus(String(toInt(pd.equipCost))); fuel = fuel.plus(String(toInt(pd.fuelCost))); }
@@ -271,7 +272,7 @@ function projectDeps(c: CostCtx, name: string): unknown[] {
   return d;
 }
 function projectDepsOf(c: CostCtx, name: string): unknown[] {
-  const d: unknown[] = [c.idlePercent, projectByName(c, name)];
+  const d: unknown[] = [idleKey(c.idlePercent), projectByName(c, name)];
   for (const a of onP(c.att, name)) { const f = a ? c.flags.get(a.id) : undefined; d.push(a, a && ownerOf(a, c.people), f ? f.join(',') : ''); }
   d.push('|eq');
   const eqById = firstById(c.equipment);

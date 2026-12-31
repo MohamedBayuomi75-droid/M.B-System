@@ -10,7 +10,7 @@ import { UserEntity, UserPermissionEntity } from '../entities';
 import { DomainEvents } from '../events/domain-events';
 import { SessionsService } from './sessions.service';
 import { assertDocGrants, assertNoWidening, assertNotHigher, Grants, pagesDiff } from './user-grants';
-import { CreateUserDto, PageOverrideDto, ResetPasswordDto, UpdateUserDto, UserDto } from './users.dto';
+import { CreateUserDto, PageOverrideDto, ResetPasswordDto, SessionDto, UpdateUserDto, UserDto } from './users.dto';
 
 @Injectable()
 export class UsersService {
@@ -189,6 +189,25 @@ export class UsersService {
     return ids.map((id) => names.get(id) ?? id);
   }
 
+  /** الجلسات المفتوحة. إنهاء جلسة حد صلاحياته أعلى لمدير النظام بس (نفس قاعدة كلمة المرور) */
+  async openSessions(actor: AuthUser): Promise<SessionDto[]> {
+    const [rows, users] = await Promise.all([this.sessions.open(), this.users.find()]);
+    const by = new Map(users.map((u) => [u.id, u])), can = new Map<string, boolean>();
+    for (const id of new Set(rows.map((r) => r.userId))) can.set(id, id === actor.id || actor.role === 'admin' || (await this.lower(actor, by.get(id)!)));
+    return rows.map((r) => { const u = by.get(r.userId)!; return { id: r.id, userId: r.userId, username: u.username, name: u.name, role: u.role, ip: r.ip, userAgent: r.userAgent, lastActivityAt: r.createdAt, expiresAt: r.expiresAt, current: r.id === actor.sessionId, canRevoke: can.get(r.userId)! }; });
+  }
+  private async lower(actor: AuthUser, u: UserEntity): Promise<boolean> { try { assertNotHigher(actor, await this.grantsOf(u), ''); return true; } catch { return false; } }
+
+  async endSession(actor: AuthUser, sessionId: string): Promise<{ userId: string; username: string }> {
+    const s = (await this.sessions.open()).find((x) => x.id === sessionId);
+    const u = s && (await this.users.findOneBy({ id: s.userId }));
+    if (!u) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'الجلسة انتهت أو مش موجودة' });
+    if (u.id !== actor.id) assertNotHigher(actor, await this.grantsOf(u), 'إنهاء جلسة');
+    await this.sessions.revoke(sessionId);
+    this.events.emit('user.changed', u.id);
+    return { userId: u.id, username: u.username };
+  }
+
   countUsers(): Promise<number> { return this.users.count(); }
 
   // ---- داخلي ----
@@ -224,7 +243,7 @@ export class UsersService {
       editData: u.canEditData, deleteData: u.canDeleteData, manageUsers: u.canManageUsers, projectScope: u.projectScope,
       pages: ov.map((o) => ({ page: o.page, view: o.canView, add: o.canAdd, edit: o.canEdit, delete: o.canDelete })),
       lockedUntil: u.lockedUntil && u.lockedUntil.getTime() > Date.now() ? u.lockedUntil : null,
-      lastLoginAt: u.lastLoginAt, createdAt: u.createdAt,
+      lastLoginAt: u.lastLoginAt, createdAt: u.createdAt, twoFactorEnabled: u.totpEnabled,
     };
   }
 

@@ -8,7 +8,7 @@ import { TransactionRunner } from '../common/transaction';
 import { NumberingService } from '../numbering/numbering.service';
 import { PartyActiveService } from '../party-status/party-active.service';
 import type { CancelGuaranteeDto, CreateReceivedDto, LiquidateDto, RenewReceivedDto, ReturnReceivedDto, UpdateReceivedDto } from './client-guarantees.dto';
-import { ALERT_DAYS, daysUntil, effStatus, INCOME_ACCOUNTS, isDate, isLive, PENDING, RECEIVED_TYPES, todayISO, year } from './client-guarantees-rules';
+import { daysUntil, effStatus, INCOME_ACCOUNTS, isDate, isLive, PENDING, RECEIVED_TYPES, todayISO, year } from './client-guarantees-rules';
 import type { EventRow } from './guarantee-events.repository';
 import { bad, conflict, GuaranteeEventsService } from './guarantee-events.service';
 import { ReceivedGuaranteesRepository, ReceivedRow, Tx } from './received-guarantees.repository';
@@ -31,9 +31,10 @@ export class ReceivedGuaranteesService {
   }
   async list(u: AuthUser) {
     const pending = new Map((await this.events.pending()).filter((e) => e.received_id).map((e) => [e.received_id!, e]));
-    const items = (await this.repo.list()).filter((r) => this.inScope(u, r.project_id)).map((r) => this.view(u, r, pending.get(r.id)));
+    const [all, soonDays] = await Promise.all([this.repo.list(), this.repo.soonDays()]);
+    const items = all.filter((r) => this.inScope(u, r.project_id)).map((r) => this.view(u, r, pending.get(r.id)));
     const of = (s: string) => items.filter((i) => i.effectiveStatus === s), live = of('ساري');
-    return { items, totals: { live: Money.sum(live.map((i) => i.amount)).toFixed(), liveCount: live.length, soon: live.filter((i) => i.daysLeft != null && i.daysLeft <= ALERT_DAYS).length, expiredCount: of('منتهي').length,
+    return { items, totals: { live: Money.sum(live.map((i) => i.amount)).toFixed(), liveCount: live.length, soon: live.filter((i) => i.daysLeft != null && i.daysLeft <= soonDays).length, soonDays, expiredCount: of('منتهي').length,
       expired: Money.sum(of('منتهي').map((i) => i.amount)).toFixed(), liquidated: Money.sum(of('مسيَّل').map((i) => i.amount)).toFixed() } };
   }
   async options(u: AuthUser) {

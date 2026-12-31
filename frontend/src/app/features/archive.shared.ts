@@ -1,6 +1,6 @@
-/** منتهي، أو خلال 30 يوم، أو من 31 لـ60 يوم */
-export type ExpiryState = 'expired' | '30' | '60';
-export interface ExpirySummary { today: string; expired: number; in30: number; in60: number; sections: { id: string; expired: number; in30: number; in60: number }[] }
+/** منتهي، أو قريب، أو تنبيه مبكر (المدد من الضوابط والنظام ← التنبيهات) */
+export type ExpiryState = 'expired' | 'soon' | 'later';
+export interface ExpirySummary { today: string; soonDays: number; laterDays: number; expired: number; soon: number; later: number; sections: { id: string; expired: number; soon: number; later: number }[] }
 
 /** أشكال ردود السجل المركزي (`/api/v1/documents`) */
 export interface ArchiveDoc {
@@ -15,13 +15,13 @@ export interface FolderTarget { collection: string; recordId: string | null; lab
 export interface FolderDetail { key: string; kind: string; name: string; code: string; docs: number; subs: { id: string; label: string; docs: number }[]; targets: FolderTarget[]; oldFiles: { name: string; source: string; date: string }[]; manage: { hub: string; id: string } | null }
 
 export const DOCS_API = '/api/v1/documents';
-const daysText = (n: number) => (n === 1 ? 'يوم' : n === 2 ? 'يومين' : `${n} ${n <= 10 ? 'أيام' : 'يوم'}`);
+export const daysText = (n: number) => (n === 1 ? 'يوم' : n === 2 ? 'يومين' : `${n} ${n <= 10 ? 'أيام' : 'يوم'}`);
 export const expiryText = (days: number): string => (days < 0 ? `انتهى من ${daysText(-days)}` : days === 0 ? 'ينتهي النهاردة' : `باقي ${daysText(days)}`);
-/** نفس حدود السيرفر (files/expiry.ts) لمرفقات السجل نفسه */
-export function expiryOf(date: string | null, today = new Date().toLocaleDateString('en-CA')): { state: ExpiryState | null; days: number } | null {
+/** نفس حساب السيرفر (files/expiry.ts) لمرفقات السجل نفسه، بالمدد اللي جاية منه؛ من غيرها الأيام بس */
+export function expiryOf(date: string | null, per: { archiveSoonDays: number; archiveLaterDays: number } | null, today = new Date().toLocaleDateString('en-CA')): { state: ExpiryState | null; days: number } | null {
   if (!date) return null;
   const days = Math.round((Date.parse(date) - Date.parse(today)) / 86400000);
-  return { days, state: days < 0 ? 'expired' : days <= 30 ? '30' : days <= 60 ? '60' : null };
+  return { days, state: days < 0 ? 'expired' : !per ? null : days <= per.archiveSoonDays ? 'soon' : days <= per.archiveLaterDays ? 'later' : null };
 }
 /** «3 مستندات»، «مستند واحد» */
 export const docsText = (n: number): string => (n === 0 ? 'مفيش مستندات' : n === 1 ? 'مستند واحد' : n === 2 ? 'مستندين' : n % 100 >= 3 && n % 100 <= 10 ? `${n} مستندات` : `${n} مستند`);

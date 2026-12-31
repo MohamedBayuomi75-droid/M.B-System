@@ -28,7 +28,7 @@ const API = '/api/v1/received-guarantees';
       @if (data(); as d) {
         <div class="stats-row" style="margin-bottom:12px;" data-cu="1">
           <div class="stat-card stat-key"><div class="num" id="rgLive">{{ money(d.totals.live) }}</div><div class="lbl">سارية ({{ d.totals.liveCount }})</div></div>
-          <div class="stat-card"><div class="num" id="rgSoon">{{ d.totals.soon }}</div><div class="lbl">تنتهي خلال 30 يوم</div></div>
+          <div class="stat-card"><div class="num" id="rgSoon">{{ d.totals.soon }}</div><div class="lbl">تنتهي خلال {{ d.totals.soonDays }} يوم</div></div>
           <div class="stat-card debt"><div class="num" id="rgExpired">{{ money(d.totals.expired) }}</div><div class="lbl">منتهية ({{ d.totals.expiredCount }})</div></div>
           <div class="stat-card"><div class="num" id="rgLiq">{{ money(d.totals.liquidated) }}</div><div class="lbl">مسيّلة لصالحنا</div></div>
         </div>

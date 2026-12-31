@@ -4,7 +4,7 @@ import type { Request } from 'express';
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser, RequirePerms } from '../authz/decorators';
-import { CreateUserDto, DocActionsDto, ResetPasswordDto, UpdateUserDto, UserDto } from './users.dto';
+import { CreateUserDto, DocActionsDto, ResetPasswordDto, SessionDto, UpdateUserDto, UserDto } from './users.dto';
 import { UsersService } from './users.service';
 
 /** إدارة المستخدمين — محتاجة صلاحية manageUsers (على السيرفر، مش في الواجهة بس). */
@@ -27,6 +27,22 @@ export class UsersController {
   @ApiOperation({ summary: 'المشاريع اللي ينفع تتحدد لمستخدم', description: 'اللي نطاقه مشاريع معيّنة بيشوف مشاريعه بس.' })
   projectOptions(@CurrentUser() actor: AuthUser) {
     return this.users.projectOptions(actor);
+  }
+
+  @Get('sessions')
+  @ApiOperation({ summary: 'الجلسات المفتوحة لكل المستخدمين' })
+  @ApiOkResponse({ type: SessionDto, isArray: true })
+  sessions(@CurrentUser() actor: AuthUser): Promise<SessionDto[]> {
+    return this.users.openSessions(actor);
+  }
+
+  @Post('sessions/:id/revoke')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'إنهاء جلسة واحدة', description: 'بتسري فورًا. جلسة مستخدم صلاحياته أعلى = لمدير النظام بس.' })
+  @ApiNoContentResponse()
+  async endSession(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() actor: AuthUser, @Req() req: Request): Promise<void> {
+    const t = await this.users.endSession(actor, id);
+    await this.audit.record({ action: 'users.session_revoke', userId: actor.id, username: actor.username, entity: 'users', entityId: t.userId, details: { target: t.username }, req });
   }
 
   @Get(':id')

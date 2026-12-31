@@ -7,6 +7,7 @@ import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
 import { smartMatch } from '../common/smart-search';
+import { idlePercentOf } from '../common/work-rules';
 import { COST_CENTER_KINDS, labelOf } from '../gl/gl-rules';
 import { flagsOf } from '../dailies/dailies-rules';
 import type { DocChangeDto, RecordChangeDto } from '../data/data.dto';
@@ -167,7 +168,7 @@ export class CostsService {
     return {
       subcontract, general, projects, people, employees: p.employee, equipment: p.equipment, att, flags: memoOn('flags', [r[1], ...rawPeople], () => flagsOf(att, people)), eqDaily: eqd, fuelLogs: fuel, equipmentLogs: eqLogs, projectDaily: pDaily, expenses: exps, costs,
       invoices: invs, suppliers: sups, movements: mvs, items, clientInvoices: [...cInv, ...custs.flatMap((c) => (Array.isArray(c.invoices) ? c.invoices : []))],
-      idlePercent: st.equipmentIdlePercent !== undefined && Number(st.equipmentIdlePercent) >= 0 ? Number(st.equipmentIdlePercent) : 50,
+      idlePercent: idlePercentOf(st),
     };
   }
 

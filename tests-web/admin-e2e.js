@@ -30,7 +30,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   let U = (await api('GET', '/api/users')).body;
   eq((await cards()).sort(), U.map((u) => u.username).sort(), 'الكروت = المستخدمين');
   eq((await page.innerText('#usTotal')).trim(), String(U.length), 'الإجمالي');
-  ok(await page.$('#usersPage.page') && await page.$('.users-hero') && await page.$('#rolesGuide .users-guide-item'), 'نفس شكل القديمة (الكروت والإحصائيات ودليل الأدوار)');
+  ok(await page.$('#usersPage.page') && await page.$('.users-hero'), 'الكروت والإحصائيات');
+  await page.click('#usersTabs [data-panel="roles"]'); ok(await page.$('#rolesGuide .users-guide-item'), 'الأدوار والصلاحيات: تبويب لوحده'); await page.click('#usersTabs [data-panel="users"]');
   ok(!(await page.$(`.user-card[data-user="${U.find((u) => u.role === 'admin').username}"] .btn-toggle-user`)), 'مفيش «إيقاف» على حسابي');
 
   console.log('[13م.1] إضافة مستخدم بقالب الدور + تخصيص صفحة');
@@ -87,7 +88,10 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await gotoUsers();
 
   console.log('[13م.1] إيقاف وتفعيل وكلمة المرور');
-  await Promise.all([usersResp(), page.click('.user-card[data-user="ad_hr"] .btn-toggle-user')]); await settle(300);
+  await page.click('.user-card[data-user="ad_hr"] .btn-toggle-user'); await page.waitForSelector('#askBox'); await page.click('#askNo'); await settle(200);
+  eq((await userBy('ad_hr')).active, true, 'رجوع من التأكيد: مافيش حاجة اتغيّرت');
+  await page.click('.user-card[data-user="ad_hr"] .btn-toggle-user'); await page.waitForSelector('#askBox');
+  await Promise.all([usersResp(), page.click('#askYes')]); await settle(300);
   eq((await userBy('ad_hr')).active, false, 'اتوقف');
   ok(/موقوف/.test(await page.innerText('.user-card[data-user="ad_hr"]')), 'الكارت «موقوف»');
   await Promise.all([usersResp(), page.click('.user-card[data-user="ad_hr"] .btn-toggle-user')]); await settle(300);
@@ -98,11 +102,12 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 
   console.log('[13م.1] الإعدادات: بيانات الشركة');
   await page.goto(url + '/app/settings'); await page.waitForSelector('#companyForm'); await settle(300);
-  eq(await page.inputValue('#setWorkDays'), '26', 'أيام العمل الافتراضية');
   await page.fill('#setCompany', 'شركة الاختبار');
   await Promise.all([page.waitForResponse((x) => /settings\/company$/.test(x.url()) && x.request().method() === 'PUT'), page.click('#btnSaveSettings')]); await settle(300);
   const co = (await api('GET', '/api/v1/settings/company')).body;
   eq([co.companyName, co.workDaysPerMonth], ['شركة الاختبار', 26], 'اتحفظ');
+  await page.click('#settingsTabs [data-panel="rules"]'); await page.waitForSelector('#workDaysForm'); await settle(200);
+  eq(await page.inputValue('#setWorkDays'), '26', 'أيام العمل الافتراضية');
   await page.fill('#setWorkDays', '0'); await page.click('#btnSaveWorkDays'); await settle(200);
   ok(/1 لـ 31/.test(await page.innerText('#settingsError')), 'أيام عمل غلط: مرفوض');
   const wr0 = (await api('GET', '/api/v1/settings/work-rules')).body;

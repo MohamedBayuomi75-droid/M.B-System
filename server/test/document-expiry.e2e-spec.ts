@@ -59,16 +59,16 @@ describe('document expiry and project links (phase 3)', () => {
   afterAll(async () => t?.close());
 
   it('sorts documents into expired, within 30 and within 60 days, nearest first', async () => {
-    expect(await ok(admin, `${D}/expiry`)).toMatchObject({ today, expired: 1, in30: 2, in60: 4, sections: [
-      { id: 'company', expired: 1, in30: 0, in60: 0 }, { id: 'projects', expired: 0, in30: 2, in60: 4 }, { id: 'equipment', in30: 2, in60: 2 }, { id: 'subcontractors', expired: 0, in30: 0, in60: 1 }, { id: 'safety', in30: 0, in60: 1 }, { id: 'hr', in30: 1, in60: 1 },
+    expect(await ok(admin, `${D}/expiry`)).toMatchObject({ today, expired: 1, soon: 2, later: 4, sections: [
+      { id: 'company', expired: 1, soon: 0, later: 0 }, { id: 'projects', expired: 0, soon: 2, later: 4 }, { id: 'equipment', soon: 2, later: 2 }, { id: 'subcontractors', expired: 0, soon: 0, later: 1 }, { id: 'safety', soon: 0, later: 1 }, { id: 'hr', soon: 1, later: 1 },
     ] });
     const all = await ok(admin, `${D}?expiry=all`);
     expect(titles(all)).toEqual(['سجل تجاري', 'رخصة لودر', 'رخصة سائق', 'شهادة سلامة', 'عقد مقاول']); // العامل المستقيل مالوش تنبيه
-    expect(all.items.map((x: { expiry: string; daysLeft: number }) => [x.expiry, x.daysLeft])).toEqual([['expired', -1], ['30', 0], ['30', 30], ['60', 31], ['60', 60]]);
+    expect(all.items.map((x: { expiry: string; daysLeft: number }) => [x.expiry, x.daysLeft])).toEqual([['expired', -1], ['soon', 0], ['soon', 30], ['later', 31], ['later', 60]]);
     expect(titles(await ok(admin, `${D}?expiry=expired`))).toEqual(['سجل تجاري']);
-    expect(titles(await ok(admin, `${D}?expiry=30`))).toEqual(['رخصة لودر', 'رخصة سائق']);
-    expect((await ok(admin, `${D}?expiry=60`)).total).toBe(4);
-    expect(titles(await ok(admin, `${D}?expiry=60&prefix=HSE`))).toEqual(['شهادة سلامة']);
+    expect(titles(await ok(admin, `${D}?expiry=soon`))).toEqual(['رخصة لودر', 'رخصة سائق']);
+    expect((await ok(admin, `${D}?expiry=later`)).total).toBe(4);
+    expect(titles(await ok(admin, `${D}?expiry=later&prefix=HSE`))).toEqual(['شهادة سلامة']);
     expect(titles(await ok(admin, `${D}?expiry=all&section=equipment`))).toEqual(['رخصة لودر', 'رخصة سائق']); // السائق تحت المعدات والحركة كمان
     expect(titles(await ok(admin, `${D}?expiry=all&q=لودر`))).toEqual(['رخصة لودر']);
     await get(admin, `${D}?expiry=90`).expect(400);
@@ -84,7 +84,7 @@ describe('document expiry and project links (phase 3)', () => {
       expect([who, listed.filter((x) => want.includes(x))]).toEqual([who, [...want].sort()]);
       expect([who, await alertTitles(u[who])]).toEqual([who, listed]);
       const s = await ok(u[who], `${D}/expiry`);
-      expect([who, s.expired + s.in60]).toEqual([who, listed.length]);
+      expect([who, s.expired + s.later]).toEqual([who, listed.length]);
       if (who !== 'finance') expect(listed).toEqual([...want].sort());
     }
     expect(await alertTitles(admin)).toHaveLength(5);
@@ -107,11 +107,11 @@ describe('document expiry and project links (phase 3)', () => {
   it('a renewed document leaves the list once its date is updated, and a trashed one leaves at once', async () => {
     const v2 = (await upload(admin, 'equipment', 'e1', 'رخصة مجددة.pdf', ids['رخصة لودر']).expect(201)).body;
     expect(v2).toMatchObject({ version: 2, title: 'رخصة لودر', expiryDate: today }); // التاريخ القديم بيفضل لحد ما يتحدّث
-    expect((await ok(admin, `${D}?expiry=30`)).items[0].id).toBe(v2.id);
+    expect((await ok(admin, `${D}?expiry=soon`)).items[0].id).toBe(v2.id);
     await t.http().patch(`${D}/${v2.id}`).set(bearer(admin)).send({ expiryDate: plus(365) }).expect(200);
-    expect(titles(await ok(admin, `${D}?expiry=30`))).toEqual(['رخصة سائق']);
+    expect(titles(await ok(admin, `${D}?expiry=soon`))).toEqual(['رخصة سائق']);
     await t.http().delete(`${D}/${ids['رخصة سائق']}`).set(bearer(admin)).expect(200);
-    expect((await ok(admin, `${D}/expiry`)).in30).toBe(0);
+    expect((await ok(admin, `${D}/expiry`)).soon).toBe(0);
   });
 
   it('the company archive is for the admin and the finance manager: the view-only account is out', async () => {

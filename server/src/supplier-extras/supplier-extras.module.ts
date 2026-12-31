@@ -7,6 +7,7 @@ import { DataSource } from 'typeorm';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../authz/decorators';
 import { hasPagePermission } from '../authz/effective-permissions';
+import { thresholdsOf } from '../common/alert-periods';
 import { sharedRows } from '../common/coalesce';
 import type { DocChangeDto } from '../data/data.dto';
 import { PAPER_TYPE_NAMES, paperLabel } from '../files/folder-rules';
@@ -93,14 +94,14 @@ export class SupplierExtrasService {
     if (!hasPagePermission(u.permissions, page, action)) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: action === 'view' ? 'ليس لديك صلاحية على هذه الصفحة' : '🔒 ماعندكش صلاحية على الاقتراحات' });
   }
   private async load() {
-    const [invs, sups, pays] = await Promise.all([sharedRows(this.ds, 'ledger.invoices'), sharedRows(this.ds, 'ledger.suppliers'), sharedRows(this.ds, 'ledger.payments')]);
+    const [invs, sups, pays, [st]] = await Promise.all([sharedRows(this.ds, 'ledger.invoices'), sharedRows(this.ds, 'ledger.suppliers'), sharedRows(this.ds, 'ledger.payments'), this.ds.query(`SELECT data FROM docs WHERE key = 'settings'`)]);
     const all: Inv[] = invs.map((x) => ({ ...x.data, id: x.id }) as Inv);
     const suppliers = new Map<string, Supplier>(sups.map((x) => [x.id, { ...x.data, id: x.id } as Supplier]));
-    return { all, suppliers, payments: pays.map((p) => ({ ...p.data, id: p.id }) as J) };
+    return { all, suppliers, dueDays: thresholdsOf(st?.data).invoiceDueDays, payments: pays.map((p) => ({ ...p.data, id: p.id }) as J) };
   }
-  private row(i: Inv, suppliers: Map<string, Supplier>, paid: Map<string, number>, returned: Map<string, number>) {
+  private row(i: Inv, suppliers: Map<string, Supplier>, paid: Map<string, number>, returned: Map<string, number>, dueDays: number) {
     const sup = suppliers.get(i.supplierId);
-    return { ...i, supplierName: s(sup?.name), supplierTaxId: s(sup?.taxId), status: invoiceStatusKey(i, paid, returned), overdue: isInvoiceOverdue(i, paid, todayIso(), returned) };
+    return { ...i, supplierName: s(sup?.name), supplierTaxId: s(sup?.taxId), status: invoiceStatusKey(i, paid, returned), overdue: isInvoiceOverdue(i, paid, todayIso(), returned, dueDays) };
   }
   private yearsOf(all: Inv[], keep: (i: Inv) => boolean) {
     const set = new Set<number>([Number(todayIso().slice(0, 4))]);
@@ -125,14 +126,14 @@ export class SupplierExtrasService {
   /** تقرير إشعارات الخصم (pages-quarterly.js) */
   async withholding(u: AuthUser, f: InvoiceReportQuery) {
     this.need(u, 'ledger.quarterly', 'view');
-    const { all, suppliers, payments } = await this.load();
+    const { all, suppliers, payments, dueDays } = await this.load();
     const years = this.yearsOf(all, (i) => !i.isReturn && Number(i.withheld || 0) > 0);
     const year = f.year && years.includes(Number(f.year)) ? Number(f.year) : years[0];
     const period = f.period ?? 'Q1';
     const base = all.filter((i) => !i.isReturn && !i.cancelled && Number(i.withheld || 0) > 0 && this.inPeriod(i, year, period, f.from, f.to));
     const paid = paidByInvoice(payments as never), returned = returnedByInvoice(all);
-    const rows = filterInvoices(base, { q: f.q, supplierId: f.supplierId, month: f.month, category: f.category, project: f.project, min: f.min, max: f.max, sort: f.sort || 'old' }, suppliers, paid, todayIso(), returned);
-    const out = rows.map((i) => { const n = noticeAmounts(i, all); return { ...this.row(i, suppliers, paid, returned), noticeBase: n.baseValue, noticeWithheld: n.withheld }; });
+    const rows = filterInvoices(base, { q: f.q, supplierId: f.supplierId, month: f.month, category: f.category, project: f.project, min: f.min, max: f.max, sort: f.sort || 'old' }, suppliers, paid, todayIso(), returned, dueDays);
+    const out = rows.map((i) => { const n = noticeAmounts(i, all); return { ...this.row(i, suppliers, paid, returned, dueDays), noticeBase: n.baseValue, noticeWithheld: n.withheld }; });
     return {
       years, year, period, options: this.options(all, suppliers),
       totals: { count: out.length, base: out.reduce((a, b) => a + b.noticeBase, 0), withheld: out.reduce((a, b) => a + b.noticeWithheld, 0) },
@@ -143,18 +144,18 @@ export class SupplierExtrasService {
   /** التقارير الدورية للفواتير (pages-reports.js) */
   async periodic(u: AuthUser, f: InvoiceReportQuery) {
     this.need(u, 'ledger.reports', 'view');
-    const { all, suppliers, payments } = await this.load();
+    const { all, suppliers, payments, dueDays } = await this.load();
     const years = this.yearsOf(all, () => true);
     const year = f.year && years.includes(Number(f.year)) ? Number(f.year) : years[0];
     const period = f.period ?? 'Q1';
     const base = all.filter((i) => this.inPeriod(i, year, period, f.from, f.to));
     const paid = paidByInvoice(payments as never), returned = returnedByInvoice(all);
-    const rows = filterInvoices(base, { q: f.q, supplierId: f.supplierId, month: f.month, category: f.category, project: f.project, kind: f.kind, status: f.status, withheld: f.withheld, min: f.min, max: f.max, sort: f.sort || 'new' }, suppliers, paid, todayIso(), returned);
+    const rows = filterInvoices(base, { q: f.q, supplierId: f.supplierId, month: f.month, category: f.category, project: f.project, kind: f.kind, status: f.status, withheld: f.withheld, min: f.min, max: f.max, sort: f.sort || 'new' }, suppliers, paid, todayIso(), returned, dueDays);
     const sum = (k: string) => rows.reduce((a, b) => a + Number(b[k] || 0), 0);
     return {
       years, year, period, options: this.options(all, suppliers),
       totals: { count: rows.length, base: sum('baseValue'), vat: sum('vat'), stamp: sum('stampDuty'), withheld: sum('withheld'), net: rows.reduce((a, b) => a + Number(b.netInvoice || 0) * (b.isReturn ? -1 : 1), 0) },
-      rows: rows.map((i) => this.row(i, suppliers, paid, returned)),
+      rows: rows.map((i) => this.row(i, suppliers, paid, returned, dueDays)),
     };
   }
 
@@ -171,7 +172,7 @@ export class SupplierExtrasService {
   /** قايمة الموردين في الأرشيف (archiveSuppliersView) */
   async archiveList(u: AuthUser, f: ArchiveListQuery) {
     this.need(u, 'ledger.archive', 'view');
-    const { all, suppliers, payments } = await this.load();
+    const { all, suppliers, payments, dueDays } = await this.load();
     const newAtt = await this.newAttachmentCounts();
     const tokens = searchTokens(f.q);
     const invNo = new Map(all.map((i) => [i.id, s(i.invoiceNo)]));
@@ -230,7 +231,7 @@ export class SupplierExtrasService {
   /** مجلد مورد واحد بالمجلدات الأربعة (renderArchiveSupplierHome + renderSub*). الفلترة جوه المجلد في الشاشة */
   async archiveSupplier(u: AuthUser, id: string) {
     this.need(u, 'ledger.archive', 'view');
-    const { all, suppliers, payments } = await this.load();
+    const { all, suppliers, payments, dueDays } = await this.load();
     const sup = suppliers.get(id);
     if (!sup) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المورد غير موجود' });
     const paid = paidByInvoice(payments as never), returned = returnedByInvoice(all);
@@ -244,12 +245,12 @@ export class SupplierExtrasService {
     return {
       supplier: { id, name: s(sup.name), taxId: s(sup.taxId), commercialReg: s(sup.commercialReg), phone: s(sup.phone) },
       papers: [...legacy, ...fresh],
-      invoices: mine.filter((i) => !i.cancelled).map((i) => ({ ...this.row(i, suppliers, paid, returned), searchText: searchInvoiceText(i, sup) })),
+      invoices: mine.filter((i) => !i.cancelled).map((i) => ({ ...this.row(i, suppliers, paid, returned, dueDays), searchText: searchInvoiceText(i, sup) })),
       payments: payments.filter((p) => p.supplierId === id).map((p) => ({
         id: p.id, paymentNo: p.paymentNo ?? null, date: s(p.date), amount: Number(p.amount || 0), method: s(p.method), bounced: s(p.chequeBounced), direction: p.direction === 'collect' ? 'collect' : 'pay',
         invoiceId: s(p.invoiceId), invoiceNo: invNo.get(s(p.invoiceId)) ?? '', transferRef: s(p.transferRef), notes: s(p.notes), attachments: Array.isArray(p.attachments) ? p.attachments.length : 0,
       })),
-      notices: mine.filter((i) => !i.isReturn && !i.cancelled && Number(i.withheld) > 0).map((i) => { const n = noticeAmounts(i, all); return { ...this.row(i, suppliers, paid, returned), noticeBase: n.baseValue, noticeWithheld: n.withheld }; }),
+      notices: mine.filter((i) => !i.isReturn && !i.cancelled && Number(i.withheld) > 0).map((i) => { const n = noticeAmounts(i, all); return { ...this.row(i, suppliers, paid, returned, dueDays), noticeBase: n.baseValue, noticeWithheld: n.withheld }; }),
     };
   }
 

@@ -34,7 +34,7 @@ const OTHER_TYPES = ['ضمان أعمال صيانة', 'ضمان نهائي', '�
       @if (data(); as d) {
         <div class="stats-row" style="margin-bottom:12px;" data-cu="1">
           <div class="stat-card stat-key"><div class="num" id="gaLive">{{ money(d.totals.live) }}</div><div class="lbl">سارية ({{ d.totals.liveCount }})</div></div>
-          <div class="stat-card"><div class="num" id="gaSoon">{{ d.totals.soon }}</div><div class="lbl">تنتهي خلال 30 يوم</div></div>
+          <div class="stat-card"><div class="num" id="gaSoon">{{ d.totals.soon }}</div><div class="lbl">تنتهي خلال {{ d.totals.soonDays }} يوم</div></div>
           <div class="stat-card debt"><div class="num" id="gaExpired">{{ money(d.totals.expired) }}</div><div class="lbl">منتهية ({{ d.totals.expiredCount }})</div></div>
           <div class="stat-card"><div class="num" id="gaHeld">{{ money(d.totals.coverHeld) }}</div><div class="lbl">غطاء نقدي محجوز</div></div>
           <div class="stat-card"><div class="num" id="gaPending">{{ d.totals.pending }}</div><div class="lbl">حركات بانتظار الاعتماد</div></div>

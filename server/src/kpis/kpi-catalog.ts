@@ -39,26 +39,6 @@ export const KPI_CATALOG: KpiDef[] = [
   { id: 'K-22', name: 'المشتريات ومقاولين الباطن', owner: '—', source: '—', period: false, project: false, deferred: 'مستني موديول المشتريات (د-7)' },
 ];
 
-/** حدود ثابتة في التعريف (حدود التنبيهات بتتضبط من الإعدادات في 11.7) */
-/**
- * 11.7 (د-9): حدود التنبيهات — بتتضبط من الإعدادات (مستند settings)، والافتراضي ده لحد ما تتضبط.
- * نفس الحدود بتتطبق على المؤشرات (K-06، وK-20) وعلى التنبيهات، فالعدد في اللوحة = التنبيهات.
- */
-export interface Thresholds { budgetWarnPct: number; supplierAgeDays: number; approvalDays: number; docSoonDays: number }
-export const THRESHOLD_DEFAULTS: Thresholds = { budgetWarnPct: 90, supplierAgeDays: 90, approvalDays: 3, docSoonDays: 30 };
-/** مفتاح كل حد في مستند الإعدادات، وحدوده المسموحة (docSoonDays = alertSoonDays بتاع البرنامج القديم) */
-export const THRESHOLD_KEYS: Record<keyof Thresholds, { key: string; min: number; max: number; label: string }> = {
-  budgetWarnPct: { key: 'alertBudgetWarnPct', min: 50, max: 100, label: 'تحذير الميزانية (% من الميزانية)' },
-  supplierAgeDays: { key: 'alertSupplierAgeDays', min: 1, max: 3650, label: 'عمر مستحق المورد (يوم)' },
-  approvalDays: { key: 'alertApprovalDays', min: 1, max: 365, label: 'تأخير طلب الاعتماد (يوم)' },
-  docSoonDays: { key: 'alertSoonDays', min: 1, max: 365, label: 'قرب انتهاء المستندات (يوم)' },
-};
-export function thresholdsOf(settings: Record<string, unknown>): Thresholds {
-  const out = { ...THRESHOLD_DEFAULTS };
-  for (const [k, d] of Object.entries(THRESHOLD_KEYS) as [keyof Thresholds, (typeof THRESHOLD_KEYS)[keyof Thresholds]][]) {
-    const n = Number(settings[d.key]);
-    if (Number.isFinite(n) && n >= d.min && n <= d.max) out[k] = Math.round(n);
-  }
-  return out;
-}
+/** 11.7 (د-9): حدود التنبيهات من الإعدادات (مصدر واحد: common/alert-periods) — نفسها للمؤشرات (K-06، وK-20) وللتنبيهات، فالعدد في اللوحة = التنبيهات */
+export { THRESHOLD_DEFAULTS, THRESHOLD_KEYS, Thresholds, thresholdsOf } from '../common/alert-periods';
 export const AGING_BUCKETS: [string, number, number][] = [['d0_30', 0, 30], ['d31_60', 31, 60], ['d61_90', 61, 90], ['d90p', 91, Infinity]];

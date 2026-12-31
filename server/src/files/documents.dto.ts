@@ -20,7 +20,7 @@ export class DocumentListQueryDto {
   @ApiPropertyOptional({ description: 'نوع المستند بالظبط' }) @IsOptional() @IsString() @MaxLength(60) docType?: string;
   @ApiPropertyOptional({ example: '2027-01-01', description: 'من تاريخ المستند (تاريخ الإصدار، وإلا تاريخ الرفع)' }) @IsOptional() @Matches(DATE_RE) from?: string;
   @ApiPropertyOptional({ example: '2027-12-31' }) @IsOptional() @Matches(DATE_RE) to?: string;
-  @ApiPropertyOptional({ enum: EXPIRY_FILTERS, description: 'منتهية، أو تنتهي خلال 30 أو 60 يوم (الأقرب انتهاءً الأول). all = كل اللي محتاج تجديد' }) @IsOptional() @IsIn(EXPIRY_FILTERS) expiry?: string;
+  @ApiPropertyOptional({ enum: EXPIRY_FILTERS, description: 'expired = منتهية، وsoon = قربت، وlater = التنبيه المبكر (بيشمل القريبة). المدد من الإعدادات، والأقرب انتهاءً الأول. all = كل اللي محتاج تجديد' }) @IsOptional() @IsIn(EXPIRY_FILTERS) expiry?: string;
   @ApiPropertyOptional({ default: 1 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
   @ApiPropertyOptional({ default: 50, maximum: 200 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) pageSize?: number;
 }
@@ -58,7 +58,7 @@ export class DocumentDto {
   @ApiProperty({ nullable: true }) docType: string | null;
   @ApiProperty({ nullable: true }) issueDate: string | null;
   @ApiProperty({ nullable: true }) expiryDate: string | null;
-  @ApiProperty({ nullable: true, enum: ['expired', '30', '60'], description: 'منتهي، أو ينتهي خلال 30 أو 60 يوم' }) expiry: string | null;
+  @ApiProperty({ nullable: true, enum: ['expired', 'soon', 'later'], description: 'منتهي، أو قرب، أو في مدة التنبيه المبكر (المدد من الإعدادات)' }) expiry: string | null;
   @ApiProperty({ nullable: true, description: 'أيام لحد الانتهاء (سالب = فات)' }) daysLeft: number | null;
   @ApiProperty({ description: 'تاريخ الإصدار، وإلا تاريخ الرفع' }) date: string;
   @ApiProperty() collection: string;
@@ -76,14 +76,16 @@ export class DocumentDto {
 export class ExpirySectionDto {
   @ApiProperty({ description: 'معرّف القسم (نفس فلتر `section`). المستند ممكن يتعدّ في أكتر من قسم: رخصة السائق في الموارد البشرية وفي المعدات' }) id: string;
   @ApiProperty() expired: number;
-  @ApiProperty() in30: number;
-  @ApiProperty({ description: 'خلال 60 يوم (بيشمل خلال 30)' }) in60: number;
+  @ApiProperty() soon: number;
+  @ApiProperty({ description: 'في مدة التنبيه المبكر (بيشمل القريبة)' }) later: number;
 }
 export class ExpirySummaryDto {
   @ApiProperty() today: string;
+  @ApiProperty({ description: 'مدة القريبة من الإعدادات (يوم)' }) soonDays: number;
+  @ApiProperty({ description: 'مدة التنبيه المبكر من الإعدادات (يوم)' }) laterDays: number;
   @ApiProperty() expired: number;
-  @ApiProperty() in30: number;
-  @ApiProperty({ description: 'خلال 60 يوم (بيشمل خلال 30)' }) in60: number;
+  @ApiProperty() soon: number;
+  @ApiProperty({ description: 'في مدة التنبيه المبكر (بيشمل القريبة)' }) later: number;
   @ApiProperty({ type: [ExpirySectionDto] }) sections: ExpirySectionDto[];
 }
 export class DocumentListDto {

@@ -7,7 +7,7 @@ import { Money } from '../common/money';
 import { dateOnly } from '../common/date-only';
 import { TransactionRunner } from '../common/transaction';
 import { NumberingService } from '../numbering/numbering.service';
-import { ALERT_DAYS, codeOf, daysUntil, effStatus, isDate, isLive, PENDING, SEIZE_ACCOUNTS, TENDER_TYPE, todayISO, totals, year } from './client-guarantees-rules';
+import { codeOf, daysUntil, effStatus, isDate, isLive, PENDING, SEIZE_ACCOUNTS, TENDER_TYPE, todayISO, totals, year } from './client-guarantees-rules';
 import { EventRow } from './guarantee-events.repository';
 import { GuaranteeEventsService, KIND_LABEL } from './guarantee-events.service';
 import { CancelGuaranteeDto, CloseDto, CreateGuaranteeDto, RenewDto, StatusDto, UpdateGuaranteeDto } from './client-guarantees.dto';
@@ -46,7 +46,7 @@ export class ClientGuaranteesService {
     if (!g || !this.inScope(u, g.project_id)) throw new NotFoundException(err(404, 'NOT_FOUND', 'الضمان غير موجود'));
     return g;
   }
-  private soon(g: GuaranteeRow) { const d = daysUntil(d10(g.expiry_date)); return d != null && d >= 0 && d <= ALERT_DAYS; }
+  private soon(g: GuaranteeRow, soonDays: number) { const d = daysUntil(d10(g.expiry_date)); return d != null && d >= 0 && d <= soonDays; }
   private mustLive(g: GuaranteeRow) {
     if (!isLive(g.status)) throw new ConflictException(err(409, 'NOT_LIVE', `الضمان حالته «${g.status}» — حالة نهائية`));
   }
@@ -56,13 +56,14 @@ export class ClientGuaranteesService {
 
   async list(u: AuthUser, f: { customerId?: string; contractId?: string; type?: string; status?: string }) {
     this.assert(u, 'view');
-    let rows = (await this.repo.list(f)).filter((g) => this.inScope(u, g.project_id));
-    const t = totals(rows.map((g) => ({ amount: g.amount, status: g.status, expiry_date: d10(g.expiry_date) })));
+    const [all, soonDays] = await Promise.all([this.repo.list(f), this.repo.soonDays()]);
+    let rows = all.filter((g) => this.inScope(u, g.project_id));
+    const t = totals(rows.map((g) => ({ amount: g.amount, status: g.status, expiry_date: d10(g.expiry_date) })), todayISO(), soonDays);
     const held = Money.sum(rows.map((g) => g.cover_held));
-    if (f.status) rows = rows.filter((g) => (f.status === 'قرب الانتهاء' ? isLive(g.status) && this.soon(g) : effStatus(g.status, d10(g.expiry_date)) === f.status));
+    if (f.status) rows = rows.filter((g) => (f.status === 'قرب الانتهاء' ? isLive(g.status) && this.soon(g, soonDays) : effStatus(g.status, d10(g.expiry_date)) === f.status));
     const waiting = new Map((await this.events.pending()).filter((e) => e.guarantee_id).map((e) => [e.guarantee_id!, e]));
     const pending = waiting.size, retained = f.contractId ? Money.of(await this.repo.retained(f.contractId)).round().toFixed() : null;
-    return { items: rows.map((g) => this.dto(g, u, waiting.get(g.id))), totals: { ...t, coverHeld: held.toFixed(), pending }, retained };
+    return { items: rows.map((g) => this.dto(g, u, waiting.get(g.id))), totals: { ...t, soonDays, coverHeld: held.toFixed(), pending }, retained };
   }
   async options(u: AuthUser) {
     this.assert(u, 'view');

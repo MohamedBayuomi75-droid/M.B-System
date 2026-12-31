@@ -134,7 +134,7 @@ function pdf(text) {
   await page.goto(url + '/app/equipment?open=eq1'); ok(/^EQP-\d{4}-\d{6}$/.test(await attach('#eqDocs', 'رخصة.pdf')), 'بطاقة المعدة: رفع برقم EQP تلقائي');
   // تاريخ الانتهاء من نفس المكان
   await page.click('#eqDocs .att-data'); await page.waitForSelector('#docForm'); await page.fill('#docTitle', 'رخصة الحفار'); await page.fill('#docExpiry', dplus(10)); await shot('12-modal-equipment-data');
-  await page.click('#docSave'); await page.waitForSelector('#eqDocs [data-expiry="30"]'); ok(/باقي 10 أيام/.test(await text('#eqDocs')), 'تاريخ الانتهاء والأيام الباقية جنب المرفق'); await shot('13-modal-equipment');
+  await page.click('#docSave'); await page.waitForSelector('#eqDocs [data-expiry="soon"]'); ok(/باقي 10 أيام/.test(await text('#eqDocs')), 'تاريخ الانتهاء والأيام الباقية جنب المرفق'); await shot('13-modal-equipment');
   await page.click('#eqDocs .att-view'); await page.waitForSelector(PDF); ok(true, 'معاينة فورية من بطاقة المعدة'); await page.click('#docClose');
   await page.setInputFiles('#eqDocs [data-replace]', { name: 'رخصة-2.pdf', mimeType: 'application/pdf', buffer: pdf('v2') }); await page.waitForSelector('#eqDocs [data-version="2"]'); ok(await page.$('#eqDocs [data-version="1"]'), 'إصدار جديد والقديم محفوظ');
   await page.goto(url + '/app/person/driver/d1'); ok(/^HR-/.test(await attach('#pdDocs', 'رخصة سائق.pdf')), 'بطاقة السائق: رفع برقم ثابت');
@@ -165,8 +165,8 @@ function pdf(text) {
   const stat = () => page.$$eval('.arc-stat b', (x) => x.map((b) => b.textContent).join()), expRows = () => page.$$eval('#arcExpiry tr[data-doc] .arc-open', (x) => x.map((b) => b.textContent.trim()).join());
   eq(await stat(), '1,1,2', 'الكروت: منتهية وخلال 30 وخلال 60 (بتشمل الـ30)'); eq(await expRows(), 'البطاقة الضريبية,رخصة الحفار,عقد الفواصل', 'الأقرب انتهاء الأول، والبعيد مش ظاهر');
   ok(!(await page.$('#sectionBoards')) && !/▼/.test(await text('#arcExpiry')), 'القسم مفتوح من غير طي'); await shot('15-expiry');
-  await page.click('.arc-stat[data-state="60"]'); await page.waitForFunction(() => document.querySelectorAll('#arcExpiry tr[data-doc]').length === 2); ok(/state=60/.test(page.url()), 'فلتر المدة في الرابط');
-  await page.click('.arc-stat[data-state="60"]'); await page.waitForFunction(() => document.querySelectorAll('#arcExpiry tr[data-doc]').length === 3);
+  await page.click('.arc-stat[data-state="later"]'); await page.waitForFunction(() => document.querySelectorAll('#arcExpiry tr[data-doc]').length === 2); ok(/state=later/.test(page.url()), 'فلتر المدة في الرابط');
+  await page.click('.arc-stat[data-state="later"]'); await page.waitForFunction(() => document.querySelectorAll('#arcExpiry tr[data-doc]').length === 3);
   await page.click('#arcExpiry mb-select:has(#arcExpDept) .mbs-tr'); await page.click('#arcExpiry .mbs-opt:has-text("مقاولو الباطن")'); await page.waitForFunction(() => document.querySelectorAll('#arcExpiry tr[data-doc]').length === 1); eq(await stat(), '0,0,1', 'الكروت بتتبع القسم المختار');
   await page.click('#arcViews [data-view="sections"]'); await page.waitForSelector('#sectionBoards'); ok(true, 'الرجوع لأقسام الأرشيف');
 

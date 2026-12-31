@@ -8,6 +8,7 @@ import { SessionService } from './session.service';
 export interface NavLink { key: string; label: string; path?: string }
 /** صفحات Angular الجديدة اللي مالهاش مقابل في الواجهة القديمة ← القسم اللي بتظهر فيه */
 export const EXTRA_PAGES: { id: string; section: string; label: string; path: string; key: string; show: 'all' | 'finance' }[] = [
+  { id: 'navControls', section: 'settings', label: 'الضوابط والنظام', path: '/controls', key: '', show: 'finance' },
   { id: 'navTaxes', section: 'settings', label: 'الضرائب والاستقطاعات', path: '/taxes', key: '', show: 'finance' },
   { id: 'navFormulas', section: 'settings', label: 'إدارة القواعد المالية', path: '/formulas', key: '', show: 'finance' },
   { id: 'navJobTitles', section: 'settings', label: 'الوظائف', path: '/job-titles', key: 'departments', show: 'all' },
@@ -32,7 +33,7 @@ export class NavService {
   }
   /** الشاشة اللي الصفحة دي جواها (لتمييز القسم الحالي) */
   hubKeyOf(page: string | undefined): string | undefined { return page ? hubOfPage(page) : undefined; }
-  private finance() { const m = this.session.me(); return !!(m?.permissions?.manageUsers || m?.docActions?.approve); }
+  finance() { const m = this.session.me(); return !!(m?.permissions?.manageUsers || m?.docActions?.approve || m?.role === 'financeManager'); }
 
   private link(key: string, label: string): NavLink | null {
     const a = PAGE_ROUTES.find((p) => p.key === key && p.target === 'angular' && !p.pilot);

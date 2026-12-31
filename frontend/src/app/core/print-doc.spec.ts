@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { setIdentity } from './company-identity';
 import { brandHeaderHtml, printDocHtml, reportDocHtml } from './print-doc';
 
 describe('printDocHtml', () => {
@@ -28,6 +29,21 @@ describe('brandHeaderHtml', () => {
     expect(h).toContain('&lt;b&gt;النور&lt;/b&gt;');
     expect(h).not.toContain('<b>النور');
     expect(h).toContain('M.B System');
+  });
+  it('prints the filled company fields, signatures and footer, escaped, and leaves the empty ones out', () => {
+    localStorage.setItem('mb.company', 'شركة النور');
+    setIdentity({ companyNameEn: 'Al Nour <Co>', companyCommercialRegister: '12345', companyTaxId: ' ', companyChairman: 'سامي', companyPrintFooter: 'سطر أول' });
+    try {
+      for (const h of [printDocHtml({ title: 'نموذج', fields: [['أ', 'ب']] }), reportDocHtml({ title: 'كشف', sections: [] })]) {
+        expect(h).toContain('Al Nour &lt;Co&gt;'); expect(h).toContain('سجل تجاري'); expect(h).toContain('12345');
+        expect(h).toContain('رئيس مجلس الإدارة'); expect(h).toContain('سامي'); expect(h).toContain('سطر أول');
+        for (const x of ['رقم ضريبي', 'مدير الشركة', 'هاتف', 'العنوان', 'إيميل']) expect(h).not.toContain(x);
+        expect(h.indexOf('سطر أول')).toBeGreaterThan(h.indexOf('سامي'));
+      }
+      setIdentity({});
+      const bare = printDocHtml({ title: 'نموذج', fields: [['أ', 'ب']] });
+      expect(bare).not.toContain('class="co"'); expect(bare).not.toContain('co-foot">'); expect(bare).not.toContain('class="sigs');
+    } finally { setIdentity({}); localStorage.removeItem('mb.company'); }
   });
   it('is empty without a company name, so the old print layout is unchanged', () => {
     expect(brandHeaderHtml('', 'x')).toBe('');

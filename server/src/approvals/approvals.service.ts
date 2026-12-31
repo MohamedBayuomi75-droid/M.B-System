@@ -7,7 +7,8 @@ import { isRoleKey, PAGES } from '../authz/roles';
 import { Money } from '../common/money';
 import { TransactionRunner } from '../common/transaction';
 import { NotificationsService } from '../notifications/notifications.service';
-import { CreateDocumentTypeDto, CreateWorkflowDto, SubmitDto } from './approvals.dto';
+import { APPROVAL_PATHS, pathOf, rangeGaps } from './approval-paths';
+import { CreateDocumentTypeDto, CreateWorkflowDto, PathDto, SubmitDto } from './approvals.dto';
 import { ApprovalsRepository, RequestRow, StepRow } from './approvals.repository';
 
 /**
@@ -18,6 +19,7 @@ import { ApprovalsRepository, RequestRow, StepRow } from './approvals.repository
  *  - كل انتقال حالة في approval_state_log، وكل قرار في approval_decisions (الاتنين إلحاق فقط)، والتغيير الأساسي في audit_log.
  *  - Approved ≠ Posted: الترحيل شغل الموديول المالك (المرحلة 6/9).
  */
+interface PathFlow { id: string; document_type: string; active: boolean; version: number; amount_from: string | null; amount_to: string | null; allow_self_approval: boolean; allow_same_approver_across_levels: boolean; sod_exception_ref: string | null; levels: { mode: string; requiredCount: number | null; approvers: { type: string; ref: string }[] }[] | null }
 type Cmd = 'approve' | 'reject' | 'return';
 const OPEN = ['Submitted', 'Under Review'];
 /**
@@ -54,6 +56,41 @@ export class ApprovalsService {
   }
 
   listWorkflows(docType?: string) { return this.repo.workflows(docType); }
+
+  /** «مسارات الاعتماد»: الأنواع الثمانية بمسارها الشغّال، وتنبيه لأي مسار الاعتماد عليه مش هيمشي أو من غير فصل مهام */
+  async paths(actor: AuthUser) {
+    const [types, flows, people] = await Promise.all([this.repo.documentTypes(), this.repo.workflows(), this.repo.approverPeople()]);
+    const name = new Map(people.map((p) => [p.id, p.name]));
+    return {
+      canEdit: actor.role === 'admin', users: people.map(({ id, name: n, role }) => ({ id, name: n, role })),
+      paths: APPROVAL_PATHS.map((p) => {
+        const active = (flows as PathFlow[]).filter((w) => w.document_type === p.code && w.active);
+        const workflows = active.map((w) => ({
+          id: w.id, version: w.version, amountFrom: w.amount_from, amountTo: w.amount_to, allowSelfApproval: w.allow_self_approval, allowSameApproverAcrossLevels: w.allow_same_approver_across_levels, sodExceptionRef: w.sod_exception_ref,
+          levels: (w.levels ?? []).map((l) => {
+            const ids = new Set(l.approvers.flatMap((a) => (a.type === 'USER' ? (name.has(a.ref) ? [a.ref] : []) : people.filter((x) => x.role === a.ref).map((x) => x.id))));
+            return { mode: l.mode, requiredCount: l.requiredCount, approvers: l.approvers.map((a) => ({ ...a, name: a.type === 'USER' ? name.get(a.ref) ?? null : null })), people: ids.size };
+          }),
+        }));
+        const warnings: { code: string; from?: string | null; to?: string | null }[] = [];
+        if (!workflows.length) warnings.push({ code: 'NO_PATH' });
+        else for (const g of p.byAmount ? rangeGaps(workflows.map((w) => ({ from: w.amountFrom, to: w.amountTo }))) : []) warnings.push({ code: 'RANGE_GAP', ...g });
+        if (workflows.some((w) => w.levels.some((l) => l.people < (l.mode === 'N_OF_M' ? l.requiredCount ?? 1 : 1)))) warnings.push({ code: 'NO_ACTIVE_APPROVER' });
+        if (workflows.some((w) => w.levels.some((l) => l.people === 1))) warnings.push({ code: 'SINGLE_APPROVER' });
+        if (workflows.some((w) => w.allowSelfApproval || w.allowSameApproverAcrossLevels)) warnings.push({ code: 'SOD_OFF' });
+        return { code: p.code, name: p.name, usedIn: p.usedIn, byAmount: p.byAmount, sodMandatory: SOD_MANDATORY_TYPES.has(p.code), defined: types.some((t: { code: string; active: boolean }) => t.code === p.code && t.active), workflows, warnings };
+      }),
+    };
+  }
+
+  /** حفظ مسار نوع من الثمانية: النوع بيتسجّل أول مرة لوحده، والمسار نسخة جديدة (الطلبات الجارية ماشية على لقطتها) */
+  async savePath(code: string, dto: PathDto, actor: AuthUser, req: Request) {
+    const p = pathOf(code);
+    if (!p) throw new NotFoundException({ statusCode: 404, code: 'UNKNOWN_DOCUMENT_TYPE', message: 'نوع المستند غير موجود' });
+    if (!p.byAmount && (dto.amountFrom != null || dto.amountTo != null)) throw new BadRequestException({ statusCode: 400, code: 'NO_AMOUNT_RANGE', message: 'المستند ده بيتبعت للاعتماد من غير قيمة، فمساره واحد لكل القيم' });
+    if (!(await this.repo.documentType(code))) await this.createDocumentType({ code, name: p.name, module: p.module }, actor, req);
+    return this.createWorkflow({ ...dto, documentType: code }, actor, req);
+  }
 
   /** نسخة جديدة من المسار: المسارات النشطة لنفس النوع ونطاق متداخل بتتقفل (الطلبات الجارية ماشية على لقطتها) */
   async createWorkflow(dto: CreateWorkflowDto, actor: AuthUser, req: Request) {

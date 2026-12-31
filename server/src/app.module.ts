@@ -28,6 +28,7 @@ import { NumberingModule } from './numbering/numbering.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { OpsModule } from './ops/ops.module';
 import { SettingsModule } from './settings/settings.module';
+import { SystemModule } from './system/system.module';
 import { ExpensesModule } from './expenses/expenses.module';
 import { FixedAssetsModule } from './fixed-assets/fixed-assets.module';
 import { GeneralExpensesModule } from './general-expenses/general-expenses.module';
@@ -111,6 +112,7 @@ import { SyncRulesModule } from './sync-rules/sync-rules.module';
     NotificationsModule,
     OpsModule,
     SettingsModule,
+    SystemModule,
     MyTasksModule,
     SupplierExtrasModule,
     ApprovalsModule,

@@ -6,13 +6,15 @@ import { firstValueFrom } from 'rxjs';
 import { DocAction, PageAction, PagePerm } from '../core/models';
 import { errorMessage, SessionService } from '../core/session.service';
 import { pageLabel } from '../core/page-labels';
+import { AskService } from '../core/ask.service';
 import { LegacyToast } from './legacy-toast';
+import { UserSessionsComponent } from './user-sessions.component';
 
 interface PageOverride extends PagePerm { page: string }
 interface User {
   id: string; username: string; name: string; role: string; active: boolean; mustChangePassword: boolean;
   editData: boolean; deleteData: boolean; manageUsers: boolean; projectScope: string[] | null; pages: PageOverride[];
-  lockedUntil: string | null; lastLoginAt: string | null; createdAt: string;
+  twoFactorEnabled: boolean; lockedUntil: string | null; lastLoginAt: string | null; createdAt: string;
 }
 interface Role { key: string; label: string; permissions: { editData: boolean; deleteData: boolean; manageUsers: boolean; pages: Record<string, PagePerm> } }
 type Tri = '' | 'grant' | 'deny';
@@ -42,11 +44,16 @@ const dt = (s: string | null) => fmtStamp(s) || '—';
  */
 @Component({
   selector: 'app-users',
-  imports: [FormsModule],
+  imports: [FormsModule, UserSessionsComponent],
   template: `
     <div class="page" id="usersPage">
-      <h2 class="page-title">المستخدمون والصلاحيات</h2>
-      <p class="page-sub">كل مستخدم بيشوف الصفحات حسب صلاحياته. الصلاحيات بتتطبّق على السيرفر.</p>
+      <div class="page-header"><div><h2 class="page-title">المستخدمون والصلاحيات</h2>
+      <p class="page-sub">كل مستخدم بيشوف الصفحات حسب صلاحياته. الصلاحيات بتتطبّق على السيرفر.</p></div></div>
+      <div class="tk-tabs" id="usersTabs" role="tablist">
+        @for (t of tabs; track t[0]) { <button type="button" class="set-tab" [class.active]="tab() === t[0]" [attr.data-panel]="t[0]" role="tab" [attr.aria-selected]="tab() === t[0]" (click)="tab.set(t[0])">{{ t[1] }}</button> }
+      </div>
+      @if (tab() === 'sessions') { <app-user-sessions /> }
+      @if (tab() === 'users') {
 
       <div class="users-hero">
         <div class="users-stat"><div class="us-label">إجمالي المستخدمين</div><div class="us-num" id="usTotal">{{ users().length }}</div></div>
@@ -81,6 +88,7 @@ const dt = (s: string | null) => fmtStamp(s) || '—';
               <div class="user-card-actions">
                 <button type="button" class="btn btn-outline btn-sm btn-edit-user" (click)="open(u)">⚙️ صلاحيات</button>
                 <button type="button" class="btn btn-outline btn-sm btn-reset-pass" (click)="startReset(u)">🔑 كلمة المرور</button>
+                @if (u.twoFactorEnabled && me()?.role === 'admin' && u.id !== me()?.id) { <button type="button" class="btn btn-outline btn-sm btn-reset-2fa" (click)="reset2fa(u)">تصفير التحقق بخطوتين</button> }
                 @if (u.id !== me()?.id) {
                   <button type="button" class="btn btn-outline btn-sm btn-toggle-user" [style.color]="u.active ? '#b91c1c' : ''" [style.border-color]="u.active ? '#f1c0c0' : ''" (click)="toggle(u)">{{ u.active ? 'إيقاف' : 'تفعيل' }}</button>
                 }
@@ -92,13 +100,15 @@ const dt = (s: string | null) => fmtStamp(s) || '—';
         <div class="users-empty" id="usersEmpty"><div style="font-size:36px;margin-bottom:8px;">🔍</div><p style="margin:0;font-weight:700;">لا نتائج{{ q() ? ' للبحث' : '' }}</p></div>
       }
 
-      <div class="section-title">دليل الأدوار</div>
+      }
+      @if (tab() === 'roles') {
       <div class="users-guide" id="rolesGuide">
         @for (r of roles(); track r.key) {
           @if (r.key !== 'custom') { <div class="users-guide-item" [attr.data-role]="r.key"><strong>{{ r.label }}</strong>{{ roleSummary(r) }}</div> }
         }
         <div class="users-guide-item" data-role="custom"><strong>مخصّص</strong>تختار كل صفحة وصلاحية يدوياً من زر الصلاحيات</div>
       </div>
+      }
     </div>
 
     @if (form(); as f) {
@@ -190,6 +200,9 @@ export class UsersPage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly session = inject(SessionService);
   private readonly toast = new LegacyToast();
+  private readonly ask = inject(AskService);
+  readonly tabs = [['users', 'المستخدمون'], ['roles', 'الأدوار والصلاحيات'], ['sessions', 'الجلسات النشطة']] as const;
+  readonly tab = signal<'users' | 'roles' | 'sessions'>('users');
   readonly me = this.session.me;
   readonly users = signal<User[]>([]); readonly roles = signal<Role[]>([]);
   readonly form = signal<Form | null>(null); readonly reset = signal<{ user: User; password: string; mustChange: boolean } | null>(null);
@@ -300,8 +313,15 @@ export class UsersPage implements OnInit {
     } catch (e) { this.error.set(errorMessage(e, 'تعذر تغيير كلمة المرور')); } finally { this.busy.set(false); }
   }
 
+  /** لمدير النظام بس، والسيرفر بيسجّلها في سجل التدقيق */
+  async reset2fa(u: User) {
+    if (!(await this.ask.confirm({ title: `تصفير التحقق بخطوتين لـ ${u.name || u.username}؟`, text: 'الكود القديم وأكواد الطوارئ هتتلغى، وجلساته هتتقفل، وهيفعّل التحقق من جديد. اعملها بعد ما تتأكد إن اللي طالبها هو صاحب الحساب.', ok: 'تصفير', danger: true }))) return;
+    try { await firstValueFrom(this.http.post(`/api/users/${u.id}/2fa/reset`, {})); await this.load(); this.toast.show('تم تصفير التحقق بخطوتين'); }
+    catch (e) { this.loadError.set(errorMessage(e, 'تعذر التصفير')); }
+  }
+
   async toggle(u: User) {
-    if (u.active && !confirm(`إيقاف ${u.name || u.username}؟ جلساته المفتوحة هتتقفل فورًا.`)) return;
+    if (u.active && !(await this.ask.confirm({ title: `إيقاف ${u.name || u.username}؟`, text: 'مش هيقدر يدخل، وجلساته المفتوحة هتتقفل فورًا. تقدر تفعّله تاني في أي وقت.', ok: 'إيقاف', danger: true }))) return;
     try { await firstValueFrom(this.http.patch(`/api/users/${u.id}`, { active: !u.active })); await this.load(); this.toast.show(u.active ? 'تم إيقاف المستخدم' : 'تم تفعيل المستخدم'); }
     catch (e) { this.loadError.set(errorMessage(e, 'تعذر التغيير')); }
   }

@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { QueryRunner } from 'typeorm';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
+import { thresholdsOf } from '../common/alert-periods';
 import { Money } from '../common/money';
 import { invoiceLines, newStockItems } from '../inventory/inventory-rules';
 import type { RecordChangeDto } from '../data/data.dto';
@@ -81,24 +82,26 @@ export class SupplierInvoicesService {
 
   async list(u: AuthUser, q: ListInvoicesQuery) {
     this.assertView(u);
-    const [invs, sups, pays] = await Promise.all([this.repo.all(COLL), this.repo.all('ledger.suppliers'), this.repo.all('ledger.payments')]);
+    const [invs, sups, pays, dueDays] = await Promise.all([this.repo.all(COLL), this.repo.all('ledger.suppliers'), this.repo.all('ledger.payments'), this.dueDays()]);
     const suppliers = new Map<string, Supplier>(sups.map((x) => [x.id, { ...x.data, id: x.id }]));
     const paid = paidByInvoice(pays.map((p) => p.data));
     const returned = returnedByInvoice(invs.map((x) => x.data));
     const today = todayIso();
     const revs = new Map(invs.map((x) => [x.id, x.rev]));
-    const rows = filterInvoices(invs.map((x) => ({ ...x.data, id: x.id })), { ...q, overdueOnly: !!q.overdueOnly }, suppliers, paid, today, returned);
+    const rows = filterInvoices(invs.map((x) => ({ ...x.data, id: x.id })), { ...q, overdueOnly: !!q.overdueOnly }, suppliers, paid, today, returned, dueDays);
     const years = [...new Set(invs.map((i) => s(i.data.date).slice(0, 4)).filter(Boolean))].sort((a, b) => b.localeCompare(a));
     return {
       totals: invoiceTotals(rows), years,
-      rows: rows.map((i) => this.view(i, revs.get(i.id) ?? 0, suppliers, paid, today, returned)),
+      rows: rows.map((i) => this.view(i, revs.get(i.id) ?? 0, suppliers, paid, today, returned, dueDays)),
     };
   }
 
-  private view(i: Inv, rev: number, suppliers: Map<string, Supplier>, paid: Map<string, number>, today: string, returned: Map<string, number>) {
+  /** مهلة السداد من الإعدادات: بتحدد استحقاق الفاتورة اللي مالهاش تاريخ مكتوب */
+  private async dueDays() { return thresholdsOf((await this.repo.docs(['settings'])).get('settings') as Record<string, unknown> | undefined).invoiceDueDays; }
+  private view(i: Inv, rev: number, suppliers: Map<string, Supplier>, paid: Map<string, number>, today: string, returned: Map<string, number>, dueDays: number) {
     const sup = suppliers.get(i.supplierId);
-    return { ...i, rev, supplierName: s(sup?.name), supplierTaxId: s(sup?.taxId), dueDateEffective: getInvoiceDueDate(i), remaining: invoiceRemaining(i, paid, returned),
-      returned: Number(returned.get(i.id) || 0), paid: Number(paid.get(i.id) || 0), overdue: isInvoiceOverdue(i, paid, today, returned), status: invoiceStatusKey(i, paid, returned), missing: invoiceMissingFields(i, !!sup) };
+    return { ...i, rev, supplierName: s(sup?.name), supplierTaxId: s(sup?.taxId), dueDateEffective: getInvoiceDueDate(i, dueDays), remaining: invoiceRemaining(i, paid, returned),
+      returned: Number(returned.get(i.id) || 0), paid: Number(paid.get(i.id) || 0), overdue: isInvoiceOverdue(i, paid, today, returned, dueDays), status: invoiceStatusKey(i, paid, returned), missing: invoiceMissingFields(i, !!sup) };
   }
 
   async get(u: AuthUser, id: string) {
@@ -109,7 +112,7 @@ export class SupplierInvoicesService {
     const suppliers = new Map<string, Supplier>(sups.map((x) => [x.id, { ...x.data, id: x.id }]));
     const paid = paidByInvoice(pays.map((p) => p.data));
     return {
-      ...this.view({ ...r.data, id }, r.rev, suppliers, paid, todayIso(), returnedByInvoice(invs.map((x) => x.data))),
+      ...this.view({ ...r.data, id }, r.rev, suppliers, paid, todayIso(), returnedByInvoice(invs.map((x) => x.data)), await this.dueDays()),
       linkedReturns: invs.filter((x) => x.data.isReturn && x.data.linkedInvoiceId === id).map((x) => ({ id: x.id, invoiceNo: s(x.data.invoiceNo), date: s(x.data.date), netInvoice: x.data.netInvoice })),
       events: events.map((e) => ({ type: e.event_type, key: e.idempotency_key })),
     };

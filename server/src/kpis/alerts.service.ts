@@ -1,8 +1,10 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth.types';
 import { ChequesService } from '../cheques/cheques.service';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { DataService } from '../data/data.service';
+import { ClientGuaranteesService } from '../client-guarantees/client-guarantees.service';
+import { ReceivedGuaranteesService } from '../client-guarantees/received-guarantees.service';
 import { EquipmentService } from '../equipment/equipment.service';
 import { canBrowseDocuments } from '../files/documents.guard';
 import { DocumentsService } from '../files/documents.service';
@@ -10,7 +12,7 @@ import { expiryText } from '../files/expiry';
 import { FieldItemsService } from '../field-items/field-items.service';
 import { PeopleService } from '../people/people.service';
 import { expiryState } from '../workers/worker-rules';
-import { THRESHOLD_KEYS, Thresholds, thresholdsOf } from './kpi-catalog';
+import { THRESHOLD_DEFAULTS, THRESHOLD_KEYS, Thresholds, thresholdsOf } from './kpi-catalog';
 import type { AlertsQuery, ThresholdsDto } from './kpis.dto';
 import { KpisRepository } from './kpis.repository';
 import { cairoDay, KpisService } from './kpis.service';
@@ -31,6 +33,8 @@ export const ALERT_RULES = [
   { id: 'document', label: 'مستندات منتهية / قربت', icon: '📁' },
   { id: 'stock-min', label: 'أصناف تحت الحد الأدنى', icon: '📦' },
   { id: 'cheque-due', label: 'شيكات استحقت / قربت', icon: '🧾' },
+  { id: 'invoice-due', label: 'فواتير موردين متأخرة', icon: '📅' },
+  { id: 'guarantee', label: 'خطابات ضمان انتهت / قربت', icon: '🏦' },
 ] as const;
 type RuleId = (typeof ALERT_RULES)[number]['id'];
 export interface Alert {
@@ -55,6 +59,8 @@ export class AlertsService {
     private readonly equipment: EquipmentService,
     private readonly cheques: ChequesService,
     private readonly documents: DocumentsService,
+    private readonly guarantees: ClientGuaranteesService,
+    private readonly received: ReceivedGuaranteesService,
   ) {}
 
   /** 11.8: الطلب جزء من تحميل اللوحة (x-load-id) — المشاركة مع المؤشرات جوه التحميل ده */
@@ -79,9 +85,14 @@ export class AlertsService {
     };
   }
 
+  async getThresholds(u: AuthUser) { this.assertEdit(u); return { thresholds: await this.kpis.thresholds(), limits: THRESHOLD_KEYS, defaults: THRESHOLD_DEFAULTS }; }
+  async periods() { const t = await this.kpis.thresholds(); return { docSoonDays: t.docSoonDays, archiveSoonDays: t.archiveSoonDays, archiveLaterDays: t.archiveLaterDays, guaranteeSoonDays: t.guaranteeSoonDays, chequeSoonDays: t.chequeSoonDays, invoiceDueDays: t.invoiceDueDays }; }
+  assertEdit(u: AuthUser) { if (!this.canEdit(u)) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 تعديل حدود التنبيهات للمدير أو المدير المالي' }); }
   /** حفظ الحدود في مستند الإعدادات (بيتسجل في سجل التدقيق كتعديل على «الإعدادات») */
   async saveThresholds(u: AuthUser, dto: ThresholdsDto) {
-    if (!this.canEdit(u)) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 تعديل حدود التنبيهات للمدير أو المدير المالي' });
+    this.assertEdit(u);
+    const now = { ...(await this.kpis.thresholds()), ...Object.fromEntries(Object.entries(dto).filter(([, v]) => v !== undefined)) } as Thresholds;
+    if (now.archiveLaterDays < now.archiveSoonDays) throw new BadRequestException({ statusCode: 400, code: 'ALERT_PERIODS_ORDER', message: 'التنبيه المبكر للأرشيف لازم يساوي مدة القريب أو يزيد عنها' });
     const set: Record<string, number> = {};
     for (const [k, d] of Object.entries(THRESHOLD_KEYS) as [keyof Thresholds, (typeof THRESHOLD_KEYS)[keyof Thresholds]][]) if (dto[k] !== undefined) set[d.key] = dto[k]!;
     const { rev } = await this.repo.settings();
@@ -159,25 +170,41 @@ export class AlertsService {
       });
       // السجل المركزي بيرجّع اللي المستخدم يقدر يفتحه بس، فمفيش تنبيه عن مستند مش مسموح بيه
       case 'document': return !canBrowseDocuments(u) ? null : (await this.documents.expiring(u, today)).map((x): Alert => ({
-        key: `document:${x.prefix}:${x.root}`, rule: 'document', level: x.state === 'expired' ? 'danger' : 'warn', title: x.state === 'expired' ? 'مستند منتهي' : `مستند ينتهي خلال ${x.state} يوم`,
+        key: `document:${x.prefix}:${x.root}`, rule: 'document', level: x.state === 'expired' ? 'danger' : 'warn', title: x.state === 'expired' ? 'مستند منتهي' : `مستند ينتهي خلال ${x.state === 'soon' ? th.archiveSoonDays : th.archiveLaterDays} يوم`,
         subject: `${x.title} — ${x.owner || x.source}`, detail: `${x.docNo ?? ''} · ${expiryText(x.daysLeft)}`, date: x.expiryDate, value: x.daysLeft,
         link: { path: '/section/archive', query: { view: 'expiry', q: x.docNo ?? x.title } },
       }));
       case 'cheque-due': return soft(async () => {
         if (!(u.permissions.manageUsers || hasPagePermission(u.permissions, 'gl.treasury', 'view'))) throw new ForbiddenException();
-        const soon = new Date(Date.parse(today + 'T00:00:00Z') + 7 * 86400000).toISOString().slice(0, 10);
+        const soon = new Date(Date.parse(today + 'T00:00:00Z') + th.chequeSoonDays * 86400000).toISOString().slice(0, 10);
         const out: Alert[] = [];
         for (const dir of ['in', 'out'] as const) {
           for (const r of (await this.cheques.pending(dir)).rows) {
             const due = String(r.due || '');
             if (!due || due > soon) continue;
             const late = due < today;
-            out.push({ key: `cheque-due:${r.sourceType}:${r.sourceId}`, rule: 'cheque-due', level: late ? 'danger' : 'warn', title: `${dir === 'in' ? 'شيك وارد' : 'شيك صادر'} ${late ? 'استحق ولسه' : 'يستحق خلال 7 أيام'}`,
+            out.push({ key: `cheque-due:${r.sourceType}:${r.sourceId}`, rule: 'cheque-due', level: late ? 'danger' : 'warn', title: `${dir === 'in' ? 'شيك وارد' : 'شيك صادر'} ${late ? 'استحق ولسه' : `يستحق خلال ${th.chequeSoonDays} يوم`}`,
               subject: `${r.partyName || ''} — شيك ${r.ref || r.code || ''}${r.bank ? ' (' + r.bank + ')' : ''}`, detail: `المبلغ ${Number(r.amount).toFixed(2)} · الاستحقاق ${due}`, date: due, value: Number(r.amount),
               link: { path: '/accounting/treasury', query: { tab: 'cheques' } } });
           }
         }
         return out;
+      });
+      // متأخرة = فات استحقاقها (المكتوب، أو التاريخ + مهلة السداد من الإعدادات)، نفس علامة «متأخرة» في شاشة الفواتير
+      case 'invoice-due': return soft(async () => ((await this.kpis.openInvoices(u)).rows as J[]).filter((r) => r.overdue).map((r): Alert => {
+        const due = String(r.dueDateEffective).slice(0, 10), n = days(due, today);
+        return { key: `invoice-due:${r.id}`, rule: 'invoice-due', level: 'warn', title: 'فاتورة مورد فات استحقاقها', subject: `${r.supplierName || r.supplierId || ''} — فاتورة ${r.invoiceNo || r.internalNo || r.id}`,
+          detail: `المتبقي ${Number(r.remaining).toFixed(2)} · متأخرة ${n} يوم`, date: due, value: n, link: { path: '/supplier-invoices', query: { open: r.id } } };
+      }));
+      case 'guarantee': return soft(async () => {
+        if (!(u.permissions.manageUsers || hasPagePermission(u.permissions, 'clients.guarantees', 'view'))) throw new ForbiddenException();
+        const [out, inn] = await Promise.all([this.guarantees.list(u, {}), this.received.list(u)]);
+        const rows = [...out.items.map((g) => ({ g, who: 'صادر', tab: '' })), ...inn.items.map((g) => ({ g, who: 'وارد', tab: 'received' }))];
+        return rows.filter(({ g }) => g.daysLeft != null && g.daysLeft <= th.guaranteeSoonDays).map(({ g, who, tab }): Alert => ({
+          key: `guarantee:${g.id}`, rule: 'guarantee', level: g.daysLeft! < 0 ? 'danger' : 'warn', title: g.daysLeft! < 0 ? `خطاب ضمان ${who} انتهى` : `خطاب ضمان ${who} قرب ينتهي`,
+          subject: `${g.code}${g.letterNo ? ' — خطاب ' + g.letterNo : ''} — ${g.type}`, detail: `المبلغ ${Number(g.amount).toFixed(2)} · ${expiryText(g.daysLeft!)}`, date: String(g.expiryDate).slice(0, 10), value: g.daysLeft,
+          link: { path: '/client-guarantees', query: tab ? { tab } : {} },
+        }));
       });
       case 'stock-min': return soft(async () => {
         const ov = await this.kpis.whOverview(u);

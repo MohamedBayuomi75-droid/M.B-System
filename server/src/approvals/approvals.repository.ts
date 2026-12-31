@@ -61,6 +61,8 @@ export class ApprovalsRepository {
       AND (amount_from IS NULL OR amount_from <= $2::numeric) AND (amount_to IS NULL OR $2::numeric <= amount_to)`, [docType, amount]);
   }
   activeUsersWithRole(role: string, em: EntityManager): Promise<{ id: string }[]> { return em.query(`SELECT id FROM users WHERE role = $1 AND active ORDER BY id`, [role]); }
+  /** المستخدمين النشطين اللي ممكن يبقوا معتمدين (للاختيار ولعدد المعتمدين الفعلي) */
+  approverPeople(): Promise<{ id: string; name: string; role: string }[]> { return this.ds.query(`SELECT id, coalesce(nullif(name, ''), username) AS name, role FROM users WHERE active ORDER BY 2, 1`); }
   async activeUser(id: string, em?: EntityManager): Promise<boolean> { return (await this.m(em).query(`SELECT 1 FROM users WHERE id::text = $1 AND active`, [id])).length > 0; }
 
   // ---------- التشغيل

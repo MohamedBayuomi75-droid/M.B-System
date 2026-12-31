@@ -11,7 +11,7 @@ import { bucket } from '../common/indexed';
 import type { PersonOpening } from '../common/person-opening';
 import { Money } from '../common/money';
 import { attPersonId, attType, daysCredit, DKind, Flag, legacyNet, newNet, round2, toInt } from '../dailies/dailies-rules';
-import { workDaysAt } from '../common/work-rules';
+import { idleAt, idleKey, IdlePercent, salaryModeAt, workDaysAt } from '../common/work-rules';
 import { newCost } from '../equipment/equipment-rules';
 
 type J = Record<string, any>;
@@ -19,7 +19,7 @@ export type PKind = 'worker' | 'supervisor' | 'driver' | 'employee' | 'equipment
 export interface Ctx {
   people: { worker: J[]; supervisor: J[]; driver: J[]; employee: J[]; equipment: J[] };
   att: J[]; empAtt: J[]; pays: J[]; empPens: J[]; costs: J[]; expenses: J[]; supExpenses: J[]; eqDaily: J[]; payroll: J[];
-  settings: J; flags: Map<string, Flag[]>; departments: J[]; idlePercent?: number;
+  settings: J; flags: Map<string, Flag[]>; departments: J[]; idlePercent?: IdlePercent;
   /** رصيد أول المدة من القيد الافتتاحي المرحَّل (null / مش موجود = لسه مفيش افتتاحي، والحساب من أول البيانات) */
   opening?: PersonOpening | null;
 }
@@ -240,10 +240,11 @@ export function employeeDue(c: Ctx, e: J | undefined, F?: string, T?: string): n
   const hire = String(e.hireDate || '').slice(0, 10), res = String(e.resignedAt || '').slice(0, 10);
   if (f && t) { if (hire && hire > f) f = hire; if (res && res < t) t = res; if (f > t) return 0; }
   let due = salary * monthsInRange(f, t);
-  if (String(c.settings.employeeSalaryMode || 'fixed') === 'deductAbsence') {
-    // أيام الشهر حسب يوم الغياب نفسه (تاريخ السريان): تغيير الإعداد مابيغيّرش غياب شهور قبله
+  // طريقة الخصم وأيام الشهر حسب يوم الغياب نفسه (تاريخ السريان): تغيير الإعداد مابيغيّرش غياب شهور قبله
+  const deducted = empAtt(c, e.id, f, t).filter((a) => salaryModeAt(c.settings, a.date) === 'deductAbsence');
+  if (deducted.length) {
     const byRate = new Map<number, J[]>();
-    for (const a of empAtt(c, e.id, f, t)) { const w = workDaysAt(c.settings, a.date); byRate.set(w, [...(byRate.get(w) ?? []), a]); }
+    for (const a of deducted) { const w = workDaysAt(c.settings, a.date); byRate.set(w, [...(byRate.get(w) ?? []), a]); }
     due = Math.max(0, due - round2([...byRate].reduce((s, [wdm, list]) => s + (salary / wdm) * absentOf(list), 0)));
   }
   return round2(due);
@@ -343,7 +344,7 @@ export function supervisorRow(c: Ctx, s: J, F?: string, T?: string): DuesRow {
 function equipmentRowCalc(c: Ctx, eq: J, F?: string, T?: string, supName = ''): DuesRow {
   const logs = eqDailyFor(c, eq.id).filter((d) => d.equipmentId === eq.id && inRange(d.date, F, T));
   const hours = logs.reduce((s, d) => s + (Number(d.hours) || 0), 0);
-  const baseL = toInt(logs.reduce((s, d) => s + equipmentDailyCost(d, eq), 0)), baseN = Money.sum(logs.map((d) => newCost(d, eq, c.idlePercent ?? 50)).concat(['0']));
+  const baseL = toInt(logs.reduce((s, d) => s + equipmentDailyCost(d, eq), 0)), baseN = Money.sum(logs.map((d) => newCost(d, eq, idleAt(c.idlePercent ?? 50, d.date))).concat(['0']));
   const paid = paidTotal(c, 'equipment', eq.id, F, T), penalty = penaltyTotal(c, 'equipment', eq.id, F, T), expenses = expensesTotal(c, 'equipment', eq.id, F, T), extras = extrasTotal(c, 'equipment', eq.id, F, T);
   const legacyDue = toInt(baseL + extras), legacyBal = toInt(legacyDue - paid - penalty - expenses);
   const due = baseN.plus(String(extras)), bal = due.minus(String(paid)).minus(String(penalty)).minus(String(expenses));
@@ -397,7 +398,7 @@ function personSig(c: Ctx, kind: PKind, p: J): unknown[] {
   if (hit && hit[0] === p) return hit;
   const id = p.id, pp = { worker: c.people.worker, supervisor: c.people.supervisor, driver: c.people.driver };
   // الإعدادات: الحقلين اللي employeeDue بيقراهم بس (مش كائن الإعدادات كله، عشان أي حفظ لمستند تاني مايلغيش المحفوظ)
-  const d: unknown[] = [p, String(c.settings.employeeSalaryMode || 'fixed'), `${String(c.settings.workDaysPerMonth)}|${JSON.stringify(c.settings.workDaysPerMonthHistory ?? '')}`, c.idlePercent, c.opening?.date, c.opening?.today, c.opening?.balances.get(`${kind}:${id}`), '|a'];
+  const d: unknown[] = [p, `${String(c.settings.employeeSalaryMode || 'fixed')}|${JSON.stringify(c.settings.employeeSalaryModeHistory ?? '')}`, `${String(c.settings.workDaysPerMonth)}|${JSON.stringify(c.settings.workDaysPerMonthHistory ?? '')}`, idleKey(c.idlePercent), c.opening?.date, c.opening?.today, c.opening?.balances.get(`${kind}:${id}`), '|a'];
   for (const a of attFor(c, id)) d.push(a, a && attType(a, pp), a ? (c.flags.get(a.id) || []).join(',') : '');
   const add = (tag: string, xs: J[]) => { d.push(tag); for (const x of xs) d.push(x); };
   add('|p', paysFor(c, id)); add('|c', costsFor(c, id)); add('|e', expensesFor(c, id)); add('|q', eqDailyFor(c, id));

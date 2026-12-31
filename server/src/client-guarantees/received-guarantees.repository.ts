@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
+import { thresholdsOf } from '../common/alert-periods';
 
 export type Tx = EntityManager;
 export interface ReceivedRow {
@@ -16,6 +17,8 @@ const RECEIVED = `SELECT r.*, r.issue_date::text AS issue_date, r.expiry_date::t
 export class ReceivedGuaranteesRepository {
   constructor(@InjectDataSource() private readonly ds: DataSource) {}
   private m(em?: Tx) { return em ?? this.ds.manager; }
+  /** مدة تنبيه قرب الانتهاء من الإعدادات */
+  async soonDays(): Promise<number> { return thresholdsOf((await this.ds.query(`SELECT data FROM docs WHERE key = 'settings'`))[0]?.data).guaranteeSoonDays; }
 
   list(): Promise<ReceivedRow[]> { return this.ds.query(`${RECEIVED} ORDER BY coalesce(r.expiry_date, '9999-12-31'::date), r.created_at LIMIT 1000`); }
   async get(id: string, em?: Tx): Promise<ReceivedRow | null> {

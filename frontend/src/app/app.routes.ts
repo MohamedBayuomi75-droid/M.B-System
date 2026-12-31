@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
 import { Params, RedirectFunction, Router, Routes } from '@angular/router';
 import { ARCHIVE_SECTIONS } from './core/archive-sections';
-import { authGuard, financeRulesGuard, firstOf, manageUsersGuard, pageGuard } from './core/guards';
+import { authGuard, controlsGuard, financeRulesGuard, firstOf, manageUsersGuard, pageGuard } from './core/guards';
 import { ChangePasswordPage } from './features/change-password.page';
 import { ForbiddenPage, NotFoundPage } from './features/home.page';
 import { LoginPage } from './features/login.page';
@@ -140,6 +140,7 @@ export const routes: Routes = [
       { path: 'formulas', canActivate: [financeRulesGuard], loadComponent: () => import('./features/formulas.page').then((m) => m.FormulasPage), title: 'إدارة القواعد المالية', data: { skin: 'legacy' } },
       { path: 'taxes', canActivate: [financeRulesGuard], loadComponent: () => import('./features/taxes.page').then((m) => m.TaxesPage), title: 'الضرائب والاستقطاعات', data: { skin: 'legacy' } },
       { path: 'job-titles', data: { skin: 'legacy' }, loadComponent: () => import('./features/job-titles.page').then((m) => m.JobTitlesPage), title: 'الوظائف' },
+      { path: 'controls', canActivate: [controlsGuard], data: { skin: 'legacy' }, loadComponent: () => import('./features/controls.page').then((m) => m.ControlsPage), title: 'الضوابط والنظام' },
       { path: 'users', canActivate: [manageUsersGuard], data: { skin: 'legacy' }, loadComponent: () => import('./features/users.page').then((m) => m.UsersPage), title: 'المستخدمون والصلاحيات' },
       { path: 'settings', canActivate: [manageUsersGuard], data: { skin: 'legacy' }, loadComponent: () => import('./features/settings.page').then((m) => m.SettingsPage), title: 'الإعدادات العامة' },
       { path: 'approvals', loadComponent: () => import('./features/approvals.page').then((m) => m.ApprovalsPage), title: 'بانتظار اعتمادي', data: { skin: 'legacy' } },

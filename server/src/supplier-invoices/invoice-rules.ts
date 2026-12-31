@@ -1,3 +1,5 @@
+import { THRESHOLD_DEFAULTS } from '../common/alert-periods';
+
 /**
  * قواعد فواتير الموردين — نقل حرفي من الواجهة القديمة (LEGACY-PRESERVE، DEC-0107). كل دالة جنبها مصدرها،
  * والمطابقة بالدالة القديمة نفسها على نفس البيانات: tests-merge/phase68.js (بالأوضاع التلاتة).
@@ -67,10 +69,10 @@ export function addDaysToIsoDate(iso: unknown, days: number): string | null {
   d.setDate(d.getDate() + days);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
-/** getInvoiceDueDate: المكتوب، أو التاريخ + 30 يوم */
-export function getInvoiceDueDate(inv: Inv): string | null {
+/** getInvoiceDueDate: المكتوب، أو التاريخ + مهلة السداد من الإعدادات (الافتراضي 30 يوم) */
+export function getInvoiceDueDate(inv: Inv, dueDays = THRESHOLD_DEFAULTS.invoiceDueDays): string | null {
   if (inv.dueDate) return inv.dueDate as string;
-  return inv.date ? addDaysToIsoDate(inv.date, 30) : null;
+  return inv.date ? addDaysToIsoDate(inv.date, dueDays) : null;
 }
 /** todayIso بالتوقيت المحلي */
 export function todayIso(now = new Date()): string {
@@ -98,10 +100,10 @@ export function invoiceRemaining(inv: Inv, paid: Map<string, number>, returned?:
   return Number(inv.netInvoice || 0) - Number(returned?.get(inv.id) || 0) - Number(paid.get(inv.id) || 0);
 }
 /** isInvoiceOverdue (helpers.js:725) */
-export function isInvoiceOverdue(inv: Inv, paid: Map<string, number>, today: string, returned?: Map<string, number>): boolean {
+export function isInvoiceOverdue(inv: Inv, paid: Map<string, number>, today: string, returned?: Map<string, number>, dueDays?: number): boolean {
   if (!inv || inv.isReturn || inv.cancelled) return false;
   if (invoiceRemaining(inv, paid, returned) <= 0) return false;
-  const due = getInvoiceDueDate(inv);
+  const due = getInvoiceDueDate(inv, dueDays);
   return !!due && due < today;
 }
 /** invoiceStatusKey: return | paid | partial | unpaid */
@@ -153,7 +155,7 @@ export interface InvoiceFilters {
   min?: string; max?: string; sort?: string;
 }
 /** getFilteredInvoices + searchDateOk + filterInvoicesBy (pages-invoices.js:5، helpers.js:2140/2159) */
-export function filterInvoices(all: Inv[], f: InvoiceFilters, suppliers: Map<string, Supplier>, paid: Map<string, number>, today: string, returned?: Map<string, number>): Inv[] {
+export function filterInvoices(all: Inv[], f: InvoiceFilters, suppliers: Map<string, Supplier>, paid: Map<string, number>, today: string, returned?: Map<string, number>, dueDays?: number): Inv[] {
   let rows = all.slice();
   if (f.mode === 'invoices') rows = rows.filter((i) => !i.isReturn);
   else if (f.mode === 'returns') rows = rows.filter((i) => !!i.isReturn);
@@ -173,7 +175,7 @@ export function filterInvoices(all: Inv[], f: InvoiceFilters, suppliers: Map<str
   if (f.month) out = out.filter((i) => String(i.date || '').slice(5, 7) === f.month);
   if (f.kind === 'invoice') out = out.filter((i) => !i.isReturn);
   else if (f.kind === 'return') out = out.filter((i) => !!i.isReturn);
-  if (f.status === 'overdue') out = out.filter((i) => isInvoiceOverdue(i, paid, today, returned));
+  if (f.status === 'overdue') out = out.filter((i) => isInvoiceOverdue(i, paid, today, returned, dueDays));
   else if (f.status) out = out.filter((i) => invoiceStatusKey(i, paid, returned) === f.status);
   if (f.withheld === 'yes') out = out.filter((i) => Number(i.withheld) > 0);
   else if (f.withheld === 'no') out = out.filter((i) => !(Number(i.withheld) > 0));
@@ -195,7 +197,7 @@ export function filterInvoices(all: Inv[], f: InvoiceFilters, suppliers: Map<str
   // القديم بيرتّب بلغة المتصفح (undefined) — والواجهة عربي، فالسيرفر بيثبّتها 'ar' (من غيرها Node بيحط اللاتيني قبل العربي). اتكشف في phase68
   else if (mode === 'no') arr.sort((a, b) => String(a.invoiceNo || '').localeCompare(String(b.invoiceNo || ''), 'ar', { numeric: true }));
   else arr.sort((a, b) => dt(b).localeCompare(dt(a)));
-  if (f.overdueOnly && f.mode !== 'returns') return arr.filter((i) => isInvoiceOverdue(i, paid, today));
+  if (f.overdueOnly && f.mode !== 'returns') return arr.filter((i) => isInvoiceOverdue(i, paid, today, undefined, dueDays));
   return arr;
 }
 

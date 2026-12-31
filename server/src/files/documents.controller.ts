@@ -31,7 +31,7 @@ export class DocumentsController {
   }
 
   @Get('expiry')
-  @ApiOperation({ summary: 'المستندات المنتهية واللي تنتهي خلال 30 و60 يوم: العدد لكل قسم من اللي المستخدم يقدر يفتحه بس (التفاصيل من القايمة بفلتر expiry)' })
+  @ApiOperation({ summary: 'المستندات المنتهية واللي قربت (المدد من الإعدادات): العدد لكل قسم من اللي المستخدم يقدر يفتحه بس (التفاصيل من القايمة بفلتر expiry)' })
   @ApiOkResponse({ type: ExpirySummaryDto })
   expiry(@CurrentUser() user: AuthUser): Promise<ExpirySummaryDto> {
     return this.svc.expirySummary(user);

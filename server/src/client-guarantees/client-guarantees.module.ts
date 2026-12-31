@@ -13,5 +13,5 @@ import { ReceivedGuaranteesService } from './received-guarantees.service';
 
 /** خطابات الضمان: الصادرة للعملاء (13م.6هـ)، وحركاتها المالية، والواردة لصالحنا (الدفعة 5) */
 @Module({ imports: [PartyActiveModule, GlModule], controllers: [ClientGuaranteesController, ReceivedGuaranteesController, GuaranteeEventsController],
-  providers: [ClientGuaranteesService, ClientGuaranteesRepository, GuaranteeEventsService, GuaranteeEventsRepository, ReceivedGuaranteesService, ReceivedGuaranteesRepository, GuaranteeViewGuard, GuaranteeAddGuard, GuaranteeEditGuard, GuaranteeApproveGuard, GuaranteeRejectGuard] })
+  providers: [ClientGuaranteesService, ClientGuaranteesRepository, GuaranteeEventsService, GuaranteeEventsRepository, ReceivedGuaranteesService, ReceivedGuaranteesRepository, GuaranteeViewGuard, GuaranteeAddGuard, GuaranteeEditGuard, GuaranteeApproveGuard, GuaranteeRejectGuard], exports: [ClientGuaranteesService, ReceivedGuaranteesService] })
 export class ClientGuaranteesModule {}

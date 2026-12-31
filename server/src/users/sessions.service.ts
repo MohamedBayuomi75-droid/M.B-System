@@ -73,6 +73,12 @@ export class SessionsService {
     if (bumpTokenVersion) await em.getRepository(UserEntity).increment({ id: userId }, 'tokenVersion', 1);
   }
 
+  /** الجلسات المفتوحة لكل المستخدمين (كل تجديد بيعمل صف جديد، فتاريخ الإنشاء = آخر نشاط) */
+  open(): Promise<{ id: string; userId: string; ip: string | null; userAgent: string | null; createdAt: Date; expiresAt: Date }[]> {
+    return this.ds.query(`SELECT s.id, s.user_id AS "userId", host(s.ip) AS ip, s.user_agent AS "userAgent", s.created_at AS "createdAt", s.expires_at AS "expiresAt"
+      FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.revoked_at IS NULL AND s.expires_at > now() AND u.active ORDER BY s.created_at DESC LIMIT 1000`);
+  }
+
   async isActive(sessionId: string): Promise<boolean> {
     const s = await this.ds.getRepository(SessionEntity).findOneBy({ id: sessionId });
     return !!s && !s.revokedAt && s.expiresAt.getTime() > Date.now();

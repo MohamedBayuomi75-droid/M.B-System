@@ -29,7 +29,9 @@ elif [ -n "$last" ]; then
   fi
 fi
 status=ok; [ -n "$problems" ] && status=alert
-json=$(printf '{"at":"%s","status":"%s","lastFull":"%s","walSecondsSinceArchived":"%s","problems":"%s"}' "$(now_utc)" "$status" "$last" "$since_ok" "$problems")
+# آخر اختبار استعادة ناجح (restore-test.sh): بيظهر في «حالة النظام»
+rtest=""; [ ! -f "$LOG" ] || rtest=$(sed -n 's/^{"at":"\([^"]*\)","kind":"restore-test","status":"ok".*/\1/p' "$LOG" | tail -1)
+json=$(printf '{"at":"%s","status":"%s","lastFull":"%s","lastRestoreTest":"%s","walSecondsSinceArchived":"%s","problems":"%s"}' "$(now_utc)" "$status" "$last" "$rtest" "$since_ok" "$problems")
 echo "$json" > "$BACKUP_ROOT/status.json"
 # نسخة في مجلد لوحده بيتركّب في السيرفر للقراية بس (من غير ما السيرفر يشوف النسخ نفسها) — كتابة ذرّية
 mkdir -p "$BACKUP_ROOT/status" && chmod 755 "$BACKUP_ROOT/status"

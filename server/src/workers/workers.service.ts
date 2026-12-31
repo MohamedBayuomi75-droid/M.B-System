@@ -6,7 +6,8 @@ import type { RecordChangeDto } from '../data/data.dto';
 import { DataService } from '../data/data.service';
 import { LeavesService } from '../leaves/leaves.service';
 import { DUP_TEXT, findEntityDuplicates } from '../common/person-duplicates';
-import { workDaysAt } from '../common/work-rules';
+import { docSoonDays } from '../common/alert-periods';
+import { retirementAge, workDaysAt } from '../common/work-rules';
 import { canRead, canWrite, hiddenFields, inProjectScope, stripHidden } from '../data/policy';
 import { cairoTodayIso } from '../parties/parties.service';
 import {
@@ -40,7 +41,7 @@ export class WorkersService {
       this.repo.doc('settings', em), this.repo.doc('requiredDocsByKind', em), this.repo.doc('requiredDocsEmpty', em)]);
     const flat = (xs: Row[]) => xs.map((r) => ({ ...r.data, id: r.id }));
     return {
-      today: cairoTodayIso(), soonDays: Number(settings.alertSoonDays) > 0 ? Number(settings.alertSoonDays) : 30,
+      today: cairoTodayIso(), soonDays: docSoonDays(settings as Record<string, unknown>),
       departments: flat(departments), supervisors: flat(supervisors), leaves: flat(leaves), personDocuments: flat(personDocuments),
       requiredDocsByKind: reqDocs as Record<string, J[]>, requiredDocsEmpty: reqEmpty as Record<string, boolean>,
       workDaysPerMonth: workDaysAt(settings as Record<string, unknown>, cairoTodayIso()), raw: { departments },
@@ -61,7 +62,7 @@ export class WorkersService {
     const list = filterWorkers(c, all, q);
     const deptF = q.departmentId || '';
     const settings = (await this.repo.doc('settings')) as J | null;
-    const ageLimit = Number(settings?.retirementAge) > 0 ? Number(settings?.retirementAge) : 60;
+    const ageLimit = retirementAge(settings);
     return {
       retirement: { age: ageLimit, due: hide.includes('birthDate') ? [] : retirementDue(filterWorkers(c, all, { departmentId: deptF }), c.today, ageLimit) },
       source: await this.repo.source(), boards: boards(c, all),

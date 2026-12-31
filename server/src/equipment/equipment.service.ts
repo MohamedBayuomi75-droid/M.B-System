@@ -1,5 +1,6 @@
 import { arBase } from '../common/collate';
-import { workDaysAt } from '../common/work-rules';
+import { docSoonDays } from '../common/alert-periods';
+import { defaultFuelPrice, idleAt, IdlePercent, idlePercentOf, workDaysAt } from '../common/work-rules';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import type { AuthUser } from '../auth/auth.types';
@@ -42,10 +43,10 @@ export class EquipmentService {
     const [deps, sups, docs, drivers, settings, reqDocs, reqEmpty, daily] = await Promise.all([this.repo.rows('departments', em), this.repo.rows('supervisors', em), this.repo.rows('personDocuments', em),
       this.repo.rows('drivers', em), this.repo.doc('settings', em), this.repo.doc('requiredDocsByKind', em), this.repo.doc('requiredDocsEmpty', em), this.repo.rows(DAILY, em)]);
     const flat = (xs: Row[]) => xs.map((r) => ({ ...r.data, id: r.id }) as J);
-    const c: Ctx & { drivers: J[]; deps: J[]; daily: J[]; idlePercent: number; rawDeps: Row[]; rawDaily: Row[] } = {
-      today: cairoTodayIso(), soonDays: Number(settings.alertSoonDays) > 0 ? Number(settings.alertSoonDays) : 30, departments: flat(deps), supervisors: flat(sups), leaves: [], personDocuments: flat(docs),
+    const c: Ctx & { drivers: J[]; deps: J[]; daily: J[]; idlePercent: IdlePercent; rawDeps: Row[]; rawDaily: Row[] } = {
+      today: cairoTodayIso(), soonDays: docSoonDays(settings as Record<string, unknown>), departments: flat(deps), supervisors: flat(sups), leaves: [], personDocuments: flat(docs),
       requiredDocsByKind: reqDocs as Record<string, J[]>, requiredDocsEmpty: reqEmpty as Record<string, boolean>, workDaysPerMonth: workDaysAt(settings as Record<string, unknown>, cairoTodayIso()),
-      drivers: flat(drivers), deps: [], daily: daily.map((r) => ({ ...r.data, id: r.id, _rev: r.rev }) as J), idlePercent: Number(settings.equipmentIdlePercent) >= 0 && settings.equipmentIdlePercent !== undefined ? Number(settings.equipmentIdlePercent) : 50,
+      drivers: flat(drivers), deps: [], daily: daily.map((r) => ({ ...r.data, id: r.id, _rev: r.rev }) as J), idlePercent: idlePercentOf(settings as Record<string, unknown>),
       rawDeps: deps, rawDaily: daily,
     };
     c.deps = this.deptsFor(c.departments, []);
@@ -87,7 +88,7 @@ export class EquipmentService {
       source: await this.repo.source(COLL),
       boards: [{ id: '', name: 'الكل', icon: '📋' }, { id: '__none__', name: 'بدون قسم أو نوع ترخيص', icon: '📂' }, ...deps.map((d) => ({ id: d.id, name: d.name || '', icon: '🛻' }))].map((b) => ({ ...b, count: count(b.id) })),
       cards: [{ ico: '🚜', label: 'إجمالي القسم', value: list.length }, { ico: '🛠️', label: 'صيانة / عاطلة', value: maint, tone: maint ? 'warn' : '' }, q.departmentId === EXT ? availability : parts.insurance, parts.license,
-        { ico: '💰', label: 'تكلفة تشغيل الشهر', value: toInt(monthLogs.reduce((s, d) => s + legacyCost(d, eqOf(d.equipmentId)), 0)), newValue: sumStr(monthLogs.map((d) => newCost(d, eqOf(d.equipmentId), c.idlePercent))) }],
+        { ico: '💰', label: 'تكلفة تشغيل الشهر', value: toInt(monthLogs.reduce((s, d) => s + legacyCost(d, eqOf(d.equipmentId)), 0)), newValue: sumStr(monthLogs.map((d) => newCost(d, eqOf(d.equipmentId), idleAt(c.idlePercent, d.date)))) }],
       rows: list.map((e) => this.view(c, e)), layout: await this.layoutDocs(),
     };
   }
@@ -120,7 +121,7 @@ export class EquipmentService {
     return {
       nextCode: nextCode('EQ-', rows.map((r) => r.data)), today: c.today, statuses: EQUIPMENT_STATUS, ownership: EQUIPMENT_OWNERSHIP, insuranceStatuses: INSURANCE_STATUS_OPTS, dayKinds: DAY_KINDS,
       departments: c.deps.map((d) => ({ id: d.id, name: d.name || '' })), drivers: byName(c.drivers).map((d) => ({ id: d.id, name: d.name || '', code: d.code || '', licenseExpiry: d.licenseExpiry || '' })),
-      equipmentTypes: (Array.isArray(types) ? (types as J[]) : []).map((t) => t.name).filter(Boolean), idlePercent: c.idlePercent, defaultFuelPrice: toInt((await this.repo.doc('settings')).defaultFuelPrice),
+      equipmentTypes: (Array.isArray(types) ? (types as J[]) : []).map((t) => t.name).filter(Boolean), idlePercent: idleAt(c.idlePercent, c.today), defaultFuelPrice: toInt(defaultFuelPrice((await this.repo.doc('settings')) as J)),
       equipment: byName(rows.map((r) => ({ ...r.data, id: r.id }) as J)).map((e) => ({ id: e.id, name: e.name || '', code: e.code || '', dailyCost: toInt(e.dailyCost), hourlyCost: toInt(e.hourlyCost) })),
     };
   }
@@ -202,15 +203,15 @@ export class EquipmentService {
       const logs = logsOf(e);
       return { id: e.id, name: e.name || '', code: e.code || '', typeLabel: e.typeLabel || '', days: Math.round(logs.reduce((s, d) => s + (Number(d.days) > 0 ? Number(d.days) : 1), 0) * 100) / 100, records: logs.length,
         dates: new Set(logs.map((d) => d.date)).size, hours: Math.round(logs.reduce((s, d) => s + (Number(d.hours) || 0), 0) * 10) / 10,
-        legacyCost: toInt(logs.reduce((s, d) => s + legacyCost(d, e), 0)), cost: sumStr(logs.map((d) => newCost(d, e, c.idlePercent))),
-        logs: logs.map((d) => ({ id: d.id, date: d.date, kind: d.kind || 'work', hours: Number(d.hours) || 0, fuelLiters: Number(d.fuelLiters) || 0, days: d.days, legacyCost: legacyCost(d, e), cost: newCost(d, e, c.idlePercent) })) };
+        legacyCost: toInt(logs.reduce((s, d) => s + legacyCost(d, e), 0)), cost: sumStr(logs.map((d) => newCost(d, e, idleAt(c.idlePercent, d.date)))),
+        logs: logs.map((d) => ({ id: d.id, date: d.date, kind: d.kind || 'work', hours: Number(d.hours) || 0, fuelLiters: Number(d.fuelLiters) || 0, days: d.days, legacyCost: legacyCost(d, e), cost: newCost(d, e, idleAt(c.idlePercent, d.date)) })) };
     });
     const allLogs = rowsOut.flatMap((r) => r.logs);
-    return { from, to, idlePercent: c.idlePercent, rows: rowsOut,
+    return { from, to, idlePercent: idleAt(c.idlePercent, to || c.today), rows: rowsOut,
       cards: { equipment: list.length, records: allLogs.length, hours: Math.round(allLogs.reduce((s, d) => s + d.hours, 0) * 10) / 10, legacyCost: toInt(allLogs.reduce((s, d) => s + d.legacyCost, 0)), cost: sumStr(allLogs.map((d) => d.cost)) },
       list: c.daily.filter((d) => (d.date || '') >= from && (d.date || '') <= to).sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))).map((d) => {
         const e = eqOf(d.equipmentId);
-        return { id: d.id, rev: d._rev, date: d.date, dateText: fmtDate(d.date), equipmentName: e ? e.name || '' : '—', project: d.project || '', kind: d.kind || 'work', hours: Number(d.hours) || 0, fuelLiters: Number(d.fuelLiters) || 0, productivity: d.productivity || '', legacyCost: legacyCost(d, e), cost: newCost(d, e, c.idlePercent) };
+        return { id: d.id, rev: d._rev, date: d.date, dateText: fmtDate(d.date), equipmentName: e ? e.name || '' : '—', project: d.project || '', kind: d.kind || 'work', hours: Number(d.hours) || 0, fuelLiters: Number(d.fuelLiters) || 0, productivity: d.productivity || '', legacyCost: legacyCost(d, e), cost: newCost(d, e, idleAt(c.idlePercent, d.date)) };
       }) };
   }
   async getDaily(u: AuthUser, id: string) {
@@ -219,7 +220,7 @@ export class EquipmentService {
     if (!r) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'اليومية غير موجودة' });
     const eq = (await this.repo.rows(COLL)).find((x) => x.id === r.data.equipmentId);
     const c = await this.ctx();
-    return { ...r.data, id, rev: r.rev, legacyCost: legacyCost(r.data, eq?.data), cost: newCost(r.data, eq?.data, c.idlePercent) };
+    return { ...r.data, id, rev: r.rev, legacyCost: legacyCost(r.data, eq?.data), cost: newCost(r.data, eq?.data, idleAt(c.idlePercent, r.data.date)) };
   }
   /** الحفظ (btnSaveEd): اليومية، و**في الإضافة** ساعات المعدة بتتجمع وحالتها («متاحة» أو «متوقفة») بتبقى «تعمل» */
   private async writeDaily(u: AuthUser, id: string, dto: SaveEquipmentDailyDto | null, rev?: number) {
@@ -237,7 +238,7 @@ export class EquipmentService {
         // fillFromEq: اليومية الجديدة بتاخد يومية المعدة وتكلفة الساعة لو الخانة مش متبعتة، وسعر اللتر الافتراضي من الإعدادات
         const eq0 = eqs.find((r) => r.id === dto.equipmentId)?.data;
         const form = cur || !eq0 ? dto : { ...dto, days: dto.days ?? '1', dailyCost: dto.dailyCost ?? String(toInt(eq0.dailyCost)), hourlyCost: dto.hourlyCost ?? String(toInt(eq0.hourlyCost)),
-          fuelPrice: dto.fuelPrice ?? String(toInt((await this.repo.doc('settings', em)).defaultFuelPrice)) };
+          fuelPrice: dto.fuelPrice ?? String(toInt(defaultFuelPrice((await this.repo.doc('settings', em)) as J))) };
         const p = dailyPayload(form);
         if (typeof p === 'string') throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: p });
         const eqRow = eqs.find((r) => r.id === p.equipmentId);

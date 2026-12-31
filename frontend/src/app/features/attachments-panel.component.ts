@@ -1,3 +1,4 @@
+import { AlertPeriodsService } from '../core/alert-periods.service';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, effect, inject, input, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
@@ -55,7 +56,8 @@ export class AttachmentsPanelComponent {
   /** اسم المستند ونوعه وتواريخه: تاريخ الانتهاء هو اللي بيشغّل التنبيه */
   readonly data = signal<Attachment | null>(null);
   readonly toast = new LegacyToast();
-  readonly expiry = (a: Attachment) => expiryOf(a.expiryDate); readonly left = expiryText;
+  private readonly periods = inject(AlertPeriodsService);
+  readonly expiry = (a: Attachment) => expiryOf(a.expiryDate, this.periods.value()); readonly left = expiryText;
   readonly accept = DOC_ACCEPT;
   readonly versions = signal<Attachment[]>([]); readonly error = signal('');
   constructor() { effect(() => { this.recordId(); void this.load(); }); }

@@ -8,7 +8,7 @@ import { ARCHIVE_SECTIONS, REGISTER_SECTIONS } from '../core/archive-sections';
 import { fmtDate } from '../core/legacy-format';
 import { NavService } from '../core/nav.service';
 import { SessionService } from '../core/session.service';
-import { ArchiveOverview, DocPage, DOCS_API, ExpirySummary, Folder } from './archive.shared';
+import { ArchiveOverview, daysText, DocPage, DOCS_API, ExpirySummary, Folder } from './archive.shared';
 import { SECTION_LOOK } from './board-look';
 import { Board, BoardsComponent } from './boards.component';
 import { DocumentListComponent } from './document-list.component';
@@ -35,7 +35,7 @@ const BINS = [{ page: 'warehouses.archive', api: '/api/v1/archive-hub/warehouses
       @if (expiry(); as s) {
         <div class="board-grid tk-secs" id="arcViews" role="tablist" aria-label="الأرشيف">
           <button type="button" role="tab" class="board-card" data-view="sections" [class.on]="view() === 'sections'" [attr.aria-selected]="view() === 'sections'" (click)="show('sections')"><span class="board-card-title">أقسام الأرشيف</span></button>
-          <button type="button" role="tab" class="board-card" data-view="expiry" [class.on]="view() === 'expiry'" [attr.aria-selected]="view() === 'expiry'" (click)="show('expiry')"><span class="board-card-title">المستندات القريبة من الانتهاء والمنتهية</span><span class="board-card-meta">{{ s.expired + s.in60 }}</span></button>
+          <button type="button" role="tab" class="board-card" data-view="expiry" [class.on]="view() === 'expiry'" [attr.aria-selected]="view() === 'expiry'" (click)="show('expiry')"><span class="board-card-title">المستندات القريبة من الانتهاء والمنتهية</span><span class="board-card-meta">{{ s.expired + s.later }}</span></button>
         </div>
       }
       @if (view() === 'expiry') {
@@ -48,9 +48,9 @@ const BINS = [{ page: 'warehouses.archive', api: '/api/v1/archive-hub/warehouses
           <div class="arc-search">
             <label class="arc-f arc-grow"><span>بحث</span><input type="search" class="input" id="arcExpQ" placeholder="رقم المستند أو اسمه أو صاحبه" [(ngModel)]="f.q" (ngModelChange)="soon()" /></label>
             <label class="arc-f"><span>القسم</span><mb-select inputId="arcExpDept" ariaLabel="القسم" [options]="expiryDepts()" [(ngModel)]="x.dept" (ngModelChange)="applyExpiry()" /></label>
-            <label class="arc-f"><span>المدة</span><mb-select inputId="arcExpState" ariaLabel="المدة" [options]="states" [(ngModel)]="x.state" (ngModelChange)="applyExpiry()" /></label>
+            <label class="arc-f"><span>المدة</span><mb-select inputId="arcExpState" ariaLabel="المدة" [options]="states()" [(ngModel)]="x.state" (ngModelChange)="applyExpiry()" /></label>
           </div>
-          <p class="arc-count">«خلال 60 يوماً» بتشمل اللي هينتهي خلال 30. لما المستند يتجدد: ارفع إصدار أحدث، وبعدها غيّر تاريخ الانتهاء من «تعديل البيانات».</p>
+          <p class="arc-count">«خلال {{ days(s().laterDays) }}» بتشمل اللي هينتهي خلال {{ days(s().soonDays) }}. لما المستند يتجدد: ارفع إصدار أحدث، وبعدها غيّر تاريخ الانتهاء من «تعديل البيانات».</p>
           <app-doc-list [query]="expiryQuery()" empty="مفيش مستندات منتهية أو قريبة من الانتهاء" (changed)="count()" />
         </div>
       } @else {
@@ -85,7 +85,9 @@ export class ArchiveHomeComponent implements OnInit {
   f: Filters = { ...EMPTY };
   x: ExpiryFilters = { state: '', dept: '' };
   readonly view = computed<'sections' | 'expiry'>(() => (this.params().get('view') === 'expiry' ? 'expiry' : 'sections'));
-  readonly states: MbOption[] = [{ value: '', label: 'كل المدد' }, { value: 'expired', label: 'منتهية الصلاحية' }, { value: '30', label: 'تنتهي خلال 30 يوماً' }, { value: '60', label: 'تنتهي خلال 60 يوماً' }];
+  readonly days = daysText;
+  readonly s = computed(() => this.expiry() ?? { soonDays: 0, laterDays: 0 });
+  readonly states = computed<MbOption[]>(() => [{ value: '', label: 'كل المدد' }, { value: 'expired', label: 'منتهية الصلاحية' }, { value: 'soon', label: `تنتهي خلال ${daysText(this.s().soonDays)}` }, { value: 'later', label: `تنتهي خلال ${daysText(this.s().laterDays)}` }]);
   readonly expiryQuery = computed<Record<string, string>>(() => {
     const p = this.params(), out: Record<string, string> = { expiry: p.get('state') || 'all' };
     if (p.get('dept')) out['section'] = p.get('dept')!;
@@ -95,9 +97,9 @@ export class ArchiveHomeComponent implements OnInit {
   /** أرقام القسم المختار، أو كل الأقسام */
   readonly expiryCards = computed(() => {
     const s = this.expiry(), dept = this.params().get('dept'), n = dept ? s?.sections.find((v) => v.id === dept) : s;
-    return [{ id: 'expired', label: 'منتهية الصلاحية', count: n?.expired ?? 0 }, { id: '30', label: 'تنتهي خلال 30 يوماً', count: n?.in30 ?? 0 }, { id: '60', label: 'تنتهي خلال 60 يوماً', count: n?.in60 ?? 0 }];
+    return [{ id: 'expired', label: 'منتهية الصلاحية', count: n?.expired ?? 0 }, { id: 'soon', label: `تنتهي خلال ${daysText(this.s().soonDays)}`, count: n?.soon ?? 0 }, { id: 'later', label: `تنتهي خلال ${daysText(this.s().laterDays)}`, count: n?.later ?? 0 }];
   });
-  readonly expiryDepts = computed<MbOption[]>(() => [{ value: '', label: 'كل الأقسام' }, ...REGISTER_SECTIONS.flatMap((r) => (this.expiry()?.sections ?? []).filter((v) => v.id === r.id).map((v) => ({ value: v.id, label: r.label, count: v.expired + v.in60 })))]);
+  readonly expiryDepts = computed<MbOption[]>(() => [{ value: '', label: 'كل الأقسام' }, ...REGISTER_SECTIONS.flatMap((r) => (this.expiry()?.sections ?? []).filter((v) => v.id === r.id).map((v) => ({ value: v.id, label: r.label, count: v.expired + v.later })))]);
 
   constructor() {
     // الرابط هو المصدر (التنبيه أو الرجوع بيغيّره والصفحة مفتوحة)؛ وطول ما المستخدم بيكتب ماحدش يكتب فوقه

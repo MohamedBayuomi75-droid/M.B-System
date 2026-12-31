@@ -19,6 +19,9 @@ describe('brand', () => {
     await p;
     expect(brand.company()).toBe('شركة النور');
     expect(localStorage.getItem('mb.company')).toBe('شركة النور');
+    http.expectOne('/api/v1/brand/print').flush({ companyNameEn: 'Al Nour', companyPrintFooter: 'شكرا' });
+    await Promise.resolve(); await Promise.resolve();
+    expect(brand.print()).toEqual({ companyNameEn: 'Al Nour', companyPrintFooter: 'شكرا' });
     p = brand.refresh();
     http.expectOne('/api/v1/brand').flush({ companyName: '' });
     await p;

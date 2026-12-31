@@ -43,7 +43,7 @@ describe('A2 users / roles / me', () => {
       const r = await createUser(t, admin, { username: 'Payroll.One', name: 'محاسب رواتب', password: PW, role: 'payroll' });
       expect(r.status).toBe(201);
       expect(r.body).toMatchObject({ username: 'Payroll.One', role: 'payroll', active: true, editData: true, deleteData: false, manageUsers: false, mustChangePassword: false, projectScope: null, pages: [] });
-      expect(Object.keys(r.body).sort()).toEqual(['active', 'createdAt', 'deleteData', 'editData', 'id', 'lastLoginAt', 'lockedUntil', 'manageUsers', 'mustChangePassword', 'name', 'pages', 'projectScope', 'role', 'username']);
+      expect(Object.keys(r.body).sort()).toEqual(['active', 'createdAt', 'deleteData', 'editData', 'id', 'lastLoginAt', 'lockedUntil', 'manageUsers', 'mustChangePassword', 'name', 'pages', 'projectScope', 'role', 'twoFactorEnabled', 'username']);
       const list = await t.http().get('/api/users').set(bearer(admin));
       expect(JSON.stringify(list.body).toLowerCase()).not.toMatch(/hash|salt|totp/);
     });
