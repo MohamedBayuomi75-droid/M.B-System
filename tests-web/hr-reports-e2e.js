@@ -32,10 +32,11 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   eq((await texts('#repTabs .rep-tab')).length, 9, 'تسع تبويبات');
 
   console.log('[13م.4هـ] المصاريف: الفترة والإجماليات والفلاتر');
-  await page.fill('#repYear', '2026'); await page.selectOption('#repMonth', '3'); await page.click('#btnRepApply'); await settle(500);
+  await page.fill('#repYear', '2026'); await page.selectOption('#repMonth', '3'); await Promise.all([page.waitForResponse((r) => r.url().includes('/api/v1/hr-reports') && r.url().includes('month=3')), page.click('#btnRepApply')]);
+  const rows = (n) => page.waitForFunction((k) => document.querySelectorAll('#repTable tbody tr').length === k, n, { timeout: 15000 }).catch(() => {});
+  await rows(2); // الشاشة بتفتح على السنة الحالية، فصفوف 2026 بتظهر بعد «تطبيق» بس
   eq(await texts('#repTable tbody tr td:nth-child(3)'), ['عامل أول', 'عامل أول'], 'الصفين');
   ok((await texts('.rep-stat')).some((t) => /100/.test(t.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)))), 'الإجمالي ١٠٠٫٣');
-  const rows = (n) => page.waitForFunction((k) => document.querySelectorAll('#repTable tbody tr').length === k, n, { timeout: 15000 }).catch(() => {});
   await staleReply(page, { name: 'رد من غير نوع مايكتبش فوق فلتر النوع الأحدث', match: '/api/v1/hr-reports', read: '#repTable', older: () => page.click('#btnRepApply'), newer: () => page.selectOption('#repType', 'مواصلات') });
   await rows(1);
   eq((await texts('#repTable tbody tr')).length, 1, 'فلتر النوع');

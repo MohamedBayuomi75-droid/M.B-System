@@ -662,7 +662,7 @@ const withBody = async (r) => {
       pay = last ? (await api('GET', `/api/v1/supplier-payments/${last.id}`, null, adminTok)).body : null;
     }
     eq(pay.batch.map((b) => [b.invoiceId, b.amount]), [['pay-ui-i1', 700], ['', 300]], 'one record per invoice + the remainder, same batch');
-    ok(/^PV-2026-\d{5}$/.test(pay.internalNo), 'PV- internal number');
+    ok(new RegExp(`^PV-${pay.date.slice(0, 4)}-\\d{5}$`).test(pay.internalNo), 'PV- internal number', [pay.date, pay.internalNo]); // الدفعة بتاريخ النهارده، فسنة الرقم من تاريخها
     await A.page.waitForSelector(`#payTable tr[data-viewpay="${pay.id}"]`);
     await A.page.click(`#payTable tr[data-viewpay="${pay.id}"] [data-viewpay-btn]`); await A.page.waitForSelector('#payViewModal');
     ok((await A.page.textContent('#payViewBatch')).includes('2 بند'), 'view modal shows the allocated batch');

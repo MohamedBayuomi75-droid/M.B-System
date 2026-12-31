@@ -178,11 +178,11 @@ const eq = (a, b, msg) => (b === ANY ? ok(a !== undefined && a !== null && JSON.
   const adm = (m, u, b) => call(ctx, admTok, m, u, b);
   const fmId = (await adm('POST', '/api/users', { username: 'fm_dues', password: 'Data#User#2026', name: 'المدير المالي', role: 'financeManager' })).body.id;
   const fmTok = (await call(ctx, '', 'POST', '/api/auth/login', { username: 'fm_dues', password: 'Data#User#2026' })).body.accessToken;
-  const G = '/api/v1/gl';
-  await adm('POST', G + '/accounts/load-template'); await adm('POST', G + '/fiscal-years', { year: 2027 });
+  const G = '/api/v1/gl', NEXT = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date()).slice(0, 4)) + 1; // الافتتاحي أول السنة الجاية، بعد كل اللي اتسجّل فوق بتاريخ النهارده
+  await adm('POST', G + '/accounts/load-template'); await adm('POST', G + '/fiscal-years', { year: NEXT });
   await adm('POST', '/api/v1/approvals/config/document-types', { code: 'gl-opening', name: 'الأرصدة الافتتاحية', module: 'gl.journals' });
   await adm('POST', '/api/v1/approvals/config/workflows', { documentType: 'gl-opening', levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: fmId }] }] });
-  let op = (await adm('POST', G + '/opening', { asOf: '2027-01-01' })).body;
+  let op = (await adm('POST', G + '/opening', { asOf: `${NEXT}-01-01` })).body;
   op = (await adm('PUT', `${G}/opening/${op.id}/lines`, { rev: op.rev, lines: [{ accountCode: '2221', debit: '0', credit: '650.5', partyType: 'worker', partyRef: 'w1' }, { accountCode: '2221', debit: '0', credit: '300', partyType: 'supervisor', partyRef: 's1' }, { accountCode: '1211', debit: '950.5', credit: '0' }] })).body;
   op = (await adm('POST', `${G}/opening/${op.id}/submit`, { rev: op.rev, acceptDifferences: true, reason: 'أرصدة الأشخاص من الكشف' })).body;
   await call(ctx, fmTok, 'POST', `/api/v1/approvals/requests/${op.approvalRequestId}/approve`, {});

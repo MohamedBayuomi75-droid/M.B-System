@@ -194,7 +194,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   console.log('[الفلاتر]');
   const rowsAre = (n) => page.waitForFunction((k) => document.querySelectorAll('#fiTable tbody tr[data-id]').length === k, n, { timeout: 15000 }).catch(() => {}); // النتيجة مش وقت ثابت
   await page.waitForSelector('#fiTable tbody tr[data-id]'); await page.selectOption('#fiStatus', 'closed'); await rowsAre(2);
-  eq(await page.evaluate(() => [...document.querySelectorAll('#fiTable tbody tr')].map((tr) => tr.children[0].innerText.trim()).sort()), ['CAR-2026-00001', 'OBS-2026-00002'], 'فلتر الحالة (المقفول: الملاحظة والإجراء)');
+  eq(await page.evaluate(() => [...document.querySelectorAll('#fiTable tbody tr')].map((tr) => tr.getAttribute('data-id')).sort()), [id, carId].sort(), 'فلتر الحالة (المقفول: الملاحظة والإجراء)'); // بالسجل مش بالرقم: سنة الرقم من تاريخ البند
   await page.click('#fiClear'); await settle(300); await page.fill('#fiSearch', 'سقالة'); await rowsAre(1);
   eq(await page.evaluate(() => document.querySelectorAll('#fiTable tbody tr[data-id]').length), 1, 'البحث');
   console.log('[9.6] تقرير المشروع');
