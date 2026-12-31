@@ -273,6 +273,22 @@ describe('general expenses (item document → approval → journal)', () => {
     expect(rows.filter((r: { credit: string }) => Number(r.credit) > 0).map((r: { code: string }) => r.code).sort()).toEqual(['1211', '1213']);
   });
 
+  it('mandatory attachment limit: the saved limit really blocks sending an expense without a file; only finance manager / settings holders change it', async () => {
+    const acc = await newUser(t, admin, 'gx_thr', 'glAccountant');
+    const fm = await newUser(t, admin, 'gx_thr_fm', 'financeManager');
+    expect((await post('/api/v1/expenses/settings', { attachThreshold: '1' }, acc.token)).status).toBe(403);
+    expect((await post('/api/v1/expenses/settings', { attachThreshold: 'x' }, acc.token)).status).toBe(403); // 403 قبل 400
+    expect((await post('/api/v1/expenses/settings', { attachThreshold: '3000' }, fm.token)).status).toBe(201);
+    expect((await get(`${E}/options`)).body.attachThreshold).toBe('3000.000000');
+    const over = await mk({ description: 'فوق حد المرفق', lines: [line({ quantity: '1', unitPrice: '3000' })] });
+    const r = await submit(over);
+    expect([r.status, r.body.code]).toEqual([400, 'ATTACHMENT_REQUIRED']);
+    const under = await mk({ description: 'تحت حد المرفق', lines: [line({ quantity: '1', unitPrice: '2999.999999' })] });
+    expect((await submit(under)).status).toBe(200);
+    expect((await post('/api/v1/expenses/settings', { attachThreshold: '0' })).status).toBe(201);
+    expect((await submit(over)).status).toBe(200);
+  });
+
   it('approval limit: above the amount only the finance manager (or admin) approves; limit is admin/finance only', async () => {
     const acc1 = await newUser(t, admin, 'gx_acc', 'glAccountant');
     const fm = await newUser(t, admin, 'gx_fm', 'financeManager');

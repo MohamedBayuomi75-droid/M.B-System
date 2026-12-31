@@ -9,6 +9,7 @@ import { roleTemplates, RoleKey, isRoleKey, ROLES_REQUIRING_PROJECT_SCOPE } from
 import { UserEntity, UserPermissionEntity } from '../entities';
 import { DomainEvents } from '../events/domain-events';
 import { SessionsService } from './sessions.service';
+import { assertDocGrants, assertNoWidening, assertNotHigher, Grants, pagesDiff } from './user-grants';
 import { CreateUserDto, PageOverrideDto, ResetPasswordDto, UpdateUserDto, UserDto } from './users.dto';
 
 @Injectable()
@@ -60,6 +61,8 @@ export class UsersService {
   async create(dto: CreateUserDto, actor: AuthUser): Promise<UserDto> {
     const role = (dto.role ?? 'viewer') as RoleKey;
     this.assertCanAssign(actor, role, dto.manageUsers);
+    const tpl0 = roleTemplates()[role];
+    assertNoWidening(actor, null, { role, projectScope: dto.projectScope ?? null, permissions: effectivePermissions({ role, canEditData: dto.editData ?? tpl0.editData, canDeleteData: dto.deleteData ?? tpl0.deleteData, canManageUsers: dto.manageUsers ?? tpl0.manageUsers }, (dto.pages ?? []).map(toOverride)) });
     this.assertProjectScope(role, dto.projectScope ?? null);
     const err = this.passwords.policyError(dto.password);
     if (err) throw new BadRequestException({ statusCode: 400, code: AuthErrorCode.WEAK_PASSWORD, message: err });
@@ -90,7 +93,7 @@ export class UsersService {
     }
   }
 
-  async update(id: string, dto: UpdateUserDto, actor: AuthUser): Promise<{ user: UserDto; changed: string[] }> {
+  async update(id: string, dto: UpdateUserDto, actor: AuthUser): Promise<{ user: UserDto; changed: string[]; before: Record<string, unknown>; after: Record<string, unknown> }> {
     const res = await this.ds.transaction(async (em) => {
       const repo = em.getRepository(UserEntity);
       const u = await repo.createQueryBuilder('u').setLock('pessimistic_write').where('u.id = :id', { id }).getOne();
@@ -98,6 +101,13 @@ export class UsersService {
       if (u.role === 'admin' && actor.role !== 'admin') throw new ForbiddenException({ statusCode: 403, code: AuthErrorCode.FORBIDDEN, message: 'تعديل حساب أدمن للأدمن بس' });
       const newRole = (dto.role ?? u.role) as RoleKey;
       this.assertCanAssign(actor, newRole, dto.manageUsers);
+      const oldOv = await em.getRepository(UserPermissionEntity).findBy({ userId: id });
+      const was: Grants = { role: u.role, projectScope: u.projectScope, permissions: effectivePermissions(u, oldOv) };
+      const roleTpl = dto.role && dto.role !== u.role ? roleTemplates()[newRole] : null;
+      const will: Grants = { role: newRole, projectScope: dto.projectScope !== undefined ? dto.projectScope : u.projectScope, permissions: effectivePermissions({ role: newRole,
+        canEditData: dto.editData ?? roleTpl?.editData ?? u.canEditData, canDeleteData: dto.deleteData ?? roleTpl?.deleteData ?? u.canDeleteData, canManageUsers: dto.manageUsers ?? roleTpl?.manageUsers ?? u.canManageUsers },
+      dto.pages ? dto.pages.map(toOverride) : oldOv) };
+      assertNoWidening(actor, was, will);
 
       const losingAdmin = u.role === 'admin' && u.active && (newRole !== 'admin' || dto.active === false);
       if (id === actor.id && (losingAdmin || dto.active === false || (dto.role && dto.role !== u.role))) {
@@ -107,8 +117,9 @@ export class UsersService {
       this.assertProjectScope(newRole, dto.projectScope !== undefined ? dto.projectScope : u.projectScope);
 
       const changed: string[] = [];
+      const before: Record<string, unknown> = {}, after: Record<string, unknown> = {};
       const set = <K extends keyof UserEntity>(k: K, v: UserEntity[K] | undefined) => {
-        if (v !== undefined && JSON.stringify(u[k]) !== JSON.stringify(v)) { u[k] = v; changed.push(String(k)); }
+        if (v !== undefined && JSON.stringify(u[k]) !== JSON.stringify(v)) { before[k] = u[k] ?? null; after[k] = v ?? null; u[k] = v; changed.push(String(k)); }
       };
       set('name', dto.name?.trim());
       if (dto.role && dto.role !== u.role) {
@@ -126,9 +137,12 @@ export class UsersService {
       set('active', dto.active);
       if (dto.projectScope !== undefined) set('projectScope', dto.projectScope);
       if (changed.length) await repo.save(u);
-      if (dto.pages) { await this.replaceOverrides(em, id, dto.pages); changed.push('pages'); }
+      if (dto.pages) await this.replaceOverrides(em, id, dto.pages);
+      if (changed.includes('projectScope')) { before.projectScope = await this.scopeNames(was.projectScope, em); after.projectScope = await this.scopeNames(will.projectScope, em); }
+      const pd = pagesDiff(was.permissions, will.permissions);
+      if (pd) { changed.push('pages'); before.pages = pd.before; after.pages = pd.after; }
       if (dto.active === false && changed.includes('active')) await this.sessions.revokeAll(id, true, em);
-      return { user: this.toDto(u, await em.getRepository(UserPermissionEntity).findBy({ userId: id })), changed };
+      return { user: this.toDto(u, await em.getRepository(UserPermissionEntity).findBy({ userId: id })), changed, before, after };
     });
     if (res.changed.length) this.events.emit('user.changed', id);
     return res;
@@ -137,7 +151,7 @@ export class UsersService {
   async resetPassword(id: string, dto: ResetPasswordDto, actor: AuthUser): Promise<void> {
     const u = await this.users.findOneBy({ id });
     if (!u) throw new NotFoundException('المستخدم مش موجود');
-    if (u.role === 'admin' && actor.role !== 'admin') throw new ForbiddenException({ statusCode: 403, code: AuthErrorCode.FORBIDDEN, message: 'تعديل حساب أدمن للأدمن بس' });
+    if (id !== actor.id) assertNotHigher(actor, await this.grantsOf(u), 'تغيير كلمة مرور');
     await this.setPassword(id, dto.newPassword, dto.mustChangePassword ?? true);
   }
 
@@ -154,6 +168,25 @@ export class UsersService {
       await this.sessions.revokeAll(id, true, em);
     });
     this.events.emit('user.changed', id);
+  }
+
+  /** الصلاحيات الفعلية لمستخدم (حتى لو موقوف) — لمقارنتها بصلاحيات اللي بيعدّل */
+  private async grantsOf(u: UserEntity): Promise<Grants> {
+    const [ov, acts] = await Promise.all([this.overrides.findBy({ userId: u.id }), this.ds.query(`SELECT action, scope, allowed FROM user_action_permissions WHERE user_id = $1`, [u.id])]);
+    return { role: u.role, projectScope: u.projectScope, permissions: effectivePermissions(u, ov), docActions: effectiveDocActions(u.role, acts) };
+  }
+
+  /** المشاريع اللي ينفع تتحدد لمستخدم (في نطاق صاحب الطلب) — للاختيار في نموذج المستخدم */
+  async projectOptions(actor: AuthUser): Promise<{ id: string; name: string }[]> {
+    const rows: { id: string; name: string }[] = await this.ds.query(`SELECT id, coalesce(nullif(data->>'name', ''), id) AS name FROM legacy_records WHERE collection = 'projects' AND deleted_at IS NULL ORDER BY 2, 1`);
+    return actor.role === 'admin' || !actor.projectScope ? rows : rows.filter((r) => actor.projectScope!.includes(r.id));
+  }
+  /** نطاق المشاريع بالأسماء (لسجل المراجعة) */
+  private async scopeNames(ids: string[] | null, em: EntityManager): Promise<string[] | null> {
+    if (!ids) return null;
+    const rows: { id: string; name: string }[] = await em.query(`SELECT id, coalesce(nullif(data->>'name', ''), id) AS name FROM legacy_records WHERE collection = 'projects' AND id = ANY($1)`, [ids]);
+    const names = new Map(rows.map((r) => [r.id, r.name]));
+    return ids.map((id) => names.get(id) ?? id);
   }
 
   countUsers(): Promise<number> { return this.users.count(); }
@@ -207,6 +240,8 @@ export class UsersService {
     const u = await this.users.findOneBy({ id });
     if (!u) throw new NotFoundException('المستخدم مش موجود');
     if (u.role === 'admin') throw new BadRequestException({ statusCode: 400, code: 'ADMIN_HAS_ALL', message: 'مدير النظام عنده كل الأفعال' });
+    const before = (await this.getDocActions(id)).effective;
+    assertDocGrants(actor, id, before, grants);
     await this.ds.transaction(async (em) => {
       for (const a of DOC_ACTIONS) {
         if (!(a in grants)) continue;
@@ -217,9 +252,11 @@ export class UsersService {
       }
     });
     this.events.emit('user.changed', id);
-    return this.getDocActions(id);
+    return { before, ...(await this.getDocActions(id)) };
   }
 }
+
+const toOverride = (p: PageOverrideDto) => ({ page: p.page, canView: p.view, canAdd: p.add, canEdit: p.edit, canDelete: p.delete });
 
 /** REQUIRE_2FA_ROLES=admin,ledgerAccountant → الأدوار دي لازم تفعّل 2FA (المرحلة 2 — S-8) */
 export function requires2fa(role: string, env: NodeJS.ProcessEnv = process.env): boolean {

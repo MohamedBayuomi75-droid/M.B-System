@@ -14,6 +14,11 @@ export function isAnyEditor(u: PolicyUser): boolean {
   return !!u.permissions.editData && Object.values(u.permissions.pages).some((p) => p.edit || p.add);
 }
 
+/** صلاحية الإعدادات: مدير النظام، أو إدارة المستخدمين، أو «تعديل» على صفحة الإعدادات (backup) مع تعديل البيانات */
+export function canManageSettings(u: PolicyUser): boolean {
+  return u.role === 'admin' || !!u.permissions.manageUsers || (!!u.permissions.editData && hasPagePermission(u.permissions, 'backup', 'edit'));
+}
+
 export function canReadAccess(u: PolicyUser, a: CollectionAccess): boolean {
   return a.read === 'any' ? true : anyPage(u, a.read, 'view');
 }

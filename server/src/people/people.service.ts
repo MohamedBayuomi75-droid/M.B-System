@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { DUP_TEXT, findEntityDuplicates } from '../common/person-duplicates';
+import { workDaysAt } from '../common/work-rules';
 import type { RecordChangeDto } from '../data/data.dto';
 import { DataService } from '../data/data.service';
 import { LeavesService } from '../leaves/leaves.service';
@@ -50,7 +51,7 @@ export class PeopleService {
       today: cairoTodayIso(), soonDays: Number(settings.alertSoonDays) > 0 ? Number(settings.alertSoonDays) : 30,
       departments: flat(departments), supervisors: flat(supervisors), leaves: flat(leaves), personDocuments: flat(personDocuments),
       requiredDocsByKind: reqDocs as Record<string, J[]>, requiredDocsEmpty: reqEmpty as Record<string, boolean>,
-      workDaysPerMonth: Number(settings.workDaysPerMonth) || 26, raw: { departments },
+      workDaysPerMonth: workDaysAt(settings as Record<string, unknown>, cairoTodayIso()), raw: { departments },
     };
   }
   private assert(kind: PeopleKind, u: AuthUser, action: 'view' | 'add' | 'edit') {

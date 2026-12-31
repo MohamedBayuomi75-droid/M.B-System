@@ -6,6 +6,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { exportReport } from '../core/report-export';
 import { errorMessage } from '../core/session.service';
+import { pageLabel } from '../core/page-labels';
 import { DayPipe } from '../core/display.pipes';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -15,7 +16,7 @@ const when = (iso: string) => `${fmtDate(new Date(iso).toLocaleDateString('en-CA
 
 /**
  * تقرير سجل التدقيق (11.6، DEC-0150): مين عمل إيه وإمتى — تعديلات البيانات (changes)، وأحداث الموديولات (integration_events)،
- * وأحداث الأمان والإدارة (audit_log). الأرقام من `GET /api/v1/reports/audit` (للمدير / إدارة المستخدمين / شاشة النسخ الاحتياطي).
+ * وأحداث الأمان والإدارة (audit_log). الأرقام من `GET /api/v1/reports/audit` (لمدير النظام بس).
  */
 @Component({
   selector: 'app-audit-report',
@@ -49,13 +50,17 @@ const when = (iso: string) => `${fmtDate(new Date(iso).toLocaleDateString('en-CA
       </div>
       <div class="table-wrap">
         <table class="data-table" id="auTable">
-          <thead><tr><th>الوقت</th><th>المستخدم</th><th>المصدر</th><th>العملية</th><th>السجل</th><th>الرقم</th><th>الحقول / التفاصيل</th></tr></thead>
+          <thead><tr><th>الوقت</th><th>المستخدم</th><th>المصدر</th><th>العملية</th><th>السجل</th><th>الرقم</th><th>التفاصيل (قبل ← بعد)</th></tr></thead>
           <tbody>
             @for (x of d.rows; track x.key) {
               <tr [attr.data-id]="x.key" [attr.data-source]="x.source" [attr.data-action]="x.action" [attr.data-entity]="x.entity">
                 <td style="white-space:nowrap;">{{ when(x.at) }}</td><td>{{ x.user || x.username || '—' }}</td><td>{{ x.sourceLabel }}</td><td [title]="x.action">{{ x.actionLabel }}</td>
                 <td [title]="x.entity">{{ x.entityLabel || '—' }}</td><td style="font-size:11px;">{{ x.entityId || '—' }}</td>
-                <td style="font-size:11px;">{{ detail(x) }}</td>
+                <td style="font-size:12px;">
+                  @if (x.values?.length) {
+                    <ul class="au-values">@for (v of x.values; track v.field) { <li><b [title]="v.field">{{ label(v) }}:</b> <span class="au-before">{{ v.before }}</span> <span aria-label="بقت">←</span> <span class="au-after">{{ v.after }}</span></li> }</ul>
+                  } @else { {{ detail(x) }} }
+                </td>
               </tr>
             } @empty { <tr><td colspan="7" class="empty">مفيش سجلات في الفترة دي</td></tr> }
           </tbody>
@@ -81,7 +86,10 @@ export class AuditReportPage implements OnInit {
   readonly srcIds = ['data', 'event', 'security'];
   num = num; when = when;
 
+  label(v: P) { return String(v.field).startsWith('page:') ? `صفحة ${pageLabel(v.label)}` : v.label; }
+  /** نص التفاصيل للـ Excel ولما مايبقاش فيه قيم قبل/بعد */
   detail(x: P) {
+    if (x.values?.length) return x.values.map((v: P) => `${this.label(v)}: ${v.before} ← ${v.after}`).join(' | ');
     if (x.fields?.length) return x.fields.join('، ');
     if (x.details && typeof x.details === 'object') return Object.entries(x.details).filter(([k]) => k !== 'action').map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ');
     return '';
@@ -110,7 +118,7 @@ export class AuditReportPage implements OnInit {
   async exportXlsx() {
     const d = this.r(); if (!d) return;
     try {
-      const head = ['الوقت', 'المستخدم', 'المصدر', 'العملية', 'السجل', 'الرقم', 'الحقول / التفاصيل'];
+      const head = ['الوقت', 'المستخدم', 'المصدر', 'العملية', 'السجل', 'الرقم', 'التفاصيل (قبل ← بعد)'];
       const rows = d.rows.map((x: P) => [when(x.at), x.user || x.username || '', x.sourceLabel, x.actionLabel, x.entityLabel, x.entityId || '', this.detail(x)]);
       await exportReport({ title: `سجل التدقيق — الفترة ${fmtDate(d.filter.from)} ← ${fmtDate(d.filter.to)} — ${d.offset + 1}–${d.offset + d.rows.length} من ${d.totals.entries}`, sheet: 'سجل التدقيق',
         file: `audit-log-${d.filter.from}-${d.filter.to}.xlsx`, head, rows, wide: [0, 6] });

@@ -23,6 +23,12 @@ export class UsersController {
     return this.users.list();
   }
 
+  @Get('project-options')
+  @ApiOperation({ summary: 'المشاريع اللي ينفع تتحدد لمستخدم', description: 'اللي نطاقه مشاريع معيّنة بيشوف مشاريعه بس.' })
+  projectOptions(@CurrentUser() actor: AuthUser) {
+    return this.users.projectOptions(actor);
+  }
+
   @Get(':id')
   @ApiOkResponse({ type: UserDto })
   get(@Param('id', ParseUUIDPipe) id: string): Promise<UserDto> {
@@ -43,10 +49,10 @@ export class UsersController {
   @ApiOperation({ summary: 'تعديل مستخدم (اسم، دور، تفعيل/تعطيل، نطاق مشاريع، تخصيص صفحات)', description: 'التعطيل بيلغي كل جلسات المستخدم فورًا. مينفعش تعطيل/تخفيض آخر أدمن نشط.' })
   @ApiOkResponse({ type: UserDto })
   async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateUserDto, @CurrentUser() actor: AuthUser, @Req() req: Request): Promise<UserDto> {
-    const { user, changed } = await this.users.update(id, dto, actor);
+    const { user, changed, before, after } = await this.users.update(id, dto, actor);
     if (changed.length) {
       const action = changed.includes('active') ? (user.active ? 'users.activate' : 'users.deactivate') : 'users.update';
-      await this.audit.record({ action, userId: actor.id, username: actor.username, entity: 'users', entityId: id, details: { changed, role: user.role }, req });
+      await this.audit.record({ action, userId: actor.id, username: actor.username, entity: 'users', entityId: id, details: { username: user.username, changed, role: user.role, before, after }, req });
     }
     return user;
   }
@@ -69,8 +75,10 @@ export class UsersController {
   @Put(':id/doc-actions')
   @ApiOperation({ summary: 'منح/منع أفعال المستندات لمستخدم', description: 'مفيش أي منح افتراضي لأي دور غير مدير النظام. التغيير بيتسجل في التدقيق.' })
   async setDocActions(@Param('id', ParseUUIDPipe) id: string, @Body() dto: DocActionsDto, @CurrentUser() actor: AuthUser, @Req() req: Request) {
-    const r = await this.users.setDocActions(id, dto as Record<string, boolean | null>, actor);
-    await this.audit.record({ action: 'users.doc_actions', userId: actor.id, username: actor.username, entity: 'users', entityId: id, details: { grants: dto as Record<string, unknown> }, req });
+    const { before, ...r } = await this.users.setDocActions(id, dto as Record<string, boolean | null>, actor);
+    const keys = Object.keys(r.effective).filter((k) => before[k as keyof typeof before] !== r.effective[k as keyof typeof before]);
+    const pick = (o: Record<string, boolean>) => Object.fromEntries(keys.map((k) => [k, o[k]]));
+    await this.audit.record({ action: 'users.doc_actions', userId: actor.id, username: actor.username, entity: 'users', entityId: id, details: { grants: dto as Record<string, unknown>, before: pick(before), after: pick(r.effective) }, req });
     return r;
   }
 }

@@ -20,6 +20,7 @@ import { WarehousesService } from '../warehouses/warehouses.service';
 import { WorkersService } from '../workers/workers.service';
 import { AGING_BUCKETS, KPI_CATALOG, KpiDef, Thresholds, thresholdsOf } from './kpi-catalog';
 import { actionLabel, entityLabel, SOURCE_LABEL } from './audit-labels';
+import { dataChanges, securityChanges } from './audit-values';
 import type { AuditQuery, KpisQuery, WarehousesReportQuery } from './kpis.dto';
 import { KpisRepository } from './kpis.repository';
 import { coalesce, withinLoad } from '../common/coalesce';
@@ -441,6 +442,7 @@ export class KpisService {
     const { from, to } = this.period(q, today);
     const limit = Math.min(Math.max(Number(q.limit) || 200, 1), 1000), offset = Math.max(Number(q.offset) || 0, 0);
     const r = await this.repo.auditEntries({ from, to, source: q.source || undefined, userId: q.userId || undefined, entity: q.entity || undefined, q: (q.q || '').trim() || undefined, limit, offset });
+    const diffs = await this.repo.auditDiffs(r.rows.filter((x) => x.source === 'data').map((x) => x.key.slice(1)));
     const userOf = (x: { username: string | null; user_name: string | null; user_id: string | null }) => x.user_name || x.username || (x.user_id ? x.user_id : 'النظام');
     return {
       asOf, today, filter: { from, to, source: q.source || '', userId: q.userId || '', entity: q.entity || '', q: q.q || '' }, limit, offset, sources: SOURCE_LABEL,
@@ -449,6 +451,7 @@ export class KpisService {
         key: x.key, at: new Date(x.at).toISOString(), source: x.source, sourceLabel: SOURCE_LABEL[x.source] || x.source, userId: x.user_id, user: userOf(x), username: x.username || '',
         action: x.action, actionLabel: actionLabel(x.source, x.action), entity: x.entity || '', entityLabel: entityLabel(x.entity), entityId: x.entity_id || '',
         fields: x.source === 'data' ? ((x.details?.fields as string[] | undefined) ?? []) : [], details: x.source === 'security' ? x.details : null,
+        values: x.source === 'data' ? dataChanges(diffs.get(x.key.slice(1))) : x.source === 'security' ? securityChanges(x.details) : [],
       })),
     };
   }

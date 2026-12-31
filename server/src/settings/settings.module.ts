@@ -1,15 +1,18 @@
-import { Body, ConflictException, Controller, Delete, Get, HttpCode, Injectable, Module, NotFoundException, Param, Post, Put, Res } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, Injectable, Module, NotFoundException, Param, Post, Put, Res } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { ApiBearerAuth, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsEmail, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsDefined, IsEmail, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
 import type { Response } from 'express';
 import { DataSource } from 'typeorm';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser, Public, RequirePerms } from '../authz/decorators';
+import { dmy } from '../common/date-only';
+import { historyOf, withChange, workDaysAt } from '../common/work-rules';
 import { DataModule } from '../data/data.module';
 import { DataService } from '../data/data.service';
 import { EQUIPMENT_REQUIRED_DOCS } from '../equipment/equipment-rules';
+import { cairoTodayIso } from '../parties/parties.service';
 import { requiredDocs } from '../workers/worker-rules';
 import { parseLogoPng, pngToIco } from './brand-logo';
 
@@ -26,16 +29,30 @@ export class CompanySettingsDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(50) companyPhone?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(50) companyTaxId?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) companyAddress?: string;
+  @ApiProperty({ description: 'نسخة مستند الإعدادات اللي اتقرت (للتعارض)' }) @IsInt() @Min(0) rev: number;
+}
+
+/** قواعد بتدخل في حساب فلوس: التغيير بتاريخ سريان (أول شهر)، والشهور اللي قبله مابتتغيّرش */
+export class WorkRulesDto {
+  @ApiProperty({ description: 'نسخة مستند الإعدادات اللي اتقرت (للتعارض)' }) @IsInt() @Min(0) rev: number;
+  @ApiProperty({ example: '2027-02-01', description: 'تاريخ السريان: أول يوم في شهر، بعد آخر فترة مقفولة وآخر شهر مستحقات مرحّل' }) @Matches(/^\d{4}-(0[1-9]|1[0-2])-01$/, { message: 'تاريخ السريان لازم يكون أول يوم في شهر' }) from: string;
   @ApiPropertyOptional({ minimum: 1, maximum: 31, description: 'بيدخل في حساب المستحقات والرواتب (أجر اليوم = الشهري ÷ أيام العمل)' })
   @IsOptional() @IsInt({ message: 'أيام العمل رقم صحيح' }) @Min(1) @Max(31) workDaysPerMonth?: number;
-  @ApiProperty({ description: 'نسخة مستند الإعدادات اللي اتقرت (للتعارض)' }) @IsInt() @Min(0) rev: number;
 }
 
 export class RequiredDocDto {
   @ApiPropertyOptional({ description: 'فاضي = جديد (بيتعمله كود)' }) @IsOptional() @IsString() @MaxLength(60) code?: string;
   @ApiProperty() @IsString() @MinLength(1) @MaxLength(120) label: string;
 }
-export class RequiredDocsDto {
+/** نسخة القايمتين اللي الشاشة قرتهم: لو حد عدّل نفس النوع بعدها الحفظ بيترفض (409) */
+export class RequiredDocsRevDto {
+  @ApiProperty() @IsInt() @Min(0) byKind: number;
+  @ApiProperty() @IsInt() @Min(0) empty: number;
+}
+export class RequiredDocsResetDto {
+  @ApiProperty({ type: RequiredDocsRevDto }) @IsDefined({ message: 'نسخة القايمة (rev) مطلوبة' }) @ValidateNested() @Type(() => RequiredDocsRevDto) rev: RequiredDocsRevDto;
+}
+export class RequiredDocsDto extends RequiredDocsResetDto {
   @ApiProperty({ type: [RequiredDocDto] }) @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => RequiredDocDto) docs: RequiredDocDto[];
 }
 
@@ -84,7 +101,7 @@ export class SettingsService {
     const { data, rev } = await this.doc('settings');
     const out: Record<string, unknown> = { rev };
     for (const k of COMPANY_FIELDS) out[k] = data[k] == null ? '' : String(data[k]);
-    out.workDaysPerMonth = Math.trunc(Number(data.workDaysPerMonth)) || 26; // نفس القديمة: toInt(...) || 26
+    out.workDaysPerMonth = workDaysAt(data, cairoTodayIso());
     return out;
   }
 
@@ -93,13 +110,46 @@ export class SettingsService {
     if (cur.rev !== dto.rev) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'الإعدادات اتعدّلت من مستخدم تاني — حدّث الصفحة' });
     const set: Record<string, unknown> = {};
     for (const k of COMPANY_FIELDS) if (dto[k] !== undefined) set[k] = dto[k]!.trim();
-    if (dto.workDaysPerMonth !== undefined) set.workDaysPerMonth = dto.workDaysPerMonth;
     const changed = Object.entries(set).filter(([k, v]) => cur.data[k] !== v);
     if (changed.length) {
       const r = await this.data.sync(u, { docs: [{ key: 'settings', baseRev: cur.rev, op: 'patch', set: Object.fromEntries(changed) }] }, { trusted: true });
       if (r.docConflicts.length) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'الإعدادات اتعدّلت من مستخدم تاني — حدّث الصفحة' });
     }
     return this.company();
+  }
+
+  /** أقدم تاريخ سريان مسموح: بعد آخر فترة مقفولة، وبعد آخر شهر مستحقات اترحّل، ومش قبل الأرصدة الافتتاحية */
+  private async earliestChange(): Promise<{ from: string | null; reason: string }> {
+    const [r] = await this.ds.query(`SELECT
+      (SELECT to_char(max(end_date) + 1, 'YYYY-MM-DD') FROM fiscal_periods WHERE status = 'closed') AS closed,
+      (SELECT to_char((max(right(j.source_id, 7)) || '-01')::date + interval '1 month', 'YYYY-MM-DD') FROM gl_journals j WHERE j.source_type IN ('labor-accrual', 'equipment-accrual') AND j.status = 'posted' AND j.source_id ~ '\\d{4}-\\d{2}$'
+        AND NOT EXISTS (SELECT 1 FROM gl_journals v WHERE v.reversal_of = j.id AND v.status = 'posted')) AS posted,
+      (SELECT to_char(min(as_of), 'YYYY-MM-DD') FROM gl_opening_sets WHERE status = 'posted') AS opening`);
+    const all = ([[r.closed, 'فيه فترات محاسبية مقفولة'], [r.posted, 'فيه مستحقات اترحّلت للحسابات'], [r.opening, 'الأرصدة الافتتاحية اترحّلت']] as [string | null, string][]).filter((x) => x[0]).sort((a, b) => String(b[0]).localeCompare(String(a[0])));
+    return { from: (all[0]?.[0] as string) ?? null, reason: all[0]?.[1] ?? '' };
+  }
+
+  async workRules() {
+    const [{ data, rev }, min] = await Promise.all([this.doc('settings'), this.earliestChange()]);
+    const today = cairoTodayIso(), [y, m] = today.split('-').map(Number);
+    const next = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
+    return {
+      rev, today, minFrom: min.from, minReason: min.reason, suggestedFrom: min.from && min.from > next ? min.from : next,
+      workDaysPerMonth: { current: workDaysAt(data, today), base: workDaysAt({ workDaysPerMonth: data.workDaysPerMonth }, today), history: historyOf(data, 'workDaysPerMonth') },
+    };
+  }
+
+  async saveWorkRules(u: AuthUser, dto: WorkRulesDto) {
+    const [cur, min] = await Promise.all([this.doc('settings'), this.earliestChange()]);
+    if (cur.rev !== dto.rev) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'الإعدادات اتعدّلت من مستخدم تاني — حدّث الصفحة' });
+    if (min.from && dto.from < min.from) throw new BadRequestException({ statusCode: 400, code: 'EFFECTIVE_DATE_LOCKED', message: `تاريخ السريان لازم يكون ${dmy(min.from)} أو بعده — ${min.reason}` });
+    const set: Record<string, unknown> = {};
+    if (dto.workDaysPerMonth !== undefined && workDaysAt(cur.data, dto.from) !== dto.workDaysPerMonth) set.workDaysPerMonthHistory = withChange(cur.data, 'workDaysPerMonth', dto.from, dto.workDaysPerMonth);
+    if (Object.keys(set).length) {
+      const r = await this.data.sync(u, { docs: [{ key: 'settings', baseRev: cur.rev, op: 'patch', set }] }, { trusted: true });
+      if (r.docConflicts.length) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'الإعدادات اتعدّلت من مستخدم تاني — حدّث الصفحة' });
+    }
+    return this.workRules();
   }
 
   /** الأوراق المطلوبة لكل نوع (personRequiredDocsList / requiredDocs): المخصّصة، أو «فاضية عمدًا»، أو الافتراضي */
@@ -122,30 +172,33 @@ export class SettingsService {
   }
 
   /** نفس الواجهة القديمة: القايمة بتتحفظ كاملة للنوع، والقايمة الفاضية = «مفيش أوراق مطلوبة» (requiredDocsEmpty) مش رجوع للافتراضي */
-  async saveRequiredDocs(u: AuthUser, kindKey: string, docs: { code?: string; label: string }[]) {
+  async saveRequiredDocs(u: AuthUser, kindKey: string, docs: { code?: string; label: string }[], rev: RequiredDocsRevDto) {
     const kind = this.kind(kindKey);
     const seen = new Set<string>();
     const list = docs.map((d, i) => ({ code: (d.code || '').trim() || `c_${Date.now().toString(36)}${i}`, label: d.label.trim() })).filter((d) => {
       if (!d.label || seen.has(d.label)) return false;
       seen.add(d.label); return true;
     });
-    await this.writeKind(u, kind, list, list.length === 0);
+    await this.writeKind(u, kind, list, list.length === 0, rev);
     return this.requiredDocs();
   }
 
-  async resetRequiredDocs(u: AuthUser, kindKey: string) {
+  async resetRequiredDocs(u: AuthUser, kindKey: string, rev: RequiredDocsRevDto) {
     const kind = this.kind(kindKey);
-    await this.writeKind(u, kind, DEFAULTS(kind), false);
+    await this.writeKind(u, kind, DEFAULTS(kind), false, rev);
     return this.requiredDocs();
   }
 
-  private async writeKind(u: AuthUser, kind: DocKind, list: { code: string; label: string }[], empty: boolean) {
-    const [byKind, emp] = await Promise.all([this.doc('requiredDocsByKind'), this.doc('requiredDocsEmpty')]);
-    const docs: { key: string; baseRev: number; op: 'patch'; set?: Record<string, unknown>; unset?: string[] }[] = [{ key: 'requiredDocsByKind', baseRev: byKind.rev, op: 'patch', set: { [kind]: list } }];
-    if (empty) docs.push({ key: 'requiredDocsEmpty', baseRev: emp.rev, op: 'patch', set: { [kind]: true } });
-    else if (emp.data[kind] !== undefined) docs.push({ key: 'requiredDocsEmpty', baseRev: emp.rev, op: 'patch', unset: [kind] });
-    const r = await this.data.sync(u, { docs }, { trusted: true });
-    if (r.docConflicts.length) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'الأوراق اتعدّلت من مستخدم تاني — حدّث الصفحة' });
+  /** `rev` = النسخة اللي الشاشة قرتها: تعديل نوع تاني بيتدمج، وتعديل نفس النوع بعدها = 409 ومفيش حاجة بتتحفظ */
+  private async writeKind(u: AuthUser, kind: DocKind, list: { code: string; label: string }[], empty: boolean, rev: RequiredDocsRevDto) {
+    const emp = await this.doc('requiredDocsEmpty');
+    const docs: { key: string; baseRev: number; op: 'patch'; set?: Record<string, unknown>; unset?: string[] }[] = [{ key: 'requiredDocsByKind', baseRev: rev.byKind, op: 'patch', set: { [kind]: list } }];
+    if (empty) docs.push({ key: 'requiredDocsEmpty', baseRev: rev.empty, op: 'patch', set: { [kind]: true } });
+    else if (emp.data[kind] !== undefined) docs.push({ key: 'requiredDocsEmpty', baseRev: rev.empty, op: 'patch', unset: [kind] });
+    const stale = () => new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'قايمة الأوراق دي اتعدّلت من مستخدم تاني — حدّث الصفحة وراجعها قبل ما تحفظ' });
+    if (docs.some((d) => d.baseRev < 0)) throw stale();
+    // التعارض بيلغي الحفظ كله: القايمة وعلامة «مفيش أوراق» بيتحفظوا مع بعض أو مايتحفظوش
+    await this.data.sync(u, { docs }, { trusted: true, docsAllOrNothing: stale });
   }
 }
 
@@ -160,10 +213,14 @@ export class LogoDto {
 @RequirePerms({ flag: 'manageUsers' })
 export class SettingsController {
   constructor(private readonly svc: SettingsService) {}
-  @Get('company') @ApiOperation({ summary: 'بيانات الشركة وأيام العمل الشهرية' })
+  @Get('company') @ApiOperation({ summary: 'بيانات الشركة (وأيام العمل السارية النهارده للعرض)' })
   company() { return this.svc.company(); }
-  @Put('company') @ApiOperation({ summary: 'حفظ بيانات الشركة (rev للتعارض). أيام العمل بتأثر في حساب المستحقات' })
+  @Put('company') @ApiOperation({ summary: 'حفظ بيانات الشركة (rev للتعارض)' })
   saveCompany(@CurrentUser() u: AuthUser, @Body() dto: CompanySettingsDto) { return this.svc.saveCompany(u, dto); }
+  @Get('work-rules') @ApiOperation({ summary: 'قواعد العمل السارية وتغييراتها بتاريخ السريان، وأقدم تاريخ مسموح' })
+  workRules() { return this.svc.workRules(); }
+  @Put('work-rules') @ApiOperation({ summary: 'تغيير قاعدة عمل من تاريخ سريان. الشهور اللي قبله والفترات المقفولة والمستحقات المرحّلة مابتتغيّرش' })
+  saveWorkRules(@CurrentUser() u: AuthUser, @Body() dto: WorkRulesDto) { return this.svc.saveWorkRules(u, dto); }
   @Put('logo') @HttpCode(200) @ApiOperation({ summary: 'رفع لوجو الشركة (PNG 256×256 base64). بيظهر في الترويسة وصفحة الدخول والطباعة والأيقونة' })
   saveLogo(@CurrentUser() u: AuthUser, @Body() dto: LogoDto) { return this.svc.saveLogo(u, dto.png); }
   @Delete('logo') @ApiOperation({ summary: 'رجوع للوجو الأصلي' })
@@ -171,9 +228,9 @@ export class SettingsController {
   @Get('required-docs') @ApiOperation({ summary: 'الأوراق المطلوبة لكل نوع (موظف، عامل، مشرف، سائق، معدة، مستقيل)' })
   requiredDocs() { return this.svc.requiredDocs(); }
   @Put('required-docs/:kind') @ApiOperation({ summary: 'حفظ قايمة نوع كاملة. القايمة الفاضية = مفيش أوراق مطلوبة' })
-  saveRequiredDocs(@CurrentUser() u: AuthUser, @Param('kind') kind: string, @Body() dto: RequiredDocsDto) { return this.svc.saveRequiredDocs(u, kind, dto.docs); }
+  saveRequiredDocs(@CurrentUser() u: AuthUser, @Param('kind') kind: string, @Body() dto: RequiredDocsDto) { return this.svc.saveRequiredDocs(u, kind, dto.docs, dto.rev); }
   @Post('required-docs/:kind/reset') @HttpCode(200) @ApiOperation({ summary: 'استعادة القايمة الافتراضية للنوع' })
-  resetRequiredDocs(@CurrentUser() u: AuthUser, @Param('kind') kind: string) { return this.svc.resetRequiredDocs(u, kind); }
+  resetRequiredDocs(@CurrentUser() u: AuthUser, @Param('kind') kind: string, @Body() dto: RequiredDocsResetDto) { return this.svc.resetRequiredDocs(u, kind, dto.rev); }
 }
 
 /** اسم الشركة لأي مستخدم مسجّل دخول (بيظهر جنب اسم النظام). مفيش بيانات تانية هنا */

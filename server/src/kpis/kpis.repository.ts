@@ -43,6 +43,12 @@ export class KpisRepository {
     if (f.q) { const like = p(`%${f.q}%`); where.push(`(entity_id ILIKE ${like} OR action ILIKE ${like} OR coalesce(entity, '') ILIKE ${like} OR coalesce(username, '') ILIKE ${like} OR coalesce(details::text, '') ILIKE ${like})`); }
     return `SELECT * FROM (${src}) x${where.length ? ' WHERE ' + where.join(' AND ') : ''}`;
   }
+  /** القيمة قبل وبعد لتعديلات البيانات المعروضة بس (changes.diff) — المفتاح: رقم التغيير */
+  async auditDiffs(seqs: string[]): Promise<Map<string, { op: string; collection: string; record_id: string; diff: Record<string, unknown> | null }>> {
+    if (!seqs.length) return new Map();
+    const rows = await this.ds.query(`SELECT seq::text AS seq, op, collection, record_id, diff FROM changes WHERE seq = ANY($1::bigint[])`, [seqs]);
+    return new Map(rows.map((r: { seq: string; op: string; collection: string; record_id: string; diff: Record<string, unknown> | null }) => [r.seq, r]));
+  }
   async auditEntries(f: AuditFilter): Promise<{ rows: AuditRow[]; total: number; bySource: Record<string, number>; byUser: { user_id: string | null; username: string | null; user_name: string | null; n: number }[] }> {
     const params: unknown[] = [];
     const base = this.auditSql(f, params);

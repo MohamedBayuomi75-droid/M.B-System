@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { DocAction, PageAction, PagePerm } from '../core/models';
 import { errorMessage, SessionService } from '../core/session.service';
-import { LEGACY_NAV } from '../core/legacy-nav';
+import { pageLabel } from '../core/page-labels';
 import { LegacyToast } from './legacy-toast';
 
 interface PageOverride extends PagePerm { page: string }
@@ -19,27 +19,13 @@ type Tri = '' | 'grant' | 'deny';
 interface Form {
   id?: string; username: string; name: string; password: string; role: string; active: boolean;
   editData: boolean; deleteData: boolean; manageUsers: boolean; matrix: Record<string, PagePerm>;
-  docActions: Record<DocAction, Tri>;
+  docActions: Record<DocAction, Tri>; projects: string[];
 }
+/** أدوار شغلها على مشاريع بعينها: السيرفر بيرفضها من غير مشروع واحد على الأقل */
+const NEEDS_PROJECT = ['projectManager', 'safetyQuality'];
 
 const ACTIONS: PageAction[] = ['view', 'add', 'edit', 'delete'];
 const DOC_ACTIONS: [DocAction, string][] = [['approve', 'اعتماد'], ['reject', 'رفض'], ['print', 'طباعة'], ['export', 'تصدير'], ['pay', 'صرف'], ['cancel', 'إلغاء'], ['post', 'ترحيل']];
-/** أسماء الصفحات بنفس الواجهة القديمة (pages-users.js userPermsMatrixHtml)، والباقي من قايمة الأقسام */
-const LABELS: Record<string, string> = {
-  dashboard: 'لوحة المتابعة', employees: 'الموظفون', workers: 'العمال', supervisors: 'المشرفون', drivers: 'السائقون',
-  equipment: 'المعدات والمركبات', projects: 'المشاريع', attendance: 'حضور الموظفين', workerAttendance: 'اليوميات',
-  workerDues: 'مستحقات الأفراد والمعدات', expenses: 'المصروفات', leaves: 'الإجازات', payroll: 'الرواتب', reports: 'تقارير الموارد البشرية',
-  archive: 'أرشيف الموارد البشرية', backup: 'البيانات والتحديثات', users: 'المستخدمون', departments: 'الأقسام', permits: 'التصاريح',
-  'ledger.dashboard': 'الموردون: لوحة المتابعة', 'ledger.suppliers': 'الموردون: الموردون', 'ledger.invoices': 'الموردون: الفواتير',
-  'ledger.payments': 'الموردون: الدفعات', 'ledger.categories': 'الموردون: الاقتراحات', 'ledger.quarterly': 'الموردون: إشعارات الخصم',
-  'ledger.reports': 'الموردون: التقارير', 'ledger.archive': 'الموردون: الأرشيف', 'ledger.returns': 'الموردون: المرتجعات',
-  'general.overview': 'نظرة عامة', 'tasks.my': 'مهامي', 'clients.dashboard': 'العملاء: لوحة المتابعة', 'clients.customers': 'العملاء',
-  'clients.workSurveys': 'أعمال الحصر', 'clients.boqs': 'المقايسات', 'clients.contracts': 'العقود', 'clients.invoices': 'المستخلصات', 'clients.guarantees': 'خطابات الضمان', 'clients.comparison': 'مقارنة المقايسة بالمنفّذ',
-  'clients.crm': 'متابعة فرص العملاء', 'clients.collections': 'الإيرادات', 'clients.accounts': 'حسابات العملاء', 'clients.reports': 'تقارير العملاء والمشاريع',
-  'clients.archive': 'أرشيف العملاء', 'warehouses.home': 'المخازن', 'warehouses.reports': 'تقارير المخازن', 'reports.all': 'التقارير الشاملة', 'warehouses.archive': 'أرشيف المخازن', 'accounts.archive': 'أرشيف الحسابات', 'company.docs': 'أرشيف الشركة', 'accounts.reports': 'تقارير الحسابات', 'subcontractors.home': 'مقاولو الباطن', 'safety.items': 'السلامة والجودة',
-  'gl.accounts': 'المحاسبة — دليل الحسابات', 'gl.costCenters': 'المحاسبة — مراكز التكلفة', 'gl.periods': 'المحاسبة — الفترات المالية والإقفال', 'gl.journals': 'المحاسبة — القيود اليومية', 'gl.treasury': 'المحاسبة — الخزائن والبنوك', 'gl.assets': 'المحاسبة — الأصول الثابتة والإهلاك', 'gl.reports': 'المحاسبة — التقارير المالية', 'gl.posting': 'المحاسبة — الترحيل من المستندات', 'gl.opening': 'المحاسبة — الأرصدة الافتتاحية', 'gl.statements': 'المحاسبة — القوائم المالية', 'gl.reconciliation': 'المحاسبة — مطابقة الحسابات الفرعية', 'gl.activation': 'المحاسبة — بوابة التفعيل', 'reports.statements': 'التقارير — كشوف الحسابات',
-};
-const NAV_LABEL = new Map(LEGACY_NAV.flatMap((s) => s.pages.map(([k, l]) => [k, l] as const)));
 const NONE: PagePerm = { view: false, add: false, edit: false, delete: false };
 const same = (a: PagePerm, b: PagePerm) => ACTIONS.every((k) => !!a[k] === !!b[k]);
 const initials = (u: User) => { const n = (u.name || u.username || '?').trim(); const p = n.split(/\s+/).filter(Boolean); return (p.length >= 2 ? p[0][0] + p[1][0] : n.slice(0, 2)).toUpperCase(); };
@@ -132,6 +118,16 @@ const dt = (s: string | null) => fmtStamp(s) || '—';
                 </label>
                 <label style="display:flex;align-items:center;gap:8px;padding-top:22px;"><input type="checkbox" id="uActive" name="active" [(ngModel)]="f.active" [disabled]="f.id === me()?.id" /> حساب نشط</label>
               </div>
+              @if (f.role !== 'admin') {
+                <div class="section-title" style="margin-top:14px;">المشاريع المسموحة@if (needsProject(f)) { <b style="color:#b91c1c;"> *</b> }</div>
+                <p class="page-sub" style="margin-top:0;" id="uProjectsHint">{{ needsProject(f) ? 'الدور ده لازم يتحدد له مشروع واحد على الأقل، وبيشوف مشاريعه بس.' : 'من غير اختيار = كل المشاريع.' }} المختار: <b>{{ f.projects.length || (needsProject(f) ? 0 : 'الكل') }}</b></p>
+                <input class="input" id="uProjSearch" name="projQ" placeholder="بحث في المشاريع..." autocomplete="off" [ngModel]="projQ()" (ngModelChange)="projQ.set($event)" />
+                <div id="uProjects" class="pick-list" role="group" aria-label="المشاريع المسموحة">
+                  @for (p of shownProjects(); track p.id) {
+                    <label><input type="checkbox" class="proj-cb" [attr.data-project]="p.id" [checked]="f.projects.includes(p.id)" (change)="toggleProject(f, p.id)" /> {{ p.name }}</label>
+                  } @empty { <span class="pick-empty">{{ projects().length ? 'مفيش مشروع بالاسم ده' : 'لسه مفيش مشاريع متسجلة' }}</span> }
+                </div>
+              }
               <div class="section-title" style="margin-top:14px;">صلاحيات عامة</div>
               <div style="display:flex;flex-wrap:wrap;gap:14px;margin-bottom:12px;font-size:13px;">
                 <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="uEditData" name="editData" [(ngModel)]="f.editData" /> تعديل البيانات</label>
@@ -197,6 +193,8 @@ export class UsersPage implements OnInit {
   readonly me = this.session.me;
   readonly users = signal<User[]>([]); readonly roles = signal<Role[]>([]);
   readonly form = signal<Form | null>(null); readonly reset = signal<{ user: User; password: string; mustChange: boolean } | null>(null);
+  readonly projects = signal<{ id: string; name: string }[]>([]); readonly projQ = signal('');
+  readonly shownProjects = computed(() => { const q = this.projQ().trim().toLowerCase(); return q ? this.projects().filter((p) => p.name.toLowerCase().includes(q)) : this.projects(); });
   readonly q = signal(''); readonly busy = signal(false); readonly error = signal(''); readonly loadError = signal('');
   readonly actions = ACTIONS; readonly docActions = DOC_ACTIONS;
   readonly initials = initials; readonly dt = dt;
@@ -212,12 +210,12 @@ export class UsersPage implements OnInit {
   ngOnInit() { void this.load(); }
   async load() {
     try {
-      const [u, r] = await Promise.all([firstValueFrom(this.http.get<User[]>('/api/users')), firstValueFrom(this.http.get<Role[]>('/api/roles'))]);
-      this.users.set(u); this.roles.set(r); this.loadError.set('');
+      const [u, r, p] = await Promise.all([firstValueFrom(this.http.get<User[]>('/api/users')), firstValueFrom(this.http.get<Role[]>('/api/roles')), firstValueFrom(this.http.get<{ id: string; name: string }[]>('/api/users/project-options'))]);
+      this.users.set(u); this.roles.set(r); this.projects.set(p); this.loadError.set('');
     } catch (e) { this.loadError.set(errorMessage(e, 'تعذر تحميل المستخدمين')); }
   }
   roleLabel(k: string) { return this.roles().find((r) => r.key === k)?.label ?? k; }
-  pageLabel(k: string) { return LABELS[k] ?? NAV_LABEL.get(k) ?? k; }
+  readonly pageLabel = pageLabel;
   isLocked(u: User) { return !!u.lockedUntil && new Date(u.lockedUntil).getTime() > Date.now(); }
   roleSummary(r: Role) {
     const pages = Object.entries(r.permissions.pages).filter(([, p]) => p.view).map(([k]) => this.pageLabel(k));
@@ -234,14 +232,17 @@ export class UsersPage implements OnInit {
   }
   private blankDoc(): Record<DocAction, Tri> { return { approve: '', reject: '', print: '', export: '', pay: '', cancel: '', post: '' }; }
 
+  needsProject(f: Form) { return NEEDS_PROJECT.includes(f.role); }
+  toggleProject(f: Form, id: string) { f.projects = f.projects.includes(id) ? f.projects.filter((x) => x !== id) : [...f.projects, id]; }
+
   startNew() {
-    this.error.set('');
+    this.error.set(''); this.projQ.set('');
     const role = 'viewer'; const t = this.template(role);
-    this.form.set({ username: '', name: '', password: '', role, active: true, editData: !!t?.editData, deleteData: !!t?.deleteData, manageUsers: !!t?.manageUsers, matrix: this.matrixFrom(role, []), docActions: this.blankDoc() });
+    this.form.set({ username: '', name: '', password: '', role, active: true, editData: !!t?.editData, deleteData: !!t?.deleteData, manageUsers: !!t?.manageUsers, matrix: this.matrixFrom(role, []), docActions: this.blankDoc(), projects: [] });
   }
   async open(u: User) {
-    this.error.set('');
-    const f: Form = { id: u.id, username: u.username, name: u.name, password: '', role: u.role, active: u.active, editData: u.editData, deleteData: u.deleteData, manageUsers: u.manageUsers, matrix: this.matrixFrom(u.role, u.pages), docActions: this.blankDoc() };
+    this.error.set(''); this.projQ.set('');
+    const f: Form = { id: u.id, username: u.username, name: u.name, password: '', role: u.role, active: u.active, editData: u.editData, deleteData: u.deleteData, manageUsers: u.manageUsers, matrix: this.matrixFrom(u.role, u.pages), docActions: this.blankDoc(), projects: [...(u.projectScope ?? [])] };
     try {
       if (u.role !== 'admin') {
         const da = await firstValueFrom(this.http.get<{ grants: { action: string; scope: string; allowed: boolean }[] }>(`/api/users/${u.id}/doc-actions`));
@@ -264,10 +265,11 @@ export class UsersPage implements OnInit {
     const username = f.username.trim();
     if (!f.id && !username) { this.error.set('اسم المستخدم مطلوب'); return; }
     if (!f.id && !f.password) { this.error.set('كلمة المرور مطلوبة'); return; }
+    if (this.needsProject(f) && !f.projects.length) { this.error.set('اختار مشروع واحد على الأقل للدور ده'); return; }
     // التخصيصات = الصفحات اللي مختلفة عن قالب الدور بس
     const t = this.template(f.role)?.pages ?? {};
     const pages = this.pageKeys().filter((k) => !same(f.matrix[k], { ...NONE, ...(t[k] ?? {}) })).map((k) => ({ page: k, ...f.matrix[k] }));
-    const body: Record<string, unknown> = { name: f.name.trim() || username, role: f.role, active: f.active, editData: f.editData, deleteData: f.deleteData, manageUsers: f.manageUsers, pages };
+    const body: Record<string, unknown> = { name: f.name.trim() || username, role: f.role, active: f.active, editData: f.editData, deleteData: f.deleteData, manageUsers: f.manageUsers, pages, projectScope: f.role === 'admin' || !f.projects.length ? null : f.projects };
     this.busy.set(true); this.error.set('');
     try {
       if (f.id) {

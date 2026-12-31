@@ -13,7 +13,7 @@ const EXPLICIT: Readonly<Record<string, readonly string[]>> = {
   payroll: ['*'],
   workerPayments: ['*'],
   employeePenalties: ['*'],
-  settings: ['nextPaymentNo', 'workDaysPerMonth', 'moneyDecimals', 'expenseApprovalLimit'],
+  settings: ['nextPaymentNo', 'workDaysPerMonth', 'workDaysPerMonthHistory', 'moneyDecimals', 'expenseApprovalLimit'],
 };
 
 export const FINANCIAL_NAME_RE = /(amount|total|net|gross|price|value|salary|wage|paid|balance|cost|vat|tax|discount|budget|qty|quantit|deduct|allowance|bonus|penalt|withheld|stamp|rate|lines|items|allocation|due|fee|fuel)/i;

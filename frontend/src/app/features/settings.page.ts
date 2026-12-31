@@ -1,16 +1,18 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { BrandService } from '../core/brand.service';
+import { DmyPipe } from '../core/display.pipes';
 import { checkLogoFile, logoToPngBase64 } from '../core/logo-image';
 import { errorMessage } from '../core/session.service';
 import { CfDef, CfInputComponent } from './custom-fields';
 import { LegacyToast } from './legacy-toast';
 
-interface Company { companyName: string; companyChairman: string; companyManager: string; companyEmail: string; companyPhone: string; companyTaxId: string; companyAddress: string; workDaysPerMonth: number; rev: number }
+interface Company { companyName: string; companyChairman: string; companyManager: string; companyEmail: string; companyPhone: string; companyTaxId: string; companyAddress: string; rev: number }
+interface WorkRules { rev: number; today: string; minFrom: string | null; minReason: string; suggestedFrom: string; workDaysPerMonth: { current: number; base: number; history: { from: string; value: number }[] } }
 interface Doc { code: string; label: string }
-interface ReqDocs { kinds: Record<string, { docs: Doc[]; source: 'custom' | 'empty' | 'default' }> }
+interface ReqDocs { rev: { byKind: number; empty: number }; kinds: Record<string, { docs: Doc[]; source: 'custom' | 'empty' | 'default' }> }
 
 const KINDS: [string, string][] = [['employee', 'موظفين'], ['worker', 'عمال'], ['supervisor', 'مشرفين'], ['driver', 'سائقين'], ['equipment', 'المعدات والمركبات'], ['resigned', 'المستقيلين']];
 /** تبويبات الإعدادات القديمة اللي مش هنا، ورايحة فين (13م.0) */
@@ -30,7 +32,7 @@ const ELSEWHERE: [string, string][] = [
  */
 @Component({
   selector: 'app-settings',
-  imports: [FormsModule, CfInputComponent],
+  imports: [FormsModule, CfInputComponent, DmyPipe],
   template: `
     <div class="page settings-page" id="settingsPage">
       <div class="page-header"><div>
@@ -70,12 +72,27 @@ const ELSEWHERE: [string, string][] = [
               <label>إيميل الشركة<input class="input" id="setEmail" name="companyEmail" type="email" dir="ltr" placeholder="info@company.com" [(ngModel)]="c.companyEmail" /></label>
               <label>الهاتف<input class="input" id="setPhone" name="companyPhone" [(ngModel)]="c.companyPhone" /></label>
               <label>الرقم الضريبي<input class="input" id="setTaxId" name="companyTaxId" [(ngModel)]="c.companyTaxId" /></label>
-              <label>أيام العمل شهرياً<input class="input" id="setWorkDays" name="workDaysPerMonth" type="number" min="1" max="31" step="1" [(ngModel)]="c.workDaysPerMonth" /></label>
               <label style="grid-column:1/-1;">العنوان<input class="input" id="setAddress" name="companyAddress" placeholder="عنوان الشركة بالكامل" [(ngModel)]="c.companyAddress" /></label>
             </div>
-            <p class="page-sub" style="margin:10px 0 0;">«أيام العمل شهرياً» بتدخل في حساب أجر اليوم في المستحقات (الشهري ÷ أيام العمل). أي تغيير بيبان في الحساب من ساعتها.</p>
             <div class="btn-row" style="margin-top:14px;"><button class="btn btn-primary" type="submit" id="btnSaveSettings" [disabled]="busy()">💾 حفظ الإعدادات</button></div>
           </form>
+          @if (rules(); as r) {
+            <form class="settings-card" id="workDaysForm" (ngSubmit)="saveWorkDays()">
+              <div class="section-title" style="margin-top:0;">أيام العمل الشهرية</div>
+              <div class="alert alert-warning" id="workDaysWarn" role="note">⚠️ الرقم ده بيدخل في حساب خصم الغياب في المستحقات (الشهري ÷ أيام العمل). التغيير بيبدأ من تاريخ السريان، والشهور اللي قبله بتفضل بالرقم القديم.</div>
+              <div class="form-grid" style="margin-top:12px;">
+                <label>الساري دلوقتي<input class="input" id="workDaysNow" name="now" [value]="r.workDaysPerMonth.current + ' يوم'" readonly /></label>
+                <label>القيمة الجديدة *<input class="input" id="setWorkDays" name="workDaysPerMonth" type="number" min="1" max="31" step="1" [(ngModel)]="workDays" /></label>
+                <label>تاريخ السريان *<select class="input" id="setWorkDaysFrom" name="workDaysFrom" [(ngModel)]="workDaysFrom">@for (d of months(); track d) { <option [value]="d">{{ d | dmy }}</option> }</select></label>
+              </div>
+              @if (r.minFrom) { <p class="page-sub" id="workDaysMin" style="margin:10px 0 0;">أقدم تاريخ مسموح {{ r.minFrom | dmy }}: {{ r.minReason }}.</p> }
+              @if (r.workDaysPerMonth.history.length) {
+                <table class="data-table" id="workDaysHistory" style="margin-top:12px;"><thead><tr><th>من تاريخ</th><th>أيام العمل الشهرية</th></tr></thead>
+                  <tbody><tr><td>من البداية</td><td>{{ r.workDaysPerMonth.base }}</td></tr>@for (h of r.workDaysPerMonth.history; track h.from) { <tr><td>{{ h.from | dmy }}</td><td>{{ h.value }}</td></tr> }</tbody></table>
+              }
+              <div class="btn-row" style="margin-top:14px;"><button class="btn btn-primary" type="submit" id="btnSaveWorkDays" [disabled]="busy()">حفظ أيام العمل</button></div>
+            </form>
+          }
         </div>
       }
 
@@ -83,7 +100,7 @@ const ELSEWHERE: [string, string][] = [
         <div class="settings-panel" data-panel="reqdocs">
           <div class="settings-card">
             <div class="section-title" style="margin-top:0;">أوراق العمل المطلوبة</div>
-            <p style="font-size:13px;color:var(--ink-soft);margin-bottom:12px;">حدّد الأوراق المطلوبة لكل نوع (وملف المستقيلين). البرنامج يكتب ملاحظات «ناقص: …» تلقائياً حسب القائمة المناسبة.</p>
+            <p style="font-size:13px;color:var(--ink-soft);margin-bottom:12px;">حدّد الأوراق المطلوبة لكل نوع (وملف المستقيلين). البرنامج يكتب ملاحظات «ناقص: …» تلقائياً حسب القائمة المناسبة. لو حد تاني عدّل نفس القائمة وانت فاتحها، الحفظ بيقف ويطلب منك تحدّث الصفحة.</p>
             <div class="btn-row" style="margin-bottom:12px;flex-wrap:wrap;gap:6px;" id="reqDocsKindTabs">
               @for (k of kinds; track k[0]) { <button type="button" class="btn btn-sm req-kind-tab" [class.btn-primary]="kind() === k[0]" [class.btn-outline]="kind() !== k[0]" [attr.data-kind]="k[0]" (click)="pickKind(k[0])">{{ k[1] }}</button> }
             </div>
@@ -192,6 +209,16 @@ export class SettingsPage implements OnInit {
       this.cfRev = d.rev; this.cfEntities.set(d.entities); this.toast.show('تم حفظ التعديلات المخصصة');
     } catch (e) { this.error.set(errorMessage(e, 'تعذر الحفظ')); } finally { this.busy.set(false); }
   }
+  readonly rules = signal<WorkRules | null>(null); workDays: number | null = null; workDaysFrom = '';
+  /** أول كل شهر من أقدم تاريخ مسموح (أو سنة فاتت) لحد سنة قدام */
+  readonly months = computed(() => {
+    const r = this.rules(); if (!r) return [];
+    const [y, m] = r.today.split('-').map(Number), out: string[] = [];
+    for (let i = -12; i <= 12; i++) { const n = y * 12 + m - 1 + i, d = `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}-01`; if (!r.minFrom || d >= r.minFrom) out.push(d); }
+    if (!out.includes(r.suggestedFrom)) out.push(r.suggestedFrom);
+    return out.sort();
+  });
+  private setRules(r: WorkRules) { this.rules.set(r); this.workDays = r.workDaysPerMonth.current; this.workDaysFrom = r.suggestedFrom; }
   readonly company = signal<Company | null>(null); readonly docs = signal<ReqDocs | null>(null);
   readonly kind = signal('employee'); readonly editing = signal(-1);
   readonly busy = signal(false); readonly error = signal('');
@@ -201,19 +228,32 @@ export class SettingsPage implements OnInit {
   list(): Doc[] { return this.docs()?.kinds[this.kind()]?.docs ?? []; }
   async load() {
     try {
-      const [c, d] = await Promise.all([firstValueFrom(this.http.get<Company>('/api/v1/settings/company')), firstValueFrom(this.http.get<ReqDocs>('/api/v1/settings/required-docs'))]);
-      this.company.set(c); this.docs.set(d); this.error.set('');
+      const [w, c, d] = await Promise.all([firstValueFrom(this.http.get<WorkRules>('/api/v1/settings/work-rules')), firstValueFrom(this.http.get<Company>('/api/v1/settings/company')), firstValueFrom(this.http.get<ReqDocs>('/api/v1/settings/required-docs'))]);
+      this.setRules(w); this.company.set(c); this.docs.set(d); this.error.set('');
     } catch (e) { this.error.set(errorMessage(e, 'تعذر تحميل الإعدادات')); }
   }
   async saveCompany() {
     const c = this.company(); if (!c) return;
-    const days = Math.trunc(Number(c.workDaysPerMonth));
-    if (!(days >= 1 && days <= 31)) { this.error.set('أيام العمل شهرياً من 1 لـ 31'); return; }
     this.busy.set(true); this.error.set('');
     try {
-      this.company.set(await firstValueFrom(this.http.put<Company>('/api/v1/settings/company', { ...c, workDaysPerMonth: days })));
+      this.company.set(await firstValueFrom(this.http.put<Company>('/api/v1/settings/company', this.companyBody(c))));
+      this.setRules(await firstValueFrom(this.http.get<WorkRules>('/api/v1/settings/work-rules'))); // نفس المستند: النسخة اتغيّرت
       this.toast.show('تم حفظ الإعدادات');
       void this.brand.refresh();
+    } catch (e) { this.error.set(errorMessage(e, 'تعذر الحفظ')); } finally { this.busy.set(false); }
+  }
+  /** أيام العمل بتترجع مع البيانات للعرض بس — مابتتبعتش من هنا */
+  private companyBody(c: Company): Company { const { workDaysPerMonth: _omit, ...rest } = c as Company & { workDaysPerMonth?: number }; return rest; }
+  async saveWorkDays() {
+    const r = this.rules(); if (!r) return;
+    const days = Number(this.workDays);
+    if (!Number.isInteger(days) || days < 1 || days > 31) { this.error.set('أيام العمل الشهرية رقم صحيح من 1 لـ 31'); return; }
+    if (!this.workDaysFrom) { this.error.set('اختار تاريخ السريان'); return; }
+    this.busy.set(true); this.error.set('');
+    try {
+      this.setRules(await firstValueFrom(this.http.put<WorkRules>('/api/v1/settings/work-rules', { rev: r.rev, from: this.workDaysFrom, workDaysPerMonth: days })));
+      this.company.set(await firstValueFrom(this.http.get<Company>('/api/v1/settings/company')));
+      this.toast.show('تم حفظ أيام العمل من تاريخ السريان');
     } catch (e) { this.error.set(errorMessage(e, 'تعذر الحفظ')); } finally { this.busy.set(false); }
   }
 
@@ -237,7 +277,7 @@ export class SettingsPage implements OnInit {
   pickKind(k: string) { this.kind.set(k); this.editing.set(-1); }
   private async saveList(next: Doc[], msg: string) {
     this.error.set('');
-    try { this.docs.set(await firstValueFrom(this.http.put<ReqDocs>(`/api/v1/settings/required-docs/${this.kind()}`, { docs: next }))); this.editing.set(-1); this.toast.show(msg); return true; }
+    try { this.docs.set(await firstValueFrom(this.http.put<ReqDocs>(`/api/v1/settings/required-docs/${this.kind()}`, { docs: next, rev: this.docs()!.rev }))); this.editing.set(-1); this.toast.show(msg); return true; }
     catch (e) { this.error.set(errorMessage(e, 'تعذر الحفظ')); return false; }
   }
   async add() {
@@ -255,7 +295,7 @@ export class SettingsPage implements OnInit {
   async resetKind() {
     if (!confirm('استعادة القائمة الافتراضية لهذا النوع؟')) return;
     this.error.set('');
-    try { this.docs.set(await firstValueFrom(this.http.post<ReqDocs>(`/api/v1/settings/required-docs/${this.kind()}/reset`, {}))); this.toast.show('تمت الاستعادة'); }
+    try { this.docs.set(await firstValueFrom(this.http.post<ReqDocs>(`/api/v1/settings/required-docs/${this.kind()}/reset`, { rev: this.docs()!.rev }))); this.toast.show('تمت الاستعادة'); }
     catch (e) { this.error.set(errorMessage(e, 'تعذر الاستعادة')); }
   }
 }

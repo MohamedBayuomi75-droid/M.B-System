@@ -1,4 +1,5 @@
 import { arBase } from '../common/collate';
+import { workDaysAt } from '../common/work-rules';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import type { AuthUser } from '../auth/auth.types';
@@ -43,7 +44,7 @@ export class EquipmentService {
     const flat = (xs: Row[]) => xs.map((r) => ({ ...r.data, id: r.id }) as J);
     const c: Ctx & { drivers: J[]; deps: J[]; daily: J[]; idlePercent: number; rawDeps: Row[]; rawDaily: Row[] } = {
       today: cairoTodayIso(), soonDays: Number(settings.alertSoonDays) > 0 ? Number(settings.alertSoonDays) : 30, departments: flat(deps), supervisors: flat(sups), leaves: [], personDocuments: flat(docs),
-      requiredDocsByKind: reqDocs as Record<string, J[]>, requiredDocsEmpty: reqEmpty as Record<string, boolean>, workDaysPerMonth: Number(settings.workDaysPerMonth) || 26,
+      requiredDocsByKind: reqDocs as Record<string, J[]>, requiredDocsEmpty: reqEmpty as Record<string, boolean>, workDaysPerMonth: workDaysAt(settings as Record<string, unknown>, cairoTodayIso()),
       drivers: flat(drivers), deps: [], daily: daily.map((r) => ({ ...r.data, id: r.id, _rev: r.rev }) as J), idlePercent: Number(settings.equipmentIdlePercent) >= 0 && settings.equipmentIdlePercent !== undefined ? Number(settings.equipmentIdlePercent) : 50,
       rawDeps: deps, rawDaily: daily,
     };

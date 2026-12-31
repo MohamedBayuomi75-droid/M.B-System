@@ -106,8 +106,9 @@ export class TwoFactorService {
     this.events.emit('user.changed', u.id);
   }
 
-  /** مدير المستخدمين يصفّر 2FA لمستخدم فقد جهازه (بيتسجل) — ومايقدرش يصفّر نفسه بالطريقة دي */
+  /** مدير النظام (بس) يصفّر 2FA لمستخدم فقد جهازه (بيتسجل) — ومايقدرش يصفّر نفسه بالطريقة دي. المتفوّض في إدارة المستخدمين ممنوع */
   async adminReset(actor: AuthUser, userId: string, req: Request) {
+    if (actor.role !== 'admin') throw new ForbiddenException({ statusCode: 403, code: AuthErrorCode.FORBIDDEN, message: 'تصفير التحقق بخطوتين لمدير النظام بس' });
     if (actor.id === userId) throw new ForbiddenException({ statusCode: 403, code: AuthErrorCode.FORBIDDEN, message: 'استخدم «إلغاء التحقق بخطوتين» لحسابك' });
     const u = await this.load(userId);
     await this.clear(u.id);

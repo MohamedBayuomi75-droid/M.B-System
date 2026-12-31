@@ -18,7 +18,7 @@ import { DataModule } from '../data/data.module';
 import { DuesModule } from '../dues/dues.module';
 import { DuesService } from '../dues/dues.service';
 import { DataService } from '../data/data.service';
-import { inProjectScope } from '../data/policy';
+import { canManageSettings, inProjectScope } from '../data/policy';
 import { projectIdByName } from '../hr-ops/hr-ops-rules';
 import { cairoTodayIso } from '../parties/parties.service';
 import { departmentsForKind } from '../person-page/person-page-rules';
@@ -61,12 +61,12 @@ export class ExpensesViewGuard implements CanActivate {
     return true;
   }
 }
-/** حدّ المرفق: صلاحية التعديل قبل فحص الجسم (403 مش 400) */
+/** حدود المصروفات رقابة مالية: مدير النظام أو المدير المالي أو صاحب صلاحية الإعدادات — مش أي حد بيعدّل المصروفات */
 @Injectable()
-export class ExpensesEditGuard implements CanActivate {
+export class ExpenseLimitGuard implements CanActivate {
   canActivate(c: ExecutionContext) {
     const u: AuthUser | undefined = c.switchToHttp().getRequest().user;
-    if (!u || !hasPagePermission(u.permissions, 'expenses', 'edit')) throw deny();
+    if (!u || !(u.role === 'financeManager' || canManageSettings(u))) throw deny('حد المرفق الإجباري للمدير المالي أو مدير النظام بس');
     return true;
   }
 }
@@ -201,7 +201,7 @@ export class ExpensesService {
   }
   /** حدّ المرفق الإجباري (إعداد على مستوى النظام) */
   async setSettings(u: AuthUser, dto: ExpenseSettingsDto) {
-    this.assert(u, 'edit');
+    if (Money.of(dto.attachThreshold).isNegative()) throw bad('الحد مايبقاش سالب');
     const cur = await this.doc('expenseSettings');
     await this.data.sync(u, { changes: [] }, {
       before: async () => ({ records: [{ collection: 'auditLog', id: uid(), op: 'upsert', baseRev: 0, set: { action: 'تغيير حدّ مرفق المصروفات', details: `${cur.data.attachThreshold ?? '0'} → ${dto.attachThreshold}`, at: new Date().toISOString() } } as RecordChangeDto], docs: [{ key: 'expenseSettings', baseRev: cur.rev, op: 'set', value: { ...cur.data, attachThreshold: Money.of(dto.attachThreshold).toString() } } as DocChangeDto] }),
@@ -375,7 +375,7 @@ export class ExpensesController {
   constructor(private readonly svc: ExpensesService) {}
   @Get() @ApiOperation({ summary: 'المصاريف: لوحات الفئات، ولوحات أقسام الفئة، والجدول بالفلاتر والإجمالي (renderExpensesPage)' })
   list(@CurrentUser() u: AuthUser, @Query() q: ExpensesQuery) { return this.svc.list(u, q); }
-  @Post('settings') @UseGuards(ExpensesEditGuard) @ApiOperation({ summary: 'حدّ المرفق الإجباري للمصروفات' })
+  @Post('settings') @UseGuards(ExpenseLimitGuard) @ApiOperation({ summary: 'حدّ المرفق الإجباري للمصروفات' })
   settings(@CurrentUser() u: AuthUser, @Body() dto: ExpenseSettingsDto) { return this.svc.setSettings(u, dto); }
   @Post(':id/cancel') @ApiOperation({ summary: 'إلغاء مصروف غير مرحَّل بسبب إجباري (سلة)' })
   cancel(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: CancelExpenseDto) { return this.svc.cancel(u, id, dto); }

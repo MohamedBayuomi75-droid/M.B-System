@@ -41,7 +41,7 @@ export class TwoFactorController {
   @Post('users/:id/2fa/reset')
   @HttpCode(204)
   @RequirePerms({ flag: 'manageUsers' })
-  @ApiOperation({ summary: 'تصفير التحقق بخطوتين لمستخدم (فقد جهازه)', description: 'بيقفل كل جلساته. بيتسجل في سجل التدقيق.' })
+  @ApiOperation({ summary: 'تصفير التحقق بخطوتين لمستخدم (فقد جهازه)', description: 'لمدير النظام بس. بيقفل كل جلساته. بيتسجل في سجل التدقيق.' })
   @ApiNoContentResponse()
   async reset(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request): Promise<void> {
     await this.svc.adminReset(u, id, req);

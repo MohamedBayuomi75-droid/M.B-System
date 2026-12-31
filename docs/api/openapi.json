@@ -1032,12 +1032,6 @@
      "rev": {
       "description": "نسخة مستند الإعدادات اللي اتقرت (للتعارض)",
       "type": "number"
-     },
-     "workDaysPerMonth": {
-      "description": "بيدخل في حساب المستحقات والرواتب (أجر اليوم = الشهري ÷ أيام العمل)",
-      "maximum": 31,
-      "minimum": 1,
-      "type": "number"
      }
     },
     "required": [
@@ -6164,10 +6158,40 @@
        "$ref": "#/components/schemas/RequiredDocDto"
       },
       "type": "array"
+     },
+     "rev": {
+      "$ref": "#/components/schemas/RequiredDocsRevDto"
      }
     },
     "required": [
+     "rev",
      "docs"
+    ],
+    "type": "object"
+   },
+   "RequiredDocsResetDto": {
+    "properties": {
+     "rev": {
+      "$ref": "#/components/schemas/RequiredDocsRevDto"
+     }
+    },
+    "required": [
+     "rev"
+    ],
+    "type": "object"
+   },
+   "RequiredDocsRevDto": {
+    "properties": {
+     "byKind": {
+      "type": "number"
+     },
+     "empty": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "byKind",
+     "empty"
     ],
     "type": "object"
    },
@@ -9821,6 +9845,30 @@
     ],
     "type": "object"
    },
+   "WorkRulesDto": {
+    "properties": {
+     "from": {
+      "description": "تاريخ السريان: أول يوم في شهر، بعد آخر فترة مقفولة وآخر شهر مستحقات مرحّل",
+      "example": "2027-02-01",
+      "type": "string"
+     },
+     "rev": {
+      "description": "نسخة مستند الإعدادات اللي اتقرت (للتعارض)",
+      "type": "number"
+     },
+     "workDaysPerMonth": {
+      "description": "بيدخل في حساب المستحقات والرواتب (أجر اليوم = الشهري ÷ أيام العمل)",
+      "maximum": 31,
+      "minimum": 1,
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev",
+     "from"
+    ],
+    "type": "object"
+   },
    "WriteAccessDto": {
     "properties": {
      "add": {
@@ -10668,6 +10716,30 @@
     ]
    }
   },
+  "/api/users/project-options": {
+   "get": {
+    "description": "اللي نطاقه مشاريع معيّنة بيشوف مشاريعه بس.",
+    "operationId": "UsersController_projectOptions",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     },
+     "403": {
+      "description": "مفيش صلاحية manageUsers"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "المشاريع اللي ينفع تتحدد لمستخدم",
+    "tags": [
+     "users"
+    ]
+   }
+  },
   "/api/users/{id}": {
    "get": {
     "operationId": "UsersController_get",
@@ -10756,7 +10828,7 @@
   },
   "/api/users/{id}/2fa/reset": {
    "post": {
-    "description": "بيقفل كل جلساته. بيتسجل في سجل التدقيق.",
+    "description": "لمدير النظام بس. بيقفل كل جلساته. بيتسجل في سجل التدقيق.",
     "operationId": "TwoFactorController_reset",
     "parameters": [
      {
@@ -27736,7 +27808,7 @@
       "bearer": []
      }
     ],
-    "summary": "بيانات الشركة وأيام العمل الشهرية",
+    "summary": "بيانات الشركة (وأيام العمل السارية النهارده للعرض)",
     "tags": [
      "v1 settings"
     ]
@@ -27764,7 +27836,7 @@
       "bearer": []
      }
     ],
-    "summary": "حفظ بيانات الشركة (rev للتعارض). أيام العمل بتأثر في حساب المستحقات",
+    "summary": "حفظ بيانات الشركة (rev للتعارض)",
     "tags": [
      "v1 settings"
     ]
@@ -27949,6 +28021,16 @@
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RequiredDocsResetDto"
+       }
+      }
+     },
+     "required": true
+    },
     "responses": {
      "200": {
       "description": ""
@@ -27960,6 +28042,54 @@
      }
     ],
     "summary": "استعادة القايمة الافتراضية للنوع",
+    "tags": [
+     "v1 settings"
+    ]
+   }
+  },
+  "/api/v1/settings/work-rules": {
+   "get": {
+    "operationId": "SettingsController_workRules",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "قواعد العمل السارية وتغييراتها بتاريخ السريان، وأقدم تاريخ مسموح",
+    "tags": [
+     "v1 settings"
+    ]
+   },
+   "put": {
+    "operationId": "SettingsController_saveWorkRules",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WorkRulesDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تغيير قاعدة عمل من تاريخ سريان. الشهور اللي قبله والفترات المقفولة والمستحقات المرحّلة مابتتغيّرش",
     "tags": [
      "v1 settings"
     ]

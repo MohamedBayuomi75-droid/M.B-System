@@ -11,6 +11,7 @@ import { bucket } from '../common/indexed';
 import type { PersonOpening } from '../common/person-opening';
 import { Money } from '../common/money';
 import { attPersonId, attType, daysCredit, DKind, Flag, legacyNet, newNet, round2, toInt } from '../dailies/dailies-rules';
+import { workDaysAt } from '../common/work-rules';
 import { newCost } from '../equipment/equipment-rules';
 
 type J = Record<string, any>;
@@ -240,8 +241,10 @@ export function employeeDue(c: Ctx, e: J | undefined, F?: string, T?: string): n
   if (f && t) { if (hire && hire > f) f = hire; if (res && res < t) t = res; if (f > t) return 0; }
   let due = salary * monthsInRange(f, t);
   if (String(c.settings.employeeSalaryMode || 'fixed') === 'deductAbsence') {
-    const wdm = Number(c.settings.workDaysPerMonth) || 26;
-    due = Math.max(0, due - round2((salary / wdm) * empAbsent(c, e.id, f, t)));
+    // أيام الشهر حسب يوم الغياب نفسه (تاريخ السريان): تغيير الإعداد مابيغيّرش غياب شهور قبله
+    const byRate = new Map<number, J[]>();
+    for (const a of empAtt(c, e.id, f, t)) { const w = workDaysAt(c.settings, a.date); byRate.set(w, [...(byRate.get(w) ?? []), a]); }
+    due = Math.max(0, due - round2([...byRate].reduce((s, [wdm, list]) => s + (salary / wdm) * absentOf(list), 0)));
   }
   return round2(due);
 }
@@ -394,7 +397,7 @@ function personSig(c: Ctx, kind: PKind, p: J): unknown[] {
   if (hit && hit[0] === p) return hit;
   const id = p.id, pp = { worker: c.people.worker, supervisor: c.people.supervisor, driver: c.people.driver };
   // الإعدادات: الحقلين اللي employeeDue بيقراهم بس (مش كائن الإعدادات كله، عشان أي حفظ لمستند تاني مايلغيش المحفوظ)
-  const d: unknown[] = [p, String(c.settings.employeeSalaryMode || 'fixed'), String(c.settings.workDaysPerMonth), c.idlePercent, c.opening?.date, c.opening?.today, c.opening?.balances.get(`${kind}:${id}`), '|a'];
+  const d: unknown[] = [p, String(c.settings.employeeSalaryMode || 'fixed'), `${String(c.settings.workDaysPerMonth)}|${JSON.stringify(c.settings.workDaysPerMonthHistory ?? '')}`, c.idlePercent, c.opening?.date, c.opening?.today, c.opening?.balances.get(`${kind}:${id}`), '|a'];
   for (const a of attFor(c, id)) d.push(a, a && attType(a, pp), a ? (c.flags.get(a.id) || []).join(',') : '');
   const add = (tag: string, xs: J[]) => { d.push(tag); for (const x of xs) d.push(x); };
   add('|p', paysFor(c, id)); add('|c', costsFor(c, id)); add('|e', expensesFor(c, id)); add('|q', eqDailyFor(c, id));

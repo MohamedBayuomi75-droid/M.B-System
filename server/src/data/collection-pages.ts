@@ -108,6 +108,18 @@ export const COLLECTION_ACCESS: Readonly<Record<string, CollectionAccess>> = {
 
 /** القوائم المرجعية والإعدادات وأعلام الترحيل: قراءة للكل، كتابة لأي محرّر (D-019) */
 export const DOC_ACCESS: CollectionAccess = { read: 'any', write: 'anyEditor' };
+/**
+ * مستندات الإعدادات: بيانات الشركة واللوجو وأيام العمل وعدّاد الدفعات والأوراق المطلوبة والخانات المخصصة وشكل النماذج.
+ * الكتابة من المزامنة العامة لمدير النظام أو اللي معاه صلاحية الإعدادات بس (data/policy.ts: canManageSettings).
+ * الشاشات اللي بتكتب فيها من جوّه السيرفر (trusted) بصلاحياتها هي.
+ */
+export const SETTINGS_DOCS: ReadonlySet<string> = new Set([
+  'settings', 'brandLogo', 'clients.settings', 'warehouses.settings', 'requiredDocsByKind', 'requiredDocsEmpty', 'documentTypes', 'documentTypesByKind', 'documentTypeHidden',
+  'ledger.documentTypes', 'ledger.documentTypeHidden', 'customFieldDefs', 'licenseExpenseFieldDefs', 'autoFields', 'deadFields', 'formCols', 'formLayouts', 'tableLayouts',
+  '_cfAligned', '_cfAligned2', '_cfAllHiddenFixed', '_cfAutoFlagsReset', '_cfRegKeys', '_cfShowInTableMigrated',
+  // مش في خريطة المفاتيح (بيكتبه السيرفر بس): حد المرفق الإجباري للمصروفات
+  'expenseSettings',
+]);
 /** مفاتيح بيملكها السيرفر — أي كتابة من العميل عليها بتتجاهل */
 export const SERVER_OWNED_DOCS: ReadonlySet<string> = new Set(['schemaVersion']);
 

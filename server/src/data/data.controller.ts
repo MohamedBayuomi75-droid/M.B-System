@@ -1,10 +1,25 @@
-import { Body, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
+import { Body, CanActivate, Controller, ExecutionContext, ForbiddenException, Get, HttpCode, Injectable, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBadRequestResponse, ApiBearerAuth, ApiExtraModels, ApiForbiddenResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { toMe } from '../auth/auth.controller';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../authz/decorators';
 import { BootstrapDto, ChangesQueryDto, ChangesResponseDto, SyncRequestDto, SyncResponseDto, WriteAccessDto } from './data.dto';
+import { SETTINGS_DOCS } from './collection-pages';
 import { DataService } from './data.service';
+import { canManageSettings } from './policy';
+
+/** كتابة إعدادات من المزامنة من غير صلاحية = 403 قبل فحص شكل الطلب (403 قبل 400) */
+@Injectable()
+export class SettingsSyncGuard implements CanActivate {
+  canActivate(c: ExecutionContext): boolean {
+    const { user, body } = c.switchToHttp().getRequest();
+    const keys: string[] = (Array.isArray(body?.docs) ? body.docs : []).map((d: { key?: unknown } | null) => String(d?.key ?? '')).filter((k: string) => SETTINGS_DOCS.has(k));
+    if (keys.length && user && !canManageSettings(user)) {
+      throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'تعديل الإعدادات لمدير النظام أو اللي معاه صلاحية الإعدادات بس — مفيش حاجة اتحفظت', details: keys.slice(0, 50).map((id) => ({ collection: '$doc', id, reason: 'FORBIDDEN' })) });
+    }
+    return true;
+  }
+}
 
 /** Compat API للواجهة القديمة (UNIFIED-WEB-PLAN §2.3). كل حاجة بتعدي على نفس الصلاحيات (collection-pages + field-guards + نطاق المشاريع). */
 @ApiTags('data (compat)')
@@ -22,6 +37,7 @@ export class DataController {
   }
 
   @Post('sync')
+  @UseGuards(SettingsSyncGuard)
   @HttpCode(200)
   @ApiOperation({
     summary: 'حفظ تغييرات (على مستوى السجل/الحقل) في transaction واحدة',

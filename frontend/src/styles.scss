@@ -1187,3 +1187,11 @@ table .gx-date:not(:focus)::before { right: 8px; }
   .lx-root .lx app-accounts-home .hrh-grid > .hrh-card:last-child:nth-child(3n + 2) { grid-column: span 2; }
 }
 @media screen and (min-width: 700px) and (max-width: 989px) { .lx-root .lx app-accounts-home .hrh-grid > .hrh-card:last-child:nth-child(odd) { grid-column: 1 / -1; } }
+/* اختيار متعدد في النوافذ (المشاريع المسموحة لمستخدم)، وقيم قبل ← بعد في سجل التدقيق */
+.lx .pick-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px 14px; max-height: 190px; margin-top: 8px; padding: 12px 14px; overflow: auto; border: 1px solid #d3c08d; border-radius: 12px; background: #fdfaf1; }
+.lx .pick-list label { display: flex !important; align-items: center; gap: 8px; min-width: 0; margin: 0; font-size: 14px; }
+.lx .pick-list .pick-empty { grid-column: 1 / -1; color: #57513f; font-size: 13px; }
+.lx .au-values { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.lx .au-values li { overflow-wrap: anywhere; }
+.lx .au-values .au-before { color: #8e2626; }
+.lx .au-values .au-after { color: #1b4332; font-weight: 700; }

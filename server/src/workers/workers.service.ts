@@ -6,6 +6,7 @@ import type { RecordChangeDto } from '../data/data.dto';
 import { DataService } from '../data/data.service';
 import { LeavesService } from '../leaves/leaves.service';
 import { DUP_TEXT, findEntityDuplicates } from '../common/person-duplicates';
+import { workDaysAt } from '../common/work-rules';
 import { canRead, canWrite, hiddenFields, inProjectScope, stripHidden } from '../data/policy';
 import { cairoTodayIso } from '../parties/parties.service';
 import {
@@ -42,7 +43,7 @@ export class WorkersService {
       today: cairoTodayIso(), soonDays: Number(settings.alertSoonDays) > 0 ? Number(settings.alertSoonDays) : 30,
       departments: flat(departments), supervisors: flat(supervisors), leaves: flat(leaves), personDocuments: flat(personDocuments),
       requiredDocsByKind: reqDocs as Record<string, J[]>, requiredDocsEmpty: reqEmpty as Record<string, boolean>,
-      workDaysPerMonth: Number(settings.workDaysPerMonth) || 26, raw: { departments },
+      workDaysPerMonth: workDaysAt(settings as Record<string, unknown>, cairoTodayIso()), raw: { departments },
     };
   }
   private assert(u: AuthUser, action: 'view' | 'add' | 'edit') {

@@ -224,9 +224,9 @@ export class GeneralExpensesRepository {
   async projectExists(id: string, em?: EntityManager): Promise<boolean> {
     return (await this.m(em).query(`SELECT 1 FROM legacy_records WHERE collection = 'projects' AND id = $1 AND deleted_at IS NULL`, [id])).length > 0;
   }
-  /** حد المرفق الإلزامي العام (نفس إعداد صفحة المصروفات) */
+  /** حد المرفق الإلزامي العام — نفس المستند اللي بيتحفظ فيه الحد (docs.expenseSettings) */
   async attachThreshold(em?: EntityManager): Promise<string> {
-    const r = await this.m(em).query(`SELECT data->>'attachThreshold' AS t FROM legacy_records WHERE collection = 'docs' AND id = 'expenseSettings' AND deleted_at IS NULL`);
+    const r = await this.m(em).query(`SELECT data->>'attachThreshold' AS t FROM docs WHERE key = 'expenseSettings'`);
     return r[0]?.t || '0';
   }
   async approvalLimit(em?: EntityManager): Promise<string> {

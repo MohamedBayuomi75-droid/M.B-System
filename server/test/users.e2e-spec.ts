@@ -152,15 +152,17 @@ describe('A2 users / roles / me', () => {
     });
 
     it('non-admin with manageUsers can manage normal users', async () => {
-      const r = await createUser(t, manager.token, { username: 'by_manager', password: PW, role: 'viewer' });
+      const r = await createUser(t, manager.token, { username: 'by_manager', password: PW, role: 'custom' });
       expect(r.status).toBe(201);
+      // «عرض فقط» بيفتح صفحات مش مع مدير المستخدمين المتفوّض (زي الخزينة) ← مدير النظام بس يدّيه
+      expect((await createUser(t, manager.token, { username: 'by_manager2', password: PW, role: 'viewer' })).status).toBe(403);
       expect((await t.http().patch(`/api/users/${r.body.id}`).set(bearer(manager.token)).send({ name: 'تعديل' })).status).toBe(200);
     });
 
     it('…but cannot create admins, grant manageUsers, or touch admin accounts', async () => {
       expect((await createUser(t, manager.token, { username: 'evil_admin', password: PW, role: 'admin' })).status).toBe(403);
       expect((await createUser(t, manager.token, { username: 'evil_mgr', password: PW, role: 'viewer', manageUsers: true })).status).toBe(403);
-      const v = await createUser(t, manager.token, { username: 'promote_me', password: PW, role: 'viewer' });
+      const v = await createUser(t, manager.token, { username: 'promote_me', password: PW, role: 'custom' });
       expect((await t.http().patch(`/api/users/${v.body.id}`).set(bearer(manager.token)).send({ role: 'admin' })).status).toBe(403);
       expect((await t.http().patch(`/api/users/${v.body.id}`).set(bearer(manager.token)).send({ manageUsers: true })).status).toBe(403);
       expect((await t.http().patch(`/api/users/${adminId}`).set(bearer(manager.token)).send({ active: false })).status).toBe(403);
@@ -169,7 +171,7 @@ describe('A2 users / roles / me', () => {
 
     it('cannot deactivate yourself or change your own role', async () => {
       expect((await t.http().patch(`/api/users/${manager.id}`).set(bearer(manager.token)).send({ active: false })).status).toBe(400);
-      expect((await t.http().patch(`/api/users/${manager.id}`).set(bearer(manager.token)).send({ role: 'viewer' })).status).toBe(400);
+      expect((await t.http().patch(`/api/users/${manager.id}`).set(bearer(manager.token)).send({ role: 'custom' })).status).toBe(400);
       expect((await t.http().patch(`/api/users/${adminId}`).set(bearer(admin)).send({ active: false })).status).toBe(400);
     });
 

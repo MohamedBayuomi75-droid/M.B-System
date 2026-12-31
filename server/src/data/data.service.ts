@@ -5,8 +5,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { isDeepStrictEqual } from 'node:util';
 import { DataSource, QueryRunner } from 'typeorm';
 import type { AuthUser } from '../auth/auth.types';
-import { hasPagePermission } from '../authz/effective-permissions';
-import { SERVER_OWNED_DOCS } from './collection-pages';
+import { SERVER_OWNED_DOCS, SETTINGS_DOCS } from './collection-pages';
 import { COLLECTIONS_MAP, LEGACY_SCHEMA_VERSION } from './collections-map.generated';
 import {
   AppliedDocDto, AppliedRecordDto, BootstrapDto, ChangeEventDto, ConflictDocDto, ConflictRecordDto,
@@ -15,7 +14,7 @@ import {
 import { isFinancialField } from './financial-fields';
 import { assertOpeningLock, OpeningWrite } from './opening-lock';
 import { assertNotPosted, PlannedWrite, PostedOptions } from './posted-guard';
-import { canRead, canWrite, hiddenFields, inProjectScope, isAnyEditor, projectIdsOf, stripHidden, WriteAction } from './policy';
+import { canManageSettings, canRead, canWrite, hiddenFields, inProjectScope, isAnyEditor, projectIdsOf, stripHidden, WriteAction } from './policy';
 
 type Json = Record<string, unknown>;
 /** كل الكتابات بتتسلسل بقفل واحد → ترتيب seq = ترتيب الـ commit (البث والـ catch-up مايفوّتوش تغيير) — D-019 */
@@ -164,8 +163,9 @@ export class DataService {
     }
   }
 
+  /** سجل المراجعة لمدير النظام بس (زي تقرير سجل التدقيق) */
   private canSeeAudit(user: AuthUser): boolean {
-    return user.role === 'admin' || user.permissions.manageUsers || hasPagePermission(user.permissions, 'backup', 'view');
+    return user.role === 'admin';
   }
 
   // =============================== sync ===============================
@@ -186,6 +186,8 @@ export class DataService {
     trusted?: boolean;
     posted?: PostedOptions;
     public?: boolean;
+    /** أي تعارض في المستندات بيلغي الطلب كله بالخطأ ده */
+    docsAllOrNothing?: () => Error;
     before?: (qr: QueryRunner) => Promise<RecordChangeDto[] | { records?: RecordChangeDto[]; docs?: DocChangeDto[] } | void>;
     after?: (qr: QueryRunner, res: { applied: AppliedRecordDto[]; conflicts: ConflictRecordDto[] }) => Promise<void>;
   } = {}): Promise<SyncResponseDto> {
@@ -237,7 +239,7 @@ export class DataService {
       const docPlans: DocPlan[] = [];
       for (const d of docChanges) {
         if (SERVER_OWNED_DOCS.has(d.key) && !systemDocs.has(d.key)) { docPlans.push({ kind: 'ignored', d }); continue; }
-        if (!systemDocs.has(d.key) && !canWrite(user, d.key, 'edit')) { forbidden.push({ collection: '$doc', id: d.key, reason: 'FORBIDDEN' }); continue; }
+        if (!systemDocs.has(d.key) && (!canWrite(user, d.key, 'edit') || (!opts.trusted && SETTINGS_DOCS.has(d.key) && !canManageSettings(user)))) { forbidden.push({ collection: '$doc', id: d.key, reason: 'FORBIDDEN' }); continue; }
         docPlans.push(await this.planDoc(qr, d, docRows.get(d.key) ?? null));
       }
       if (forbidden.length) {
@@ -271,7 +273,7 @@ export class DataService {
       const docConflicts: ConflictDocDto[] = [];
       for (const p of docPlans) {
         const r = await this.applyDoc(qr, user, p);
-        if ('reason' in r) docConflicts.push(r); else docsApplied.push(r);
+        if ('reason' in r) { if (opts.docsAllOrNothing) throw opts.docsAllOrNothing(); docConflicts.push(r); } else docsApplied.push(r);
       }
       const [{ seq }] = await qr.query(`SELECT COALESCE(MAX(seq), 0)::bigint AS seq FROM changes`);
       await qr.commitTransaction();
