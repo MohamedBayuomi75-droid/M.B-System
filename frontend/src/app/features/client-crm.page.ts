@@ -1,4 +1,5 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { AskService } from '../core/ask.service';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -140,6 +141,7 @@ const API = '/api/v1/client-crm';
 })
 export class ClientCrmPage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly ask = inject(AskService);
   private readonly toast = new LegacyToast();
   readonly tab = signal<'opps' | 'acts'>('opps');
   readonly opps = signal<R>(null); readonly acts = signal<R>(null); readonly o = signal<R>(null);
@@ -194,8 +196,7 @@ export class ClientCrmPage implements OnInit {
     finally { this.busy.set(false); await this.loadOpps(); }
   }
   async cancelOpp(r: R) {
-    const reason = prompt('سبب إلغاء الفرصة؟') ?? '';
-    if (!reason.trim()) { this.toast.show('سبب الإلغاء إلزامي'); return; }
+    const reason = await this.ask.reason('إلغاء الفرصة'); if (!reason) return;
     this.busy.set(true);
     try { await firstValueFrom(this.http.post(`${API}/opportunities/${r.id}/cancel`, { rev: r.rev, reason: reason.trim() }, key())); this.toast.show('تم الإلغاء'); await this.loadOpps(); }
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر الإلغاء')); }
@@ -221,8 +222,7 @@ export class ClientCrmPage implements OnInit {
     finally { this.busy.set(false); }
   }
   async cancelAct(r: R) {
-    const reason = prompt('سبب إلغاء النشاط؟') ?? '';
-    if (!reason.trim()) { this.toast.show('سبب الإلغاء إلزامي'); return; }
+    const reason = await this.ask.reason('إلغاء النشاط'); if (!reason) return;
     this.busy.set(true);
     try { await firstValueFrom(this.http.post(`${API}/activities/${r.id}/cancel`, { rev: r.rev, reason: reason.trim() }, key())); this.toast.show('تم الإلغاء'); await this.loadActs(); }
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر الإلغاء')); }

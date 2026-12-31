@@ -1,4 +1,5 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { AskService } from '../core/ask.service';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -171,6 +172,7 @@ const OTHER_TYPES = ['ضمان أعمال صيانة', 'ضمان نهائي', '�
 })
 export class ClientGuaranteesComponent implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly ask = inject(AskService);
   private readonly route = inject(ActivatedRoute);
   private readonly toast = new LegacyToast();
   readonly data = signal<R>(null); readonly o = signal<R>(null); readonly error = signal(''); readonly busy = signal(false); readonly tr = signal<TreasuryOption[]>([]);
@@ -251,11 +253,11 @@ export class ClientGuaranteesComponent implements OnInit {
   }
   async decide(e: R, verb: 'approve' | 'reject' | 'cancel') {
     const body: R = { rev: e.rev };
-    if (verb !== 'approve') { const why = askReason(verb === 'reject' ? 'سبب الرفض؟' : 'سبب إلغاء الحركة؟'); if (why === null) return; body.reason = why; }
+    if (verb !== 'approve') { const why = await askReason(this.ask, verb === 'reject' ? 'رفض الحركة' : 'إلغاء الحركة'); if (why === null) return; body.reason = why; }
     await this.run(() => firstValueFrom(this.http.post(`/api/v1/guarantee-events/${e.id}/${verb}`, body, idem())), { approve: 'تم الاعتماد', reject: 'تم الرفض', cancel: 'تم إلغاء الحركة' }[verb], 'العملية ماتمّتش');
   }
   async cancel(g: R) {
-    const reason = askReason('سبب إلغاء الضمان؟'); if (reason === null) return;
+    const reason = await askReason(this.ask, 'إلغاء خطاب الضمان'); if (reason === null) return;
     if (!reason) { this.toast.show('سبب الإلغاء إلزامي'); return; }
     await this.run(() => firstValueFrom(this.http.post(`${API}/${g.id}/cancel`, { rev: g.rev, reason }, idem())), 'تم الإلغاء', 'تعذّر الإلغاء');
   }

@@ -175,3 +175,4 @@ The payment window shows the open advance and what to take from it now, cheques 
 Settings review, step 1: the user window has a list of allowed projects, monthly work days have their own card with an effective date, and the audit log shows the value before and after.
 Settings review, step 2: a controls and system page (approval paths, alert periods, backup and numbering), new company and work rule tabs, active sessions, and company details in the printed header and footer.
 Settings review, step 3: settings are three pages (company, users and permissions, controls and system), taxes moved into controls with program windows, page permissions grouped by section with search, and job titles, suggestions and posting templates moved to their own sections.
+Bank matching is saved with who and when, every question opens in the program window, and documents pick approved tax rates by name.

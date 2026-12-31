@@ -1,4 +1,5 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { AskService } from '../core/ask.service';
 import { DocAttachComponent, PageToolsComponent } from './client-tools';
 import { RecordFilesComponent } from './record-files.component';
 import { uploadAll } from '../core/document-files';
@@ -257,6 +258,7 @@ const PAGER: Record<string, string> = { workers: 'duesWorkers', supervisors: 'du
 })
 export class WorkerDuesPage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly ask = inject(AskService);
   private readonly session = inject(SessionService);
   private readonly toast = new LegacyToast();
   readonly canAdd = this.session.can('workerDues', 'add');
@@ -418,7 +420,7 @@ export class WorkerDuesPage implements OnInit {
   }
   async remove(p: P) {
     this.del.set(null);
-    try { const done = await deleteOrCancel(this.http, `/api/v1/dues/${encodeURIComponent(p.src)}/${encodeURIComponent(p.id)}`, p.rev); if (done) { this.toast.show(done); await this.reload(); void this.loadTreasuries(); } }
+    try { const done = await deleteOrCancel(this.http, this.ask, `/api/v1/dues/${encodeURIComponent(p.src)}/${encodeURIComponent(p.id)}`, p.rev); if (done) { this.toast.show(done); await this.reload(); void this.loadTreasuries(); } }
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر الحذف')); }
   }
 }

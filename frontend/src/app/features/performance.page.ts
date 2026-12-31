@@ -1,4 +1,5 @@
 import { HttpClient } from '@angular/common/http';
+import { AskService } from '../core/ask.service';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -84,6 +85,7 @@ const KINDS = [['employee', 'موظف'], ['worker', 'عامل'], ['supervisor', 
 })
 export class PerformancePage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly ask = inject(AskService);
   private readonly session = inject(SessionService);
   readonly canFiles = this.session.can('performance', 'edit');
   /** مستندات العاملين: لصاحب التعديل أو أرشيف الموارد البشرية (نفس قاعدة السيرفر) */
@@ -128,7 +130,7 @@ export class PerformancePage implements OnInit {
     finally { this.busy.set(false); }
   }
   async del(r: R) {
-    if (!confirm('هل أنت متأكد من الحذف؟')) return;
+    if (!(await this.ask.confirm({ title: 'حذف التقييم؟', text: 'مش هيظهر في القايمة ولا التقارير.', ok: 'حذف', danger: true }))) return;
     this.busy.set(true);
     try { await firstValueFrom(this.http.delete(`/api/v1/performance/${r.id}`)); this.toast.show('تم'); await this.load(); }
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر الحذف')); }

@@ -12,7 +12,6 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   await page.waitForLoadState('networkidle'); // التوكن بيتجدد أول التحميل
   let adminTok = await page.evaluate(() => WebSession.token());
   page.on('request', (r) => { const h = r.headers().authorization; if (h && !r.headers()['x-e2e'] && /\/api\//.test(r.url()) && h.startsWith('Bearer ')) adminTok = h.slice(7); });
-  page.on('dialog', (d) => d.accept());
   const api = (m, u, body, tok) => page.evaluate(async ([m, u, body, tok]) => {
     const res = await fetch(u, { method: m, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok, 'x-e2e': '1' }, body: body ? JSON.stringify(body) : undefined });
     let j = null; try { j = await res.json(); } catch (e) { /* */ } return { status: res.status, body: j };

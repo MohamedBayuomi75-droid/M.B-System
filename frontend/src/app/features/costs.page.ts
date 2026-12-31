@@ -1,4 +1,5 @@
 import { backStep } from '../core/back-step';
+import { AskService } from '../core/ask.service';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { DocAttachComponent, PageToolsComponent } from './client-tools';
 import { CostOverviewComponent } from './cost-overview.component';
@@ -275,6 +276,7 @@ const toInt = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٠-٩
 })
 export class CostsPage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly ask = inject(AskService);
   private readonly session = inject(SessionService);
   private readonly toast = new LegacyToast();
   readonly canAdd = this.session.can('costs', 'add');
@@ -427,7 +429,7 @@ export class CostsPage implements OnInit {
   }
   async remove(x: { id: string; rev: number }) {
     this.del.set(null);
-    try { const done = await deleteOrCancel(this.http, `/api/v1/costs/${encodeURIComponent(x.id)}`, x.rev); if (done) { this.toast.show(done); void this.loadBoards(); await this.loadTable(); } }
+    try { const done = await deleteOrCancel(this.http, this.ask, `/api/v1/costs/${encodeURIComponent(x.id)}`, x.rev); if (done) { this.toast.show(done); void this.loadBoards(); await this.loadTable(); } }
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر الحذف')); }
   }
   openSec(op: 'rename' | 'delete') {

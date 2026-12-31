@@ -13,7 +13,7 @@ describe('login page', () => {
     return { f, page: f.componentInstance, el: f.nativeElement as HTMLElement };
   };
   beforeEach(() => {
-    localStorage.removeItem(KEY);
+    localStorage.removeItem(KEY); localStorage.removeItem('mb.company');
     TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
     vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
   });

@@ -36,6 +36,14 @@ export class ClientCertificatesService implements OnModuleInit {
     return this.taxes.effectivePct('client-certificate', certDate, ['VAT-CONSTR-NEW', 'VAT-CONSTR-TRANS', 'SCH-CONSTR'], { contractDate: contract.start_date ?? undefined });
   }
 
+  /** الشرائح المعتمدة المتاحة للمستخلص بأسمائها */
+  private slices(contract: { start_date: string | null }, certDate: string) { return this.taxes.options('client-certificate', certDate, { contractDate: contract.start_date ?? undefined }); }
+  /** المعتمد اللي النسبة تتقارن بيه: المقترح التلقائي وكل الشرائح المتاحة */
+  private async approvedPcts(contract: { start_date: string | null }, certDate: string, vat?: string | null, wht?: string | null) {
+    const o = await this.slices(contract, certDate), list = (a: { pct: string }[], x?: string | null) => [...a.map((s) => s.pct), ...(x != null ? [x] : [])];
+    return { approvedVat: list(o.vat, vat), approvedWht: list(o.wht, wht) };
+  }
+
   onModuleInit() {
     this.approvals.beforeFinalApprove(CERT_DOC_TYPE, async (em, id) => { const c = await this.repo.get(id, em); if (c) await this.auto.assertPeriodOpen(em!, 'client-certificate', dateOnly(c.cert_date)!); });
     this.approvals.onFinalStatus(CERT_DOC_TYPE, async (e) => {
@@ -81,7 +89,7 @@ export class ClientCertificatesService implements OnModuleInit {
   }
 
   /** الحساب + التحقق (periodDue مايبقاش سالب) */
-  private calc(prev: CertRow | null, i: { engineVatPct?: string | null; engineWhtPct?: string | null; currentWorks: string; extras: string; excluded: string; deductions: string; laborOfficeDeduction: string; insuranceDeduction: string; advanceDeduct: string; retentionPct: string; withholdingPct: string; vatPct: string }) {
+  private calc(prev: CertRow | null, i: { approvedVat?: string[]; approvedWht?: string[]; currentWorks: string; extras: string; excluded: string; deductions: string; laborOfficeDeduction: string; insuranceDeduction: string; advanceDeduct: string; retentionPct: string; withholdingPct: string; vatPct: string }) {
     const out = computeCertificate({ prevGross: prev?.cumulative_gross ?? '0', prevNet: prev?.cumulative_net ?? '0', ...i });
     if (Money.of(out.periodDue).isNegative()) throw new UnprocessableEntityException(err(422, 'NEGATIVE_PERIOD', 'مستحق الفترة سالب — راجع الاستقطاعات/المقدم التراكمية'));
     if (Money.of(out.cumulativeGross).isNegative()) throw new UnprocessableEntityException(err(422, 'NEGATIVE_GROSS', 'إجمالي التراكمي سالب'));
@@ -105,7 +113,8 @@ export class ClientCertificatesService implements OnModuleInit {
     const prev = await this.repo.lastApproved(contractId);
     const eng = await this.engineVat(c, date || new Date().toISOString().slice(0, 10));
     const whtEng = await this.engineWht(date || new Date().toISOString().slice(0, 10));
-    return { engineVatPct: eng?.pct ?? null, engineVatCode: eng?.code ?? null, engineWhtPct: whtEng?.pct ?? null, engineWhtCode: whtEng?.code ?? null, contractId, retentionPct: c.retention_pct, prevCertId: prev?.id ?? null, prevCode: prev?.code ?? null, prevCumulativeGross: prev?.cumulative_gross ?? '0', prevCumulativeNet: prev?.cumulative_net ?? '0', prevWithholdingPct: prev?.withholding_pct ?? '0', prevVatPct: prev?.vat_pct ?? '0' };
+    const o = await this.slices(c, date || new Date().toISOString().slice(0, 10));
+    return { vatOptions: o.vat, whtOptions: o.wht, engineVatPct: eng?.pct ?? null, engineVatCode: eng?.code ?? null, engineWhtPct: whtEng?.pct ?? null, engineWhtCode: whtEng?.code ?? null, contractId, retentionPct: c.retention_pct, prevCertId: prev?.id ?? null, prevCode: prev?.code ?? null, prevCumulativeGross: prev?.cumulative_gross ?? '0', prevCumulativeNet: prev?.cumulative_net ?? '0', prevWithholdingPct: prev?.withholding_pct ?? '0', prevVatPct: prev?.vat_pct ?? '0' };
   }
   async get(u: AuthUser, id: string) { this.assert(u, 'view'); return this.dto(await this.mustCert(u, id)); }
 
@@ -121,7 +130,7 @@ export class ClientCertificatesService implements OnModuleInit {
       const prev = await this.repo.lastApproved(dto.contractId, em);
       const eng = await this.engineVat(contract, dto.certDate);
       const wht = await this.engineWht(dto.certDate);
-      const inp = { engineVatPct: eng?.pct ?? null, engineWhtPct: wht?.pct ?? null, currentWorks: this.nz(dto.currentWorks), extras: this.nz(dto.extras), excluded: this.nz(dto.excluded), deductions: this.nz(dto.deductions), laborOfficeDeduction: this.nz(dto.laborOfficeDeduction), insuranceDeduction: this.nz(dto.insuranceDeduction), advanceDeduct: this.nz(dto.advanceDeduct),
+      const inp = { ...(await this.approvedPcts(contract, dto.certDate, eng?.pct, wht?.pct)), currentWorks: this.nz(dto.currentWorks), extras: this.nz(dto.extras), excluded: this.nz(dto.excluded), deductions: this.nz(dto.deductions), laborOfficeDeduction: this.nz(dto.laborOfficeDeduction), insuranceDeduction: this.nz(dto.insuranceDeduction), advanceDeduct: this.nz(dto.advanceDeduct),
         retentionPct: dto.retentionPct ?? contract.retention_pct, withholdingPct: dto.withholdingPct ?? '0', vatPct: dto.vatPct ?? eng?.pct ?? '0' };
       const out = this.calc(prev, inp);
       const id = await this.repo.newId(em);
@@ -151,9 +160,10 @@ export class ClientCertificatesService implements OnModuleInit {
       const prev = await this.repo.lastApproved(c.contract_id, em); // نحدّث «السابق» لو اتغير
       const upDate = dto.certDate ?? dateOnly(c.cert_date) ?? '';
       await this.auto.assertAfterOpening(em, upDate);
-      const eng = await this.engineVat(await this.mustContract(u, c.contract_id, em), upDate);
+      const contract = await this.mustContract(u, c.contract_id, em);
+      const eng = await this.engineVat(contract, upDate);
       const wht = await this.engineWht(upDate);
-      const inp = { engineVatPct: eng?.pct ?? null, engineWhtPct: wht?.pct ?? null, currentWorks: this.nz(dto.currentWorks, c.current_works), extras: this.nz(dto.extras, c.extras), excluded: this.nz(dto.excluded, c.excluded), deductions: this.nz(dto.deductions, c.deductions), laborOfficeDeduction: this.nz(dto.laborOfficeDeduction, c.labor_office_deduction), insuranceDeduction: this.nz(dto.insuranceDeduction, c.insurance_deduction),
+      const inp = { ...(await this.approvedPcts(contract, upDate, eng?.pct, wht?.pct)), currentWorks: this.nz(dto.currentWorks, c.current_works), extras: this.nz(dto.extras, c.extras), excluded: this.nz(dto.excluded, c.excluded), deductions: this.nz(dto.deductions, c.deductions), laborOfficeDeduction: this.nz(dto.laborOfficeDeduction, c.labor_office_deduction), insuranceDeduction: this.nz(dto.insuranceDeduction, c.insurance_deduction),
         advanceDeduct: this.nz(dto.advanceDeduct, c.advance_deduct), retentionPct: dto.retentionPct ?? c.retention_pct, withholdingPct: dto.withholdingPct ?? c.withholding_pct, vatPct: dto.vatPct ?? c.vat_pct };
       const out = this.calc(prev, inp);
       await this.repo.update(em, id, { cert_date: dto.certDate ?? dateOnly(c.cert_date), notes: dto.notes ?? c.notes, prev_cert_id: prev?.id ?? null, prev_cumulative_gross: prev?.cumulative_gross ?? '0', prev_cumulative_net: prev?.cumulative_net ?? '0',

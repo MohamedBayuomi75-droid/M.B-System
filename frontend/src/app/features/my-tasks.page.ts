@@ -1,4 +1,5 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { AskService } from '../core/ask.service';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -135,6 +136,7 @@ import { TaskClaimComponent } from './task-claim.component';
 })
 export class MyTasksPage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly ask = inject(AskService);
   private readonly session = inject(SessionService);
   private readonly toast = new LegacyToast();
   readonly num = num; readonly cost = formatCost;
@@ -209,7 +211,7 @@ export class MyTasksPage implements OnInit {
     catch (e) { this.toast.show(errorMessage(e)); await this.load(); } finally { this.busy.set(false); }
   }
   async remove(t: P) {
-    if (!confirm(`حذف المهمة «${t.text}»؟`)) return;
+    if (!(await this.ask.confirm({ title: 'حذف المهمة؟', text: t.text, ok: 'حذف', danger: true }))) return;
     this.busy.set(true);
     try { await firstValueFrom(this.http.delete(`/api/v1/my-tasks/${t.id}`, { params: { rev: String(t.rev) } })); this.toast.show('اتحذفت المهمة'); await this.load(); }
     catch (e) { this.toast.show(errorMessage(e)); } finally { this.busy.set(false); }

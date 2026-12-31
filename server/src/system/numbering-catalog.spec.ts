@@ -13,6 +13,10 @@ describe('numbering catalogue', () => {
     expect(at('subcontractor-contract:2027')).toEqual(['عقود المقاولين', '2027']);
     expect([at('client-contract:20'), at('something-else:2027')]).toEqual([null, null]);
   });
+  it('stock counts and subcontractor contracts have different prefixes', () => {
+    const ex = (scope: string) => NUMBER_SERIES[seriesOf(scope)!.index].example;
+    expect([ex('stock-count:2027').slice(0, 4), ex('subcontractor-contract:2027').slice(0, 3)]).toEqual(['STK-', 'SC-']);
+  });
   it('every place that issues a number is in the catalogue', () => {
     const calls = files(join(__dirname, '..')).flatMap((f) => readFileSync(f, 'utf8').match(/numbering\.issue\(/g) ?? []).length;
     // مكان جديد بيصرف رقم ← ضيف سلسلته في numbering-catalog.ts وزوّد العدد

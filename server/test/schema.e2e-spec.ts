@@ -12,6 +12,8 @@ const LAYER1_TABLES = ['attachments', 'audit_log', 'changes', 'docs', 'records',
   'document_tax_lines', 'tax_code_versions', 'tax_codes',
   // B-50 — فاضي: مفيش وظائف حجز لسه
   'stock_reservations',
+  // المطابقة البنكية المحفوظة (2026-12-31) — فاضية
+  'bank_line_matches', 'bank_statement_balances',
   // B-51 — فاضي
   'stock_adjustments',
   // 7.2 — فاضية: النقل أمر تشغيل بموافقة، والأحداث بتتسجّل من الـ API بس

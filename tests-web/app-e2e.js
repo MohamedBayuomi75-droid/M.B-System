@@ -4,6 +4,7 @@
 const { chromium } = require('playwright');
 const { startWebServer, ADMIN_INIT } = require('./lib/harness');
 const { ok, eq, summary } = require('./lib/lib');
+const { answerAll } = require('./lib/ask');
 
 const PW = 'App#User#2026x';
 let srv, browser, adminTok;
@@ -479,7 +480,7 @@ const withBody = async (r) => {
 
   console.log('[6e] 6.2-B: warehouses screen — items/balances, transfer blocked above availability, adjustment → approval → auto-post (test data)');
   {
-    A.page.on('dialog', (d) => d.accept('سبب اختباري'));
+    await answerAll(A.page);
     await A.page.goto(srv.base + '/app/warehouses');
     await A.page.waitForSelector('#whItems');
     const loc = async (name) => (await api('POST', '/api/v1/warehouses/locations', { name }, adminTok)).body.id;

@@ -15,7 +15,8 @@ export const valueOf = (qty: string, cost: Money): Money => Money.of(qty).times(
 /** فرق الجرد = الفعلي − الدفتري */
 export const varianceOf = (counted: string, system: string): Money => Money.of(counted).minus(system);
 
-export const codeOf = (y: number, n: number) => `SC-${y}-${String(n).padStart(5, '0')}`;
+/** رقم الجرد: STK من 2026-12-31. اللي قبلها اتسجّل بـ SC- (بادئة عقود المقاولين) وبيفضل برقمه */
+export const codeOf = (y: number, n: number) => `STK-${y}-${String(n).padStart(5, '0')}`;
 export const year = (d: Date = new Date()) => d.getUTCFullYear();
 export const todayISO = (d: Date = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 

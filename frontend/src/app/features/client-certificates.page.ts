@@ -1,4 +1,6 @@
 import { ActivatedRoute } from '@angular/router';
+import { pctText, TaxSliceComponent } from './tax-slice.component';
+import { AskService } from '../core/ask.service';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -24,7 +26,7 @@ const API = '/api/v1/client-certificates';
  */
 @Component({
   selector: 'app-client-certificates',
-  imports: [FormsModule, RouterLink, DocAttachComponent, PageToolsComponent],
+  imports: [TaxSliceComponent, FormsModule, RouterLink, DocAttachComponent, PageToolsComponent],
   template: `
     <div class="page" id="crPage">
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
@@ -61,7 +63,7 @@ const API = '/api/v1/client-certificates';
           <div class="modal-body">
             <div class="form-grid form-grid-2 g2">
               <label>العقد *<select class="input" id="crfContract" [(ngModel)]="fm.contractId" [disabled]="!!fm.id" (ngModelChange)="onContract(fm)"><option value="">— اختر —</option>@for (c of o()?.contracts ?? []; track c.id) { <option [value]="c.id">{{ c.code }} — {{ c.title }}</option> }</select></label>
-              <label>تاريخ المستخلص *<input class="input" id="crfDate" type="date" [(ngModel)]="fm.certDate" /></label>
+              <label>تاريخ المستخلص *<input class="input" id="crfDate" type="date" [(ngModel)]="fm.certDate" (ngModelChange)="fm.contractId && loadPrev(fm.contractId, $event)" /></label>
               @if (prev(); as p) { <div style="grid-column:1/-1;font-size:.9em;color:var(--ink-soft);" id="crfPrev">السابق (آخر مستخلص معتمد{{ p.prevCode ? ' ' + p.prevCode : '' }}): إجمالي تراكمي {{ money(p.prevCumulativeGross) }} — صافي تراكمي {{ money(p.prevCumulativeNet) }}</div> }
               <label>أعمال الفترة *<input class="input" id="crfWorks" inputmode="decimal" [(ngModel)]="fm.currentWorks" /></label>
               <label>إضافات<input class="input" id="crfExtras" inputmode="decimal" [(ngModel)]="fm.extras" /></label>
@@ -71,12 +73,14 @@ const API = '/api/v1/client-certificates';
               <label>استقطاعات أخرى (تراكمي)<input class="input" id="crfDeduct" inputmode="decimal" [(ngModel)]="fm.deductions" /></label>
               <label>استرداد المقدم (تراكمي)<input class="input" id="crfAdvance" inputmode="decimal" [(ngModel)]="fm.advanceDeduct" /></label>
               <label>نسبة الاحتجاز %<input class="input" id="crfRet" inputmode="decimal" [(ngModel)]="fm.retentionPct" placeholder="من العقد" /></label>
+              <label>شريحة الخصم تحت الحساب<app-tax-slice inputId="crfWhtPick" label="شريحة الخصم تحت الحساب" [none]="fm.contractId ? undefined : 'اختار العقد الأول'" [options]="prev()?.whtOptions ?? []" [pct]="fm.withholdingPct + ''" (picked)="fm.withholdingPct = pctText($event.pct)" /></label>
               <label>الخصم تحت الحساب %<input class="input" id="crfWht" inputmode="decimal" [(ngModel)]="fm.withholdingPct" /><small class="fld-hint">التعديل اليدوي غير معتمد.</small></label>
+              <label>شريحة ضريبة القيمة المضافة<app-tax-slice inputId="crfVatPick" label="شريحة ضريبة القيمة المضافة" [none]="fm.contractId ? undefined : 'اختار العقد الأول'" [options]="prev()?.vatOptions ?? []" [pct]="fm.vatPct + ''" (picked)="fm.vatPct = pctText($event.pct)" /></label>
               <label>ضريبة القيمة المضافة %<input class="input" id="crfVat" inputmode="decimal" [(ngModel)]="fm.vatPct" /><small class="fld-hint">بتتملا من النسبة المعتمدة، والتعديل اليدوي غير معتمد.</small></label>
               @if (prev()?.engineWhtPct != null) { <div style="grid-column:1/-1;"><button type="button" class="btn btn-outline btn-sm" id="crfWhtApply" (click)="applyWht(fm)">تطبيق الخصم المعتمد {{ whtLabel() }}%</button></div> }
               <label style="grid-column:1/-1;">ملاحظات<textarea class="input" id="crfNotes" rows="2" [(ngModel)]="fm.notes"></textarea></label>
             </div>
-            <p style="font-size:.85em;color:var(--ink-soft);">النسب الضريبية بتتدخل يدويًا وتتعلّم «غير معتمدة» لحد ما المستشار الضريبي يعتمدها. الحساب بيتم عند الحفظ.</p>
+            <p style="font-size:.85em;color:var(--ink-soft);">اختار الشريحة بالاسم من النسب المعتمدة. النسبة اللي تتكتب يدوي ومش منهم بتتعلّم «غير معتمدة». الحساب بيتم عند الحفظ.</p>
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-primary" id="btnSaveCert" [disabled]="busy()" (click)="save()">حفظ كمسودة</button>
@@ -125,6 +129,7 @@ const API = '/api/v1/client-certificates';
 })
 export class ClientCertificatesPage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly ask = inject(AskService);
   readonly jstate = signal<Record<string, JournalState>>({});
   hasJournals() { return Object.keys(this.jstate()).length > 0; }
   jlabel(id: string) { return journalLabel(this.jstate()[id]); }
@@ -163,7 +168,7 @@ export class ClientCertificatesPage implements OnInit {
   openEdit(c: R) {
     this.det.set(null);
     this.f.set({ ...c, extras: c.extras, notes: c.notes ?? '' });
-    void this.loadPrev(c.contractId);
+    void this.loadPrev(c.contractId, c.certDate);
   }
   async onContract(fm: R) {
     if (!fm.contractId) { this.prev.set(null); return; }
@@ -175,7 +180,8 @@ export class ClientCertificatesPage implements OnInit {
   }
   applyWht(fm: R) { const p = this.prev(); if (p?.engineWhtPct != null) fm.withholdingPct = String(Number(p.engineWhtPct)); }
   whtLabel() { const p = this.prev(); return p?.engineWhtPct != null ? Number(p.engineWhtPct) : ''; }
-  private async loadPrev(contractId: string, date?: string) {
+  pctText = pctText;
+  async loadPrev(contractId: string, date?: string) {
     try { this.prev.set(await firstValueFrom(this.http.get<R>(`${API}/preview/${contractId}${date ? `?date=${date}` : ""}`))); } catch { this.prev.set(null); }
   }
   async save() {
@@ -199,8 +205,7 @@ export class ClientCertificatesPage implements OnInit {
     finally { this.busy.set(false); }
   }
   async cancel(c: R) {
-    const reason = prompt('سبب إلغاء المستخلص؟') ?? '';
-    if (!reason.trim()) { this.toast.show('سبب الإلغاء إلزامي'); return; }
+    const reason = await this.ask.reason('إلغاء المستخلص'); if (!reason) return;
     this.busy.set(true);
     try { await firstValueFrom(this.http.post(`${API}/${c.id}/cancel`, { rev: c.rev, reason: reason.trim() }, key())); this.toast.show('تم الإلغاء'); await this.open(c.id); await this.load(); }
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر الإلغاء')); }

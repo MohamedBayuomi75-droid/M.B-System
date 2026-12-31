@@ -741,8 +741,7 @@ export class ExpensesPage implements OnInit {
     finally { this.busy.set(false); }
   }
   async gxPayCancel(x: R, r: R) {
-    const reason = (prompt('سبب إلغاء الدفعة (إجباري) — الرقم بيفضل محجوز:') || '').trim();
-    if (reason.length < 3) { if (reason) this.toast.show('اكتب سبب أوضح'); return; }
+    const reason = await this.ask.reason('إلغاء الدفعة', { text: 'رقم الدفعة بيفضل محجوز.' }); if (!reason) return;
     this.busy.set(true);
     try {
       await firstValueFrom(this.http.post(`/api/v1/general-expenses/${x.id}/payments/${r.id}/cancel`, { rev: r.rev, reason }, this.gxHeaders()));
@@ -753,8 +752,9 @@ export class ExpensesPage implements OnInit {
   async gxAct(x: R, act: 'submit' | 'approve' | 'reject' | 'cancel') {
     let reason: string | undefined;
     if (act === 'reject' || act === 'cancel') {
-      reason = (prompt(act === 'reject' ? 'سبب الرفض (إجباري):' : 'سبب الإلغاء (إجباري) — الرقم بيفضل محجوز:') || '').trim();
-      if (reason.length < 3) { if (reason) this.toast.show('اكتب سبب أوضح'); return; }
+      const why = await (act === 'reject' ? this.ask.reason('رفض المصروف', { ok: 'رفض' }) : this.ask.reason('إلغاء المصروف', { text: 'رقم المصروف بيفضل محجوز.' }));
+      if (!why) return;
+      reason = why;
     }
     this.busy.set(true);
     try {

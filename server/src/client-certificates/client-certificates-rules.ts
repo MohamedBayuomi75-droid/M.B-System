@@ -11,7 +11,9 @@ import { Money } from '../common/money';
  *   المطلوب تحصيله   = مستحق الفترة + ق.م
  * مفيش JS Number في أي خطوة.
  */
-export interface CertIn { engineVatPct?: string | null; engineWhtPct?: string | null; prevGross: string; prevNet: string; currentWorks: string; extras: string; excluded: string; deductions: string; laborOfficeDeduction?: string; insuranceDeduction?: string; advanceDeduct: string; retentionPct: string; withholdingPct: string; vatPct: string }
+/** النسب المعتمدة المتاحة للمستند. نسبة منهم (أو صفر) مش «غير معتمدة» */
+const unapproved = (pct: string, approved: string[]) => !Money.of(pct).isZero() && !approved.some((a) => Money.of(pct).cmp(a) === 0);
+export interface CertIn { approvedVat?: string[]; approvedWht?: string[]; prevGross: string; prevNet: string; currentWorks: string; extras: string; excluded: string; deductions: string; laborOfficeDeduction?: string; insuranceDeduction?: string; advanceDeduct: string; retentionPct: string; withholdingPct: string; vatPct: string }
 export interface CertOut { cumulativeGross: string; retentionAmount: string; withholdingAmount: string; cumulativeNet: string; periodDue: string; vatAmount: string; payable: string; taxUnapproved: boolean }
 
 const r = (m: Money) => m.round();
@@ -26,8 +28,7 @@ export function computeCertificate(i: CertIn): CertOut {
   return {
     cumulativeGross: cumGross.toFixed(), retentionAmount: retention.toFixed(), withholdingAmount: withholding.toFixed(), cumulativeNet: cumNet.toFixed(),
     periodDue: periodDue.toFixed(), vatAmount: vat.toFixed(), payable: r(periodDue.plus(vat)).toFixed(),
-    // النسبة (ق.م أو الخصم تحت الحساب) المطابقة لنسبة المحرك المعتمدة مش «غير معتمدة»
-    taxUnapproved: (!Money.of(i.withholdingPct).isZero() && !(i.engineWhtPct != null && Money.of(i.withholdingPct).cmp(i.engineWhtPct) === 0)) || (!Money.of(i.vatPct).isZero() && !(i.engineVatPct != null && Money.of(i.vatPct).cmp(i.engineVatPct) === 0)),
+    taxUnapproved: unapproved(i.withholdingPct, i.approvedWht ?? []) || unapproved(i.vatPct, i.approvedVat ?? []),
   };
 }
 export const codeOf = (y: number, n: number) => `CC-${y}-${String(n).padStart(5, '0')}`;

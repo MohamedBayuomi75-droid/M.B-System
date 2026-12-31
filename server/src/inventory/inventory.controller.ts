@@ -39,7 +39,7 @@ export class InventoryController {
   @Get('valuation') @ApiOperation({ summary: 'تقييم المخزون: كمية × متوسط التكلفة (إجمالي أو مخزن واحد) — asOf=YYYY-MM-DD لتاريخ سابق' })
   valuation(@CurrentUser() u: AuthUser, @Query('locationId') locationId?: string, @Query('category') category?: string, @Query('asOf') asOf?: string) { return this.svc.valuation(u, locationId, category, asOf); }
   @Get('counts') @ApiOperation({ summary: 'مستندات الجرد' }) listCounts(@CurrentUser() u: AuthUser) { return this.svc.listCounts(u); }
-  @Post('counts') @HttpCode(201) @UseGuards(InvAddGuard) @Idempotent() @ApiOperation({ summary: 'جرد جديد لمخزن — SC-سنة-nnnnn بدون فجوات، والكمية الدفترية بتتثبّت وقت الإنشاء' })
+  @Post('counts') @HttpCode(201) @UseGuards(InvAddGuard) @Idempotent() @ApiOperation({ summary: 'جرد جديد لمخزن — STK-سنة-nnnnn بدون فجوات، والكمية الدفترية بتتثبّت وقت الإنشاء' })
   createCount(@CurrentUser() u: AuthUser, @Body() dto: CreateCountDto, @Req() req: Request) { return this.svc.createCount(u, dto, req); }
   @Get('counts/:id') getCount(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.getCount(u, id); }
   @Post('counts/:id/lines') @HttpCode(200) @UseGuards(InvEditGuard) @Idempotent() @ApiOperation({ summary: 'إدخال الكميات الفعلية (مسودة، rev إلزامي)' })

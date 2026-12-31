@@ -1,4 +1,5 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { AskService } from '../core/ask.service';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -116,6 +117,7 @@ const STATUSES = ['مسودة', 'معتمد', 'تم التفاوض', 'تم ال�
 })
 export class ClientSurveysPage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly ask = inject(AskService);
   private readonly toast = new LegacyToast();
   readonly list = signal<R[] | null>(null); readonly o = signal<R>(null); readonly error = signal(''); readonly busy = signal(false);
   readonly f = signal<R>(null); readonly det = signal<R>(null);
@@ -157,7 +159,7 @@ export class ClientSurveysPage implements OnInit {
   }
   async setStatus(s: R, status: string) {
     let reason: string | undefined;
-    if (status === 'ملغي') { reason = (prompt('سبب إلغاء الحصر؟') ?? '').trim(); if (reason.length < 3) { this.toast.show('سبب الإلغاء إلزامي'); return; } }
+    if (status === 'ملغي') { const why = await this.ask.reason('إلغاء الحصر'); if (!why) return; reason = why; }
     this.busy.set(true);
     try { await firstValueFrom(this.http.post(`/api/v1/client-surveys/${s.id}/status`, { rev: s.rev, status, reason }, idemKey())); this.toast.show('تم'); await this.open(s.id); await this.load(); }
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر التغيير')); } finally { this.busy.set(false); }

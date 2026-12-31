@@ -4,6 +4,7 @@
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
 const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { answer } = require(path.join(__dirname, 'lib/ask'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -35,7 +36,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   ok(digits(await page.innerText('#wsdTotal')).startsWith('360.36'), 'الإجمالي 360.36 (3.6 × 100.10 بالسيرفر)');
   await page.click('.btn-ws-st[data-st="معتمد"]'); await settle(700);
   eq((await page.innerText('#wsdStatus')).trim(), 'معتمد', 'الحالة معتمد');
-  page.once('dialog', (d) => d.accept('اتلغى للاختبار')); await page.click('#btnCancelSurvey'); await settle(900);
+  void answer(page, 'اتلغى للاختبار'); await page.click('#btnCancelSurvey'); await settle(900);
   eq((await page.innerText('#wsdStatus')).trim(), 'ملغي', 'الإلغاء بسبب');
   ok(await page.$eval('#btnEditSurvey', (b) => b.disabled), 'الملغي مابيتعدّلش');
 
@@ -50,7 +51,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.click('.btn-open-bq'); await page.waitForSelector('#bqDetail'); await settle(300);
   ok(digits(await page.innerText('#bqdTotal')).startsWith('1051.07'), 'الإجمالي 1051.07 (Money، من غير float)');
   eq((await page.$$('#bqdItems tbody tr')).length, 2, 'بندين');
-  page.once('dialog', (d) => d.accept('مقايسة مكررة')); await page.click('#btnCancelBoq'); await settle(900);
+  void answer(page, 'مقايسة مكررة'); await page.click('#btnCancelBoq'); await settle(900);
   eq((await page.innerText('#bqdStatus')).trim(), 'ملغي', 'إلغاء المقايسة بسبب');
 
   console.log('[13م.6ب] «عرض فقط»');

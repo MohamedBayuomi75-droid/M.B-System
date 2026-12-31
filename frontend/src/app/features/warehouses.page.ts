@@ -1,4 +1,5 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { AskService } from '../core/ask.service';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -264,6 +265,7 @@ const matches = (q: string, fields: unknown[]) => { const t = norm(q).split(/\s+
 })
 export class WarehousesPage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly ask = inject(AskService);
   private readonly session = inject(SessionService);
   private readonly toast = new LegacyToast();
   readonly me = this.session.me;
@@ -431,7 +433,7 @@ export class WarehousesPage implements OnInit {
   }
 
   async adjAct(a: Adj, cmd: 'submit' | 'cancel' | 'post') {
-    const reason = cmd === 'cancel' ? prompt('سبب الإلغاء') : null;
+    const reason = cmd === 'cancel' ? await this.ask.reason('إلغاء التسوية') : null;
     if (cmd === 'cancel' && !reason) return;
     const headers = new HttpHeaders({ 'Idempotency-Key': `adj-${cmd}-${a.id}-${crypto.randomUUID()}` });
     this.error.set('');

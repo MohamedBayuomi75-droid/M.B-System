@@ -4,6 +4,7 @@
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
 const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
+const { answer } = require(path.join(__dirname, 'lib/ask'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -47,7 +48,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
 
   console.log('[13م.6هـ] إلغاء بسبب بدل الحذف');
   const newId = (await api('GET', '/api/v1/client-guarantees?status=ساري')).body.items[0].id;
-  page.once('dialog', (d) => d.accept('إدخال خطأ'));
+  void answer(page, 'إدخال خطأ');
   await page.click(`[data-ga="${newId}"] .btn-ga-cancel`); await settle(1000);
   const cn = (await api('GET', '/api/v1/client-guarantees/' + newId)).body;
   eq(cn.status, 'ملغي', 'ملغي'); eq(cn.cancelReason, 'إدخال خطأ', 'السبب محفوظ');

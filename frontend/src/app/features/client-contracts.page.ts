@@ -1,4 +1,5 @@
 import { ActivatedRoute } from '@angular/router';
+import { AskService } from '../core/ask.service';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -136,6 +137,7 @@ const key = () => ({ headers: new HttpHeaders({ 'Idempotency-Key': `ui-${Date.no
 })
 export class ClientContractsPage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly ask = inject(AskService);
   private readonly toast = new LegacyToast();
   readonly list = signal<R[] | null>(null); readonly o = signal<R>(null); readonly error = signal(''); readonly busy = signal(false);
   readonly f = signal<R>(null); readonly det = signal<R>(null); readonly vo = signal<R>(null);
@@ -189,8 +191,8 @@ export class ClientContractsPage implements OnInit {
   }
   async setStatus(c: R, status: string) {
     let reason: string | undefined;
-    if (status === 'ملغي') { reason = prompt('سبب إلغاء العقد؟') ?? ''; if (reason.trim().length < 3) { this.toast.show('سبب الإلغاء إلزامي'); return; } }
-    else if (!confirm(`تغيير حالة العقد إلى «${status}»؟`)) return;
+    if (status === 'ملغي') { const why = await this.ask.reason('إلغاء العقد'); if (!why) return; reason = why; }
+    else if (!(await this.ask.confirm({ title: `تغيير حالة العقد إلى «${status}»؟`, text: `العقد ${c.code}`, ok: 'تغيير الحالة' }))) return;
     this.busy.set(true);
     try { await firstValueFrom(this.http.post(`/api/v1/client-contracts/${c.id}/status`, { rev: c.rev, status, reason })); this.toast.show('تم'); await this.open(c.id); await this.load(); }
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر التغيير')); }
@@ -214,8 +216,7 @@ export class ClientContractsPage implements OnInit {
     finally { this.busy.set(false); }
   }
   async cancelVo(c: R, v: R) {
-    const reason = prompt('سبب إلغاء أمر التغيير؟') ?? '';
-    if (!reason.trim()) { this.toast.show('سبب الإلغاء إلزامي'); return; }
+    const reason = await this.ask.reason('إلغاء أمر التغيير'); if (!reason) return;
     this.busy.set(true);
     try { await firstValueFrom(this.http.post(`/api/v1/client-contracts/change-orders/${v.id}/cancel`, { reason: reason.trim() }, key())); this.toast.show('تم الإلغاء'); await this.open(c.id); }
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر الإلغاء')); }

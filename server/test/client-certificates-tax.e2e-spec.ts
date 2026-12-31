@@ -10,8 +10,8 @@ describe('client certificates use approved tax rates', () => {
   const post = (tok: string, p: string, b: object = {}) => t.http().post(p).set(bearer(tok)).set(idem()).send(b);
   const version = (o: Record<string, unknown>) => ({ method: 'PERCENT', rate: '14', base: 'NET_OF_DISCOUNT', appliesTo: ['client-certificate'], bearer: 'COUNTERPARTY', collector: 'COUNTERPARTY_CHARGES',
     effectiveFrom: '2025-07-18', legalRef: 'مرجع اختباري', changeReason: 'اختبار', ...o });
-  const approved = async (code: string, name: string, body: Record<string, unknown>) => {
-    await t.http().post(`${TX}/codes`).set(bearer(admin)).send({ code, name, category: 'VAT' }).expect(201);
+  const approved = async (code: string, name: string, body: Record<string, unknown>, category = 'VAT') => {
+    await t.http().post(`${TX}/codes`).set(bearer(admin)).send({ code, name, category }).expect(201);
     const d = (await t.http().post(`${TX}/codes/${code}/versions`).set(bearer(admin)).send(body).expect(201)).body;
     await t.http().post(`${TX}/versions/${d.id}/submit`).set(bearer(admin)).expect(200);
     await t.http().post(`${TX}/versions/${d.id}/approve`).set(bearer(approver.token)).send({ note: 'ok' }).expect(200);
@@ -68,5 +68,17 @@ describe('client certificates use approved tax rates', () => {
     expect((await cert(old, { vatPct: '0' }).expect(201)).body).toMatchObject({ vatPct: '0.000000', taxUnapproved: false });
     const noDate = await contract();
     expect((await cert(noDate).expect(201)).body).toMatchObject({ vatPct: '0.000000', taxUnapproved: false });
+  });
+
+  it('any approved slice can be picked by name: 0% exempt and another withholding rate are offered and not flagged', async () => {
+    await approved('T-EXEMPT', 'مقاولات معفاة', version({ rate: '0', effectiveFrom: '2019-01-01' }));
+    await approved('T-WHT-3', 'خصم اختباري', version({ rate: '3', effectiveFrom: '2019-01-01' }), 'WHT');
+    const c = await contract('2026-01-10');
+    const p = (await t.http().get(`${C}/preview/${c}?date=2026-03-01`).set(bearer(admin)).expect(200)).body;
+    expect(p.vatOptions).toContainEqual({ code: 'T-EXEMPT', name: 'مقاولات معفاة', pct: '0.000000' });
+    expect(p.whtOptions).toContainEqual({ code: 'T-WHT-3', name: 'خصم اختباري', pct: '3.000000' });
+    expect(p).toMatchObject({ engineVatCode: 'VAT-CONSTR-NEW', engineVatPct: '14.000000' }); // المقترح التلقائي زي ما هو
+    expect((await cert(c, { vatPct: '0', withholdingPct: '3' }).expect(201)).body).toMatchObject({ vatAmount: '0.000000', withholdingAmount: '3000.000000', taxUnapproved: false });
+    expect((await cert(c, { vatPct: '0', withholdingPct: '4' }).expect(201)).body.taxUnapproved).toBe(true);
   });
 });

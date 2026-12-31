@@ -1,4 +1,5 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { AskService } from '../core/ask.service';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -234,6 +235,7 @@ function previewNet(status: string, wage: number, days: number, ded: number) {
 export class WorkerAttendancePage implements OnInit {
   private readonly router = inject(Router);
   private readonly http = inject(HttpClient);
+  private readonly ask = inject(AskService);
   private readonly session = inject(SessionService);
   private readonly toast = new LegacyToast();
   readonly canAdd = this.session.can('workerAttendance', 'add');
@@ -396,8 +398,8 @@ export class WorkerAttendancePage implements OnInit {
   }
   async openReview() { try { this.review.set(await firstValueFrom(this.http.get<P>('/api/v1/dailies/review'))); } catch (err) { this.error.set(errorMessage(err, 'تعذر الفتح')); } }
   async decide(a: P, decision: 'count' | 'void') {
-    const reason = decision === 'void' ? prompt('سبب الإلغاء؟') : '';
-    if (decision === 'void' && !String(reason || '').trim()) return;
+    const reason = decision === 'void' ? await this.ask.reason('إلغاء اليومية') : '';
+    if (reason === null) return;
     try {
       await firstValueFrom(this.http.post(`/api/v1/dailies/${encodeURIComponent(a.id)}/review`, { rev: a.rev, decision, reason }, { headers: new HttpHeaders({ 'Idempotency-Key': `dl-rv-${crypto.randomUUID()}` }) }));
       await this.openReview(); await this.loadGrid();

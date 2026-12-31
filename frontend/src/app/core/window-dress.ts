@@ -21,7 +21,7 @@ export function windowArt(path: string): string {
   return '';
 }
 
-const CONTROL = 'input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]), select, textarea, mb-select, mb-job-select';
+const CONTROL = 'input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]), select, textarea, mb-select, mb-job-select, app-tax-slice';
 
 /** الخانة نفسها، أو سطر أوله خانة وجنبها زر أو خانة تانية */
 const isControl = (e: Element | null): boolean => !!e && (e.matches(CONTROL) || (e.matches('div, span') && !e.firstChild?.nodeValue?.trim() && !e.querySelector('table, label') && isControl(e.firstElementChild)));

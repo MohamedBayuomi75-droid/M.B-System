@@ -5,6 +5,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
 const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
+const { answer } = require(path.join(__dirname, 'lib/ask'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -51,7 +52,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   c = (await api('GET', '/api/v1/client-certificates/' + cert.body.id)).body; eq(c.status, 'محصّل', 'المستخلص محصّل بالكامل');
 
   console.log('[13م.6د] إلغاء بسبب بيرجّع المتبقي');
-  page.once('dialog', (d) => d.accept('شيك مرتد'));
+  void answer(page, 'شيك مرتد');
   await page.click('.btn-cancel-co >> nth=0'); await settle(1000);
   c = (await api('GET', '/api/v1/client-certificates/' + cert.body.id)).body; eq(c.status, 'محصّل جزئياً', 'رجع محصّل جزئياً بعد الإلغاء');
   ok((await texts('#coTable tbody tr')).some((t) => t.includes('ملغي') && t.includes('شيك مرتد')), 'الملغي ظاهر بسببه (مفيش مسح)');

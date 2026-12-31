@@ -65,7 +65,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 
   console.log('[13م.8أ] الجرد');
   await page.click('[data-tab=counts]'); await page.selectOption('#scLoc', 'wl1'); await page.click('#scNew'); await page.waitForSelector('#scLines .sc-counted'); await settle();
-  ok(/SC-\d{4}-00001/.test(digits(await page.innerText('#scTitle'))), 'ترقيم SC-سنة-00001');
+  ok(/STK-\d{4}-00001/.test(digits(await page.innerText('#scTitle'))), 'ترقيم STK-سنة-00001');
   await page.fill('.sc-counted', '4'); await page.click('#scSave'); await page.waitForSelector('#invDone'); await settle();
   ok(digits(await page.innerText('#scLines')).includes('-1'), 'الفرق -1 ظاهر');
   await page.click('#scSubmit'); await page.waitForSelector('#invError'); ok((await page.innerText('#invError')).length > 3, 'من غير مسار اعتماد بيتعرض سبب واضح');

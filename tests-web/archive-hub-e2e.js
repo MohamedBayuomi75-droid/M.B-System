@@ -18,7 +18,6 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
     { collection: 'warehouses.locations', id: 'LOC-01', op: 'upsert', baseRev: 0, set: { id: 'LOC-01', name: 'المخزن الرئيسي' } },
     { collection: 'warehouses.items', id: 'itm1', op: 'upsert', baseRev: 0, set: { id: 'itm1', code: 'IT-0001', name: 'أسمنت' } },
   ] })).status, 200, 'seed');
-  page.on('dialog', (d) => { void d.accept(); });
 
   const texts = (sel) => page.$$eval(sel, (x) => x.map((e) => e.textContent.trim()));
   const shot = async (name) => { if (process.env.SHOTS) { await settle(500); await page.screenshot({ path: path.join(process.env.SHOTS, name + '.png'), fullPage: true }); } };

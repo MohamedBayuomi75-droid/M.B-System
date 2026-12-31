@@ -1,4 +1,5 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { AskService } from '../core/ask.service';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { treasuryText } from '../core/treasury-options';
 import { fmtDate } from '../core/legacy-format';
@@ -105,6 +106,7 @@ const OUTCOME: Record<string, string> = { cleared: 'اتحصّل / اتصرف', 
 })
 export class GlChequesPage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly ask = inject(AskService);
   private readonly session = inject(SessionService);
   readonly dirs: ('in' | 'out')[] = ['in', 'out'];
   soon(r: { due?: string }): boolean { const d = new Date(); const t = d.toISOString().slice(0, 10); d.setDate(d.getDate() + 7); return !!r.due && r.due >= t && r.due <= d.toISOString().slice(0, 10); }
@@ -170,8 +172,7 @@ export class GlChequesPage implements OnInit {
     try { await firstValueFrom(this.http.post(`${API}/deposits/${encodeURIComponent(r.sourceId)}/cancel`, {}, this.idem())); this.done.set(`الشيك ${r.code} رجع الخزنة`); await this.load(); } catch (e) { this.error.set(errorMessage(e)); }
   }
   async cancel(r: P) {
-    const reason = window.prompt('سبب إلغاء الإشعار (3 حروف على الأقل)') ?? '';
-    if (reason.trim().length < 3) return;
+    const reason = await this.ask.reason('إلغاء إشعار البنك', { text: 'قيد الإشعار بيتعكس، والشيك بيرجع للحافظة.' }); if (!reason) return;
     this.error.set(''); this.done.set('');
     try { await firstValueFrom(this.http.post(`${API}/notices/${r.noticeId}/cancel`, { reason }, this.idem())); this.done.set(`اتلغى الإشعار ${r.noticeCode}`); await this.load(); } catch (e) { this.error.set(errorMessage(e)); }
   }

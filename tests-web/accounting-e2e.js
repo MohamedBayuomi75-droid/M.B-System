@@ -5,6 +5,7 @@
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
 const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
+const { answer } = require(path.join(__dirname, 'lib/ask'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9, projects: [{ id: 'pA', code: 'PRJ-001', name: 'مشروع الشروق', status: 'active' }, { id: 'pB', code: 'PRJ-002', name: 'برج النيل', status: 'active' }] };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -239,7 +240,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   await page.goto(url + '/app/supplier-payments'); await page.waitForSelector('[data-viewpay-btn]'); await settle(300);
   eq(await page.innerText('#payBack'), '→ الذمم والمدفوعات', 'زرار الرجوع باسم الصفحة اللي بيرجع لها');
   await page.click('[data-viewpay-btn]'); await page.waitForSelector('#m_pay_void');
-  page.once('dialog', (d) => d.accept('مبلغ غلط'));
+  void answer(page, 'مبلغ غلط');
   const [void37] = await Promise.all([waitRes((x) => /\/supplier-payments\/.+\/cancel$/.test(x.url())), page.click('#m_pay_void')]);
   eq(void37.status(), 200, 'الدفعة اتلغت بسبب'); await page.waitForFunction(() => !document.querySelector('[data-viewpay-btn]'), null, { timeout: 15000 });
   await page.goto(url + '/app/client-collections'); await page.waitForSelector('#btnNewColl:not([disabled])'); await page.click('#btnNewColl'); await page.waitForSelector('#cofTreasury');

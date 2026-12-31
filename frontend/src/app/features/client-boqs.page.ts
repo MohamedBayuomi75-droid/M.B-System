@@ -1,4 +1,5 @@
 import { RouterLink } from '@angular/router';
+import { AskService } from '../core/ask.service';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -110,6 +111,7 @@ type R = any;
 })
 export class ClientBoqsPage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly ask = inject(AskService);
   private readonly toast = new LegacyToast();
   readonly list = signal<R[] | null>(null); readonly o = signal<R>(null); readonly error = signal(''); readonly busy = signal(false);
   readonly f = signal<R>(null); readonly det = signal<R>(null); readonly surveys = signal<string[]>([]);
@@ -167,7 +169,7 @@ export class ClientBoqsPage implements OnInit {
     } catch (err) { this.toast.show(errorMessage(err, 'تعذّر الحفظ')); } finally { this.busy.set(false); }
   }
   async cancel(b: R) {
-    const reason = prompt('سبب إلغاء المقايسة؟') ?? ''; if (reason.trim().length < 3) { this.toast.show('سبب الإلغاء إلزامي'); return; }
+    const reason = await this.ask.reason('إلغاء المقايسة'); if (!reason) return;
     this.busy.set(true);
     try { await firstValueFrom(this.http.post(`/api/v1/client-boqs/${b.id}/cancel`, { rev: b.rev, reason: reason.trim() }, idemKey())); this.toast.show('تم الإلغاء'); await this.open(b.id); await this.load(); }
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر الإلغاء')); } finally { this.busy.set(false); }

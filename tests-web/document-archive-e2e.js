@@ -35,7 +35,6 @@ function pdf(text) {
   }, [m, u, body || null, tok]);
   const shot = async (name) => { if (process.env.SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: path.join(process.env.SHOTS, name + '.png'), fullPage: !/modal/.test(name) }); } };
   const text = (sel) => page.innerText(sel);
-  page.on('dialog', (d) => { void d.accept(); });
 
   console.log('[الأرشيف] اللوحة');
   await page.goto(url + '/app/section/archive'); await page.waitForSelector('#sectionBoards [data-board="company.docs"] .hrh-num', { timeout: 20000 });

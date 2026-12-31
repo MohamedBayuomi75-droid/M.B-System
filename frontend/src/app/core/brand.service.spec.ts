@@ -1,3 +1,4 @@
+import { setIdentity } from './company-identity';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -8,7 +9,7 @@ describe('brand', () => {
     localStorage.removeItem('mb.company');
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
   });
-  afterEach(() => localStorage.removeItem('mb.company'));
+  afterEach(() => { localStorage.removeItem('mb.company'); setIdentity({}); });
 
   it('loads the company name, remembers it for the login page, and forgets it when emptied', async () => {
     const brand = TestBed.inject(BrandService);

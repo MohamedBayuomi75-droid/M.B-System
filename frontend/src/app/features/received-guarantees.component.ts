@@ -1,4 +1,5 @@
 import { HttpClient } from '@angular/common/http';
+import { AskService } from '../core/ask.service';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -115,6 +116,7 @@ const API = '/api/v1/received-guarantees';
 })
 export class ReceivedGuaranteesComponent implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly ask = inject(AskService);
   private readonly toast = new LegacyToast();
   readonly data = signal<R>(null); readonly o = signal<R>(null); readonly tr = signal<TreasuryOption[]>([]); readonly f = signal<R>(null); readonly act = signal<R>(null);
   readonly error = signal(''); readonly busy = signal(false); readonly q = signal(''); readonly status = signal('');
@@ -159,7 +161,7 @@ export class ReceivedGuaranteesComponent implements OnInit {
   }
   async decide(e: R, verb: 'approve' | 'reject' | 'cancel') {
     const body: R = { rev: e.rev };
-    if (verb !== 'approve') { const why = askReason(verb === 'reject' ? 'سبب الرفض؟' : 'سبب إلغاء الحركة؟'); if (why === null) return; body.reason = why; }
+    if (verb !== 'approve') { const why = await askReason(this.ask, verb === 'reject' ? 'رفض الحركة' : 'إلغاء الحركة'); if (why === null) return; body.reason = why; }
     await this.run(() => firstValueFrom(this.http.post(`/api/v1/guarantee-events/${e.id}/${verb}`, body, idem())), 'تم', 'العملية ماتمّتش');
   }
   /** إلغاء تسييل معتمد: قيد عكسي والخطاب يرجع ساري */
@@ -168,7 +170,7 @@ export class ReceivedGuaranteesComponent implements OnInit {
     if (!e?.can?.cancel) { this.toast.show('إلغاء حركة معتمدة محتاج صلاحية «إلغاء»'); return; }
     await this.decide(e, 'cancel');
   }
-  async cancel(g: R) { const reason = askReason('سبب إلغاء الخطاب؟'); if (reason === null) return; await this.run(() => firstValueFrom(this.http.post(`${API}/${g.id}/cancel`, { rev: g.rev, reason }, idem())), 'تم الإلغاء', 'تعذّر الإلغاء'); }
+  async cancel(g: R) { const reason = await askReason(this.ask, 'إلغاء خطاب الضمان'); if (reason === null) return; await this.run(() => firstValueFrom(this.http.post(`${API}/${g.id}/cancel`, { rev: g.rev, reason }, idem())), 'تم الإلغاء', 'تعذّر الإلغاء'); }
   toolsSpec = (): ToolsSpec => ({ title: 'خطابات الضمان الواردة', file: 'خطابات-الضمان-الواردة.xlsx', head: ['الكود', 'الطرف', 'النوع', 'المشروع', 'رقم الخطاب', 'البنك', 'المبلغ', 'الإصدار', 'الانتهاء', 'الحالة'], numCols: [6],
     rows: this.rows().map((g: R) => [g.code, g.partyName ?? '', g.type, g.projectName ?? '', g.letterNo ?? '', g.bank ?? '', g.amount, g.issueDate, g.expiryDate ?? '', g.effectiveStatus]) });
 }

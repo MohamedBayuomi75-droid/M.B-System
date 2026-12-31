@@ -1,4 +1,5 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { AskService } from '../core/ask.service';
 import { Component, computed, effect, inject, OnInit, signal } from '@angular/core';
 import { cancelWithReason } from '../core/cancel-posted';
 import { loadTreasuryOptions, TreasuryOption, treasuryText } from '../core/treasury-options';
@@ -202,6 +203,7 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
 })
 export class SupplierPaymentsPage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly ask = inject(AskService);
   private readonly session = inject(SessionService);
   private readonly toast = new LegacyToast();
   readonly canAdd = this.session.can('ledger.payments', 'add'); readonly canEdit = this.session.can('ledger.payments', 'edit'); readonly canDelete = this.session.can('ledger.payments', 'delete');
@@ -320,7 +322,7 @@ export class SupplierPaymentsPage implements OnInit {
     } catch (err) { this.error.set(errorMessage(err, 'تعذر الحفظ')); } finally { this.busy.set(false); }
   }
   async classify(p: Pay, direction: 'pay' | 'collect') {
-    if (!confirm(`تحديد اتجاه الدفعة #${p.paymentNo ?? ''} (${this.fmt(p.amount)}) كـ «${direction === 'pay' ? 'سداد (دائن)' : 'تحصيل (مدين)'}»؟ القرار بيتسجّل في التدقيق.`)) return;
+    if (!(await this.ask.confirm({ title: `الدفعة #${p.paymentNo ?? ''} «${direction === 'pay' ? 'سداد (دائن)' : 'تحصيل (مدين)'}»؟`, text: `قيمتها ${this.fmt(p.amount)} ج.م. القرار بيتسجّل في التدقيق.`, ok: 'تأكيد' }))) return;
     try { await firstValueFrom(this.http.patch(`/api/v1/supplier-payments/${p.id}/direction`, { rev: p.rev, direction })); this.toast.show('تم تحديد الاتجاه'); await this.load(); }
     catch (e) { this.error.set(errorMessage(e, 'تعذر الحفظ')); }
   }
@@ -334,7 +336,7 @@ export class SupplierPaymentsPage implements OnInit {
     const n = p.batch?.length ?? 1, posted = !!this.jstate()[p.id]?.journal;
     this.busy.set(true);
     try {
-      if (!(await cancelWithReason(this.http, `/api/v1/supplier-payments/${p.id}`, p.rev, `إلغاء الدفعة${n > 1 ? ` بكل بنودها (${n})` : ''}. اكتب سبب الإلغاء:`))) return;
+      if (!(await cancelWithReason(this.http, this.ask, `/api/v1/supplier-payments/${p.id}`, p.rev, 'إلغاء الدفعة', n > 1 ? 'الإلغاء بيشمل كل بنود الدفعة (' + n + ').' : undefined))) return;
       this.toast.show(posted ? 'اتلغت الدفعة وقيدها اتعكس' : 'اتلغت الدفعة');
       this.close(); await this.load(); void this.loadTreasuries();
     } catch (e) { this.toast.show(errorMessage(e, 'تعذر الإلغاء')); } finally { this.busy.set(false); }

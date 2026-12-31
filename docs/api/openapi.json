@@ -434,6 +434,57 @@
     ],
     "type": "object"
    },
+   "BankMatchDto": {
+    "properties": {
+     "lineIds": {
+      "description": "أرقام سطور القيود المرحّلة في حساب البنك",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "lineIds"
+    ],
+    "type": "object"
+   },
+   "BankStatementBalanceDto": {
+    "properties": {
+     "balance": {
+      "description": "ممكن يبقى بالسالب (سحب على المكشوف)",
+      "example": "1500.00",
+      "type": "string"
+     },
+     "date": {
+      "example": "2027-01-31",
+      "type": "string"
+     }
+    },
+    "required": [
+     "date",
+     "balance"
+    ],
+    "type": "object"
+   },
+   "BankUnmatchDto": {
+    "properties": {
+     "lineIds": {
+      "description": "أرقام سطور القيود المرحّلة في حساب البنك",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "lineIds"
+    ],
+    "type": "object"
+   },
    "BatchActionDto": {
     "properties": {
      "reason": {
@@ -21634,6 +21685,168 @@
     ]
    }
   },
+  "/api/v1/gl/bank-rec/{treasuryId}": {
+   "get": {
+    "operationId": "BankRecController_view",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "treasuryId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حركات البنك المرحّلة وحالة مطابقتها، ورصيد الكشف المحفوظ",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/bank-rec/{treasuryId}/balance": {
+   "post": {
+    "operationId": "BankRecController_balance",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "treasuryId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BankStatementBalanceDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "حفظ رصيد كشف البنك في يوم معيّن",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/bank-rec/{treasuryId}/match": {
+   "post": {
+    "operationId": "BankRecController_match",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "treasuryId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BankMatchDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "تعليم سطور إنها موجودة في كشف البنك (من غير أي تغيير في القيود)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/bank-rec/{treasuryId}/unmatch": {
+   "post": {
+    "operationId": "BankRecController_unmatch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "treasuryId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BankUnmatchDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "فك مطابقة سطور (المطابقة القديمة بتفضل في السجل)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
   "/api/v1/gl/cost-centers": {
    "get": {
     "operationId": "GlController_costCenters",
@@ -24572,7 +24785,7 @@
       "bearer": []
      }
     ],
-    "summary": "جرد جديد لمخزن — SC-سنة-nnnnn بدون فجوات، والكمية الدفترية بتتثبّت وقت الإنشاء",
+    "summary": "جرد جديد لمخزن — STK-سنة-nnnnn بدون فجوات، والكمية الدفترية بتتثبّت وقت الإنشاء",
     "tags": [
      "v1 inventory"
     ]
@@ -30281,6 +30494,35 @@
     ]
    }
   },
+  "/api/v1/supplier-invoices/tax-options": {
+   "get": {
+    "operationId": "SupplierInvoicesController_taxOptions",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "date",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "الشرائح المعتمدة المتاحة للفاتورة في تاريخها بأسمائها (ومنها 0%)",
+    "tags": [
+     "v1 supplier-invoices"
+    ]
+   }
+  },
   "/api/v1/supplier-invoices/tax-suggestion": {
    "get": {
     "operationId": "SupplierInvoicesController_taxSuggestion",
@@ -30312,6 +30554,22 @@
      {
       "in": "query",
       "name": "kind",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "vatCode",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "whtCode",
       "required": true,
       "schema": {
        "type": "string"

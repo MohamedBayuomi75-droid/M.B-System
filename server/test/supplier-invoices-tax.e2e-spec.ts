@@ -36,10 +36,29 @@ describe('supplier invoice VAT suggestion from approved rates', () => {
     expect((await sug(admin, 'date=2026-03-01&baseValue=200&kind=service').expect(200)).body.withheld).toBeNull(); // أقل من الحد الأدنى 300
   });
 
+  it('named slices: every approved code is offered (0% included) and the picked one is applied, in its own place only', async () => {
+    const approve = async (code: string, name: string, category: string, rate: string) => {
+      await t.http().post(`${TX}/codes`).set(bearer(admin)).send({ code, name, category }).expect(201);
+      const d = (await t.http().post(`${TX}/codes/${code}/versions`).set(bearer(admin)).send({ method: 'PERCENT', rate, base: 'NET_OF_DISCOUNT', appliesTo: ['supplier-invoice'], bearer: 'COUNTERPARTY', collector: 'COUNTERPARTY_CHARGES',
+        effectiveFrom: '2019-01-01', legalRef: 'مرجع اختباري', changeReason: 'اختبار' }).expect(201)).body;
+      await t.http().post(`${TX}/versions/${d.id}/submit`).set(bearer(admin)).expect(200);
+      await t.http().post(`${TX}/versions/${d.id}/approve`).set(bearer(approver.token)).send({ note: 'ok' }).expect(200);
+    };
+    await approve('T-EXEMPT', 'معفي', 'VAT', '0'); await approve('T-WHT-0', 'خصم معفي', 'WHT', '0'); await approve('T-WHT-5', 'خصم اختباري', 'WHT', '5');
+    const o = (await t.http().get('/api/v1/supplier-invoices/tax-options?date=2026-03-01').set(bearer(admin)).expect(200)).body;
+    expect(o.vat).toEqual([{ code: 'VAT-STD', name: 'ق.م', pct: '14.000000' }, { code: 'T-EXEMPT', name: 'معفي', pct: '0.000000' }]);
+    expect(o.wht.map((x: { code: string; pct: string }) => `${x.code} ${x.pct}`).sort()).toEqual(['T-WHT-0 0.000000', 'T-WHT-5 5.000000', 'WHT-SERV 3.000000']);
+    const r = (await sug(admin, 'date=2026-03-01&baseValue=1000&vatCode=T-EXEMPT&whtCode=T-WHT-5').expect(200)).body;
+    expect([r.vat.amount, r.withheld.amount]).toEqual(['0.000000', '50.000000']);
+    expect((await sug(admin, 'date=2026-03-01&baseValue=1000&vatCode=T-WHT-5').expect(200)).body).toEqual({ vat: null, withheld: null });
+    expect((await t.http().get('/api/v1/supplier-invoices/tax-options?date=bad').set(bearer(admin))).status).toBe(400);
+  });
+
   it('bad input is 400 and a user without invoice access is 403 first', async () => {
     expect((await sug(admin, 'date=bad&baseValue=1000')).status).toBe(400);
     expect((await sug(admin, 'date=2026-03-01&baseValue=1e9')).status).toBe(400);
     const none = await newUser(t, admin, 'inv_tax_none', 'custom', { pages: [] });
     expect((await sug(none.token, 'date=bad&baseValue=x')).status).toBe(403);
+    expect((await t.http().get('/api/v1/supplier-invoices/tax-options?date=bad').set(bearer(none.token))).status).toBe(403);
   });
 });

@@ -1,4 +1,5 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { AskService } from '../core/ask.service';
 import { Component, computed, ElementRef, inject, input, OnInit, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -236,6 +237,7 @@ const settled = (s: PathStep) => s.status === 'done' || s.status === 'skipped';
 })
 export class ProjectPathTrackComponent implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly ask = inject(AskService);
   readonly projectId = input.required<string>();
   readonly canEdit = input(false);
   /** بيتبعت بعد التحميل وبعد كل إجراء (الجدول الزمني وأرقام التنفيذ) */
@@ -269,7 +271,7 @@ export class ProjectPathTrackComponent implements OnInit {
   stageWaiting() { return this.stage().steps.filter((x) => x.status === 'review').length; }
   waiting() { return this.path()!.stages.flatMap((x) => x.steps).filter((x) => x.status === 'review').length; }
   currentInReview() { return this.path()!.stages.flatMap((x) => x.steps).some((x) => x.key === this.path()!.stepKey && x.status === 'review'); }
-  async returnDoc(k: string) { const reason = prompt('سبب الإرجاع (إلزامي)'); if (reason !== null) await this.act({ action: 'returnDoc', stepKey: k, reason }); }
+  async returnDoc(k: string) { const reason = await this.ask.reason('إرجاع المستند', { ok: 'إرجاع' }); if (reason) await this.act({ action: 'returnDoc', stepKey: k, reason }); }
   late() { return this.path()!.stages.flatMap((x) => x.steps).filter((x) => x.status === 'late').length; }
   isSettled = settled;
   doneCount = (x: PathStage) => x.steps.filter((y) => y.status === 'done').length;
@@ -339,7 +341,7 @@ export class ProjectPathTrackComponent implements OnInit {
   /** إعادة الفتح بترجّع كل اللي بعدها «لم تبدأ» (قاعدة القديمة) — نقول العدد قبل التنفيذ */
   async reopen(key: string) {
     const all = this.path()!.stages.flatMap((s) => s.steps), after = all.slice(all.findIndex((x) => x.key === key) + 1).filter(settled).length;
-    if (!after || confirm(`إعادة فتح الخطوة هتلغي إتمام/تخطي ${after} خطوة بعدها. تكمّل؟`)) await this.act({ action: 'reopen', stepKey: key });
+    if (!after || await this.ask.confirm({ title: 'إعادة فتح الخطوة؟', text: `ده هيلغي إتمام أو تخطي ${after} خطوة بعدها.`, ok: 'إعادة الفتح', danger: true })) await this.act({ action: 'reopen', stepKey: key });
   }
   async act(body: Record<string, unknown>): Promise<boolean> {
     if (this.busy()) return false;
@@ -375,7 +377,7 @@ export class ProjectPathTrackComponent implements OnInit {
     if (stepKey !== 'prelim_hand' && stepKey !== 'final_hand') return true;
     try {
       const r = await firstValueFrom(this.http.get<{ warning?: string | null }>('/api/v1/field-items/handover-check', { params: new HttpParams().set('projectId', this.projectId()).set('step', stepKey) }));
-      if (r.warning) return confirm(`${r.warning}\n\nتكمّل رغم التحذير؟`);
+      if (r.warning) return await this.ask.confirm({ title: 'تكمّل رغم التحذير؟', text: r.warning, ok: 'تكملة' });
     } catch { /* مفيش صلاحية على البنود: التحذير مش متاح */ }
     return true;
   }
@@ -392,7 +394,7 @@ export class ProjectPathTrackComponent implements OnInit {
   async accept(k: string) { if (!this.needsDoc(k)) await this.act({ action: 'accept', stepKey: k }); }
   async complete(k: string) { if (!this.needsDoc(k) && await this.handoverOk(k)) await this.act({ action: 'complete', stepKey: k }); }
   async advance() { if (!this.needsDoc(this.path()!.stepKey) && await this.handoverOk(this.path()!.stepKey)) await this.act({ action: 'advance' }); }
-  async skip(k: string) { const reason = prompt('سبب التخطي (إلزامي)'); if (reason !== null) await this.act({ action: 'skip', stepKey: k, reason }); }
-  async skipStage() { const reason = prompt('سبب تخطي المرحلة (إلزامي)'); if (reason !== null) await this.act({ action: 'skipStage', stageKey: this.stage().key, reason }); }
-  async reject(k: string) { const reason = prompt('سبب الرفض (إلزامي)'); if (reason !== null) await this.act({ action: 'reject', stepKey: k, reason }); }
+  async skip(k: string) { const reason = await this.ask.reason('تخطي الخطوة', { ok: 'تخطي' }); if (reason) await this.act({ action: 'skip', stepKey: k, reason }); }
+  async skipStage() { const reason = await this.ask.reason('تخطي المرحلة', { ok: 'تخطي' }); if (reason) await this.act({ action: 'skipStage', stageKey: this.stage().key, reason }); }
+  async reject(k: string) { const reason = await this.ask.reason('رفض الخطوة', { ok: 'رفض' }); if (reason) await this.act({ action: 'reject', stepKey: k, reason }); }
 }

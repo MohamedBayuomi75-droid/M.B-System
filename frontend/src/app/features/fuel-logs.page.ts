@@ -1,4 +1,5 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { AskService } from '../core/ask.service';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -109,6 +110,7 @@ export function mulDec(a: string, b: string): string {
 })
 export class FuelLogsPage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly ask = inject(AskService);
   private readonly session = inject(SessionService);
   readonly canFiles = this.session.can('equipment', 'edit') || this.session.can('drivers', 'edit');
   private readonly route = inject(ActivatedRoute);
@@ -171,7 +173,7 @@ export class FuelLogsPage implements OnInit {
     finally { this.busy.set(false); }
   }
   async del(x: R) {
-    if (!confirm('هل أنت متأكد من الحذف؟')) return;
+    if (!(await this.ask.confirm({ title: 'حذف سجل الوقود؟', text: `سجل يوم ${x.date ?? ''}`.trim(), ok: 'حذف', danger: true }))) return;
     this.busy.set(true);
     try { await firstValueFrom(this.http.delete(`/api/v1/fuel/${x.id}`)); this.toast.show('تم'); await this.load(); }
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر الحذف')); }

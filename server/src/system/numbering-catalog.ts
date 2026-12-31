@@ -35,7 +35,7 @@ export const NUMBER_SERIES: readonly NumberSeries[] = [
   y5('العملاء', 'خطابات الضمان الصادرة', 'GR', 'client-guarantee:{y}'), y5('العملاء', 'خطابات الضمان الواردة', 'RG', 'received-guarantee:{y}'), y5('العملاء', 'حركات خطابات الضمان', 'GE', 'guarantee-event:{y}'),
   y5('الموردين والمقاولين', 'فواتير الموردين', 'PI', 'supplier-invoice:{y}'), y5('الموردين والمقاولين', 'مرتجعات الموردين', 'PR', 'supplier-return:{y}'), y5('الموردين والمقاولين', 'مدفوعات الموردين', 'PV', 'supplier-payment:{y}'),
   y5('الموردين والمقاولين', 'مستخلصات التوريدات', 'TSE', 'supply-extract:{y}'), y5('الموردين والمقاولين', 'عقود المقاولين', 'SC', 'subcontractor-contract:{y}'), y5('الموردين والمقاولين', 'مستخلصات المقاولين', 'SCC', 'subcontractor-certificate:{y}'),
-  y5('الموردين والمقاولين', 'مدفوعات المقاولين', 'SCP', 'subcontractor-payment:{y}'), y5('الموردين والمقاولين', 'جرد المخازن', 'SC', 'stock-count:{y}'),
+  y5('الموردين والمقاولين', 'مدفوعات المقاولين', 'SCP', 'subcontractor-payment:{y}'), y5('الموردين والمقاولين', 'جرد المخازن', 'STK', 'stock-count:{y}'),
   ...KINDS.map((k): NumberSeries => ({ group: 'السلامة والجودة', label: k.label, pattern: `${k.prefix}-YYYY-#####`, example: numberOf(k.code, Y, 1), gapless: true, scope: `safety.${k.code}.{y}` })),
   ...DOC_PREFIXES.map((p): NumberSeries => ({ group: 'مستندات الأرشيف', label: `أرشيف ${ARCHIVE_LABEL[p]}`, pattern: `${p}-YYYY-######`, example: formatDocNo(p, Y, 1), gapless: true, scope: docScope(p, '{y}') })),
 ];

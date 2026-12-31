@@ -24,7 +24,7 @@ describe('reportDocHtml', () => {
 
 describe('brandHeaderHtml', () => {
   it('shows logo, company name and the system name; escapes the name', () => {
-    const h = brandHeaderHtml('شركة <b>النور</b>', 'http://x/api/v1/brand/logo');
+    const h = brandHeaderHtml('شركة <b>النور</b>', 'http://x/api/v1/brand/logo', {});
     expect(h).toContain('src="http://x/api/v1/brand/logo"');
     expect(h).toContain('&lt;b&gt;النور&lt;/b&gt;');
     expect(h).not.toContain('<b>النور');

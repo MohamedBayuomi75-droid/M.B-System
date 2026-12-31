@@ -4,6 +4,7 @@
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
 const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { answer } = require(path.join(__dirname, 'lib/ask'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9, projects: [{ id: 'pA', code: 'PRJ-001', name: 'مشروع الشروق', status: 'active' }] };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -106,7 +107,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   await page.click('#btnPayAsset'); await page.waitForSelector('#apModal'); await page.fill('#apAmount', '99999'); await pick('apTr', 'بنك تجريبي'); await page.click('#btnSaveAp'); await page.waitForFunction(() => /أكبر من المتبقي/.test(document.body.innerText)); ok(await page.isVisible('#apModal'), 'تجاوز المتبقي مرفوض');
   { const i = errors.findIndex((e) => /status of 400/.test(e)); if (i >= 0) errors.splice(i, 1); } // الرفض المقصود فوق
   await page.fill('#apAmount', '500'); await page.click('#btnSaveAp'); await page.waitForSelector('#apModal', { state: 'detached' }); await has('#faPays', 'بانتظار الاعتماد');
-  page.once('dialog', (d) => d.accept('تجربة إلغاء')); await page.click('#faPays .ap-cancel'); await has('#faPays', 'ملغي'); await page.click('#faView .modal-close');
+  void answer(page, 'تجربة إلغاء'); await page.click('#faPays .ap-cancel'); await has('#faPays', 'ملغي'); await page.click('#faView .modal-close');
   await has('#dueTable', '10,000.00'); await has('#payTable', 'معتمد');
 
   if (process.env.OUT) for (const t of ['assets', 'issued', 'received']) { await page.click('#assetsTab-' + t); await page.waitForTimeout(1200); await page.screenshot({ path: path.join(process.env.OUT, `hub-${t}.png`), fullPage: true }); }

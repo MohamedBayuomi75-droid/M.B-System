@@ -1,4 +1,5 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { AskService } from '../core/ask.service';
 import { computed, Directive, inject, OnInit, signal } from '@angular/core';
 import { treasuryText } from '../core/treasury-options';
 import { fmtDate, fmtStamp } from '../core/legacy-format';
@@ -277,6 +278,7 @@ export const GL_MODALS = `
 @Directive()
 export abstract class AccountingBase implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly ask = inject(AskService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   readonly session = inject(SessionService);
@@ -429,8 +431,8 @@ export abstract class AccountingBase implements OnInit {
       : firstValueFrom(this.http.post('/api/v1/gl/accounts', { code: e.code, name: e.name, parentId: e.parentId || undefined, type: e.parentId ? undefined : e.type || undefined, requiresCostCenter: e.requiresCostCenter, description: e.description }, this.headers())),
     e.id ? 'تم التعديل' : 'اتضاف الحساب');
   }
-  deleteAccount(r: P) {
-    if (!confirm(`مسح الحساب ${r.code} — ${r.name}؟`)) return;
+  async deleteAccount(r: P) {
+    if (!(await this.ask.confirm({ title: `حذف الحساب «${r.name}»؟`, text: `كوده ${r.code}. الحساب اللي عليه قيود السيرفر بيرفض حذفه.`, ok: 'حذف', danger: true }))) return;
     return this.run(() => firstValueFrom(this.http.delete(`/api/v1/gl/accounts/${encodeURIComponent(r.id)}`)), 'اتمسح الحساب');
   }
 

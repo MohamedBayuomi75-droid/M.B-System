@@ -4,6 +4,7 @@
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
 const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { answerAll } = require(path.join(__dirname, 'lib/ask'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -18,7 +19,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
     let j = null; try { j = await res.json(); } catch (e) { /* */ } return { status: res.status, body: j };
   }, [m, u, body || null, tok]);
   eq((await api('POST', '/api/sync', { changes: [{ collection: 'projects', id: 'pt1', op: 'upsert', baseRev: 0, set: { id: 'pt1', code: 'PRJ-001', name: 'مشروع المسار', status: 'الدراسة والتخطيط' } }] })).status, 200, 'بذر المشروع');
-  page.on('dialog', (d) => { if (d.type() === 'prompt') void d.accept('سبب تجريبي'); else void d.accept(); });
+  await answerAll(page);
 
   console.log('[#14] المسار من صفحة تفاصيل المشروع (زرار 🧭 اتشال من القايمة)');
   await page.goto(url + '/app/projects'); await page.waitForSelector('.btn-view-proj', { timeout: 20000 });

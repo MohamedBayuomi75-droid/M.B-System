@@ -1,4 +1,5 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { AskService } from '../core/ask.service';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -86,6 +87,7 @@ const PAGE = 50;
 })
 export class TransfersPage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly ask = inject(AskService);
   private readonly session = inject(SessionService);
   readonly canFiles = this.session.can('transfers', 'edit');
   private readonly toast = new LegacyToast();
@@ -129,7 +131,7 @@ export class TransfersPage implements OnInit {
     finally { this.busy.set(false); }
   }
   async del(t: R) {
-    if (!confirm('هل أنت متأكد من الحذف؟')) return;
+    if (!(await this.ask.confirm({ title: 'حذف حركة النقل؟', text: 'مش هتظهر في السجل ولا التقارير.', ok: 'حذف', danger: true }))) return;
     this.busy.set(true);
     try { await firstValueFrom(this.http.delete(`/api/v1/transfers/${t.id}`)); this.toast.show('تم الحذف'); await this.load(); }
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر الحذف')); }

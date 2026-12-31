@@ -707,7 +707,10 @@ html:has(.lx .modal-overlay) body { padding-inline: 0 !important; padding-right:
   .lx .inv-lines .inv-item-del { width: 34px; height: 34px; min-height: 0; padding: 0; justify-content: center; }
   .lx .inv-sug { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: var(--ink-soft); }
   .lx .inv-sug > i { width: 1px; height: 22px; background: var(--line); }
-  .lx .inv-sug .mbx { width: 150px; }
+  .lx .inv-sug .mbx { width: 230px; }
+  .lx app-tax-slice { display: block; min-width: 0; }
+  .lx-root .lx .shell-body .modal label:has(> app-tax-slice) { align-self: start; }
+  .lx-root .lx .shell-body .modal label app-tax-slice > .mbx { width: 100%; }
   .lx #invTable td { vertical-align: middle; }
   .lx #invTable td:first-child { min-width: 128px; white-space: nowrap; }
   .lx #invTable .inv-desc { min-width: 200px; max-width: 280px; white-space: pre-line; line-height: 1.55; }

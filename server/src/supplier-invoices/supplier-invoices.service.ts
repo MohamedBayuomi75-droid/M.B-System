@@ -53,7 +53,7 @@ export class SupplierInvoicesService {
   constructor(private readonly repo: SupplierInvoicesRepository, private readonly data: DataService, private readonly numbering: NumberingService, private readonly partyStatus: PartyStatusService, private readonly taxes: TaxesService) {}
 
   /** اقتراح ق.م من النسبة المعتمدة (VAT-STD) على قيمة الفاتورة بعد الخصم التجاري — null لو مفيش نسبة معتمدة سارية في التاريخ ده */
-  async taxSuggestion(u: AuthUser, date: string, baseValue: string, discountRate?: string, kind?: string) {
+  async taxSuggestion(u: AuthUser, date: string, baseValue: string, discountRate?: string, kind?: string, picked: { vatCode?: string; whtCode?: string } = {}) {
     this.assertView(u);
     const okDate = /^\d{4}-\d{2}-\d{2}$/.test(date || '');
     const okNum = (v?: string) => !!v && /^\d{1,14}(\.\d{1,6})?$/.test(v);
@@ -68,7 +68,18 @@ export class SupplierInvoicesService {
     };
     // الخصم تحت الحساب حسب نوع التعامل: توريدات 1%، خدمات 3%، أتعاب وعمولات 5% (النسب من المعتمد، مش من الكود)
     const whtCode = { goods: 'WHT-CONTR', service: 'WHT-SERV', fees: 'WHT-COMM' }[kind ?? ''] ?? null;
+    if (picked.vatCode || picked.whtCode) { // شريحة مختارة بالاسم: لازم تبقى من المعتمد المتاح للفواتير وفي مكانها (ضريبة أو خصم)
+      const o = await this.taxes.options('supplier-invoice', date), has = (list: { code: string }[], c?: string) => (c && list.some((x) => x.code === c) ? c : null);
+      const vat = has(o.vat, picked.vatCode), wht = has(o.wht, picked.whtCode);
+      return { vat: vat ? await one(vat) : null, withheld: wht ? await one(wht) : null };
+    }
     return { vat: await one('VAT-STD'), withheld: whtCode ? await one(whtCode) : null };
+  }
+  /** الشرائح المعتمدة المتاحة لفاتورة المورد في تاريخها، بأسمائها */
+  async taxOptions(u: AuthUser, date: string) {
+    this.assertView(u);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) throw new BadRequestException({ statusCode: 400, code: 'BAD_INPUT', message: 'التاريخ لازم يكون صح' });
+    return this.taxes.options('supplier-invoice', date);
   }
 
   private assertView(u: AuthUser) {

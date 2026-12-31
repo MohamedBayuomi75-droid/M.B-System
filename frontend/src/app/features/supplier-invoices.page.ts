@@ -1,4 +1,5 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { sliceLabel, TaxSlice, TaxSliceComponent } from './tax-slice.component';
 import { ChangeDetectorRef, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MbSelectComponent, MbOption } from './mb-select.component';
@@ -42,7 +43,7 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
  */
 @Component({
   selector: 'app-supplier-invoices',
-  imports: [FormsModule, RouterLink, PageToolsComponent, AttachmentsPanelComponent, RecordFilesComponent, MbSelectComponent],
+  imports: [TaxSliceComponent, FormsModule, RouterLink, PageToolsComponent, AttachmentsPanelComponent, RecordFilesComponent, MbSelectComponent],
   template: `
     <div class="page">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
@@ -159,7 +160,7 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
             <div class="field"><label>رقم التسجيل الضريبي</label><input id="inv_taxid_display" [value]="sup()?.taxId ?? ''" disabled /></div>
             <div class="field"><label>السجل التجاري</label><input id="inv_commreg_display" [value]="sup()?.commercialReg ?? ''" disabled /></div>
             <div class="field"><label>رقم الفاتورة *</label><input id="inv_number" [(ngModel)]="e.invoiceNo" /></div>
-            <div class="field"><label>تاريخ التعامل</label><input type="date" id="inv_date" [(ngModel)]="e.date" /></div>
+            <div class="field"><label>تاريخ التعامل</label><input type="date" id="inv_date" [(ngModel)]="e.date" (ngModelChange)="loadSlices($event)" /></div>
             @if (!e.isReturn) { <div class="field" id="inv_dueDateWrap"><label>تاريخ الاستحقاق</label><input type="date" id="inv_dueDate" [(ngModel)]="e.dueDate" title="لو فاضي هيتحسب تلقائي = تاريخ الفاتورة + 30 يوم" /></div> }
           </div>
           <div class="form-grid" style="margin-top:14px;">
@@ -203,7 +204,7 @@ const EMPTY_FILTERS = { q: '', supplierId: '', category: '', project: '', year: 
             <div class="field"><label>حالة المبلغ المخصوم</label>
               <select id="inv_withheldStatus" [(ngModel)]="e.withheldStatus"><option value="unpaid">لم يتم الدفع للضرائب</option><option value="paid">تم الدفع للضرائب</option></select></div>
           </div>
-          <div class="inv-sug"><span>اقتراح من النسب المعتمدة:</span><button type="button" class="btn btn-outline btn-sm" id="inv_vatSuggest" (click)="suggestVat()">ضريبة القيمة المضافة</button><i></i><select id="inv_whKind" aria-label="نوع التعامل للخصم" [(ngModel)]="whKind"><option value="goods">توريدات</option><option value="service">خدمات</option><option value="fees">أتعاب وعمولات</option></select><button type="button" class="btn btn-outline btn-sm" id="inv_whSuggest" (click)="suggestVat(true)">المبلغ المخصوم</button></div>
+          <div class="inv-sug"><span>اقتراح من النسب المعتمدة:</span><app-tax-slice inputId="inv_vatPick" label="شريحة ضريبة القيمة المضافة" empty="ضريبة القيمة المضافة..." [none]="e.date ? undefined : 'اكتب التاريخ الأول'" [options]="slices().vat" (picked)="applySlice($event, false)" /><i></i><app-tax-slice inputId="inv_whPick" label="شريحة الخصم تحت الحساب" empty="الخصم تحت الحساب..." [none]="e.date ? undefined : 'اكتب التاريخ الأول'" [options]="slices().wht" (picked)="applySlice($event, true)" /></div>
           <div class="form-grid" style="margin-top:14px;">
             <div class="field"><label>إجمالي الفاتورة</label><input type="text" dir="ltr" id="inv_totalInvoice" [value]="calcTotal()" placeholder="يُحسب تلقائياً" readonly style="background:var(--paper-2);font-weight:800;text-align:right;" /></div>
             <div class="field"><label>صافي الفاتورة</label><input type="text" dir="ltr" id="inv_netInvoice" [value]="calcNet()" placeholder="يُحسب تلقائياً" readonly style="background:var(--paper-2);font-weight:800;text-align:right;" /></div>
@@ -403,7 +404,7 @@ export class SupplierInvoicesPage implements OnInit {
     this.e['toStock'] = r ? !!r.toStock : true;
     this.items = this.splitItems(r ?? undefined);
     this.whManual = !!r; this.error.set(''); this.modal.set('edit');
-    void this.loadLinkable();
+    void this.loadLinkable(); void this.loadSlices(this.e['date']);
   }
   copyAsNew(v: Inv) { this.openEdit({ ...v, id: '', rev: 0, invoiceNo: '', internalNo: undefined, attachments: [] } as Inv, v.isReturn); this.e['id'] = undefined; this.e['internalNo'] = undefined; this.e['linkedInvoiceId'] = ''; }
   onReturnToggle() { if (!this.e['isReturn']) this.e['linkedInvoiceId'] = ''; void this.loadLinkable(); }
@@ -421,23 +422,26 @@ export class SupplierInvoicesPage implements OnInit {
     const full = (Number(plain(this.e['baseValue'])) || 0) + (Number(plain(this.e['vat'])) || 0) + (Number(plain(this.e['stampDuty'])) || 0) - (Number(plain(this.e['withheld'])) || 0) >= Number(inv.netInvoice || 0) - 0.02;
     return full ? 'مرتجع كامل: الفاتورة الأصلية هتتلغي (أثرها المالي صفر).' : 'مرتجع جزئي: الفاتورة الأصلية هتفضل، ولو عليها خصم هيتميّز «إشعار بعد مرتجع».';
   }
-  /** suggestWithheld: النسبة × القيمة ÷ 100 بتتحط في المخصوم، إلا لو المستخدم عدّله يدويًا بعد النسبة */
-  /** ق.م من النسبة المعتمدة في الضرائب (VAT-STD) — مفيش نسبة معتمدة = إدخال يدوي */
-  whKind = 'goods';
-  async suggestVat(withWht = false) {
+  /** الشرائح المعتمدة المتاحة في تاريخ الفاتورة، بأسمائها من «الضرائب والاستقطاعات» */
+  readonly slices = signal<{ vat: TaxSlice[]; wht: TaxSlice[] }>({ vat: [], wht: [] });
+  async loadSlices(date: unknown) {
+    this.slices.set({ vat: [], wht: [] });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date ?? ''))) return;
+    try { const r = await firstValueFrom(this.http.get<{ vat: TaxSlice[]; wht: TaxSlice[] }>('/api/v1/supplier-invoices/tax-options', { params: { date: String(date) } })); if (this.e['date'] === date) this.slices.set(r); } catch { /* من غير شرائح: الإدخال يدوي */ }
+  }
+  /** المبلغ بيتحسب في السيرفر من النسبة المعتمدة؛ الـ 0% بتكتب صفر */
+  async applySlice(s: TaxSlice, wht: boolean) {
     const date = String(this.e['date'] || ''); const base = String(plain(this.e['baseValue']) || '');
     if (!date || !base) { this.toast.show('اكتب التاريخ والقيمة الأول'); return; }
     try {
       type L = { amount: string; rate: string } | null;
-      const r = await firstValueFrom(this.http.get<{ vat: L; withheld?: L }>('/api/v1/supplier-invoices/tax-suggestion', { params: withWht ? { date, baseValue: base, kind: this.whKind } : { date, baseValue: base } }));
-      if (withWht) {
-        if (!r.withheld) { this.toast.show('مفيش نسبة خصم معتمدة للنوع ده (أو القيمة تحت الحد الأدنى) — اكتبها يدوي'); return; }
-        this.e['withheld'] = String(Number(r.withheld.amount)); this.whManual = true; this.cdr.markForCheck(); this.toast.show('اتحسب الخصم بنسبة ' + Number(r.withheld.rate) + '%'); return;
-      }
-      if (!r.vat) { this.toast.show('مفيش نسبة ق.م معتمدة سارية في التاريخ ده — اكتبها يدوي'); return; }
-      this.e['vat'] = String(Number(r.vat.amount)); this.cdr.markForCheck(); this.toast.show('اتحسبت ق.م بنسبة ' + Number(r.vat.rate) + '%');
-    } catch { this.toast.show('تعذّر جلب النسبة — اكتبها يدوي'); }
+      const r = await firstValueFrom(this.http.get<{ vat: L; withheld: L }>('/api/v1/supplier-invoices/tax-suggestion', { params: { date, baseValue: base, [wht ? 'whtCode' : 'vatCode']: s.code } })), l = wht ? r.withheld : r.vat;
+      if (!l) { this.toast.show('القيمة تحت الحد الأدنى للشريحة دي — اكتب المبلغ يدوي'); return; }
+      this.e[wht ? 'withheld' : 'vat'] = l.amount.replace(/\.?0+$/, ''); if (wht) this.whManual = true;
+      this.cdr.markForCheck(); this.toast.show(`اتحسبت ${sliceLabel(s)}`);
+    } catch { this.toast.show('تعذّر حساب الشريحة — اكتب المبلغ يدوي'); }
   }
+  /** suggestWithheld: النسبة × القيمة ÷ 100 بتتحط في المخصوم، إلا لو المستخدم عدّله يدويًا بعد النسبة */
   suggestWithheld(force: boolean) {
     if (!force && this.whManual) return;
     const dr = Number(plain(this.e['discountRate'])) || 0;

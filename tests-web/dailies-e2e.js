@@ -7,6 +7,7 @@
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
 const { baseUser, eq: eqStrict, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
+const { answer } = require(path.join(__dirname, 'lib/ask'));
 const ANY = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 'ANY' : ANY), apply: () => ANY });
 const eq = (a, b, msg) => (b === ANY ? ok(a !== undefined && a !== null && JSON.stringify(a) !== '[]', msg) : eqStrict(a, b, msg));
 
@@ -187,7 +188,7 @@ const attModalOf = () => {
   console.log('[المراجعة] DEC-0133');
   await page.click('#btnDlReview'); await page.waitForSelector('#dlReviewTable'); await settle(300);
   eq(await page.evaluate(() => [...document.querySelectorAll('#dlReviewTable tbody tr')].map((tr) => tr.getAttribute('data-id'))), ['a8'], 'قايمة المراجعة: الحالة المش معروفة');
-  page.once('dialog', (d) => d.accept());
+  void answer(page);
   eq(await after(/\/a8\/review$/, 'POST', () => page.click('#dlReviewTable .btn-rv-count')), 200, 'قرار «تتحسب»');
   await settle(400);
   ok(/تتحسب/.test(await page.innerText('#dlReviewTable')), 'القرار ظاهر في القايمة');

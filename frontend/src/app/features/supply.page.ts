@@ -1,4 +1,5 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { AskService } from '../core/ask.service';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -103,6 +104,7 @@ const money = (v: unknown) => Number(v || 0).toLocaleString('en-US', { minimumFr
 })
 export class SupplyPage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly ask = inject(AskService);
   private readonly session = inject(SessionService);
   readonly error = signal(''); readonly done = signal(''); readonly saving = signal(false);
   readonly prices = signal<P[]>([]); readonly extracts = signal<P[]>([]); readonly opts = signal<P>(null); readonly unbilled = signal<P>(null);
@@ -149,9 +151,8 @@ export class SupplyPage implements OnInit {
     }, 'تعذّر إنشاء المستخلص');
   }
   approve(x: P) { return this.run(async () => { await firstValueFrom(this.http.post(`${API}/extracts/${x.id}/approve`, {}, this.idem())); this.done.set(`اتعتمد المستخلص ${x.code}`); await this.load(); }, 'تعذّر الاعتماد'); }
-  cancel(x: P) {
-    const reason = window.prompt('سبب إلغاء المستخلص (3 حروف على الأقل)') ?? '';
-    if (reason.trim().length < 3) return Promise.resolve();
+  async cancel(x: P) {
+    const reason = await this.ask.reason('إلغاء المستخلص'); if (!reason) return;
     return this.run(async () => { await firstValueFrom(this.http.post(`${API}/extracts/${x.id}/cancel`, { reason }, this.idem())); this.done.set(`اتلغى المستخلص ${x.code}`); await this.load(); }, 'تعذّر الإلغاء');
   }
 }

@@ -4,6 +4,7 @@
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
 const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
+const { answer } = require(path.join(__dirname, 'lib/ask'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -42,11 +43,11 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   eq(await num('#crmActTotal'), '1', 'نشاط واحد'); eq(await num('#crmActDue'), '1', 'متابعة مستحقة');
   await page.click('.btn-act-done'); await settle(700);
   eq(await num('#crmActDue'), '0', 'المتابعة اتعلّمت منجزة');
-  page.once('dialog', (d) => d.accept('تسجيل بالغلط'));
+  void answer(page, 'تسجيل بالغلط');
   await page.click('.btn-act-cancel'); await settle(700);
   eq(await num('#crmActTotal'), '0', 'الإلغاء بسبب شال النشاط من القايمة');
   await page.click('#crmTabOpps'); await page.waitForSelector('#crmOppTable'); await settle(400);
-  page.once('dialog', (d) => d.accept('مكررة'));
+  void answer(page, 'مكررة');
   await page.click('.btn-opp-cancel'); await settle(700);
   eq((await page.$$('#crmOppTable tbody tr[data-opp]')).length, 0, 'الفرصة الملغية اختفت (مفيش حذف)');
   const keep = await api('GET', '/api/v1/client-crm/opportunities');

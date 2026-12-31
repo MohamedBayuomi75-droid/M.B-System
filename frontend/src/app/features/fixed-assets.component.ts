@@ -1,4 +1,5 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { AskService } from '../core/ask.service';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -245,6 +246,7 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
 })
 export class FixedAssetsComponent implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly ask = inject(AskService);
   private readonly route = inject(ActivatedRoute);
   private readonly toast = new LegacyToast();
   readonly API = API;
@@ -305,7 +307,7 @@ export class FixedAssetsComponent implements OnInit {
   async show(id: string) { try { this.x.set(await this.get(`${API}/${id}`)); } catch (err) { this.toast.show(errorMessage(err, 'تعذر فتح الأصل')); } }
   async decide(url: string, r: R, verb: 'approve' | 'reject' | 'cancel') {
     const body: R = { rev: r.rev };
-    if (verb !== 'approve') { const why = askReason(verb === 'reject' ? 'سبب الرفض؟' : 'سبب الإلغاء؟'); if (why === null) return; body.reason = why; }
+    if (verb !== 'approve') { const why = await askReason(this.ask, verb === 'reject' ? 'رفض المستند' : 'إلغاء المستند'); if (why === null) return; body.reason = why; }
     await this.act(() => firstValueFrom(this.http.post(`${url}/${verb}`, body, idem())), { approve: 'تم الاعتماد', reject: 'تم الرفض', cancel: 'تم الإلغاء' }[verb], 'العملية ماتمّتش');
   }
 

@@ -42,6 +42,9 @@ export function compactMoneyText(text: string): string | null {
   return pre + (arabic ? toAr(out) : out) + post;
 }
 
+/** جداول اختيار الصفوف. الجدول اللي علامته بتتحفظ في السيرفر (data-saved) مش اختيار، فمالوش شريط «إلغاء التحديد» */
+const PICKS = '.lx table:not([data-saved])';
+
 @Injectable({ providedIn: 'root' })
 export class UiEnhancer {
   readonly compactMoney = signal(this.read('uiCompactMoney') === '1');
@@ -78,16 +81,16 @@ export class UiEnhancer {
       const el = e.target as HTMLInputElement; if (!el.dataset?.['num']) return;
       const v = toLatin(el.value).replace(/[٫]/g, '.').replace(/[^\d.\-]/g, ''); if (v !== el.value) el.value = v; // قبل ما Angular يقرا القيمة
     }, true);
-    document.addEventListener('change', (e) => { if ((e.target as HTMLElement)?.matches?.('.lx table input[type="checkbox"]')) this.selBar(); });
+    document.addEventListener('change', (e) => { if ((e.target as HTMLElement)?.matches?.(`${PICKS} input[type="checkbox"]`)) this.selBar(); });
   }
   // شريط «تم تحديد N» (عرض بس): بيعدّ النقط المفعّلة في صفوف الجداول، وزرار «إلغاء التحديد» بيطفيها بضغطة حقيقية عشان Angular يعرف
   private bar?: HTMLElement;
   private selBar() {
-    const on = Array.from(document.querySelectorAll<HTMLInputElement>('.lx table tbody input[type="checkbox"]:checked'));
+    const on = Array.from(document.querySelectorAll<HTMLInputElement>(`${PICKS} tbody input[type="checkbox"]:checked`));
     if (!this.bar) {
       const b = document.createElement('div'); b.className = 'mb-selbar'; b.setAttribute('role', 'status');
       b.innerHTML = '<span class="mb-n"></span><button type="button">إلغاء التحديد</button>';
-      b.querySelector('button')!.addEventListener('click', () => { Array.from(document.querySelectorAll<HTMLInputElement>('.lx table input[type="checkbox"]:checked')).forEach((c) => c.click()); });
+      b.querySelector('button')!.addEventListener('click', () => { Array.from(document.querySelectorAll<HTMLInputElement>(`${PICKS} input[type="checkbox"]:checked`)).forEach((c) => c.click()); });
       document.body.appendChild(b); this.bar = b;
     }
     this.bar.querySelector('.mb-n')!.textContent = 'تم تحديد ' + on.length;

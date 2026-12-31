@@ -1,4 +1,5 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { AskService } from '../core/ask.service';
 import { Component, computed, EventEmitter, inject, Input, OnInit, Output, signal } from '@angular/core';
 import { loadTreasuryOptions, TreasuryOption, treasuryText } from '../core/treasury-options';
 import { fmtDate } from '../core/legacy-format';
@@ -72,6 +73,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
 })
 export class RevenueOtherComponent implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly ask = inject(AskService);
   private readonly session = inject(SessionService);
 
   @Input() projects: Named[] = [];
@@ -134,8 +136,7 @@ export class RevenueOtherComponent implements OnInit {
   }
 
   async cancel(r: Invoice): Promise<void> {
-    const reason = window.prompt('سبب الإلغاء');
-    if (!reason?.trim()) return;
+    const reason = await this.ask.reason('إلغاء الفاتورة'); if (!reason) return;
     await this.run(() => firstValueFrom(this.http.post(`/api/v1/revenue-invoices/${r.id}/cancel`, { rev: r.rev, reason: reason.trim() }, this.idem())));
   }
 

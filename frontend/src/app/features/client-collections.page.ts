@@ -1,4 +1,5 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { AskService } from '../core/ask.service';
 import { Component, effect, inject, OnInit, signal, viewChild } from '@angular/core';
 import { treasuryText } from '../core/treasury-options';
 import { FormsModule } from '@angular/forms';
@@ -97,6 +98,7 @@ const API = '/api/v1/client-collections';
 })
 export class ClientCollectionsPage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly ask = inject(AskService);
   private readonly toast = new LegacyToast();
   /** حالة القيد المحاسبي لكل تحصيل (العمود اختياري: فاضي لو مفيش صلاحية ترحيل) */
   readonly jstate = signal<Record<string, JournalState>>({});
@@ -153,8 +155,7 @@ export class ClientCollectionsPage implements OnInit {
     finally { this.busy.set(false); }
   }
   async cancel(c: R) {
-    const reason = prompt('سبب إلغاء التحصيل؟') ?? '';
-    if (!reason.trim()) { this.toast.show('سبب الإلغاء إلزامي'); return; }
+    const reason = await this.ask.reason('إلغاء التحصيل'); if (!reason) return;
     this.busy.set(true);
     try { await firstValueFrom(this.http.post(`${API}/${c.id}/cancel`, { reason: reason.trim() }, key())); this.toast.show('تم الإلغاء'); this.o.set(await firstValueFrom(this.http.get<R>(`${API}/options`))); await this.load(); }
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر الإلغاء')); }

@@ -4,11 +4,12 @@
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
 const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { answerAll } = require(path.join(__dirname, 'lib/ask'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
   const settle = (ms = 600) => page.waitForTimeout(ms);
-  page.on('dialog', (d) => { void d.accept(d.type() === 'prompt' ? 'السعر' : undefined); });
+  await answerAll(page);
   let tok = await page.evaluate(() => WebSession.token());
   page.on('request', (r) => { const h = r.headers().authorization; if (h && !r.headers()['x-e2e'] && /\/api\//.test(r.url()) && h.startsWith('Bearer ')) tok = h.slice(7); });
   const api = (m, u, body) => page.evaluate(async ([m, u, body, tok]) => {

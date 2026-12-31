@@ -1,3 +1,4 @@
+import type { AskService } from '../core/ask.service';
 import { HttpHeaders } from '@angular/common/http';
 import { fmtDate } from '../core/legacy-format';
 import { formatCost } from '../core/money';
@@ -27,4 +28,4 @@ export const beforeOpeningText = (opening: string | null | undefined, date: stri
 /** العدد مع «أصل» بصيغته الصح */
 export const assetsText = (n: number): string => (n === 1 ? 'أصل واحد' : n === 2 ? 'أصلين' : n % 100 >= 3 && n % 100 <= 10 ? `${n} أصول` : `${n} أصل`);
 /** سبب إلزامي (رفض أو إلغاء)؛ null = المستخدم رجع */
-export const askReason = (what: string): string | null => { const r = prompt(what); return r === null ? null : r.trim(); };
+export const askReason = (ask: AskService, title: string): Promise<string | null> => ask.reason(title);

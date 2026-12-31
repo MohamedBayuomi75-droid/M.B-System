@@ -57,17 +57,19 @@ export class SubcontractorsService implements OnModuleInit {
   private static readonly VAT_CODES = ['VAT-CONSTR-NEW', 'VAT-CONSTR-TRANS', 'SCH-CONSTR'];
   /** النسب المعتمدة السارية على تاريخ المستخلص (ق.م حسب تاريخ العقد، والخصم تحت الحساب) — null لو مفيش */
   private async engine(contract: ContractRow, date: string) {
-    const [vat, wht] = await Promise.all([
+    const [vat, wht, options] = await Promise.all([
       this.taxes.effectivePct('subcontractor-certificate', date, SubcontractorsService.VAT_CODES, { contractDate: contract.contract_date }),
       this.taxes.effectivePct('subcontractor-certificate', date, ['WHT-CONTR']),
+      this.taxes.options('subcontractor-certificate', date, { contractDate: contract.contract_date }),
     ]);
-    return { vat, wht };
+    const list = (a: { pct: string }[], x: { pct: string } | null) => [...a.map((s) => s.pct), ...(x ? [x.pct] : [])];
+    return { vat, wht, options, approved: { vat: list(options.vat, vat), wht: list(options.wht, wht) } };
   }
   async taxSuggestion(u: AuthUser, contractId: string, date: string) {
     const contract = await this.mustContract(u, contractId);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) throw new BadRequestException(err(400, 'BAD_DATE', 'التاريخ مش صح'));
     const e = await this.engine(contract, date);
-    return { vatPct: e.vat?.pct ?? null, vatCode: e.vat?.code ?? null, whtPct: e.wht?.pct ?? null, whtCode: e.wht?.code ?? null };
+    return { vatPct: e.vat?.pct ?? null, vatCode: e.vat?.code ?? null, whtPct: e.wht?.pct ?? null, whtCode: e.wht?.code ?? null, vatOptions: e.options.vat, whtOptions: e.options.wht };
   }
 
   onModuleInit() {
@@ -231,7 +233,7 @@ export class SubcontractorsService implements OnModuleInit {
     return { ...this.certDto(c), lines };
   }
   /** الكميات على بنود العقد ← سطور محسوبة وإجماليات (بيرفض تعدي كمية العقد) */
-  private async build(em: Tx, contract: ContractRow, input: ExtractLineDto[], whtPct: string, vatPct: string, engine?: { vat?: string | null; wht?: string | null }) {
+  private async build(em: Tx, contract: ContractRow, input: ExtractLineDto[], whtPct: string, vatPct: string, approved: { vat: string[]; wht: string[] }) {
     const items = await this.repo.items(contract.id, em);
     const lines: { item: ItemRow; qty: string }[] = [];
     for (const l of input) {
@@ -241,7 +243,7 @@ export class SubcontractorsService implements OnModuleInit {
       if (overContract(item.qty, item.executed, l.qty)) throw new UnprocessableEntityException(err(422, 'OVER_CONTRACT', `البند «${item.description}»: المتبقي ${Money.of(item.qty).minus(item.executed).toFixed(5)}`));
       lines.push({ item, qty: l.qty });
     }
-    const out = computeExtract(lines.map((l) => ({ qty: l.qty, price: l.item.price })), contract.retention_pct, whtPct, vatPct, engine);
+    const out = computeExtract(lines.map((l) => ({ qty: l.qty, price: l.item.price })), contract.retention_pct, whtPct, vatPct, approved);
     if (Money.of(out.works).isZero()) throw new UnprocessableEntityException(err(422, 'EMPTY', 'المستخلص من غير أعمال'));
     return { out, rows: lines.map((l, i) => ({ item_id: l.item.id, qty: l.qty, price: l.item.price, value: out.lineValues[i] })) };
   }
@@ -259,7 +261,7 @@ export class SubcontractorsService implements OnModuleInit {
       await this.auto.assertAfterOpening(em, dto.certDate);
       const eng = await this.engine(contract, dto.certDate);
       const wht = pct(dto.withholdingPct), vat = pct(dto.vatPct, eng.vat?.pct ?? '0');
-      const { out, rows } = await this.build(em, contract, dto.lines, wht, vat, { vat: eng.vat?.pct, wht: eng.wht?.pct });
+      const { out, rows } = await this.build(em, contract, dto.lines, wht, vat, eng.approved);
       const id = await this.repo.newId(em); const y = year();
       const n = await this.numbering.issue(em, `${SUB_CERT_DOC_TYPE}:${y}`, SUB_CERT_DOC_TYPE, id, u.id);
       await this.repo.insert(em, 'subcontractor_certificates', { id, code: `SCC-${y}-${pad(n)}`, contract_id: contract.id, subcontractor_id: contract.subcontractor_id, project_id: contract.project_id,
@@ -282,7 +284,7 @@ export class SubcontractorsService implements OnModuleInit {
       const eng = await this.engine(contract, dto.certDate ?? String(c.cert_date).slice(0, 10));
       const wht = pct(dto.withholdingPct, c.withholding_pct), vat = pct(dto.vatPct, c.vat_pct);
       const input = dto.lines ?? before.lines.map((l) => ({ itemId: l.itemId, qty: l.qty }));
-      const { out, rows } = await this.build(em, contract, input, wht, vat, { vat: eng.vat?.pct, wht: eng.wht?.pct });
+      const { out, rows } = await this.build(em, contract, input, wht, vat, eng.approved);
       await this.repo.clearLines(em, id); // سطور مسودة بس
       await this.writeLines(em, id, rows);
       await this.repo.update(em, 'subcontractor_certificates', id, { cert_date: dto.certDate ?? c.cert_date, withholding_pct: wht, vat_pct: vat, notes: dto.notes ?? c.notes, ...this.totals(out) });

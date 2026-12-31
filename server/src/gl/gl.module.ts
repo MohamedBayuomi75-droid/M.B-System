@@ -28,6 +28,9 @@ import { OpenItemsService } from './open-items.service';
 import { PaymentsLogController } from './payments-log.controller';
 import { PaymentsLogRepository } from './payments-log.repository';
 import { PaymentsLogService } from './payments-log.service';
+import { BankRecController } from './bank-rec.controller';
+import { BankRecRepository } from './bank-rec.repository';
+import { BankRecService } from './bank-rec.service';
 import { GlController } from './gl.controller';
 import { GlRepository } from './gl.repository';
 import { GlService } from './gl.service';
@@ -51,5 +54,5 @@ import { SubledgerRepository } from './subledger.repository';
 import { SubledgerService } from './subledger.service';
 
 /** المحاسبة العامة (DEC-0148): 10.1 الدليل ومراكز التكلفة والسنة المالية، و10.2–10.7 القيود والترحيل والقوائم */
-@Module({ imports: [ApprovalsModule], controllers: [OpenItemsController, PaymentsLogController, GlController, ExpenseItemsController, JournalsController, LedgerController, PostingController, OpeningController, ActivationController, CostLedgerController, RevenueController, SpendController, PositionController, AccountsHomeController], providers: [AssetPayablesService, AssetPayablesRepository, AutoPostingService, OpenItemsService, OpenItemsRepository, PaymentsLogService, PaymentsLogRepository, FundsService, FundsRepository, AccountsHomeService, PositionService, PositionRepository, SpendService, SpendRepository, RevenueService, RevenueRepository, CostLedgerService, CostLedgerRepository, ExpenseItemsService, ExpenseItemsRepository, ActivationService, ActivationRepository, GlService, GlRepository, JournalsService, JournalsRepository, LedgerService, LedgerRepository, PartiesRepository, SubledgerRepository, SubledgerService, PostingService, PostingRepository, OpeningService, OpeningRepository], exports: [AssetPayablesService, AutoPostingService, FundsService, GlService, JournalsService, PostingService, SubledgerService] })
+@Module({ imports: [ApprovalsModule], controllers: [BankRecController, OpenItemsController, PaymentsLogController, GlController, ExpenseItemsController, JournalsController, LedgerController, PostingController, OpeningController, ActivationController, CostLedgerController, RevenueController, SpendController, PositionController, AccountsHomeController], providers: [BankRecService, BankRecRepository, AssetPayablesService, AssetPayablesRepository, AutoPostingService, OpenItemsService, OpenItemsRepository, PaymentsLogService, PaymentsLogRepository, FundsService, FundsRepository, AccountsHomeService, PositionService, PositionRepository, SpendService, SpendRepository, RevenueService, RevenueRepository, CostLedgerService, CostLedgerRepository, ExpenseItemsService, ExpenseItemsRepository, ActivationService, ActivationRepository, GlService, GlRepository, JournalsService, JournalsRepository, LedgerService, LedgerRepository, PartiesRepository, SubledgerRepository, SubledgerService, PostingService, PostingRepository, OpeningService, OpeningRepository], exports: [AssetPayablesService, AutoPostingService, FundsService, GlService, JournalsService, PostingService, SubledgerService] })
 export class GlModule {}

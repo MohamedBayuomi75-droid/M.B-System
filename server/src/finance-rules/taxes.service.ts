@@ -16,6 +16,7 @@ const toVersion = (r: VersionRow): TaxVersion => ({
 });
 const dayBefore = (d: string) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() - 1); return x.toISOString().slice(0, 10); };
 
+export interface TaxOption { code: string; name: string; pct: string }
 /**
  * محرك القواعد المالية — عائلة الضرائب والاستقطاعات (B-21 مع B-20).
  * - الإعداد (مسودة/إرسال): مدير النظام (manageUsers). الاعتماد/الإيقاف: صاحب فعل «اعتماد» وغير اللي أعدّ الإصدار (B-04).
@@ -174,6 +175,19 @@ export class TaxesService {
       } catch (e) { if (!(e instanceof TaxCalcError)) throw e; }
     }
     return hits.length === 1 ? hits[0] : null;
+  }
+
+  /**
+   * كل الشرائح المعتمدة اللي ينفع تتختار على المستند في تاريخه، بأسمائها اللي اتسجّلت (ومنها 0% للحالات المعفاة).
+   * أي كود معتمد على نوع المستند بيظهر هنا لوحده، من غير ما اسمه يبقى مكتوب في الكود.
+   */
+  async options(documentType: string, date: string, context?: { contractDate?: string }): Promise<{ vat: TaxOption[]; wht: TaxOption[] }> {
+    const out: { vat: TaxOption[]; wht: TaxOption[] } = { vat: [], wht: [] };
+    for (const c of await this.repo.usable(documentType, date)) {
+      const e = await this.effectivePct(documentType, date, [c.code], context);
+      if (e) out[c.category === 'WHT' ? 'wht' : 'vat'].push({ code: c.code, name: c.name, pct: e.pct });
+    }
+    return out;
   }
 
   /** للموديولات جوه معاملة المستند: حساب + لقطة بالإصدار المستخدم (مابتتعادش لو النسبة اتغيّرت — B-21 §6) */

@@ -4,6 +4,7 @@
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
 const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { answer } = require(path.join(__dirname, 'lib/ask'));
 (async () => {
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
@@ -59,8 +60,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   console.log('[الإشعارات] وإلغاء إشعار');
   await page.waitForSelector('#chqNotices tbody tr[data-notice]', { timeout: 15000 });
   eq(await page.locator('#chqNotices tbody tr[data-notice]').count(), 2, 'إشعارين');
-  page.once('dialog', (d) => d.accept('غلط تاريخ'));
-  await page.locator('#chqNotices .chq-cancel').nth(0).click(); await page.waitForSelector('#chqDone', { timeout: 15000 }); await settle(500);
+  void answer(page, 'غلط تاريخ');
+  await page.locator('#chqNotices .chq-cancel').nth(0).click(); await page.waitForSelector('#chqDone:has-text("اتلغى الإشعار")', { timeout: 15000 }); await settle(500);
   eq(await page.locator('#chqNotices .chq-cancel').count(), 1, 'واحد بس قابل للإلغاء بعد الإلغاء');
   const real = errors.filter((e) => !/Failed to load resource/.test(e)); ok(real.length === 0, 'مفيش أخطاء في الكونسول: ' + real.join(' | '));
   await browser.close(); summary();

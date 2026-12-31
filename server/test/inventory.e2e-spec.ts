@@ -269,7 +269,7 @@ describe('inventory costing & stocktake', () => {
   it('stocktake: numbering without gaps, lines, submit creates adjustments (NO_WORKFLOW surfaces), cancel releases number', async () => {
     const c1 = await api(keeper.token).post(`${I}/counts`, { locationId: 'IL1' });
     expect(c1.status).toBe(201);
-    expect(c1.body.code).toMatch(/^SC-\d{4}-00001$/);
+    expect(c1.body.code).toMatch(/^STK-\d{4}-00001$/);
     const g = (await api(keeper.token).get(`${I}/counts/${c1.body.id}`)).body;
     expect(g.lines.find((l: { itemId: string }) => l.itemId === 'ic1').systemQty).toMatch(/^5/);
     const sv = await api(keeper.token).post(`${I}/counts/${c1.body.id}/lines`, { rev: g.rev, lines: [{ itemId: 'ic1', countedQty: '4' }] });

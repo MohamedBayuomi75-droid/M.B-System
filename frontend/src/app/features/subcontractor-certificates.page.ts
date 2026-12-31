@@ -1,4 +1,5 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { pctText, TaxSliceComponent } from './tax-slice.component';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { fmtDate } from '../core/legacy-format';
 import { journalLabel, JournalState, loadJournalStates } from '../core/journal-status';
@@ -22,7 +23,7 @@ const API = '/api/v1/subcontractors';
  */
 @Component({
   selector: 'app-subcontractor-certificates',
-  imports: [FormsModule, RouterLink, PageToolsComponent, AttachmentsPanelComponent],
+  imports: [TaxSliceComponent, FormsModule, RouterLink, PageToolsComponent, AttachmentsPanelComponent],
   template: `
     <div class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
@@ -60,7 +61,9 @@ const API = '/api/v1/subcontractors';
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
                   <select id="ccContract" class="input" [ngModel]="cc.contractId" (ngModelChange)="pickContract($event)"><option value="">— العقد الساري —</option>@for (c of liveContracts(); track c.id) { <option [value]="c.id">{{ c.code }} — {{ partyName(c.subcontractorId) }} — {{ projectName(c.projectId) }}</option> }</select>
                   <input id="ccDate" class="input" type="date" [(ngModel)]="cc.certDate" (ngModelChange)="loadSug()">
+                  <app-tax-slice inputId="ccWhtPick" label="شريحة الخصم تحت الحساب" empty="خصم تحت الحساب: يدوي" [none]="cc.contractId && cc.certDate ? undefined : 'الخصم: اختار العقد والتاريخ'" [options]="slices()?.whtOptions ?? []" [pct]="cc.withholdingPct + ''" (picked)="cc.withholdingPct = pctText($event.pct)" />
                   <input id="ccWht" class="input" inputmode="decimal" placeholder="خصم تحت الحساب %" [(ngModel)]="cc.withholdingPct" style="width:150px;">
+                  <app-tax-slice inputId="ccVatPick" label="شريحة ضريبة القيمة المضافة" empty="ق.م: يدوي" [none]="cc.contractId && cc.certDate ? undefined : 'ق.م: اختار العقد والتاريخ'" [options]="slices()?.vatOptions ?? []" [pct]="cc.vatPct + ''" (picked)="cc.vatPct = pctText($event.pct)" />
                   <input id="ccVat" class="input" inputmode="decimal" placeholder="ق.م %" [(ngModel)]="cc.vatPct" style="width:100px;">
                   @if (sug()) { <span id="ccTaxHint" class="muted" style="align-self:center;">المعتمد: ق.م {{ sugVat() }}% | خصم {{ sugWht() }}% <button type="button" class="btn btn-outline btn-sm" id="ccTaxApply" (click)="applySug()">تطبيق</button></span> }
                 </div>
@@ -131,18 +134,20 @@ export class SubcontractorCertificatesPage implements OnInit {
   /** الحقول الفاضية ماتتبعتش */
   private clean(o: P): P { return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v !== undefined && v !== null)); }
   readonly sug = signal<P>(null);
+  readonly slices = signal<P>(null);
+  pctText = pctText;
   sugVat() { const v = this.sug()?.vatPct; return v == null ? '—' : Number(v); }
   sugWht() { const v = this.sug()?.whtPct; return v == null ? '—' : Number(v); }
   /** النسب المعتمدة بتتملا بزرار، واللي بيتكتب يدوي يفضل غير معتمد */
   applySug() { const g = this.sug(); if (!g) return; if (g.vatPct != null) this.cc.vatPct = String(Number(g.vatPct)); if (g.whtPct != null) this.cc.withholdingPct = String(Number(g.whtPct)); }
   async loadSug() {
-    this.sug.set(null);
+    this.sug.set(null); this.slices.set(null);
     if (!this.cc.contractId || !this.cc.certDate) return;
-    try { const g = await this.get<P>(`/contracts/${this.cc.contractId}/tax-suggestion?date=${this.cc.certDate}`); this.sug.set(g.vatPct != null || g.whtPct != null ? g : null); } catch { this.sug.set(null); }
+    try { const g = await this.get<P>(`/contracts/${this.cc.contractId}/tax-suggestion?date=${this.cc.certDate}`); this.slices.set(g); this.sug.set(g.vatPct != null || g.whtPct != null ? g : null); } catch { this.sug.set(null); }
   }
   async pickContract(id: string) {
     this.cc.contractId = id; this.now = {}; this.items.set([]);
-    if (!id) { this.sug.set(null); return; }
+    if (!id) { this.sug.set(null); this.slices.set(null); return; }
     void this.loadSug();
     try { this.items.set((await this.get<P>(`/contracts/${id}`)).items); } catch (e) { this.error.set(errorMessage(e, 'تعذر التحميل')); }
   }

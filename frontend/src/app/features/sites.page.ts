@@ -1,4 +1,5 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { AskService } from '../core/ask.service';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -77,6 +78,7 @@ const key = () => ({ headers: new HttpHeaders({ 'Idempotency-Key': `site-${crypt
 })
 export class SitesPage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly ask = inject(AskService);
   private readonly router = inject(Router);
   private readonly toast = new LegacyToast();
   readonly settable = ['new', 'visited', 'quoted', 'lost'];
@@ -110,13 +112,13 @@ export class SitesPage implements OnInit {
     } catch (e) { this.merr.set(errorMessage(e, 'تعذر الحفظ')); } finally { this.busy.set(false); }
   }
   async setStatus(m: R, st: string) {
-    let reason = ''; if (st === 'lost') { reason = (prompt('سبب الخسارة؟') ?? '').trim(); if (!reason) return; }
+    let reason = ''; if (st === 'lost') { const why = await this.ask.reason('الموقع اتخسر', { label: 'سبب الخسارة', ok: 'حفظ' }); if (!why) return; reason = why; }
     this.merr.set('');
     try { { const r = await firstValueFrom(this.http.post<R>(`/api/v1/sites/${m.id}/status`, { rev: m.rev, status: st, reason: reason || undefined }, key())); this.f.set({ ...r, estValue: r.estValue === '0.000000' ? '' : r.estValue }); } await this.load(); }
     catch (e) { this.merr.set(errorMessage(e, 'تعذر تغيير الحالة')); }
   }
   async convert(s: R) {
-    if (!confirm(`تحويل «${s.name}» لمشروع؟ ده بيتعمل مرة واحدة.`)) return;
+    if (!(await this.ask.confirm({ title: `تحويل «${s.name}» لمشروع؟`, text: 'ده بيتعمل مرة واحدة.', ok: 'تحويل' }))) return;
     this.error.set('');
     try {
       const r = await firstValueFrom(this.http.post<R>(`/api/v1/sites/${s.id}/convert`, { rev: s.rev }, key()));

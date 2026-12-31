@@ -17,7 +17,9 @@ export class SupplierInvoicesController {
   @Get('options') @ApiOperation({ summary: 'اختيارات النافذة والفلاتر (الموردين، والتصنيفات، والمشاريع، والأكواد، والطبيعة، ونوع الخصم، وخانات العرض)' })
   options(@CurrentUser() u: AuthUser) { return this.svc.options(u); }
   @Get('tax-suggestion') @ApiOperation({ summary: 'اقتراح ق.م من النسبة المعتمدة (من غير نسبة معتمدة = null والإدخال يدوي)' })
-  taxSuggestion(@CurrentUser() u: AuthUser, @Query('date') date: string, @Query('baseValue') baseValue: string, @Query('discountRate') discountRate?: string, @Query('kind') kind?: string) { return this.svc.taxSuggestion(u, date, baseValue, discountRate, kind); }
+  taxSuggestion(@CurrentUser() u: AuthUser, @Query('date') date: string, @Query('baseValue') baseValue: string, @Query('discountRate') discountRate?: string, @Query('kind') kind?: string, @Query('vatCode') vatCode?: string, @Query('whtCode') whtCode?: string) { return this.svc.taxSuggestion(u, date, baseValue, discountRate, kind, { vatCode, whtCode }); }
+  @Get('tax-options') @ApiOperation({ summary: 'الشرائح المعتمدة المتاحة للفاتورة في تاريخها بأسمائها (ومنها 0%)' })
+  taxOptions(@CurrentUser() u: AuthUser, @Query('date') date: string) { return this.svc.taxOptions(u, date); }
   @Get('linkable') @ApiOperation({ summary: 'الفواتير اللي ينفع المرتجع يتربط بيها (نفس المورد، مش مرتجع، مش ملغية)' })
   linkable(@CurrentUser() u: AuthUser, @Query('supplierId') supplierId: string, @Query('keep') keep?: string) { return this.svc.linkable(u, supplierId, keep); }
   @Get(':id') get(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.get(u, id); }
