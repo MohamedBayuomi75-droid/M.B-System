@@ -44,7 +44,7 @@ export const GL_HEAD_END = `
       @if (error() && !modal()) { <div class="err" role="alert" id="glError">{{ error() }}</div> }
 
 `;
-const GL_TITLES: Record<Tab, string> = { accounts: 'دليل الحسابات', costCenters: 'مراكز التكلفة', periods: 'الفترات المالية والإقفال', journals: 'القيود اليومية', reports: 'دفتر الأستاذ وميزان المراجعة', statements: 'القوائم المالية', treasury: 'الخزائن والبنوك والشيكات', posting: 'قوالب الترحيل والمستندات المتخطّاة', recon: 'مطابقة الحسابات الفرعية', opening: 'الأرصدة الافتتاحية' };
+const GL_TITLES: Record<Tab, string> = { accounts: 'دليل الحسابات', costCenters: 'مراكز التكلفة', periods: 'الفترات المالية والإقفال', journals: 'القيود اليومية', reports: 'دفتر الأستاذ وميزان المراجعة', statements: 'القوائم المالية', treasury: 'الخزائن والبنوك والشيكات', posting: 'قوالب الترحيل', recon: 'مطابقة الحسابات الفرعية', opening: 'الأرصدة الافتتاحية' };
 
 /** النوافذ المشتركة (دليل الحسابات، مركز تكلفة، قيد، تفاصيل القيد، خزنة، دفعة ترحيل، قفل/فتح فترة) */
 export const GL_MODALS = `

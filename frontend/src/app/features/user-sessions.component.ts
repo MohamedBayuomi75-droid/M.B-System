@@ -43,7 +43,7 @@ export class UserSessionsComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly toast = new LegacyToast();
   readonly list = signal<Session[]>([]); readonly loaded = signal(false); readonly busy = signal(false); readonly error = signal(''); readonly q = signal('');
-  readonly device = deviceName; readonly stamp = (s: string) => fmtStamp(s) || '—';
+  readonly device = deviceName; readonly stamp = (s: string) => fmtStamp(s).replace(/^(\d+)\/(\d+)\//, (_, d: string, m: string) => `${d.padStart(2, '0')}/${m.padStart(2, '0')}/`) || '—';
   readonly shown = computed(() => { const q = this.q().trim().toLowerCase(); return q ? this.list().filter((s) => [s.name, s.username, deviceName(s.userAgent), s.ip].join(' ').toLowerCase().includes(q)) : this.list(); });
   ngOnInit() { void this.load(); }
   async load() {

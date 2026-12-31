@@ -12,7 +12,7 @@ const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   try {
     await page.goto(url + '/app/section/accounts');
     await page.waitForSelector('#ahNumbers');
-    ok((await page.locator('#ahSettings a').count()) === 5, 'شريط الإعدادات: 5 روابط');
+    ok((await page.locator('#ahSettings a').count()) === 6, 'شريط الإعدادات: 6 روابط');
     ok((await page.locator('#ahNumbers [data-num]').count()) === 4, '4 أرقام');
     ok(!/[٠-٩]/.test(await page.innerText('app-accounts-home')) && /ج\.م/.test(await page.innerText('#ahNumbers')), 'أرقام اللوحة إنجليزي');
     if (process.env.OUT) { await page.waitForTimeout(900); await page.screenshot({ path: path.join(process.env.OUT, 'home.png'), fullPage: true }); }
@@ -64,13 +64,13 @@ const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
     // الأسماء الموحّدة (2026-12-27): الكارت = عنوان الشاشة = تبويب المتصفح
     const clean = (t) => (t || '').replace(/\uFE0F/g, '').replace(/[^\p{L}\p{M}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
     const NAMES = {
-      'hr-home': { employees: 'الموظفون', supervisors: 'المشرفون' },
+      'hr-home': { employees: 'الموظفون', supervisors: 'المشرفون', departments: 'الوظائف' },
       'section/clients': { 'clients.comparison': 'مقارنة المقايسة بالمنفّذ', 'clients.crm': 'متابعة فرص العملاء' },
-      'section/warehouses': { 'ledger.suppliers': 'الموردون', 'ledger.invoices': 'فواتير الموردين' },
+      'section/warehouses': { 'ledger.suppliers': 'الموردون', 'ledger.invoices': 'فواتير الموردين', 'ledger.categories': 'الاقتراحات' },
       'section/subcontractors': { 'subcontractors.home': 'مقاولو الباطن', 'subcontractors.certificates': 'مستخلصات مقاولي الباطن' },
       'section/equipment': { equipment: 'المعدات والمركبات', transfers: 'حركة ونقل الموارد' },
       'section/reports': { reports: 'تقارير الموارد البشرية', 'ledger.reports': 'تقارير الموردين', 'costs.all': 'تكاليف المشروعات والتشغيل', 'gl.reports': 'دفتر الأستاذ وميزان المراجعة' },
-      'section/archive': { archive: 'أرشيف الموارد البشرية', 'company.docs': 'أرشيف الشركة', 'archive.supply': 'أرشيف المخازن والموردين', 'clients.archive': 'أرشيف العملاء', 'accounts.archive': 'أرشيف الحسابات', 'archive.trash': 'سلة الأرشيف' }, 'section/settings': { departments: 'الوظائف' },
+      'section/archive': { archive: 'أرشيف الموارد البشرية', 'company.docs': 'أرشيف الشركة', 'archive.supply': 'أرشيف المخازن والموردين', 'clients.archive': 'أرشيف العملاء', 'accounts.archive': 'أرشيف الحسابات', 'archive.trash': 'سلة الأرشيف' }, 'section/settings': { backup: 'إعدادات الشركة', users: 'المستخدمون والصلاحيات' },
       'section/accounts': { banks: 'الخزائن والبنوك والشيكات', parties: 'الذمم والمدفوعات (لنا وعلينا)', journals: 'القيود اليومية', ledger: 'دفتر الأستاذ وميزان المراجعة' },
     };
     for (const [p, names] of Object.entries(NAMES)) for (const [key, name] of Object.entries(names)) {
@@ -85,7 +85,7 @@ const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
     }
     await page.goto(url + '/app/section/clients'); await page.waitForSelector('[data-board="clients.guarantees"]'); ok(clean(await page.innerText('[data-board="clients.guarantees"] .hrh-link')) === 'خطابات الضمان', 'كارت خطابات الضمان');
     await page.goto(url + '/app/worker-dues'); await page.waitForSelector('#duesBack'); ok(/الذمم والمدفوعات/.test(await page.innerText('#duesBack')), 'رابط الرجوع باسم «الذمم والمدفوعات»');
-    for (const name of ['دليل الحسابات', 'مراكز التكلفة', 'الفترات المالية والإقفال', 'الأرصدة الافتتاحية', 'مطابقة الحسابات الفرعية']) {
+    for (const name of ['دليل الحسابات', 'مراكز التكلفة', 'الفترات المالية والإقفال', 'الأرصدة الافتتاحية', 'مطابقة الحسابات الفرعية', 'قوالب الترحيل']) {
       await page.goto(url + '/app/section/accounts'); await page.click(`#ahSettings a:has-text("${name}")`);
       ok(await page.waitForFunction((w) => document.title.includes(w) && [...document.querySelectorAll('h1, h2, h3')].some((h) => h.textContent.includes(w)), name, { timeout: 15000 }).then(() => true, () => false), 'رابط الإعدادات بيفتح شاشة بنفس الاسم: ' + name, await page.title());
     }

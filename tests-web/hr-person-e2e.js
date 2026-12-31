@@ -90,7 +90,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   await page.goto(url + '/app/hr-home'); await page.waitForSelector('.hrh-card', { timeout: 20000 }); await settle(300);
   ok(!(await page.$$eval('a[href$="/app/employees"]', (as) => as.some((a) => !a.closest('.hrh-card')))), 'مفيش صف صفحات فوق اللوحات (اللوحات نفسها هي التنقل)');
   eq(await page.evaluate(() => [...document.querySelectorAll('.hrh-card')].map((c) => c.getAttribute('data-board'))),
-    ['employees', 'supervisors', 'workers', 'drivers', 'attendance', 'workerAttendance', 'leaves', 'performance'], 'نفس الكروت بنفس الترتيب');
+    ['employees', 'supervisors', 'workers', 'drivers', 'attendance', 'workerAttendance', 'leaves', 'performance', 'departments'], 'نفس الكروت بنفس الترتيب');
   eq(await page.innerText('.hrh-card[data-board="workers"] .hrh-num'), '2', 'عدد العمال');
   // الواجهة القديمة لما بتفتح بتحط العامل اللي من غير قسم في «عمال الشركة» (ensureCoreDepartments) — فالأعداد من نفس السجلات بعد كده
   const chips = await page.evaluate(() => [...document.querySelectorAll('.hrh-card[data-board="workers"] [data-chip]')].map((c) => [c.getAttribute('data-chip'), c.querySelector('b').textContent]));

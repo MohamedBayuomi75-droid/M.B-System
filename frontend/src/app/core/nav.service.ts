@@ -9,9 +9,7 @@ export interface NavLink { key: string; label: string; path?: string }
 /** صفحات Angular الجديدة اللي مالهاش مقابل في الواجهة القديمة ← القسم اللي بتظهر فيه */
 export const EXTRA_PAGES: { id: string; section: string; label: string; path: string; key: string; show: 'all' | 'finance' }[] = [
   { id: 'navControls', section: 'settings', label: 'الضوابط والنظام', path: '/controls', key: '', show: 'finance' },
-  { id: 'navTaxes', section: 'settings', label: 'الضرائب والاستقطاعات', path: '/taxes', key: '', show: 'finance' },
-  { id: 'navFormulas', section: 'settings', label: 'إدارة القواعد المالية', path: '/formulas', key: '', show: 'finance' },
-  { id: 'navJobTitles', section: 'settings', label: 'الوظائف', path: '/job-titles', key: 'departments', show: 'all' },
+  { id: 'navJobTitles', section: 'hr', label: 'الوظائف', path: '/job-titles', key: 'departments', show: 'all' },
 ];
 /** معرّفات ثابتة للوحات (للاختبارات) */
 const PAGE_IDS: Record<string, string> = { '/projects': 'navProjects', '/workers': 'navWorkers', '/supervisors': 'navSupervisors', '/drivers': 'navDrivers', '/employees': 'navEmployees', '/leaves': 'navLeaves' };
@@ -46,7 +44,7 @@ export class NavService {
     const extra = EXTRA_PAGES.filter((x) => x.section === s.id && (x.show === 'finance' ? this.finance() : this.visible(x.key))).map((x) => ({ key: x.key, label: x.label, path: x.path }));
     return [...pages, ...extra];
   }
-  readonly sections = computed(() => (this.session.me() ? NAV_SECTIONS.filter((s) => s.pages.some(([k]) => this.visible(k)) || (s.id === 'settings' && (this.finance() || this.visible('departments')))) : []));
+  readonly sections = computed(() => (this.session.me() ? NAV_SECTIONS.filter((s) => s.pages.some(([k]) => this.visible(k)) || (s.id === 'settings' && this.finance()) || (s.id === 'hr' && this.visible('departments'))) : []));
   /** زر القسم: أكتر من صفحة = لوحات القسم، وصفحة واحدة = تفتح على طول */
   sectionLink(s: LegacyNavSection): NavLink {
     const pages = this.pagesOf(s);

@@ -3,6 +3,7 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { PAGE_ROUTES } from '../core/page-routes';
 import { errorMessage } from '../core/session.service';
+import { NavService } from '../core/nav.service';
 import { BOARD_LOOK, SECTION_LOOK } from './board-look';
 import { Board, BoardChip, BoardsComponent } from './boards.component';
 
@@ -26,11 +27,14 @@ interface HrCard { page: string; icon: string; label: string; count: number; sub
 })
 export class HrHomePage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly nav = inject(NavService);
   readonly look = SECTION_LOOK['hr'];
+  /** «الوظائف» جنب الأقسام: صفحة ويب من غير كارت في أعداد السيرفر */
+  private jobs(): Board[] { return this.nav.visible('departments') ? [{ key: 'departments', id: 'navJobTitles', icon: BOARD_LOOK['/job-titles'][0], label: 'الوظائف', sub: BOARD_LOOK['/job-titles'][1], path: '/job-titles' }] : []; }
   readonly cards = signal<Board[] | null>(null); readonly error = signal('');
 
   async ngOnInit() {
-    try { this.cards.set((await firstValueFrom(this.http.get<{ cards: HrCard[] }>('/api/v1/hr-home'))).cards.filter((c) => c.page !== 'equipment' /* المعدات بقت قسم لوحدها */).flatMap((c) => this.board(c))); }
+    try { this.cards.set([...(await firstValueFrom(this.http.get<{ cards: HrCard[] }>('/api/v1/hr-home'))).cards.filter((c) => c.page !== 'equipment' /* المعدات بقت قسم لوحدها */).flatMap((c) => this.board(c)), ...this.jobs()]); }
     catch (e) { this.error.set(errorMessage(e, 'تعذر تحميل اللوحات')); }
   }
   private board(c: HrCard): Board[] {

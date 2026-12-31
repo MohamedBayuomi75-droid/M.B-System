@@ -2,6 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
+import { AskService } from '../core/ask.service';
 import { exportReport, xn } from '../core/report-export';
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
@@ -21,7 +22,7 @@ const norm = (v: unknown) => String(v ?? '').toLowerCase().replace(/[أإآ]/g, 
   imports: [FormsModule],
   template: `
     <div class="page">
-    <div class="page-header"><div><h2 class="page-title">إدارة الاقتراحات</h2>
+    <div class="page-header"><div><h2 class="page-title">الاقتراحات</h2>
     <p class="page-sub">{{ tab === 'categories' ? 'إدارة التصنيفات والمشاريع واقتراحات أصناف وأكواد كل مورد' : tab === 'projects' ? 'مشاريع الفواتير — إضافة وتعديل وحذف' : 'اقتراحات أكواد وأصناف لكل مورد — مربوطة بحقول الفاتورة والمرتجع (الصنف / كود المورد / الكود الداخلي / الوصف)' }}</p></div></div>
     <div class="tk-tabs" id="sgTabs" role="tablist">
       <button type="button" role="tab" [class.on]="tab === 'categories'" [attr.aria-selected]="tab === 'categories'" data-tab="categories" (click)="setTab('categories')">التصنيفات</button>
@@ -133,6 +134,7 @@ const norm = (v: unknown) => String(v ?? '').toLowerCase().replace(/[أإآ]/g, 
 export class SuggestionsPage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly session = inject(SessionService);
+  private readonly ask = inject(AskService);
   private readonly toast = new LegacyToast();
   readonly d = signal<R>(null);
   readonly error = signal('');
@@ -170,7 +172,7 @@ export class SuggestionsPage implements OnInit {
   }
   async delCategory(c: R) {
     const msg = c.count > 0 ? `هذا التصنيف مستخدم في ${c.count} فاتورة. هيتشال من قايمة الاقتراحات بس، والفواتير هتفضل عليه زي ما هي (وهيفضل ظاهر هنا طول ما فيه فواتير عليه). تكمل؟` : `هل تريد حذف تصنيف "${c.name}"؟`;
-    if (!confirm(msg)) return;
+    if (!(await this.ask.confirm({ title: `حذف التصنيف «${c.name}»؟`, text: msg, ok: 'حذف', danger: true }))) return;
     await this.run(() => firstValueFrom(this.http.delete('/api/v1/suggestions/categories', { params: new HttpParams().set('name', c.name) })), 'تم حذف التصنيف');
   }
   async addProject() {
@@ -178,12 +180,12 @@ export class SuggestionsPage implements OnInit {
     if (await this.run(() => firstValueFrom(this.http.post('/api/v1/suggestions/projects', { name })), 'تم إضافة المشروع')) this.newName = '';
   }
   async renameProject(p: R) {
-    const to = prompt(p.count > 0 ? `الاسم الجديد (القايمة بس — ${p.count} فاتورة هتفضل بالاسم القديم):` : 'الاسم الجديد:', p.name);
+    const to = await this.ask.prompt({ title: `تغيير اسم «${p.name}»`, text: p.count > 0 ? `في قايمة الاقتراحات بس. ${p.count} فاتورة هتفضل بالاسم القديم.` : undefined, ok: 'حفظ', input: { label: 'الاسم الجديد *', value: p.name } });
     if (to == null || !to.trim() || to.trim() === p.name) return;
     await this.run(() => firstValueFrom(this.http.patch('/api/v1/suggestions/projects', { from: p.name, to: to.trim() })), 'تم التعديل');
   }
   async delProject(p: R) {
-    if (!confirm(p.count > 0 ? `حذف المشروع "${p.name}" من قايمة الاقتراحات؟ الـ ${p.count} فاتورة اللي عليه هتفضل زي ما هي.` : `حذف المشروع "${p.name}"؟`)) return;
+    if (!(await this.ask.confirm({ title: `حذف المشروع «${p.name}»؟`, text: `من قايمة الاقتراحات بس.${p.count > 0 ? ` ${p.count} فاتورة عليه هتفضل زي ما هي.` : ''}`, ok: 'حذف', danger: true }))) return;
     await this.run(() => firstValueFrom(this.http.delete('/api/v1/suggestions/projects', { params: new HttpParams().set('name', p.name) })), 'تم الحذف');
   }
   openItem(r: R, promote = false) { this.item = r ? { ...r, id: promote ? null : r.id } : { id: null, desc: '', supplierCode: '', internalCode: '', itemDescription: '', unitPrice: '' }; }
@@ -195,7 +197,7 @@ export class SuggestionsPage implements OnInit {
     if (ok) this.item = null;
   }
   async delItem(r: R) {
-    if (!confirm('حذف هذا الاقتراح؟')) return;
+    if (!(await this.ask.confirm({ title: `حذف الاقتراح «${r.desc || r.supplierCode || r.internalCode}»؟`, text: 'الفواتير القديمة مابتتأثرش.', ok: 'حذف', danger: true }))) return;
     await this.run(() => firstValueFrom(this.http.delete(`/api/v1/suggestions/items/${r.id}`)), 'تم الحذف');
   }
   async exportCats() {

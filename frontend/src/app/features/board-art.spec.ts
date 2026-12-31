@@ -9,7 +9,8 @@ const HIDDEN = ['hrHome', 'dashboard', 'tasks.my'];
 const pages = (id: string) => NAV_SECTIONS.find((s) => s.id === id)!.pages.map(([k]) => k).filter((k) => !HIDDEN.includes(k));
 const extra = (id: string) => EXTRA_PAGES.filter((x) => x.section === id).map((x) => x.path);
 const BOARDS: Record<string, string[]> = {
-  ...Object.fromEntries(['hr', 'equipment', 'clients', 'projects', 'subcontractors', 'safety', 'reports'].map((id) => [id, pages(id)])),
+  ...Object.fromEntries(['equipment', 'clients', 'projects', 'subcontractors', 'safety', 'reports'].map((id) => [id, pages(id)])),
+  hr: [...pages('hr'), ...extra('hr')],
   settings: [...pages('settings'), ...extra('settings')],
   warehouses: [...pages('warehouses'), 'warehouse', 'site', 'warehouses.supply', 'warehouses.items'],
   accounts: SCREENS.map((s) => s.id),

@@ -10,6 +10,7 @@ import { NavService } from '../core/nav.service';
 import { payExtra } from '../core/pay-check';
 
 import { buildRows, exportReport } from '../core/report-export';
+import { AskService } from '../core/ask.service';
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 import { money } from './supplier-extras.shared';
@@ -391,6 +392,7 @@ export class ExpensesPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly http = inject(HttpClient);
+  private readonly ask = inject(AskService);
   private readonly toast = new LegacyToast();
   readonly d = signal<R>(null);
   readonly gx = signal<R>(null);
@@ -721,7 +723,7 @@ export class ExpensesPage implements OnInit {
   }
   async gxSetLimit() {
     const cur = this.gxo()?.approvalLimit ?? '0';
-    const v = prompt('أي مصروف بالمبلغ ده أو أكتر يعتمده المدير المالي (أو الأدمن) بس. اكتب 0 لإلغاء الحد:', cur === '0.000000' ? '0' : cur);
+    const v = await this.ask.prompt({ title: 'حد اعتماد المدير المالي', text: 'أي مصروف بالمبلغ ده أو أكتر يعتمده المدير المالي أو مدير النظام بس. صفر = من غير حد.', ok: 'حفظ', input: { label: 'المبلغ (ج.م)', value: cur === '0.000000' ? '0' : cur, ltr: true } });
     if (v === null) return;
     try {
       const r: R = await firstValueFrom(this.http.put('/api/v1/general-expenses/approval-limit', { limit: v.trim() || '0' }));

@@ -17,7 +17,7 @@ const link = (path: string, page: string, label: string, more: Partial<Link> = {
 interface Screen { id: string; icon: string; title: string; sub: string; links: Link[]; count?: [page: string, unit: string] }
 
 const SETTINGS: Link[] = [link('/accounting/accounts', 'gl.accounts', '📚 دليل الحسابات'), link('/accounting/cost-centers', 'gl.costCenters', '🎯 مراكز التكلفة'), link('/accounting/periods', 'gl.periods', '🗓️ الفترات المالية والإقفال'),
-  link('/accounting/opening', 'gl.opening', '🚩 الأرصدة الافتتاحية'), link('/accounting/reconciliation', 'gl.reconciliation', '⚖️ مطابقة الحسابات الفرعية')];
+  link('/accounting/opening', 'gl.opening', '🚩 الأرصدة الافتتاحية'), link('/accounting/reconciliation', 'gl.reconciliation', '⚖️ مطابقة الحسابات الفرعية'), link('/accounting/posting', 'gl.posting', '🔄 قوالب الترحيل')];
 /** 9 شاشات. `count`: العدد من أعداد لوحات الأقسام (نفس الطلب، من غير طلب زيادة) */
 export const SCREENS: Screen[] = [
   { id: 'expenses', icon: '💸', title: 'المصروفات العمومية والإدارية', sub: 'مصروفات الشركة والإدارة: تسجيل واعتماد وسداد', links: [link('/expenses', 'expenses', 'المصروفات')], count: ['expenses', 'مصروف'] },

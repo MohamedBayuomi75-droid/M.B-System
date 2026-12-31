@@ -1,7 +1,10 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { AskService } from '../core/ask.service';
 import { errorMessage } from '../core/session.service';
 import { CfDef, CfInputComponent } from './custom-fields';
 import { LegacyToast } from './legacy-toast';
@@ -11,20 +14,11 @@ import { WorkRulesComponent } from './work-rules.component';
 interface Doc { code: string; label: string }
 interface ReqDocs { rev: { byKind: number; empty: number }; kinds: Record<string, { docs: Doc[]; source: 'custom' | 'empty' | 'default' }> }
 
-const KINDS: [string, string][] = [['employee', 'موظفين'], ['worker', 'عمال'], ['supervisor', 'مشرفين'], ['driver', 'سائقين'], ['equipment', 'المعدات والمركبات'], ['resigned', 'المستقيلين']];
-/** تبويبات الإعدادات القديمة اللي مش هنا، ورايحة فين (13م.0) */
-const ELSEWHERE: [string, string][] = [
-  ['الأمان ووضع القراية بس', 'الصلاحيات بقت على السيرفر لكل مستخدم (شاشة المستخدمين). «عرض فقط» = دور'],
-  ['النسخ الاحتياطي والتخزين والتحديث والشبكة', 'على السيرفر (النسخ اليومية المشفّرة H-4 والتقرير الأسبوعي). مالهاش لازمة على الويب'],
-  ['سجل التدقيق', 'التقارير ← سجل التدقيق'],
-  ['الاستيراد والتصدير والتعديلات المخصصة', 'الاستيراد: أزرار «📥 استيراد» في العملاء والمخازن والحضور والإجازات. التصدير: زرار Excel في الصفحات. التعديلات المخصصة: التبويب اللي فوق'],
-  ['إعدادات الموردين والعملاء والمخازن', 'مع موديولاتها (13م.3 و13م.6)'],
-  ['منطقة الخطر (مسح كل البيانات)', 'اتشالت. مفيش مسح كامل من الشاشة، والرجوع بيبقى من النسخ'],
-];
+type Tab = 'company' | 'rules' | 'forms';
+const KINDS: [string, string][] = [['employee', 'الموظفون'], ['worker', 'العمال'], ['supervisor', 'المشرفون'], ['driver', 'السائقون'], ['equipment', 'المعدات والمركبات'], ['resigned', 'المستقيلون']];
 
 /**
- * الإعدادات العامة (13م.1، DEC-0156) — بنفس شكل صفحة الإعدادات القديمة (pages-backup.js: settings-tabs/settings-panel/settings-card).
- * التبويبات: الشركة، وأوراق العمل. الكتابة في نفس مستندات الواجهة القديمة (settings وrequiredDocsByKind وrequiredDocsEmpty)،
+ * إعدادات الشركة (13م.1، DEC-0156): الهوية والطباعة، وقواعد العمل، وأوراق العمل والخانات المخصصة. الكتابة في نفس مستندات الواجهة القديمة (settings وrequiredDocsByKind وrequiredDocsEmpty)،
  * فالحسابات (أيام العمل في المستحقات، و«ناقص: …» في الأشخاص) بتقرا نفس القيم. لمدير النظام بس (على السيرفر).
  */
 @Component({
@@ -33,23 +27,19 @@ const ELSEWHERE: [string, string][] = [
   template: `
     <div class="page settings-page" id="settingsPage">
       <div class="page-header"><div>
-        <h2 class="page-title" style="margin:0;">إعدادات M.B System</h2>
-        <p class="page-sub" style="margin:4px 0 0;">بيانات الشركة وأوراق العمل المطلوبة</p>
+        <h2 class="page-title" style="margin:0;">إعدادات الشركة</h2>
+        <p class="page-sub" style="margin:4px 0 0;">بيانات الشركة وطباعتها، وقواعد الحساب، والأوراق والخانات المطلوبة</p>
       </div></div>
       <div class="tk-tabs" id="settingsTabs" role="tablist">
-        <button type="button" class="set-tab" [class.active]="tab() === 'company'" data-panel="company" role="tab" (click)="show('company')">الهوية والطباعة</button>
-        <button type="button" class="set-tab" [class.active]="tab() === 'rules'" data-panel="rules" role="tab" (click)="show('rules')">قواعد العمل</button>
-        <button type="button" class="set-tab" [class.active]="tab() === 'reqdocs'" data-panel="reqdocs" role="tab" (click)="show('reqdocs')">أوراق العمل</button>
-        <button type="button" class="set-tab" [class.active]="tab() === 'custom'" data-panel="custom" role="tab" (click)="openCustom()">تعديلات مخصصة</button>
-        <button type="button" class="set-tab" [class.active]="tab() === 'other'" data-panel="other" role="tab" (click)="show('other')">باقي الإعدادات</button>
+        @for (t of tabs; track t[0]) { <button type="button" class="set-tab" [class.active]="tab() === t[0]" [attr.data-panel]="t[0]" role="tab" [attr.aria-selected]="tab() === t[0]" (click)="go(t[0])">{{ t[1] }}</button> }
       </div>
       @if (error()) { <div class="err" role="alert" id="settingsError">{{ error() }}</div> }
 
       @if (tab() === 'company') { <app-settings-company /> }
       @if (tab() === 'rules') { <app-work-rules /> }
 
-      @if (tab() === 'reqdocs' && docs(); as d) {
-        <div class="settings-panel" data-panel="reqdocs">
+      @if (tab() === 'forms' && docs(); as d) {
+        <div class="settings-panel" data-panel="forms">
           <div class="settings-card">
             <div class="section-title" style="margin-top:0;">أوراق العمل المطلوبة</div>
             <p style="font-size:13px;color:var(--ink-soft);margin-bottom:12px;">حدّد الأوراق المطلوبة لكل نوع (وملف المستقيلين). البرنامج يكتب ملاحظات «ناقص: …» تلقائياً حسب القائمة المناسبة. لو حد تاني عدّل نفس القائمة وانت فاتحها، الحفظ بيقف ويطلب منك تحدّث الصفحة.</p>
@@ -83,15 +73,15 @@ const ELSEWHERE: [string, string][] = [
         </div>
       }
 
-      @if (tab() === 'custom') {
-        <div class="settings-panel" data-panel="custom" id="cfPanel">
+      @if (tab() === 'forms') {
+        <div class="settings-panel" id="cfPanel" style="margin-top:14px;">
           <div class="settings-card">
             <div class="section-title" style="margin-top:0;">خانات مخصصة للنماذج</div>
             <p class="page-sub" style="margin:0 0 10px;">أضف خانات إضافية لنموذج العميل أو المورد (نص / رقم / تاريخ / قايمة، ومطلوبة أو لا). الخانة ماتتمسحش، وتتعطّل بس. الاسم والنوع ثابتين بعد الحفظ حتى ما تضيعش القيم القديمة. الخانات للعرض والبحث والتقارير بس، ومابتدخلش في أي حساب مالي.</p>
             <div class="btn-row" style="gap:6px;margin-bottom:10px;">
               @for (e of cfEntities(); track e.id) { <button type="button" class="btn btn-sm cf-ent" [class.btn-primary]="cfEnt() === e.id" [class.btn-outline]="cfEnt() !== e.id" [attr.data-ent]="e.id" (click)="cfEnt.set(e.id)">{{ e.label }}</button> }
             </div>
-            <table class="data-table" id="cfTable">
+            <div class="table-wrap"><table class="data-table" id="cfTable">
               <thead><tr><th>اسم الخانة</th><th>النوع</th><th>مطلوبة</th><th>الاختيارات (للقايمة، بفاصلة)</th><th>فعّالة</th></tr></thead>
               <tbody>
                 @for (f of cfFields(); track $index; let i = $index) {
@@ -104,7 +94,7 @@ const ELSEWHERE: [string, string][] = [
                   </tr>
                 } @empty { <tr><td colspan="5" style="color:var(--ink-soft);">لا خانات معرّفة لهذا النوع بعد</td></tr> }
               </tbody>
-            </table>
+            </table></div>
             <div class="btn-row" style="margin-top:10px;gap:6px;">
               <button type="button" class="btn btn-outline btn-sm" id="cfAdd" (click)="cfAdd()">+ خانة جديدة</button>
               <button type="button" class="btn btn-primary btn-sm" id="cfSave" [disabled]="busy()" (click)="cfSave()">حفظ</button>
@@ -121,24 +111,18 @@ const ELSEWHERE: [string, string][] = [
         </div>
       }
 
-      @if (tab() === 'other') {
-        <div class="settings-panel" data-panel="other">
-          <div class="settings-card">
-            <div class="section-title" style="margin-top:0;">باقي تبويبات الإعدادات القديمة</div>
-            <table class="data-table" id="settingsElsewhere">
-              <thead><tr><th>التبويب</th><th>مكانه دلوقتي</th></tr></thead>
-              <tbody>@for (r of elsewhere; track r[0]) { <tr><td>{{ r[0] }}</td><td>{{ r[1] }}</td></tr> }</tbody>
-            </table>
-          </div>
-        </div>
-      }
     </div>`,
 })
 export class SettingsPage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly toast = new LegacyToast();
-  readonly kinds = KINDS; readonly elsewhere = ELSEWHERE;
-  readonly tab = signal<'company' | 'rules' | 'reqdocs' | 'custom' | 'other'>('company');
+  readonly kinds = KINDS;
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly ask = inject(AskService);
+  private readonly q = toSignal(this.route.queryParamMap, { requireSync: true });
+  readonly tabs: [Tab, string][] = [['company', 'الهوية والطباعة'], ['rules', 'قواعد العمل'], ['forms', 'أوراق العمل والخانات المخصصة']];
+  readonly tab = computed<Tab>(() => this.tabs.find((t) => t[0] === this.q().get('tab'))?.[0] ?? 'company');
   readonly cfTypes: [string, string][] = [['text', 'نص'], ['number', 'رقم'], ['date', 'تاريخ'], ['list', 'قايمة']];
   readonly cfEntities = signal<{ id: string; label: string; fields: CfDef[] }[]>([]);
   readonly cfEnt = signal('customers'); private cfRev = 0;
@@ -148,18 +132,17 @@ export class SettingsPage implements OnInit {
   splitOpts(v: string) { return v.split(/[,،]/).map((x) => x.trim()).filter(Boolean); }
   cfAdd() { this.cfFields().push({ label: '', type: 'text', required: false, options: [], active: true }); this.cfEntities.update((x) => [...x]); }
   /** رسالة الغلط بتاعت تبويب ماتفضلش ظاهرة في التاني */
-  show(t: 'company' | 'rules' | 'reqdocs' | 'custom' | 'other') { this.tab.set(t); this.error.set(''); }
-  async openCustom() {
-    this.show('custom');
+  go(tab: Tab) { this.error.set(''); void this.router.navigate([], { relativeTo: this.route, queryParams: { tab } }); }
+  private async loadCustom() {
     try { const d = await firstValueFrom(this.http.get<{ rev: number; entities: { id: string; label: string; fields: CfDef[] }[] }>('/api/v1/settings/custom-fields')); this.cfRev = d.rev; this.cfEntities.set(d.entities); }
-    catch (e) { this.error.set(errorMessage(e, 'تعذر تحميل التعديلات المخصصة')); }
+    catch (e) { this.error.set(errorMessage(e, 'تعذر تحميل الخانات المخصصة')); }
   }
   async cfSave() {
     const fields = this.cfFields().filter((f) => f.id || f.label.trim());
     this.busy.set(true); this.error.set('');
     try {
       const d = await firstValueFrom(this.http.put<{ rev: number; entities: { id: string; label: string; fields: CfDef[] }[] }>(`/api/v1/settings/custom-fields/${this.cfEnt()}`, { rev: this.cfRev, fields }));
-      this.cfRev = d.rev; this.cfEntities.set(d.entities); this.toast.show('تم حفظ التعديلات المخصصة');
+      this.cfRev = d.rev; this.cfEntities.set(d.entities); this.toast.show('تم حفظ الخانات المخصصة');
     } catch (e) { this.error.set(errorMessage(e, 'تعذر الحفظ')); } finally { this.busy.set(false); }
   }
   readonly docs = signal<ReqDocs | null>(null);
@@ -167,7 +150,7 @@ export class SettingsPage implements OnInit {
   readonly busy = signal(false); readonly error = signal('');
   newName = ''; editLabel = '';
 
-  ngOnInit() { void this.load(); }
+  ngOnInit() { void this.load(); void this.loadCustom(); }
   list(): Doc[] { return this.docs()?.kinds[this.kind()]?.docs ?? []; }
   async load() {
     try { this.docs.set(await firstValueFrom(this.http.get<ReqDocs>('/api/v1/settings/required-docs'))); } catch (e) { this.error.set(errorMessage(e, 'تعذر تحميل الإعدادات')); }
@@ -185,14 +168,19 @@ export class SettingsPage implements OnInit {
     if (this.list().some((d) => d.label === name)) { this.toast.show('موجودة مسبقاً'); return; }
     if (await this.saveList([...this.list(), { code: '', label: name }], 'تمت الإضافة')) this.newName = '';
   }
-  remove(i: number) { return this.saveList(this.list().filter((_, j) => j !== i), 'تم الحذف'); }
+  async remove(i: number) {
+    const x = this.list()[i];
+    if (!(await this.ask.confirm({ title: `حذف «${x.label}» من الأوراق المطلوبة؟`, text: `مش هتتطلب في «${this.kindLabel()}» بعد كده، وملاحظة «ناقص» بتاعتها هتختفي. الملفات المرفوعة بتفضل مكانها.`, ok: 'حذف الورقة', danger: true }))) return;
+    await this.saveList(this.list().filter((d) => d !== x), 'تم الحذف');
+  }
+  private kindLabel() { return this.kinds.find((k) => k[0] === this.kind())![1]; }
   startEdit(i: number, x: Doc) { this.editLabel = x.label; this.editing.set(i); }
   commitEdit(i: number) {
     const name = this.editLabel.trim(); if (!name) return;
     return this.saveList(this.list().map((d, j) => (j === i ? { ...d, label: name } : d)), 'تم التعديل');
   }
   async resetKind() {
-    if (!confirm('استعادة القائمة الافتراضية لهذا النوع؟')) return;
+    if (!(await this.ask.confirm({ title: `استعادة القايمة الافتراضية: ${this.kindLabel()}؟`, text: 'الأوراق اللي ضفتها أو غيّرت اسمها في القايمة دي هتتشال.', ok: 'استعادة', danger: true }))) return;
     this.error.set('');
     try { this.docs.set(await firstValueFrom(this.http.post<ReqDocs>(`/api/v1/settings/required-docs/${this.kind()}/reset`, { rev: this.docs()!.rev }))); this.toast.show('تمت الاستعادة'); }
     catch (e) { this.error.set(errorMessage(e, 'تعذر الاستعادة')); }

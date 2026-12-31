@@ -10,8 +10,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   const settle = (ms = 500) => page.waitForTimeout(ms);
 
   console.log('[D6] تعريف خانة من الإعدادات');
-  await page.goto(url + '/app/settings'); await page.waitForSelector('.set-tab[data-panel="custom"]', { timeout: 20000 });
-  await page.click('.set-tab[data-panel="custom"]'); await page.waitForSelector('#cfTable'); await page.waitForSelector('.cf-ent'); await settle();
+  await page.goto(url + '/app/settings'); await page.waitForSelector('.set-tab[data-panel="forms"]', { timeout: 20000 });
+  await page.click('.set-tab[data-panel="forms"]'); await page.waitForSelector('#cfTable'); await page.waitForSelector('.cf-ent'); await settle();
   await page.click('#cfAdd'); await page.waitForSelector('.cf-row'); await page.fill('.cf-row:last-child .cf-label', 'رقم السجل التجاري');
   await page.check('.cf-row:last-child .cf-req');
   await settle(300);
@@ -34,8 +34,8 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   eq(await page.$('#cusError'), null, 'اتحفظ بعد ملء الخانة المطلوبة');
 
   console.log('[D6] نفس الخانات للمشاريع');
-  await page.goto(url + '/app/settings'); await page.waitForSelector('.set-tab[data-panel="custom"]', { timeout: 20000 });
-  await page.click('.set-tab[data-panel="custom"]'); await page.waitForSelector('.cf-ent[data-ent="projects"]');
+  await page.goto(url + '/app/settings'); await page.waitForSelector('.set-tab[data-panel="forms"]', { timeout: 20000 });
+  await page.click('.set-tab[data-panel="forms"]'); await page.waitForSelector('.cf-ent[data-ent="projects"]');
   await page.click('.cf-ent[data-ent="projects"]'); await settle(300);
   await page.click('#cfAdd'); await page.waitForSelector('.cf-row'); await page.fill('.cf-row:last-child .cf-label', 'رقم الترخيص');
   await page.click('#cfSave'); await settle(900);

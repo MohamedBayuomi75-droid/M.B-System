@@ -79,11 +79,11 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   await page.fill('#sgNewCat', 'نقل');
   await Promise.all([resp(/suggestions/), page.click('#sgAddCat')]); await settle();
   ok(await page.$('#sgCats [data-cat="نقل"]'), 'تصنيف جديد');
-  await Promise.all([resp(/suggestions/), page.click('#sgCats [data-del-cat="تكاليف"]')]); await settle();
+  await Promise.all([resp(/suggestions/), page.click('#sgCats [data-del-cat="تكاليف"]').then(() => page.click('#askYes'))]); await settle();
   ok(await page.$('#sgCats [data-cat="تكاليف"]'), 'التصنيف المستخدم فاضل ظاهر لأن الفواتير لسه عليه');
   eq((await api('GET', '/api/v1/supplier-invoices/i1')).body.category, 'تكاليف', 'الفاتورة ماتغيّرتش');
   await page.click('#sgTabs [data-tab="projects"]'); await page.waitForSelector('#sgProjects');
-  await Promise.all([resp(/suggestions/), page.click('#sgProjects tr[data-project="برج الاختبار"] [data-act="edit"]')]); await settle();
+  await Promise.all([resp(/suggestions/), page.click('#sgProjects tr[data-project="برج الاختبار"] [data-act="edit"]').then(() => page.fill('#askInput', 'برج النيل')).then(() => page.click('#askYes'))]); await settle();
   ok(await page.$('#sgProjects tr[data-project="برج النيل"]') && !(await page.$('#sgProjects tr[data-project="برج الاختبار"]')), 'تغيير اسم المشروع في القايمة');
   eq((await api('GET', '/api/v1/supplier-invoices/i1')).body.project, 'برج الاختبار', 'الفاتورة بالاسم القديم');
   await page.click('#sgTabs [data-tab="items"]');

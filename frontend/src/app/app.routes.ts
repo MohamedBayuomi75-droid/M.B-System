@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
 import { Params, RedirectFunction, Router, Routes } from '@angular/router';
 import { ARCHIVE_SECTIONS } from './core/archive-sections';
-import { authGuard, controlsGuard, financeRulesGuard, firstOf, manageUsersGuard, pageGuard } from './core/guards';
+import { authGuard, controlsGuard, firstOf, manageUsersGuard, pageGuard } from './core/guards';
 import { ChangePasswordPage } from './features/change-password.page';
 import { ForbiddenPage, NotFoundPage } from './features/home.page';
 import { LoginPage } from './features/login.page';
@@ -137,12 +137,13 @@ export const routes: Routes = [
       { path: 'warehouses/supply', canActivate: [pageGuard], data: { page: 'warehouses.home', skin: 'legacy' }, loadComponent: () => import('./features/supply.page').then((m) => m.SupplyPage), title: 'توريد الخامات للعملاء — المخازن' },
       { path: 'warehouses/inventory', canActivate: [pageGuard], data: { page: 'warehouses.home', skin: 'legacy' }, loadComponent: () => import('./features/inventory.page').then((m) => m.InventoryPage), title: 'استلام وصرف وتقييم وجرد' },
       { path: 'warehouses', canActivate: [pageGuard], data: { page: 'warehouses.home', skin: 'legacy' }, loadComponent: () => import('./features/warehouses.page').then((m) => m.WarehousesPage), title: 'المخازن' },
-      { path: 'formulas', canActivate: [financeRulesGuard], loadComponent: () => import('./features/formulas.page').then((m) => m.FormulasPage), title: 'إدارة القواعد المالية', data: { skin: 'legacy' } },
-      { path: 'taxes', canActivate: [financeRulesGuard], loadComponent: () => import('./features/taxes.page').then((m) => m.TaxesPage), title: 'الضرائب والاستقطاعات', data: { skin: 'legacy' } },
+      // محرّر المعادلات كان مكتبة مسودات مش موصولة بأي حساب: اتشال من القايمة، ورابطه بيفتح «الضوابط والنظام»
+      { path: 'formulas', redirectTo: moved('/controls', {}) },
+      { path: 'taxes', redirectTo: moved('/controls', { tab: 'taxes' }) },
       { path: 'job-titles', data: { skin: 'legacy' }, loadComponent: () => import('./features/job-titles.page').then((m) => m.JobTitlesPage), title: 'الوظائف' },
       { path: 'controls', canActivate: [controlsGuard], data: { skin: 'legacy' }, loadComponent: () => import('./features/controls.page').then((m) => m.ControlsPage), title: 'الضوابط والنظام' },
       { path: 'users', canActivate: [manageUsersGuard], data: { skin: 'legacy' }, loadComponent: () => import('./features/users.page').then((m) => m.UsersPage), title: 'المستخدمون والصلاحيات' },
-      { path: 'settings', canActivate: [manageUsersGuard], data: { skin: 'legacy' }, loadComponent: () => import('./features/settings.page').then((m) => m.SettingsPage), title: 'الإعدادات العامة' },
+      { path: 'settings', canActivate: [manageUsersGuard], data: { skin: 'legacy' }, loadComponent: () => import('./features/settings.page').then((m) => m.SettingsPage), title: 'إعدادات الشركة' },
       { path: 'approvals', loadComponent: () => import('./features/approvals.page').then((m) => m.ApprovalsPage), title: 'بانتظار اعتمادي', data: { skin: 'legacy' } },
       { path: 'forbidden', component: ForbiddenPage },
       { path: '**', component: NotFoundPage },

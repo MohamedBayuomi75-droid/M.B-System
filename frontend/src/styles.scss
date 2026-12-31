@@ -1227,9 +1227,18 @@ table .gx-date:not(:focus)::before { right: 8px; }
 .lx .path-level label { display: block; }
 .lx .set-lb { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .lx .set-lb > span { color: #6b6555; font-size: 13px; font-weight: 600; }
+.lx .set-grid .set-lb > span { color: inherit; font-weight: 700; }
 .lx .path-level-h { display: flex; justify-content: space-between; align-items: center; min-height: 34px; }
 @media (max-width: 1000px) { .lx .set-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lx .sys-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 620px) { .lx .set-grid, .lx .set-grid.set-2 { grid-template-columns: minmax(0, 1fr); } }
 
 /* الضوابط والنظام: نفس المسافة بين الكروت */
 .lx #controlsPage .settings-card + .settings-card { margin-top: 14px; }
+.lx .tax-bracket { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; margin-bottom: 10px; }
+.lx #permMatrix tr.perm-group th { padding: 8px 12px; background: #efe6d0 !important; color: #2b2520 !important; text-align: right; font-weight: 700; }
+.lx .perm-search { margin-bottom: 10px; }
+.lx .settings-page .modal .form-grid { max-width: none; }
+.lx .job-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.lx .job-kinds .job-kind { margin: 0; }
+@media (max-width: 760px) { .lx .job-kinds { grid-template-columns: minmax(0, 1fr); } }
+.lx #sessTable .badge { margin-inline-start: 8px; }

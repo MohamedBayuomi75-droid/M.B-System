@@ -11,12 +11,12 @@ import { JobTitle } from './job-select.component';
   imports: [FormsModule],
   template: `
     <div class="page">
-      <h2 class="page-title">الوظائف</h2>
-      <p class="page-sub">الوظائف اللي بتتختار في نافذة إضافة وتعديل الأفراد. الموقوفة مابتظهرش في الاختيار، ومفيش حذف.</p>
+      <div class="page-header"><div><h2 class="page-title">الوظائف</h2>
+      <p class="page-sub">الوظائف اللي بتتختار في نافذة إضافة وتعديل الأفراد. الموقوفة مابتظهرش في الاختيار، ومفيش حذف.</p></div></div>
       @if (error()) { <div class="err" role="alert">{{ error() }}</div> }
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;">
+      <div class="job-kinds">
         @for (k of kinds; track k.id) {
-          <div class="card job-kind" [attr.data-kind]="k.id" style="padding:14px;">
+          <div class="settings-card job-kind" [attr.data-kind]="k.id">
             <h3 style="margin-top:0;">{{ k.label }}</h3>
             @for (j of of(k.id); track j.name) {
               <div class="job-row" style="display:flex;gap:8px;align-items:center;margin-bottom:6px;">

@@ -30,12 +30,6 @@ export const firstOf = (...pages: string[]): CanActivateFn => () => {
   return inject(Router).createUrlTree([path ?? '/section/accounts']);
 };
 
-/** إعداد الضرائب (B-21): المدير (إعداد) أو صاحب فعل «اعتماد» (مراجعة/اعتماد) بس — المستخدمين العاديين لأ */
-export const financeRulesGuard: CanActivateFn = () => {
-  const me = inject(SessionService).me();
-  return me && (me.permissions.manageUsers || me.docActions?.approve) ? true : inject(Router).createUrlTree(['/forbidden']);
-};
-
 /** «الضوابط والنظام»: مدير النظام أو المدير المالي أو صاحب «اعتماد»؛ وكل تبويب جواها بصلاحيته */
 export const controlsGuard: CanActivateFn = () => (inject(NavService).finance() ? true : inject(Router).createUrlTree(['/forbidden']));
 

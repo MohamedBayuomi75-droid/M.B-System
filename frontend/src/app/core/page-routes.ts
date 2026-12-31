@@ -116,7 +116,7 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'warehouses.home', label: 'المخازن', icon: 'inventory_2', target: 'angular', path: '/warehouses' },
   { key: 'warehouses.reports', label: 'تقارير المخازن', icon: 'assessment', target: 'angular', path: '/reports/warehouses' },
   { key: 'tasks.my', label: 'مهامي', icon: 'task_alt', target: 'angular', path: '/my-tasks' },
-  { key: 'users', label: 'المستخدمون', icon: 'manage_accounts', target: 'angular', path: '/users', manageUsers: true },
-  { key: 'backup', label: 'الإعدادات العامة', icon: 'settings', target: 'angular', path: '/settings', manageUsers: true },
+  { key: 'users', label: 'المستخدمون والصلاحيات', icon: 'manage_accounts', target: 'angular', path: '/users', manageUsers: true },
+  { key: 'backup', label: 'إعدادات الشركة', icon: 'settings', target: 'angular', path: '/settings', manageUsers: true },
 ];
 

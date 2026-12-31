@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { DocAction, PageAction, PagePerm } from '../core/models';
 import { errorMessage, SessionService } from '../core/session.service';
 import { pageLabel } from '../core/page-labels';
+import { permissionGroups } from '../core/permission-groups';
 import { AskService } from '../core/ask.service';
 import { LegacyToast } from './legacy-toast';
 import { UserSessionsComponent } from './user-sessions.component';
@@ -145,16 +146,20 @@ const dt = (s: string | null) => fmtStamp(s) || '—';
                 <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="uManageUsers" name="manageUsers" [(ngModel)]="f.manageUsers" /> إدارة المستخدمين</label>
               </div>
               <div class="section-title">صلاحيات الصفحات</div>
+              <input class="input perm-search" id="permSearch" name="permSearch" placeholder="ابحث باسم الصفحة أو القسم..." [ngModel]="permQ()" (ngModelChange)="permQ.set($event)" />
               <div class="perm-matrix-wrap">
                 <table class="data-table" id="permMatrix">
                   <thead><tr><th>الصفحة</th><th>عرض</th><th>إضافة</th><th>تعديل</th><th>حذف</th></tr></thead>
                   <tbody>
-                    @for (k of pageKeys(); track k) {
+                    @for (g of permGroups(); track g.id) {
+                    <tr class="perm-group" [attr.data-group]="g.id"><th colspan="5" scope="rowgroup">{{ g.label }}</th></tr>
+                    @for (k of g.keys; track k) {
                       <tr [attr.data-page]="k">
                         <td>{{ pageLabel(k) }}</td>
                         @for (a of actions; track a) { <td style="text-align:center;"><input type="checkbox" class="perm-cb" [attr.data-page]="k" [attr.data-act]="a" [name]="'p_' + k + '_' + a" [(ngModel)]="f.matrix[k][a]" /></td> }
                       </tr>
                     }
+                    } @empty { <tr><td colspan="5" class="set-dim" id="permNone">مفيش صفحة بالاسم ده</td></tr> }
                   </tbody>
                 </table>
               </div>
@@ -229,6 +234,9 @@ export class UsersPage implements OnInit {
   }
   roleLabel(k: string) { return this.roles().find((r) => r.key === k)?.label ?? k; }
   readonly pageLabel = pageLabel;
+  readonly permQ = signal('');
+  /** الصفحات متجمّعة بأقسام القايمة، والبحث بيفلتر العرض بس (الاختيارات المستخبية بتفضل زي ما هي) */
+  readonly permGroups = computed(() => permissionGroups(this.pageKeys(), this.permQ()));
   isLocked(u: User) { return !!u.lockedUntil && new Date(u.lockedUntil).getTime() > Date.now(); }
   roleSummary(r: Role) {
     const pages = Object.entries(r.permissions.pages).filter(([, p]) => p.view).map(([k]) => this.pageLabel(k));
@@ -271,7 +279,7 @@ export class UsersPage implements OnInit {
     const t = this.template(role); if (!t) return;
     f.editData = t.editData; f.deleteData = t.deleteData; f.manageUsers = t.manageUsers; f.matrix = this.matrixFrom(role, []);
   }
-  close() { this.form.set(null); this.reset.set(null); this.error.set(''); }
+  close() { this.permQ.set(''); this.form.set(null); this.reset.set(null); this.error.set(''); }
 
   async save() {
     const f = this.form(); if (!f) return;
