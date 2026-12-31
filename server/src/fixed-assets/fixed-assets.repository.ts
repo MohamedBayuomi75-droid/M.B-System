@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
+import { bouncedOn } from '../gl/cheque-sql';
 
 export type Tx = EntityManager;
 export interface AssetRow {
@@ -20,6 +21,7 @@ export interface DisposalRow {
 export interface PaymentRow {
   id: string; code: string; asset_id: string | null; supplier_id: string; pay_date: string; amount: string; treasury_id: string; reference: string | null; notes: string | null; status: string; rev: number; created_by: string; approved_by: string | null;
   reject_reason: string | null; cancel_reason: string | null; asset_code: string | null; asset_name: string | null; project_id: string | null; supplier_name: string | null; treasury_name: string | null; journal: string | null;
+  method: string | null; cheque_bank: string | null; cheque_due: string | null; bank_fee: string; bounced_on: string | null;
 }
 export type Table = 'fixed_assets' | 'depreciation_runs' | 'fixed_asset_disposals' | 'asset_payments';
 const JOURNAL = (type: string, id: string) => `(SELECT j.number FROM gl_journals j WHERE j.source_type = '${type}' AND j.source_id = ${id}::text AND j.status = 'posted')`;
@@ -32,7 +34,7 @@ const ASSET = `SELECT a.*, a.acquire_date::text AS acquire_date, c.code AS cc_co
     FROM depreciation_lines l JOIN depreciation_runs r ON r.id = l.run_id WHERE l.asset_id = a.id AND l.live) d ON true`;
 const RUN = `SELECT r.*, r.run_date::text AS run_date, (SELECT count(DISTINCT l.asset_id)::int FROM depreciation_lines l WHERE l.run_id = r.id) AS assets, ${JOURNAL('asset-depreciation', 'r.id')} AS journal FROM depreciation_runs r`;
 const DISPOSAL = `SELECT x.*, x.disposal_date::text AS disposal_date, t.name AS treasury_name, ${JOURNAL('asset-disposal', 'x.id')} AS journal FROM fixed_asset_disposals x LEFT JOIN treasuries t ON t.id::text = x.treasury_id`;
-const PAYMENT = `SELECT p.*, p.pay_date::text AS pay_date, p.amount::text AS amount, a.code AS asset_code, a.name AS asset_name, a.project_id, s.data->>'name' AS supplier_name, t.name AS treasury_name, ${JOURNAL('asset-payment', 'p.id')} AS journal
+const PAYMENT = `SELECT p.*, p.pay_date::text AS pay_date, p.amount::text AS amount, p.cheque_due::text AS cheque_due, p.bank_fee::text AS bank_fee, ${bouncedOn('asset-payment', 'p.id')}::text AS bounced_on, a.code AS asset_code, a.name AS asset_name, a.project_id, s.data->>'name' AS supplier_name, t.name AS treasury_name, ${JOURNAL('asset-payment', 'p.id')} AS journal
   FROM asset_payments p LEFT JOIN fixed_assets a ON a.id = p.asset_id LEFT JOIN legacy_records s ON s.collection = 'ledger.suppliers' AND s.id = p.supplier_id LEFT JOIN treasuries t ON t.id::text = p.treasury_id`;
 
 /** طبقة الوصول للأصول الثابتة — SQL بس */

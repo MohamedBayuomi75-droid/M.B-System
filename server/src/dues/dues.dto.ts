@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, Min, ValidateNested } from 'class-validator';
 import { IsMoneyString } from '../common/money.validators';
+import { METHODS } from '../gl/payment-terms';
 
 export class CancelDuesDto {
   @ApiProperty() @IsInt() @Min(0) rev: number;
@@ -27,14 +28,19 @@ export class MonthQuery {
 export class PayManyItemDto {
   @ApiProperty({ enum: KINDS }) @IsIn(KINDS) personType: (typeof KINDS)[number];
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(80) personId: string;
-  @ApiProperty({ example: '1500.50', description: 'بالقرش (خانتين)' }) @IsMoneyString({ maxScale: 2 }) amount: string;
+  @ApiProperty({ example: '1500.50', description: 'بالقرش (خانتين). صفر مسموح لو فيه خصم من السلفة بس' }) @IsMoneyString({ maxScale: 2 }) amount: string;
+  @ApiPropertyOptional({ example: '500.00', description: 'خصم من السلفة المفتوحة مع الدفعة دي. من غيره: كل المتاح خصمه، و0 = السلفة تفضل زي ما هي' }) @IsOptional() @IsMoneyString({ maxScale: 2 }) deduct?: string;
 }
 export class PayManyDto {
   @ApiProperty({ example: '2026-12', description: 'الشهر اللي الدفع محسوب عليه' }) @Matches(MONTH) month: string;
   @ApiProperty({ example: '2027-01-03', description: 'تاريخ الدفع' }) @Matches(DAY) date: string;
   @ApiPropertyOptional({ enum: ['due', 'advance'], description: 'due = سداد مستحقات (الافتراضي) · advance = سلفة' }) @IsOptional() @IsIn(['due', 'advance']) type?: 'due' | 'advance';
   @ApiPropertyOptional({ description: 'الخزنة / البنك — إلزامي لو فيه خزاين متعرّفة' }) @IsOptional() @IsString() @MaxLength(80) treasuryId?: string;
-  @ApiPropertyOptional({ description: 'رقم التحويل أو الإيصال' }) @IsOptional() @IsString() @MaxLength(120) reference?: string;
+  @ApiPropertyOptional({ enum: METHODS, description: 'من غيره: حسب الخزنة المختارة. الشيك لشخص واحد، ورقمه في reference، وبيخرج من البنك لما يتصرف' }) @IsOptional() @IsIn(METHODS) method?: (typeof METHODS)[number];
+  @ApiPropertyOptional({ description: 'رقم التحويل أو الإيصال أو الشيك' }) @IsOptional() @IsString() @MaxLength(120) reference?: string;
+  @ApiPropertyOptional({ description: 'شيك: البنك المسحوب عليه' }) @IsOptional() @IsString() @MaxLength(120) chequeBank?: string;
+  @ApiPropertyOptional({ description: 'شيك: تاريخ الاستحقاق' }) @IsOptional() @Matches(DAY) chequeDue?: string;
+  @ApiPropertyOptional({ example: '15.00', description: 'عمولة التحويل البنكي للعملية كلها — بتخرج من نفس البنك فوق المبلغ' }) @IsOptional() @IsMoneyString({ maxScale: 2 }) bankFee?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) notes?: string;
   @ApiPropertyOptional({ description: 'موافقة على تسجيل الزيادة عن الباقي سلفة (DEC-0132)' }) @IsOptional() @IsBoolean() advance?: boolean;
   @ApiProperty({ type: [PayManyItemDto] }) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => PayManyItemDto) items: PayManyItemDto[];

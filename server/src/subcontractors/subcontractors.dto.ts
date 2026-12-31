@@ -85,6 +85,7 @@ export class CreateSubPaymentDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 200) transferRef?: string;
   @ApiPropertyOptional({ description: 'شيك: البنك المسحوب عليه' }) @IsOptional() @IsString() @Length(0, 120) chequeBank?: string;
   @ApiPropertyOptional({ description: 'شيك: تاريخ الاستحقاق' }) @IsOptional() @Matches(DATE) chequeDue?: string;
+  @ApiPropertyOptional({ example: '15.00', description: 'عمولة التحويل البنكي — بتخرج من نفس البنك فوق المبلغ' }) @IsOptional() @IsMoneyString() bankFee?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 2000) notes?: string;
 }
 export class CancelExtractDto {

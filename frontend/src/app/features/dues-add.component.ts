@@ -33,7 +33,7 @@ type AddType = 'bonus' | 'penalty' | 'advance';
               <label>الخزنة / البنك (المتاح) * <select class="input" id="daTreasury" name="treasury" [ngModel]="treasuryId()" (ngModelChange)="treasuryId.set($event); error.set('')"><option value="">اختار الخزنة أو البنك</option>@for (t of treasuries(); track t.id) { <option [value]="t.id">{{ treasuryText(t) }}</option> }</select></label>
             }
           </div>
-          @if (type() === 'advance') { <p class="pay-hint">الباقي له في {{ sheet().label }} {{ money(person().payable) }}: السلفة بتتخصم منه الأول، واللي يزيد عنه بيتخصم من مستحقاته الجاية.</p> }
+          @if (type() === 'advance') { <p class="pay-hint">السلفة المفتوحة عليه دلوقتي {{ money(person().advance) }}، والجديدة بتتضاف عليها. بتختار تخصم منها كام وقت دفع مستحقاته.</p> }
           <label class="gx-f fx-notes">ملاحظات<textarea class="input" id="daNotes" name="notes" rows="3" maxlength="1800" placeholder="اختياري" [(ngModel)]="notes"></textarea></label>
           <app-record-files [collection]="coll()" [files]="files" [canEdit]="canFile()" inputId="daFile" />
           @if (error()) { <div class="pay-bad" role="alert" id="daError">{{ error() }}</div> }

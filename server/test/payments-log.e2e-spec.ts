@@ -86,7 +86,7 @@ describe('payments and receipts log', () => {
     const all = await log();
     expect(all.rows.find((r) => r.sourceId === bounced)!.state).toBe('bounced');
     // المقبوض: 1000.000001 + 400 + 15 + 70 (الشيك المرتد 250 برّه) — المدفوع: 100 + 200 + 60 + 50 + 40 + 25 + 35 + 30
-    expect(all.totals).toEqual({ in: '1485.000001', out: '540.000000', net: '945.000001', pendingIn: '400.000000', pendingOut: '0.000000' });
+    expect(all.totals).toEqual({ in: '1485.000001', out: '540.000000', net: '945.000001', pendingIn: '400.000000', pendingOut: '0.000000', fees: '0.000000' });
   });
 
   it('filters by direction, method, kind, dates and search, and the totals follow', async () => {
@@ -105,7 +105,7 @@ describe('payments and receipts log', () => {
     const supp = await viewer('pl_supp', ['ledger.payments']);
     expect(await types('', supp)).toEqual(['supplier-payment']);
     expect(await types('?part=dues', supp)).toEqual([]);
-    expect((await log('', supp)).totals).toEqual({ in: '15.000000', out: '300.000000', net: '-285.000000', pendingIn: '0.000000', pendingOut: '0.000000' });
+    expect((await log('', supp)).totals).toEqual({ in: '15.000000', out: '300.000000', net: '-285.000000', pendingIn: '0.000000', pendingOut: '0.000000', fees: '0.000000' });
     expect((await log('', supp)).parts.map((p) => p.id)).toEqual(['suppliers']);
     expect(await types('', await viewer('pl_dues', ['workerDues']))).toEqual(['worker-payment']);
     expect(await types('', await viewer('pl_coll', ['clients.collections']))).toEqual(['client-collection']);

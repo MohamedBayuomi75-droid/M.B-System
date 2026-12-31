@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Injectable, OnModuleInit } from '@nestjs/common';
 import { Money } from '../common/money';
 import { AfterWrites, DataService, PublicWrite } from '../data/data.service';
 import { touchesJournal } from '../data/posted-guard';
@@ -24,10 +24,15 @@ const RULES: Record<string, { cash: (d: Data) => boolean; out: (d: Data) => bool
   },
   workerPayments: {
     cash: (d) => d.type === 'pay',
-    out: (d) => d.type === 'pay',
+    out: (d) => d.type === 'pay' && d.method !== 'شيك',
     party: (d) => { const kind = s(d.personType) || 'worker'; return PERSON_KINDS.includes(kind) ? [kind as PartyKind, s(d.personId || d.workerId)] : null; },
   },
 };
+
+/** بيتكتبوا من شاشات الصرف والشيكات بقواعدهم بس، مش من المزامنة */
+const SERVER_FIELDS: Record<string, readonly string[]> = { 'ledger.payments': ['chequeBounced'], workerPayments: ['chequeBounced', 'advanceDeduction'] };
+/** اللي بيخرج من الخزنة: المبلغ وعمولة التحويل */
+const cost = (d: Data) => money(d.amount).plus(money(d.bankFee));
 
 /** المجموعة ← أنواع القيود اللي مستنداتها بتولّدها */
 const DOC_TYPES = new Map<string, string[]>();
@@ -59,14 +64,15 @@ export class SyncRulesService implements OnModuleInit {
     for (const w of writes) {
       const rule = RULES[w.collection];
       if (!rule || w.fields.every((f) => f === 'attachments')) continue;
+      if (w.fields.some((f) => SERVER_FIELDS[w.collection].includes(f))) throw new BadRequestException({ statusCode: 400, code: 'SERVER_FIELD', message: 'ارتداد الشيك وخصم السلفة بيتسجّلوا من شاشتي الشيكات والمستحقات بس' });
       const p = rule.party(w.after);
       if (p) await this.party.assertActive(p[0], p[1], qr);
       const before = w.before, moved = !before || s(before.treasuryId) !== s(w.after.treasuryId);
       if (rule.cash(w.after) && (moved || !rule.cash(before!))) await this.gl.resolveTreasury(s(w.after.treasuryId));
       const id = s(w.after.treasuryId);
       if (!id || !rule.out(w.after)) continue;
-      const had = before && !moved && rule.out(before) ? money(before.amount) : Money.zero();
-      const more = money(w.after.amount).minus(had);
+      const had = before && !moved && rule.out(before) ? cost(before) : Money.zero();
+      const more = cost(w.after).minus(had);
       if (more.cmp('0') > 0) need.set(id, (need.get(id) ?? Money.zero()).plus(more));
     }
     for (const [id, amount] of need) await this.funds.assertTreasury(qr.manager, id, amount);

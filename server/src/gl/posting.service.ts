@@ -290,6 +290,9 @@ export class PostingService implements OnModuleInit {
     simulate('supplier-invoice', upTo(invs).filter((x) => !x.data.isReturn), pInv, ['ap.control'], apUnposted);
     simulate('supplier-return', upTo(invs).filter((x) => x.data.isReturn), pRet, ['ap.control'], apUnposted);
     simulate('supplier-payment', upTo(pays), pPay, ['ap.control'], apUnposted);
+    // إشعارات شيكات لسه ماترحّلتش: الارتداد بيرجّع التزام الطرف (المورد هنا، والأشخاص والمعدات تحت)
+    const notices = afterOpening(await this.repo.chequeDocs('1900-01-01', asOf));
+    simulate('cheque-settlement', notices, new Set(), ['ap.control'], apUnposted);
     // دفعة اتلغت وقيدها لسه في الدفتر: أثر عكسها «لسه ماترحّلش»
     simulate('supplier-payment-reversal', await this.repo.unreversedDocs('supplier-payment', 'ledger.payments', asOf), new Set(), ['ap.control'], apUnposted);
     // 11.8: الفواتير والمدفوعات متجمّعة بالمورد مرة واحدة (بدل نسخهم كلهم لكل مورد) — نفس الشرط ونفس الترتيب
@@ -313,6 +316,7 @@ export class PostingService implements OnModuleInit {
     const wp = await this.repo.rows('workerPayments');
     simulate('worker-payment', upTo(wp), await this.repo.sourceIds('worker-payment', true), payKeys, prUnposted);
     simulate('worker-payment-reversal', await this.repo.unreversedDocs('worker-payment', 'workerPayments', asOf), new Set(), payKeys, prUnposted);
+    simulate('cheque-settlement', notices, new Set(), payKeys, prUnposted);
     simulate('expense-advance', upTo(await this.repo.rows('expenses')), await this.repo.sourceIds('expense-advance', true), payKeys, prUnposted);
     const start = od ? od.slice(0, 7) : firstMonth(c);
     if (start && start <= asOf.slice(0, 7)) {

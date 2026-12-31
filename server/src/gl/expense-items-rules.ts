@@ -19,7 +19,7 @@ const BRANCHES: Record<string, string> = { '511': 'material', '512': 'labor', '5
 
 /** الشاشة اللي بتسجّل البند. مقفول = مستندها بيرحّل على نفس الحساب فالإدخال هنا يحسبه مرتين، ومفتوح = تنبيه بس */
 export interface ItemGuide { locked: boolean; screen: string | null; path: string | null; note: string }
-const DUES = ['مستحقات الأفراد والمعدات', '/worker-dues'], ASSETS = ['الأصول الثابتة وخطابات الضمان', '/accounting/assets'], STORES = ['المخازن', '/warehouses'], CERTS = ['المستخلصات', '/client-certificates'];
+const DUES = ['مستحقات الأفراد والمعدات', '/worker-dues'], ASSETS = ['الأصول الثابتة وخطابات الضمان', '/accounting/assets'], STORES = ['المخازن', '/warehouses'], COLLECTIONS = ['التحصيلات', '/client-collections'], CERTS = ['المستخلصات', '/client-certificates'];
 const closed = ([screen, path]: string[], note: string): ItemGuide => ({ locked: true, screen, path, note });
 const open = ([screen, path]: (string | null)[], note: string): ItemGuide => ({ locked: false, screen, path, note });
 const GUIDES: Record<string, ItemGuide> = {
@@ -39,7 +39,10 @@ const GUIDES: Record<string, ItemGuide> = {
   'cost.labor_office': open(CERTS, 'خصم مكتب العمل بينزل لوحده مع مستخلص العميل من «المستخلصات». سجّل هنا اللي مش مخصوم في مستخلص بس.'),
   'cost.contracting_insurance': open(CERTS, 'التأمينات المخصومة بتنزل لوحدها مع مستخلص العميل من «المستخلصات». سجّل هنا اللي مش مخصوم في مستخلص بس.'),
   'cost.guarantee_fees': open(ASSETS, 'عمولة إصدار الخطاب وتجديده بتنزل لوحدها من حركته في «الأصول الثابتة وخطابات الضمان». سجّل هنا الرسوم التانية بس.'),
+  'cost.certificate_stamps': open(COLLECTIONS, 'الدمغات والرسوم اللي العميل خصمها وقت التحصيل بتنزل لوحدها لما تقفل بيها الفرق من «التحصيلات». سجّل هنا اللي انت دفعته بس.'),
   'expense.social_insurance': open([null, null], 'استحقاق الرواتب مش محسوب فيه حصة الشركة في التأمينات، فسجّلها هنا.'),
+  'expense.bank_charges': open([null, null], 'عمولة التحويل اللي بتتكتب مع الدفعة أو التحصيل بتنزل هنا لوحدها. سجّل هنا باقي مصاريف البنك بس.'),
+  'expense.discount_allowed': open(COLLECTIONS, 'الخصم المسموح به للعميل بينزل لوحده لما تقفل بيه الفرق من «التحصيلات». سجّل هنا الباقي بس.'),
 };
 export const guideOf = (systemKey?: string | null): ItemGuide | null => (systemKey && GUIDES[systemKey]) || null;
 export const lockedMessage = (item: string, g: ItemGuide): string => `«${item}» بيتسجّل من شاشة «${g.screen}» وبينزل الدفتر لوحده. تسجيله هنا كمان يحسب نفس المبلغ مرتين.`;

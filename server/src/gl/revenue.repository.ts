@@ -16,7 +16,7 @@ export class RevenueRepository {
       `WITH r AS (
         SELECT c.cert_date AS d, '411' AS family, c.code, 'مستخلص رقم ' || c.cert_no AS title, c.project_id, c.customer_id,
           c.payable AS due,
-          (SELECT coalesce(sum(x.amount), 0) FROM client_collections x WHERE x.certificate_id = c.id AND x.status = 'مسجّل') AS collected,
+          (SELECT coalesce(sum(x.amount + x.difference), 0) FROM client_collections x WHERE x.certificate_id = c.id AND x.status = 'مسجّل') AS collected,
           ${posted('client-certificate', 'c.id')} AS posted
         FROM client_certificates c WHERE c.status IN ('معتمد', 'محصّل جزئياً', 'محصّل')
         UNION ALL
@@ -24,7 +24,7 @@ export class RevenueRepository {
         FROM supply_extracts e WHERE e.status = 'معتمد'
         UNION ALL
         SELECT i.invoice_date, substring(a.code, 1, 3), i.code, i.description, i.project_id, i.customer_id, i.amount,
-          CASE WHEN i.settlement = 'cash' THEN i.amount ELSE (SELECT coalesce(sum(x.amount), 0) FROM client_collections x WHERE x.revenue_invoice_id = i.id AND x.status = 'مسجّل') END,
+          CASE WHEN i.settlement = 'cash' THEN i.amount ELSE (SELECT coalesce(sum(x.amount + x.difference), 0) FROM client_collections x WHERE x.revenue_invoice_id = i.id AND x.status = 'مسجّل') END,
           ${posted('revenue-invoice', 'i.id')}
         FROM revenue_invoices i JOIN gl_accounts a ON a.id = i.account_id WHERE i.status = 'معتمد'
         UNION ALL

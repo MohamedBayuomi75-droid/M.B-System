@@ -32,6 +32,7 @@ export class CreatePaymentDto {
   @ApiPropertyOptional({ type: [ExtraFieldDto] }) @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => ExtraFieldDto) extraFields?: ExtraFieldDto[];
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) notes?: string;
   @ApiPropertyOptional({ description: 'الخزنة / البنك (10.3، د-8) — إلزامي لو فيه خزاين متعرّفة' }) @IsOptional() @IsString() @MaxLength(80) treasuryId?: string;
+  @ApiPropertyOptional({ example: '15.00', description: 'عمولة التحويل البنكي — بتخرج من نفس البنك فوق المبلغ' }) @IsOptional() @IsMoneyString() bankFee?: string;
 }
 /** تعديل سجل واحد زي القديم (س2): مفيش إعادة تقسيم، والربط بفاتورة واحدة أو من غير */
 export class CancelPaymentDto {

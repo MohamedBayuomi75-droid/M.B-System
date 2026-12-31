@@ -25,7 +25,7 @@ export class ClientComparisonRepository {
   async chain(contractId: string): Promise<{ certs: number; payable: string; retained: string; collections: number; collected: string }> {
     const c = (await this.ds.query(`SELECT count(*)::int AS n, coalesce(sum(payable), 0)::text AS payable FROM client_certificates WHERE contract_id::text = $1 AND status IN ('معتمد','محصّل جزئياً','محصّل')`, [contractId]))[0];
     const r = (await this.ds.query(`SELECT cumulative_retention::text AS s FROM (SELECT retention_amount AS cumulative_retention FROM client_certificates WHERE contract_id::text = $1 AND status IN ('معتمد','محصّل جزئياً','محصّل') ORDER BY cert_no DESC LIMIT 1) x`, [contractId]))[0];
-    const k = (await this.ds.query(`SELECT count(*)::int AS n, coalesce(sum(k.amount), 0)::text AS amount FROM client_collections k JOIN client_certificates c ON c.id = k.certificate_id WHERE c.contract_id::text = $1 AND k.status = 'مسجّل'`, [contractId]))[0];
+    const k = (await this.ds.query(`SELECT count(*)::int AS n, coalesce(sum(k.amount + k.difference), 0)::text AS amount FROM client_collections k JOIN client_certificates c ON c.id = k.certificate_id WHERE c.contract_id::text = $1 AND k.status = 'مسجّل'`, [contractId]))[0];
     return { certs: c.n, payable: c.payable, retained: r?.s ?? '0', collections: k.n, collected: k.amount };
   }
 }

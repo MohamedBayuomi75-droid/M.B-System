@@ -1,5 +1,6 @@
 import { Money } from '../common/money';
 import type { J } from './gl-rules';
+import { outLines } from './payment-lines';
 import type { Built, PostCtx, Template, TLine } from './posting-templates';
 
 /** قوالب الدفعة 5: شراء الأصل، وإهلاك الشهر، وبيع/استبعاد الأصل، والحركات المالية لخطابات الضمان */
@@ -55,12 +56,13 @@ export const ASSET_DISPOSAL_TEMPLATE: Template = {
 };
 
 export const ASSET_PAYMENT_TEMPLATE: Template = {
-  docType: 'asset-payment', version: 1, label: 'سداد مورد أصل ثابت', source: 'سداد التزامات شراء الأصول',
-  spec: ['مدين: 2216 دائنو شراء أصول ثابتة (بالمورد)', 'دائن: الخزنة أو البنك المختار'],
-  keys: ['ap.assets'],
+  docType: 'asset-payment', version: 2, label: 'سداد مورد أصل ثابت', source: 'سداد التزامات شراء الأصول',
+  spec: ['مدين: 2216 دائنو شراء أصول ثابتة (بالمورد)', 'دائن: الخزنة أو البنك المختار، أو «أوراق الدفع» (2214) لو الدفع بشيك لحد ما البنك يصرفه', 'عمولة التحويل البنكي (لو فيه): مدين عمولات بنكية (6124) على الإدارة العامة / دائن البنك في سطر لوحده'],
+  keys: ['ap.assets', 'cheques.payable', 'expense.bank_charges'],
   build: (d, ctx): Built | { skip: string } => {
     const amount = m(d.amount), text = `سداد ${s(d.code)} — ${s(d.supplierName)}${s(d.assetCode) ? ` عن أصل ${s(d.assetCode)} ${s(d.assetName)}` : ' من الرصيد الافتتاحي'}`;
-    return { date: s(d.date), description: text, lines: [{ key: 'ap.assets', debit: amount, description: text, party: { type: 'supplier', id: s(d.supplierId) } }, ...cash(ctx, d.treasuryId, 'credit', amount, text)] };
+    const party = { type: 'supplier', id: s(d.supplierId) };
+    return { date: s(d.date), description: text, lines: [{ key: 'ap.assets', debit: amount, description: text, party }, ...outLines(d, ctx, { accountId: ctx.treasuryAccount(s(d.treasuryId)) ?? 'treasury' }, amount, text, party)] };
   },
 };
 

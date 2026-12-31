@@ -128,11 +128,11 @@ describe('dues of a month, and paying several people at once', () => {
   it('an advance taken later is deducted from what can still be paid for an older month', async () => {
     const adv = await many('2026-05', '2026-05-05', [who('worker', 'w1', '100')], { type: 'advance' });
     expect([adv.status, adv.body.message]).toEqual([201, undefined]);
-    // ليه 400 لسه، فالسلفة من مستحقه هو: مكتوب عليها «سلفة» ومش مديونية عليه
-    expect([adv.body.ids.length, (await rec(adv.body.ids[0])).payCategory, (await rec(adv.body.ids[0])).isAdvance ?? false]).toEqual([1, 'سلفة', false]);
+    // السلفة دايمًا على حساب السلف حتى لو ليه مستحق، لحد ما تتخصم في دفعة
+    expect([adv.body.ids.length, (await rec(adv.body.ids[0])).payCategory, (await rec(adv.body.ids[0])).isAdvance]).toEqual([1, 'سلفة', true]);
     expect(await nums('2026-05', 'w1')).toEqual(['400', '0', '0', '100', '0', '0', '300']);
     const april = await row('2026-04', 'w1');
-    expect([april.left, april.payable]).toEqual(['400', '300']);
+    expect([april.left, april.gross, april.advance, april.deduct, april.payable]).toEqual(['400', '400', '100', '100', '300']);
     const over = await many('2026-04', '2026-05-06', [who('worker', 'w1', '400')]);
     expect([...code(over), over.body.people[0].payable]).toEqual([409, 'OVER_BALANCE', '300']);
     expect((await many('2026-04', '2026-05-06', [who('worker', 'w1', '300')])).status).toBe(201);
@@ -282,11 +282,11 @@ describe('dues of a month after the opening balances are posted', () => {
 
   it('the advance part is a debt on the person, not a paid due', async () => {
     const r = await many('2026-02', '2026-02-10', [who('worker', 'w1', '250'), who('worker', 'w3', '500')], { type: 'advance' });
-    expect([r.status, r.body.advance]).toEqual([201, '550']);
-    expect(await Promise.all(r.body.ids.map(entry))).toEqual([[['2221', 200, 0], ['1211', 0, 200]], [['1241', 50, 0], ['1211', 0, 50]], [['1241', 500, 0], ['1211', 0, 500]]]);
+    expect([r.status, r.body.advance]).toEqual([201, '750']);
+    expect(await Promise.all(r.body.ids.map(entry))).toEqual([[['1241', 250, 0], ['1211', 0, 250]], [['1241', 500, 0], ['1211', 0, 500]]]);
     expect([await nums('2026-02', 'w1'), await nums('2026-02', 'w3')]).toEqual([['0', '200', '0', '250', '0', '0', '-50'], ['-150', '0', '0', '500', '0', '0', '-650']]);
     const all = (await get(`${G}/payments-log?part=dues&from=2026-02-10&to=2026-02-10`)).body.rows;
-    expect(all.map((x: J) => x.kind)).toEqual(['advance', 'advance', 'advance']);
+    expect(all.map((x: J) => x.kind)).toEqual(['advance', 'advance']);
   });
 
   it('cancelling one of a batch reverses its journal only, and the batch keeps its files', async () => {

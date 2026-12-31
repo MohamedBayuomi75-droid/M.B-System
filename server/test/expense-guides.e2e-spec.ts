@@ -25,7 +25,7 @@ describe('expense items that another screen records', () => {
     '5156': '/warehouses', '5171': '/warehouses/supply', '6111': '/worker-dues', '6511': '/accounting/assets',
   };
   /** مفتوح بتنبيه: شاشة تانية بتنزّل عليه أو بتتحسب معاه */
-  const NOTED: Record<string, string | null> = { '5112': '/supplier-invoices', '5132': '/fuel-logs', '5154': '/client-certificates', '5155': '/client-certificates', '5161': '/accounting/assets', '6112': null };
+  const NOTED: Record<string, string | null> = { '5112': '/supplier-invoices', '5132': '/fuel-logs', '5154': '/client-certificates', '5155': '/client-certificates', '5161': '/accounting/assets', '5164': '/client-collections', '6112': null, '6124': null, '6412': '/client-collections' };
 
   beforeAll(async () => {
     t = await createTestApp();
@@ -52,7 +52,7 @@ describe('expense items that another screen records', () => {
       expect([code, g.locked, g.path, g.note.length > 20]).toEqual([code, false, path, true]);
     }
     // الصيانة مالهاش شاشة تانية بتتسجّل منها، فمفيش تنبيه عليها
-    for (const code of ['5151', '5133', '6121', '6412']) expect([code, by(code).guide]).toEqual([code, null]);
+    for (const code of ['5151', '5133', '6121']) expect([code, by(code).guide]).toEqual([code, null]);
     expect(by('6311')).toBeUndefined(); // إهلاك الإدارة عمره ما كان بند إدخال
   });
 

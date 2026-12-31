@@ -9,5 +9,5 @@ import { FixedAssetsRepository } from './fixed-assets.repository';
 import { FixedAssetsService } from './fixed-assets.service';
 
 /** الأصول الثابتة والإهلاك والبيع (الدفعة 5) — صلاحية صفحة gl.assets */
-@Module({ imports: [PartyActiveModule, GlModule], controllers: [FixedAssetsController], providers: [FixedAssetsService, AssetPaymentsService, DepreciationService, FixedAssetsRepository, AssetViewGuard, AssetAddGuard, AssetEditGuard, AssetApproveGuard, AssetRejectGuard] })
+@Module({ imports: [PartyActiveModule, GlModule], controllers: [FixedAssetsController], providers: [FixedAssetsService, AssetPaymentsService, DepreciationService, FixedAssetsRepository, AssetViewGuard, AssetAddGuard, AssetEditGuard, AssetApproveGuard, AssetRejectGuard], exports: [AssetPaymentsService] })
 export class FixedAssetsModule {}

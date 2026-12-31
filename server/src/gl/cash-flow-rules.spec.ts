@@ -10,6 +10,8 @@ describe('cash flow rules', () => {
       ['1221', 'clients'], ['4111', 'clients'], ['2211', 'suppliers'], ['5111', 'suppliers'], ['5141', 'subcontractors'], ['2212', 'subcontractors'], ['5121', 'people'], ['6111', 'people'], ['6121', 'admin'],
       ['6411', 'loans'], ['2231', 'taxes'], ['1112', 'assets'], ['3111', 'capital'], ['2111', 'loans'], ['5151', 'projectCosts'], ['2247', 'other'], ['4214', 'otherIncome'], ['5131', 'equipment']]);
     expect([cashLineOf('2214'), cashLineOf('2214', 'subcontractor'), cashLineOf('1214', 'customer'), cashLineOf('2211', 'customer')]).toEqual(['suppliers', 'subcontractors', 'clients', 'suppliers']);
+    // شيك سدّد التزام معروف: بيروح لسطر الالتزام نفسه (شراء أصل، أو مصروف آجل) مش لنوع الطرف
+    expect([cashLineOf('2214', 'supplier', '2216'), cashLineOf('2214', null, '2242'), cashLineOf('1213', null, '2216')]).toEqual(['assets', 'admin', cashLineOf('1213')]);
   });
 
   it('an expense paid partly in cash counts only the cash part, split by size with no rounding loss', () => {

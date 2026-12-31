@@ -18,7 +18,7 @@ const DOCS: Record<SubledgerType, string> = {
       WHERE c.status IN ('معتمد', 'محصّل جزئياً', 'محصّل', 'ملغي')
     UNION ALL SELECT 'supply-extract', e.id::text, e.customer_id, to_char(e.extract_date, 'YYYY-MM-DD'), e.status = 'معتمد', 'ar.control', e.revenue FROM supply_extracts e WHERE e.status IN ('معتمد', 'ملغي')
     UNION ALL SELECT 'revenue-invoice', i.id::text, i.customer_id, to_char(i.invoice_date, 'YYYY-MM-DD'), i.status = 'معتمد', 'ar.control', i.amount FROM revenue_invoices i WHERE i.settlement = 'credit' AND i.status IN ('معتمد', 'ملغي')
-    UNION ALL SELECT 'client-collection', c.id::text, c.customer_id, to_char(c.collection_date, 'YYYY-MM-DD'), c.status = 'مسجّل', CASE WHEN c.method = 'دفعة مقدمة' THEN 'ar.advances' ELSE 'ar.control' END, -c.amount FROM client_collections c
+    UNION ALL SELECT 'client-collection', c.id::text, c.customer_id, to_char(c.collection_date, 'YYYY-MM-DD'), c.status = 'مسجّل', CASE WHEN c.method = 'دفعة مقدمة' THEN 'ar.advances' ELSE 'ar.control' END, -(c.amount + c.difference) FROM client_collections c
     UNION ALL SELECT 'cheque-settlement', q.id::text, q.party_id, to_char(q.settle_date, 'YYYY-MM-DD'), q.status = 'مسجّل', 'ar.control', q.amount FROM cheque_settlements q WHERE q.source_type = 'client-collection' AND q.outcome = 'bounced'`,
   subcontractor: `
     SELECT 'subcontractor-certificate' AS t, c.id::text AS id, c.subcontractor_id::text AS party, to_char(c.cert_date, 'YYYY-MM-DD') AS dt, c.status = 'معتمد' AS live, x.key, x.amt

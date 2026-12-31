@@ -7,6 +7,7 @@ import { DocLink, ledgerLink } from '../core/doc-links';
 import { fmtDate } from '../core/legacy-format';
 import { formatCost } from '../core/money';
 import { NavService } from '../core/nav.service';
+import { payExtra } from '../core/pay-check';
 
 import { buildRows, exportReport } from '../core/report-export';
 import { errorMessage, SessionService } from '../core/session.service';
@@ -339,7 +340,7 @@ const COST_DOC_TABS: Tab[] = [...COST_TABS, { id: 'gx', label: 'سندات ال�
               <div class="section-title" id="gxPayTitle" style="margin-top:12px;">السداد — مسدّد {{ money(py.paid) }} / المتبقي {{ money(py.remaining) }}@if (py.settled) { <span class="badge badge-ok"> مسدّد بالكامل</span> }</div>
               @if (py.rows.length) {
                 <table class="data-table" id="gxPayTable"><thead><tr><th>الرقم</th><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th><th>الحالة</th><th></th></tr></thead>
-                  <tbody>@for (r of py.rows; track r.id) { <tr><td>{{ r.code }}</td><td>{{ fmtDate(r.payDate) }}</td><td>{{ money(r.amount) }}</td><td>{{ r.payMethodLabel }}</td><td>{{ r.status }}@if (r.journal) { · {{ r.journal.number }} }</td>
+                  <tbody>@for (r of py.rows; track r.id) { <tr><td>{{ r.code }}</td><td>{{ fmtDate(r.payDate) }}</td><td>{{ money(r.amount) }}</td><td>{{ r.payMethodLabel }}{{ r.reference ? ' — ' + r.reference : '' }}</td><td>{{ r.status }}@if (r.journal) { · {{ r.journal.number }} }@if (payExtra(r); as t) { <div class="gx-pay-extra" style="font-size:.85em;">{{ t }}</div> }</td>
                     <td>@if (r.status === 'مسجّلة' && !r.journal) { <button type="button" class="icon-btn gx-pay-cancel" title="إلغاء الدفعة" (click)="gxPayCancel(x, r)">🗑️</button> }</td></tr> }</tbody></table>
               }
               @if (py.canPay) {
@@ -409,7 +410,7 @@ export class ExpensesPage implements OnInit {
   readonly error = signal('');
   readonly busy = signal(false);
   /** صفحة التكاليف كلها بأرقام إنجليزي (٢ و٣ بيتقروا مكان بعض) */
-  money = (v: string) => (this.side() === 'cost' ? formatCost(v) : money(v)); fmtDate = fmtDate;
+  money = (v: string) => (this.side() === 'cost' ? formatCost(v) : money(v)); fmtDate = fmtDate; payExtra = payExtra;
   monthText(v: string | null): string { return v ? v.split('-').reverse().map(Number).join('/') : '—'; }
   dateText(v: string): string { return fmtDate(v) || 'يوم/شهر/سنة'; }
 

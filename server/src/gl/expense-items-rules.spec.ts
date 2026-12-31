@@ -5,7 +5,7 @@ import { guideOf, itemDefaults, lockedMessage, manualEntryOf } from './expense-i
 import { POSTING_TEMPLATES } from './posting-templates';
 
 /** حسابات القوالب بترحّل عليها، ومع كده مفتوحة في المصروفات من غير تنبيه: الترحيل عليها عمره ما بيكون نفس المستند اللي بيتكتب هنا */
-const OPEN = ['cost.site_misc', 'expense.bank_charges', 'expense.penalties'];
+const OPEN = ['cost.site_misc', 'expense.penalties'];
 const isItem = (k: string) => /^(cost|expense)\./.test(k);
 const posted = [...new Set(POSTING_TEMPLATES.flatMap((t) => [...t.keys]))].filter(isItem).sort();
 
@@ -18,8 +18,7 @@ describe('where each expense item is recorded', () => {
 
   it('an item is closed only when a document really posts it, so nothing is left with no way to record it', () => {
     const closed = COA_TEMPLATE.filter((a) => guideOf(a.key)?.locked);
-    // 5122 مفيش قالب بيرحّل عليه بنفسه: يوميات المشرف والسواق بتنزل مع الأجور من نفس الشاشة
-    expect(closed.filter((a) => !posted.includes(a.key!)).map((a) => a.code)).toEqual(['5122']);
+    expect(closed.filter((a) => !posted.includes(a.key!)).map((a) => a.code)).toEqual([]);
     expect(closed.map((a) => a.code).sort()).toEqual(['5111', '5121', '5122', '5131', '5136', '5141', '5156', '5171', '6111', '6311', '6511']);
   });
 

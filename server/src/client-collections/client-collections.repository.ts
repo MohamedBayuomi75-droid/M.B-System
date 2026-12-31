@@ -6,8 +6,13 @@ export type Tx = EntityManager;
 export interface CollectionRow {
   id: string; code: string; customer_id: string; project_id: string | null; certificate_id: string | null; collection_date: string; amount: string; method: string; treasury_id: string | null;
   ref_no: string | null; cheque_bank: string | null; cheque_due: string | null; notes: string | null; status: string; cancel_reason: string | null; rev: number; created_by: string; created_at: Date;
+  /** الباقي اللي اتقفل مع التحصيل، وحسابه */
+  difference: string; difference_kind: string | null;
 }
-export interface CertRef { id: string; code: string; customer_id: string; project_id: string | null; status: string; payable: string; collected: string }
+/** `withheld`: ضريبة الخصم اللي اتخصمت في المستخلص ده (التراكمي ناقص المستخلص اللي قبله) */
+export interface CertRef { id: string; code: string; customer_id: string; project_id: string | null; status: string; payable: string; collected: string; withheld: string }
+const CERT = `SELECT c.id, c.code, c.customer_id, c.project_id, c.status, c.payable, c.collected,
+  (c.withholding_amount - coalesce((SELECT p.withholding_amount FROM client_certificates p WHERE p.id = c.prev_cert_id), 0))::text AS withheld FROM client_certificates c`;
 
 /** طبقة الوصول لتحصيلات العملاء — SQL بس */
 @Injectable()
@@ -31,11 +36,11 @@ export class ClientCollectionsRepository {
   }
   newId(em: Tx): Promise<string> { return em.query(`SELECT gen_random_uuid() AS id`).then((r) => r[0].id); }
   async cert(id: string, em?: Tx, lock = false): Promise<CertRef | null> {
-    return (await this.m(em).query(`SELECT id, code, customer_id, project_id, status, payable, collected FROM client_certificates WHERE id::text = $1 ${lock ? 'FOR UPDATE' : ''}`, [id]))[0] ?? null;
+    return (await this.m(em).query(`${CERT} WHERE c.id::text = $1 ${lock ? 'FOR UPDATE OF c' : ''}`, [id]))[0] ?? null;
   }
   /** مستخلصات معتمدة لسه عليها متبقي (للاختيار في الشاشة) */
   openCerts(): Promise<CertRef[]> {
-    return this.ds.query(`SELECT id, code, customer_id, project_id, status, payable, collected FROM client_certificates WHERE status IN ('معتمد','محصّل جزئياً') ORDER BY created_at DESC LIMIT 1000`);
+    return this.ds.query(`${CERT} WHERE c.status IN ('معتمد','محصّل جزئياً') ORDER BY c.created_at DESC LIMIT 1000`);
   }
   async setCertCollected(em: Tx, id: string, collected: string, status: string): Promise<void> {
     await em.query(`UPDATE client_certificates SET collected = $2, status = $3, rev = rev + 1, updated_at = now() WHERE id::text = $1`, [id, collected, status]);
@@ -59,10 +64,11 @@ export class ClientCollectionsRepository {
     await em.query(`INSERT INTO integration_events (event_type, aggregate_type, aggregate_id, idempotency_key, payload, created_by) VALUES ($1, 'client-collection', $2, $3, $4::jsonb, $5)
       ON CONFLICT (idempotency_key) DO NOTHING`, [type, id, `${type}:${id}:${n + 1}`, JSON.stringify(payload), by]);
   }
-  async revenueInvoice(id: string, em?: EntityManager, lock = false): Promise<{ customer_id: string; project_id: string | null; status: string; settlement: string; amount: string } | null> {
-    return (await (em ?? this.ds.manager).query(`SELECT customer_id, project_id, status, settlement, amount::text AS amount FROM revenue_invoices WHERE id::text = $1${lock ? ' FOR UPDATE' : ''}`, [id]))[0] ?? null;
+  async revenueInvoice(id: string, em?: EntityManager, lock = false): Promise<{ code: string; customer_id: string; project_id: string | null; status: string; settlement: string; amount: string } | null> {
+    return (await (em ?? this.ds.manager).query(`SELECT code, customer_id, project_id, status, settlement, amount::text AS amount FROM revenue_invoices WHERE id::text = $1${lock ? ' FOR UPDATE' : ''}`, [id]))[0] ?? null;
   }
-  async collectedOnInvoice(id: string, em: EntityManager): Promise<string> {
-    return (await em.query(`SELECT coalesce(sum(amount), 0)::text AS s FROM client_collections WHERE revenue_invoice_id::text = $1 AND status = 'مسجّل'`, [id]))[0].s;
+  /** اللي اتقفل من الفاتورة: المحصّل وفروق التحصيل */
+  async collectedOnInvoice(id: string, em?: EntityManager): Promise<string> {
+    return (await this.m(em).query(`SELECT coalesce(sum(amount + difference), 0)::text AS s FROM client_collections WHERE revenue_invoice_id::text = $1 AND status = 'مسجّل'`, [id]))[0].s;
   }
 }

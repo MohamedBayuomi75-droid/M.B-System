@@ -12,8 +12,8 @@ const KIND_LABELS: Record<string, string> = { collection: 'تحصيل من عم�
   expense: 'مصروف', cost: 'تكلفة', asset: 'سداد أصل ثابت', 'asset-buy': 'شراء أصل ثابت', rv: 'سند قبض', pv: 'سند صرف' };
 /** نفس صلاحيات الذمم: تقارير المحاسبة بتشوف الكل، وغيرها كل واحد بيشوف الجزء اللي صفحته عنده */
 const PAGES: Record<LogPart, readonly string[]> = { collections: ['clients.collections', 'clients.accounts'], revenue: [], suppliers: ['ledger.payments', 'ledger.suppliers'], subs: ['subcontractors.home'], dues: ['workerDues'], expenses: ['expenses'], assets: ['gl.assets'], vouchers: ['gl.treasury'] };
-/** صفحة الخزائن بتشوف تحويلات وشيكات الأجزاء دي بس (زي شاشتي الشيكات والتحويلات) */
-const TREASURY_SEES: readonly LogPart[] = ['collections', 'suppliers', 'subs'];
+/** صفحة الخزائن بتشوف اللي شاشتي الشيكات والتحويلات بيعرضوه بس: تحويلات وشيكات العملاء والموردين والمقاولين، وشيكات باقي الأطراف */
+const TREASURY_SEES: PartAccess = { collections: 'bank', suppliers: 'bank', subs: 'bank', dues: 'cheque', expenses: 'cheque', assets: 'cheque' };
 export const PAYMENTS_LOG_PAGES = [...new Set(['gl.reports', ...Object.values(PAGES).flat()])];
 const PAGE_SIZE = 100;
 
@@ -24,7 +24,7 @@ export class PaymentsLogService {
   private access(u: AuthUser): PartAccess {
     const can = (p: string) => hasPagePermission(u.permissions, p, 'view'), all = can('gl.reports'), treasury = can('gl.treasury');
     const out: PartAccess = {};
-    for (const p of LOG_PARTS) if (all || PAGES[p].some(can)) out[p] = 'all'; else if (treasury && TREASURY_SEES.includes(p)) out[p] = 'bank';
+    for (const p of LOG_PARTS) if (all || PAGES[p].some(can)) out[p] = 'all'; else if (treasury && TREASURY_SEES[p]) out[p] = TREASURY_SEES[p];
     return out;
   }
 
@@ -36,7 +36,7 @@ export class PaymentsLogService {
     const page = q.page ?? 1, projects = u.role !== 'admin' && u.projectScope ? u.projectScope : null;
     const { rows, totals: t } = await this.repo.page(q.part ? { [q.part]: access[q.part] } : access, { ...q, projects, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
     const money = (x: string) => Money.of(x).toFixed();
-    return { rows: rows.map((r) => ({ ...r, amount: money(r.amount), kindLabel: KIND_LABELS[r.kind] ?? r.kind })), count: t.n, page, pages: Math.max(1, Math.ceil(t.n / PAGE_SIZE)),
-      totals: { in: money(t.in), out: money(t.out), net: Money.of(t.in).minus(t.out).toFixed(), pendingIn: money(t.pendingIn), pendingOut: money(t.pendingOut) }, parts: mine.map((id) => ({ id, label: PART_LABELS[id] })) };
+    return { rows: rows.map((r) => ({ ...r, amount: money(r.amount), fee: money(r.fee), kindLabel: KIND_LABELS[r.kind] ?? r.kind })), count: t.n, page, pages: Math.max(1, Math.ceil(t.n / PAGE_SIZE)),
+      totals: { in: money(t.in), out: money(t.out), net: Money.of(t.in).minus(t.out).toFixed(), pendingIn: money(t.pendingIn), pendingOut: money(t.pendingOut), fees: money(t.fees) }, parts: mine.map((id) => ({ id, label: PART_LABELS[id] })) };
   }
 }

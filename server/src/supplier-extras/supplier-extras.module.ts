@@ -246,7 +246,7 @@ export class SupplierExtrasService {
       papers: [...legacy, ...fresh],
       invoices: mine.filter((i) => !i.cancelled).map((i) => ({ ...this.row(i, suppliers, paid, returned), searchText: searchInvoiceText(i, sup) })),
       payments: payments.filter((p) => p.supplierId === id).map((p) => ({
-        id: p.id, paymentNo: p.paymentNo ?? null, date: s(p.date), amount: Number(p.amount || 0), method: s(p.method), direction: p.direction === 'collect' ? 'collect' : 'pay',
+        id: p.id, paymentNo: p.paymentNo ?? null, date: s(p.date), amount: Number(p.amount || 0), method: s(p.method), bounced: s(p.chequeBounced), direction: p.direction === 'collect' ? 'collect' : 'pay',
         invoiceId: s(p.invoiceId), invoiceNo: invNo.get(s(p.invoiceId)) ?? '', transferRef: s(p.transferRef), notes: s(p.notes), attachments: Array.isArray(p.attachments) ? p.attachments.length : 0,
       })),
       notices: mine.filter((i) => !i.isReturn && !i.cancelled && Number(i.withheld) > 0).map((i) => { const n = noticeAmounts(i, all); return { ...this.row(i, suppliers, paid, returned), noticeBase: n.baseValue, noticeWithheld: n.withheld }; }),

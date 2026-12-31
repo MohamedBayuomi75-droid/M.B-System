@@ -6,7 +6,7 @@ import { Inv, parseAmount, searchNorm, searchTokens, Supplier } from '../supplie
  *  - القايمة والفلاتر والبحث: نقل حرفي من الواجهة القديمة (getFilteredPayments، searchPaymentText) — المقارنة: tests-merge/phase70.js.
  *  - الرصيد بالطريقة الحالية (supplierBalance، helpers.js:576) للعلامة بس.
  *  - **الرصيد وكشف الحساب بقاعدة F-05 المعتمدة** (DEC-0113 د-2): الافتتاحي + صافي الفواتير غير الملغاة − المرتجعات − السداد + التحصيل،
- *    والدفعات غير المصنّفة مابتدخلش (قايمة مراجعة، B-53). الكشف والرصيد من نفس الحركات (P7.3-H)، بست خانات (DEC-0112) من غير تقريب الكشف لخانتين.
+ *    والدفعات غير المصنّفة مابتدخلش (قايمة مراجعة، B-53)، والشيك اللي ارتدّ مبلغه بيرجع للمورد في سطر لوحده بتاريخ ارتداده. الكشف والرصيد من نفس الحركات (P7.3-H)، بست خانات (DEC-0112) من غير تقريب الكشف لخانتين.
  */
 export type Pay = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const SKIP = /(^id$|Id$|^_|^attachments$|^createdAt$|^updatedAt$|^cancelled$|^isReturn$|^linked)/;
@@ -70,11 +70,11 @@ const m = (v: unknown) => { const n = Number(v); return Money.fromNumberUnsafe(N
 /** الرصيد بالطريقة الحالية (supplierBalance) — للعلامة بس */
 export function legacyBalance(opening: unknown, invoices: Inv[], payments: Pay[]): number {
   const inv = invoices.reduce((a, b) => a + Number(b.netInvoice || 0) * (b.isReturn ? -1 : 1), 0);
-  const pay = payments.reduce((a, b) => a + Number(b.amount || 0), 0);
+  const pay = payments.reduce((a, b) => a + (b.chequeBounced ? 0 : Number(b.amount || 0)), 0);
   return Number(opening || 0) + inv - pay;
 }
 
-export interface StatementLine { date: string; type: 'invoice' | 'return' | 'pay' | 'collect'; id: string; ref: string; description: string; debit: string; credit: string; balance: string }
+export interface StatementLine { date: string; type: 'invoice' | 'return' | 'pay' | 'collect' | 'bounced'; id: string; ref: string; description: string; debit: string; credit: string; balance: string }
 export interface Statement {
   supplierId: string; from: string; to: string; opening: string; closing: string; lines: StatementLine[];
   /** الدفعات من غير اتجاه في الفترة — مابتدخلش الرصيد (B-53) */
@@ -104,16 +104,18 @@ export function statementF05(supplier: Supplier & { openingBalance?: unknown }, 
   const ev: (StatementLine & { _d: Money; _c: Money; _o: number })[] = [];
   const pre = { d: Money.zero(), c: Money.zero() };
   const voided = voidedInvoiceIds(invoices);
+  const put = (id: string, date: string, type: StatementLine['type'], ref: string, description: string, debit: Money, credit: Money) => {
+    if (from && date < from) { pre.d = pre.d.plus(debit); pre.c = pre.c.plus(credit); return; }
+    if (to && date > to) return;
+    ev.push({ date, type, id, ref, description, debit: '', credit: '', balance: '', _d: debit, _c: credit, _o: { invoice: 0, return: 1, pay: 2, collect: 2, bounced: 3 }[type] });
+  };
   const add = (x: Pay, kind: 'inv' | 'pay') => {
     const mv = movement(x, kind, voided);
     if (!mv) return;
-    const date = String(x.date || '');
-    if (from && date < from) { pre.d = pre.d.plus(mv.debit); pre.c = pre.c.plus(mv.credit); return; }
-    if (to && date > to) return;
-    const order = { invoice: 0, return: 1, pay: 2, collect: 2 }[mv.type];
     const description = kind === 'inv' ? (x.isReturn ? `مرتجع: ${x.description || 'فاتورة'}` : String(x.description || 'فاتورة'))
       : `${mv.type === 'collect' ? 'قيد مدين (عليه لنا)' : 'دفعة دائن (سداد)'}${x.notes ? ` — ${x.notes}` : ''}`;
-    ev.push({ date, type: mv.type, id: x.id, ref: kind === 'inv' ? String(x.invoiceNo || '-') : String(x._ref || '-'), description, debit: '', credit: '', balance: '', _d: mv.debit, _c: mv.credit, _o: order });
+    put(x.id, String(x.date || ''), mv.type, kind === 'inv' ? String(x.invoiceNo || '-') : String(x._ref || '-'), description, mv.debit, mv.credit);
+    if (kind === 'pay' && mv.type === 'pay' && x.chequeBounced) put(`${x.id}:bounced`, String(x.chequeBounced), 'bounced', String(x._ref || '-'), `شيك مرتد${x.transferRef ? ` رقم ${x.transferRef}` : ''} — رجع للمورد`, Money.zero(), mv.debit);
   };
   invoices.forEach((i) => add(i, 'inv'));
   payments.forEach((p) => add(p, 'pay'));

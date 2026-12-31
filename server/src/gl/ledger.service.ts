@@ -106,7 +106,7 @@ export class LedgerService {
     for (const r of rows) (byJournal.get(r.journal_id) ?? byJournal.set(r.journal_id, []).get(r.journal_id)!).push(r);
     const lines: CashFigures['lines'] = new Map();
     for (const list of byJournal.values()) {
-      for (const x of allocateCash(list.map((r) => ({ accountId: r.account_id, code: byId.get(r.account_id)?.code ?? '', partyType: r.party_type, net: Money.of(r.net), cash: cash.has(r.account_id) })))) {
+      for (const x of allocateCash(list.map((r) => ({ accountId: r.account_id, code: byId.get(r.account_id)?.code ?? '', partyType: r.party_type, settles: r.settles, net: Money.of(r.net), cash: cash.has(r.account_id) })))) {
         const m = lines.get(x.line) ?? lines.set(x.line, new Map()).get(x.line)!;
         m.set(x.accountId, (m.get(x.accountId) ?? Money.zero()).plus(x.amount));
       }

@@ -19,6 +19,7 @@ type State = 'left' | 'done' | 'all';
 /**
  * «مستحقات الشهر»: كل اللي ليهم فلوس عن شهر واحد (موظفين وعمال ومشرفين وسواقين ومعدات مؤجرة) في جدول واحد، والدفع لأكتر من شخص مرة واحدة.
  * الباقي = باقي سابق + المستحق + البدلات − السلف − الخصم − المدفوع، والحساب كله من السيرفر.
+ * السلفة بتفضل مفتوحة لحد ما تتخصم وقت الدفع بالمبلغ المكتوب، فاللي سلفته مغطّية مستحقه بيفضل ظاهر عشان يتسوّى (من غير فلوس).
  */
 @Component({
   selector: 'app-dues-month',
@@ -62,7 +63,7 @@ type State = 'left' | 'done' | 'all';
     .dm-bar .btn-gold { border: 0; background: #e0b84c; color: #2b2620; } .dm-bar .btn-gold:hover { background: #ecc862; }
     .dm-room { height: 84px; }
     #dmTable tr.dm-on td { background: #f5ebc8 !important; }
-    #dmLog td small, #dmTable .dm-left small { font-size: 11.5px; color: #6b6555; font-weight: 500; } #dmTable .dm-left small { display: block; white-space: normal; }
+    #dmLog td small, #dmMoves td small, #dmTable .dm-left small { font-size: 11.5px; color: #6b6555; font-weight: 500; } .dm-more { display: block; } #dmTable .dm-left small { display: block; white-space: normal; }
     @media screen and (max-width: 1000px) {
       #dmTable tr.dm-on { background: #f5ebc8; border-color: #b08a2e; }
       #dmTable tr:not(.dm-on) td.dm-pay { display: none; } #dmTable td.dm-left { flex-wrap: wrap; } #dmTable td.dm-left small { width: 100%; } #dmTable td.dm-pay { flex-wrap: wrap; } #dmTable td.dm-pay .input { width: 150px; height: 44px; } #dmTable td.dm-pay small { width: 100%; }
@@ -117,11 +118,11 @@ type State = 'left' | 'done' | 'all';
             <tbody>
               @for (r of rows(); track key(r)) {
                 <tr [attr.data-id]="key(r)" [class.dm-on]="picked().has(key(r))">
-                  @if (canPay()) { <td class="dm-ck pay-pick no-print">@if (some(r.payable) && !r.stopped) { <input type="checkbox" [attr.data-ck]="key(r)" [attr.aria-label]="'علّم على ' + r.name" [checked]="picked().has(key(r))" (change)="pick(r, $any($event.target).checked); $event.stopPropagation()"> }</td> }
+                  @if (canPay()) { <td class="dm-ck pay-pick no-print">@if (some(r.gross) && !r.stopped) { <input type="checkbox" [attr.data-ck]="key(r)" [attr.aria-label]="'علّم على ' + r.name" [checked]="picked().has(key(r))" (change)="pick(r, $any($event.target).checked); $event.stopPropagation()"> }</td> }
                   <td class="dm-name pay-top"><button type="button" class="dm-link" title="إزاي اتحسب الباقي" (click)="who.set(key(r))"><strong>{{ r.name }}</strong></button><small>{{ sub(r) }}</small></td>
                   <td class="dm-num">{{ work(r) }}</td>
                   <td class="dm-num">{{ dash(r.prev) }}</td><td class="dm-num">{{ dash(r.due) }}</td><td class="dm-num">{{ dash(r.extras) }}</td><td class="dm-num" [class.dm-minus]="some(r.advances)">{{ dash(r.advances) }}</td><td class="dm-num" [class.dm-minus]="some(r.penalty)">{{ dash(r.penalty) }}</td><td class="dm-num">{{ dash(r.paid) }}</td>
-                  <td class="dm-num dm-left">@if (sign(r.left); as s) { <strong [class.dm-minus]="s < 0">{{ money(r.left) }}</strong>@if (settled(r); as x) { <small>{{ x }}</small> } } @else if (some(r.paid) || some(r.due)) { <span class="dues-paid-badge">✓ اتدفع</span> } @else { — }</td>
+                  <td class="dm-num dm-left">@if (sign(r.left); as s) { <strong [class.dm-minus]="s < 0">{{ money(r.left) }}</strong>@if (settled(r) || cover(r); as x) { <small>{{ x }}</small> } } @else if (cover(r); as x) { <small class="dm-cover">{{ x }}</small> } @else if (some(r.paid) || some(r.due)) { <span class="dues-paid-badge">✓ اتدفع</span> } @else { — }</td>
                   @if (canPay()) {
                     <td class="dm-pay pay-full no-print">@if (picked().get(key(r)); as t) { <input class="input" inputmode="decimal" autocomplete="off" [attr.data-amt]="key(r)" [attr.aria-label]="'المبلغ لـ ' + r.name" [value]="t" (input)="type(r, $any($event.target).value)" (change)="tidy(r); $event.stopPropagation()">@if (hint(r, t); as h) { <small [class.dm-minus]="h.over">{{ h.text }}</small> } } @else { — }</td>
                     <td class="dm-act pay-full no-print">@if (!r.stopped) { <button type="button" class="btn btn-outline btn-sm dm-add" (click)="adding.set(key(r))">＋ بدل / خصم / سلفة</button> }</td>
@@ -135,13 +136,13 @@ type State = 'left' | 'done' | 'all';
         @if (log().length) {
           <p class="dm-line">اتصرف عن {{ d.label }}: <b id="dmLogTotal">{{ money(d.log.total) }}</b></p>
           <div class="table-wrap"><table class="data-table pay-cards" id="dmLog">
-            <thead><tr><th>تاريخ الدفع</th><th>الاسم</th><th>النوع</th><th>المبلغ</th><th>الخزنة / البنك</th><th>رقم التحويل</th><th class="no-print">المرفقات</th><th></th></tr></thead>
+            <thead><tr><th>تاريخ الدفع</th><th>الاسم</th><th>النوع</th><th>المبلغ</th><th>الخزنة / البنك</th><th>رقم التحويل / الشيك</th><th class="no-print">المرفقات</th><th></th></tr></thead>
             <tbody>
               @for (x of log(); track x.id) {
-                <tr [attr.data-id]="x.id" [class.dm-off]="x.cancelled">
-                  <td>{{ fmtDate(x.date) }}</td><td><strong>{{ x.name || '—' }}</strong>&ngsp;<small>{{ personKind(x.kind) }}</small></td><td>{{ what(x) }}</td><td class="dm-num"><strong>{{ money(x.amount) }}</strong></td><td>{{ x.treasury || '—' }}</td><td>{{ x.reference || '—' }}</td>
+                <tr [attr.data-id]="x.id" [class.dm-off]="x.cancelled || !!x.bounced">
+                  <td>{{ fmtDate(x.date) }}</td><td><span><strong>{{ x.name || '—' }}</strong>&ngsp;<small>{{ personKind(x.kind) }}</small></span></td><td class="pay-full"><span>{{ what(x) }}@if (more(x); as t) { <small class="dm-more">{{ t }}</small> }</span></td><td class="dm-num"><strong>{{ money(x.amount) }}</strong></td><td>{{ x.treasury || '—' }}</td><td>{{ x.reference || '—' }}</td>
                   <td class="no-print">@if (!x.cancelled && (x.filesCount || canEdit)) { <button type="button" class="btn btn-outline btn-sm dm-files" [attr.aria-label]="'مرفقات صرف ' + x.name" (click)="files.set(x)">📎 {{ x.filesCount || 'إضافة' }}</button> } @else { {{ x.filesCount || '—' }} }</td>
-                  <td class="pay-full">@if (x.cancelled) { <span class="dm-why">ملغي: {{ x.reason }}</span> } @else if (canCancel) { <button type="button" class="btn btn-outline btn-sm dm-cancel no-print" (click)="openCancel(x)">إلغاء</button> }</td>
+                  <td class="pay-full">@if (x.cancelled) { <span class="dm-why">ملغي: {{ x.reason }}</span> } @else if (x.bounced) { <span class="dm-why">الشيك ارتدّ {{ fmtDate(x.bounced) }}</span> } @else if (canCancel) { <button type="button" class="btn btn-outline btn-sm dm-cancel no-print" (click)="openCancel(x)">إلغاء</button> }</td>
                 </tr>
               }
             </tbody>
@@ -177,11 +178,12 @@ type State = 'left' | 'done' | 'all';
                 <tfoot><tr><td><strong>{{ sign(r.left) < 0 ? 'سلفة عليه من مستحقاته الجاية' : 'الباقي له' }}</strong></td><td class="dm-num"><strong>{{ money(sign(r.left) < 0 ? r.left.slice(1) : r.left) }}</strong></td></tr></tfoot>
               </table></div>
               @if (settled(r); as x) { <p class="pay-hint" id="dmSettled">{{ x }} (دفع أو سلف أو خصومات اتسجّلت على شهور بعده)، {{ some(r.payable) ? 'فاللي يتدفع عنه دلوقتي ' + money(r.payable) : 'فمفيش حاجة تتدفع عنه دلوقتي' }}.</p> }
+              @if (some(r.advance)) { <p class="pay-hint" id="dmOpen">السلفة المفتوحة عليه دلوقتي {{ money(r.advance) }}، والمستحق قبلها {{ money(r.gross) }}. وقت الدفع بتختار تخصم منها كام، والباقي بيفضل مفتوح.</p> }
               @if (moves(r).length) {
                 <h4 class="dm-h">الحركات المسجّلة</h4>
                 <div class="table-wrap"><table class="data-table pay-cards" id="dmMoves">
                   <thead><tr><th class="no-sort">التاريخ</th><th class="no-sort">النوع</th><th class="no-sort">البيان</th><th class="no-sort">المبلغ</th><th class="no-sort">الخزنة / البنك</th><th></th></tr></thead>
-                  <tbody>@for (x of moves(r); track x.src + x.id) { <tr [attr.data-id]="x.id"><td>{{ fmtDate(x.date) }}</td><td>{{ typeName(x) }}</td><td>{{ note(x) || '—' }}</td><td class="dm-num">{{ money(x.amount) }}</td><td>{{ x.treasury || '—' }}</td><td class="pay-full">@if (canCancel && (x.src === 'pay' || x.src === 'empPen')) { <button type="button" class="btn btn-outline btn-sm dm-cancel" (click)="openCancel(x)">إلغاء</button> }</td></tr> }</tbody>
+                  <tbody>@for (x of moves(r); track x.src + x.id) { <tr [attr.data-id]="x.id"><td>{{ fmtDate(x.date) }}</td><td class="pay-full"><span>{{ typeName(x) }}@if (more(x); as t) { <small class="dm-more">{{ t }}</small> }</span></td><td>{{ note(x) || '—' }}</td><td class="dm-num">{{ money(x.amount) }}</td><td>{{ x.treasury || '—' }}</td><td class="pay-full">@if (canCancel && !x.bounced && (x.src === 'pay' || x.src === 'empPen')) { <button type="button" class="btn btn-outline btn-sm dm-cancel" (click)="openCancel(x)">إلغاء</button> }</td></tr> }</tbody>
                 </table></div>
               }
             </div>
@@ -264,12 +266,16 @@ export class DuesMonthComponent {
   }
   /** اللي لسه عليك من باقي الشهر: باقي شهر قديم ممكن يكون اتسوّى في شهر بعده، فمابيتدفعش مرتين */
   private owed(r: DuesMonthRow): bigint { const left = rounded(r.left); return left <= 0n ? 0n : this.data()?.editable ? amountOf(r.payable) : left; }
+  /** لسه فيه حاجة تتدفع أو تتسوّى من السلفة في الشهر ده */
+  private open(r: DuesMonthRow): boolean { return this.data()?.editable ? amountOf(r.gross) > 0n : rounded(r.left) > 0n; }
+  /** سلفته مغطّية مستحقه كله: مفيش فلوس تتدفع، بس لسه محتاج يتخصم منها */
+  cover(r: DuesMonthRow): string { return this.data()?.editable && amountOf(r.gross) > 0n && amountOf(r.payable) === 0n ? `مستحقه ${formatMoney(r.gross)} يتخصم من سلفته` : ''; }
   private later(r: DuesMonthRow): bigint { const left = rounded(r.left); return left > 0n ? left - this.owed(r) : 0n; }
   settled(r: DuesMonthRow): string { const x = this.later(r); return x <= 0n ? '' : this.owed(r) ? `اتسوّى منه ${cash(x)} بعد الشهر ده` : 'اتسوّى بعد الشهر ده'; }
   private match(r: DuesMonthRow, kind = this.kind(), state = this.state()): boolean {
-    const q = searchKey(this.q()), owed = this.owed(r) > 0n;
+    const q = searchKey(this.q()), open = this.open(r);
     return (kind === 'all' || r.kind === kind) && (!q || searchKey(`${r.name} ${r.code}`).includes(q)) && (!this.dept() || r.departmentName === this.dept()) && (!this.sup() || r.supervisorName === this.sup())
-      && (state === 'all' || (state === 'left' ? owed : !owed && (this.some(r.paid) || this.some(r.due) || this.later(r) > 0n)));
+      && (state === 'all' || (state === 'left' ? open : !open && (this.some(r.paid) || this.some(r.due) || this.later(r) > 0n)));
   }
   private readonly all = computed(() => this.data()?.rows ?? []);
   readonly rows = computed(() => this.all().filter((r) => this.match(r)));
@@ -286,27 +292,30 @@ export class DuesMonthComponent {
 
   // ---------------- التحديد
   readonly canPay = computed(() => this.canAdd && !!this.data()?.editable);
-  readonly payables = computed(() => this.rows().filter((r) => !r.stopped && this.some(r.payable)));
+  readonly payables = computed(() => this.rows().filter((r) => !r.stopped && this.some(r.gross)));
   readonly allOn = computed(() => this.payables().length > 0 && this.payables().every((r) => this.picked().has(personKey(r))));
   readonly pickedTotal = computed(() => cash([...this.picked().values()].reduce((a, t) => a + (typed(t) ?? 0n), 0n)));
   private change(f: (m: Map<string, string>) => void) { this.picked.update((m) => { const x = new Map(m); f(x); return x; }); }
   pick(r: DuesMonthRow, on: boolean) { this.done.set(''); this.change((m) => { if (on) m.set(personKey(r), exact(amountOf(r.payable))); else m.delete(personKey(r)); }); }
   pickAll(on: boolean) { this.done.set(''); this.change((m) => this.payables().forEach((r) => { const k = personKey(r); if (!on) m.delete(k); else if (!m.has(k)) m.set(k, exact(amountOf(r.payable))); })); }
   type(r: DuesMonthRow, text: string) { this.change((m) => m.set(personKey(r), text || ' ')); }
-  /** بعد الكتابة: المبلغ بخانتين، والفاضي أو الصفر بيشيل العلامة */
-  tidy(r: DuesMonthRow) { this.change((m) => { const k = personKey(r), n = typed(m.get(k)); if (n) m.set(k, exact(n)); else if (n === 0n || !(m.get(k) ?? '').trim()) m.delete(k); }); }
+  /** بعد الكتابة: المبلغ بخانتين، والفاضي أو الصفر بيشيل العلامة (إلا اللي هيتخصم من سلفته: الصفر معناه من غير فلوس) */
+  tidy(r: DuesMonthRow) { this.change((m) => { const k = personKey(r), n = typed(m.get(k)); if (n || (n === 0n && this.some(r.deduct))) m.set(k, exact(n)); else if (n === 0n || !(m.get(k) ?? '').trim()) m.delete(k); }); }
   clear() { this.picked.set(new Map()); }
   hint(r: DuesMonthRow, text: string): { text: string; over: boolean } | null {
     const n = typed(text), can = amountOf(r.payable); if (n === null) return { text: 'المبلغ مكتوب غلط', over: true };
-    if (n > can) return { text: `منهم ${cash(n - can)} سلفة`, over: true };
-    if (n < can) return { text: `هيفضل ${cash(can - n)}`, over: false };
-    return null;
+    const cut = this.some(r.deduct) ? `بعد خصم ${formatMoney(r.deduct)} من السلفة` : '', with_ = (t: string) => [cut, t].filter(Boolean).join('، ');
+    if (n > can) return { text: with_(`منهم ${cash(n - can)} سلفة`), over: true };
+    if (n < can) return { text: with_(`هيفضل ${cash(can - n)}`), over: false };
+    return cut ? { text: cut, over: false } : null;
   }
 
   // ---------------- السجل وكشف الشخص
   /** سجل الصرف: الفلوس اللي طلعت بس (والملغي منها)؛ البدلات والخصومات في كشف الشخص */
   readonly log = computed(() => (this.data()?.log.rows ?? []).filter((x) => x.src === 'pay' && (x.type === 'pay' || x.type === 'advance')));
   what(x: DuesMonthMove): string { return x.type === 'advance' ? 'سلفة' : x.item.startsWith('مستحقات ') ? 'مستحقات' : x.item; }
+  /** تفاصيل الصرف: شيك، والمخصوم من السلفة، والعمولة */
+  more(x: DuesMonthMove): string { return [x.method === 'شيك' ? (x.bounced ? 'شيك مرتد' : 'شيك') : '', this.some(x.deducted) ? `واتخصم ${formatMoney(x.deducted)} من السلفة` : '', this.some(x.fee) ? `وعمولة ${formatMoney(x.fee)}` : ''].filter(Boolean).join(' · '); }
   typeName(x: DuesMonthMove): string { return { pay: 'صرف', advance: x.src === 'expense' ? 'مصروف' : 'سلفة', bonus: 'بدل', penalty: 'خصم' }[x.type]; }
   note(x: DuesMonthMove): string { return [x.item === this.typeName(x) ? '' : x.item, x.notes].filter(Boolean).join(' — '); }
   moves(r: DuesMonthRow): DuesMonthMove[] { return (this.data()?.log.rows ?? []).filter((x) => !x.cancelled && x.kind === r.kind && x.personId === r.id); }
@@ -317,7 +326,10 @@ export class DuesMonthComponent {
     const v = formatMoney(x.amount);
     if (x.type === 'bonus') return `البدل ${v} هيتشال من حساب ${x.name}، والباقي له هيقل بنفس المبلغ.`;
     if (x.type === 'penalty') return `الخصم ${v} هيتشال من حساب ${x.name}، والباقي له هيزيد بنفس المبلغ.`;
-    return `المبلغ ${v} ${x.treasury ? `هيرجع لـ ${x.treasury}` : 'هيتلغي'}، والباقي لـ ${x.name} هيزيد بنفس المبلغ. السجل هيفضل ظاهر ومكتوب عليه ملغي.`;
+    const back = this.some(x.deducted) ? ` والـ ${formatMoney(x.deducted)} اللي اتخصمت من سلفته هترجع سلفة مفتوحة عليه.` : '', fee = this.some(x.fee) ? ` وعمولة البنك ${formatMoney(x.fee)} المتسجّلة معاه هترجع كمان.` : '', kept = ' السجل هيفضل ظاهر ومكتوب عليه ملغي.';
+    if (!this.some(x.amount)) return `الخصم من سلفة ${x.name} هيتلغي: مستحقه هيزيد بـ ${formatMoney(x.deducted)}، والسلفة هتزيد زيّه.${kept}`;
+    const gone = x.method === 'شيك' ? `الشيك ${v} هيخرج من الشيكات الصادرة` : `المبلغ ${v} ${x.treasury ? `هيرجع لـ ${x.treasury}` : 'هيتلغي'}`;
+    return `${gone}، ${x.type === 'advance' ? `والسلفة اللي على ${x.name} هتقل` : `والباقي لـ ${x.name} هيزيد`} بنفس المبلغ.${back}${fee}${kept}`;
   }
   async cancel(): Promise<void> {
     const x = this.cancelling(), reason = this.reason().trim(); if (!x || this.busy()) return;
@@ -326,7 +338,7 @@ export class DuesMonthComponent {
     try {
       await firstValueFrom(this.http.post(`/api/v1/dues/${x.src}/${encodeURIComponent(x.id)}/cancel`, { rev: x.rev, reason }, { headers: new HttpHeaders({ 'Idempotency-Key': `dues-cancel-${crypto.randomUUID()}` }) }));
       this.cancelling.set(null); this.clear();
-      await this.finished(x.type === 'pay' || x.type === 'advance' ? `اتلغى صرف ${x.name}${x.treasury ? `، و${formatMoney(x.amount)} ج.م رجعوا لـ ${x.treasury}` : ''}` : `اتلغى ${this.typeName(x)} ${x.name}`);
+      await this.finished(x.type === 'pay' || x.type === 'advance' ? `اتلغى صرف ${x.name}${x.treasury && x.method !== 'شيك' && this.some(x.amount) ? `، و${formatMoney(x.amount)} ج.م رجعوا لـ ${x.treasury}` : ''}` : `اتلغى ${this.typeName(x)} ${x.name}`);
     } catch (err) { this.cancelError.set(errorMessage(err, 'تعذّر الإلغاء')); }
     finally { this.busy.set(false); }
   }

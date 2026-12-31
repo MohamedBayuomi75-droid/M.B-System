@@ -12,6 +12,10 @@ export const PAY_STYLES = `
   .pay-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 14px 0; padding: 14px 18px; border: 1px solid #d8cdaf; border-radius: 14px; background: #faf6ea; }
   .pay-sum small { display: block; font-size: 12.5px; color: #57513f; }
   .pay-sum b { font-size: 20px; font-variant-numeric: tabular-nums; }
+  .pay-sum.pay-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .pay-sum:has(.pay-amt) b { display: flex; align-items: center; min-height: 45px; }
+  .pay-sum .input.pay-amt { width: 100%; height: 42px; min-height: 0; margin-top: 3px; box-sizing: border-box; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .pay-rows td small.pay-open { display: block; margin-top: 2px; }
   .pay-warn { color: #8e2626; font-weight: 700; }
   .pay-bad { margin: 12px 0; padding: 12px 14px; border-radius: 12px; background: #fbeaea; color: #8e2626; font-weight: 700; }
   .pay-adv { display: flex; align-items: center; gap: 10px; margin: 12px 0; padding: 12px 14px; border-radius: 12px; background: #fde8cf; color: #6a3a00; font-size: 14px; font-weight: 700; cursor: pointer; }
@@ -19,7 +23,7 @@ export const PAY_STYLES = `
   .pay-why { margin-inline-end: auto; align-self: center; font-size: 13px; color: #57513f; }
   .modal-footer .btn:disabled, .modal-close:disabled { opacity: .45; cursor: not-allowed; }
   @media (max-width: 640px) {
-    .pay-sum { grid-template-columns: 1fr; gap: 10px; }
+    .pay-sum { grid-template-columns: 1fr; gap: 10px; } .pay-sum.pay-four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .pay-why { flex-basis: 100%; }
   }
 `;

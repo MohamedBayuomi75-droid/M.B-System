@@ -1,6 +1,7 @@
 import { arBase } from '../common/collate';
 import { coalesce, memoResult } from '../common/coalesce';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { AutoPostingService } from '../gl/auto-posting.service';
 import { FundsService } from '../gl/funds.service';
 import { GlService } from '../gl/gl.service';
 import { PartyActiveService } from '../party-status/party-active.service';
@@ -17,6 +18,7 @@ import { CORE_DEPTS_OF, J } from '../workers/worker-rules';
 import {
   configuredSalary, costsOf, Ctx, employeePenaltyTotal, employeeRow, equipmentRow, expensesOf, expensesTotal, isActualPayment, isOpened, openingOf, paymentsOf, laborRow, logTotals, logView, paymentsLog, PKind, smartMatch, supervisorRow, supervisorStatement, unpaidBonuses,
 } from './dues-rules';
+import { lastMonth, openAdvance, payableOf, stillOwed } from './dues-month';
 import { CancelDuesDto, DuesQuery, ItemsDto, PayDto, StatementQuery } from './dues.dto';
 import { supervisorFullStatement } from './supervisor-statement';
 import { DuesRepository, Row } from './dues.repository';
@@ -55,7 +57,7 @@ const noDept = (p: J, kind: PKind) => (kind === 'equipment' ? !String(p.licenseC
  */
 @Injectable()
 export class DuesService {
-  constructor(private readonly data: DataService, private readonly repo: DuesRepository, private readonly gl: GlService, private readonly funds: FundsService, private readonly partyActive: PartyActiveService) {}
+  constructor(private readonly data: DataService, private readonly repo: DuesRepository, private readonly gl: GlService, private readonly funds: FundsService, private readonly partyActive: PartyActiveService, private readonly auto: AutoPostingService) {}
 
   /** 11.8: القراية اللي شغّالة في نفس اللحظة بتشارك سياق واحد (coalesce) — جوه transaction بيتحمّل لوحده */
   ctx(em?: Em): Promise<Ctx & { rows: { pays: Row[]; pens: Row[] } }> { return em ? this.buildCtx(em) : coalesce('dues:ctx', () => this.buildCtx()); }
@@ -221,7 +223,7 @@ export class DuesService {
       // fillSalaryCap: المتبقي من الراتب = الراتب المسجّل − المدفوع − الخصومات − المصاريف (من غير فترة)
       const cap = configuredSalary(c, k, id);
       let paidAll = 0, penAll = 0;
-      c.pays.forEach((x) => { const match = (x.personType === k && x.personId === id) || (k === 'worker' && (x.workerId === id || (x.personType === 'worker' && x.personId === id))); if (!match) return; if (isActualPayment(x)) paidAll += toInt(x.amount); if (x.type === 'penalty' || x.type === 'deduction') penAll += toInt(x.amount); });
+      c.pays.forEach((x) => { const match = (x.personType === k && x.personId === id) || (k === 'worker' && (x.workerId === id || (x.personType === 'worker' && x.personId === id))); if (!match) return; if (isActualPayment(x) && !x.chequeBounced) paidAll += toInt(x.amount); if (x.type === 'penalty' || x.type === 'deduction') penAll += toInt(x.amount); });
       if (k === 'employee') penAll = Math.max(penAll, employeePenaltyTotal(c, id));
       // بعد الافتتاحي: المتبقي من رصيد الشخص نفسه (أول المدة + المرتبات من تاريخ القطع)، والدفعة بالكتير الراتب المسجّل
       const salaryRemaining = cap > 0 && c.opening ? toInt(Math.min(cap, Math.max(0, Number(this.balanceOf(c, k, id, 'self'))))) : cap > 0 ? Math.max(0, toInt(cap - paidAll - penAll - expensesTotal(c, k, id))) : 0;
@@ -246,6 +248,27 @@ export class DuesService {
       return scope === 'close_account' ? st.totalBal : scope === 'workers' ? sumMoney(st.workers.map((w) => (Number(w.bal) > 0 ? w.bal : '0'))) : st.ownBal;
     }
     return String(kind === 'employee' ? employeeRow(c, p).bal : kind === 'equipment' ? equipmentRow(c, p).bal : laborRow(c, kind as 'worker' | 'driver', p).bal);
+  }
+
+  /**
+   * سلفة (صرف أو مصروف على الشخص) اتخصم منها في دفعة: ماتتلغيش ولا تقل عن اللي اتخصم — الدفعة دي بتتلغي الأول،
+   * وإلا المستحق يبان مدفوع من سلفة مش موجودة. next: السجل بعد التعديل (من غيره = اتلغى).
+   */
+  async assertAdvanceFree(em: Em, coll: 'workerPayments' | 'expenses', id: string, next?: J): Promise<void> {
+    const c = await this.ctx(em), list = coll === PAYS ? 'pays' : 'expenses', cur = c[list].find((x) => x.id === id);
+    const kind = (cur?.personType || cur?.personKind || 'worker') as PKind, p = cur && c.people[kind]?.find((x) => x.id === (cur.personId || cur.workerId));
+    if (!p) return;
+    const now = openAdvance(c, kind, p), then = openAdvance({ ...c, [list]: c[list].flatMap((x) => (x.id !== id ? [x] : next ? [next] : [])) }, kind, p);
+    if (then.isNegative() && then.cmp(now) < 0) throw new ConflictException({ statusCode: 409, code: 'ADVANCE_DEDUCTED', message: `السلفة دي اتخصم منها في صرف لـ «${p.name || ''}» — الغي الصرف اللي فيه الخصم الأول، وبعدها السلفة` });
+  }
+
+  /** شيكات صرف ارتدّت: مستحقها لسه مفتوح؟ (إلغاء إشعار الارتداد بيرجّع الصرف ساري) */
+  async stillOwed(em: Em, ids: string[]): Promise<boolean> {
+    const c = await this.ctx(em), last = lastMonth(c, cairoTodayIso());
+    return (Object.keys(c.people) as PKind[]).every((kind) => c.people[kind].every((p) => {
+      const bounced = paymentsOf(c, kind, p.id).filter((x) => ids.includes(x.id));
+      return !bounced.length || stillOwed(c, kind, p, bounced, last);
+    }));
   }
 
   /** حفظ النافذة (btnSaveUp) — نفس السجلات اللي القديمة بتخزنها، ومعاها قاعدة السلفة */
@@ -331,6 +354,16 @@ export class DuesService {
         } else {
           lines.forEach((l) => recs.push({ coll: PAYS, rec: { ...base, type: 'pay', date, amount: l.amount, notes, payCategory: l.item, payKind, isExtra: !!l.isExtra, salaryAmount: l.salaryPart ? l.amount : 0, extrasAmount: l.isExtra || l.payExtra ? l.amount : 0, linkedBonusId: l.bonusId || '', scope: 'self', ...adv } }));
         }
+        // آخر دفعة (قد الصافي بالظبط) بتقفل السلفة المفتوحة مع باقي المستحق؛ الدفعة الجزئية بتسيبها مفتوحة تتقسّط من كشف الشهر
+        if (!isPen && !extrasOnly && !advanced && scope !== 'close_account') {
+          const last = lastMonth(c, cairoTodayIso()), byPerson = new Map<string, J[]>();
+          for (const { rec } of recs) { const k = `${rec.personType}:${rec.personId}`; byPerson.set(k, [...(byPerson.get(k) ?? []), rec]); }
+          for (const list of byPerson.values()) {
+            const kind = list[0].personType as PKind, p = c.people[kind].find((x) => x.id === list[0].personId); if (!p) continue;
+            const v = payableOf(c, kind, p, last, last);
+            if (!v.deduct.isZero() && Money.sum(list.map((r) => String(r.amount))).eq(v.net)) list[list.length - 1].advanceDeduction = Number(v.deduct.toFixed(2));
+          }
+        }
         if (treasuryId) recs.forEach((r) => { if (r.rec.type === 'pay') r.rec.treasuryId = treasuryId; });
         const changes: RecordChangeDto[] = recs.map(({ coll, rec }) => { const id = uid(); ids.push(id); return { collection: coll, id, op: 'upsert', baseRev: 0, set: { id, ...rec } } as RecordChangeDto; });
         // دفع الإضافات المستحقة: المكافأة بتتعلّم «مدفوعة»
@@ -373,6 +406,7 @@ export class DuesService {
         const rows = await this.repo.rows(coll, qr.manager), cur = rows.find((r) => r.id === id);
         if (!cur) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'السجل غير موجود' });
         if (cur.rev !== rev) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'السجل اتعدّل من مستخدم تاني — حدّث الصفحة' });
+        if (coll === PAYS) { await this.auto.assertNoChequeNotice(qr.manager, 'worker-payment', id); await this.assertAdvanceFree(qr.manager, PAYS, id); }
         const changes = [{ collection: coll, id, op: 'delete', baseRev: cur.rev } as RecordChangeDto];
         // دفع مجمّع: مرفقاته على أول سجل شغّال فيه، فبتتنقل للي بعده قبل ما ده يروح السلة
         const batch = cur.data.batchId ? rows.filter((r) => r.data.batchId === cur.data.batchId).sort((a, b) => Number(a.data.batchNo) - Number(b.data.batchNo)) : [];

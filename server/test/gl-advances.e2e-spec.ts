@@ -1,8 +1,8 @@
 import { adminToken, bearer, createTestApp, newUser, sync, TestApp } from './app';
 
 /**
- * سلف الأشخاص (قرار المستخدم 2026-12-13): السلفة بتتصرف من عهدة الموقع على حساب السلف، وقيد الاستحقاق بيقفلها من قبض الشخص
- * والتكلفة بتفضل أجر الأيام كامل. بيانات صناعية بس.
+ * سلف الأشخاص: السلفة بتتصرف من عهدة الموقع على حساب السلف وبتفضل مفتوحة، وقيد الاستحقاق بيسجّل أجر الأيام والمستحق كاملين
+ * (من 2026-12-30 الخصم وقت الصرف بالمبلغ المختار، بدل ما الاستحقاق يقفلها كلها — advance-instalments). بيانات صناعية بس.
  */
 describe('person advances in the ledger', () => {
   let t: TestApp;
@@ -56,13 +56,13 @@ describe('person advances in the ledger', () => {
     return { batch: g.body.id as string, lines: j.lines.map((l: { accountCode: string; debit: string; credit: string }) => [l.accountCode, l.debit, l.credit]) };
   };
 
-  it('books the advance out of site cash, then closes it from the wage without reducing labor cost', async () => {
+  it('books the advance out of site cash and leaves it open; the wage is accrued in full and the balance is the net', async () => {
     const before = await recon();
     expect([pick(before.people.rows, 'w1').subledger, before.reconciled]).toEqual(['1400.00', true]);
     const a = await lines('expense-advance');
     expect(a.lines).toEqual([['1241', '100.00', '0.00'], ['1212', '0.00', '100.00']]);
     const l = await lines('labor-accrual');
-    expect(l.lines).toEqual([['5121', '1500.00', '0.00'], ['1241', '0.00', '100.00'], ['2221', '0.00', '1400.00']]);
+    expect(l.lines).toEqual([['5121', '1500.00', '0.00'], ['2221', '0.00', '1500.00']]);
     for (const b of [a.batch, l.batch]) expect((await flow(b)).status).toBe('posted');
     const w = pick((await recon()).people.rows, 'w1');
     expect([w.subledger, w.ledger, w.unexplained]).toEqual(['1400.00', '1400.00', '0.00']);

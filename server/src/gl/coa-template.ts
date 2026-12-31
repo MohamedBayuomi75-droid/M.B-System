@@ -187,7 +187,7 @@ export const COA_TEMPLATE: CoaRow[] = [
   { code: '5161', name: 'مصاريف خطابات الضمان', key: 'cost.guarantee_fees', cc: true },
   { code: '5162', name: 'تأمين أخطار المقاولين', cc: true },
   { code: '5163', name: 'إصلاح العيوب في فترة الضمان', cc: true },
-  { code: '5164', name: 'دمغات ورسوم المستخلصات', cc: true },
+  { code: '5164', name: 'دمغات ورسوم المستخلصات', key: 'cost.certificate_stamps', cc: true },
   { code: '517', name: 'تكلفة التوريدات ومبيعات الخامات' },
   { code: '5171', name: 'تكلفة مبيعات الخامات', key: 'cost.supply', cc: true },
   { code: '5172', name: 'تكلفة عقود التوريدات', cc: true },

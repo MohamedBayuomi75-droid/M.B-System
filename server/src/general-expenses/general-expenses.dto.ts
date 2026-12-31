@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import { IsMoneyString } from '../common/money.validators';
 import { SOURCE_PATTERN } from '../gl/ledger-source';
+import { METHODS } from '../gl/payment-terms';
 import { DOC_TYPE_CODES, PAY_METHOD_CODES } from './general-expenses-rules';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -50,7 +51,11 @@ export class GxPayDto {
   @ApiProperty({ description: 'نص عشري موجب — مايعديش المتبقي' }) @IsMoneyString() amount: string;
   @ApiProperty({ enum: ['cash', 'sites', 'bank'] }) @IsIn(['cash', 'sites', 'bank']) payMethod: string;
   @ApiPropertyOptional({ description: 'حساب خزنة/بنك بعينه (من options.treasuries) — فاضي = الافتراضي حسب طريقة الدفع' }) @IsOptional() @IsString() @MaxLength(80) payAccountId?: string;
-  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) reference?: string;
+  @ApiPropertyOptional({ enum: METHODS, description: 'من غيره: حسب payMethod. الشيك بـ payMethod = bank ورقمه في reference، وبيخرج من البنك لما يتصرف' }) @IsOptional() @IsIn(METHODS) method?: (typeof METHODS)[number];
+  @ApiPropertyOptional({ description: 'رقم التحويل أو الإيصال أو الشيك' }) @IsOptional() @IsString() @MaxLength(120) reference?: string;
+  @ApiPropertyOptional({ description: 'شيك: البنك المسحوب عليه' }) @IsOptional() @IsString() @MaxLength(120) chequeBank?: string;
+  @ApiPropertyOptional({ description: 'شيك: تاريخ الاستحقاق' }) @IsOptional() @Matches(DATE) chequeDue?: string;
+  @ApiPropertyOptional({ example: '15.00', description: 'عمولة التحويل البنكي — بتخرج من نفس البنك فوق المبلغ' }) @IsOptional() @IsMoneyString() bankFee?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1000) notes?: string;
 }
 export class GxPayCancelDto {

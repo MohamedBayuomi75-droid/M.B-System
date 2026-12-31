@@ -15,6 +15,8 @@ import { smartMatch } from '../common/smart-search';
 import { sharedRows } from '../common/coalesce';
 import type { DocChangeDto, RecordChangeDto } from '../data/data.dto';
 import { DataModule } from '../data/data.module';
+import { DuesModule } from '../dues/dues.module';
+import { DuesService } from '../dues/dues.service';
 import { DataService } from '../data/data.service';
 import { inProjectScope } from '../data/policy';
 import { projectIdByName } from '../hr-ops/hr-ops-rules';
@@ -119,7 +121,7 @@ export class ExpenseItemDto {
 
 @Injectable()
 export class ExpensesService {
-  constructor(@InjectDataSource() private readonly ds: DataSource, private readonly data: DataService) {}
+  constructor(@InjectDataSource() private readonly ds: DataSource, private readonly data: DataService, private readonly dues: DuesService) {}
 
   private rows(c: string, em?: EntityManager): Promise<Row[]> { return sharedRows(this.ds, c, em) as Promise<Row[]>; }
   private async doc(key: string, em: EntityManager = this.ds.manager): Promise<{ data: J; rev: number }> {
@@ -265,6 +267,7 @@ export class ExpensesService {
         p.projectId = projectIdByName(projects.map((r) => ({ ...r.data, id: r.id })), p.project);
         const rec: J = cur ? { ...cur, ...p } : { id: eid, ...p };
         delete rec.virtual;
+        if (cur) await this.dues.assertAdvanceFree(em, 'expenses', eid, rec);
         if (!inProjectScope(u, 'expenses', rec)) throw deny('🔒 المشروع برا نطاق مشاريعك');
         saved = rec;
         const changes: RecordChangeDto[] = [];
@@ -300,6 +303,7 @@ export class ExpensesService {
         const { list, rows } = await this.all(null, qr.manager);
         const e = list.find((x) => x.id === id);
         if (!e || !inProjectScope(u, 'expenses', e)) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المصروف غير موجود' });
+        await this.dues.assertAdvanceFree(qr.manager, 'expenses', id);
         const dels = (['expenses', 'supervisorExpenses', 'licenseExpenses'] as const).flatMap((c) => { const r = rows[c].get(id); return r ? [{ collection: c, id, op: 'delete', baseRev: r.rev } as RecordChangeDto] : []; });
         if (reason) dels.push({ collection: 'auditLog', id: uid(), op: 'upsert', baseRev: 0, set: { action: 'إلغاء مصروف', details: `${e.type || ''} ${e.amount ?? ''} — السبب: ${reason}`, at: new Date().toISOString() } } as RecordChangeDto);
         return dels;
@@ -393,5 +397,5 @@ export class ExpensesController {
   remove(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.remove(u, id); }
 }
 
-@Module({ imports: [DataModule], controllers: [ExpensesController], providers: [ExpensesService] })
+@Module({ imports: [DataModule, DuesModule], controllers: [ExpensesController], providers: [ExpensesService] })
 export class ExpensesModule {}

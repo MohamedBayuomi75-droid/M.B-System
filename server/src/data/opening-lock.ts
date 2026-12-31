@@ -14,8 +14,8 @@ const DATED = new Set(['ledger.invoices', 'ledger.payments', 'costs', 'workerPay
 const CARDS = new Set(['ledger.suppliers', 'clients.customers']);
 /** حقول مالهاش أثر على أي رصيد */
 const FREE = new Set(['attachments', 'notes', 'extraFields', 'withheldStatus']);
-/** حقول السيرفر بيحدّثها على مستند قديم بسبب مستند جديد (مرتجع على فاتورة، أو صرف مكافأة مستحقة) — نفس استثناء posted-guard */
-const DERIVED: Record<string, readonly string[]> = { 'ledger.invoices': ['cancelled', 'postReturnWht', 'linkedReturnIds'], workerPayments: ['status', 'paidDate'] };
+/** حقول السيرفر بيحدّثها على مستند قديم بسبب مستند جديد (مرتجع على فاتورة، أو صرف مكافأة مستحقة، أو شيك قديم ارتدّ) — نفس استثناء posted-guard */
+const DERIVED: Record<string, readonly string[]> = { 'ledger.invoices': ['cancelled', 'postReturnWht', 'linkedReturnIds'], 'ledger.payments': ['chequeBounced'], workerPayments: ['status', 'paidDate', 'chequeBounced'] };
 
 const s = (v: unknown) => (v == null ? '' : String(v).trim());
 const money = (v: unknown) => { try { return Money.of(s(v) || '0').round(); } catch { return Money.zero(); } };

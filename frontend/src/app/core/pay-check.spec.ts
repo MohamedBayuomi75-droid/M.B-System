@@ -1,4 +1,4 @@
-import { cash, checkPay, exact, rounded, spread, typed } from './pay-check';
+import { cash, checkPay, deductOf, exact, feeOf, gapOf, mostDeduct, netOf, payExtra, rounded, spread, typed } from './pay-check';
 
 /** أرقام نافذة الدفع قبل الحفظ: بأعداد صحيحة من غير كسور عائمة، والسيرفر هو الحكم */
 describe('pay window numbers', () => {
@@ -28,6 +28,30 @@ describe('pay window numbers', () => {
   });
   it('points at a zero or an unreadable amount', () => {
     expect(checkPay([{ key: 'a', payable: '5', text: '0' }, { key: 'b', payable: '5', text: '' }, { key: 'c', payable: '5', text: '5' }], null).bad).toEqual(['a', 'b']);
+  });
+  it('takes only the chosen part of the advance, never more than the advance or the due', () => {
+    const p = { gross: '5000', advance: '2000.5' }, small = { gross: '300', advance: '2000' };
+    expect([mostDeduct(p), mostDeduct(small)].map(exact)).toEqual(['2000.50', '300.00']);
+    expect([deductOf(p, '500'), deductOf(p, ''), deductOf(p, '0.00'), deductOf(p, '٢٠٠٠٫٥')].map((n) => exact(n!))).toEqual(['500.00', '0.00', '0.00', '2000.50']);
+    expect([deductOf(p, '2000.51'), deductOf(small, '300.01'), deductOf(p, 'x'), deductOf(p, '-1')]).toEqual([null, null, null, null]);
+    expect([netOf(p, '500'), netOf(p, ''), netOf(small, '300')].map(exact)).toEqual(['4500.00', '5000.00', '0.00']);
+  });
+  it('accepts a zero amount only when the advance covers the due', () => {
+    const r = checkPay([{ key: 'a', payable: '0', text: '0.00', zero: true }, { key: 'b', payable: '100', text: '0.00' }, { key: 'c', payable: '100', text: '100' }], '100');
+    expect([r.bad, exact(r.total), r.short]).toEqual([['b'], '100.00', null]);
+  });
+  it('counts the bank fee with the money that leaves the bank', () => {
+    const r = checkPay([{ key: 'a', payable: '100', text: '100' }], '110', feeOf('15.25')!);
+    expect([exact(r.total), exact(r.after!), exact(r.short!)]).toEqual(['100.00', '-5.25', '5.25']);
+    expect([feeOf(''), feeOf('x')]).toEqual([0n, null]);
+  });
+  it('finds what a collection leaves open on the document', () => {
+    expect([gapOf('1000.55', '900'), gapOf('1000', '1000'), gapOf('1000', '1200')].map((n) => exact(n!))).toEqual(['100.55', '0.00', '0.00']);
+    expect([gapOf('1000', ''), gapOf('1000', '0'), gapOf('1000', 'x')]).toEqual([null, null, null]);
+  });
+  it('says what is special about a payment in the lists: a bounced cheque and the bank fee', () => {
+    expect(payExtra({ bouncedOn: '2027-02-08', bankFee: '15.5' })).toBe('الشيك ارتدّ 8/2/2027 · عمولة 15.50');
+    expect([payExtra({ chequeBounced: '2027-02-08' }), payExtra({ bankFee: '0.000000', bouncedOn: null }), payExtra({})]).toEqual(['الشيك ارتدّ 8/2/2027', '', '']);
   });
   it('spreads a supplier payment over invoices', () => {
     const inv = (id: string, amount: string, checked = true) => ({ id, amount, checked, remaining: '1000' });

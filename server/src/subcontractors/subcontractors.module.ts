@@ -8,5 +8,5 @@ import { SubcontractorsService } from './subcontractors.service';
 
 /** مقاولي الباطن (تصميم 2026-12-14): سجل، عقد ببنود، مستخلص بالكميات */
 import { FinanceRulesModule } from '../finance-rules/finance-rules.module';
-@Module({ imports: [ApprovalsModule, GlModule, FinanceRulesModule], controllers: [SubcontractorsController], providers: [SubcontractorsService, SubcontractorsRepository, SubViewGuard, SubAddGuard, SubEditGuard] })
+@Module({ imports: [ApprovalsModule, GlModule, FinanceRulesModule], controllers: [SubcontractorsController], providers: [SubcontractorsService, SubcontractorsRepository, SubViewGuard, SubAddGuard, SubEditGuard], exports: [SubcontractorsService] })
 export class SubcontractorsModule {}

@@ -5,8 +5,7 @@ const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
 const { baseUser, eq, ok, soon, summary } = require(path.join(__dirname, 'lib/lib'));
 const PW = 'Data#User#2026', DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
-const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
-const NOW = DAY.slice(0, 7), n = Number(NOW.slice(0, 4)) * 12 + Number(NOW.slice(5)) - 2, PREV = `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}`, LABEL = `${MONTHS[Number(NOW.slice(5)) - 1]} ${NOW.slice(0, 4)}`;
+const NOW = DAY.slice(0, 7), n = Number(NOW.slice(0, 4)) * 12 + Number(NOW.slice(5)) - 2, PREV = `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}`;
 const day = (id, kind, pid, date, dayWage) => ({ id, personKind: kind, personType: kind, personId: pid, workerId: kind === 'worker' ? pid : '', date, status: 'present', days: 1, dayWage, deduction: 0, notes: '' });
 
 (async () => {
@@ -104,14 +103,21 @@ const day = (id, kind, pid, date, dayWage) => ({ id, personKind: kind, personTyp
 
     console.log('[أشخاص ومعدات] جزء، وسلفة، وزيادة بموافقة');
     await open('supervisor', 's1'); eq([await page.inputValue('#pwAmount'), await page.inputValue('#pwMonth')], ['400.00', NOW], 'الباقي كله، على الشهر الحالي'); await page.fill('#pwAmount', '150'); await page.selectOption('#pwTreasury', custody); await save('جزء من العهدة', 'اتسجّل دفع سامي المشرف (SUP-1): 150.00 ج.م من عهدة موقع الشروق');
-    await open('driver', 'd1'); await page.selectOption('#pwMove', 'advance'); await soon(() => text('#pwDueLine'), `مالوش باقي لحد ${LABEL}، وعليه سلفة 150.00. السلفة الجديدة بتتضاف عليها، والاتنين بيتخصموا من مستحقاته الجاية.`, 'اللي عليه سلفة قبل كده'); await page.fill('#pwAmount', '100'); await page.selectOption('#pwTreasury', cash); await save('سلفة', 'اتسجّل دفع أحمد السواق (DRV-1): 100.00 ج.م من الخزنة الرئيسية');
+    // الشهر المختار لسه بيتحمّل: الدفع كان هيتسجّل على الشهر القديم. والرد المتأخر لشهر سابق مابيكتبش فوق الأحدث
+    let go; const held = new Promise((r) => { go = r; }), late = (u) => u.pathname === '/api/v1/dues/month' && u.searchParams.get('month') === PREV;
+    await page.context().route(late, async (route) => { const response = await route.fetch(); await held; await route.fulfill({ response }); });
+    await open('supervisor', 's1'); await page.selectOption('#pwMonth', PREV); await page.fill('#pwAmount', '10'); await page.selectOption('#pwTreasury', cash);
+    eq([await page.isDisabled('#pwSave'), await text('#pwWhy'), await page.inputValue('#pwMonth')], [true, 'جاري التحميل…', PREV], 'الدفع مستني الشهر المختار لحد ما يتحمّل');
+    await page.selectOption('#pwMonth', NOW); await soon(() => page.isDisabled('#pwSave'), false, 'رجع للشهر الحالي'); const came = page.waitForResponse((r) => late(new URL(r.url()))); go(); await came; await page.waitForTimeout(400);
+    eq([await page.inputValue('#pwMonth'), await page.isDisabled('#pwSave'), Number(await page.inputValue('#pwAmount'))], [NOW, false, 10], 'والرد المتأخر مابيغيّرش الشهر المختار ولا المبلغ المكتوب'); await page.context().unroute(late); await close();
+    await open('driver', 'd1'); await page.selectOption('#pwMove', 'advance'); await soon(() => text('#pwDueLine'), 'عليه سلفة مفتوحة 400.00، والجديدة بتتضاف عليها، وبتختار تخصم منها كام وقت دفع مستحقاته.', 'اللي عليه سلفة قبل كده'); await page.fill('#pwAmount', '100'); await page.selectOption('#pwTreasury', cash); await save('سلفة', 'اتسجّل دفع أحمد السواق (DRV-1): 100.00 ج.م من الخزنة الرئيسية');
     await open('equipment', 'q1'); await page.fill('#pwAmount', '1100'); await page.selectOption('#pwTreasury', cash); await soon(() => text('#pwWhy'), 'وافق على تسجيل الزيادة سلفة أو قلّل المبلغ', 'الزيادة محتاجة موافقة'); await page.check('#pwAdvance'); await save('إيجار معدة وزيادة', 'اتسجّل دفع لودر مؤجر (EQ-1): 1,100.00 ج.م من الخزنة الرئيسية');
     eq([(await log()).filter((x) => x.partyName === 'لودر مؤجر').map((x) => [x.kind, Number(x.amount)]).sort(), await funds()], [[['advance', 100], ['dues', 1000]], [20750, 3000, 350]], 'الزيادة سطر سلفة لوحدها');
     await soon(() => text('#oiAhead').then((t) => t.includes('سلف مقدّمة على شخصين بإجمالي 350.00')), true, 'والسلف المقدّمة اتحدّثت');
 
     console.log('[مصروف آجل وأصل بالأجل] من السطر نفسه في «علينا»');
     const pay = async (name) => { await page.locator('#oiTable tbody tr', { hasText: name }).locator('.oi-pay').click(); await page.waitForSelector('#pwDueLine'); };
-    await pay('مؤسسة السقالات'); eq([await page.inputValue('#pwKind'), await page.inputValue('#pwParty'), await page.inputValue('#pwAmount'), await texts('#pwMethod option')], ['expense', exp.id, '200.00', ['نقدي', 'تحويل بنكي']], 'المصروف متختار بباقيه، ومن غير شيك'); await page.selectOption('#pwMethod', 'تحويل بنكي'); await page.fill('#pwAmount', '150'); await page.setInputFiles('#pwFile', { name: 'إيصال.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF') });
+    await pay('مؤسسة السقالات'); eq([await page.inputValue('#pwKind'), await page.inputValue('#pwParty'), await page.inputValue('#pwAmount'), await texts('#pwMethod option')], ['expense', exp.id, '200.00', ['نقدي', 'تحويل بنكي', 'شيك']], 'المصروف متختار بباقيه، والشيك متاح زي باقي الأطراف'); await page.selectOption('#pwMethod', 'تحويل بنكي'); await page.fill('#pwAmount', '150'); await page.setInputFiles('#pwFile', { name: 'إيصال.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF') });
     await page.waitForSelector('#pwSave:not([disabled])'); await page.click('#pwSave'); await page.waitForSelector('#payDone, #pwError'); ok(/^اتسجّل دفع .*مؤسسة السقالات: 150\.00 ج\.م من البنك التجريبي$/.test(await text('#payDone')), 'سداد مصروف آجل بتحويل', [await text('#payDone'), await text('#pwError')]);
     await soon(async () => ((await api('GET', `/api/attachments?collection=general-expenses&recordId=${exp.id}`)).body ?? []).length, 1, 'والإيصال اتعلّق على المصروف');
     await pay('حفار 220'); await page.fill('#pwAmount', '400'); await page.selectOption('#pwTreasury', cash); await save('سداد أصل', 'اتسجّل سداد مورد المعدات — FA-00001 حفار 220: 400.00 ج.م، وبانتظار الاعتماد من مستخدم تاني'); await soon(async () => (await text('#oiTable')).includes('منه 400.00 بانتظار الاعتماد'), true, 'مستني الاعتماد'); eq(await funds(), [20750, 2850, 350], 'والخزنة مابتقلّش قبل الاعتماد');

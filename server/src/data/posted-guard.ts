@@ -7,9 +7,9 @@ import type { QueryRunner } from 'typeorm';
  */
 interface Lock { types: readonly string[]; free: readonly string[]; system?: readonly string[] }
 const LOCKS: Record<string, Lock> = {
-  'ledger.payments': { types: ['supplier-payment'], free: ['attachments'] },
+  'ledger.payments': { types: ['supplier-payment'], free: ['attachments'], system: ['chequeBounced'] },
   costs: { types: ['cost'], free: ['attachments'] },
-  workerPayments: { types: ['worker-payment'], free: ['attachments'] },
+  workerPayments: { types: ['worker-payment'], free: ['attachments'], system: ['chequeBounced'] },
   expenses: { types: ['expense-advance', 'expense-general'], free: ['attachments'] },
   'warehouses.movements': { types: ['stock-receipt', 'stock-issue', 'stock-adjustment'], free: ['attachments', 'notes'] },
   'ledger.invoices': { types: ['supplier-invoice', 'supplier-return'], free: ['attachments', 'withheldStatus'], system: ['cancelled', 'postReturnWht', 'linkedReturnIds'] },

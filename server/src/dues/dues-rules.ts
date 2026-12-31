@@ -133,7 +133,9 @@ const ACROSS_MAX = 20000;
 const sameList = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 // ---------------- المدفوع والخصم والبدلات والتكاليف والمصاريف
-export const paidTotal = (c: Ctx, kind: PKind, id: string, F?: string, T?: string) => sumInt(paysFor(c, id).filter((p) => belongs(p, kind, id) && isActualPayment(p) && inRange(p.date, F, T)), (p) => p.amount);
+/** المدفوع في فترة: الشيك المرتد بيتعدّ يوم إصداره وبيرجع يوم ارتداده (chequeBounced — إشعار الشيك هو اللي بيكتبه)، زي قيوده بالظبط */
+const paidIn = (xs: J[], F?: string, T?: string) => toInt(sumInt(xs.filter((p) => inRange(p.date, F, T)), (p) => p.amount) - sumInt(xs.filter((p) => p.chequeBounced && inRange(p.chequeBounced, F, T)), (p) => p.amount));
+export const paidTotal = (c: Ctx, kind: PKind, id: string, F?: string, T?: string) => paidIn(paysFor(c, id).filter((p) => belongs(p, kind, id) && isActualPayment(p)), F, T);
 export const penaltiesOf = (c: Ctx, kind: PKind, id: string, F?: string, T?: string) => paysFor(c, id).filter((p) => belongs(p, kind, id) && isPenalty(p) && inRange(p.date, F, T));
 export const penaltyTotal = (c: Ctx, kind: PKind, id: string, F?: string, T?: string) => sumInt(penaltiesOf(c, kind, id, F, T), (p) => p.amount);
 export const employeePenaltiesOf = (c: Ctx, id: string, F?: string, T?: string) => byEmployee(c.empPens, id).filter((p) => p.employeeId === id && inRange(p.date, F, T));
@@ -305,7 +307,7 @@ function supervisorStatementCalc(c: Ctx, s: J, from?: string, T?: string, ownOnl
   const ownDueL = toInt(ownBase.legacy + ownExtras), ownDueN = ownBase.next.plus(String(ownExtras));
   const eqIds = new Set(c.people.equipment.filter((q) => q.supervisorId === s.id).map((q) => q.id));
   const equipCost = toInt(c.eqDaily.filter((d) => eqIds.has(d.equipmentId) && inRange(d.date, F, T)).reduce((a, d) => a + equipmentDailyCost(d, c.people.equipment.find((q) => q.id === d.equipmentId)), 0));
-  const equipPaid = sumInt(c.pays.filter((p) => p.personType === 'equipment' && eqIds.has(p.personId) && isActualPayment(p) && inRange(p.date, F, T)), (p) => p.amount);
+  const equipPaid = paidIn(c.pays.filter((p) => p.personType === 'equipment' && eqIds.has(p.personId) && isActualPayment(p)), F, T);
   const totalPenalty = toInt(wPen + ownPen), totalExpenses = toInt(wExp + ownExp), totalPaid = toInt(wPaid + ownPaid + equipPaid);
   const totalDueL = toInt(wDueL + ownDueL + equipCost), totalDueN = wDueN.plus(ownDueN).plus(String(equipCost));
   const wOpen = Money.sum(rows.map((r) => r.open.toFixed()).concat(['0'])), ownOpen = openOf('supervisor', s.id), eqOpen = ownOnly ? Money.zero() : Money.sum([...eqIds].map((id) => openOf('equipment', id).toFixed()).concat(['0']));
@@ -362,7 +364,7 @@ export function paymentsLog(c: Ctx, kind: PKind, F: string | undefined, T: strin
 export function logView(p: J) {
   const pen = p.type === 'penalty' || p.type === 'deduction', bonus = p.type === 'bonus' || p.type === 'allowance';
   const k = p.payKind || '';
-  const typeLabel = pen ? 'خصم / جزاء' : bonus ? 'إضافة / مكافأة' : k === 'advance' ? 'سلفة' : k === 'salary' ? 'راتب' : k === 'salary_bonus' ? 'راتب مع إضافات' : k === 'daily' ? 'يومية' : 'دفع مستحق';
+  const typeLabel = p.chequeBounced ? 'شيك مرتد' : pen ? 'خصم / جزاء' : bonus ? 'إضافة / مكافأة' : k === 'advance' ? 'سلفة' : k === 'salary' ? 'راتب' : k === 'salary_bonus' ? 'راتب مع إضافات' : k === 'daily' ? 'يومية' : 'دفع مستحق';
   const item = p.payCategory || p.reason || (p.type === 'penalty' ? 'خصم' : 'دفع مستحقات');
   const salary = pen ? 0 : p.salaryAmount != null && p.salaryAmount !== '' ? toInt(p.salaryAmount) : k === 'salary' || (p.payCategory === 'راتب' && !p.isExtra) ? toInt(p.amount) : 0;
   const extras = pen ? 0 : p.extrasAmount != null && p.extrasAmount !== '' ? toInt(p.extrasAmount) : p.isExtra || (k === 'salary_bonus' && p.payCategory !== 'راتب') ? toInt(p.amount) : 0;
@@ -372,7 +374,7 @@ export function logView(p: J) {
 export function logTotals(list: J[]) {
   return {
     count: list.length,
-    pay: toInt(list.filter((p) => !['penalty', 'deduction', 'bonus', 'allowance'].includes(p.type)).reduce((s, p) => s + toInt(p.amount), 0)),
+    pay: toInt(list.filter((p) => !['penalty', 'deduction', 'bonus', 'allowance'].includes(p.type) && !p.chequeBounced).reduce((s, p) => s + toInt(p.amount), 0)),
     penalty: toInt(list.filter((p) => p.type === 'penalty' || p.type === 'deduction').reduce((s, p) => s + toInt(p.amount), 0)),
   };
 }

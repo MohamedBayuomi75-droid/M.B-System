@@ -1,5 +1,5 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { Component, effect, inject, OnInit, signal } from '@angular/core';
+import { Component, effect, inject, OnInit, signal, viewChild } from '@angular/core';
 import { treasuryText } from '../core/treasury-options';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -7,6 +7,7 @@ import { firstValueFrom } from 'rxjs';
 import { fmtDate } from '../core/legacy-format';
 import { journalLabel, JournalState, loadJournalStates } from '../core/journal-status';
 import { errorMessage } from '../core/session.service';
+import { CollectionDifferenceComponent } from './collection-difference.component';
 import { LegacyToast } from './legacy-toast';
 import { RecordFilesComponent } from './record-files.component';
 import { uploadAll } from '../core/document-files';
@@ -25,7 +26,7 @@ const API = '/api/v1/client-collections';
  */
 @Component({
   selector: 'app-client-collections',
-  imports: [FormsModule, RouterLink, DocAttachComponent, PageToolsComponent, RecordFilesComponent],
+  imports: [FormsModule, RouterLink, DocAttachComponent, PageToolsComponent, RecordFilesComponent, CollectionDifferenceComponent],
   template: `
     <div class="page" id="coPage">
       <div class="page-header" id="coHeader" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
@@ -42,13 +43,14 @@ const API = '/api/v1/client-collections';
         <div class="stats-row" style="margin-bottom:12px;">
           <div class="stat-card"><div class="num" id="coCount">{{ d.items.length }}</div><div class="lbl">عمليات</div></div>
           <div class="stat-card"><div class="num" id="coTotal">{{ money(d.totalCollected) }}</div><div class="lbl">إجمالي المحصّل</div></div>
+          @if (some(d.totalDifference)) { <div class="stat-card"><div class="num" id="coDiffTotal">{{ money(d.totalDifference) }}</div><div class="lbl">فروق اتقفلت مع التحصيل</div></div> }
         </div>
         <div class="table-wrap"><table class="data-table" id="coTable">
           <thead><tr><th>الكود</th><th>التاريخ</th><th>العميل</th><th>المبلغ</th><th>الطريقة</th><th>الخزنة / البنك</th><th>مستخلص</th><th>الحالة</th><th>القيد</th><th></th></tr></thead>
           <tbody>
             @for (c of d.items; track c.id) {
               <tr [attr.data-co]="c.id">
-                <td>{{ c.code }}</td><td>{{ fmtDate(c.collectionDate) }}</td><td>{{ nameOf(c.customerId) }}</td><td><b>{{ money(c.amount) }}</b></td><td>{{ c.method }}</td><td class="co-treasury">{{ treasuryName(c.treasuryId) }}</td>
+                <td>{{ c.code }}</td><td>{{ fmtDate(c.collectionDate) }}</td><td>{{ nameOf(c.customerId) }}</td><td><b>{{ money(c.amount) }}</b>@if (c.differenceKind) { <div class="co-diff" style="font-size:.8em;color:var(--ink-soft);">+ {{ money(c.difference) }} {{ c.differenceLabel }}</div> }</td><td>{{ c.method }}</td><td class="co-treasury">{{ treasuryName(c.treasuryId) }}</td>
                 <td>{{ certCode(c.certificateId) }}</td><td>{{ c.status }}@if (c.cancelReason) { <div style="font-size:.8em;color:var(--ink-soft);">{{ c.cancelReason }}</div> }</td>
                 <td class="co-journal" [attr.data-journal]="c.id">{{ jlabel(c.id) }}</td>
                 <td style="white-space:nowrap;"><app-doc-attach collection="client-collections" [recordId]="c.id" [canEdit]="!!o()?.can?.edit && c.status !== 'ملغي'" /> @if (c.status === 'مسجّل') { <button type="button" class="btn btn-outline btn-sm btn-cancel-co" [attr.data-id]="c.id" [disabled]="!o()?.can?.edit || busy()" (click)="cancel(c)">إلغاء</button> }</td>
@@ -81,6 +83,7 @@ const API = '/api/v1/client-collections';
               <label [style.grid-column]="o()?.treasuries?.length ? 'span 2' : '1/-1'">رقم المرجع / التحويل<input class="input" id="cofRef" [(ngModel)]="fm.refNo" /></label>
             }
           </div>
+          <app-collection-difference [certificateId]="fm.certificateId" [amount]="fm.amount" />
           <label class="gx-f fx-notes">ملاحظات<textarea class="input" id="cofNotes" rows="4" placeholder="اختياري" [(ngModel)]="fm.notes"></textarea></label>
           <app-record-files collection="client-collections" [files]="fm.files" [canEdit]="!!o()?.can?.edit" inputId="cofFile" />
           @if (fm.method === 'دفعة مقدمة') { <p id="cofAdvance" style="font-size:.85em;color:var(--ink-soft);">الدفعة المقدمة بتتسجّل التزام للعميل («دفعات مقدمة من العملاء») لحد ما تتخصم من مستخلصاته، فمابتتربطش بمستخلص.</p> }
@@ -100,6 +103,8 @@ export class ClientCollectionsPage implements OnInit {
   jlabel = (id: string) => journalLabel(this.jstate()[id]);
   private readonly jfx = effect(() => { const ids = ((this.data()?.items ?? []) as { id: string }[]).map((x) => x.id); if (ids.length) void loadJournalStates(this.http, 'client-collection', ids).then((r) => this.jstate.update((o) => ({ ...o, ...r }))); });
   readonly data = signal<R>(null); readonly o = signal<R>(null); readonly error = signal(''); readonly busy = signal(false); readonly f = signal<R>(null);
+  private readonly diff = viewChild(CollectionDifferenceComponent);
+  readonly some = (v: string | null | undefined) => !!v && !/^0*(\.0*)?$/.test(v);
   customerId = ''; status = '';
   readonly methods = ['تحويل بنكي', 'شيك', 'نقدي', 'دفعة مقدمة'];
   fmtDate = fmtDate; money = money; treasuryText = treasuryText;
@@ -140,9 +145,11 @@ export class ClientCollectionsPage implements OnInit {
     if (f.method === 'شيك' && !String(f.refNo ?? '').trim()) { this.toast.show('اكتب رقم الشيك'); return; }
     if (f.method !== 'شيك') { if (f.treasuryId) body.treasuryId = f.treasuryId; else if (this.o()?.treasuryRequired) { this.toast.show('اختار الخزنة أو البنك'); return; } }
     for (const k of f.method === 'شيك' ? ['refNo', 'chequeBank', 'chequeDue', 'notes'] : ['refNo', 'notes']) if (String(f[k] ?? '').trim()) body[k] = String(f[k]).trim();
+    const d = this.diff(), miss = d?.why(); if (miss) { this.toast.show(miss); return; }
+    Object.assign(body, d?.value()); const closed = d?.text() ?? '';
     this.busy.set(true);
-    try { const r: R = await firstValueFrom(this.http.post(API, body, key())); const warn = await uploadAll(this.http, 'client-collections', r.id, f.files); this.f.set(null); this.toast.show(warn || 'تم حفظ التحصيل', warn ? 9000 : undefined); this.o.set(await firstValueFrom(this.http.get<R>(`${API}/options`))); await this.load(); }
-    catch (err) { this.toast.show(errorMessage(err, 'تعذّر الحفظ')); }
+    try { const r: R = await firstValueFrom(this.http.post(API, body, key())); const warn = await uploadAll(this.http, 'client-collections', r.id, f.files); this.f.set(null); this.toast.show(warn || `تم حفظ التحصيل${closed}`, warn ? 9000 : undefined); this.o.set(await firstValueFrom(this.http.get<R>(`${API}/options`))); await this.load(); }
+    catch (err) { this.toast.show(errorMessage(err, 'تعذّر الحفظ')); void d?.load(); }
     finally { this.busy.set(false); }
   }
   async cancel(c: R) {
@@ -153,6 +160,6 @@ export class ClientCollectionsPage implements OnInit {
     catch (err) { this.toast.show(errorMessage(err, 'تعذّر الإلغاء')); }
     finally { this.busy.set(false); }
   }
-  toolsSpec = (): ToolsSpec => ({ title: 'تحصيلات العملاء', file: 'تحصيلات-العملاء.xlsx', head: ['الكود', 'التاريخ', 'العميل', 'المبلغ', 'الطريقة', 'الخزنة / البنك', 'مستخلص', 'الحالة'], numCols: [3],
-    rows: (this.data()?.items ?? []).map((c: R) => [c.code, c.collectionDate, this.nameOf(c.customerId), c.amount, c.method, this.treasuryName(c.treasuryId), this.certCode(c.certificateId), c.status]) });
+  toolsSpec = (): ToolsSpec => ({ title: 'تحصيلات العملاء', file: 'تحصيلات-العملاء.xlsx', head: ['الكود', 'التاريخ', 'العميل', 'المبلغ', 'فرق اتقفل', 'على حساب', 'الطريقة', 'الخزنة / البنك', 'مستخلص', 'الحالة'], numCols: [3, 4],
+    rows: (this.data()?.items ?? []).map((c: R) => [c.code, c.collectionDate, this.nameOf(c.customerId), c.amount, c.difference, c.differenceLabel, c.method, this.treasuryName(c.treasuryId), this.certCode(c.certificateId), c.status]) });
 }

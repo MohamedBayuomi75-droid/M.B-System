@@ -83,7 +83,7 @@ export class PersonPageService {
       ...rest,
       expensesList: expenses_.map((e) => ({ id: e.id, date: e.date || '', item: e.item || e.category || e.type || 'مصروف', project: e.project || '', amount: expenseAmount(e) })),
       costsList: costs_.map((x) => ({ id: x.id, date: x.date || '', item: x.item || 'تكلفة', project: x.project || '', amount: toInt(x.amount) })),
-      payments: payments_.map((x) => ({ id: x.id, date: x.date || '', item: x.payCategory || x.reason || 'صرف', notes: x.notes || '', amount: toInt(x.amount) })),
+      payments: payments_.map((x) => ({ id: x.id, date: x.date || '', item: `${x.payCategory || x.reason || 'صرف'}${x.chequeBounced ? ' — شيك مرتد' : ''}`, notes: x.notes || '', amount: toInt(x.amount) })),
     }))(acc);
     const leaveBalance = kind === 'employee' && (canRead(u, 'employees') || canRead(u, 'leaves')) ? ((await this.leaves.balances(u, [id])).balances[id] ?? null) : null;
     const status = EMPLOYEE_STATUS.find((s) => s.code === rec.status);

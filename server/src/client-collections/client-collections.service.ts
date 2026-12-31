@@ -9,8 +9,9 @@ import { TransactionRunner } from '../common/transaction';
 import { AutoPostingService } from '../gl/auto-posting.service';
 import { NumberingService } from '../numbering/numbering.service';
 import { GlService } from '../gl/gl.service';
-import { ADVANCE, certStatus, codeOf, remaining, year } from './client-collections-rules';
-import { CancelCollectionDto, CreateCollectionDto } from './client-collections.dto';
+import { DIFFERENCES, DifferenceKind } from '../gl/payment-lines';
+import { ADVANCE, certStatus, closedDifference, closingKinds, codeOf, remaining, year } from './client-collections-rules';
+import { CancelCollectionDto, ClosingQuery, CreateCollectionDto } from './client-collections.dto';
 import { ClientCollectionsRepository, CollectionRow, Tx } from './client-collections.repository';
 import { PartyActiveService } from '../party-status/party-active.service';
 
@@ -21,6 +22,7 @@ const err = (s: number, code: string, message: string) => ({ statusCode: s, code
 /**
  * تحصيلات العملاء (13م.6د). التحصيل مستند ثابت: بيتسجّل (حدث client-collection.posted) ولو مربوط بمستخلص معتمد بيتخصم من متبقيه
  * وبتتحدّث حالته (معتمد ← محصّل جزئياً ← محصّل) في نفس المعاملة بقفل على المستخلص. الإلغاء بسبب بيرجّع المتبقي ويحفظ الرقم بحالة ملغي.
+ * لو العميل دفع أقل: الأصل تحصيل جزئي، والاختياري إقفال الباقي كله على حساب واحد من قايمة مقفولة (`difference`)، وده محصّل من ناحية المستند ومش فلوس دخلت الخزنة.
  */
 @Injectable()
 export class ClientCollectionsService {
@@ -32,6 +34,7 @@ export class ClientCollectionsService {
   private inScope(u: AuthUser, projectId: string | null) { return u.role === 'admin' || !u.projectScope || (!!projectId && u.projectScope.includes(projectId)); }
   private dto(c: CollectionRow) {
     return { id: c.id, code: c.code, customerId: c.customer_id, projectId: c.project_id, certificateId: c.certificate_id, collectionDate: dateOnly(c.collection_date), amount: c.amount, method: c.method, treasuryId: c.treasury_id,
+      difference: c.difference, differenceKind: c.difference_kind, differenceLabel: c.difference_kind ? DIFFERENCES[c.difference_kind as DifferenceKind].label : '',
       refNo: c.ref_no, chequeBank: c.cheque_bank, chequeDue: c.cheque_due, notes: c.notes, status: c.status, cancelReason: c.cancel_reason, rev: c.rev, createdBy: c.created_by, createdAt: c.created_at };
   }
   private async must(u: AuthUser, id: string, em?: Tx, lock = false): Promise<CollectionRow> {
@@ -43,8 +46,8 @@ export class ClientCollectionsService {
   async list(u: AuthUser, f: { customerId?: string; certificateId?: string; status?: string }) {
     this.assert(u, 'view');
     const rows = (await this.repo.list(f)).filter((c) => this.inScope(u, c.project_id));
-    const total = rows.filter((c) => c.status === 'مسجّل').reduce((s, c) => s.plus(c.amount), Money.zero()).round().toFixed();
-    return { items: rows.map((c) => this.dto(c)), totalCollected: total };
+    const total = (key: 'amount' | 'difference') => rows.filter((c) => c.status === 'مسجّل').reduce((s, c) => s.plus(c[key]), Money.zero()).round().toFixed();
+    return { items: rows.map((c) => this.dto(c)), totalCollected: total('amount'), totalDifference: total('difference') };
   }
   async options(u: AuthUser) {
     this.assert(u, 'view');
@@ -56,6 +59,22 @@ export class ClientCollectionsService {
       can: { add: u.permissions.manageUsers || hasPagePermission(u.permissions, PAGE, 'add'), edit: u.permissions.manageUsers || hasPagePermission(u.permissions, PAGE, 'edit') } };
   }
   async get(u: AuthUser, id: string) { this.assert(u, 'view'); return this.dto(await this.must(u, id)); }
+
+  /** المستند المفتوح للتحصيل: المتبقي، وضريبة الخصم اللي اتخصمت فيه، والحسابات المسموحة لإقفال الفرق */
+  async closing(u: AuthUser, q: ClosingQuery) {
+    this.assert(u, 'add');
+    if (!q.certificateId === !q.revenueInvoiceId) throw new BadRequestException(err(400, 'ONE_DOCUMENT', 'اختار مستخلص أو فاتورة إيراد'));
+    const c = q.certificateId ? await this.repo.cert(q.certificateId) : null, inv = q.revenueInvoiceId ? await this.repo.revenueInvoice(q.revenueInvoiceId) : null;
+    const doc = c ?? inv;
+    if (!doc || !this.inScope(u, doc.project_id)) throw new NotFoundException(err(404, 'NOT_FOUND', q.certificateId ? 'المستخلص غير موجود' : 'الفاتورة غير موجودة'));
+    const withheld = Money.of(c?.withheld ?? '0').toFixed();
+    return { code: doc.code, remaining: c ? remaining(c.payable, c.collected) : remaining(inv!.amount, await this.repo.collectedOnInvoice(q.revenueInvoiceId!)), withheld, kinds: closingKinds(withheld) };
+  }
+  private difference(dto: CreateCollectionDto, amount: Money, left: string, withheld = '0'): string {
+    const r = closedDifference({ kind: dto.differenceKind, expected: dto.difference, amount: amount.toFixed(), left, withheld, onDocument: true });
+    if (typeof r === 'string') return r;
+    throw r[0] === 409 ? new ConflictException(err(...r)) : new BadRequestException(err(...r));
+  }
 
   async create(u: AuthUser, dto: CreateCollectionDto, req: Request) {
     this.assert(u, 'add');
@@ -81,21 +100,26 @@ export class ClientCollectionsService {
       projectId = inv.project_id;
     }
     if (dto.method === ADVANCE && (dto.certificateId || dto.revenueInvoiceId)) throw new BadRequestException(err(400, 'ADVANCE_ON_DOCUMENT', 'الدفعة المقدمة مابتتربطش بمستخلص أو فاتورة — بتتخصم من المستخلصات بعد كده. لو ده سداد لمستخلص اختار نقدي أو تحويل'));
+    if (!dto.certificateId && !dto.revenueInvoiceId) { const r = closedDifference({ kind: dto.differenceKind, expected: dto.difference, amount: amount.toFixed(), left: '0', withheld: '0', onDocument: false }); if (typeof r !== 'string') throw new BadRequestException(err(...r)); }
     // الشيك بيدخل البنك وقت إشعار التحصيل؛ غير كده لازم نعرف الفلوس دخلت فين
     const treasuryId = dto.method === 'شيك' ? null : await this.gl.resolveTreasury(dto.treasuryId);
     const id = await this.tx.run(async (em) => {
       await this.auto.assertAfterOpening(em, dto.collectionDate);
+      let difference = '0.000000';
       if (dto.revenueInvoiceId) {
         const inv = (await this.repo.revenueInvoice(dto.revenueInvoiceId, em, true))!;
         if (inv.status !== 'معتمد' || inv.settlement !== 'credit') throw new ConflictException(err(409, 'INVOICE_NOT_OPEN', 'الفاتورة مش آجلة معتمدة'));
         const left = remaining(inv.amount, await this.repo.collectedOnInvoice(dto.revenueInvoiceId, em));
         if (amount.cmp(left) > 0) throw new UnprocessableEntityException(err(422, 'OVER_COLLECTION', `المبلغ أكبر من متبقي الفاتورة (${left})`));
+        difference = this.difference(dto, amount, left);
       }
       if (dto.certificateId) {
         const c = (await this.repo.cert(dto.certificateId, em, true))!; // قفل المستخلص: التحصيلات المتزامنة بتتسلسل
         if (!['معتمد', 'محصّل جزئياً'].includes(c.status)) throw new ConflictException(err(409, 'CERT_NOT_OPEN', `المستخلص حالته «${c.status}» — مفيش تحصيل عليه`));
-        if (amount.cmp(remaining(c.payable, c.collected)) > 0) throw new UnprocessableEntityException(err(422, 'OVER_COLLECTION', `المبلغ أكبر من متبقي المستخلص (${remaining(c.payable, c.collected)})`));
-        const nc = Money.of(c.collected).plus(amount).round().toFixed();
+        const left = remaining(c.payable, c.collected);
+        if (amount.cmp(left) > 0) throw new UnprocessableEntityException(err(422, 'OVER_COLLECTION', `المبلغ أكبر من متبقي المستخلص (${left})`));
+        difference = this.difference(dto, amount, left, c.withheld);
+        const nc = Money.of(c.collected).plus(amount).plus(difference).round().toFixed();
         await this.repo.setCertCollected(em, c.id, nc, certStatus(c.payable, nc));
       }
       if (dto.method === 'شيك') {
@@ -108,13 +132,13 @@ export class ClientCollectionsService {
       const y = year();
       const n = await this.numbering.issue(em, `client-collection:${y}`, DOC_TYPE, id, u.id);
       const code = codeOf(y, n);
-      await this.repo.insert(em, id, { code, customer_id: dto.customerId, project_id: projectId, certificate_id: dto.certificateId ?? null, revenue_invoice_id: dto.revenueInvoiceId ?? null, collection_date: dto.collectionDate, amount: amount.toFixed(),
+      await this.repo.insert(em, id, { code, customer_id: dto.customerId, project_id: projectId, certificate_id: dto.certificateId ?? null, revenue_invoice_id: dto.revenueInvoiceId ?? null, collection_date: dto.collectionDate, amount: amount.toFixed(), difference, difference_kind: dto.differenceKind ?? null,
         method: dto.method, treasury_id: treasuryId, ref_no: dto.refNo ?? null, cheque_bank: dto.method === 'شيك' ? (dto.chequeBank || null) : null, cheque_due: dto.method === 'شيك' ? (dto.chequeDue || null) : null, notes: dto.notes ?? null, created_by: u.id });
-      await this.repo.addEvent(em, 'client-collection.posted', id, { code, customerId: dto.customerId, projectId, certificateId: dto.certificateId ?? null, amount: amount.toFixed(), method: dto.method, treasuryId, date: dto.collectionDate }, u.id);
+      await this.repo.addEvent(em, 'client-collection.posted', id, { code, customerId: dto.customerId, projectId, certificateId: dto.certificateId ?? null, amount: amount.toFixed(), difference, differenceKind: dto.differenceKind ?? null, method: dto.method, treasuryId, date: dto.collectionDate }, u.id);
       await this.auto.post(em, 'client-collection', id, u);
       return id;
     });
-    await this.audit.record({ action: 'client-collection.create', userId: u.id, username: u.username, entity: 'client_collections', entityId: id, details: { customerId: dto.customerId, certificateId: dto.certificateId, amount: amount.toFixed() }, req });
+    await this.audit.record({ action: 'client-collection.create', userId: u.id, username: u.username, entity: 'client_collections', entityId: id, details: { customerId: dto.customerId, certificateId: dto.certificateId, amount: amount.toFixed(), ...(dto.differenceKind ? { difference: dto.difference, differenceKind: dto.differenceKind } : {}) }, req });
     return this.dto((await this.repo.get(id))!);
   }
 
@@ -130,13 +154,13 @@ export class ClientCollectionsService {
       await this.auto.assertNoChequeNotice(em, 'client-collection', id);
       if (c.certificate_id) {
         const cert = (await this.repo.cert(c.certificate_id, em, true))!;
-        const nc = Money.of(cert.collected).minus(c.amount).round();
+        const nc = Money.of(cert.collected).minus(c.amount).minus(c.difference).round();
         if (nc.isNegative()) throw new ConflictException(err(409, 'INCONSISTENT', 'المحصّل على المستخلص أقل من التحصيل ده — راجع مدير النظام'));
         await this.repo.setCertCollected(em, cert.id, nc.toFixed(), certStatus(cert.payable, nc.toFixed()));
       }
       await this.repo.update(em, id, { status: 'ملغي', cancel_reason: dto.reason!.trim() });
       await this.numbering.cancel(em, DOC_TYPE, id, u.id, dto.reason!);
-      await this.repo.addEvent(em, 'client-collection.cancelled', id, { code: c.code, certificateId: c.certificate_id, amount: c.amount, reason: dto.reason }, u.id);
+      await this.repo.addEvent(em, 'client-collection.cancelled', id, { code: c.code, certificateId: c.certificate_id, amount: c.amount, difference: c.difference, reason: dto.reason }, u.id);
       await this.auto.reverse(em, 'client-collection', id, u, dto.reason!.trim());
     });
     await this.audit.record({ action: 'client-collection.cancel', userId: u.id, username: u.username, entity: 'client_collections', entityId: id, details: { reason: dto.reason }, req });

@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, Min } from 'class-validator';
 import { IsMoneyString } from '../common/money.validators';
+import { METHODS } from '../gl/payment-terms';
 import { CATEGORIES, DISPOSAL_KINDS, FUNDS } from './fixed-assets-rules';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/, MONTH = /^\d{4}-(0[1-9]|1[0-2])$/, RATE = /^(100(\.0{1,6})?|\d{1,2}(\.\d{1,6})?)$/;
@@ -67,7 +68,11 @@ export class AssetPaymentDto {
   @ApiProperty() @Matches(DATE) date: string;
   @ApiProperty({ example: '25000' }) @IsMoneyString() amount: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 100) treasuryId?: string | null;
-  @ApiPropertyOptional({ description: 'رقم التحويل أو الإيصال' }) @IsOptional() @IsString() @Length(0, 200) reference?: string;
+  @ApiPropertyOptional({ enum: METHODS, description: 'من غيره: حسب الخزنة المختارة. الشيك رقمه في reference، وبيخرج من البنك لما يتصرف' }) @IsOptional() @IsIn(METHODS) method?: (typeof METHODS)[number];
+  @ApiPropertyOptional({ description: 'رقم التحويل أو الإيصال أو الشيك' }) @IsOptional() @IsString() @Length(0, 200) reference?: string;
+  @ApiPropertyOptional({ description: 'شيك: البنك المسحوب عليه' }) @IsOptional() @IsString() @Length(0, 120) chequeBank?: string;
+  @ApiPropertyOptional({ description: 'شيك: تاريخ الاستحقاق' }) @IsOptional() @Matches(DATE) chequeDue?: string;
+  @ApiPropertyOptional({ example: '15.00', description: 'عمولة التحويل البنكي — بتخرج من نفس البنك فوق المبلغ' }) @IsOptional() @IsMoneyString() bankFee?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 2000) notes?: string;
 }
 export class AssetListQuery {

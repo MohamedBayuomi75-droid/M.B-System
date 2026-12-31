@@ -40,12 +40,18 @@ export class LedgerRepository {
   async cashAccountIds(): Promise<string[]> {
     return (await this.ds.query(`SELECT a.id FROM gl_accounts a WHERE (a.code LIKE '121%' AND length(a.code) > 3 AND a.system_key IS DISTINCT FROM 'cheques.receivable') OR EXISTS (SELECT 1 FROM treasuries t WHERE t.account_id = a.id)`)).map((r: { id: string }) => r.id);
   }
-  /** صافي كل (قيد، حساب، نوع طرف) للقيود اللي لمست النقدية في الفترة — من غير القيد الافتتاحي (رصيد أول المدة مش تدفق) */
-  cashJournals(cashIds: string[], from: string, to: string): Promise<{ journal_id: string; account_id: string; party_type: string | null; net: string }[]> {
-    return this.ds.query(`SELECT l.journal_id, l.account_id, l.party_type, sum(l.debit - l.credit)::text AS net FROM gl_journal_lines l JOIN gl_journals j ON j.id = l.journal_id
+  /**
+   * صافي كل (قيد، حساب، نوع طرف) للقيود اللي لمست النقدية في الفترة — من غير القيد الافتتاحي (رصيد أول المدة مش تدفق).
+   * `settles`: كود الالتزام اللي الشيك المصروف سدّده لو مورد أصل أو مصروف آجل (نوع الطرف لوحده مايكفيش).
+   */
+  cashJournals(cashIds: string[], from: string, to: string): Promise<{ journal_id: string; account_id: string; party_type: string | null; settles: string | null; net: string }[]> {
+    return this.ds.query(`SELECT l.journal_id, l.account_id, l.party_type, q.settles, sum(l.debit - l.credit)::text AS net FROM gl_journal_lines l JOIN gl_journals j ON j.id = l.journal_id
+        LEFT JOIN LATERAL (SELECT CASE c.source_type WHEN 'asset-payment' THEN (SELECT a.code FROM gl_accounts a WHERE a.system_key = 'ap.assets')
+            WHEN 'expense-payment' THEN (SELECT a.code FROM general_expense_payments p JOIN general_expenses g ON g.id = p.expense_id JOIN gl_accounts a ON a.id = g.credit_account_id WHERE p.id::text = c.source_id) END AS settles
+          FROM cheque_settlements c WHERE c.id::text = j.source_id) q ON j.source_type LIKE 'cheque-settlement%'
       WHERE j.status = 'posted' AND j.date BETWEEN $2::date AND $3::date AND coalesce(j.source_type, '') <> 'opening'
         AND EXISTS (SELECT 1 FROM gl_journal_lines c WHERE c.journal_id = j.id AND c.account_id = ANY($1))
-      GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`, [cashIds, from, to]);
+      GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3`, [cashIds, from, to]);
   }
   /** رصيد النقدية: قبل الفترة (ومعاه القيد الافتتاحي لو تاريخه جواها)، ولحد آخرها */
   async cashBalances(cashIds: string[], from: string, to: string): Promise<{ opening: string; closing: string }> {

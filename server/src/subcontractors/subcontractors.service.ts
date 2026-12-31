@@ -10,6 +10,7 @@ import { AutoPostingService } from '../gl/auto-posting.service';
 import { SubledgerService } from '../gl/subledger.service';
 import { FundsService } from '../gl/funds.service';
 import { GlService } from '../gl/gl.service';
+import { paymentTerms } from '../gl/payment-terms';
 import { TaxesService } from '../finance-rules/taxes.service';
 import { NumberingService } from '../numbering/numbering.service';
 import { computeExtract, CONTRACT_MOVES, overContract } from './subcontractors-rules';
@@ -28,10 +29,10 @@ const year = () => new Date().getUTCFullYear();
 const pad = (n: number) => String(n).padStart(5, '0');
 interface SubOpening { due: Money; retention: Money }
 const NO_OPENING: SubOpening = { due: Money.zero(), retention: Money.zero() };
-/** أرصدة مقاول من مستخلصاته المعتمدة ودفعاته السارية، ورصيده الافتتاحي المرحَّل (اللي مالوش مستند) */
+/** أرصدة مقاول من مستخلصاته المعتمدة ودفعاته السارية (الشيك اللي ارتدّ مش سداد)، ورصيده الافتتاحي المرحَّل (اللي مالوش مستند) */
 function balances(certs: CertRow[], payments: PaymentRow[], materialValues: string[] = [], opening: SubOpening = NO_OPENING) {
   const ok = certs.filter((c) => c.status === 'معتمد');
-  const live = payments.filter((p) => p.status === 'سارية');
+  const live = payments.filter((p) => p.status === 'سارية' && !p.bounced_on);
   const total = (xs: string[]) => Money.sum(xs);
   const payable = total(ok.map((c) => c.payable)), retention = total(ok.map((c) => c.retention_amount));
   const paid = total(live.filter((p) => p.kind === 'pay').map((p) => p.amount)), returned = total(live.filter((p) => p.kind === 'retention').map((p) => p.amount));
@@ -329,7 +330,7 @@ export class SubcontractorsService implements OnModuleInit {
 
   // ---------- السداد
   private paymentDto(p: PaymentRow) {
-    return { id: p.id, code: p.code, subcontractorId: p.subcontractor_id, kind: p.kind, date: p.pay_date, amount: p.amount, method: p.method, treasuryId: p.treasury_id, projectId: p.project_id, transferRef: p.transfer_ref, chequeBank: p.cheque_bank, chequeDue: p.cheque_due, notes: p.notes,
+    return { id: p.id, code: p.code, subcontractorId: p.subcontractor_id, kind: p.kind, date: p.pay_date, amount: p.amount, method: p.method, treasuryId: p.treasury_id, projectId: p.project_id, transferRef: p.transfer_ref, chequeBank: p.cheque_bank, chequeDue: p.cheque_due, bankFee: p.bank_fee, bouncedOn: p.bounced_on ?? null, notes: p.notes,
       status: p.status, cancelReason: p.cancel_reason, rev: p.rev };
   }
   /** الدفعات على مستوى المقاول: لازم المستخدم يشوف كل مشروعات مستخلصاته */
@@ -343,10 +344,26 @@ export class SubcontractorsService implements OnModuleInit {
     await this.fullView(u, subcontractorId);
     return (await this.repo.payments(subcontractorId)).map((p) => this.paymentDto(p));
   }
+  /** شيكات دفعات ارتدّت: المستحق (أو المحتجز) اللي رجع للمقاول لسه موجود؟ */
+  async stillOwed(em: Tx, ids: string[]): Promise<boolean> {
+    const bounced = new Map<string, PaymentRow[]>();
+    for (const id of ids) { const p = await this.repo.get<PaymentRow>('subcontractor_payments', id, em); if (p) bounced.set(p.subcontractor_id, [...(bounced.get(p.subcontractor_id) ?? []), p]); }
+    const openings = await this.openings();
+    for (const [party, pays] of bounced) {
+      await this.mustParty(party, em, true);
+      const b = balances(await this.repo.partyCerts(party, em), await this.repo.payments(party, em), (await this.repo.materials(party, em)).map((m) => m.value), openings.get(party));
+      for (const [kind, left] of [['pay', b.due], ['retention', b.retentionDue]] as const) {
+        const back = Money.sum(pays.filter((p) => p.kind === kind).map((p) => p.amount));
+        if (!back.isZero() && left.cmp(back) < 0) return false;
+      }
+    }
+    return true;
+  }
   async createPayment(u: AuthUser, dto: CreateSubPaymentDto, req: Request) {
     const amount = Money.of(dto.amount).round();
     if (amount.cmp('0') <= 0) throw new BadRequestException(err(400, 'BAD_AMOUNT', 'المبلغ لازم يكون أكبر من صفر'));
-    const treasuryId = await this.gl.resolveTreasury(dto.treasuryId);
+    const treasuryId = await this.gl.resolveTreasury(dto.treasuryId), chequeNo = (dto.transferRef ?? '').trim();
+    const { cheque, fee } = paymentTerms({ method: dto.method, kind: await this.gl.treasuryKind(treasuryId), chequeNo, bankFee: dto.bankFee });
     const id = await this.tx.run(async (em) => {
       if (!(await this.mustParty(dto.subcontractorId, em, true)).active) throw new ConflictException(err(409, 'PARTY_INACTIVE', 'المقاول موقوف — أعد تفعيله الأول'));
       const certs = await this.fullView(u, dto.subcontractorId, em);
@@ -356,17 +373,13 @@ export class SubcontractorsService implements OnModuleInit {
       const b = balances(certs, await this.repo.payments(dto.subcontractorId, em), (await this.repo.materials(dto.subcontractorId, em)).map((m) => m.value), (await this.openings()).get(dto.subcontractorId));
       const left = dto.kind === 'pay' ? b.due : b.retentionDue;
       if (amount.cmp(left.toFixed()) > 0) throw new UnprocessableEntityException(err(422, 'OVER_BALANCE', `المبلغ أكبر من ${dto.kind === 'pay' ? 'المستحق الباقي' : 'المحتجز الباقي'} (${left.toFixed()})`));
-      if (dto.method === 'شيك') {
-        const no = (dto.transferRef ?? '').trim();
-        if (!no) throw new BadRequestException(err(400, 'VALIDATION', 'اكتب رقم الشيك'));
-        const dup = await this.repo.chequeExists(em, dto.subcontractorId, no);
-        if (dup) throw new ConflictException(err(409, 'DUPLICATE_CHEQUE', 'رقم الشيك ده متسجّل قبل كده لنفس المقاول'));
-      }
-      if (dto.method !== 'شيك') await this.funds.assertTreasury(em, treasuryId, amount);
+      if (!cheque) await this.funds.assertTreasury(em, treasuryId, amount.plus(fee));
+      else if (treasuryId) await this.funds.assertChequeFree(em, { treasuryId }, chequeNo);
+      else if (await this.repo.chequeExists(em, dto.subcontractorId, chequeNo)) throw new ConflictException(err(409, 'DUPLICATE_CHEQUE', 'رقم الشيك ده متسجّل قبل كده لنفس المقاول'));
       const id = await this.repo.newId(em); const y = year();
       const n = await this.numbering.issue(em, `${SUB_PAY_DOC_TYPE}:${y}`, SUB_PAY_DOC_TYPE, id, u.id);
       await this.repo.insert(em, 'subcontractor_payments', { id, code: `SCP-${y}-${pad(n)}`, subcontractor_id: dto.subcontractorId, kind: dto.kind, pay_date: dto.date, amount: amount.toFixed(),
-        method: dto.method ?? null, treasury_id: treasuryId, project_id: projectId, transfer_ref: dto.transferRef ?? null, cheque_bank: dto.method === 'شيك' ? (dto.chequeBank || null) : null, cheque_due: dto.method === 'شيك' ? (dto.chequeDue || null) : null, notes: dto.notes ?? null, created_by: u.id });
+        method: dto.method ?? null, treasury_id: treasuryId, project_id: projectId, transfer_ref: dto.transferRef ?? null, cheque_bank: cheque ? (dto.chequeBank || null) : null, cheque_due: cheque ? (dto.chequeDue || null) : null, bank_fee: fee.toFixed(), notes: dto.notes ?? null, created_by: u.id });
       await this.auto.post(em, 'subcontractor-payment', id, u);
       return id;
     });
@@ -398,15 +411,18 @@ export class SubcontractorsService implements OnModuleInit {
     const mats = await this.repo.materials(partyId);
     const zero = '0.000000';
     const opening = (await this.openings()).get(partyId);
-    const lines = [
+    const lines: { date: string; order: number; code: string; type: string; amount: string; retention: string; note?: string; back?: 'due' | 'held' }[] = [
       ...(opening && !(opening.due.isZero() && opening.retention.isZero()) ? [{ date: '', order: 0, code: '—', type: 'رصيد افتتاحي', amount: opening.due.toFixed(), retention: opening.retention.toFixed() }] : []),
       ...certs.filter((c) => c.status === 'معتمد').map((c) => ({ date: c.cert_date, order: 0, code: c.code, type: 'مستخلص', amount: c.payable, retention: c.retention_amount })),
       ...mats.map((m) => ({ date: m.date, order: 1, code: m.id, type: 'خامات مصروفة', amount: m.value, retention: zero, note: `${m.item} × ${m.qty}` })),
-      ...payments.filter((p) => p.status === 'سارية').map((p) => ({ date: p.pay_date, order: 1, code: p.code, type: p.kind === 'pay' ? 'سداد' : 'رد محتجز', amount: p.amount, retention: zero })),
+      ...payments.filter((p) => p.status === 'سارية').flatMap((p) => [{ date: p.pay_date, order: 1, code: p.code, type: p.kind === 'pay' ? 'سداد' : 'رد محتجز', amount: p.amount, retention: zero },
+        ...(p.bounced_on ? [{ date: p.bounced_on, order: 2, code: p.code, type: 'شيك مرتد', amount: p.amount, retention: zero, note: p.kind === 'pay' ? 'رجع للمستحق' : 'رجع للمحتجز', back: p.kind === 'pay' ? 'due' as const : 'held' as const }] : [])]),
     ].sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order || a.code.localeCompare(b.code));
     let due = Money.zero(), held = Money.zero();
-    const rows = lines.map(({ order: _order, retention, amount, ...l }) => {
+    const rows = lines.map(({ order: _order, retention, amount, back, ...l }) => {
       if (l.type === 'مستخلص' || l.type === 'رصيد افتتاحي') { due = due.plus(amount); held = held.plus(retention); }
+      else if (back === 'due') due = due.plus(amount);
+      else if (back === 'held') held = held.plus(amount);
       else if (l.type === 'سداد' || l.type === 'خامات مصروفة') due = due.minus(amount);
       else held = held.minus(amount);
       return { ...l, amount, retention, due: due.toFixed(), retentionDue: held.toFixed() };

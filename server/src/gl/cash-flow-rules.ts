@@ -23,15 +23,16 @@ const LINES: [string, string, CashSection, string[]][] = [
 const PARTY_LINE: Record<string, string> = { customer: 'clients', supplier: 'suppliers', subcontractor: 'subcontractors', worker: 'people', driver: 'people', supervisor: 'people', employee: 'people', equipment: 'equipment' };
 export const CASH_LINES = LINES.map(([key, name, section]) => ({ key, name, section }));
 
-/** سطر القايمة لحساب مقابل. الشيكات (1214 و2214) بتروح لنوع الطرف لو مكتوب على السطر */
-export function cashLineOf(code: string, partyType?: string | null): string {
+/** سطر القايمة لحساب مقابل. الشيكات (1214 و2214) بتروح لنوع الطرف لو مكتوب على السطر، أو لحساب الالتزام اللي الشيك سدّده لو معروف (`settles`: مورد أصل، أو مصروف آجل) */
+export function cashLineOf(code: string, partyType?: string | null, settles?: string | null): string {
+  if (settles && code.startsWith('2214')) return cashLineOf(settles);
   if (partyType && (code.startsWith('1214') || code.startsWith('2214')) && PARTY_LINE[partyType]) return PARTY_LINE[partyType];
   let best = '', len = -1;
   for (const [key, , , prefixes] of LINES) for (const p of prefixes) if (code.startsWith(p) && p.length > len) { best = key; len = p.length; }
   return best;
 }
 
-export interface CashEntry { accountId: string; code: string; partyType?: string | null; /** مدين − دائن */ net: Money; cash: boolean }
+export interface CashEntry { accountId: string; code: string; partyType?: string | null; settles?: string | null; /** مدين − دائن */ net: Money; cash: boolean }
 /**
  * الطريقة المباشرة: صافي النقدية في القيد بيتوزّع على الحسابات المقابلة في الجهة التانية بنسبة مبالغها (آخر سطر بياخد فرق التقريب).
  * تحويل بين خزنتين صافيه صفر فمش تدفق. الموجب = داخل، والسالب = خارج.
@@ -47,6 +48,6 @@ export function allocateCash(entries: CashEntry[]): { accountId: string; line: s
   return side.map(({ e, size }, i) => {
     const amount = i === side.length - 1 ? left : cash.times(size).div(total).round();
     left = left.minus(amount);
-    return { accountId: e.accountId, line: cashLineOf(e.code, e.partyType), amount };
+    return { accountId: e.accountId, line: cashLineOf(e.code, e.partyType, e.settles), amount };
   });
 }

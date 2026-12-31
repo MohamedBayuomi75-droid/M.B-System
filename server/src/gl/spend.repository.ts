@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
+import { stands } from './cheque-sql';
 import type { J } from './gl-rules';
 
 /**
@@ -15,7 +16,7 @@ export class SpendRepository {
     return this.ds.query(
       `WITH doc AS (
         SELECT g.id, g.expense_date, g.code, g.description, g.project_id, g.total, g.pay_method, a.code AS account_code, a.name AS account_name,
-          (SELECT coalesce(sum(p.amount), 0) FROM general_expense_payments p WHERE p.expense_id = g.id AND p.status = 'مسجّلة') AS settled,
+          (SELECT coalesce(sum(p.amount), 0) FROM general_expense_payments p WHERE p.expense_id = g.id AND p.status = 'مسجّلة' AND ${stands('expense-payment', 'p.id')}) AS settled,
           EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'expense-item' AND j.source_id = g.id::text AND j.status = 'posted') AS posted
         FROM general_expenses g JOIN gl_accounts a ON a.id = g.account_id
         WHERE g.status = 'معتمد' AND g.prepaid_months IS NULL AND a.code LIKE $4

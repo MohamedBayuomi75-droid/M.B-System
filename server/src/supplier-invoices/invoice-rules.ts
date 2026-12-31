@@ -5,7 +5,7 @@
  */
 export type Inv = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 export interface Supplier { id: string; name?: string; [k: string]: unknown }
-export interface Payment { invoiceId?: string; amount?: unknown }
+export interface Payment { invoiceId?: string; amount?: unknown; chequeBounced?: unknown }
 
 /** searchNorm — renderer/modules/ledger/helpers.js (محرك البحث الموحّد) */
 export function searchNorm(v: unknown): string {
@@ -77,10 +77,10 @@ export function todayIso(now = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
-/** المدفوع لكل فاتورة (paidByInvoice) */
+/** المدفوع لكل فاتورة (paidByInvoice). الشيك اللي ارتدّ مش مدفوع: فاتورته بترجع مفتوحة */
 export function paidByInvoice(payments: Payment[]): Map<string, number> {
   const m = new Map<string, number>();
-  for (const p of payments) if (p.invoiceId) m.set(p.invoiceId, (m.get(p.invoiceId) ?? 0) + Number(p.amount || 0));
+  for (const p of payments) if (p.invoiceId && !p.chequeBounced) m.set(p.invoiceId, (m.get(p.invoiceId) ?? 0) + Number(p.amount || 0));
   return m;
 }
 /**

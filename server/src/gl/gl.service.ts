@@ -267,6 +267,8 @@ export class GlService {
   }
   /** أسماء الخزاين والبنوك (والموقوفة كمان) لعرض سجل قديم — من غير أرصدة */
   async treasuryNames(): Promise<Map<string, { name: string; kind: string }>> { return new Map((await this.repo.treasuries()).map((t) => [String(t.id), { name: String(t.name), kind: String(t.kind) }])); }
+  /** نوع الخزنة (bank / cash / custody): الشيك والعمولة على حساب بنك بس */
+  async treasuryKind(treasuryId: string | null | undefined): Promise<string | null> { return treasuryId ? (await this.treasuryNames()).get(treasuryId)?.kind ?? null : null; }
   /**
    * د-8: الدفعة الجديدة لازم تختار الخزنة أو البنك — **من أول ما تتعرّف خزنة واحدة على الأقل** (قبل كده الحقل اختياري عشان التشغيل مايقفش).
    * بترجع معرّف الخزنة (أو null) أو بترفض برسالة.

@@ -28,7 +28,7 @@ export class ChequesRepository {
         LEFT JOIN cheque_deposits d ON d.source_type = 'client-collection' AND d.source_id = c.id::text AND d.status = 'مسجّل'
       WHERE c.method = 'شيك' AND c.status = 'مسجّل' AND ${live("'client-collection'", 'c.id::text')} ORDER BY c.collection_date, c.code`);
   }
-  /** شيكات صادرة: دفعات الموردين ومقاولي الباطن بطريقة «شيك» (سداد بس) وملهاش إشعار شغّال */
+  /** شيكات صادرة لأي طرف (مورد، مقاول باطن، شخص أو معدة، مورد أصل، مصروف آجل) وملهاش إشعار شغّال */
   outgoing(em?: Tx): Promise<ChequeSource[]> {
     return this.m(em).query(`
       SELECT 'supplier-payment' AS "sourceType", r.id AS "sourceId", coalesce(nullif(r.data->>'internalNo', ''), '#' || coalesce(r.data->>'paymentNo', '')) AS code, r.data->>'date' AS date,
@@ -40,6 +40,22 @@ export class ChequesRepository {
       SELECT 'subcontractor-payment', p.id::text, p.code, to_char(p.pay_date, 'YYYY-MM-DD'), p.amount::text, coalesce(p.transfer_ref, ''), coalesce(p.cheque_bank, ''), coalesce(p.cheque_due::text, ''), 'subcontractor', p.subcontractor_id::text, s.name, p.kind, coalesce(p.treasury_id, '')
       FROM subcontractor_payments p JOIN subcontractors s ON s.id = p.subcontractor_id
       WHERE p.method = 'شيك' AND p.status = 'سارية' AND ${live("'subcontractor-payment'", 'p.id::text')}
+      UNION ALL
+      SELECT 'worker-payment', w.id, '#' || w.no, w.date, w.amt, w.no, w.bank, w.due, w.kind, w.pid,
+        coalesce((SELECT coalesce(nullif(x.data->>'name', ''), nullif(x.data->>'typeLabel', ''), x.data->>'code') FROM legacy_records x WHERE x.id = w.pid
+          AND x.collection = CASE w.kind WHEN 'employee' THEN 'employees' WHEN 'supervisor' THEN 'supervisors' WHEN 'driver' THEN 'drivers' WHEN 'equipment' THEN 'equipment' ELSE 'workers' END LIMIT 1), ''), '', w.treasury
+      FROM (SELECT id, coalesce(data->>'transferRef', '') AS no, data->>'date' AS date, (data->>'amount')::numeric::text AS amt, coalesce(data->>'chequeBank', '') AS bank, coalesce(data->>'chequeDue', '') AS due,
+          coalesce(nullif(data->>'personType', ''), 'worker') AS kind, coalesce(nullif(data->>'personId', ''), data->>'workerId', '') AS pid, coalesce(data->>'treasuryId', '') AS treasury
+        FROM legacy_records WHERE collection = 'workerPayments' AND deleted_at IS NULL AND data->>'type' = 'pay' AND data->>'method' = 'شيك') w
+      WHERE ${live("'worker-payment'", 'w.id')}
+      UNION ALL
+      SELECT 'asset-payment', p.id::text, p.code, to_char(p.pay_date, 'YYYY-MM-DD'), p.amount::text, coalesce(p.reference, ''), coalesce(p.cheque_bank, ''), coalesce(p.cheque_due::text, ''), 'supplier', p.supplier_id,
+        coalesce((SELECT s.data->>'name' FROM legacy_records s WHERE s.collection = 'ledger.suppliers' AND s.id = p.supplier_id LIMIT 1), ''), '', coalesce(p.treasury_id, '')
+      FROM asset_payments p WHERE p.method = 'شيك' AND p.status = 'معتمد' AND ${live("'asset-payment'", 'p.id::text')}
+      UNION ALL
+      SELECT 'expense-payment', p.id::text, p.code, to_char(p.pay_date, 'YYYY-MM-DD'), p.amount::text, coalesce(p.reference, ''), coalesce(p.cheque_bank, ''), coalesce(p.cheque_due::text, ''), '', '',
+        coalesce(nullif(g.party_name, ''), g.description), '', coalesce((SELECT t.id FROM treasuries t WHERE t.account_id = coalesce(p.pay_account_id, (SELECT k.id FROM gl_accounts k WHERE k.system_key = 'bank.current'))), '')
+      FROM general_expense_payments p JOIN general_expenses g ON g.id = p.expense_id WHERE p.method = 'شيك' AND p.status = 'مسجّلة' AND ${live("'expense-payment'", 'p.id::text')}
       ORDER BY date, code`);
   }
   /** التحويلات البنكية: تحصيلات العملاء ودفعات الموردين ومقاولي الباطن بطريقة «تحويل بنكي» (من غير الملغي) */
@@ -73,6 +89,8 @@ export class ChequesRepository {
     const all = type === 'client-collection' ? await this.incoming(em) : await this.outgoing(em);
     return all.find((x) => x.sourceType === type && x.sourceId === id) ?? null;
   }
+  /** نسخة سند الصرف المحفوظ كسجل (مورد أو شخص) — تاريخ الارتداد بيتكتب عليه */
+  async recordRev(em: Tx, collection: string, id: string): Promise<number> { return (await em.query(`SELECT rev FROM legacy_records WHERE collection = $1 AND id = $2`, [collection, id]))[0]?.rev ?? 0; }
   /** أقل إصدار قالب اترحّل بيه قيد الدفعة (لو اترحّلت) — الدفعات المرحّلة قبل نظام الشيكات خرجت من البنك وقت الإصدار */
   async postedVersion(type: string, id: string, em?: Tx): Promise<number | null> {
     const r = await this.m(em).query(`SELECT min(coalesce(j.template_version, b.template_version))::int AS v FROM gl_journals j LEFT JOIN gl_posting_batches b ON b.id = j.batch_id WHERE j.source_type = $1 AND j.source_id = $2 AND j.status = 'posted'`, [type, id]);

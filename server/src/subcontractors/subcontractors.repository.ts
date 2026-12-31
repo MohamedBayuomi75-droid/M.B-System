@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
+import { bouncedOn } from '../gl/cheque-sql';
 
 export type Tx = EntityManager;
 export type Table = 'subcontractors' | 'subcontractor_contracts' | 'subcontractor_certificates' | 'subcontractor_payments';
@@ -15,6 +16,7 @@ export interface CertRow {
 export interface PaymentRow {
   id: string; code: string; subcontractor_id: string; kind: 'pay' | 'retention'; pay_date: string; amount: string; method: string | null; treasury_id: string | null;
   transfer_ref: string | null; cheque_bank: string | null; cheque_due: string | null; notes: string | null; status: string; cancel_reason: string | null; rev: number; created_by: string; project_id: string | null;
+  bank_fee: string; /** تاريخ ارتداد الشيك (من قايمة الدفعات بس) */ bounced_on?: string | null;
 }
 export interface LineRow { item_id: string; item_no: number; description: string; unit: string; contract_qty: string; previous: string; qty: string; price: string; value: string }
 
@@ -86,7 +88,7 @@ export class SubcontractorsRepository {
         AND ($1::text IS NULL OR m.data->>'subcontractorId' = $1) ORDER BY 3, m.id`, [subcontractorId ?? null]);
   }
   payments(subcontractorId?: string, em?: Tx): Promise<PaymentRow[]> {
-    return this.m(em).query(`SELECT *, pay_date::text AS pay_date FROM subcontractor_payments WHERE ($1::text IS NULL OR subcontractor_id::text = $1) ORDER BY created_at DESC, code DESC LIMIT 5000`, [subcontractorId ?? null]);
+    return this.m(em).query(`SELECT p.*, p.pay_date::text AS pay_date, ${bouncedOn('subcontractor-payment', 'p.id')}::text AS bounced_on FROM subcontractor_payments p WHERE ($1::text IS NULL OR p.subcontractor_id::text = $1) ORDER BY p.created_at DESC, p.code DESC LIMIT 5000`, [subcontractorId ?? null]);
   }
   /** مستخلصات مقاول واحد (كلها) — جوه المعاملة */
   partyCerts(subcontractorId: string, em?: Tx): Promise<CertRow[]> {

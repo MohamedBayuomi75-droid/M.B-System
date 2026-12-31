@@ -6,6 +6,7 @@ import { PageToolsComponent } from './client-tools';
 import { GlBankrecPage } from './gl-bankrec.page';
 import { GlChequesPage } from './gl-cheques.page';
 import { GlTreasuryPage } from './gl-treasury.page';
+import { payKinds } from './pay-window.component';
 
 type TabId = 'balances' | 'cheques' | 'bankrec';
 const TABS: { id: TabId; label: string }[] = [
@@ -25,7 +26,7 @@ const TABS: { id: TabId; label: string }[] = [
           <h2 class="page-title" style="margin:0;">🏦 الخزائن والبنوك والشيكات</h2><p class="page-sub" style="margin:4px 0 0;">أرصدة الخزائن والبنوك وتحويلاتها، والشيكات الواردة والصادرة، ومطابقة كشف البنك</p></div>
         <div class="page-header-actions btn-row">
           <app-page-tools [spec]="spec()" />
-          @if (tab() === 'cheques' && canPay) { <a class="btn btn-outline btn-sm" id="chqAddOut" routerLink="/supplier-payments" [queryParams]="{ add: 1, method: 'شيك' }">+ شيك صادر (دفعة مورد)</a> }
+          @if (tab() === 'cheques' && canPay) { <a class="btn btn-outline btn-sm" id="chqAddOut" routerLink="/receivables" [queryParams]="{ pay: 1, method: 'شيك' }">+ شيك صادر</a> }
           @if (tab() === 'cheques' && canCollect) { <a class="btn btn-primary btn-sm" id="chqAddIn" routerLink="/client-collections" [queryParams]="{ add: 1, method: 'شيك' }">+ شيك وارد (تحصيل عميل)</a> }
           @if (tab() === 'balances' && canAdd) { <button type="button" class="btn btn-primary btn-sm" id="btnAddTreasury" (click)="balances()?.openTreasury(null)">+ خزنة / بنك / عُهدة</button> }
         </div>
@@ -49,7 +50,7 @@ export class BanksHubPage {
   readonly canAdd = this.session.can('gl.treasury', 'add');
   /** الشيك بيتسجّل مع التحصيل أو الدفعة، فالزرار بصلاحية المستند نفسه */
   readonly canCollect = this.session.can('clients.collections', 'add');
-  readonly canPay = this.session.can('ledger.payments', 'add');
+  readonly canPay = payKinds(this.session).length > 0;
   readonly balances = viewChild(GlTreasuryPage);
   private readonly cheques = viewChild(GlChequesPage); private readonly rec = viewChild(GlBankrecPage);
   readonly spec = computed(() => (this.balances() ?? this.cheques() ?? this.rec())?.toolsSpec() ?? null);

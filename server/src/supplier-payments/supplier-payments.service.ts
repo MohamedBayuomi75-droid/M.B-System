@@ -4,9 +4,11 @@ import { bucket } from '../common/indexed';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { FundsService } from '../gl/funds.service';
 import { GlService } from '../gl/gl.service';
+import { CHEQUE, TRANSFER } from '../gl/payment-lines';
+import { paymentTerms } from '../gl/payment-terms';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { randomBytes } from 'node:crypto';
-import { DataSource, QueryRunner } from 'typeorm';
+import { DataSource, EntityManager, QueryRunner } from 'typeorm';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { Money } from '../common/money';
@@ -41,7 +43,7 @@ const BAL_MEMO = new Map<string, { deps: unknown[]; v: ReturnType<typeof balance
 export class SupplierPaymentsService {
   constructor(@InjectDataSource() private readonly ds: DataSource, private readonly data: DataService, private readonly numbering: NumberingService, private readonly gl: GlService, private readonly funds: FundsService, private readonly partyStatus: PartyStatusService) {}
 
-  private all(c: string, qr?: QueryRunner): Promise<Rec[]> {
+  private all(c: string, qr?: { manager: EntityManager }): Promise<Rec[]> {
     return sharedRows(this.ds, c, qr?.manager) as Promise<Rec[]>; // 12.5ج: نفس كاش الصفوف المشترك (متجمّد — للقراية بس)
   }
   private async doc(key: string, qr: QueryRunner): Promise<{ data: Record<string, unknown>; rev: number }> {
@@ -66,7 +68,8 @@ export class SupplierPaymentsService {
     const revs = new Map(pays.map((x) => [x.id, x.rev]));
     const rows = filterPayments(pays.map((x) => ({ ...x.data, id: x.id })), q, sm, im);
     return {
-      totals: { count: rows.length, total: rows.reduce((a, b) => a + Number(b.amount || 0), 0) },
+      // الشيك اللي ارتدّ ظاهر في القايمة، ومش محسوب في المدفوع
+      totals: { count: rows.length, total: rows.reduce((a, b) => a + (b.chequeBounced ? 0 : Number(b.amount || 0)), 0) },
       years: [...new Set(pays.map((p) => s(p.data.date).slice(0, 4)).filter(Boolean))].sort((a, b) => b.localeCompare(a)),
       methods: [...new Set(pays.map((p) => s(p.data.method)).filter(Boolean))],
       unclassifiedCount: pays.filter((p) => !directionOf(p.data)).length,
@@ -99,6 +102,14 @@ export class SupplierPaymentsService {
       .sort((a, b) => b.date.localeCompare(a.date));
   }
 
+  /** شيكات سداد ارتدّت: باقي فواتيرها لسه يكفيها؟ الدفعة العامة (على الحساب) مالهاش فاتورة تتدفع مرتين */
+  async stillOwed(em: EntityManager, ids: string[]): Promise<boolean> {
+    const [invs, pays] = await Promise.all([this.all('ledger.invoices', { manager: em }), this.all(COLL, { manager: em })]);
+    const paid = paidByInvoice(pays.map((p) => p.data)), returned = returnedByInvoice(invs.map((i) => i.data)), need = new Map<string, Money>();
+    for (const p of pays) if (ids.includes(p.id) && p.data.invoiceId) need.set(s(p.data.invoiceId), (need.get(s(p.data.invoiceId)) ?? Money.zero()).plus(amt(p.data.amount)));
+    return invs.every((i) => !need.has(i.id) || amt(i.data.netInvoice).minus(amt(returned.get(i.id) ?? 0)).minus(amt(paid.get(i.id) ?? 0)).cmp(need.get(i.id)!) >= 0);
+  }
+
   async create(u: AuthUser, dto: CreatePaymentDto) {
     this.assert(u, 'add');
     await this.partyStatus.assertActive('supplier', dto.supplierId);
@@ -108,13 +119,14 @@ export class SupplierPaymentsService {
     if (new Set(allocs.map((a) => a.invoiceId)).size !== allocs.length) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'الفاتورة متكررة في التوزيع' });
     const allocated = Money.sum(allocs.map((a) => a.amount));
     if (allocated.cmp(total) > 0) throw new BadRequestException({ statusCode: 400, code: 'OVER_ALLOCATED', message: 'مجموع التوزيع أكبر من المبلغ الإجمالي' });
-    if ((dto.method ?? 'نقدي') === 'شيك') {
+    const treasuryId = await this.gl.resolveTreasury(dto.treasuryId); // 10.3 (د-8)
+    // عمولة التحويل على اللي بندفعه بس؛ التحصيل من المورد بيدخل صافي
+    const { cheque, fee } = paymentTerms({ method: dto.method ?? 'نقدي', kind: dto.direction === 'pay' ? await this.gl.treasuryKind(treasuryId) : null, chequeNo: dto.transferRef, bankFee: dto.bankFee });
+    if (cheque && !(treasuryId && dto.direction === 'pay')) {
       const no = s(dto.transferRef).trim();
-      if (!no) throw new BadRequestException({ statusCode: 400, code: 'VALIDATION', message: 'اكتب رقم الشيك' });
       const dup = (await this.all(COLL)).some((x) => s(x.data.supplierId) === dto.supplierId && s(x.data.method) === 'شيك' && s(x.data.transferRef).trim() === no);
       if (dup) throw new ConflictException({ statusCode: 409, code: 'DUPLICATE_CHEQUE', message: 'رقم الشيك ده متسجّل قبل كده لنفس المورد' });
     }
-    const treasuryId = await this.gl.resolveTreasury(dto.treasuryId); // 10.3 (د-8)
     const batchId = `pbatch_${Date.now().toString(36)}${randomBytes(3).toString('hex')}`;
     const notes = s(dto.notes).trim();
     const base = { supplierId: dto.supplierId, date: dto.date, method: dto.method ?? 'نقدي', direction: dto.direction, transferRef: s(dto.transferRef).trim(),
@@ -130,7 +142,8 @@ export class SupplierPaymentsService {
     let pv = '';
     await this.data.sync(u, { changes: [] }, {
       before: async (qr) => {
-        if (dto.direction === 'pay' && base.method !== 'شيك') await this.funds.assertTreasury(qr.manager, treasuryId, total);
+        if (dto.direction === 'pay' && cheque) await this.funds.assertChequeFree(qr.manager, { treasuryId }, base.transferRef);
+        else if (dto.direction === 'pay') await this.funds.assertTreasury(qr.manager, treasuryId, total.plus(fee));
         if (!(await qr.query(`SELECT 1 FROM legacy_records WHERE collection = 'ledger.suppliers' AND id = $1 AND deleted_at IS NULL`, [dto.supplierId])).length) throw new BadRequestException({ statusCode: 400, code: 'UNKNOWN_SUPPLIER', message: 'اختر المورد' });
         if (allocs.length) {
           const [invs, pays] = await Promise.all([this.all('ledger.invoices', qr), this.all(COLL, qr)]);
@@ -149,7 +162,7 @@ export class SupplierPaymentsService {
         let n = Number(st.data.nextPaymentNo) || 1;
         const records: RecordChangeDto[] = parts.map((p, k) => ({ collection: COLL, id: ids[k], op: 'upsert', baseRev: 0,
           set: { id: ids[k], paymentNo: n++, supplierId: base.supplierId, date: base.date, invoiceId: p.invoiceId, method: base.method, amount: jsonNumber(p.amount), direction: base.direction,
-            transferRef: base.transferRef, chequeBank: base.chequeBank, chequeDue: base.chequeDue, extraFields: base.extraFields, notes: p.notes, batchId, attachments: base.attachments, internalNo: pv, ...(treasuryId ? { treasuryId } : {}) } } as RecordChangeDto));
+            transferRef: base.transferRef, chequeBank: base.chequeBank, chequeDue: base.chequeDue, extraFields: base.extraFields, notes: p.notes, batchId, attachments: base.attachments, internalNo: pv, ...(treasuryId ? { treasuryId } : {}), ...(k === 0 && !fee.isZero() ? { bankFee: jsonNumber(fee) } : {}) } } as RecordChangeDto));
         const docs: DocChangeDto[] = [{ key: 'settings', op: 'patch', baseRev: st.rev, set: { nextPaymentNo: n } } as DocChangeDto];
         return { records, docs };
       },
@@ -190,7 +203,12 @@ export class SupplierPaymentsService {
           const more = total.minus(cur.data.direction === 'pay' && s(cur.data.method) !== 'شيك' ? amt(cur.data.amount) : amt(0));
           if (more.cmp('0') > 0) await this.funds.assertTreasury(qr.manager, s(cur.data.treasuryId), more);
         }
-        return [{ collection: COLL, id, op: 'upsert', baseRev: dto.rev, set: { supplierId: dto.supplierId, date: dto.date, method: dto.method ?? s(cur.data.method), direction: dto.direction,
+        const method = dto.method ?? s(cur.data.method), outgoing = dto.direction === 'pay', no = s(dto.transferRef).trim();
+        if (outgoing && method === CHEQUE && (s(cur.data.method) !== CHEQUE || s(cur.data.transferRef).trim() !== no)) {
+          paymentTerms({ method, kind: await this.gl.treasuryKind(s(cur.data.treasuryId)), chequeNo: no });
+          await this.funds.assertChequeFree(qr.manager, { treasuryId: s(cur.data.treasuryId) }, no);
+        }
+        return [{ collection: COLL, id, op: 'upsert', baseRev: dto.rev, ...(cur.data.bankFee && !(outgoing && method === TRANSFER) ? { unset: ['bankFee'] } : {}), set: { supplierId: dto.supplierId, date: dto.date, method, direction: dto.direction,
           amount: jsonNumber(total), invoiceId, transferRef: s(dto.transferRef).trim(), notes: s(dto.notes).trim(),
           chequeBank: (dto.method ?? s(cur.data.method)) === 'شيك' ? s(dto.chequeBank).trim() : '', chequeDue: (dto.method ?? s(cur.data.method)) === 'شيك' ? s(dto.chequeDue) : '',
           extraFields: (dto.extraFields ?? []).map((x) => ({ label: x.label.trim() || 'خانة', value: x.value.trim() })).filter((x) => x.value) } } as RecordChangeDto];

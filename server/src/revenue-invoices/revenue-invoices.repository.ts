@@ -11,7 +11,7 @@ export interface InvoiceRow {
 }
 const SELECT = `SELECT i.*, to_char(i.invoice_date, 'YYYY-MM-DD') AS invoice_date, to_char(i.due_date, 'YYYY-MM-DD') AS due_date,
   cu.data->>'name' AS customer_name, p.data->>'name' AS project_name, a.code || ' — ' || a.name AS account_name,
-  (SELECT coalesce(sum(x.amount), 0)::text FROM client_collections x WHERE x.revenue_invoice_id = i.id AND x.status = 'مسجّل') AS collected,
+  (SELECT coalesce(sum(x.amount + x.difference), 0)::text FROM client_collections x WHERE x.revenue_invoice_id = i.id AND x.status = 'مسجّل') AS collected,
   EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'revenue-invoice' AND j.source_id = i.id::text AND j.status = 'posted') AS posted
   FROM revenue_invoices i JOIN gl_accounts a ON a.id = i.account_id
   LEFT JOIN legacy_records cu ON cu.collection = 'clients.customers' AND cu.id = i.customer_id

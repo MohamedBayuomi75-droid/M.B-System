@@ -5,11 +5,13 @@ import { firstValueFrom } from 'rxjs';
 export type PersonKind = 'employee' | 'worker' | 'supervisor' | 'driver' | 'equipment';
 export interface DuesMonthRow {
   kind: PersonKind; id: string; code: string; name: string; departmentId: string; departmentName: string; supervisorId: string; supervisorName: string; gone: boolean; stopped: boolean;
-  days: number; absent: number; hours: number; prev: string; due: string; extras: string; advances: string; penalty: string; paid: string; left: string; /** أكتر مبلغ يتدفع من غير ما يبقى سلفة */ payable: string;
+  days: number; absent: number; hours: number; prev: string; due: string; extras: string; advances: string; penalty: string; paid: string; left: string;
+  /** نافذة الدفع: المستحق قبل السلفة · السلفة المفتوحة عليه · الخصم الافتراضي منها · الصافي بعده */
+  gross: string; advance: string; deduct: string; payable: string;
 }
 export interface DuesMonthMove {
   id: string; rev: number; src: 'pay' | 'empPen' | 'cost' | 'expense'; type: 'pay' | 'advance' | 'bonus' | 'penalty'; kind: PersonKind; personId: string; name: string; date: string; amount: string; item: string; notes: string; reference: string;
-  treasury: string; method: string; batchId: string; /** السجل اللي عليه المرفقات */ files: string; filesCount: number; cancelled: boolean; reason: string; cancelledAt: string;
+  treasury: string; method: string; /** تاريخ ارتداد الشيك · اللي اتخصم من السلفة مع الدفعة · عمولة التحويل */ bounced: string; deducted: string; fee: string; batchId: string; /** السجل اللي عليه المرفقات */ files: string; filesCount: number; cancelled: boolean; reason: string; cancelledAt: string;
 }
 export interface DuesMonth {
   month: string; label: string; last: string; today: string; openingDate: string; editable: boolean; from: string; to: string; payDate: string; rows: DuesMonthRow[]; log: { rows: DuesMonthMove[]; total: string };
@@ -27,6 +29,10 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
 export const monthName = (ym: string): string => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 
 export const loadDuesMonth = (http: HttpClient, month = ''): Promise<DuesMonth> => firstValueFrom(http.get<DuesMonth>('/api/v1/dues/month', { params: month ? { month } : {} }));
-export interface PayManyBody { month: string; date: string; items: { personType: string; personId: string; amount: string }[]; treasuryId?: string; reference?: string; notes?: string; type?: 'due' | 'advance'; advance?: boolean }
-export const payMany = (http: HttpClient, body: PayManyBody): Promise<{ ids: string[]; people: number; total: string; advance: string }> =>
-  firstValueFrom(http.post<{ ids: string[]; people: number; total: string; advance: string }>('/api/v1/dues/pay-many', body, { headers: new HttpHeaders({ 'Idempotency-Key': `dues-many-${crypto.randomUUID()}` }) }));
+export interface PayManyBody {
+  month: string; date: string; items: { personType: string; personId: string; amount: string; /** خصم من السلفة المفتوحة */ deduct?: string }[]; type?: 'due' | 'advance'; advance?: boolean;
+  treasuryId?: string; method?: string; reference?: string; chequeBank?: string; chequeDue?: string; bankFee?: string; notes?: string;
+}
+export interface PaidMany { ids: string[]; people: number; total: string; advance: string; deducted: string; bankFee: string }
+export const payMany = (http: HttpClient, body: PayManyBody): Promise<PaidMany> =>
+  firstValueFrom(http.post<PaidMany>('/api/v1/dues/pay-many', body, { headers: new HttpHeaders({ 'Idempotency-Key': `dues-many-${crypto.randomUUID()}` }) }));

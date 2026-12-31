@@ -8,6 +8,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { backStep } from '../core/back-step';
 import { printReport } from '../core/print-doc';
+import { payExtra } from '../core/pay-check';
 import { errorMessage } from '../core/session.service';
 import { AttachmentsPanelComponent } from './attachments-panel.component';
 import { DocAttachComponent, PageToolsComponent, ToolsSpec } from './client-tools';
@@ -155,9 +156,9 @@ const micro = (v: unknown): bigint => { const [i, d = ''] = String(v || '0').spl
                 <thead><tr><th>الرقم</th><th>النوع</th><th>المشروع</th><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th><th>المرجع</th><th>الحالة</th>@if (hasJournals()) { <th>القيد</th> }<th></th></tr></thead>
                 <tbody>@for (x of payments(); track x.id) {
                   <tr [attr.data-doc]="x.id"><td>{{ x.code }}</td><td>{{ kind(x.kind) }}</td><td>{{ x.projectId ? projectName(x.projectId) : '—' }}</td><td>{{ fmtDate(x.date) }}</td><td>{{ m(x.amount) }}</td><td>{{ x.method }}</td><td>{{ x.transferRef }}</td>
-                    <td>{{ x.status }}@if (x.cancelReason) { <small> — {{ x.cancelReason }}</small> }</td>
+                    <td>{{ x.status }}@if (x.cancelReason) { <small> — {{ x.cancelReason }}</small> }@if (payExtra(x); as t) { <div class="py-extra" style="font-size:12px;">{{ t }}</div> }</td>
                     @if (hasJournals()) { <td><a routerLink="/accounting/journals" class="jr-link" [attr.data-jr]="x.id" style="font-size:12px;">{{ jlabel(x.id) }}</a></td> }
-                    <td style="white-space:nowrap;"><app-doc-attach collection="subcontractor-payments" [recordId]="x.id" [canEdit]="can().edit && x.status === 'سارية'" /> @if (can().edit && x.status === 'سارية') { <button type="button" class="btn btn-outline btn-sm py-cancel" (click)="cancelling.set(x.id); reason = ''">إلغاء</button> }</td></tr>
+                    <td style="white-space:nowrap;"><app-doc-attach collection="subcontractor-payments" [recordId]="x.id" [canEdit]="can().edit && x.status === 'سارية'" /> @if (can().edit && x.status === 'سارية' && !x.bouncedOn) { <button type="button" class="btn btn-outline btn-sm py-cancel" (click)="cancelling.set(x.id); reason = ''">إلغاء</button> }</td></tr>
                 } @empty { <tr><td colspan="9">مفيش دفعات للمقاول ده لسه</td></tr> }</tbody></table></div>
               @if (cancelling()) {
                 <div class="btn-row" style="gap:6px;margin-top:8px;flex-wrap:wrap;">
@@ -297,7 +298,7 @@ export class SubcontractorsPage implements OnInit {
 
   kind = (k: string) => KIND[k] ?? k;
   left = (p: P) => p.due ?? p.payable;
-  treasuryText = treasuryText; m = money2; fmtDate = fmtDate;
+  treasuryText = treasuryText; m = money2; fmtDate = fmtDate; payExtra = payExtra;
   q = qtyText;
   balCls = (v: unknown) => (micro(v) > 0n ? 'debt' : 'zero');
   projectName = (id: string) => this.projects().find((p) => p.id === id)?.name ?? '—';

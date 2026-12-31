@@ -1,5 +1,5 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { DuesMonth, loadDuesMonth, peopleCount, personKey } from '../core/dues-month';
 import { fmtDate } from '../core/legacy-format';
 import { amountOf, cash, exact, rounded } from '../core/pay-check';
@@ -12,6 +12,7 @@ import { formatMoney } from '../core/money';
 import { errorMessage, SessionService } from '../core/session.service';
 import { uploadAll } from '../core/document-files';
 import type { ToolsSpec } from './client-tools';
+import { CollectionDifferenceComponent } from './collection-difference.component';
 import { PayPeopleComponent } from './pay-people.component';
 import { PAY_CARDS } from './pay-styles';
 import { PayKind, payKinds, PayStart } from './pay-window.component';
@@ -43,7 +44,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
  */
 @Component({
   selector: 'app-open-items',
-  imports: [FormsModule, RouterLink, RecordFilesComponent, PayPeopleComponent],
+  imports: [FormsModule, RouterLink, RecordFilesComponent, PayPeopleComponent, CollectionDifferenceComponent],
   template: `
       <div class="oi-row">
         <label>حتى تاريخ <input class="input" type="date" id="oiAsOf" [(ngModel)]="asOf" (ngModelChange)="load()"></label>
@@ -107,6 +108,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
                   <label>الخزنة / البنك <select class="input" id="oiTreasury" name="treasury" [(ngModel)]="f.treasuryId"><option value="">اختار…</option>@for (t of treasuries(); track t.id) { <option [value]="t.id">{{ treasuryText(t) }}</option> }</select></label>
                 }
               </div>
+              <app-collection-difference [certificateId]="r.action.certificateId" [revenueInvoiceId]="r.action.revenueInvoiceId" [amount]="f.amount" />
               <label class="gx-f fx-notes">ملاحظات<textarea class="input" id="oiNotes" name="notes" rows="4" placeholder="اختياري" [(ngModel)]="f.notes"></textarea></label>
               @if (canFile) { <app-record-files collection="client-collections" [files]="files" [canEdit]="true" inputId="oiFile" /> }
               <p class="page-sub" style="margin:12px 0 0;">لو العميل دفع بشيك، سجّله من «+ سند قبض / تحصيل» عشان يدخل حافظة الشيكات.</p>
@@ -167,6 +169,7 @@ export class OpenItemsComponent {
   readonly formError = signal('');
   readonly busy = signal(false);
   readonly treasuries = signal<Treasury[]>([]);
+  private readonly diff = viewChild(CollectionDifferenceComponent);
   asOf = today();
   f = { amount: '', date: today(), method: 'نقدي', treasuryId: '', notes: '' };
   /** ملفات التحصيل: بتترفع بعد الحفظ على المستند نفسه */
@@ -280,15 +283,17 @@ export class OpenItemsComponent {
   async save(): Promise<void> {
     const r = this.row();
     if (!r || this.busy()) return;
-    const a = r.action, notes = this.f.notes.trim();
+    const a = r.action, notes = this.f.notes.trim(), d = this.diff(), miss = d?.why();
+    if (miss) { this.formError.set(miss); return; }
+    const closed = d?.text() ?? '';
     this.busy.set(true);
     try {
       const x = await firstValueFrom(this.http.post<{ id?: string }>('/api/v1/client-collections', { customerId: a.customerId, certificateId: a.certificateId ?? undefined, revenueInvoiceId: a.revenueInvoiceId ?? undefined, collectionDate: this.f.date,
-        amount: String(this.f.amount).trim(), method: this.f.method, treasuryId: this.f.treasuryId || undefined, ...(notes ? { notes } : {}) }, this.idem()));
+        amount: String(this.f.amount).trim(), method: this.f.method, treasuryId: this.f.treasuryId || undefined, ...(notes ? { notes } : {}), ...d?.value() }, this.idem()));
       const warn = this.canFile && x.id ? await uploadAll(this.http, 'client-collections', x.id, this.files) : '';
       this.row.set(null);
-      await this.saved(warn || 'اتسجّل التحصيل');
-    } catch (err) { this.formError.set(errorMessage(err, 'تعذّر الحفظ')); }
+      await this.saved(warn || `اتسجّل التحصيل${closed}`);
+    } catch (err) { this.formError.set(errorMessage(err, 'تعذّر الحفظ')); void d?.load(); }
     finally { this.busy.set(false); }
   }
 }

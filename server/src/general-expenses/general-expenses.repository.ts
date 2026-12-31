@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
+import { bouncedOn, stands } from '../gl/cheque-sql';
 import type { J } from '../gl/gl-rules';
 import { ORIGIN_JOIN, SOURCE_SQL } from '../gl/ledger-source';
 import { LEDGER_AGG } from './general-expenses-rules';
@@ -13,7 +14,7 @@ const VIEW_SQL = `SELECT g.*, g.expense_date::text AS expense_date_s, g.due_date
 
 /** «يحتاج انتباه»: بانتظار الاعتماد، أو مرفوض، أو معتمد لسه ماترحّلش، أو آجل معتمد عدّى استحقاقه وفيه باقي */
 const ATTENTION_SQL = `(g.status IN ('بانتظار الاعتماد', 'مرفوض') OR (g.status = 'معتمد' AND (NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'expense-item' AND j.source_id = g.id::text AND j.status <> 'cancelled')
-  OR (g.pay_method = 'credit' AND g.due_date < CURRENT_DATE AND g.total > coalesce((SELECT sum(p.amount) FROM general_expense_payments p WHERE p.expense_id = g.id AND p.status = 'مسجّلة'), 0)))))`;
+  OR (g.pay_method = 'credit' AND g.due_date < CURRENT_DATE AND g.total > coalesce((SELECT sum(p.amount) FROM general_expense_payments p WHERE p.expense_id = g.id AND p.status = 'مسجّلة' AND ${stands('expense-payment', 'p.id')}), 0)))))`;
 
 const codesSql = (n: number) => `g.account_id IN (SELECT id FROM gl_accounts WHERE code LIKE ANY($${n}))`;
 const prefixes = (codes: string) => codes.split(',').map((c) => `${c}%`);
@@ -160,19 +161,20 @@ export class GeneralExpensesRepository {
   async prepaidAccountId(em?: EntityManager): Promise<string | null> { return (await this.m(em).query(`SELECT id FROM gl_accounts WHERE system_key = 'asset.prepaid' AND active`))[0]?.id ?? null; }
   // ---------- دفعات السداد
   payments(expenseId: string, em?: EntityManager): Promise<J[]> {
-    return this.m(em).query(`SELECT p.*, p.pay_date::text AS pay_date_s, (SELECT row_to_json(j) FROM (SELECT number, status FROM gl_journals j WHERE j.source_type = 'expense-payment' AND j.source_id = p.id::text AND j.status <> 'cancelled' LIMIT 1) j) AS journal
+    return this.m(em).query(`SELECT p.*, p.pay_date::text AS pay_date_s, p.cheque_due::text AS cheque_due_s, ${bouncedOn('expense-payment', 'p.id')}::text AS bounced_on, (SELECT row_to_json(j) FROM (SELECT number, status FROM gl_journals j WHERE j.source_type = 'expense-payment' AND j.source_id = p.id::text AND j.status <> 'cancelled' LIMIT 1) j) AS journal
       FROM general_expense_payments p WHERE p.expense_id = $1 ORDER BY p.created_at, p.code`, [expenseId]);
   }
   async payment(id: string, em?: EntityManager, lock = false): Promise<J | null> {
     if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
     return (await this.m(em).query(`SELECT p.*, p.pay_date::text AS pay_date_s FROM general_expense_payments p WHERE p.id = $1${lock ? ' FOR UPDATE' : ''}`, [id]))[0] ?? null;
   }
+  /** المسدَّد: الدفعات السارية من غير اللي شيكها ارتدّ */
   async paidTotal(expenseId: string, em?: EntityManager): Promise<string> {
-    return (await this.m(em).query(`SELECT coalesce(sum(amount), 0)::text AS s FROM general_expense_payments WHERE expense_id = $1 AND status = 'مسجّلة'`, [expenseId]))[0].s;
+    return (await this.m(em).query(`SELECT coalesce(sum(p.amount), 0)::text AS s FROM general_expense_payments p WHERE p.expense_id = $1 AND p.status = 'مسجّلة' AND ${stands('expense-payment', 'p.id')}`, [expenseId]))[0].s;
   }
   async insertPayment(em: EntityManager, r: J): Promise<void> {
-    await em.query(`INSERT INTO general_expense_payments (id, code, expense_id, pay_date, amount, pay_method, reference, notes, created_by, pay_account_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-      [r.id, r.code, r.expense_id, r.pay_date, r.amount, r.pay_method, r.reference, r.notes, r.created_by, r.pay_account_id ?? null]);
+    await em.query(`INSERT INTO general_expense_payments (id, code, expense_id, pay_date, amount, pay_method, reference, notes, created_by, pay_account_id, method, cheque_bank, cheque_due, bank_fee) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+      [r.id, r.code, r.expense_id, r.pay_date, r.amount, r.pay_method, r.reference, r.notes, r.created_by, r.pay_account_id ?? null, r.method, r.cheque_bank, r.cheque_due, r.bank_fee]);
   }
   async cancelPayment(em: EntityManager, id: string, by: string, reason: string): Promise<void> {
     await em.query(`UPDATE general_expense_payments SET status = 'ملغية', cancel_reason = $2, cancelled_by = $3, cancelled_at = now(), row_version = row_version + 1, updated_at = now() WHERE id = $1`, [id, reason, by]);

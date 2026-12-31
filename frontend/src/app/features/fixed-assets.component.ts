@@ -5,6 +5,7 @@ import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { fmtDate } from '../core/legacy-format';
 import { formatCost } from '../core/money';
+import { payExtra } from '../core/pay-check';
 import { errorMessage } from '../core/session.service';
 import { loadTreasuryOptions, TreasuryOption } from '../core/treasury-options';
 import { ASSET_FORM_STYLES, askReason, assetsText, beforeOpeningText, dateText, idem, nameChoices, todayIso, treasuryChoices } from './asset-forms.shared';
@@ -72,11 +73,11 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
         <h3 class="section-title">السدادات</h3>
         <div class="table-wrap"><table class="data-table" id="payTable">
           <thead><tr><th>الرقم</th><th>المورد</th><th>الأصل</th><th>التاريخ</th><th>المبلغ</th><th>الخزنة / البنك</th><th>الحالة</th><th>القيد</th><th>سجّله / اعتمده</th><th>إجراءات</th></tr></thead>
-          <tbody>@for (r of pays(); track r.id) { <tr [attr.data-ap]="r.id"><td>{{ r.code }}</td><td>{{ r.supplierName }}</td><td>{{ r.assetCode ? r.assetCode + ' ' : '' }}{{ r.assetName }}</td><td>{{ fmtDate(r.date) }}</td><td><b>{{ money(r.amount) }}</b></td><td>{{ r.treasuryName }}{{ r.reference ? ' — ' + r.reference : '' }}</td><td class="ap-st">{{ r.status }}@if (r.rejectReason || r.cancelReason) { <div style="font-size:.8em;">{{ r.rejectReason || r.cancelReason }}</div> }</td><td>{{ r.journal || '—' }}</td><td>{{ r.createdBy }}{{ r.approvedBy ? ' / ' + r.approvedBy : '' }}</td>
+          <tbody>@for (r of pays(); track r.id) { <tr [attr.data-ap]="r.id"><td>{{ r.code }}</td><td>{{ r.supplierName }}</td><td>{{ r.assetCode ? r.assetCode + ' ' : '' }}{{ r.assetName }}</td><td>{{ fmtDate(r.date) }}</td><td><b>{{ money(r.amount) }}</b></td><td>{{ r.treasuryName }}{{ r.method === 'شيك' ? ' — شيك' : '' }}{{ r.reference ? ' — ' + r.reference : '' }}</td><td class="ap-st">{{ r.status }}@if (payExtra(r); as t) { <div class="ap-extra" style="font-size:.8em;">{{ t }}</div> }@if (r.rejectReason || r.cancelReason) { <div style="font-size:.8em;">{{ r.rejectReason || r.cancelReason }}</div> }</td><td>{{ r.journal || '—' }}</td><td>{{ r.createdBy }}{{ r.approvedBy ? ' / ' + r.approvedBy : '' }}</td>
             <td><div class="fa-acts">
               @if (r.can.approve) { <button type="button" class="btn btn-primary btn-sm ap-approve" [disabled]="busy()" (click)="decide(API + '/payments/' + r.id, r, 'approve')">اعتماد</button> }
               @if (r.can.reject) { <button type="button" class="btn btn-outline btn-sm ap-reject" [disabled]="busy()" (click)="decide(API + '/payments/' + r.id, r, 'reject')">رفض</button> }
-              @if (r.can.cancel) { <button type="button" class="btn btn-outline btn-sm ap-cancel" [disabled]="busy()" (click)="decide(API + '/payments/' + r.id, r, 'cancel')">إلغاء</button> }
+              @if (r.can.cancel && !r.bouncedOn) { <button type="button" class="btn btn-outline btn-sm ap-cancel" [disabled]="busy()" (click)="decide(API + '/payments/' + r.id, r, 'cancel')">إلغاء</button> }
             </div></td></tr> } @empty { <tr><td colspan="10" style="text-align:center;color:var(--ink-soft);padding:18px;">لسه مفيش سدادات</td></tr> }</tbody>
         </table></div>
       </div>
@@ -192,11 +193,11 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
               @if (x.can.pay) { <button type="button" class="btn btn-primary btn-sm" id="btnPayAsset" style="margin-bottom:8px;" (click)="openPay(payOf(x))">سداد</button> }
               <div class="table-wrap"><table class="data-table" id="faPays">
           <thead><tr><th>الرقم</th><th>المورد</th><th>الأصل</th><th>التاريخ</th><th>المبلغ</th><th>الخزنة / البنك</th><th>الحالة</th><th>القيد</th><th>سجّله / اعتمده</th><th>إجراءات</th></tr></thead>
-          <tbody>@for (r of x.payments; track r.id) { <tr [attr.data-ap]="r.id"><td>{{ r.code }}</td><td>{{ r.supplierName }}</td><td>{{ r.assetCode ? r.assetCode + ' ' : '' }}{{ r.assetName }}</td><td>{{ fmtDate(r.date) }}</td><td><b>{{ money(r.amount) }}</b></td><td>{{ r.treasuryName }}{{ r.reference ? ' — ' + r.reference : '' }}</td><td class="ap-st">{{ r.status }}@if (r.rejectReason || r.cancelReason) { <div style="font-size:.8em;">{{ r.rejectReason || r.cancelReason }}</div> }</td><td>{{ r.journal || '—' }}</td><td>{{ r.createdBy }}{{ r.approvedBy ? ' / ' + r.approvedBy : '' }}</td>
+          <tbody>@for (r of x.payments; track r.id) { <tr [attr.data-ap]="r.id"><td>{{ r.code }}</td><td>{{ r.supplierName }}</td><td>{{ r.assetCode ? r.assetCode + ' ' : '' }}{{ r.assetName }}</td><td>{{ fmtDate(r.date) }}</td><td><b>{{ money(r.amount) }}</b></td><td>{{ r.treasuryName }}{{ r.method === 'شيك' ? ' — شيك' : '' }}{{ r.reference ? ' — ' + r.reference : '' }}</td><td class="ap-st">{{ r.status }}@if (payExtra(r); as t) { <div class="ap-extra" style="font-size:.8em;">{{ t }}</div> }@if (r.rejectReason || r.cancelReason) { <div style="font-size:.8em;">{{ r.rejectReason || r.cancelReason }}</div> }</td><td>{{ r.journal || '—' }}</td><td>{{ r.createdBy }}{{ r.approvedBy ? ' / ' + r.approvedBy : '' }}</td>
             <td><div class="fa-acts">
               @if (r.can.approve) { <button type="button" class="btn btn-primary btn-sm ap-approve" [disabled]="busy()" (click)="decide(API + '/payments/' + r.id, r, 'approve')">اعتماد</button> }
               @if (r.can.reject) { <button type="button" class="btn btn-outline btn-sm ap-reject" [disabled]="busy()" (click)="decide(API + '/payments/' + r.id, r, 'reject')">رفض</button> }
-              @if (r.can.cancel) { <button type="button" class="btn btn-outline btn-sm ap-cancel" [disabled]="busy()" (click)="decide(API + '/payments/' + r.id, r, 'cancel')">إلغاء</button> }
+              @if (r.can.cancel && !r.bouncedOn) { <button type="button" class="btn btn-outline btn-sm ap-cancel" [disabled]="busy()" (click)="decide(API + '/payments/' + r.id, r, 'cancel')">إلغاء</button> }
             </div></td></tr> } @empty { <tr><td colspan="10" style="text-align:center;color:var(--ink-soft);padding:18px;">لسه مفيش سدادات</td></tr> }</tbody>
         </table></div>
             }
@@ -255,7 +256,7 @@ export class FixedAssetsComponent implements OnInit {
   readonly statuses = ['بانتظار الاعتماد', 'نشط', 'مهلك بالكامل', 'مباع', 'مستبعد', 'مرفوض', 'ملغي'];
   readonly months = MONTHS; readonly years = Array.from({ length: 7 }, (_, i) => new Date().getFullYear() - 2 + i);
   month = new Date().getMonth() + 1; year = new Date().getFullYear();
-  money = formatCost; fmtDate = fmtDate; dateText = dateText;
+  money = formatCost; fmtDate = fmtDate; payExtra = payExtra; dateText = dateText;
   assetsText = assetsText; readonly methodHint: Record<string, string> = { life: 'مثال: 60 شهر', rate: 'مثال: 20', none: 'من غير إهلاك' };
   readonly canAdd = computed(() => !!this.d()?.can.add);
   /** تفصيل العدّاد: اللي ليه عدد بس */

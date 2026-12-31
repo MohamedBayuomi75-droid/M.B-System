@@ -24,7 +24,8 @@ export class PostingRepository {
   collectionDocs(reversal: boolean, from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
     const type = reversal ? 'client-collection-reversal' : 'client-collection';
     const dateExpr = reversal ? `to_char(c.updated_at AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD')` : `to_char(c.collection_date, 'YYYY-MM-DD')`;
-    return this.m(em).query(`SELECT c.id::text AS id, jsonb_build_object('id', c.id::text, 'code', c.code, 'customerId', c.customer_id, 'amount', c.amount::text, 'method', c.method, 'treasuryId', c.treasury_id, 'status', c.status, 'date', ${dateExpr}) AS data
+    return this.m(em).query(`SELECT c.id::text AS id, jsonb_build_object('id', c.id::text, 'code', c.code, 'customerId', c.customer_id, 'amount', c.amount::text, 'method', c.method, 'treasuryId', c.treasury_id, 'status', c.status, 'date', ${dateExpr},
+        'projectId', c.project_id, 'difference', c.difference::text, 'differenceKind', c.difference_kind) AS data
       FROM client_collections c WHERE c.status = $4 AND ${dateExpr} BETWEEN $1 AND $2
       AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = $3 AND j.source_id = c.id::text AND j.status <> 'cancelled')
       ${reversal ? "AND EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'client-collection' AND j.source_id = c.id::text AND j.status = 'posted')" : ''}
@@ -78,7 +79,7 @@ export class PostingRepository {
   subcontractPayments(reversal: boolean, from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
     const type = reversal ? 'subcontractor-payment-reversal' : 'subcontractor-payment';
     const dateExpr = reversal ? `to_char(c.updated_at AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD')` : `to_char(c.pay_date, 'YYYY-MM-DD')`;
-    return this.m(em).query(`SELECT c.id::text AS id, jsonb_build_object('id', c.id::text, 'code', c.code, 'party', p.name, 'partyId', p.id::text, 'kind', c.kind, 'amount', c.amount::text, 'treasuryId', c.treasury_id, 'method', c.method, 'date', ${dateExpr},
+    return this.m(em).query(`SELECT c.id::text AS id, jsonb_build_object('id', c.id::text, 'code', c.code, 'party', p.name, 'partyId', p.id::text, 'kind', c.kind, 'amount', c.amount::text, 'treasuryId', c.treasury_id, 'method', c.method, 'bankFee', c.bank_fee::text, 'date', ${dateExpr},
         'origVersion', (SELECT min(coalesce(j.template_version, b.template_version)) FROM gl_journals j LEFT JOIN gl_posting_batches b ON b.id = j.batch_id WHERE j.source_type = 'subcontractor-payment' AND j.source_id = c.id::text AND j.status = 'posted')) AS data
       FROM subcontractor_payments c JOIN subcontractors p ON p.id = c.subcontractor_id
       WHERE c.status = $4 AND ${dateExpr} BETWEEN $1 AND $2
@@ -90,7 +91,9 @@ export class PostingRepository {
   chequeDocs(from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
     return this.m(em).query(`SELECT c.id::text AS id, jsonb_build_object('id', c.id::text, 'code', c.notice_code, 'direction', c.direction, 'outcome', c.outcome, 'sourceType', c.source_type, 'sourceCode', c.source_code,
         'partyType', c.party_type, 'partyId', c.party_id, 'partyName', c.party_name, 'amount', c.amount::text, 'treasuryId', c.treasury_id, 'date', to_char(c.settle_date, 'YYYY-MM-DD'),
-        'payKind', (SELECT p.kind FROM subcontractor_payments p WHERE c.source_type = 'subcontractor-payment' AND p.id::text = c.source_id)) AS data
+        'payKind', (SELECT p.kind FROM subcontractor_payments p WHERE c.source_type = 'subcontractor-payment' AND p.id::text = c.source_id),
+        'isAdvance', (SELECT r.data->>'isAdvance' = 'true' FROM legacy_records r WHERE c.source_type = 'worker-payment' AND r.collection = 'workerPayments' AND r.id = c.source_id),
+        'liabilityAccountId', (SELECT g.credit_account_id FROM general_expense_payments p JOIN general_expenses g ON g.id = p.expense_id WHERE c.source_type = 'expense-payment' AND p.id::text = c.source_id)) AS data
       FROM cheque_settlements c WHERE c.status = 'مسجّل' AND c.settle_date BETWEEN $1 AND $2
       AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'cheque-settlement' AND j.source_id = c.id::text AND j.status <> 'cancelled')${id ? ' AND c.id::text = $3' : ''} ORDER BY c.settle_date, c.notice_code, c.id`, [from, to, ...(id ? [id] : [])]);
   }
@@ -120,7 +123,7 @@ export class PostingRepository {
       AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'asset-disposal' AND j.source_id = d.id::text AND j.status <> 'cancelled')${id ? ' AND d.id::text = $3' : ''} ORDER BY d.disposal_date, d.code`, [from, to, ...(id ? [id] : [])]);
   }
   assetPaymentDocs(from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
-    return this.m(em).query(`SELECT p.id::text AS id, jsonb_build_object('id', p.id::text, 'code', p.code, 'date', to_char(p.pay_date, 'YYYY-MM-DD'), 'amount', p.amount::text, 'treasuryId', p.treasury_id, 'supplierId', p.supplier_id,
+    return this.m(em).query(`SELECT p.id::text AS id, jsonb_build_object('id', p.id::text, 'code', p.code, 'date', to_char(p.pay_date, 'YYYY-MM-DD'), 'amount', p.amount::text, 'method', p.method, 'bankFee', p.bank_fee::text, 'treasuryId', p.treasury_id, 'supplierId', p.supplier_id,
         'supplierName', (SELECT s.data->>'name' FROM legacy_records s WHERE s.collection = 'ledger.suppliers' AND s.id = p.supplier_id), 'assetCode', a.code, 'assetName', a.name) AS data
       FROM asset_payments p LEFT JOIN fixed_assets a ON a.id = p.asset_id WHERE p.status = 'معتمد' AND p.pay_date BETWEEN $1 AND $2
       AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'asset-payment' AND j.source_id = p.id::text AND j.status <> 'cancelled')${id ? ' AND p.id::text = $3' : ''} ORDER BY p.pay_date, p.code`, [from, to, ...(id ? [id] : [])]);
@@ -133,7 +136,7 @@ export class PostingRepository {
   }
   /** دفعات سداد المصروف الآجل المسجّلة، على مصروف معتمد قيده الأصلي مرحَّل، ومالها قيد شغّال */
   expensePaymentDocs(from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
-    return this.m(em).query(`SELECT p.id::text AS id, jsonb_build_object('id', p.id::text, 'date', to_char(p.pay_date, 'YYYY-MM-DD'), 'description', g.description, 'liabilityAccountId', g.credit_account_id, 'amount', p.amount::text, 'payMethod', p.pay_method, 'payAccountId', p.pay_account_id) AS data
+    return this.m(em).query(`SELECT p.id::text AS id, jsonb_build_object('id', p.id::text, 'date', to_char(p.pay_date, 'YYYY-MM-DD'), 'description', g.description, 'liabilityAccountId', g.credit_account_id, 'amount', p.amount::text, 'payMethod', p.pay_method, 'method', p.method, 'bankFee', p.bank_fee::text, 'payAccountId', p.pay_account_id) AS data
       FROM general_expense_payments p JOIN general_expenses g ON g.id = p.expense_id
       WHERE p.status = 'مسجّلة' AND g.status = 'معتمد' AND g.pay_method = 'credit' AND p.pay_date BETWEEN $1 AND $2
       AND EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'expense-item' AND j.source_id = g.id::text AND j.status = 'posted')

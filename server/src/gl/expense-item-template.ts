@@ -1,4 +1,5 @@
 import { Money } from '../common/money';
+import { outLines } from './payment-lines';
 import type { Template } from './posting-templates';
 
 /**
@@ -68,14 +69,14 @@ export const EXPENSE_PREPAID_TEMPLATE: Template = {
 };
 
 /**
- * سداد مصروف آجل (v1): تسوية التزام مش مصروف جديد — مدين: حساب الالتزام اللي اختاره المصروف (مثلاً 2242)، دائن: خزنة / عُهدة / بنك بمفتاحه.
+ * سداد مصروف آجل (v2): تسوية التزام مش مصروف جديد — مدين: حساب الالتزام اللي اختاره المصروف (مثلاً 2242)، دائن: خزنة / عُهدة / بنك بمفتاحه، أو «أوراق الدفع» للشيك.
  * بيتولّد بس لدفعة مسجّلة على مصروف معتمد قيده الأصلي مرحَّل.
  */
 export const EXPENSE_PAYMENT_TEMPLATE: Template = {
-  docType: 'expense-payment', version: 1, label: 'سداد مصروف آجل', source: 'دفعات المصروف العام (على مصروف آجل مرحَّل)',
-  spec: ['مدين: حساب الالتزام المختار في المصروف (تسوية، مش مصروف جديد)', 'دائن: الخزنة الرئيسية / خزاين المواقع / البنك حسب طريقة السداد'],
-  keys: ['cash.main', 'cash.sites', 'bank.current'],
-  build: (d) => {
+  docType: 'expense-payment', version: 2, label: 'سداد مصروف آجل', source: 'دفعات المصروف العام (على مصروف آجل مرحَّل)',
+  spec: ['مدين: حساب الالتزام المختار في المصروف (تسوية، مش مصروف جديد)', 'دائن: الخزنة الرئيسية / خزاين المواقع / البنك حسب طريقة السداد، أو «أوراق الدفع» (2214) لو الدفع بشيك لحد ما البنك يصرفه', 'عمولة التحويل البنكي (لو فيه): مدين عمولات بنكية (6124) على الإدارة العامة / دائن البنك في سطر لوحده'],
+  keys: ['cash.main', 'cash.sites', 'bank.current', 'cheques.payable', 'expense.bank_charges'],
+  build: (d, ctx) => {
     const liabilityId = s(d.liabilityAccountId);
     if (!liabilityId) return { skip: 'مفيش حساب التزام' };
     let amount: Money;
@@ -86,7 +87,7 @@ export const EXPENSE_PAYMENT_TEMPLATE: Template = {
     const description = `سداد ${s(d.description) || 'مصروف'}`;
     return { date: s(d.date), description, lines: [
       { accountId: liabilityId, debit: amount, description },
-      { ...(s(d.payAccountId) ? { accountId: s(d.payAccountId) } : { key }), credit: amount, description: 'سداد' },
+      ...outLines(d, ctx, s(d.payAccountId) ? { accountId: s(d.payAccountId) } : { key }, amount, description),
     ] };
   },
 };

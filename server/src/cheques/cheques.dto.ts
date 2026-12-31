@@ -2,7 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsOptional, IsString, Length, Matches, ValidateNested } from 'class-validator';
 
-export const SOURCE_TYPES = ['client-collection', 'supplier-payment', 'subcontractor-payment'] as const;
+export const SOURCE_TYPES = ['client-collection', 'supplier-payment', 'subcontractor-payment', 'worker-payment', 'asset-payment', 'expense-payment'] as const;
 export class ChequeItemDto {
   @ApiProperty({ enum: SOURCE_TYPES }) @IsIn(SOURCE_TYPES) sourceType: (typeof SOURCE_TYPES)[number];
   @ApiProperty() @IsString() @Length(1, 200) sourceId: string;

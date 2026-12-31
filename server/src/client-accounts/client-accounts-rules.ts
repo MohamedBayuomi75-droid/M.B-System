@@ -1,10 +1,10 @@
 import { Money } from '../common/money';
 
-/** دوال نقية بـ Money لكشف حساب العميل وملخصاته (13م.6و). مدين = مستخلص معتمد (المطلوب تحصيله)، دائن = تحصيل مسجّل. المحتجز رصيد منفصل (قرار م-4 رقم 5). */
-export interface Move { date: string; type: 'مستخلص' | 'تحصيل'; ref: string; desc: string; debit: string; credit: string; projectId: string | null }
+/** دوال نقية بـ Money لكشف حساب العميل وملخصاته (13م.6و). مدين = مستخلص معتمد (المطلوب تحصيله)، دائن = تحصيل مسجّل (والفرق اللي اتقفل معاه سطر لوحده). المحتجز رصيد منفصل (قرار م-4 رقم 5). */
+export interface Move { date: string; type: 'مستخلص' | 'تحصيل' | 'فرق تحصيل'; ref: string; desc: string; debit: string; credit: string; projectId: string | null }
 export interface StatementRow extends Move { balance: string }
 
-const ORDER: Record<Move['type'], number> = { 'مستخلص': 0, 'تحصيل': 1 };
+const ORDER: Record<Move['type'], number> = { 'مستخلص': 0, 'تحصيل': 1, 'فرق تحصيل': 2 };
 export const sortMoves = (m: Move[]): Move[] => [...m].sort((a, b) => a.date.localeCompare(b.date) || ORDER[a.type] - ORDER[b.type] || a.ref.localeCompare(b.ref));
 
 export function buildStatement(cardOpening: string, moves: Move[], from?: string, to?: string) {

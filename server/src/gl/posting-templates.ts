@@ -3,6 +3,7 @@ import { expenseAmount } from '../dues/dues-rules';
 import { EXPENSE_ITEM_TEMPLATE, EXPENSE_PAYMENT_TEMPLATE, EXPENSE_PREPAID_TEMPLATE } from './expense-item-template';
 import { ASSET_TEMPLATES } from './asset-templates';
 import type { J } from './gl-rules';
+import { advanceAccount, CHEQUE, DIFFERENCES, DifferenceKind, liabilityOf, outLines, personAccount } from './payment-lines';
 
 /**
  * قوالب الترحيل (10.4، DEC-0148 د-7) — **مقترحة** ومكتوبة بمفاتيح الحسابات (coa-template `key`)، فتغيير الكود أو الاسم في الدليل مابيبوظهاش.
@@ -87,13 +88,19 @@ function collectionLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | { skip: stri
   const channel = COLLECTION_CHANNEL[method];
   if (!channel) return { skip: `طريقة «${method}» قناتها مش معروفة — قيد يدوي` };
   // v2: الخزنة أو البنك المختار؛ والتحصيل القديم من غير خزنة على نفس حسابه (الخزنة الرئيسية / البنك الجاري)
-  const treasury = d.treasuryId && method !== 'شيك' ? ctx.treasuryAccount(s(d.treasuryId)) : null;
+  const treasury = d.treasuryId && method !== CHEQUE ? ctx.treasuryAccount(s(d.treasuryId)) : null;
   const ref = s(d.code) || s(d.id);
   const party = { type: 'customer', id: s(d.customerId) };
   const rev = sign === -1;
+  // v3: فرق التحصيل اللي اتقفل (دمغات / عمولة / خصم مسموح به / ضريبة خصم) — العميل بيتقفل بالمحصّل + الفرق
+  const gap = amt(d.difference), diff = DIFFERENCES[s(d.differenceKind) as DifferenceKind];
+  if (pos(gap) && !diff) return { skip: 'فرق التحصيل من غير حساب معروف' };
+  const closed = pos(gap) ? a.plus(gap) : a;
+  const cc = diff?.cc === 'project' ? (d.projectId ? ctx.ccByProjectId(s(d.projectId)) : null) ?? ctx.adminCc : diff?.cc === 'admin' ? ctx.adminCc : null;
   return { date: s(d.date), description: `${rev ? 'عكس تحصيل' : 'تحصيل'} عميل ${ref}`, lines: [
     { ...(treasury ? { accountId: treasury } : { key: channel }), ...(rev ? { credit: a } : { debit: a }), description: `${rev ? 'عكس ' : ''}تحصيل ${ref}` },
-    { key: advance ? 'ar.advances' : 'ar.control', ...(rev ? { debit: a } : { credit: a }), description: `${advance ? 'دفعة مقدمة من العميل' : 'العميل'} — ${ref}`, party },
+    ...(pos(gap) ? [{ key: diff.key, cc, ...(rev ? { credit: gap } : { debit: gap }), description: `${rev ? 'عكس ' : ''}${diff.label} — فرق تحصيل ${ref}` }] : []),
+    { key: advance ? 'ar.advances' : 'ar.control', ...(rev ? { debit: closed } : { credit: closed }), description: `${advance ? 'دفعة مقدمة من العميل' : 'العميل'} — ${ref}`, party },
   ] };
 }
 /**
@@ -155,10 +162,10 @@ function subPaymentLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | { skip: stri
   const release = d.kind === 'retention';
   const label = `${sign === 1 ? '' : 'عكس '}${release ? 'رد محتجز' : 'سداد'} مقاول باطن ${s(d.code) || s(d.id)} — ${s(d.party)}`;
   // الشيك بيتسجّل على «أوراق الدفع» من الإصدار 2؛ وعكس دفعة اترحّلت بإصدار 1 بيعكس اللي اتسجّل فعلًا (البنك)
-  const viaPayable = d.method === 'شيك' && (sign === 1 || Number(d.origVersion) >= 2);
+  const viaPayable = d.method === CHEQUE && (sign === 1 || Number(d.origVersion) >= 2);
   return { date: s(d.date), description: label, lines: [
     { key: release ? 'ap.retention' : 'ap.subcontractors', ...(sign === 1 ? { debit: a } : { credit: a }), description: label, ...subParty(d) },
-    viaPayable ? { key: 'cheques.payable', ...(sign === 1 ? { credit: a } : { debit: a }), description: `شيك صادر تحت الصرف — ${label}` } : { accountId: tr, ...(sign === 1 ? { credit: a } : { debit: a }), description: `الخزنة — ${label}` },
+    ...outLines(d, ctx, { accountId: tr }, a, label, subParty(d).party, sign, viaPayable),
   ] };
 }
 /** إشعار شيك: اتجاه (in/out) × نتيجة (cleared/bounced) — الدفعة الصادرة المرحّلة قبل نظام الشيكات مرفوضة وقت الإشعار فمش هتوصل هنا */
@@ -166,7 +173,7 @@ function chequeLines(d: J, ctx: PostCtx): Built | { skip: string } {
   const a = amt(d.amount);
   if (!pos(a)) return { skip: 'المبلغ صفر' };
   const label = `${d.direction === 'in' ? 'شيك وارد' : 'شيك صادر'} ${s(d.sourceCode)} — ${d.outcome === 'cleared' ? (d.direction === 'in' ? 'اتحصّل' : 'اتصرف') : 'ارتد'} (إشعار ${s(d.code)})${d.partyName ? ` — ${s(d.partyName)}` : ''}`;
-  const party = d.partyId && ['supplier', 'customer', 'subcontractor'].includes(s(d.partyType)) ? { type: s(d.partyType), id: s(d.partyId) } : undefined;
+  const party = d.partyId && d.partyType ? { type: s(d.partyType), id: s(d.partyId) } : undefined;
   const bank = ctx.treasuryAccount(d.treasuryId);
   if (d.outcome === 'cleared' && !bank) return { skip: 'البنك مش مربوط بحساب' };
   let lines: TLine[];
@@ -175,14 +182,17 @@ function chequeLines(d: J, ctx: PostCtx): Built | { skip: string } {
       ? [{ accountId: bank as string, debit: a, description: `البنك — ${label}` }, { key: 'cheques.receivable', credit: a, description: label }]
       : [{ key: 'ar.control', debit: a, description: label, ...(party ? { party } : {}) }, { key: 'cheques.receivable', credit: a, description: label }];
   } else {
-    const liability = d.sourceType === 'supplier-payment' ? 'ap.control' : d.payKind === 'retention' ? 'ap.retention' : 'ap.subcontractors';
+    const liability = liabilityOf(d), waiting: TLine = { key: 'cheques.payable', debit: a, description: label, ...(party ? { party } : {}) };
+    if (d.outcome !== 'cleared' && !liability) return { skip: 'حساب التزام الطرف مش معروف' };
     lines = d.outcome === 'cleared'
-      ? [{ key: 'cheques.payable', debit: a, description: label }, { accountId: bank as string, credit: a, description: `البنك — ${label}` }]
-      : [{ key: 'cheques.payable', debit: a, description: label }, { key: liability, credit: a, description: label, ...(party ? { party } : {}) }];
+      ? [waiting, { accountId: bank as string, credit: a, description: `البنك — ${label}` }]
+      : [waiting, { ...liability, credit: a, description: label, ...(party ? { party } : {}) }];
   }
   return { date: s(d.date), description: label, lines };
 }
-const SUB_PAY_KEYS = ['ap.subcontractors', 'ap.retention', 'cash.main', 'cheques.payable'];
+const SUB_PAY_KEYS = ['ap.subcontractors', 'ap.retention', 'cash.main', 'cheques.payable', 'expense.bank_charges'];
+const COLLECTION_KEYS = ['ar.control', 'ar.advances', 'cash.main', 'bank.current', 'cheques.receivable', ...Object.values(DIFFERENCES).map((x) => x.key)];
+const FEE_SPEC = 'عمولة التحويل البنكي (لو فيه): مدين عمولات بنكية (6124) على الإدارة العامة / دائن البنك في سطر لوحده';
 const movementValue = (d: J) => Money.of(String(d.qty ?? 0)).times(String(d.unitCost ?? 0)).round();
 
 export const POSTING_TEMPLATES: Template[] = [
@@ -202,9 +212,9 @@ export const POSTING_TEMPLATES: Template[] = [
       : invoiceLines(d, ctx, -1)),
   },
   {
-    docType: 'supplier-payment', version: 3, label: 'دفعة مورد', source: 'ledger.payments',
-    spec: ['سداد للمورد: مدين الموردين (2211) / دائن حساب الخزنة (الخزنة الرئيسية 1211 لو الدفعة من غير خزنة)', 'سداد بشيك: الدائن «أوراق الدفع» (2214) بدل البنك لحد ما البنك يصرف الشيك (إشعار الشيكات الصادرة)', 'تحصيل من المورد: العكس'],
-    keys: ['ap.control', 'cash.main', 'cheques.payable'],
+    docType: 'supplier-payment', version: 4, label: 'دفعة مورد', source: 'ledger.payments',
+    spec: ['سداد للمورد: مدين الموردين (2211) / دائن حساب الخزنة (الخزنة الرئيسية 1211 لو الدفعة من غير خزنة)', 'سداد بشيك: الدائن «أوراق الدفع» (2214) بدل البنك لحد ما البنك يصرف الشيك (إشعار الشيكات الصادرة)', FEE_SPEC, 'تحصيل من المورد: العكس'],
+    keys: ['ap.control', 'cash.main', 'cheques.payable', 'expense.bank_charges'],
     build: (d, ctx) => {
       const a = amt(d.amount);
       if (!pos(a)) return { skip: 'المبلغ صفر' };
@@ -212,29 +222,30 @@ export const POSTING_TEMPLATES: Template[] = [
       const tr = ctx.treasuryAccount(d.treasuryId);
       if (!tr) return { skip: 'الخزنة مش مربوطة بحساب' };
       const ref = s(d.internalNo) || `#${s(d.paymentNo)}`;
-      const pay = d.direction === 'pay';
+      const pay = d.direction === 'pay', party = { type: 'supplier', id: s(d.supplierId) };
       return { date: s(d.date), description: `${pay ? 'سداد لمورد' : 'تحصيل من مورد'} ${ref}`, lines: [
-        { key: 'ap.control', ...(pay ? { debit: a } : { credit: a }), description: `المورد — ${ref}`, party: { type: 'supplier', id: s(d.supplierId) } },
-        d.method === 'شيك' && pay ? { key: 'cheques.payable', credit: a, description: `شيك صادر تحت الصرف — ${ref}` } : { accountId: tr, ...(pay ? { credit: a } : { debit: a }), description: `الخزنة — ${ref}` },
+        { key: 'ap.control', ...(pay ? { debit: a } : { credit: a }), description: `المورد — ${ref}`, party },
+        ...(pay ? outLines(d, ctx, { accountId: tr }, a, ref, party) : [{ accountId: tr, debit: a, description: `الخزنة — ${ref}` }]),
       ] };
     },
   },
   mirrorTemplate('supplier-payment-reversal', 'عكس دفعة مورد ملغاة', 'ledger.payments (الملغاة بعد ما اترحّلت)'),
   {
-    docType: 'worker-payment', version: 2, label: 'صرف مستحقات', source: 'workerPayments (الصرف الفعلي بس)',
-    spec: ['مدين: مستحقات العمال / الموظفين / المعدات حسب نوع الشخص (2221 / 2222 / 2223)، أو سلف العمال / الموظفين (1241 / 1242) لو الصرف سلفة', 'دائن: حساب الخزنة (الخزنة الرئيسية لو من غير خزنة)', 'الإضافات المستحقة والخصومات مش حركة نقدية — مالهاش قيد هنا'],
-    keys: ['payroll.workers_payable', 'payroll.employees_payable', 'payroll.equipment_payable', 'advances.workers', 'advances.employees', 'cash.main'],
+    docType: 'worker-payment', version: 3, label: 'صرف مستحقات', source: 'workerPayments (الصرف الفعلي بس)',
+    spec: ['مدين: مستحقات العمال / الموظفين / المعدات حسب نوع الشخص (2221 / 2222 / 2223) = المنصرف + المخصوم من السلفة، أو سلف العمال / الموظفين (1241 / 1242) لو الصرف سلفة',
+      'دائن: سلف العمال / الموظفين (1241 / 1242) باللي اتخصم من السلفة في الدفعة دي بس — وباقي السلفة بيفضل مفتوح', 'دائن: الخزنة أو البنك بالصافي المنصرف (الخزنة الرئيسية لو من غير خزنة)، أو «أوراق الدفع» (2214) لو الدفع بشيك', FEE_SPEC, 'الإضافات المستحقة والخصومات مش حركة نقدية — مالهاش قيد هنا'],
+    keys: ['payroll.workers_payable', 'payroll.employees_payable', 'payroll.equipment_payable', 'advances.workers', 'advances.employees', 'cash.main', 'cheques.payable', 'expense.bank_charges'],
     build: (d, ctx) => {
       if (d.type !== 'pay') return { skip: 'مش صرف فعلي (إضافة مستحقة أو خصم)' };
-      const a = amt(d.amount);
-      if (!pos(a)) return { skip: 'المبلغ صفر' };
+      const a = amt(d.amount), deducted = d.isAdvance ? Money.zero() : amt(d.advanceDeduction);
+      if (!pos(a) && !pos(deducted)) return { skip: 'المبلغ صفر' };
       const tr = ctx.treasuryAccount(d.treasuryId);
       if (!tr) return { skip: 'الخزنة مش مربوطة بحساب' };
-      const pt = s(d.personType) || 'worker';
-      const key = d.isAdvance ? (pt === 'employee' ? 'advances.employees' : 'advances.workers') : pt === 'employee' ? 'payroll.employees_payable' : pt === 'equipment' ? 'payroll.equipment_payable' : 'payroll.workers_payable';
+      const pt = s(d.personType) || 'worker', party = { type: pt, id: s(d.personId || d.workerId) }, what = s(d.payCategory) || 'صرف';
       return { date: s(d.date), description: `صرف ${d.isAdvance ? 'سلفة' : 'مستحقات'} — ${s(d.payCategory) || pt}`, lines: [
-        { key, debit: a, description: s(d.payCategory) || 'صرف', party: { type: pt, id: s(d.personId || d.workerId) } },
-        { accountId: tr, credit: a, description: 'الخزنة' },
+        { key: personAccount(pt, d.isAdvance), debit: a.plus(deducted), description: what, party },
+        ...(pos(deducted) ? [{ key: advanceAccount(pt), credit: deducted, description: 'خصم من السلفة', party }] : []),
+        ...outLines(d, ctx, { accountId: tr }, a, what, party),
       ] };
     },
   },
@@ -277,7 +288,7 @@ export const POSTING_TEMPLATES: Template[] = [
   },
   {
     docType: 'expense-advance', version: 1, label: 'سلفة (مصاريف على شخص)', source: 'expenses (المصاريف المسجّلة على شخص)',
-    spec: ['مدين: سلف العمال / الموظفين (1241 / 1242) — وعليه الشخص كطرف', 'دائن: خزاين المواقع (العُهد) (1212)', 'السلفة بتتقفل في قيد الاستحقاق من قبض الشخص', 'مصروف المعدة أو المصروف اللي مش على شخص مش سلفة — مالوش قيد هنا'],
+    spec: ['مدين: سلف العمال / الموظفين (1241 / 1242) — وعليه الشخص كطرف', 'دائن: خزاين المواقع (العُهد) (1212)', 'السلفة بتفضل مفتوحة على الشخص لحد ما تتخصم من مستحقاته وقت الصرف («خصم من السلفة الآن»)', 'مصروف المعدة أو المصروف اللي مش على شخص مش سلفة — مالوش قيد هنا'],
     keys: ['advances.workers', 'advances.employees', 'cash.sites'],
     build: (d) => {
       const kind = s(d.personKind) || (d.equipmentId ? 'equipment' : '');
@@ -294,24 +305,24 @@ export const POSTING_TEMPLATES: Template[] = [
     },
   },
   {
-    docType: 'client-collection', version: 2, label: 'تحصيل من عميل', source: 'client_collections (التحصيلات المسجّلة)',
+    docType: 'client-collection', version: 3, label: 'تحصيل من عميل', source: 'client_collections (التحصيلات المسجّلة)',
     spec: ['مدين: حساب الخزنة أو البنك المختار في التحصيل. تحصيل قديم من غير خزنة: نقدي ودفعة مقدمة على الخزينة الرئيسية (1211)، وتحويل بنكي على البنوك (1213). والشيك: شيكات تحت التحصيل (1214)', 'دائن: العملاء (حساب مراقبة 1221) بنفس المبلغ — وعليه العميل كطرف',
-      'طريقة «دفعة مقدمة»: الدائن «دفعات مقدمة من العملاء» (2241) بدل العملاء — وعليه العميل كطرف، وبتتخصم بعد كده من المستخلصات', 'التحصيلات القديمة بطريقة «أخرى»: بتتخطّى (مفيش حساب محدد) — تتسجّل بقيد يدوي', 'المبلغ بدقة 6 خانات (HALF_UP)؛ التحصيل الملغي قبل الترحيل مالوش قيد'],
-    keys: ['ar.control', 'ar.advances', 'cash.main', 'bank.current', 'cheques.receivable'],
+      'طريقة «دفعة مقدمة»: الدائن «دفعات مقدمة من العملاء» (2241) بدل العملاء — وعليه العميل كطرف، وبتتخصم بعد كده من المستخلصات', 'التحصيلات القديمة بطريقة «أخرى»: بتتخطّى (مفيش حساب محدد) — تتسجّل بقيد يدوي', 'فرق التحصيل اللي اتقفل: مدين دمغات ورسوم المستخلصات (5164) على المشروع، أو عمولات بنكية (6124)، أو خصم مسموح به (6412)، أو ضريبة خصم من المنبع (1248) — والعميل بيتقفل بالمحصّل + الفرق', 'المبلغ بدقة 6 خانات (HALF_UP)؛ التحصيل الملغي قبل الترحيل مالوش قيد'],
+    keys: COLLECTION_KEYS,
     build: (d, ctx) => collectionLines(d, ctx, 1),
   },
   {
-    docType: 'client-collection-reversal', version: 2, label: 'عكس تحصيل عميل ملغي', source: 'client_collections (الملغي بعد ما اترحّل)',
-    spec: ['عكس قيد التحصيل المرحّل: مدين العملاء (1221) أو الدفعات المقدمة (2241) وعليه العميل، ودائن نفس الخزنة أو البنك بنفس المبلغ', 'بتاريخ الإلغاء — القيد الأصلي ما بيتعدّلش ولا بيتمسح (عكس مش تعديل)'],
-    keys: ['ar.control', 'ar.advances', 'cash.main', 'bank.current', 'cheques.receivable'],
+    docType: 'client-collection-reversal', version: 3, label: 'عكس تحصيل عميل ملغي', source: 'client_collections (الملغي بعد ما اترحّل)',
+    spec: ['عكس قيد التحصيل المرحّل: مدين العملاء (1221) أو الدفعات المقدمة (2241) وعليه العميل، ودائن نفس الخزنة أو البنك بنفس المبلغ، ودائن حساب فرق التحصيل لو كان متقفل', 'بتاريخ الإلغاء — القيد الأصلي ما بيتعدّلش ولا بيتمسح (عكس مش تعديل)'],
+    keys: COLLECTION_KEYS,
     build: (d, ctx) => collectionLines(d, ctx, -1),
   },
   {
-    docType: 'labor-accrual', version: 3, label: 'استحقاق أجور العمالة والموظفين', source: 'المستحقات (لكل شخص ولكل شهر) — نفس محرك شاشة المستحقات',
-    spec: ['مدين: أجور العمال (5121) بمركز تكلفة كل مشروع حسب أجر أيامه فيه (العمال والسواقين والمشرفين)، أو رواتب الموظفين الإداريين (5211) على الإدارة العامة',
-      'مدين: البدلات والمكافآت المستحقة على الإدارة العامة', 'دائن: نفس حساب التكلفة بالخصومات (تخفيض)', 'دائن: سلف العمال / الموظفين (1241 / 1242) بالمصاريف على الشخص (قفل السلفة) — التكلفة بتفضل أجر الأيام كامل',
-      'دائن: مستحقات العمال / الموظفين (2221 / 2222) بالصافي — وعليه الشخص كطرف', 'الشهر بيتولّد بعد ما يخلص (قيد واحد لكل شخص في الشهر)'],
-    keys: ['cost.labor', 'expense.admin_salaries', 'payroll.workers_payable', 'payroll.employees_payable', 'advances.workers', 'advances.employees'],
+    docType: 'labor-accrual', version: 4, label: 'استحقاق أجور العمالة والموظفين', source: 'المستحقات (لكل شخص ولكل شهر) — نفس محرك شاشة المستحقات',
+    spec: ['مدين: أجور العمال (5121) للعامل، ورواتب المشرفين والفنيين في المواقع (5122) للمشرف والسائق، بمركز تكلفة كل مشروع حسب أجر أيامه فيه؛ ورواتب الموظفين الإداريين (6111) للموظف على الإدارة العامة',
+      'مدين: البدلات والمكافآت المستحقة على الإدارة العامة', 'دائن: نفس حساب التكلفة بالخصومات (تخفيض)',
+      'دائن: مستحقات العمال / الموظفين (2221 / 2222) بالمستحق كله قبل السلفة — وعليه الشخص كطرف. السلفة بتفضل مفتوحة على حسابها (1241 / 1242) وبتتقفل وقت الصرف باللي اتخصم بس', 'الشهر بيتولّد بعد ما يخلص (قيد واحد لكل شخص في الشهر)'],
+    keys: ['cost.labor', 'cost.site_staff', 'expense.admin_salaries', 'payroll.workers_payable', 'payroll.employees_payable'],
     build: (d, ctx) => accrualLines(d, ctx),
   },
   {
@@ -348,23 +359,23 @@ export const POSTING_TEMPLATES: Template[] = [
     build: (d, ctx) => subcontractLines(d, ctx, -1),
   },
   {
-    docType: 'subcontractor-payment', version: 3, label: 'دفعة مقاول باطن', source: 'subcontractor_payments (السارية)',
-    spec: ['سداد: مدين مقاولي الباطن (2212) / دائن حساب الخزنة', 'رد محتجز: مدين محتجزات مقاولي الباطن (2213) / دائن حساب الخزنة', 'الدفع بشيك: الدائن «أوراق الدفع» (2214) بدل البنك لحد ما البنك يصرف الشيك'],
+    docType: 'subcontractor-payment', version: 4, label: 'دفعة مقاول باطن', source: 'subcontractor_payments (السارية)',
+    spec: ['سداد: مدين مقاولي الباطن (2212) / دائن حساب الخزنة', 'رد محتجز: مدين محتجزات مقاولي الباطن (2213) / دائن حساب الخزنة', 'الدفع بشيك: الدائن «أوراق الدفع» (2214) بدل البنك لحد ما البنك يصرف الشيك', FEE_SPEC],
     keys: SUB_PAY_KEYS,
     build: (d, ctx) => subPaymentLines(d, ctx, 1),
   },
   {
-    docType: 'subcontractor-payment-reversal', version: 3, label: 'عكس دفعة مقاول باطن ملغاة', source: 'subcontractor_payments (الملغاة بعد ما اترحّلت)',
+    docType: 'subcontractor-payment-reversal', version: 4, label: 'عكس دفعة مقاول باطن ملغاة', source: 'subcontractor_payments (الملغاة بعد ما اترحّلت)',
     spec: ['عكس قيد الدفعة المرحّل بتاريخ الإلغاء — القيد الأصلي ما بيتعدّلش'],
     keys: SUB_PAY_KEYS,
     build: (d, ctx) => subPaymentLines(d, ctx, -1),
   },
   {
-    docType: 'cheque-settlement', version: 2, label: 'إشعار شيكات (تحصيل/صرف أو ارتداد)', source: 'cheque_settlements (الإشعارات المسجّلة)',
+    docType: 'cheque-settlement', version: 3, label: 'إشعار شيكات (تحصيل/صرف أو ارتداد)', source: 'cheque_settlements (الإشعارات المسجّلة)',
     spec: ['وارد اتحصّل: مدين حساب البنك المختار / دائن شيكات تحت التحصيل (1214)', 'وارد ارتد: مدين العملاء (1221) وعليه العميل / دائن شيكات تحت التحصيل (1214)',
-      'صادر اتصرف: مدين أوراق الدفع (2214) / دائن حساب البنك', 'صادر ارتد: مدين أوراق الدفع (2214) / دائن الموردين (2211) أو مقاولي الباطن (2212) أو محتجزاتهم (2213) — رجوع التزام الطرف',
+      'صادر اتصرف: مدين أوراق الدفع (2214) / دائن حساب البنك', 'صادر ارتد: مدين أوراق الدفع (2214) / دائن نفس الحساب اللي الدفعة قفلته — الموردين (2211)، ومقاولي الباطن (2212) أو محتجزاتهم (2213)، ومستحقات الأشخاص والمعدات (2221 / 2222 / 2223) أو سلفهم (1241 / 1242)، ودائنو شراء الأصول (2216)، والتزام المصروف الآجل',
       'الإشعار مالوش حذف: الملغي قبل ما يتولّد له قيد مالوش أثر، وبعد الترحيل التصحيح بقيد عكسي'],
-    keys: ['cheques.receivable', 'cheques.payable', 'ar.control', 'ap.control', 'ap.subcontractors', 'ap.retention', 'cash.main'],
+    keys: ['cheques.receivable', 'cheques.payable', 'ar.control', 'ap.control', 'ap.subcontractors', 'ap.retention', 'ap.assets', 'payroll.workers_payable', 'payroll.employees_payable', 'payroll.equipment_payable', 'advances.workers', 'advances.employees', 'cash.main'],
     build: (d, ctx) => chequeLines(d, ctx),
   },
   {
@@ -484,15 +495,14 @@ export const POSTING_TEMPLATES: Template[] = [
   EXPENSE_PAYMENT_TEMPLATE,
   ...ASSET_TEMPLATES,
 ];
+/** حساب التكلفة لكل نوع شخص: المشرف والسائق على 5122، والعامل على 5121، والموظف على 6111 */
+const ACCRUAL_COST: Record<string, string> = { worker: 'cost.labor', driver: 'cost.site_staff', supervisor: 'cost.site_staff', employee: 'expense.admin_salaries' };
 /** سطور الاستحقاق من مستند الاستحقاق (accruals.ts) */
 function accrualLines(d: J, ctx: PostCtx): Built | { skip: string } {
   const net = d.net as Money, base = d.base as Money, extras = d.extras as Money, ded = d.deductions as Money;
   const advances = d.kind === 'equipment' ? Money.zero() : (d.advances as Money | undefined) ?? Money.zero();
   const available = net.plus(advances);
   if (!pos(available)) return { skip: 'الصافي صفر أو سالب (الخصومات أكبر من المستحق)' };
-  // السلفة بتتقفل في حدود المستحق؛ الزيادة بتفضل على حساب السلف
-  const closed = advances.minus(available).isNegative() ? advances : available;
-  const payable = available.minus(closed);
   const party = { type: String(d.kind), id: String(d.personId) };
   const label = `استحقاق ${d.month} — ${d.name}`;
   if (d.kind === 'equipment') {
@@ -502,7 +512,7 @@ function accrualLines(d: J, ctx: PostCtx): Built | { skip: string } {
     ] };
   }
   const emp = d.kind === 'employee';
-  const costKey = emp ? 'expense.admin_salaries' : 'cost.labor';
+  const costKey = ACCRUAL_COST[String(d.kind)];
   const lines: TLine[] = [];
   if (emp) { if (pos(base)) lines.push({ key: costKey, cc: ctx.adminCc, debit: base, description: 'الراتب' }); }
   else {
@@ -526,8 +536,8 @@ function accrualLines(d: J, ctx: PostCtx): Built | { skip: string } {
   if (pos(bonus)) lines.push({ key: costKey, cc: ctx.adminCc, debit: bonus, description: 'بدلات ومكافآت مستحقة' });
   const penalties = ded.minus(advances);
   if (pos(penalties)) lines.push({ key: costKey, cc: ctx.adminCc, credit: penalties, description: 'خصومات على الشخص' });
-  if (pos(closed)) lines.push({ key: emp ? 'advances.employees' : 'advances.workers', credit: closed, description: 'قفل سلف الشهر', party });
-  if (pos(payable)) lines.push({ key: emp ? 'payroll.employees_payable' : 'payroll.workers_payable', credit: payable, description: label, party });
+  // v4: المستحق كله قبل السلفة — السلفة بتتخصم وقت الصرف بالمبلغ المختار (worker-payment)
+  lines.push({ key: personAccount(String(d.kind), false), credit: available, description: label, party });
   return { date: d.date, description: label, lines };
 }
 export const templateOf = (docType: string) => POSTING_TEMPLATES.find((t) => t.docType === docType) || null;

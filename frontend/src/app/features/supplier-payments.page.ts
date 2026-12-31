@@ -8,6 +8,7 @@ import { firstValueFrom } from 'rxjs';
 import { legacyFmt, fmtDate, plain } from '../core/legacy-format';
 import { journalLabel, JournalState, loadJournalStates } from '../core/journal-status';
 
+import { payExtra } from '../core/pay-check';
 import { errorMessage, SessionService } from '../core/session.service';
 import { LegacyToast } from './legacy-toast';
 import { RecordFilesComponent } from './record-files.component';
@@ -19,7 +20,7 @@ import { PayStart, PayWindowComponent } from './pay-window.component';
 interface Pay {
   id: string; rev: number; paymentNo?: number; internalNo?: string; supplierId: string; supplierName: string; date: string; amount: number; method?: string; direction?: string;
   invoiceId?: string; invoiceNo: string; batchId?: string; transferRef?: string; chequeBank?: string; chequeDue?: string; notes?: string; extraFields?: { label: string; value: string }[] | Record<string, unknown>; attachments?: { name?: string }[];
-  unclassified: boolean; batch?: Pay[];
+  unclassified: boolean; batch?: Pay[]; chequeBounced?: string; bankFee?: string;
 }
 interface Sup { id: string; name: string; taxId: string; commercialReg: string }
 interface OpenInv { id: string; invoiceNo: string; date: string; remaining: string; checked?: boolean; amount?: string }
@@ -81,7 +82,7 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
             <td>{{ fmtDate(p.date) || '-' }}</td>
             <td>{{ p.supplierName || '—' }}</td>
             <td>{{ dirLabel(p) }}@if (p.unclassified) { <span class="pill" style="background:#b45309;color:#fff;font-size:10px;" title="من غير اتجاه — مابتدخلش الرصيد (B-53)">غير مصنّفة</span> }</td>
-            <td>{{ p.method || '-' }}</td>
+            <td><div>{{ p.method || '-' }}@if (payExtra(p); as t) { <div class="sp-extra" style="font-size:11px;color:var(--ink-soft);">{{ t }}</div> }</div></td>
             <td>{{ p.invoiceId ? p.invoiceNo : 'دفعة عامة' }}</td>
             <td>{{ refBits(p) || '-' }}</td>
             <td>{{ p.notes || '-' }}</td>
@@ -175,7 +176,7 @@ const EMPTY = { q: '', year: '', month: '', from: '', to: '', supplierId: '', me
             <div class="info-field"><label>التاريخ</label><div style="font-weight:800;">{{ fmtDate(p.date) || '-' }}</div></div>
             <div class="info-field"><label>المورد</label><div>{{ p.supplierName || '—' }}</div></div>
             <div class="info-field"><label>نوع الحركة</label><div style="font-weight:800;">{{ dirLabel(p) }}@if (p.unclassified) { <span class="pill" style="background:#b45309;color:#fff;font-size:10px;">غير مصنّفة</span> }</div></div>
-            <div class="info-field"><label>طريقة الدفع</label><div>{{ p.method || '-' }}</div></div>
+            <div class="info-field"><label>طريقة الدفع</label><div>{{ p.method || '-' }}{{ payExtra(p) ? ' — ' + payExtra(p) : '' }}</div></div>
             <div class="info-field"><label>المبلغ</label><div class="amount-cell payment" style="font-size:18px;font-weight:900;">{{ fmt(p.amount) }}</div></div>
             <div class="info-field"><label>الفاتورة المرتبطة</label><div>{{ p.invoiceId ? p.invoiceNo : 'دفعة عامة (غير مرتبطة بفاتورة)' }}</div></div>
             <div class="info-field"><label>رقم التحويل</label><div>{{ p.transferRef || '-' }}</div></div>
@@ -229,7 +230,7 @@ export class SupplierPaymentsPage implements OnInit {
   sup = () => this.suppliers().find((s) => s.id === this.e['supplierId']);
   pad = (n: number) => String(n).padStart(2, '0');
   fmt = (n: unknown) => legacyFmt(n);
-  fmtDate = (v: string) => fmtDate(v);
+  fmtDate = (v: string) => fmtDate(v); payExtra = payExtra;
   /** paymentDirectionLabel: الفاضي بيتعرض «دائن» زي القديم، ومعاه شارة «غير مصنّفة» */
   dirLabel = (p: Pay) => (p.direction === 'collect' ? 'مدين — عليه لنا' : 'دائن — علينا له');
   extraText = (p: Pay) => (Array.isArray(p.extraFields) ? p.extraFields.filter((x) => x && x.value).map((x) => `${x.label}: ${x.value}`).join(' | ') : '');

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
+import { stands } from './cheque-sql';
 
 export interface CreditAsset { id: string; code: string; name: string; supplier_id: string; project_id: string | null; date: string; cost: string }
 export interface AssetPaid { asset_id: string | null; supplier_id: string; paid: string; pending: string; before_opening: string }
@@ -15,11 +16,11 @@ export class AssetPayablesRepository {
     return this.m(em).query(`SELECT id::text AS id, code, name, supplier_id, project_id, acquire_date::text AS date, cost::text AS cost FROM fixed_assets
       WHERE fund = 'credit' AND status IN ('نشط', 'مستبعد', 'مباع') AND acquire_date <= $1::date ORDER BY acquire_date, code`, [asOf]);
   }
-  /** المعتمد لحد التاريخ، والمنتظر الاعتماد (أياً كان تاريخه)، واللي قبل الأرصدة الافتتاحية */
+  /** المعتمد لحد التاريخ (من غير اللي شيكه ارتدّ لحد نفس التاريخ)، والمنتظر الاعتماد (أياً كان تاريخه)، واللي قبل الأرصدة الافتتاحية */
   payments(asOf: string, od: string | null, em?: EntityManager): Promise<AssetPaid[]> {
-    return this.m(em).query(`SELECT asset_id::text AS asset_id, supplier_id, coalesce(sum(amount) FILTER (WHERE status = 'معتمد' AND pay_date <= $1::date), 0)::text AS paid,
-        coalesce(sum(amount) FILTER (WHERE status = 'بانتظار الاعتماد'), 0)::text AS pending, coalesce(sum(amount) FILTER (WHERE status = 'معتمد' AND pay_date < $2::date), 0)::text AS before_opening
-      FROM asset_payments WHERE status IN ('معتمد', 'بانتظار الاعتماد') GROUP BY 1, 2`, [asOf, od]);
+    return this.m(em).query(`SELECT p.asset_id::text AS asset_id, p.supplier_id, coalesce(sum(p.amount) FILTER (WHERE p.status = 'معتمد' AND p.pay_date <= $1::date AND ${stands('asset-payment', 'p.id', '$1')}), 0)::text AS paid,
+        coalesce(sum(p.amount) FILTER (WHERE p.status = 'بانتظار الاعتماد'), 0)::text AS pending, coalesce(sum(p.amount) FILTER (WHERE p.status = 'معتمد' AND p.pay_date < $2::date), 0)::text AS before_opening
+      FROM asset_payments p WHERE p.status IN ('معتمد', 'بانتظار الاعتماد') GROUP BY 1, 2`, [asOf, od]);
   }
   /** رصيد كل مورد على 2216 من القيد الافتتاحي (دائن موجب)، ومن القيود اليدوية والسندات (مدين موجب = سداد من برّه المستندات) */
   ledger(asOf: string, em?: EntityManager): Promise<{ supplier_id: string; opening: string; manual: string }[]> {

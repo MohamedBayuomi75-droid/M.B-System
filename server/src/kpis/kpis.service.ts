@@ -247,7 +247,7 @@ export class KpisService {
         supplierId: id, name: name || (id ? id : 'من غير مورد'),
         balance: bal ? m2(b?.balance ?? 0) : null, legacyBalance: bal ? m2(b?.legacyBalance ?? 0) : null, differs: bal ? !!b?.differs : null, lastActivity: b?.lastActivity || '',
         aging, openTotal: open ? sum2(o.map((r) => r.remaining)) : null, openInvoices: open ? o.length : null, oldestDays: open && o.length ? Math.max(...o.map(age)) : null,
-        invoices: inv ? iv.length : null, invoicesNet: inv ? m2(invoiceTotals(iv as never[]).net) : null, payments: pay ? py.length : null, paid: pay ? sum2(py.map((x) => x.amount)) : null,
+        invoices: inv ? iv.length : null, invoicesNet: inv ? m2(invoiceTotals(iv as never[]).net) : null, payments: pay ? py.length : null, paid: pay ? sum2(py.filter((x) => !x.chequeBounced).map((x) => x.amount)) : null,
       };
     }).filter((r) => r.supplierId || r.openInvoices || r.invoices).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
     return {

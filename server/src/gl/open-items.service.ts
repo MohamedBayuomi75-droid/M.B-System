@@ -105,11 +105,12 @@ export class OpenItemsService {
     const inv = of(invs), pay = of(pays);
     return sups.flatMap((sp) => {
       const invoices = inv.get(sp.id) ?? [], payments = pay.get(sp.id) ?? [];
-      const closing = Money.of(statementF05({ ...sp.data, id: sp.id }, invoices, payments).closing);
+      const closing = Money.of(statementF05({ ...sp.data, id: sp.id }, invoices, payments, '', upTo).closing);
       if (closing.cmp('0') <= 0) return [];
       const base = { partyId: sp.id, partyName: s(sp.data.name) || sp.id, kind: 'supplier', kindLabel: LABELS.supplier };
       const docs: Doc[] = invoices.filter((i) => !i.isReturn && !i.cancelled).map((i) => {
-        const linked = payments.filter((p) => p.invoiceId === i.id && p.direction === 'pay').map((p) => Money.of(String(p.amount || 0)));
+        // الشيك المرتد لحد التاريخ ده مش سداد: الفاتورة رجعت مفتوحة
+        const linked = payments.filter((p) => p.invoiceId === i.id && p.direction === 'pay' && !(p.chequeBounced && s(p.chequeBounced) <= upTo)).map((p) => Money.of(String(p.amount || 0)));
         const returns = invoices.filter((r) => r.isReturn && r.linkedInvoiceId === i.id).map((r) => Money.of(String(r.netInvoice || 0)));
         const open = Money.of(String(i.netInvoice ?? i.totalInvoice ?? 0)).minus(Money.sum([...linked, ...returns].map((x) => x.toFixed())));
         return { ...base, projectId: null as string | null, ref: s(i.invoiceNo) || i.id, date: s(i.date), dueDate: s(i.dueDate) || null, amount: open.toFixed(), action: { type: 'supplier-payment', supplierId: sp.id, invoiceId: s(i.id) } };

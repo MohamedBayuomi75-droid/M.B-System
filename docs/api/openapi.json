@@ -280,14 +280,36 @@
       "description": "الأصل اللي بيتسدد (أو supplierId للرصيد الافتتاحي على 2216)",
       "type": "string"
      },
+     "bankFee": {
+      "description": "عمولة التحويل البنكي — بتخرج من نفس البنك فوق المبلغ",
+      "example": "15.00",
+      "type": "string"
+     },
+     "chequeBank": {
+      "description": "شيك: البنك المسحوب عليه",
+      "type": "string"
+     },
+     "chequeDue": {
+      "description": "شيك: تاريخ الاستحقاق",
+      "type": "string"
+     },
      "date": {
+      "type": "string"
+     },
+     "method": {
+      "description": "من غيره: حسب الخزنة المختارة. الشيك رقمه في reference، وبيخرج من البنك لما يتصرف",
+      "enum": [
+       "نقدي",
+       "تحويل بنكي",
+       "شيك"
+      ],
       "type": "string"
      },
      "notes": {
       "type": "string"
      },
      "reference": {
-      "description": "رقم التحويل أو الإيصال",
+      "description": "رقم التحويل أو الإيصال أو الشيك",
       "type": "string"
      },
      "supplierId": {
@@ -918,7 +940,10 @@
       "enum": [
        "client-collection",
        "supplier-payment",
-       "subcontractor-payment"
+       "subcontractor-payment",
+       "worker-payment",
+       "asset-payment",
+       "expense-payment"
       ],
       "type": "string"
      }
@@ -1782,6 +1807,21 @@
      "customerId": {
       "type": "string"
      },
+     "difference": {
+      "description": "الفرق اللي ظاهر في الشاشة (المتبقي ناقص المبلغ) — بيترفض لو المتبقي اتغيّر",
+      "example": "50.00",
+      "type": "string"
+     },
+     "differenceKind": {
+      "description": "إقفال باقي المستند كله على حساب واحد من القايمة (من غيرها التحصيل جزئي)",
+      "enum": [
+       "stamps",
+       "bank",
+       "discount",
+       "withholding"
+      ],
+      "type": "string"
+     },
      "method": {
       "enum": [
        "تحويل بنكي",
@@ -2370,6 +2410,11 @@
       "example": "1000.000000",
       "type": "string"
      },
+     "bankFee": {
+      "description": "عمولة التحويل البنكي — بتخرج من نفس البنك فوق المبلغ",
+      "example": "15.00",
+      "type": "string"
+     },
      "chequeBank": {
       "description": "شيك: البنك المسحوب عليه",
       "type": "string"
@@ -2655,6 +2700,11 @@
     "properties": {
      "amount": {
       "example": "1000.000000",
+      "type": "string"
+     },
+     "bankFee": {
+      "description": "عمولة التحويل البنكي — بتخرج من نفس البنك فوق المبلغ",
+      "example": "15.00",
       "type": "string"
      },
      "chequeBank": {
@@ -4463,6 +4513,28 @@
       "description": "نص عشري موجب — مايعديش المتبقي",
       "type": "string"
      },
+     "bankFee": {
+      "description": "عمولة التحويل البنكي — بتخرج من نفس البنك فوق المبلغ",
+      "example": "15.00",
+      "type": "string"
+     },
+     "chequeBank": {
+      "description": "شيك: البنك المسحوب عليه",
+      "type": "string"
+     },
+     "chequeDue": {
+      "description": "شيك: تاريخ الاستحقاق",
+      "type": "string"
+     },
+     "method": {
+      "description": "من غيره: حسب payMethod. الشيك بـ payMethod = bank ورقمه في reference، وبيخرج من البنك لما يتصرف",
+      "enum": [
+       "نقدي",
+       "تحويل بنكي",
+       "شيك"
+      ],
+      "type": "string"
+     },
      "notes": {
       "type": "string"
      },
@@ -4483,6 +4555,7 @@
       "type": "string"
      },
      "reference": {
+      "description": "رقم التحويل أو الإيصال أو الشيك",
       "type": "string"
      }
     },
@@ -5678,6 +5751,19 @@
       "description": "موافقة على تسجيل الزيادة عن الباقي سلفة (DEC-0132)",
       "type": "boolean"
      },
+     "bankFee": {
+      "description": "عمولة التحويل البنكي للعملية كلها — بتخرج من نفس البنك فوق المبلغ",
+      "example": "15.00",
+      "type": "string"
+     },
+     "chequeBank": {
+      "description": "شيك: البنك المسحوب عليه",
+      "type": "string"
+     },
+     "chequeDue": {
+      "description": "شيك: تاريخ الاستحقاق",
+      "type": "string"
+     },
      "date": {
       "description": "تاريخ الدفع",
       "example": "2027-01-03",
@@ -5689,6 +5775,15 @@
       },
       "type": "array"
      },
+     "method": {
+      "description": "من غيره: حسب الخزنة المختارة. الشيك لشخص واحد، ورقمه في reference، وبيخرج من البنك لما يتصرف",
+      "enum": [
+       "نقدي",
+       "تحويل بنكي",
+       "شيك"
+      ],
+      "type": "string"
+     },
      "month": {
       "description": "الشهر اللي الدفع محسوب عليه",
       "example": "2026-12",
@@ -5698,7 +5793,7 @@
       "type": "string"
      },
      "reference": {
-      "description": "رقم التحويل أو الإيصال",
+      "description": "رقم التحويل أو الإيصال أو الشيك",
       "type": "string"
      },
      "treasuryId": {
@@ -5724,8 +5819,13 @@
    "PayManyItemDto": {
     "properties": {
      "amount": {
-      "description": "بالقرش (خانتين)",
+      "description": "بالقرش (خانتين). صفر مسموح لو فيه خصم من السلفة بس",
       "example": "1500.50",
+      "type": "string"
+     },
+     "deduct": {
+      "description": "خصم من السلفة المفتوحة مع الدفعة دي. من غيره: كل المتاح خصمه، و0 = السلفة تفضل زي ما هي",
+      "example": "500.00",
       "type": "string"
      },
      "personId": {
@@ -12840,6 +12940,43 @@
      }
     ],
     "summary": "تحصيل جديد — CR-سنة-nnnnn بدون فجوات، Idempotency-Key إلزامي",
+    "tags": [
+     "v1 client collections"
+    ]
+   }
+  },
+  "/api/v1/client-collections/closing": {
+   "get": {
+    "operationId": "ClientCollectionsController_closing",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "certificateId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "revenueInvoiceId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "مستند قبل التحصيل: المتبقي، وضريبة الخصم اللي اتخصمت فيه، والحسابات المسموحة لإقفال الفرق",
     "tags": [
      "v1 client collections"
     ]

@@ -6,6 +6,8 @@ import { AssetPayablesService } from '../gl/asset-payables.service';
 import { AutoPostingService } from '../gl/auto-posting.service';
 import { FundsService } from '../gl/funds.service';
 import { GlService } from '../gl/gl.service';
+import { CHEQUE } from '../gl/payment-lines';
+import { paymentTerms } from '../gl/payment-terms';
 import { NumberingService } from '../numbering/numbering.service';
 import { PartyActiveService } from '../party-status/party-active.service';
 import { assertDecider, bad, can, conflict, forbid, notFound, reasonOf, scoped } from './fixed-assets.common';
@@ -24,7 +26,7 @@ export class AssetPaymentsService {
   private view(u: AuthUser, p: PaymentRow, names: Map<string, string>) {
     const decide = p.status === PENDING && p.created_by !== u.id;
     return { id: p.id, code: p.code, assetId: p.asset_id, assetCode: p.asset_code, assetName: p.asset_name ?? 'رصيد افتتاحي', supplierId: p.supplier_id, supplierName: p.supplier_name, date: p.pay_date, amount: p.amount, treasuryId: p.treasury_id, treasuryName: p.treasury_name,
-      reference: p.reference, notes: p.notes, status: p.status, rev: p.rev, journal: p.journal, rejectReason: p.reject_reason, cancelReason: p.cancel_reason, createdBy: names.get(p.created_by) ?? '', approvedBy: names.get(p.approved_by ?? '') ?? '',
+      method: p.method, reference: p.reference, chequeBank: p.cheque_bank, chequeDue: p.cheque_due, bankFee: p.bank_fee, bouncedOn: p.bounced_on, notes: p.notes, status: p.status, rev: p.rev, journal: p.journal, rejectReason: p.reject_reason, cancelReason: p.cancel_reason, createdBy: names.get(p.created_by) ?? '', approvedBy: names.get(p.approved_by ?? '') ?? '',
       can: { approve: decide && !!u.docActions?.approve, reject: decide && !!u.docActions?.reject, cancel: can(u, 'edit') && (p.status === PENDING || (p.status === APPROVED && !!u.docActions?.cancel)) } };
   }
   private async views(u: AuthUser, rows: PaymentRow[]) {
@@ -37,13 +39,26 @@ export class AssetPaymentsService {
   }
   async ofAsset(u: AuthUser, assetId: string) { return this.views(u, await this.repo.payments(assetId)); }
 
-  /** المورد شغّال، والمبلغ مايعدّيش المتبقي (بعد السدادات المنتظرة)، والخزنة فيها المبلغ، والفترة مفتوحة وبعد الافتتاحي */
-  private async check(em: Tx, p: { supplier_id: string; asset_id: string | null; pay_date: string; treasury_id: string }, amount: Money, waiting: boolean) {
+  /** المورد شغّال، والمبلغ مايعدّيش المتبقي (بعد السدادات المنتظرة)، والخزنة فيها المبلغ وعمولته (الشيك بيخرج من البنك لما يتصرف)، والفترة مفتوحة وبعد الافتتاحي */
+  private async check(em: Tx, p: { supplier_id: string; asset_id: string | null; pay_date: string; treasury_id: string; method: string | null }, amount: Money, fee: Money, waiting: boolean) {
     await this.partyActive.assertActive('supplier', p.supplier_id);
     await this.auto.assertPeriodOpen(em, DOC, p.pay_date);
     const open = await this.payables.one(p.supplier_id, p.asset_id, em), left = Money.of((waiting ? open?.available : open?.remaining) ?? '0');
     if (amount.cmp(left) > 0) throw bad(left.isZero() ? 'مفيش متبقي للسداد — الالتزام اتسدّد أو عليه سداد بانتظار الاعتماد' : `المبلغ أكبر من المتبقي (${left.toFixed(2)})`, 'OVERPAY');
-    await this.funds.assertTreasury(em, p.treasury_id, amount);
+    if (p.method !== CHEQUE) await this.funds.assertTreasury(em, p.treasury_id, amount.plus(fee));
+  }
+  /** شيكات سداد ارتدّت: المتبقي اللي رجع على الأصل (أو على الافتتاحي) لسه يكفيها؟ */
+  async stillOwed(em: Tx, ids: string[]): Promise<boolean> {
+    await this.repo.lock(em);
+    const need = new Map<string, { supplier: string; asset: string | null; amount: Money }>();
+    for (const id of ids) {
+      const p = await this.repo.payment(id, em);
+      if (!p) continue;
+      const key = `${p.supplier_id}|${p.asset_id ?? ''}`, was = need.get(key);
+      need.set(key, { supplier: p.supplier_id, asset: p.asset_id, amount: (was?.amount ?? Money.zero()).plus(p.amount) });
+    }
+    for (const n of need.values()) if (Money.of((await this.payables.one(n.supplier, n.asset, em))?.remaining ?? '0').cmp(n.amount) < 0) return false;
+    return true;
   }
   async create(u: AuthUser, dto: AssetPaymentDto) {
     const amount = Money.of(dto.amount).round();
@@ -59,10 +74,12 @@ export class AssetPaymentsService {
       if (a && dto.date < a.acquire_date) throw bad('تاريخ السداد قبل تاريخ الشراء', 'BAD_DATES');
       const treasury = await this.gl.resolveTreasury(dto.treasuryId);
       if (!treasury) throw bad('عرّف خزنة أو بنك الأول من شاشة الخزنة والبنوك', 'TREASURY_REQUIRED');
-      const row = { asset_id: a?.id ?? null, supplier_id: a?.supplier_id ?? dto.supplierId!, pay_date: dto.date, treasury_id: treasury };
-      await this.check(em, row, amount, true);
+      const no = dto.reference?.trim() || null, { cheque, fee } = paymentTerms({ method: dto.method, kind: await this.gl.treasuryKind(treasury), chequeNo: no ?? '', bankFee: dto.bankFee });
+      if (cheque) await this.funds.assertChequeFree(em, { treasuryId: treasury }, no!);
+      const row = { asset_id: a?.id ?? null, supplier_id: a?.supplier_id ?? dto.supplierId!, pay_date: dto.date, treasury_id: treasury, method: dto.method ?? null };
+      await this.check(em, row, amount, fee, true);
       const pid = await this.repo.newId(em), y = dto.date.slice(0, 4), code = `AP-${y}-${String(await this.numbering.issue(em, `asset-payment:${y}`, DOC, pid, u.id)).padStart(5, '0')}`;
-      await this.repo.insert(em, 'asset_payments', { id: pid, code, ...row, amount: amount.toFixed(), reference: dto.reference?.trim() || null, notes: dto.notes?.trim() || null, created_by: u.id });
+      await this.repo.insert(em, 'asset_payments', { id: pid, code, ...row, amount: amount.toFixed(), bank_fee: fee.toFixed(), reference: no, cheque_bank: cheque ? dto.chequeBank?.trim() || null : null, cheque_due: cheque ? dto.chequeDue || null : null, notes: dto.notes?.trim() || null, created_by: u.id });
       await this.event(em, 'created', { id: pid, code, asset_id: row.asset_id }, u, { amount: amount.toFixed(), supplierId: row.supplier_id });
       return pid;
     });
@@ -82,7 +99,7 @@ export class AssetPaymentsService {
     await this.tx.run(async (em) => {
       const p = await this.must(u, id, em);
       assertDecider(u, p, dto.rev, 'يعتمد');
-      await this.check(em, p, Money.of(p.amount), false);
+      await this.check(em, p, Money.of(p.amount), Money.of(p.bank_fee), false);
       await this.repo.update(em, 'asset_payments', id, { status: APPROVED, approved_by: u.id, approved_at: new Date().toISOString() });
       await this.event(em, 'approved', p, u, { by: u.id });
       await this.auto.post(em, DOC, id, u);
@@ -108,6 +125,7 @@ export class AssetPaymentsService {
       if (p.status === APPROVED) {
         if (!u.docActions?.cancel) throw forbid('إلغاء سداد معتمد محتاج صلاحية «إلغاء»');
         await this.auto.assertNotInOpening(em, p.pay_date);
+        await this.auto.assertNoChequeNotice(em, DOC, id);
       }
       await this.close(em, u, p, CANCELLED, { cancel_reason: reason }, reason);
       await this.auto.reverse(em, DOC, id, u, reason);

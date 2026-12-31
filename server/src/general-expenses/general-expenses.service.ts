@@ -16,6 +16,8 @@ import type { J } from '../gl/gl-rules';
 import type { PostCtx } from '../gl/posting-templates';
 import { NumberingService } from '../numbering/numbering.service';
 import { FundsService } from '../gl/funds.service';
+import { CHEQUE } from '../gl/payment-lines';
+import { paymentTerms } from '../gl/payment-terms';
 import { PartyActiveService } from '../party-status/party-active.service';
 import { GxActionDto, GxApprovalLimitDto, GxBaseDto, GxListQuery, GxPayCancelDto, GxPayDto, GxTreeQuery, UpdateGxDto } from './general-expenses.dto';
 import { GeneralExpensesExtrasRepository } from './general-expenses-extras.repository';
@@ -438,9 +440,21 @@ export class GeneralExpensesService {
     const remaining = Money.of(row.total).minus(paid);
     return {
       paid: Money.of(paid).toFixed(), remaining: remaining.toFixed(), settled: remaining.isZero(), canPay: v.status === GX_STATUS.approved && remaining.cmp('0') > 0,
-      rows: list.map((p) => ({ id: p.id, code: p.code, payDate: p.pay_date_s, amount: money(p.amount), payMethod: p.pay_method, payMethodLabel: PAY_METHODS.find((m) => m.code === p.pay_method)?.label ?? p.pay_method, reference: p.reference, status: p.status, cancelReason: p.cancel_reason,
+      rows: list.map((p) => ({ id: p.id, code: p.code, payDate: p.pay_date_s, amount: money(p.amount), payMethod: p.pay_method, payMethodLabel: p.method === CHEQUE ? CHEQUE : PAY_METHODS.find((m) => m.code === p.pay_method)?.label ?? p.pay_method,
+        method: p.method, reference: p.reference, chequeBank: p.cheque_bank, chequeDue: p.cheque_due_s, bankFee: money(p.bank_fee), bouncedOn: p.bounced_on, status: p.status, cancelReason: p.cancel_reason,
         journal: p.journal ? { number: p.journal.number, status: p.journal.status } : null, rev: p.row_version })),
     };
+  }
+
+  /** شيكات سداد ارتدّت: المصروف لسه ساري والمتبقي عليه يكفيها؟ */
+  async stillOwed(em: EntityManager, ids: string[]): Promise<boolean> {
+    const need = new Map<string, Money>();
+    for (const id of ids) { const p = await this.repo.payment(id, em); if (p) need.set(p.expense_id, (need.get(p.expense_id) ?? Money.zero()).plus(money(p.amount))); }
+    for (const [id, amount] of need) {
+      const r = await this.repo.one(id, em, true);
+      if (r?.status !== GX_STATUS.approved || Money.of(money(r.total)).minus(await this.repo.paidTotal(id, em)).cmp(amount) < 0) return false;
+    }
+    return true;
   }
 
   /** سداد دفعة (كاملة أو جزئية) على مصروف آجل معتمد — صلاحية «دفع»، والمجموع مايعديش الإجمالي، ومحتاج رقم من غير فجوات */
@@ -452,15 +466,19 @@ export class GeneralExpensesService {
       if (r.status !== GX_STATUS.approved) throw bad('المصروف لازم يتعتمد الأول', 'NOT_APPROVED');
       if (dto.payDate < r.expense_date_s) throw bad('تاريخ السداد قبل تاريخ المصروف', 'BEFORE_EXPENSE');
       await this.auto.assertAfterOpening(em, dto.payDate);
-      const amount = Money.of(dto.amount);
+      const amount = Money.of(dto.amount), reference = (dto.reference || '').trim();
       if (amount.cmp('0') <= 0) throw bad('مبلغ السداد لازم يبقى أكبر من صفر');
+      const { cheque, fee } = paymentTerms({ method: dto.method, kind: dto.payMethod, chequeNo: reference, bankFee: dto.bankFee });
       const remaining = Money.of(r.total).minus(await this.repo.paidTotal(id, em));
       if (amount.cmp(remaining.toFixed()) > 0) throw bad(`المبلغ أكبر من المتبقي (${remaining.toFixed()})`, 'OVERPAY');
       await this.checkPayAccount(dto.payMethod, dto.payAccountId, em);
       const pid = randomUUID();
       const code = `GXP-${dto.payDate.slice(0, 4)}-${String(await this.numbering.issue(em, GX_PAY_DOC_TYPE, GX_PAY_DOC_TYPE, pid, u.id)).padStart(5, '0')}`;
-      await this.funds.assertFunds(em, await this.funds.accountIdOfPayMethod(dto.payMethod, dto.payAccountId, em), amount);
-      await this.repo.insertPayment(em, { id: pid, code, expense_id: id, pay_date: dto.payDate, amount: amount.toFixed(), pay_method: dto.payMethod, pay_account_id: dto.payAccountId || null, reference: (dto.reference || '').trim(), notes: (dto.notes || '').trim(), created_by: u.id });
+      const accountId = await this.funds.accountIdOfPayMethod(dto.payMethod, dto.payAccountId, em);
+      if (cheque) await this.funds.assertChequeFree(em, { accountId }, reference);
+      else await this.funds.assertFunds(em, accountId, amount.plus(fee));
+      await this.repo.insertPayment(em, { id: pid, code, expense_id: id, pay_date: dto.payDate, amount: amount.toFixed(), pay_method: dto.payMethod, pay_account_id: dto.payAccountId || (cheque ? accountId : null), method: dto.method || null, reference,
+        cheque_bank: cheque ? (dto.chequeBank || '').trim() || null : null, cheque_due: cheque ? dto.chequeDue || null : null, bank_fee: fee.toFixed(), notes: (dto.notes || '').trim(), created_by: u.id });
       await this.repo.addEvent(em, 'general-expense.paid', id, { id, payment: code, amount: amount.toFixed() }, u.id);
       await this.auto.post(em, 'expense-payment', pid, u);
     });
@@ -477,6 +495,7 @@ export class GeneralExpensesService {
       if (p.status === 'ملغية') throw bad('الدفعة ملغية قبل كده', 'ALREADY_CANCELLED');
       if (p.row_version !== dto.rev) throw conflict();
       await this.auto.assertNotInOpening(em, p.pay_date_s);
+      await this.auto.assertNoChequeNotice(em, 'expense-payment', pid);
       await this.numbering.cancel(em, GX_PAY_DOC_TYPE, pid, u.id, dto.reason.trim());
       await this.repo.cancelPayment(em, pid, u.id, dto.reason.trim());
       await this.repo.addEvent(em, 'general-expense.payment-cancelled', id, { id, payment: p.code, reason: dto.reason.trim() }, u.id);
