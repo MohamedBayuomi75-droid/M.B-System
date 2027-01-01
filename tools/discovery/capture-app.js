@@ -62,7 +62,9 @@ const PAGES = [['home', '/app/'], ['projects', '/app/projects'], ['suppliers', '
       await page.waitForTimeout(400);
       // 11.2: اللوحة فيها تاريخ النهارده ووقت الحساب — بيتغطّوا عشان اللقطة تفضل ثابتة من يوم ليوم
       const mask = name === 'home' ? ['#dashSub', '#dashFrom', '#dashTo', '#dashFilter'].map((sel) => page.locator(sel)) : [];
-      await page.screenshot({ path: path.join(OUT, `${name}.png`), animations: 'disabled', caret: 'hide', mask });
+      // التغطية بتاخد عرض النص، والتاريخ بيقصر ويطول (1/1/2027 و31/12/2026): عرض ثابت للسطرين وقت التصوير، والنص الزيادة بيتقص من غير ما يحرّك اللي تحته
+      const style = name === 'home' ? '#dashSub, #dashFilter { box-sizing: border-box !important; white-space: nowrap !important; clip-path: inset(0) !important; } #dashSub { width: 284px !important; } #dashFilter { width: 191px !important; }' : undefined;
+      await page.screenshot({ path: path.join(OUT, `${name}.png`), animations: 'disabled', caret: 'hide', mask, style });
     }
     // النماذج: تعديل أول سجل، وإضافة جديد (الموردين والعملاء)
     const shot = async (name) => { await page.waitForTimeout(400); await page.screenshot({ path: path.join(OUT, `${name}.png`), animations: 'disabled', caret: 'hide' }); };

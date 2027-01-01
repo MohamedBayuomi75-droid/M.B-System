@@ -1,3 +1,4 @@
+import { SupplierPaymentsService } from '../src/supplier-payments/supplier-payments.service';
 import { adminToken, bearer, createTestApp, newUser, sync, TestApp } from './app';
 
 /**
@@ -92,5 +93,17 @@ describe('supplier payment: the net owed is proposed and never exceeded silently
     expect(await save({ collection: 'ledger.payments', id: 'g1', op: 'upsert', baseRev: await rev('g1'), set: { notes: 'بيان' } })).toEqual([200, undefined]);
     expect(await save(paid('g2', 's3', 70, { direction: 'collect' }))).toEqual([200, undefined]);
     expect(await net('s3')).toBe('70.000000');
+  });
+
+  it('a bulk save reads the books once, however many suppliers it pays, and still checks each one', async () => {
+    const ids = Array.from({ length: 12 }, (_, i) => `b${i}`), name = (id: string) => `مورد الحفظ المجمّع ${id}`;
+    const read = jest.spyOn(t.app.get(SupplierPaymentsService, { strict: false }) as unknown as { all: () => unknown }, 'all');
+    expect((await sync(t, admin, { changes: ids.flatMap((id) => [up('ledger.suppliers', id, { name: name(id) }), inv(`inv-${id}`, id, '2027-01-05', 100), paid(`pay-${id}`, id, 60)]) })).status).toBe(200);
+    expect(read.mock.calls.length).toBe(3); // الموردين والفواتير والدفعات
+    read.mockRestore();
+    const over = await sync(t, admin, { changes: ids.map((id) => paid(`pay2-${id}`, id, id === 'b7' ? 40.01 : 40)) });
+    expect([...code(over), over.body.excess, String(over.body.message).includes(name('b7'))]).toEqual([409, 'OVER_BALANCE', '0.010000', true]);
+    expect((await sync(t, admin, { changes: ids.map((id) => paid(`pay2-${id}`, id, 40)) })).status).toBe(200);
+    expect([await net('b0'), await net('b7'), await net('b11')]).toEqual(['0.000000', '0.000000', '0.000000']);
   });
 });

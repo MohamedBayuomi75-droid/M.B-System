@@ -114,19 +114,22 @@ export class SupplierPaymentsService {
   /** الحفظ من مسار المزامنة: بعد الطلب كله، مايبقاش فيه مورد واخد أكتر من حقه بسبب دفعة في الطلب ده (المقدمة ليها نافذتها) */
   async assertWithinDue(em: EntityManager, writes: { collection: string; id: string; before: Record<string, unknown> | null; after: Record<string, unknown> }[]): Promise<void> {
     const pays = writes.filter((w) => w.collection === COLL && w.after.direction === 'pay');
+    if (!pays.length) return;
+    // الدفاتر بتتقرا وتترتّب على الموردين مرة واحدة للطلب كله، مهما كان عدد الموردين اللي فيه
+    const colls = ['ledger.suppliers', 'ledger.invoices', COLL], books = await Promise.all(colls.map((c) => this.all(c, { manager: em })));
+    const arrange = (after: boolean) => books.map((rows, i) => {
+      const m = new Map(rows.map((r) => [r.id, r.data])), by = new Map<string, Pay[]>();
+      if (after) for (const w of writes) if (w.collection === colls[i]) m.set(w.id, w.after);
+      for (const [id, data] of m) { const k = i ? s(data.supplierId) : id, of = by.get(k); if (of) of.push({ ...data, id } as Pay); else by.set(k, [{ ...data, id } as Pay]); }
+      return by;
+    });
+    const before = arrange(false), final = arrange(true);
     for (const supplierId of new Set(pays.map((w) => s(w.after.supplierId)))) {
-      const [sups, invs, old] = await Promise.all(['ledger.suppliers', 'ledger.invoices', COLL].map((c) => this.all(c, { manager: em })));
-      const state = (coll: string, rows: Rec[], after: boolean) => {
-        const m = new Map(rows.map((r) => [r.id, r.data]));
-        if (after) for (const w of writes) if (w.collection === coll) m.set(w.id, w.after);
-        return [...m].map(([id, data]) => ({ ...data, id }) as Pay);
+      const net = (by: Map<string, Pay[]>[]) => {
+        const [sp, invs, old] = by.map((m) => m.get(supplierId) ?? []);
+        return { name: s(sp[0]?.name), net: Money.of(statementF05({ ...sp[0], id: supplierId }, invs, old).closing) };
       };
-      const net = (after: boolean) => {
-        const sp = state('ledger.suppliers', sups, after).find((x) => x.id === supplierId);
-        const of = (coll: string, rows: Rec[]) => state(coll, rows, after).filter((x) => x.supplierId === supplierId);
-        return { name: s(sp?.name), net: Money.of(statementF05({ ...sp, id: supplierId }, of('ledger.invoices', invs), of(COLL, old)).closing) };
-      };
-      const now = net(true), was = net(false).net;
+      const now = net(final), was = net(before).net;
       if (now.net.isNegative() && now.net.cmp(was) < 0) {
         const added = Money.sum(pays.filter((w) => w.after.supplierId === supplierId).map((w) => amt(w.after.amount).minus(w.before?.supplierId === supplierId && w.before.direction === 'pay' ? amt(w.before.amount) : amt(0)).toFixed()));
         throw overBalance(now.name, now.net.plus(added), added);
