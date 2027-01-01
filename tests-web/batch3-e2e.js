@@ -3,7 +3,7 @@
 'use strict';
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 
 (async () => {
   const seed = {
@@ -22,8 +22,8 @@ const { baseUser, ok, summary, staleReply } = require(path.join(__dirname, 'lib/
     await page.click('#oiOut');
     await page.waitForSelector('#oiTable .oi-pay');
     ok((await page.textContent('#oiTable')).includes('مورد تجريبي'), 'فاتورة المورد ظاهرة في «علينا»');
-    ok((await page.locator('#oiTable tr.oi-overdue').count()) >= 0 && (await page.locator('[data-bucket="over"]').count()) === 1, 'شرائح العمر');
-    await staleReply(page, { name: 'الذمم: رد «لينا» القديم مايكتبش فوق «علينا»', match: '/api/v1/gl/open-items', read: '#oiTable',
+    eq(await page.$$eval('#oiCards [data-bucket]', (x) => x.map((c) => c.dataset.bucket)), ['d30', 'd60', 'd90', 'over', 'held'], 'شرائح العمر وكارت محتجز الضمان');
+    await staleReply(page, { name: 'الذمم: رد «لنا» المتأخر مايكتبش فوق «علينا»', match: '/api/v1/gl/open-items', read: '#oiTable', quiet: true,
       older: () => page.click('#oiIn'), newer: () => page.click('#oiOut') });
     await page.click('#oiTable .oi-pay'); await page.waitForFunction(() => document.querySelector('#pwAmount')?.value, null, { timeout: 5000 }).catch(() => {});
     ok((await page.inputValue('#pwAmount')) === '750.00', 'المبلغ المتبقي متعبّي لوحده');

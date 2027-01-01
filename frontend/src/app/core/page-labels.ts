@@ -4,10 +4,10 @@ import { LEGACY_NAV } from './legacy-nav';
 const LABELS: Record<string, string> = {
   dashboard: 'لوحة المتابعة', employees: 'الموظفون', workers: 'العمال', supervisors: 'المشرفون', drivers: 'السائقون',
   equipment: 'المعدات والمركبات', projects: 'المشاريع', attendance: 'حضور الموظفين', workerAttendance: 'اليوميات',
-  workerDues: 'مستحقات الأفراد والمعدات', expenses: 'المصروفات', leaves: 'الإجازات', payroll: 'الرواتب', reports: 'تقارير الموارد البشرية',
+  workerDues: 'الذمم والمدفوعات: الأفراد والمعدات', expenses: 'المصروفات', leaves: 'الإجازات', payroll: 'الرواتب', reports: 'تقارير الموارد البشرية',
   archive: 'أرشيف الموارد البشرية', backup: 'إعدادات الشركة', users: 'المستخدمون والصلاحيات', departments: 'الأقسام', permits: 'التصاريح',
   'ledger.dashboard': 'الموردون: لوحة المتابعة', 'ledger.suppliers': 'الموردون: الموردون', 'ledger.invoices': 'الموردون: الفواتير',
-  'ledger.payments': 'الموردون: الدفعات', 'ledger.categories': 'الموردون: الاقتراحات', 'ledger.quarterly': 'الموردون: إشعارات الخصم',
+  'ledger.payments': 'الذمم والمدفوعات: الموردون', 'ledger.categories': 'الموردون: الاقتراحات', 'ledger.quarterly': 'الموردون: إشعارات الخصم',
   'ledger.reports': 'الموردون: التقارير', 'ledger.archive': 'الموردون: الأرشيف', 'ledger.returns': 'الموردون: المرتجعات',
   'general.overview': 'نظرة عامة', 'tasks.my': 'مهامي', 'clients.dashboard': 'العملاء: لوحة المتابعة', 'clients.customers': 'العملاء',
   'clients.workSurveys': 'أعمال الحصر', 'clients.boqs': 'المقايسات', 'clients.contracts': 'العقود', 'clients.invoices': 'المستخلصات', 'clients.guarantees': 'خطابات الضمان', 'clients.comparison': 'مقارنة المقايسة بالمنفّذ',

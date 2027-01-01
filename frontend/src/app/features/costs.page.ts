@@ -334,7 +334,7 @@ export class CostsPage implements OnInit {
   /** الإجمالي المرحَّل متقسّم بالمستند اللي رحّله */
   readonly ledgerSources = computed<SourceSum[]>(() => (this.ledger()?.['sources'] ?? []).map((s: P) => ({ source: s.source, label: s.label, count: s.lines, sum: s.net })));
   private readonly nav = inject(NavService);
-  srcLink(x: P): DocLink | null { return ledgerLink(x, (p) => this.nav.canOpen(p)); }
+  srcLink(x: P): DocLink | null { return ledgerLink(x, (l) => this.nav.canFollow(l)); }
   e: P = {}; lines: Line[] = [];
   newItem = ''; secName = ''; secOld = '';
   private qTimer?: ReturnType<typeof setTimeout>;

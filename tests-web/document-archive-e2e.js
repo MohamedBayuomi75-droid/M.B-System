@@ -23,7 +23,7 @@ function pdf(text) {
 (async () => {
   const { browser, page, base: url, errors } = await openWebApp({
     users: [baseUser], schemaVersion: 9, projects: [{ id: 'p1', name: 'برج النيل', code: 'PRJ-1' }, { id: 'p2', name: 'مدرسة الواحة', code: 'PRJ-2' }],
-    'ledger.suppliers': [{ id: 'sup1', name: 'مؤسسة الأسمنت التجريبية', taxId: '', openingBalance: 0, extraFields: [], attachments: [] }],
+    'ledger.suppliers': [{ id: 'sup1', name: 'مؤسسة الأسمنت التجريبية', taxId: '', openingBalance: 100, extraFields: [], attachments: [] }],
     'ledger.payments': [{ id: 'pay1', supplierId: 'sup1', date: '2026-12-01', direction: 'pay', method: 'نقدي', amount: 100, attachments: [] }],
     'warehouses.locations': [{ id: 'LOC-01', name: 'المخزن الرئيسي' }], equipment: [{ id: 'eq1', name: 'حفار 1', code: 'EQ-1' }], drivers: [{ id: 'd1', name: 'سائق تجريبي', code: 'D-1' }],
   });
@@ -120,7 +120,7 @@ function pdf(text) {
   await page.click('.btn-doc-restore'); await page.waitForSelector('#docTrashTable .table-empty');
   await page.goto(url + '/app/archive/folder/company:tax-card'); await page.waitForSelector(`#docTable tr[data-doc="${no}"]`); ok(true, 'رجع مكانه بنفس الرقم');
   // دفعة مورد مسجّلة: مستندها محمي
-  await page.goto(url + '/app/supplier-payments'); await page.waitForSelector('[data-viewpay="pay1"]'); await page.click('[data-viewpay="pay1"]'); await page.waitForSelector('#attUpload', { state: 'attached' });
+  await page.goto(url + '/app/supplier-payments?open=pay1'); await page.waitForSelector('#pvFiles #attUpload', { state: 'attached' });
   await page.setInputFiles('#attUpload', { name: 'إيصال.png', mimeType: 'image/png', buffer: png() }); await page.waitForSelector('#attList li[data-id] .arc-no'); ok(/^SUP-/.test(await text('#attList .arc-no')), 'رقم المستند في لوحة المرفقات');
   await page.click('.att-view'); await page.waitForSelector('#attPreview img'); await shot('09-modal-over-modal'); await page.click('#docClose');
   await page.goto(url + '/app/archive/folder/supplier:sup1'); await page.waitForSelector('#docTable tr[data-doc] .arc-locked'); ok(!(await page.$('.btn-doc-trash')), 'مستند الدفعة محمي: مفيش نقل للسلة'); await shot('10-protected');

@@ -15,7 +15,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const bodies = new Map();
   await page.context().route(/\/api\/v1\/general-expenses(\/batch)?$/, async (route) => {
     if (route.request().method() !== 'POST') return route.continue();
-    const response = await route.fetch(), body = await response.text();
+    const response = await route.fetch({ maxRetries: 2 }), body = await response.text(); // اتصال خامل السيرفر قفله في نفس اللحظة: الطلب ماوصلش فبيتعاد
     bodies.set(new URL(route.request().url()).pathname, body); return route.fulfill({ response, body });
   });
   const bodyOf = (r) => JSON.parse(bodies.get(new URL(r.url()).pathname)); // بالعنوان: الـ service worker بيبدّل الطلب نفسه
@@ -134,11 +134,11 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const saves = () => page.$$eval('#btnGxSave, #btnGxSaveSend', (x) => x.map((b) => b.disabled));
   await openTab('payroll');
   await page.click(itemBtn); await page.waitForSelector('#gxRow1 .mbs-opt');
-  ok((await page.$$eval('#gxRow1 .mbs-opt', (x) => x.map((o) => o.textContent))).some((x) => x.includes('6111') && x.includes('بيتسجّل من «مستحقات الأفراد والمعدات»')), 'القايمة بتقول البند بيتسجّل منين');
+  ok((await page.$$eval('#gxRow1 .mbs-opt', (x) => x.map((o) => o.textContent))).some((x) => x.includes('6111') && x.includes('بيتسجّل من «الذمم والمدفوعات (لنا وعلينا)»')), 'القايمة بتقول البند بيتسجّل منين');
   await page.click(itemBtn);
   await pickItem('6111'); await page.waitForSelector('#gxLocked');
-  ok((await page.innerText('#gxLocked')).includes('رواتب الموظفين بتتحسب في «مستحقات الأفراد والمعدات»'), 'السبب مكتوب');
-  eq([await goes('#gxLocked a'), await saves()], ['/app/worker-dues', [true, true]], 'رابط الشاشة الصح، والحفظ مقفول');
+  ok((await page.innerText('#gxLocked')).includes('رواتب الموظفين بتتحسب لوحدها، وبتتدفع من فئة الأفراد والمعدات في «الذمم والمدفوعات (لنا وعلينا)»'), 'السبب مكتوب');
+  eq([await goes('#gxLocked a'), await saves()], ['/app/receivables?tab=payable&type=people', [true, true]], 'رابط المكان الصح، والحفظ مقفول');
   await pickItem('6112'); await page.waitForSelector('#gxAutoNote');
   eq([await page.$$eval('#gxLocked', (x) => x.length), await saves()], [0, [false, false]], 'التأمينات مفتوحة بتنبيه');
   ok((await page.innerText('#gxAutoNote')).includes('حصة الشركة في التأمينات'), 'والتنبيه بيقول ليه');
@@ -180,7 +180,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.click('#expTab-all'); await page.click('#btnGxBatch'); await page.waitForSelector('#gxbModal .gxb-row');
   eq(await page.$$eval('#gxbModal .gxb-project, #gxbModal .gxb-treasury option[value^="sites"]', (x) => x.length), 0, 'من غير مشروع ولا عُهدة في المصروفات');
   ok((await page.textContent('#gxbModal .gxb-treasury')).includes('المتاح'), 'الخزنة برصيدها');
-  eq(await page.$eval('#gxbModal .gxb-item option[value="' + idOf('6111') + '"]', (o) => [o.disabled, /من «مستحقات الأفراد والمعدات»/.test(o.textContent)]), [true, true], 'البند المقفول ظاهر باسم شاشته ومايتختارش');
+  eq(await page.$eval('#gxbModal .gxb-item option[value="' + idOf('6111') + '"]', (o) => [o.disabled, /من «الذمم والمدفوعات \(لنا وعلينا\)»/.test(o.textContent)]), [true, true], 'البند المقفول ظاهر باسم شاشته ومايتختارش');
   await page.selectOption('#gxbModal .gxb-item >> nth=0', idOf('6121'));
   await page.fill('#gxbModal .gxb-desc >> nth=0', 'مصروف مجمّع'); await page.fill('#gxbModal .gxb-amount >> nth=0', '75');
   const [bt] = await Promise.all([page.waitForResponse((x) => /general-expenses\/batch$/.test(x.url())), page.click('#btnGxbSave')]);
@@ -237,7 +237,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await pickItem('5156'); eq(await kinds(), ['مشروع مقاولة', 'التشغيل المشترك'], '5156: مشروع أو المخزن المركزي');
   await pickItem('5211'); eq(await page.$eval('#gxCc', (x) => x.selectedOptions[0].textContent.includes('التشغيل المشترك والمخزن المركزي')), true, 'فرع 521: المشترك لوحده');
   await pickItem('5151'); eq([await kinds(), await page.inputValue('#gxCc')], [['مشروع مقاولة'], ''], 'فرع 515: مشروع بس');
-  for (const [code, to] of [['5111', '/app/warehouses'], ['5141', '/app/subcontractor-certificates'], ['5121', '/app/worker-dues'], ['5136', '/app/accounting/assets']]) { await pickItem(code); await soon(() => goes('#gxLocked a').catch(() => ''), to, 'بند ' + code + ' بيتسجّل من شاشته'); }
+  for (const [code, to] of [['5111', '/app/warehouses'], ['5141', '/app/subcontractor-certificates'], ['5121', '/app/receivables?tab=payable&type=people'], ['5136', '/app/accounting/assets']]) { await pickItem(code); await soon(() => goes('#gxLocked a').catch(() => ''), to, 'بند ' + code + ' بيتسجّل من شاشته'); }
   await pickItem('5132'); await page.waitForSelector('#gxAutoNote'); eq([await goes('#gxAutoNote a'), await saves()], ['/app/fuel-logs', [false, false]], 'الوقود مفتوح بتنبيه');
   await pickItem('5133'); eq(await page.$$eval('#gxLocked, #gxAutoNote', (x) => x.length), 0, 'والصيانة من غير تنبيه');
   await pickItem('5151');

@@ -1,4 +1,4 @@
-import { cash, checkPay, deductOf, exact, feeOf, gapOf, mostDeduct, netOf, payExtra, rounded, spread, typed } from './pay-check';
+import { cash, checkPay, deductOf, divide, exact, feeOf, gapOf, mostDeduct, netOf, payExtra, rounded, spread, typed } from './pay-check';
 
 /** أرقام نافذة الدفع قبل الحفظ: بأعداد صحيحة من غير كسور عائمة، والسيرفر هو الحكم */
 describe('pay window numbers', () => {
@@ -52,6 +52,15 @@ describe('pay window numbers', () => {
   it('says what is special about a payment in the lists: a bounced cheque and the bank fee', () => {
     expect(payExtra({ bouncedOn: '2027-02-08', bankFee: '15.5' })).toBe('الشيك ارتدّ 8/2/2027 · عمولة 15.50');
     expect([payExtra({ chequeBounced: '2027-02-08' }), payExtra({ bankFee: '0.000000', bouncedOn: null }), payExtra({})]).toEqual(['الشيك ارتدّ 8/2/2027', '', '']);
+  });
+  it('divides one amount over people by what each is owed: exact to the piastre, and nobody gets more than their due', () => {
+    const due = (...xs: string[]) => xs.map((x) => typed(x)!), by = (total: string, xs: bigint[]) => divide(typed(total)!, xs)?.map(exact) ?? null;
+    expect(by('3000', due('1000', '2000', '3000'))).toEqual(['500.00', '1000.00', '1500.00']);
+    // 100 على 3 متساويين: القرش اللي بيفضل بيروح للأول، والمجموع 100 بالظبط
+    expect(by('100', due('50', '50', '50'))).toEqual(['33.34', '33.33', '33.33']);
+    expect(by('6000', due('1000', '2000', '3000'))).toEqual(['1000.00', '2000.00', '3000.00']);
+    expect(by('0.05', due('0.01', '1000'))).toEqual(['0.00', '0.05']);
+    expect([by('6000.01', due('1000', '2000', '3000')), by('0', due('5')), by('5', [])]).toEqual([null, null, null]);
   });
   it('spreads a supplier payment over invoices', () => {
     const inv = (id: string, amount: string, checked = true) => ({ id, amount, checked, remaining: '1000' });

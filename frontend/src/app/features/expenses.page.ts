@@ -201,7 +201,7 @@ const COST_DOC_TABS: Tab[] = [...COST_TABS, { id: 'gx', label: 'سندات ال�
             </div>
             @if (gxItem(fm); as it) {
               @if (it.guide; as gd) {
-                <div class="alert gx-hint gx-tip" [class.alert-danger]="gd.locked" [id]="gd.locked ? 'gxLocked' : 'gxAutoNote'">@if (gd.locked) { <strong>البند ده مابيتسجّلش من هنا.</strong>&ngsp; }{{ gd.note }}@if (gd.path && canOpen(gd.path)) { <a class="btn btn-outline btn-sm" [routerLink]="gd.path">افتح «{{ gd.screen }}»</a> }</div>
+                <div class="alert gx-hint gx-tip" [class.alert-danger]="gd.locked" [id]="gd.locked ? 'gxLocked' : 'gxAutoNote'">@if (gd.locked) { <strong>البند ده مابيتسجّلش من هنا.</strong>&ngsp; }{{ gd.note }}@if (gd.path && canFollow(gd)) { <a class="btn btn-outline btn-sm" [routerLink]="gd.path" [queryParams]="gd.query">افتح «{{ gd.screen }}»</a> }</div>
               }
               @if (it.requiresAttachment || it.maxAmount) { <p class="page-sub gx-hint" id="gxHints">@if (it.requiresAttachment) { محتاج إيصال أو فاتورة قبل الإرسال. } @if (it.maxAmount) { أقصى مبلغ {{ money(it.maxAmount) }}. }</p> }
             }
@@ -445,8 +445,8 @@ export class ExpensesPage implements OnInit {
   /** مصدر واحد من الأرقام (فاضي = الكل): سندات المصروفات، أو مستند تاني رحّل على نفس الحسابات */
   gxSrc = '';
   private readonly nav = inject(NavService);
-  canOpen(path: string): boolean { return this.nav.canOpen(path); }
-  srcLink(r: R): DocLink | null { return ledgerLink(r, (p) => this.nav.canOpen(p)); }
+  canFollow(link: DocLink): boolean { return this.nav.canFollow(link); }
+  srcLink(r: R): DocLink | null { return ledgerLink(r, (l) => this.nav.canFollow(l)); }
   showTab(id: string) {
     this.tab.set(id); this.tabChange.emit(id); this.gxSrc = '';
     if (id === 'custody') void this.loadCustodies();

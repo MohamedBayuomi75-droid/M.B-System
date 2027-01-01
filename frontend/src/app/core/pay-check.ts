@@ -51,6 +51,17 @@ export function payExtra(p: { bouncedOn?: string | null; chequeBounced?: string 
   return [bounced ? `الشيك ارتدّ ${fmtDate(bounced)}` : '', fee ? `عمولة ${cash(fee)}` : ''].filter(Boolean).join(' · ');
 }
 
+/** توزيع مبلغ على ناس بنسبة اللي لكل واحد، بالقرش: المجموع مظبوط، ومحدش بياخد أكتر من اللي له. null لو صفر أو أكبر من مجموعهم */
+export function divide(total: bigint, due: readonly bigint[]): bigint[] | null {
+  const PIASTRE = 10000n, sum = due.reduce((a, n) => a + n, 0n);
+  if (total <= 0n || total > sum) return null;
+  const parts = due.map((n) => total * n / (sum * PIASTRE) * PIASTRE), rest = due.map((n, i) => ({ i, left: total * n - parts[i] * sum }));
+  // القروش اللي بتفضل من التقريب: قرش قرش للي كسره أكبر
+  let over = total - parts.reduce((a, n) => a + n, 0n);
+  for (const r of rest.sort((a, b) => (b.left > a.left ? 1 : b.left < a.left ? -1 : a.i - b.i))) { if (over < PIASTRE) break; parts[r.i] += PIASTRE; over -= PIASTRE; }
+  return parts;
+}
+
 export interface SpreadLine { id: string; remaining: string; checked?: boolean; amount?: string }
 /** توزيع دفعة المورد على فواتيره: sum الموزّع، وrest الباقي من غير فاتورة (سالب = التوزيع أكبر من المبلغ) */
 export function spread(amount: unknown, lines: readonly SpreadLine[]): { sum: bigint; rest: bigint; bad: boolean } {

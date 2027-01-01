@@ -134,8 +134,8 @@ async function setup(admin) {
 // ---------------- خليط القراية (زي الشاشات) — كل مستخدم بيقرا اللي دوره بيشوفه بس
 const READS = [
   ['screen', 'projects', '/api/v1/projects'], ['screen', 'workers', '/api/v1/workers'], ['screen', 'dailies.grid', () => `/api/v1/dailies/grid?tab=workers&from=${today.slice(0, 8)}01&to=${today}`],
-  ['screen', 'dailies.list', () => `/api/v1/dailies/list?from=${shift(-6)}&to=${today}`], ['screen', 'dues', '/api/v1/dues/table?tab=workers'], ['screen', 'employees', '/api/v1/employees'],
-  ['screen', 'leaves', '/api/v1/leaves'], ['screen', 'suppliers', '/api/v1/suppliers'], ['screen', 'supplier-invoices', '/api/v1/supplier-invoices'], ['screen', 'supplier-payments', '/api/v1/supplier-payments'],
+  ['screen', 'dailies.list', () => `/api/v1/dailies/list?from=${shift(-6)}&to=${today}`], ['screen', 'dues.month', '/api/v1/dues/month'], ['screen', 'open-items.payable', '/api/v1/gl/open-items?side=payable'], ['screen', 'open-items.receivable', '/api/v1/gl/open-items?side=receivable'], ['screen', 'employees', '/api/v1/employees'],
+  ['screen', 'leaves', '/api/v1/leaves'], ['screen', 'suppliers', '/api/v1/suppliers'], ['screen', 'supplier-invoices', '/api/v1/supplier-invoices'], ['screen', 'payments-log', '/api/v1/gl/payments-log'],
   ['screen', 'warehouses', '/api/v1/warehouses'], ['screen', 'stock-adjustments', '/api/v1/stock/adjustments'], ['screen', 'equipment', '/api/v1/equipment'], ['screen', 'equipment.daily', '/api/v1/equipment/daily'],
   ['screen', 'costs', '/api/v1/costs/table'], ['screen', 'field-items', '/api/v1/field-items'], ['screen', 'approvals.inbox', '/api/v1/approvals/inbox'], ['screen', 'notifications', '/api/v1/notifications'],
   ['dashboard', 'dashboard', 'DASHBOARD'],
@@ -159,7 +159,7 @@ function writer(ctx, kind, token) {
   const k = { 'idempotency-key': key() };
   switch (kind) {
     case 'invoice': return http('POST', '/api/v1/supplier-invoices', { token, headers: k, body: { supplierId: ctx.supplier.id, invoiceNo: `LOAD-${tag}-${++seq}`, date: today, isReturn: false, baseValue: '100', project: ctx.project.name } });
-    case 'payment': return http('POST', '/api/v1/supplier-payments', { token, headers: k, body: { supplierId: ctx.supplier.id, date: today, direction: 'pay', amount: '1', general: true, notes: 'اختبار الحِمل' } });
+    case 'payment': return http('POST', '/api/v1/supplier-payments', { token, headers: k, body: { supplierId: ctx.supplier.id, date: today, direction: 'pay', amount: '1', general: true, advance: true, notes: 'اختبار الحِمل' } });
     case 'daily': { const w = ctx.workers[seq % ctx.workers.length]; return http('POST', '/api/v1/dailies', { token, headers: k, body: { personType: 'worker', personId: w.id, date: shift(-(++dayOffset)), days: '1', project: ctx.project.name } }); }
     case 'transfer': return http('POST', '/api/v1/warehouses/transfers', { token, headers: k, body: { itemId: ctx.item.id, fromLocationId: ctx.l1.id, toLocationId: ctx.l2.id, qty: '1' } });
     case 'fieldItem': return http('POST', '/api/v1/field-items', { token, headers: k, body: { projectId: ctx.project.id, date: today, kind: 'obs', title: `ملاحظة اختبار الحِمل ${++seq}` } });

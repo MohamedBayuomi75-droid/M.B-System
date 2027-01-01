@@ -3,6 +3,7 @@ import { AttachmentsPanelComponent } from './attachments-panel.component';
 import { PageToolsComponent, ToolsSpec } from './client-tools';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { CfDef, CfInputComponent, cfRequired, loadCustomFields, withDefs } from './custom-fields';
 import { PartyDeactivateComponent } from './party-deactivate.component';
@@ -31,7 +32,7 @@ const copy = (s: Supplier): Form => ({ ...s, openingBalance: moneyInput(s.openin
  */
 @Component({
   selector: 'app-suppliers',
-  imports: [CfInputComponent, PartyDeactivateComponent, FormsModule, AttachmentsPanelComponent, PageToolsComponent],
+  imports: [CfInputComponent, PartyDeactivateComponent, FormsModule, RouterLink, AttachmentsPanelComponent, PageToolsComponent],
   template: `
     <div class="layout">
       <div class="sidebar">
@@ -80,7 +81,7 @@ const copy = (s: Supplier): Form => ({ ...s, openingBalance: moneyInput(s.openin
             <div class="tk-tabs">
               <button class="tab-btn active" type="button">الملف</button>
               <a class="tab-btn" id="supTabInvoices" [href]="'/app/supplier-invoices?supplierId=' + (f.id ?? '')">الفواتير</a>
-              <a class="tab-btn" id="supTabPayments" [href]="'/app/supplier-payments?supplierId=' + (f.id ?? '')">الدفعات</a>
+              <a class="tab-btn" id="supTabPayments" routerLink="/receivables" [queryParams]="{ tab: 'log', part: 'suppliers', party: 'supplier:' + f.id }">الدفعات</a>
               <a class="tab-btn" [href]="'/app/supplier-statement?supplierId=' + (f.id ?? '')">كشف الحساب</a>
             </div>
             <div class="btn-row no-print">

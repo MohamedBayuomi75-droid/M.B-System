@@ -3,8 +3,8 @@ import { routes } from '../app.routes';
 import { PAGE_ROUTES } from './page-routes';
 import { dressWindows, windowArt } from './window-dress';
 
-const win = (body: string, cls = '') => {
-  document.body.innerHTML = `<div class="lx"><div class="modal-overlay"><div class="modal ${cls}"><div class="modal-header"><h3>إضافة</h3><button class="modal-close">×</button></div><div class="modal-body">${body}</div></div></div></div>`;
+const win = (body: string, cls = '', page = 'shell-body') => {
+  document.body.innerHTML = `<div class="lx"><div class="${page}"><div class="modal-overlay"><div class="modal ${cls}"><div class="modal-header"><h3>إضافة</h3><button class="modal-close">×</button></div><div class="modal-body">${body}</div></div></div></div></div>`;
   dressWindows('/suppliers');
   return document.querySelector('.modal-body')!;
 };
@@ -21,6 +21,10 @@ describe('window drawing', () => {
     expect(document.querySelectorAll('.win-art').length).toBe(1);
     expect(document.querySelector('.win-art')!.nextElementSibling!.className).toBe('modal-close');
     win('', 'app-confirm-modal');
+    expect(document.querySelector('.win-art')).toBeNull();
+  });
+  it('is left out of the document preview, which opens over the page with its own dark header and no room for it', () => {
+    win('', 'arc-wide', '');
     expect(document.querySelector('.win-art')).toBeNull();
   });
 });

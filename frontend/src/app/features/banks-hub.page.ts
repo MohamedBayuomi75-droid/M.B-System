@@ -27,7 +27,7 @@ const TABS: { id: TabId; label: string }[] = [
         <div class="page-header-actions btn-row">
           <app-page-tools [spec]="spec()" />
           @if (tab() === 'cheques' && canPay) { <a class="btn btn-outline btn-sm" id="chqAddOut" routerLink="/receivables" [queryParams]="{ pay: 1, method: 'شيك' }">+ شيك صادر</a> }
-          @if (tab() === 'cheques' && canCollect) { <a class="btn btn-primary btn-sm" id="chqAddIn" routerLink="/client-collections" [queryParams]="{ add: 1, method: 'شيك' }">+ شيك وارد (تحصيل عميل)</a> }
+          @if (tab() === 'cheques' && canCollect) { <a class="btn btn-primary btn-sm" id="chqAddIn" routerLink="/receivables" [queryParams]="{ tab: 'receivable', collect: 1, kind: 'client', method: 'شيك' }">+ شيك وارد (تحصيل عميل)</a> }
           @if (tab() === 'balances' && canAdd) { <button type="button" class="btn btn-primary btn-sm" id="btnAddTreasury" (click)="balances()?.openTreasury(null)">+ خزنة / بنك / عُهدة</button> }
         </div>
       </div>

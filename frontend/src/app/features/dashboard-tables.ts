@@ -8,8 +8,8 @@ type P = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Get = (url: string) => Promise<P>;
 interface Cell { text: string; tone?: 'err' | 'warn' | 'ok'; pct?: number }
 interface Row { cells: Cell[]; path: string; qp?: Record<string, string>; total?: boolean }
-interface Table { id: string; title: string; path: string; cols: string[]; rows: Row[] }
-interface Spec { id: string; tabs: string[]; title: string; path: string; cols: string[]; load: (get: Get) => Promise<Row[]> }
+interface Table { id: string; title: string; path: string; qp?: Record<string, string>; cols: string[]; rows: Row[] }
+interface Spec extends Omit<Table, 'rows'> { tabs: string[]; load: (get: Get) => Promise<Row[]> }
 
 /** عرض بس: القيم جاية محسوبة من السيرفر */
 const n = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : formatQty(v));
@@ -76,13 +76,13 @@ const SPECS: Spec[] = [
       const rows = res.rows.map((x: P) => line(x.name, x));
       return res.totals && rows.length ? [...rows, { ...line('الإجمالي', res.totals), total: true }] : rows;
     } },
-  { id: 'balances', tabs: ['sup'], title: '🚚 أرصدة الموردين وأعمارها', path: '/supplier-payments', cols: ['المورد', 'آخر حركة', 'المستحق', '0–30 يوم', '31–60', '61–90', 'أكتر من 90'],
+  { id: 'balances', tabs: ['sup'], title: '🚚 أرصدة الموردين وأعمارها', path: '/receivables', qp: { tab: 'payable', type: 'suppliers' }, cols: ['المورد', 'آخر حركة', 'المستحق', '0–30 يوم', '31–60', '61–90', 'أكتر من 90'],
     load: async (get) => (await get('/api/v1/reports/suppliers')).rows.filter((s: P) => Number(s.balance)).sort((a: P, b: P) => Number(b.balance) - Number(a.balance))
       .map((s: P) => row('/supplier-statement', { supplierId: s.supplierId }, c(s.name), c(d(s.lastActivity)), c(m(s.balance)), c(m(s.aging.d0_30)), c(m(s.aging.d31_60)), c(m(s.aging.d61_90)), c(m(s.aging.d90p), Number(s.aging.d90p) ? 'warn' : undefined))) },
   { id: 'invoices', tabs: ['sup'], title: '🧾 فواتير الموردين', path: '/supplier-invoices', cols: ['التاريخ', 'رقم الفاتورة', 'المورد', 'المشروع', 'الصافي'],
     load: async (get) => [...(await get('/api/v1/supplier-invoices')).rows].sort((a: P, b: P) => String(b.date).localeCompare(a.date)).map((i: P) => row('/supplier-invoices', { open: i.id }, c(d(i.date)), c(i.invoiceNo), c(i.supplierName), c(i.project), c(m(i.netInvoice)))) },
-  { id: 'payments', tabs: ['sup'], title: '💳 دفعات الموردين', path: '/supplier-payments', cols: ['التاريخ', 'المورد', 'الفاتورة', 'الطريقة', 'المبلغ'],
-    load: async (get) => [...(await get('/api/v1/supplier-payments')).rows].sort((a: P, b: P) => String(b.date).localeCompare(a.date)).map((p: P) => row('/supplier-payments', { open: p.id }, c(d(p.date)), c(p.supplierName), c(p.invoiceNo), c(p.method), c(m(p.amount)))) },
+  { id: 'payments', tabs: ['sup'], title: '💳 دفعات الموردين', path: '/receivables', qp: { tab: 'log', part: 'suppliers' }, cols: ['التاريخ', 'المورد', 'الفاتورة', 'الطريقة', 'المبلغ'],
+    load: async (get) => [...(await get('/api/v1/supplier-payments')).rows].sort((a: P, b: P) => String(b.date).localeCompare(a.date)).map((p: P) => row('/receivables', { tab: 'log', show: `supplier-payment:${p.id}` }, c(d(p.date)), c(p.supplierName), c(p.invoiceNo), c(p.method), c(m(p.amount)))) },
   { id: 'items', tabs: ['stock'], title: '📦 أرصدة الأصناف', path: '/warehouses', cols: ['الكود', 'الصنف', 'الوحدة', 'الرصيد', 'الحد الأدنى'],
     load: async (get) => (await get('/api/v1/warehouses')).items.map((i: P) => ({ i, low: Number(i.total) < Number(i.minQty) })).sort((a: P, b: P) => Number(b.low) - Number(a.low))
       .map(({ i, low }: P) => row('/warehouses', { q: i.code }, c(i.code), c(i.name), c(i.unit), c(n(i.total), low ? 'err' : undefined), c(n(i.minQty)))) },
@@ -108,7 +108,7 @@ const SPECS: Spec[] = [
   template: `
     @for (t of tables(); track t.id) {
       <section class="tb" [attr.data-table]="t.id">
-        <h3>{{ t.title }} ({{ n(count(t)) }}) <a [routerLink]="t.path">فتح الشاشة</a></h3>
+        <h3>{{ t.title }} ({{ n(count(t)) }}) <a [routerLink]="t.path" [queryParams]="t.qp">فتح الشاشة</a></h3>
         @if (t.rows.length > 5) { <input class="input" type="search" placeholder="بحث في الجدول…" [attr.aria-label]="'بحث في ' + t.title" (input)="search(t.id, $any($event.target).value)"> }
         <table class="data-table dz-table">
           <thead><tr>@for (h of t.cols; track h) { <th>{{ h }}</th> }</tr></thead>
@@ -159,7 +159,7 @@ export class DashboardTablesComponent {
     const st = this.stamp(); if (st !== this.cacheStamp) { this.cache = new Map(); this.cacheStamp = st; }
     const cache = this.cache;
     const get: Get = (url) => { if (!cache.has(url)) cache.set(url, firstValueFrom(this.http.get<P>(url)).catch((e) => { cache.delete(url); throw e; })); return cache.get(url)!; };
-    const done = await Promise.all(SPECS.filter((s) => s.tabs.includes(tab)).map((s) => s.load(get).then((rows): Table => ({ id: s.id, title: s.title, path: s.path, cols: s.cols, rows })).catch(() => null)));
+    const done = await Promise.all(SPECS.filter((s) => s.tabs.includes(tab)).map((s) => s.load(get).then((rows): Table => ({ id: s.id, title: s.title, path: s.path, qp: s.qp, cols: s.cols, rows })).catch(() => null)));
     if (run === this.run) this.tables.set(done.filter((t): t is Table => !!t));
   }
 

@@ -35,7 +35,7 @@ const { answer } = require(path.join(__dirname, 'lib/ask'));
   eq(await asFm('/api/v1/gl/journals/' + fj.id + '/post', { rev: (await api('GET', '/api/v1/gl/journals/' + fj.id)).body.rev }), 201, 'رصيد البنك اترحّل');
   const c1 = await api('POST', '/api/v1/client-collections', { customerId: 'cu1', collectionDate: '2027-02-10', amount: '500', method: 'شيك', refNo: 'E-500' }); eq(c1.status, 201, 'تحصيل بشيك');
   const c2 = await api('POST', '/api/v1/client-collections', { customerId: 'cu1', collectionDate: '2027-02-11', amount: '40', method: 'شيك', refNo: 'E-40' }); eq(c2.status, 201, 'تحصيل بشيك 2');
-  eq((await api('POST', '/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-01', direction: 'pay', method: 'شيك', amount: '300', general: true, treasuryId: bank.body.id, transferRef: 'E-OUT-300' })).status, 201, 'دفعة مورد بشيك');
+  eq((await api('POST', '/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-01', direction: 'pay', method: 'شيك', amount: '300', general: true, advance: true, treasuryId: bank.body.id, transferRef: 'E-OUT-300' })).status, 201, 'دفعة مقدمة لمورد بشيك');
 
   console.log('[الشيكات الواردة] من زرار صفحة الخزائن');
   await page.goto(url + '/app/accounting/treasury'); await page.waitForSelector('#banksTab-cheques', { timeout: 20000 });
@@ -56,6 +56,11 @@ const { answer } = require(path.join(__dirname, 'lib/ask'));
   await page.waitForSelector('#chqDone', { timeout: 15000 });
   await page.waitForFunction(() => document.querySelectorAll('#chqPending-out .chq-pick').length === 0, null, { timeout: 15000 });
   eq(await page.locator('#chqPending-out .chq-pick').count(), 0, 'مفيش صادر تحت الصرف');
+
+  console.log('[الشيك المرتد] «تحصيل بديل» بيفتح سند القبض على نفس العميل');
+  await page.click('#chqBounced .chq-recollect'); await page.waitForSelector('#cwParty:not([disabled])'); ok(/\/app\/receivables/.test(page.url()), 'جوه الذمم والمدفوعات', page.url());
+  eq([await page.inputValue('#cwParty'), await page.inputValue('#cwMethod')], ['cu1', 'تحويل بنكي'], 'العميل متختار، والطريقة تحويل');
+  await page.goto(url + '/app/accounting/treasury?tab=cheques');
 
   console.log('[الإشعارات] وإلغاء إشعار');
   await page.waitForSelector('#chqNotices tbody tr[data-notice]', { timeout: 15000 });

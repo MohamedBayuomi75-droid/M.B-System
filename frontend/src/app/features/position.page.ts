@@ -1,7 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Params, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import { formatMoney } from '../core/money';
@@ -9,7 +9,7 @@ import { buildRows, exportReport } from '../core/report-export';
 import { errorMessage } from '../core/session.service';
 
 interface Line { code: string; name: string; party: string | null; amount: string }
-interface Card { key: string; name: string; path: string; amount: string; lines: Line[] }
+interface Card { key: string; name: string; path: string; query?: Params; amount: string; lines: Line[] }
 interface Summary { groups: { side: string; name: string; total: string; cards: Card[] }[]; net: string; balanced: boolean }
 
 /** المركز المالي: معاك وليك وأصولك وعليك ورأس المال، من القيود المرحّلة لحد تاريخ. قراءة بس. تبويب جوه «القوائم المالية». */
@@ -41,7 +41,7 @@ interface Summary { groups: { side: string; name: string; total: string; cards: 
           </div>
         }
         @if (card(); as c) {
-          <h3 class="fp-sub">تفاصيل: {{ c.name }} <a class="fp-link" id="fpOpen" [routerLink]="c.path">افتح الصفحة ←</a></h3>
+          <h3 class="fp-sub">تفاصيل: {{ c.name }} <a class="fp-link" id="fpOpen" [routerLink]="c.path" [queryParams]="c.query">افتح الصفحة ←</a></h3>
           <div class="table-wrap">
             <table class="table" id="fpTable">
               <thead><tr><th>الحساب</th><th>الطرف</th><th>الرصيد</th></tr></thead>

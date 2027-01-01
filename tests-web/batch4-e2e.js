@@ -1,11 +1,10 @@
 // الدفعة 4 من الشاشات على برنامج شغّال بالقيود: تقسيط السلفة على دفعتين، والشيك لموظف ولأصل (2216)، وعمولة التحويل ومطابقتها مع البنك،
-// وإقفال فرق التحصيل، وحساب المشرفين والسائقين (5122). بعد كل عملية وبعد عكسها المطابقة لازم تبقى 0.00. بيانات تجريبية بس.
+// وإقفال فرق التحصيل، واسترداد السلف والدفعات المقدمة، وحساب المشرفين والسائقين (5122). بعد كل عملية وبعد عكسها المطابقة لازم تبقى 0.00. بيانات تجريبية بس.
 // التشغيل: node tests-web/batch4-e2e.js   (محتاج build للسيرفر والواجهة + PostgreSQL للاختبار)
 'use strict';
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
 const { baseUser, eq, ok, soon, summary } = require(path.join(__dirname, 'lib/lib'));
-const { answer } = require(path.join(__dirname, 'lib/ask'));
 const PW = 'Data#User#2026', DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
 const NOW = DAY.slice(0, 7), n = Number(NOW.slice(0, 4)) * 12 + Number(NOW.slice(5)) - 2, PREV = `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}`;
 const day = (id, kind, pid, dayWage) => ({ id, personKind: kind, personType: kind, personId: pid, workerId: kind === 'worker' ? pid : '', date: `${PREV}-10`, status: 'present', days: 1, dayWage, deduction: 0, notes: '' });
@@ -74,12 +73,17 @@ const CASH = 'نقدي', TRANSFER = 'تحويل بنكي', CHEQUE = 'شيك';
     };
     const save = async (name, want) => { await page.waitForSelector('#pwSave:not([disabled])'); await page.click('#pwSave'); await page.waitForSelector('#payDone, #pwError'); eq([await text('#payDone'), await text('#pwError')], [want, ''], name); };
     /** «علينا»: الطرف=المبلغ */
-    const owed = async () => { await page.goto(url + '/app/receivables'); await page.waitForSelector('#oiTable tbody tr'); return page.$$eval('#oiTable tbody tr', (x) => x.filter((r) => r.querySelector('.oi-left')).map((r) => `${r.querySelector('.pay-top').textContent.trim()}=${r.querySelector('.oi-left').firstChild.textContent.trim()}`)); };
+    const owed = async () => { await page.goto(url + '/app/receivables'); await page.waitForSelector('#oiTable tbody tr .oi-left'); return page.$$eval('#oiTable tbody tr', (x) => x.filter((r) => r.querySelector('.oi-left')).map((r) => `${r.querySelector('.pay-top').textContent.trim()}=${r.querySelector('.oi-left').firstChild.textContent.trim()}`)); };
     /** إشعار بنك على الشيك الصادر الوحيد */
     const notice = async (outcome, who) => {
       await page.goto(url + '/app/accounting/treasury?tab=cheques'); await page.waitForSelector('#chqPending-out .chq-pick'); const row = await text('#chqPending-out tbody tr'); ok(row.includes(who), 'الشيك في حافظة الشيكات باسم ' + who, row); await shot('b4-cheques-' + outcome);
       await page.locator('#chqPending-out .chq-pick').first().check(); await page.waitForSelector('#chqSave'); await page.selectOption('#chqOutcome', outcome); if (outcome === 'cleared') await page.selectOption('#chqTreasury', bank); await page.fill('#chqDate', DAY);
       await page.click('#chqSave'); await page.waitForSelector('#chqDone:has-text("CHQ-")'); await soon(() => page.locator('#chqPending-out .chq-pick').count(), 0, outcome === 'cleared' ? 'البنك صرفه وخرج من الحافظة' : 'ارتد وخرج من الحافظة');
+    };
+    /** السجل الموحّد: «إلغاء» على السطر، واللي هيحصل مكتوب قبل التأكيد */
+    const undo = async (part, row, reason) => {
+      await page.goto(url + '/app/receivables?tab=log&part=' + part); await page.locator('#plTable tbody tr', { hasText: row }).locator('.pl-cancel').click(); await page.waitForSelector('#pvCancelText'); const t = await text('#pvCancelText');
+      await page.fill('#pvReason', reason); await page.click('#pvCancelSave'); await page.waitForSelector('#plDone, #pvError'); eq(await text('#pvError'), '', 'الإلغاء من السجل: ' + row); return t;
     };
     const cheque = async (no) => { await page.selectOption('#pwMethod', CHEQUE); await page.selectOption('#pwTreasury', bank); await page.fill('#pwRef', no); await page.fill('#pwBank', 'البنك التجريبي'); await page.fill('#pwDue', DAY); };
     await settled('بعد التجهيز');
@@ -99,7 +103,7 @@ const CASH = 'نقدي', TRANSFER = 'تحويل بنكي', CHEQUE = 'شيك';
 
     console.log('[عمولة التحويل] القسط التاني من كشف الشهر بتحويل بنكي عليه عمولة');
     const bulk = async (method) => {
-      await page.goto(url + '/app/receivables?tab=month'); await page.waitForSelector('#dmTable tr[data-id="employee:e1"]'); await page.check('#dmTable tr[data-id="employee:e1"] [data-ck]'); await page.click('#dmPay'); await page.waitForSelector('#ppModal'); await page.selectOption('#ppMethod', method);
+      await page.goto(url + '/app/receivables?tab=payable&type=people'); await page.waitForSelector('#dmTable tr[data-id="employee:e1"]'); await page.check('#dmTable tr[data-id="employee:e1"] [data-ck]'); await page.click('#dmPay'); await page.waitForSelector('#ppModal'); await page.selectOption('#ppMethod', method);
       await soon(async () => [await page.inputValue('#ppRows .pay-cut'), await page.inputValue('#ppRows .pay-net'), await text('#ppCut')], ['600.00', '5400.00', '600.00'], 'باقي السلفة 600 مقترح، والصافي 5,400');
     };
     await bulk(TRANSFER); await page.fill('#ppFee', '15.50'); await page.fill('#ppRef', 'TR-88'); await soon(() => text('#ppFeeNote'), 'هيخرج من البنك 5,415.50: 5,400.00 للأشخاص، و15.50 عمولة في حركة لوحدها.', 'المجموع اللي هيخرج'); await shot('b4-bulk-fee');
@@ -117,8 +121,7 @@ const CASH = 'نقدي', TRANSFER = 'تحويل بنكي', CHEQUE = 'شيك';
     await page.click('#brLines tbody .br-tick >> nth=0'); await page.click('#askYes'); await soon(async () => (await states()).filter((x) => x === 'غير مطابق').length, 1, 'سطر واحد اتفك'); await page.selectOption('#brShow', 'no'); await soon(async () => (await states()).length, 1, 'فلتر غير مطابق');
     eq(await books('1213'), booked, 'القيود زي ما هي');
 
-    await page.goto(url + '/app/receivables?tab=month'); await page.waitForSelector('#dmTable tbody tr'); await page.click('#dmTabLog'); await page.waitForSelector('#dmLog tbody tr'); await shot('b4-log', true);
-    await page.locator('#dmLog tbody tr', { hasText: '5,400.00' }).locator('.dm-cancel').click(); await page.waitForSelector('#dmCancel'); const warn = await text('#dmCancel'); ok(warn.includes('600.00') && warn.includes('15.50'), 'قبل الإلغاء بيقول السلفة هترجع مفتوحة والعمولة هترجع', warn); await page.fill('#dmReason', 'تحويل غلط'); await page.click('#dmCancelSave'); await page.waitForSelector('#dmLog tr.dm-off');
+    const warn = await undo('dues', '5,400.00', 'تحويل غلط'); ok(warn.includes('والـ 600.00 اللي اتخصمت من سلفته هترجع سلفة مفتوحة عليه') && warn.includes('عمولة البنك 15.50'), 'قبل الإلغاء بيقول السلفة هترجع مفتوحة والعمولة هترجع', warn); await shot('b4-log', true);
     eq(await books('1242', '6124', '1213'), [600, 0, 100000], 'الإلغاء عكس المبلغ والعمولة، والسلفة رجعت 600'); await settled('بعد عكس التحويل'); eq((await bankTab()).sort(), ['15.50|', '5,400.00|', '|15.50', '|5,400.00'], 'والعكس سطرين كمان في حركة البنك');
     await bulk(CASH); eq(await page.locator('#ppFee').count(), 0, 'النقدي من غير عمولة'); await page.click('#ppSave'); await page.waitForSelector('#dmDone'); eq(await books('1242', '1211'), [0, 88000], 'القسط التاني نقدي: السلفة خلصت'); await settled('بعد القسط التاني');
 
@@ -141,16 +144,29 @@ const CASH = 'نقدي', TRANSFER = 'تحويل بنكي', CHEQUE = 'شيك';
     await payAsset('CH-602', 'شيك بديل لمورد الأصل'); await notice('cleared', 'مورد المعدات'); eq(await books('2216', '2214', '1213'), [0, 0, 92000], 'اتصرف من البنك'); await settled('بعد صرف شيك الأصل');
 
     console.log('[فرق التحصيل] إقفال على الدمغات، وعكسه، ومنع تكرار ضريبة الخصم');
-    const collect = async (ref) => { await page.goto(url + '/app/receivables'); await page.click('#oiIn'); await page.waitForSelector(`#oiTable tr:has-text("${ref}") .oi-pay`); await page.click(`#oiTable tr:has-text("${ref}") .oi-pay`); await page.waitForSelector('#oiModal'); await page.selectOption('#oiMethod', TRANSFER); await page.selectOption('#oiTreasury', bank); };
-    await collect(plain.code); eq([await page.inputValue('#oiAmount'), await page.locator('#cdBox').count()], ['10000.00', 0], 'المبلغ كامل: مفيش فرق'); await page.fill('#oiAmount', '9950'); await page.waitForSelector('#cdMode'); eq(await page.inputValue('#cdMode'), 'part', 'الأصل تحصيل جزئي');
+    const collect = async (ref) => { await page.goto(url + '/app/receivables?tab=receivable'); await page.click('#oiByDoc'); await page.click(`#oiDocs tr:has-text("${ref}") .oi-pay`); await page.waitForSelector('#cwParty:not([disabled])'); await page.selectOption('#cwMethod', TRANSFER); await page.selectOption('#cwTreasury', bank); };
+    const saveIn = async () => { await page.click('#cwSave:not([disabled])'); await page.waitForSelector('#payDone, #cwError'); eq(await text('#cwError'), '', 'سند القبض اتسجّل'); };
+    await collect(plain.code); eq([await page.inputValue('#cwAmount'), await page.locator('#cdBox').count()], ['10000.00', 0], 'المبلغ كامل: مفيش فرق'); await page.fill('#cwAmount', '9950'); await page.waitForSelector('#cdMode'); eq(await page.inputValue('#cdMode'), 'part', 'الأصل تحصيل جزئي');
     await page.selectOption('#cdMode', 'close'); await page.selectOption('#cdKind', 'stamps'); await soon(() => text('#cdHint'), `${plain.code} هيتقفل بالكامل: 9,950.00 محصّل، و50.00 على حساب «دمغات ورسوم».`, 'بيقول هيحصل إيه'); eq(await page.locator('#cdWithheld').count(), 0, 'مفيش ضريبة في المستخلص ده'); await shot('b4-difference');
-    await page.click('#oiSave'); await page.waitForSelector('#oiModal', { state: 'detached' }); eq(await books('5164', '1221', '1213'), [50, 9900, 101950], 'الدمغات 50، والعميل اتقفل عليه المستخلص كامل'); await settled('بعد إقفال الفرق');
-    await page.goto(url + '/app/client-collections'); await page.waitForSelector('#coTable tbody .co-diff'); eq([await text('#coTable .co-diff'), await text('#coDiffTotal')], ['+ 50.00 دمغات ورسوم', '50.00'], 'الفرق ظاهر في التحصيلات');
-    void answer(page, 'اتقفل بالغلط'); await page.click('.btn-cancel-co'); await soon(() => books('5164', '1221', '1213'), [0, 19900, 92000], 'الإلغاء رجّع المبلغ والفرق'); await settled('بعد عكس التحصيل');
-    await collect(plain.code); await page.fill('#oiAmount', '9950'); await page.waitForSelector('#cdMode'); await page.click('#oiSave'); await page.waitForSelector('#oiModal', { state: 'detached' }); eq(await books('5164', '1221'), [0, 9950], 'من غير اختيار: تحصيل جزئي، والـ 50 لسه على العميل'); await settled('بعد التحصيل الجزئي');
-    await page.goto(url + '/app/client-collections'); await page.click('#btnNewColl'); await page.waitForSelector('#coModal'); await page.selectOption('#cofCust', 'cu1'); await page.selectOption('#cofCert', taxed.id); await soon(() => page.inputValue('#cofAmount'), '9900', 'المتبقي بعد ضريبة الخصم'); await page.selectOption('#cofTreasury', bank); await page.fill('#cofAmount', '9800'); await page.waitForSelector('#cdMode'); await page.selectOption('#cdMode', 'close');
+    await saveIn(); eq(await books('5164', '1221', '1213'), [50, 9900, 101950], 'الدمغات 50، والعميل اتقفل عليه المستخلص كامل'); await settled('بعد إقفال الفرق');
+    await page.goto(url + '/app/receivables?tab=log&part=collections'); await page.click('#plTable tbody .pl-view'); await page.waitForSelector('#pvDocs'); eq(await texts('#pvDocs tbody td'), [`مستخلص ${plain.code}`, '9,950.00', 'فرق الإقفال: دمغات ورسوم', '50.00'], 'الفرق ظاهر في ورقة التحصيل'); await shot('b4-paper');
+    await undo('collections', '9,950.00', 'اتقفل بالغلط'); await soon(() => books('5164', '1221', '1213'), [0, 19900, 92000], 'الإلغاء رجّع المبلغ والفرق'); await settled('بعد عكس التحصيل');
+    await collect(plain.code); await page.fill('#cwAmount', '9950'); await page.waitForSelector('#cdMode'); await saveIn(); eq(await books('5164', '1221'), [0, 9950], 'من غير اختيار: تحصيل جزئي، والـ 50 لسه على العميل'); await settled('بعد التحصيل الجزئي');
+    await page.click('#btnNewReceipt'); await page.waitForSelector('#cwParty:not([disabled])'); await page.selectOption('#cwParty', 'cu1'); await page.selectOption('#cwDoc', taxed.id); await soon(() => page.inputValue('#cwAmount'), '9900.00', 'المتبقي بعد ضريبة الخصم'); await page.selectOption('#cwMethod', TRANSFER); await page.selectOption('#cwTreasury', bank); await page.fill('#cwAmount', '9800'); await page.waitForSelector('#cdMode'); await page.selectOption('#cdMode', 'close');
     ok((await text('#cdWithheld')).includes('100.00'), 'تنبيه بالضريبة المخصومة في المستخلص', await text('#cdWithheld')); eq(await page.$$eval('#cdKind option', (x) => x.filter((o) => o.disabled).map((o) => o.value)), ['withholding'], 'وحسابها مقفول'); await shot('b4-withheld');
-    await page.selectOption('#cdKind', 'bank'); await page.click('#btnSaveColl'); await page.waitForSelector('#coModal', { state: 'detached' }); eq(await books('6124', '1221'), [100, 50], 'اتقفل على العمولات البنكية'); await settled('بعد إقفال فرق المستخلص التاني');
+    await page.selectOption('#cdKind', 'bank'); await saveIn(); eq(await books('6124', '1221'), [100, 50], 'اتقفل على العمولات البنكية'); await settled('بعد إقفال فرق المستخلص التاني');
+
+    console.log('[استرداد] جزء من سلفة موظف ومن دفعة مقدمة لمورد رجع للخزنة، وعكسه');
+    const [had] = await books('1211'), held = async () => { const [a, s, c] = await books('1242', '2211', '1211'); return [a, s, c - had]; };
+    await open('employee', 'e2'); await page.selectOption('#pwMove', 'advance'); await page.fill('#pwAmount', '800'); await page.selectOption('#pwTreasury', cash); await save('سلفة لموظف', 'اتسجّل دفع هاني المهندس (EMP-2): 800.00 ج.م من الخزنة الرئيسية');
+    await open('supplier', 'sp1'); await page.fill('#pwAmount', '1000'); await page.selectOption('#pwTreasury', cash); await page.check('#pwAdvance'); await save('دفعة مقدمة لمورد مالوش فواتير', 'اتسجّل دفع مورد المعدات: 1,000.00 ج.م من الخزنة الرئيسية');
+    eq(await held(), [800, -1000, -1800], 'السلفة على حساب السلف، والدفعة المقدمة مدينة على المورد'); await settled('بعد السلفة والدفعة المقدمة');
+    const back = async (type, row, amount, want) => {
+      await page.goto(url + '/app/receivables?tab=receivable&type=' + type); await page.click(row + ' .oi-pay'); await page.waitForSelector('#cwParty:not([disabled])'); await page.fill('#cwAmount', amount); await page.selectOption('#cwTreasury', cash); await shot('b4-back-' + type); await saveIn(); eq(await text('#payDone'), want, 'استرداد من «لنا»');
+    };
+    await back('advances', '#oiLent tr[data-party="employee:e2"]', '300', 'اتسجّل استرداد 300.00 ج.م من هاني المهندس في الخزنة الرئيسية'); await back('prepaid', '#oiTable tr[data-party="supplierBack:sp1"]', '400', 'اتسجّل استرداد 400.00 ج.م من مورد المعدات في الخزنة الرئيسية');
+    eq(await held(), [500, -600, -1100], 'السلفة والدفعة المقدمة نقصوا، والفلوس دخلت الخزنة'); await settled('بعد الاستردادين');
+    await undo('dues', '300.00', 'رجعت بالغلط'); await undo('suppliers', '400.00', 'رجعت بالغلط'); eq(await held(), [800, -1000, -1800], 'الإلغاء رجّع كل حاجة زي ما كانت'); await settled('بعد عكس الاستردادين');
 
     console.log('[شرائح الضرائب] شريحة معفاة 0% وشريحة خصم بأسمائهم في الفاتورة والمستخلصين');
     const T = '/api/v1/finance/taxes', slice = async (code, name, category, rate) => {

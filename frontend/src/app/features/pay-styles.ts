@@ -28,6 +28,9 @@ export const PAY_STYLES = `
   }
 `;
 
+/** رابط مستند أو قيد جوه جدول: بنفس شكل اسم الجهة */
+export const PAY_LINKS = 'td a { color: inherit; font-weight: 700; text-underline-offset: 3px; }';
+
 /**
  * جدول عليه pay-cards بيتحول لكروت في الشاشة الضيقة: خانتين جمب بعض على الموبايل وتلاتة على التابلت، والعنوان من data-label (ui-enhancer).
  * pay-all = «علّم على الكل» مكان خانة الرأس (ظاهر مع الكروت بس)، pay-top = الاسم فوق لوحده، pay-full = بعرض الكارت، pay-pick = مربع التحديد، pay-del = زرار الشيل. الـ id جوه ‎:is عشان يغلب قواعد الجداول العامة.
@@ -41,6 +44,7 @@ export const PAY_CARDS = `
     :is(.pay-cards, #pay-cards) thead { display: none; }
     :is(.pay-cards, #pay-cards) tr { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 14px; margin-bottom: 10px; padding: 14px; border: 1px solid #d8cdaf; border-radius: 16px; background: #fff; }
     :is(.pay-cards, #pay-cards) tr td { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: auto; min-width: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; white-space: normal; overflow-wrap: anywhere; text-align: start; }
+    :is(.pay-cards, #pay-cards) tr td:is(.pay-num, .oi-left, .pi-num, .dm-num, .pl-num) { flex-wrap: wrap; white-space: nowrap; } :is(.pay-cards, #pay-cards) tr td.oi-left small { flex: 1 0 100%; white-space: normal; }
     :is(.pay-cards, #pay-cards) tr td[data-label]::before { content: attr(data-label); flex: none; font-size: 12px; font-weight: 700; color: #6b6555; }
     :is(.pay-cards, #pay-cards) tr td.pay-top, :is(.pay-cards, #pay-cards) tr td.pay-full { grid-column: 1 / -1; }
     :is(.pay-cards, #pay-cards) tr td.pay-top { display: block; padding-inline-end: 34px !important; } :is(.pay-cards, #pay-cards) tr td.pay-top::before { display: none; }

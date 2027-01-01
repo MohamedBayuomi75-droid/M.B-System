@@ -106,6 +106,8 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   ok(Number(q1.cost) > 0 && q1.costPerHour === (Number(q1.cost) / 8).toFixed(2), 'التكلفة وتكلفة الساعة', JSON.stringify(q1));
   eq(await page.getAttribute('#erTable tr[data-id="q2"]', 'data-out'), 'true', 'الهراس: صيانة');
   eq(await card('#erCards', 'cost'), await money(Q.totals.cost), 'كارت التكلفة = السيرفر');
+  ok(Q.can.dues && Number(q1.balance) === Math.round((Number(q1.due) - Number(q1.paid)) * 100) / 100, 'المستحق والمدفوع والباقي للمعدة', JSON.stringify([q1.due, q1.paid, q1.balance]));
+  eq(await page.$$eval('#erTable tr[data-id="q1"] td', (xs) => xs.slice(-3).map((x) => x.textContent.trim())), [await money(q1.due), await money(q1.paid), await money(q1.balance)], 'أعمدة المستحق والمدفوع والباقي = السيرفر');
   await page.check('#erOperatedOnly'); await settle(200);
   eq(await rowsOf('#erTable'), ['q1'], '«اللي اشتغلت بس»');
   const ex = await download('#erExport');

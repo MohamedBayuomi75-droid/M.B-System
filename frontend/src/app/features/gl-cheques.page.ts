@@ -8,6 +8,7 @@ import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { errorMessage, SessionService } from '../core/session.service';
 import type { ToolsSpec } from './client-tools';
+import { payKinds } from './pay-window.component';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
@@ -83,8 +84,8 @@ const OUTCOME: Record<string, string> = { cleared: 'اتحصّل / اتصرف', 
             @for (r of bounced(); track r.id) {
               <tr><td style="font-family:monospace;">{{ r.noticeCode }}</td><td>{{ r.direction === 'in' ? 'وارد' : 'صادر' }}</td><td>{{ r.sourceCode }}</td><td>{{ r.partyName }}</td><td>{{ fmtDate(r.date) }}</td><td [style.color]="age(r) > 30 ? 'var(--danger,#b3261e)' : null">{{ age(r) }}</td><td>{{ m(r.amount) }}</td>
                 <td>@if (can('add')) {
-                  @if (r.direction === 'in') { <a class="btn btn-outline btn-sm chq-recollect" routerLink="/client-collections" [queryParams]="{ add: 1, method: 'تحويل بنكي' }">تحصيل بديل</a> }
-                  @else { <a class="btn btn-outline btn-sm chq-repay" routerLink="/receivables" [queryParams]="{ pay: 1, method: 'تحويل بنكي' }">دفع بديل</a> }
+                  @if (r.direction === 'in') { @if (canCollect) { <a class="btn btn-outline btn-sm chq-recollect" routerLink="/receivables" [queryParams]="{ tab: 'receivable', collect: 1, kind: 'client', party: r.partyId, method: 'تحويل بنكي' }">تحصيل بديل</a> } }
+                  @else if (canPay) { <a class="btn btn-outline btn-sm chq-repay" routerLink="/receivables" [queryParams]="{ pay: 1, method: 'تحويل بنكي' }">دفع بديل</a> }
                 }</td></tr>
             } @empty { <tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:18px;">مفيش شيكات مرتدة 👌</td></tr> }
           </tbody>
@@ -127,6 +128,9 @@ export class GlChequesPage implements OnInit {
   m = money; fmtDate = fmtDate; treasuryText = treasuryText;
   outcome = (o: string) => OUTCOME[o] ?? o;
   can = (a: 'add' | 'edit') => this.session.can('gl.treasury', a);
+  /** البديل بيتسجّل بصلاحية التحصيل أو الدفع نفسها */
+  readonly canCollect = this.session.can('clients.collections', 'add');
+  readonly canPay = payKinds(this.session).length > 0;
   key = (r: P) => `${r.sourceType}:${r.sourceId}`;
 
   async ngOnInit() {

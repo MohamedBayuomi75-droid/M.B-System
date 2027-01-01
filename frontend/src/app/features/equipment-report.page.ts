@@ -51,17 +51,17 @@ const money = (n: unknown) => formatMoney(n as string | number);
       </div>
       <div class="table-wrap">
         <table class="data-table" id="erTable">
-          <thead><tr><th>الكود</th><th>المعدة</th><th>النوع</th><th>الحالة</th><th>سجلات</th><th>شغل / وقوف</th><th>أيام</th><th>ساعات</th><th>وقود (لتر)</th><th>التكلفة</th><th>تكلفة الساعة</th></tr></thead>
+          <thead><tr><th>الكود</th><th>المعدة</th><th>النوع</th><th>الحالة</th><th>سجلات</th><th>شغل / وقوف</th><th>أيام</th><th>ساعات</th><th>وقود (لتر)</th><th>التكلفة</th><th>تكلفة الساعة</th>@if (d.can.dues) { <th>المستحق في الفترة</th><th>المدفوع في الفترة</th><th>الباقي النهارده</th> }</tr></thead>
           <tbody>
             @for (x of shown(); track x.id) {
               <tr [attr.data-id]="x.id" [attr.data-out]="x.outOfService" [attr.data-records]="x.records">
                 <td>{{ x.code }}</td><td>{{ x.name }}</td><td>{{ x.typeLabel }}</td><td [style.color]="x.outOfService ? '#c62828' : null">{{ x.statusLabel || '—' }}</td>
                 <td>{{ num(x.records, 0) }}</td><td>{{ num(x.workRecords, 0) }} / {{ num(x.idleRecords, 0) }}</td><td>{{ num(x.days) }}</td><td>{{ num(x.hours, 1) }}</td><td>{{ num(x.fuel) }}</td>
-                <td>{{ money(x.cost) }}</td><td>{{ money(x.costPerHour) }}</td>
+                <td>{{ money(x.cost) }}</td><td>{{ money(x.costPerHour) }}</td>@if (d.can.dues) { <td>{{ money(x.due) }}</td><td>{{ money(x.paid) }}</td><td>{{ money(x.balance) }}</td> }
               </tr>
-            } @empty { <tr><td colspan="11" class="empty">مفيش معدات</td></tr> }
+            } @empty { <tr><td [attr.colspan]="d.can.dues ? 14 : 11" class="empty">مفيش معدات</td></tr> }
           </tbody>
-          <tfoot><tr><th colspan="4">الإجمالي ({{ num(shown().length, 0) }})</th><th>{{ num(d.totals.records, 0) }}</th><th></th><th>{{ num(d.totals.days) }}</th><th>{{ num(d.totals.hours, 1) }}</th><th>{{ num(d.totals.fuel) }}</th><th>{{ money(d.totals.cost) }}</th><th></th></tr></tfoot>
+          <tfoot><tr><th colspan="4">الإجمالي ({{ num(shown().length, 0) }})</th><th>{{ num(d.totals.records, 0) }}</th><th></th><th>{{ num(d.totals.days) }}</th><th>{{ num(d.totals.hours, 1) }}</th><th>{{ num(d.totals.fuel) }}</th><th>{{ money(d.totals.cost) }}</th><th></th>@if (d.can.dues) { <th>{{ money(d.totals.due) }}</th><th>{{ money(d.totals.paid) }}</th><th>{{ money(d.totals.balance) }}</th> }</tr></tfoot>
         </table>
       </div>
       <p style="font-size:11px;color:#999;">التكلفة بالطريقة الجديدة (DEC-0140، الوقوف بـ {{ d.idlePercent }}% من اليومية)، والقديمة {{ money(d.totals.legacyCost) }}. بفلتر مشروع بتظهر المعدات اللي اشتغلت فيه بس (زي جدول اليوميات). الإجمالي لكل المعدات، و«اللي اشتغلت بس» بتخفي الصفوف بس.</p>
@@ -97,11 +97,11 @@ export class EquipmentReportPage implements OnInit {
   async exportXlsx() {
     const d = this.r(); if (!d) return;
     try {
-      const head = ['الكود', 'المعدة', 'النوع', 'الحالة', 'سجلات', 'شغل', 'وقوف', 'أيام', 'ساعات', 'وقود (لتر)', 'التكلفة', 'تكلفة الساعة'];
-      const rows = this.shown().map((x: P) => [x.code, x.name, x.typeLabel, x.statusLabel, x.records, x.workRecords, x.idleRecords, x.days, x.hours, x.fuel, xn(x.cost), xn(x.costPerHour)]);
+      const head = ['الكود', 'المعدة', 'النوع', 'الحالة', 'سجلات', 'شغل', 'وقوف', 'أيام', 'ساعات', 'وقود (لتر)', 'التكلفة', 'تكلفة الساعة', ...(d.can.dues ? ['المستحق في الفترة', 'المدفوع في الفترة', 'الباقي النهارده'] : [])];
+      const rows = this.shown().map((x: P) => [x.code, x.name, x.typeLabel, x.statusLabel, x.records, x.workRecords, x.idleRecords, x.days, x.hours, x.fuel, xn(x.cost), xn(x.costPerHour), ...(d.can.dues ? [xn(x.due), xn(x.paid), xn(x.balance)] : [])]);
       const t = d.totals;
       await exportReport({ title: `تقرير المعدات — الفترة ${fmtDate(d.filter.from)} ← ${fmtDate(d.filter.to)}${d.filter.projectName ? ' — ' + d.filter.projectName : ''} — اتحسب ${d.asOf}`, sheet: 'المعدات',
-        file: `equipment-report-${d.filter.from}-${d.filter.to}.xlsx`, head, rows, total: ['الإجمالي', '', '', '', t.records, '', '', t.days, t.hours, t.fuel, xn(t.cost), ''], wide: [1] });
+        file: `equipment-report-${d.filter.from}-${d.filter.to}.xlsx`, head, rows, total: ['الإجمالي', '', '', '', t.records, '', '', t.days, t.hours, t.fuel, xn(t.cost), '', ...(d.can.dues ? [xn(t.due), xn(t.paid), xn(t.balance)] : [])], wide: [1] });
     } catch (err) { this.error.set(errorMessage(err, 'تعذّر التصدير')); }
   }
 }

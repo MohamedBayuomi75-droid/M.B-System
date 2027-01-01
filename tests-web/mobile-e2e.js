@@ -23,9 +23,9 @@ const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
   const SCREENS = [
     ['/app/dashboard'], ['/app/projects', '#btnAddProject'], ['/app/workers', '#btnAddWorker', ['#wkBoards .entity-dept-board']],
     ['/app/employees', '#btnAddEmployee', ['.entity-dept-board']], ['/app/worker-attendance', '#btnAddWatt', ['[data-dailies-tab="workers"]', '#dlDepts .board-card']],
-    ['/app/worker-dues', '#btnAddWPay', ['[data-dues-tab="workers"]', '#duesDepts .board-card']], ['/app/equipment', '#btnAddEquip', ['#eqBoards .board-card']],
+    ['/app/receivables?tab=payable&type=people', '#btnNewPay'], ['/app/receivables?tab=receivable', '#btnNewReceipt'], ['/app/equipment', '#btnAddEquip', ['#eqBoards .board-card']],
     ['/app/costs?view=dues', '#btnAddCost', ['[data-cost-tab="workers"]', '[data-show-all="1"]']],
-    ['/app/suppliers', '#supNew'], ['/app/supplier-invoices', '#openAddInvoiceModalBtnGlobal'], ['/app/supplier-payments', '#openAddPaymentPageBtn'],
+    ['/app/suppliers', '#supNew'], ['/app/supplier-invoices', '#openAddInvoiceModalBtnGlobal'], ['/app/receivables?tab=log', '#btnNewPay'],
     ['/app/warehouses?tab=items', '#btnWhAddItem'], ['/app/field-items', '#btnAddItem'], ['/app/approvals'], ['/app/alerts'], ['/app/reports/projects'],
   ];
   // العناصر الطالعة برا الشاشة ومش جوه حاوية بتسكرول لوحدها
@@ -66,7 +66,7 @@ const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
       ok(m.pageOver <= 0 && !m.out.length, `${w} ${route}: الفورم جوه الشاشة`, m);
       const save = await page.evaluate(() => {
         const scope = [...document.querySelectorAll('.modal')].filter((e) => e.getBoundingClientRect().width).pop() || document;
-        const b = [...scope.querySelectorAll('button')].filter((x) => x.getBoundingClientRect().width && !x.closest('.filters-bar')).find((x) => /^(💾\s*)?(حفظ|إضافة|تسجيل|دفع)/.test(x.innerText.trim()) && !/خانة/.test(x.innerText));
+        const b = [...scope.querySelectorAll('button')].filter((x) => x.getBoundingClientRect().width && !x.closest('.filters-bar')).find((x) => /^(💾\s*)?(حفظ|إضافة|تسجيل|دفع|تحصيل)/.test(x.innerText.trim()) && !/خانة/.test(x.innerText));
         if (!b) return null;
         b.scrollIntoView({ block: 'center' });
         const r = b.getBoundingClientRect();

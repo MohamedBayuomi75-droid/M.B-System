@@ -48,15 +48,16 @@ function png() {
   ok(dl.suggestedFilename().length > 0, 'التنزيل شغال');
 
   console.log('[#13] دفعة: رفع مرفق');
-  await page.goto(url + '/app/supplier-payments'); await page.waitForSelector('[data-viewpay="pay1"]', { timeout: 20000 });
-  await page.click('[data-viewpay="pay1"]'); await page.waitForSelector('#attUpload', { state: 'attached', timeout: 10000 });
+  await page.goto(url + '/app/receivables?tab=log&part=suppliers'); await page.click('#plTable tr[data-id="pay1"] .pl-view'); await page.waitForSelector('#pvFiles #attUpload', { state: 'attached', timeout: 10000 });
+  const look = await page.$eval('#pvFiles', (x) => ({ title: parseFloat(getComputedStyle(x.querySelector('h2')).fontSize), buttons: [...x.querySelectorAll('label')].map((l) => [l.getBoundingClientRect().height >= 32, getComputedStyle(l).cursor]) }));
+  ok(look.title <= 16 && look.buttons.length === 2 && look.buttons.every(([tall, cursor]) => tall && cursor === 'pointer'), 'المرفقات في الورقة: عنوان صغير وزراير رفع باينة', look);
   await page.setInputFiles('#attUpload', { name: 'إيصال.png', mimeType: 'image/png', buffer: png() });
   await soon(files, 1, 'مرفق الدفعة ظهر');
   console.log('[الموردين] الرد المتأخر');
   await page.goto(url + '/app/supplier-invoices'); await page.waitForSelector('[data-viewinv="inv1"]', { timeout: 20000 });
   await staleReply(page, { name: 'الفواتير: رد بحث قديم مايكتبش فوق الأحدث', match: '/api/v1/supplier-invoices', read: '#invTable', older: () => page.fill('#invSearchBox', 'مفيش كده'), newer: () => page.fill('#invSearchBox', 'T-1') });
-  await page.goto(url + '/app/supplier-payments'); await page.waitForSelector('[data-viewpay="pay1"]', { timeout: 20000 });
-  await staleReply(page, { name: 'المدفوعات: رد بحث قديم مايكتبش فوق الأحدث', match: '/api/v1/supplier-payments', read: '#payTable', older: () => page.fill('#paymentsSearchBox', 'مفيش كده'), newer: () => page.fill('#paymentsSearchBox', 'T-1') });
+  await page.goto(url + '/app/receivables?tab=log'); await page.waitForSelector('#plTable tr[data-id="pay1"]', { timeout: 20000 });
+  await staleReply(page, { name: 'السجل: رد بحث قديم مايكتبش فوق الأحدث', match: '/api/v1/gl/payments-log', read: '#plTable', older: () => page.fill('#plQ', 'مفيش كده'), newer: () => page.fill('#plQ', 'مورد') });
   await page.goto(url + '/app/supplier-statement?supplierId=sA'); await page.waitForSelector('#stTable', { timeout: 20000 });
   const stPick = async (d) => { await page.fill('#statementFrom', d); await page.click('#generateStatementBtn'); };
   await staleReply(page, { name: 'كشف المورد: رد فترة قديمة مايكتبش فوق الأحدث', match: '/api/v1/supplier-payments/statement/sA', read: '#stTable', older: () => stPick('2030-01-01'), newer: () => stPick('2020-01-01') });

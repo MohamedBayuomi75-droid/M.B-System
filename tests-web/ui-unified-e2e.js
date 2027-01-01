@@ -31,7 +31,7 @@ const range = (n, f) => Array.from({ length: n }, (_, i) => f(i));
   const pageWide = () => page.evaluate(() => document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth);
 
   console.log('[النوافذ] الهيدر فوق، والأزرار ظاهرة، والصفحة مقفولة، والتمرير في الجسم بس');
-  for (const [name, route, btn] of [['مورد جديد', 'suppliers', '#supNew'], ['فاتورة', 'supplier-invoices', '#openAddInvoiceModalBtnGlobal'], ['دفعة', 'supplier-payments', '#openAddPaymentPageBtn'], ['مقايسة', 'client-boqs', '#btnNewBoq'], ['مستخلص', 'client-certificates', '#btnNewCert']]) {
+  for (const [name, route, btn] of [['مورد جديد', 'suppliers', '#supNew'], ['فاتورة', 'supplier-invoices', '#openAddInvoiceModalBtnGlobal'], ['سند صرف', 'receivables', '#btnNewPay'], ['سند قبض', 'receivables', '#btnNewReceipt'], ['مقايسة', 'client-boqs', '#btnNewBoq'], ['مستخلص', 'client-certificates', '#btnNewCert']]) {
     await page.goto(`${url}/app/${route}`); await page.locator(btn).waitFor({ timeout: 20000 }); await page.waitForFunction((b) => !document.querySelector(b).disabled, btn); await page.waitForLoadState('networkidle'); await page.click(btn); await page.waitForSelector('.modal-footer .btn-primary'); await settle();
     const m = await box('.modal-overlay .modal'), h = await box('.modal .modal-header'), f = await box('.modal .modal-footer');
     ok(m.t >= 0 && m.b <= 760 && Math.round(m.h) <= 684 + 1, `${name}: النافذة جوه الشاشة (90%)`);

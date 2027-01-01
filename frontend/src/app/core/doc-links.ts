@@ -1,7 +1,7 @@
-/** المستند الأصلي وراء القيد: صفحته ومعامِلات فتحه. `open` بيفتح المستند نفسه، و`focus` بيعلّم على صفّه في القايمة */
-export interface DocLink { path: string; queryParams?: Record<string, string> }
+/** المستند الأصلي وراء القيد: صفحته ومعامِلات فتحه. `open` بيفتح المستند نفسه، و`focus` بيعلّم على صفّه في القايمة. `pages`: مكانه جوه «الذمم والمدفوعات»، وبيتفتح للي عنده أي صفحة منهم (نفس شرط السيرفر) */
+export interface DocLink { path: string; queryParams?: Record<string, string>; pages?: readonly string[] }
 export interface JournalSource { sourceType?: string | null; sourceId?: string | null; sourceParentId?: string | null; lines?: { partyType?: string | null; partyId?: string | null }[] }
-const DUES_TAB: Record<string, string> = { worker: 'workers', supervisor: 'supervisors', driver: 'drivers', employee: 'employees', equipment: 'equipment' };
+const PEOPLE = ['worker', 'supervisor', 'driver', 'employee', 'equipment'];
 
 export function docLink(j: JournalSource): DocLink | null {
   const type = (j.sourceType ?? '').replace(/-reversal$/, ''), id = j.sourceId ?? '';
@@ -9,12 +9,14 @@ export function docLink(j: JournalSource): DocLink | null {
   const party = (kinds: string[]) => (j.lines ?? []).find((l) => l.partyId && kinds.includes(l.partyType ?? ''));
   const open = (path: string, key = id): DocLink => ({ path, queryParams: { open: key } });
   const focus = (path: string, extra: Record<string, string> = {}): DocLink => ({ path, queryParams: { ...extra, focus: id } });
+  /** حركة في سجل المدفوعات والمقبوضات: ورقتها بتتفتح فيه */
+  const inLog = (...pages: string[]): DocLink => ({ path: '/receivables', queryParams: { tab: 'log', show: `${type}:${id}` }, pages: ['gl.reports', ...pages] });
   switch (type) {
     case 'supplier-invoice': return open('/supplier-invoices');
     case 'supplier-return': return open('/supplier-returns');
-    case 'supplier-payment': return open('/supplier-payments');
+    case 'supplier-payment': return inLog('ledger.payments', 'ledger.suppliers');
     case 'client-certificate': return open('/client-certificates');
-    case 'client-collection': return focus('/client-collections');
+    case 'client-collection': return inLog('clients.collections', 'clients.accounts');
     case 'subcontractor-certificate': return open('/subcontractor-certificates');
     case 'subcontractor-payment': { const p = party(['subcontractor']); return p ? focus('/subcontractors', { open: p.partyId!, tab: 'payments' }) : { path: '/subcontractors' }; }
     case 'expense-item': return open('/expenses');
@@ -31,11 +33,11 @@ export function docLink(j: JournalSource): DocLink | null {
     case 'supply-extract': return focus('/warehouses/supply');
     case 'revenue-invoice': return focus('/revenue', { tab: 'other' });
     case 'stock-receipt': case 'stock-issue': case 'stock-adjustment': return focus('/warehouses', { tab: 'movements', q: id });
-    case 'worker-payment': case 'labor-accrual': case 'equipment-accrual': {
-      // رقم الاستحقاق فيه صاحبه: «نوع:رقم:شهر»، فالتبويب والشخص بيتعرفوا حتى من غير سطور القيد
-      const p = party(Object.keys(DUES_TAB)), [k, who] = id.split(':');
-      const kind = DUES_TAB[p?.partyType ?? k] ?? (type === 'equipment-accrual' ? 'equipment' : 'workers'), person = p?.partyId ?? who;
-      return type === 'worker-payment' ? focus('/worker-dues', { kind }) : { path: '/worker-dues', queryParams: person ? { kind, focus: person } : { kind } };
+    case 'worker-payment': case 'worker-refund': return inLog('workerDues');
+    case 'labor-accrual': case 'equipment-accrual': {
+      // رقم الاستحقاق فيه صاحبه وشهره: «نوع:رقم:شهر»، فالكشف بيتفتح عليهم حتى من غير سطور القيد
+      const p = party(PEOPLE), [k, who, month] = id.split(':'), kind = [p?.partyType, k].find((x) => PEOPLE.includes(x ?? '')), person = p?.partyId ?? who;
+      return { path: '/receivables', queryParams: { tab: 'payable', type: 'people', ...(kind ? { only: kind } : {}), ...(kind && person ? { person: `${kind}:${person}` } : {}), ...(month ? { month } : {}) }, pages: ['workerDues'] };
     }
     case 'opening': return { path: '/accounting/opening' };
     case 'year-closing': return { path: '/accounting/periods' };
@@ -44,9 +46,9 @@ export function docLink(j: JournalSource): DocLink | null {
 }
 
 /** سطر في الدفتر ← مستنده، وللقيد اليدوي أو سند الصرف والقبض أو لو صفحة المستند مقفولة على المستخدم: القيد نفسه */
-export function ledgerLink(l: { source: string; sourceId?: string | null; journalId: string }, canOpen: (path: string) => boolean): DocLink | null {
+export function ledgerLink(l: { source: string; sourceId?: string | null; journalId: string }, canFollow: (link: DocLink) => boolean): DocLink | null {
   const journal: DocLink = { path: '/accounting/journals', queryParams: { open: l.journalId } };
-  return [docLink({ sourceType: l.source, sourceId: l.sourceId }), journal].find((x) => x && canOpen(x.path)) ?? null;
+  return [docLink({ sourceType: l.source, sourceId: l.sourceId }), journal].find((x) => x && canFollow(x)) ?? null;
 }
 
 /** بعد فتح صفحة بـ `?focus=<id>`: يستنى صف المستند ويعلّم عليه. بترجع false لو ماظهرش */

@@ -38,7 +38,7 @@ const PW = 'Data#User#2026', DAY = new Date().toISOString().slice(0, 10); // ت�
     console.log('[الذمم والمدفوعات] تبويبات مفتوحة والتبويب في الرابط');
     await page.goto(url + '/app/section/accounts'); await page.click('[data-board="parties"] h3 a'); await page.waitForSelector('#partiesHub #oiTable .oi-pay');
     eq([(await page.innerText('#partiesHub h2')).replace(/^\S+\s/, ''), await page.title()], ['الذمم والمدفوعات (لنا وعلينا)', 'الذمم والمدفوعات (لنا وعلينا)'], 'الاسم واحد في الشاشة والتبويب');
-    eq(await texts('#partiesHub .tk-tabs [role="tab"]'), ['علينا', 'مستحقات الشهر', 'لنا', 'سجل المدفوعات والمقبوضات'], 'التبويبات');
+    eq(await texts('#partiesHub .tk-tabs [role="tab"]'), ['علينا', 'لنا', 'سجل المدفوعات والمقبوضات'], '3 تبويبات بس');
     ok((await page.textContent('#oiTable')).includes('649.50'), 'باقي فاتورة المورد في «علينا»'); await shot('parties-payable');
     await page.click('#oiIn'); await page.waitForURL(/tab=receivable/); await page.waitForSelector('#oiIn[aria-selected="true"]'); ok(true, 'تبويب «لنا»'); await shot('parties-receivable');
     await page.reload(); await page.waitForSelector('#oiIn[aria-selected="true"]'); ok(true, 'التحديث بيفضل على نفس التبويب');
@@ -53,14 +53,14 @@ const PW = 'Data#User#2026', DAY = new Date().toISOString().slice(0, 10); // ت�
     await page.selectOption('#plDir', ''); await page.selectOption('#plMethod', 'تحويل بنكي'); await page.waitForFunction(() => document.querySelectorAll('#plTable tbody tr[data-src]').length === 2);
     await page.fill('#plQ', 'مورد'); await page.waitForFunction(() => document.querySelectorAll('#plTable tbody tr[data-src]').length === 1); ok((await page.innerText('#plTable tbody')).includes('البنك التجريبي'), 'خزنة الدفعة ظاهرة');
     const [file] = await Promise.all([page.waitForEvent('download'), page.click('#partiesHeader .pt-xlsx')]); ok(/\.xlsx$/.test(file.suggestedFilename()), 'تصدير السجل'); await file.delete();
-    await page.click('#plTable tbody .pl-code a'); await page.waitForURL(/\/supplier-payments\?open=/); await page.waitForSelector('.modal-overlay'); ok(true, 'رقم المستند بيفتح الدفعة نفسها');
+    await page.click('#plTable tbody .pl-view'); await page.waitForSelector('#pvModal'); eq([await page.innerText('#pvAmount'), await texts('#pvDocs tbody td')], ['250.50 ج.م', ['فاتورة F-1', '250.50']], '«عرض» بيفتح ورقة الدفعة في مكانها'); await page.click('#pvDocs a'); await page.waitForURL(/\/supplier-invoices\?open=i1/); await page.waitForSelector('.modal-overlay'); ok(true, 'والفاتورة بتتفتح منها');
 
     console.log('[+ سند صرف] نافذة واحدة لكل الأطراف (الدفع نفسه في pay-window-e2e)');
     await page.goto(url + '/app/receivables'); await page.click('#btnNewPay'); await page.waitForSelector('#pwModal');
     eq(await page.$$eval('#pwKind option', (x) => x.map((o) => o.value)), ['', 'supplier', 'subcontractor', 'employee', 'worker', 'supervisor', 'driver', 'equipment', 'asset', 'expense'], 'كل أنواع الأطراف'); await shot('pay-window');
     await page.click('#pwModal .modal-close'); await page.waitForSelector('#pwModal', { state: 'detached' });
     await page.goto(url + '/app/receivables?pay=1&tab=receivable'); await page.waitForSelector('#pwModal'); await page.click('#pwModal .modal-close'); await page.waitForFunction(() => !location.search.includes('pay=')); eq(at(page), ['/receivables', { tab: 'receivable' }], 'القفل بيشيل الطلب من الرابط');
-    eq(await page.getAttribute('#btnNewReceipt', 'href'), '/app/client-collections?add=1', 'سند القبض');
+    await page.click('#btnNewReceipt'); await page.waitForSelector('#cwModal'); eq(await page.$$eval('#cwKind option', (x) => x.map((o) => o.value)), ['client', 'supplier', 'subcontractor', 'employee', 'worker', 'supervisor', 'driver', 'equipment'], 'سند القبض: عميل، واسترداد من مورد أو مقاول أو شخص'); await page.click('#cwModal .modal-close');
 
     console.log('[الخزائن والبنوك والشيكات] 3 تبويبات وأزرار كل تبويب');
     await page.goto(url + '/app/section/accounts'); await page.click('[data-board="banks"] h3 a'); await page.waitForSelector('#banksHub #glTrTable tbody tr[data-code]');
@@ -75,7 +75,7 @@ const PW = 'Data#User#2026', DAY = new Date().toISOString().slice(0, 10); // ت�
     const TO = [
       ['accounting/cheques?focus=x1', '/accounting/treasury', { focus: 'x1', tab: 'cheques' }], ['accounting/bank-rec', '/accounting/treasury', { tab: 'bankrec' }],
       ['accounting/transfers', '/receivables', { tab: 'log', method: 'تحويل بنكي' }], ['accounting/pay?method=شيك', '/receivables', { method: 'شيك', pay: '1' }],
-      ['hub/banks', '/accounting/treasury', {}], ['hub/revenue', '/revenue', {}], ['hub/payments', '/worker-dues', {}], ['hub/ledger', '/accounting/reports', {}],
+      ['hub/banks', '/accounting/treasury', {}], ['hub/revenue', '/revenue', {}], ['hub/payments', '/receivables', {}], ['hub/ledger', '/accounting/reports', {}],
     ];
     for (const [from, to, q] of TO) {
       await page.goto(url + '/app/' + from); await page.waitForFunction((t) => location.pathname === '/app' + t, to, { timeout: 15000 }).catch(() => undefined);
@@ -94,11 +94,11 @@ const PW = 'Data#User#2026', DAY = new Date().toISOString().slice(0, 10); // ت�
     };
     const sup = await open('hub_supplier', ['ledger.payments']);
     await sup.p.goto(url + '/app/receivables'); await sup.p.waitForSelector('#oiTable');
-    eq(await texts('#partiesHub [role="tab"]', sup.p), ['علينا', 'سجل المدفوعات والمقبوضات'], 'مدفوعات الموردين: من غير «لنا»');
+    eq([await texts('#partiesHub [role="tab"]', sup.p), await texts('#oiTypes button', sup.p)], [['علينا', 'لنا', 'سجل المدفوعات والمقبوضات'], []], 'مدفوعات الموردين: الموردين بس (و«لنا» = الدفعات المقدمة ليهم)');
     eq([await sup.p.locator('#btnNewPay').count(), await sup.p.locator('#btnNewReceipt').count()], [0, 0], 'عرض بس: من غير أزرار سندات');
     await sup.p.click('#oiLog'); await sup.p.waitForSelector('#plTable tbody tr[data-src]'); eq(await sup.p.$$eval('#plTable tbody tr', (x) => x.map((r) => r.dataset.src)), ['supplier-payment'], 'السجل: دفعات الموردين بس');
     await sup.p.goto(url + '/app/hub/banks'); await sup.p.waitForSelector('#partiesHub'); eq(at(sup.p)[0], '/receivables', 'لوحة البنوك القديمة بتفتح أول شاشة مسموحة');
-    await sup.p.goto(url + '/app/section/accounts'); await sup.p.waitForSelector('[data-board="parties"]'); eq([await texts('#sectionBoards [data-board] h3', sup.p), await texts('[data-board="parties"] .hrh-chip', sup.p)], [['الذمم والمدفوعات (لنا وعلينا)'], ['علينا', 'سجل المدفوعات والمقبوضات']], 'كارت ووسوم على قد الصلاحية');
+    await sup.p.goto(url + '/app/section/accounts'); await sup.p.waitForSelector('[data-board="parties"]'); eq([await texts('#sectionBoards [data-board] h3', sup.p), await texts('[data-board="parties"] .hrh-chip', sup.p)], [['الذمم والمدفوعات (لنا وعلينا)'], ['علينا', 'لنا', 'سجل المدفوعات والمقبوضات']], 'كارت ووسوم على قد الصلاحية');
     await sup.ctx.close();
     const cashier = await open('hub_treasury', ['gl.treasury']);
     await cashier.p.goto(url + '/app/accounting/cheques'); await cashier.p.waitForSelector('#chqPending-in'); eq(at(cashier.p), ['/accounting/treasury', { tab: 'cheques' }], 'رابط الشيكات القديم لأمين الخزنة');

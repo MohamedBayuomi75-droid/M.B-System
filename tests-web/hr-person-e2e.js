@@ -128,7 +128,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
 
   console.log('[13م.4أ] الأسامي القديمة');
   await page.goto(url + '/app/fuel'); await page.waitForURL(/\/app\/fuel-logs/); ok(true, 'fuel ← صرف الوقود (13م.4د)');
-  await page.goto(url + '/app/payroll'); await page.waitForURL(/\/app\/worker-dues/); ok(true, 'payroll ← المستحقات');
+  await page.goto(url + '/app/payroll'); await page.waitForURL(/\/app\/receivables\?tab=payable&type=people/); ok(true, 'payroll ← كشف مستحقات الأفراد');
   await page.goto(url + '/app/assistant'); await page.waitForURL(/\/app\/dashboard/); ok(true, 'assistant ← اللوحة');
   await page.goto(url + '/app/documents'); await page.waitForURL(/\/app\/archive\/hr/); ok(true, 'documents ← أرشيف الموارد البشرية (13م.4د)');
 

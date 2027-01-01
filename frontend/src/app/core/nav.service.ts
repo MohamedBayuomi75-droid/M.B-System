@@ -1,4 +1,5 @@
 import { computed, inject, Injectable } from '@angular/core';
+import type { DocLink } from './doc-links';
 import { LegacyNavSection } from './legacy-nav';
 import { hubOfPage } from './hubs';
 import { NAV_SECTIONS } from './nav-sections';
@@ -29,6 +30,8 @@ export class NavService {
     const r = PAGE_ROUTES.filter((p) => p.path === path || path.startsWith(p.path + '/')).reduce<(typeof PAGE_ROUTES)[number] | null>((best, p) => (best && best.path!.length >= p.path!.length ? best : p), null);
     return !!r && this.visible(r.key);
   }
+  /** رابط مستند: بصفحته، واللي مكانه «الذمم والمدفوعات» بأي صفحة من صفحاته هو (المسار نفسه مفتوح لناس أكتر) */
+  canFollow(link: DocLink): boolean { return link.pages ? link.pages.some((k) => this.visible(k)) : this.canOpen(link.path); }
   /** الشاشة اللي الصفحة دي جواها (لتمييز القسم الحالي) */
   hubKeyOf(page: string | undefined): string | undefined { return page ? hubOfPage(page) : undefined; }
   finance() { const m = this.session.me(); return !!(m?.permissions?.manageUsers || m?.docActions?.approve || m?.role === 'financeManager'); }

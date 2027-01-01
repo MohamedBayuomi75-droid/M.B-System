@@ -75,7 +75,7 @@ const DATE_RULES: Record<string, string[]> = { proj: ['budget', 'project-steps',
 const TAB_SECTION: Record<string, string> = { hr: 'hr', equip: 'equipment', cli: 'clients', proj: 'projects', sup: 'warehouses', stock: 'warehouses', safety: 'safety' };
 
 /** شكل كل كارت، والشاشة اللي بيفتحها بنفس الفلتر (د-2 في 11.2) */
-const VIEWS: Record<string, (v: P) => View> = {
+export const VIEWS: Record<string, (v: P) => View> = {
   'K-01': (v) => ({ main: num(v.active), mainLabel: 'مشروع جاري', lines: [{ label: 'كل المشاريع', value: num(v.total) }], path: '/projects', qp: () => ({}) }),
   'K-02': (v) => ({ main: pct(v.weightedProgress), mainLabel: 'متوسط مرجّح بالقيمة', lines: [{ label: 'المتوسط البسيط', value: pct(v.averageProgress) }, { label: 'مشاريع ليها نسبة', value: num(v.projects) }], path: '/projects', qp: () => ({}) }),
   'K-03': (v) => ({ main: num(v.lateSteps), mainLabel: 'خطوة متأخرة', tone: v.lateSteps ? 'warn' : '', lines: [{ label: 'في مشاريع', value: num(v.projects) }], path: '/projects', qp: () => ({ late: 'steps' }) }),
@@ -99,7 +99,7 @@ const VIEWS: Record<string, (v: P) => View> = {
   'K-13': (v) => ({ main: num(v.attendanceDays, 2), mainLabel: 'يوم حضور في الفترة', lines: [{ label: 'عمال نشطين', value: num(v.activeWorkers) }, { label: 'حاضرين النهارده', value: num(v.presentToday) }, { label: 'يوميات', value: num(v.records) }],
     path: '/worker-attendance', qp: (k) => withProject(k, period(k)) }),
   'K-14': (v) => ({ main: money(v.total), mainLabel: 'المتبقي للعمالة', lines: [{ label: 'العمال', value: money(v.workers) }, { label: 'المشرفون', value: money(v.supervisors) }, { label: 'السواقين', value: money(v.drivers) }],
-    path: '/worker-dues', qp: () => ({}) }),
+    path: '/receivables', qp: () => ({ tab: 'payable', type: 'people' }) }),
   'K-15': (v) => ({ main: money(v.cost), mainLabel: 'تكلفة تشغيل الفترة', lines: [{ label: 'المعدات', value: num(v.total) }, { label: 'صيانة / متوقفة', value: num(v.outOfService), tone: v.outOfService ? 'warn' : '' }, { label: 'اشتغلت في الفترة', value: num(v.operated) }, { label: 'ساعات', value: num(v.hours, 1) }],
     path: '/equipment', qp: () => ({ view: 'daily' }) }),
   'K-16': (v) => ({ main: num(v.pending), mainLabel: 'طلب إجازة معلّق', tone: v.pending ? 'warn' : '', lines: [{ label: 'في إجازة النهارده', value: num(v.onLeaveToday) }], path: '/leaves', qp: () => ({}) }),

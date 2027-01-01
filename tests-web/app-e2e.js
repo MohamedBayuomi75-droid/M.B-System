@@ -32,7 +32,7 @@ async function newContext(tag, opts = {}) {
   await ctx.route(/\/api\//, async (route) => {
     const rq = route.request();
     if (rq.method() === 'GET' || /\/auth\//.test(rq.url())) return route.continue();
-    const resp = await route.fetch();
+    const resp = await route.fetch({ maxRetries: 2 }); // اتصال خامل السيرفر قفله في نفس اللحظة: الطلب ماوصلش فبيتعاد
     const text = await resp.text();
     ctx.__bodies.push({ m: rq.method(), u: new URL(rq.url()).pathname, s: resp.status(), t: text });
     if (ctx.__bodies.length > 200) ctx.__bodies.shift();
@@ -611,7 +611,7 @@ const withBody = async (r) => {
     eq((await api('GET', `/api/v1/supplier-invoices/${inv.id}`, null, adminTok)).body.events.map((e) => e.type), ['supplier-invoice.posted', 'supplier-invoice.cancelled'], 'outbox events: posted, then cancelled');
   }
 
-  console.log('[6h] 7.3: payments screen (allocation, unclassified review), statement by F-05, supplier balance (test data)');
+  console.log('[6h] 7.3: supplier payments in the unified page (allocation, unclassified review), statement by F-05, supplier balance (test data)');
   {
     const up = (collection, id, set) => ({ collection, id, op: 'upsert', baseRev: 0, set: { id, ...set } });
     await api('POST', '/api/sync', { changes: [
@@ -620,18 +620,16 @@ const withBody = async (r) => {
       up('ledger.invoices', 'pay-ui-ic', { supplierId: 'pay-ui-sup', invoiceNo: 'PUI-C', date: '2026-02-02', baseValue: 500, vat: 0, stampDuty: 0, withheld: 0, totalInvoice: 500, netInvoice: 500, isReturn: false, cancelled: true, attachments: [], notes: '' }),
       up('ledger.payments', 'pay-ui-u1', { paymentNo: 900, supplierId: 'pay-ui-sup', invoiceId: '', amount: 40, method: 'نقدي', date: '2026-02-03', transferRef: '', notes: 'غير مصنّفة', extraFields: [], attachments: [] }),
     ] }, adminTok);
-    await A.page.goto(srv.base + '/app/supplier-payments');
-    await A.page.waitForSelector('#payTable');
+    // صفحة دفعات الموردين اتدمجت في «الذمم والمدفوعات»: الرابط القديم بيفتح السجل على حركات الموردين
+    await A.page.goto(srv.base + '/app/supplier-payments'); await A.page.waitForURL(/\/receivables\?tab=log&part=suppliers/); await A.page.waitForSelector('#plTable tr[data-id="pay-ui-u1"]');
+    ok(!(await A.page.$('#payTable')) && !(await A.page.$('#openAddPaymentPageBtn')), 'the old payments screen is gone; its link opens the unified log on suppliers');
     // قلب التوجيه (موافقة 2026-11-22): لوحة «الدفعات» في قسم «الحسابات» بتفتح الشاشة الجديدة
     await A.page.click('#nav [data-section="accounts"]'); await A.page.waitForSelector('#sectionBoards a');
     // الدفع من «+ سند صرف» في «الذمم والمدفوعات»: نافذة واحدة لكل الأطراف (والرابط القديم بيفتحها)
     await A.page.goto(srv.base + '/app/accounting/pay'); await A.page.waitForSelector('#pwModal #pwKind');
     await A.page.selectOption('#pwKind', 'supplier'); await A.page.waitForSelector('#pwParty:not([disabled]) option[value="pay-ui-sup"]', { state: 'attached' });
     ok(true, 'the old pay link opens the unified payment window');
-    await A.page.goto(srv.base + '/app/supplier-payments'); await A.page.waitForSelector('#payTable');
-    ok(!!(await A.page.$('.filters-row #paymentsSearchBox')) && (await A.page.$$('#payStats .stat-card')).length === 2 && (await A.page.$$('#payTable thead th')).length === 11, 'legacy layout: filters row, 2 cards, 11 columns');
     // دفعة موزّعة من النافذة: 700 على PUI-1 من 1000 ← سجلين بنفس الـ batch (الفاتورة + الباقي 300)
-    await A.page.click('#openAddPaymentPageBtn'); await A.page.waitForSelector('#pwParty:not([disabled]) option[value="pay-ui-sup"]', { state: 'attached' });
     await A.page.selectOption('#pwParty', 'pay-ui-sup');
     const pwAmt = '#pwInvoices tr[data-invid="pay-ui-i1"] .pw-inv-amt'; await A.page.waitForSelector('#pwInvoices tr[data-invid="pay-ui-i1"]');
     ok(!(await A.page.$('#pwInvoices tr[data-invid="pay-ui-ic"]')), 'cancelled invoice not offered for allocation');
@@ -652,20 +650,18 @@ const withBody = async (r) => {
     }
     eq(pay.batch.map((b) => [b.invoiceId, b.amount]), [['pay-ui-i1', 700], ['', 300]], 'one record per invoice + the remainder, same batch');
     ok(new RegExp(`^PV-${pay.date.slice(0, 4)}-\\d{5}$`).test(pay.internalNo), 'PV- internal number', [pay.date, pay.internalNo]); // الدفعة بتاريخ النهارده، فسنة الرقم من تاريخها
-    await A.page.waitForSelector(`#payTable tr[data-viewpay="${pay.id}"]`);
-    await A.page.click(`#payTable tr[data-viewpay="${pay.id}"] [data-viewpay-btn]`); await A.page.waitForSelector('#payViewModal');
-    ok((await A.page.textContent('#payViewBatch')).includes('2 بند'), 'view modal shows the allocated batch');
-    await A.page.click('#m_close_pay_view');
+    await A.page.click('#oiLog'); await A.page.click(`#plTable tr[data-id="${pay.id}"] .pl-view`); await A.page.waitForSelector('#pvDocs');
+    eq(await A.page.$$eval('#pvDocs tbody td', (x) => x.map((c) => c.textContent.replace(/\s+/g, ' ').trim())), ['فاتورة PUI-1', '700.00', 'على الحساب', '300.00'], 'the payment paper shows the allocated batch');
+    await A.page.click('#pvModal .modal-close');
     // الكشف بـ F-05 قبل المراجعة: 1000 + 1130 (الملغاة برا) − 1000 = 1130، والـ 40 غير المصنّفة برا الرصيد ومعاها علامة الفرق
     await A.page.goto(srv.base + '/app/supplier-statement?supplierId=pay-ui-sup');
     await A.page.waitForSelector('#stClosing');
     ok((await A.page.textContent('#stClosing')).includes('1,130'), 'statement closing by F-05 (cancelled out, unclassified out)', await A.page.textContent('#stClosing'));
     ok(!!(await A.page.$('#stDiffers')) && !!(await A.page.$('#stUnclassified')), 'difference banner + unclassified list');
     eq(await A.page.$$eval('#stTable tr[data-type]', (rs) => rs.map((r) => r.getAttribute('data-type'))), ['invoice', 'pay', 'pay'], 'statement lines: invoice, the two payment records (no cancelled, no unclassified)');
-    // مراجعة غير المصنّفة: دفعة واحدة بزرارها (التأكيد بيتقبل)
-    await A.page.goto(srv.base + '/app/supplier-payments'); await A.page.waitForSelector('#payReviewBtn');
-    await A.page.click('#payReviewBtn'); await A.page.waitForSelector('#payReviewHint');
-    await Promise.all([A.page.waitForResponse((r) => r.url().endsWith('/api/v1/supplier-payments/pay-ui-u1/direction')), A.page.click('[data-classify-collect="pay-ui-u1"]')]);
+    // مراجعة غير المصنّفة من ورقتها في السجل، والكشف بيوصّل لها
+    await A.page.click('#stUnclassified a'); await A.page.waitForURL(/\/receivables\?/); await A.page.click('#plTable tr[data-id="pay-ui-u1"] .pl-view'); await A.page.waitForSelector('#pvIsCollect');
+    await Promise.all([A.page.waitForResponse((r) => r.url().endsWith('/api/v1/supplier-payments/pay-ui-u1/direction')), A.page.click('#pvIsCollect')]);
     eq((await api('GET', '/api/v1/supplier-payments/pay-ui-u1', null, adminTok)).body.direction, 'collect', 'unclassified payment classified one at a time (collect)');
     // رصيد المورد في شاشة الموردين بـ F-05: 1130 + 40 (التحصيل بيتجمع) = 1170
     await A.page.goto(srv.base + '/app/suppliers'); await A.page.waitForSelector('#supList [data-id="pay-ui-sup"]');

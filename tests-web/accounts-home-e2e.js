@@ -3,7 +3,7 @@
 'use strict';
 const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
-const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
+const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
 
 (async () => {
   const people = (n, name) => Array.from({ length: n }, (_, i) => ({ id: name + i, name: name + ' ' + (i + 1), active: true }));
@@ -84,12 +84,13 @@ const { baseUser, ok, summary } = require(path.join(__dirname, 'lib/lib'));
       ok(card === want && got, 'الاسم واحد في الكارت والشاشة والتبويب: ' + name, { card, title: await page.title() });
     }
     await page.goto(url + '/app/section/clients'); await page.waitForSelector('[data-board="clients.guarantees"]'); ok(clean(await page.innerText('[data-board="clients.guarantees"] .hrh-link')) === 'خطابات الضمان', 'كارت خطابات الضمان');
-    await page.goto(url + '/app/worker-dues'); await page.waitForSelector('#duesBack'); ok(/الذمم والمدفوعات/.test(await page.innerText('#duesBack')), 'رابط الرجوع باسم «الذمم والمدفوعات»');
+    for (const old of ['worker-dues', 'supplier-payments', 'client-collections']) { await page.goto(url + '/app/' + old); await page.waitForURL(/\/app\/receivables\?/); await page.waitForSelector('#partiesHub [role="tab"]'); ok(await page.waitForFunction(() => document.title.startsWith('الذمم والمدفوعات (لنا وعلينا)'), null, { timeout: 15000 }).then(() => true, () => false), 'الرابط القديم بيفتح الصفحة الموحّدة: ' + old); }
     for (const name of ['دليل الحسابات', 'مراكز التكلفة', 'الفترات المالية والإقفال', 'الأرصدة الافتتاحية', 'مطابقة الحسابات الفرعية', 'قوالب الترحيل']) {
       await page.goto(url + '/app/section/accounts'); await page.click(`#ahSettings a:has-text("${name}")`);
       ok(await page.waitForFunction((w) => document.title.includes(w) && [...document.querySelectorAll('h1, h2, h3')].some((h) => h.textContent.includes(w)), name, { timeout: 15000 }).then(() => true, () => false), 'رابط الإعدادات بيفتح شاشة بنفس الاسم: ' + name, await page.title());
     }
-    await page.goto(url + '/app/section/accounts'); await page.click('[data-chip="workerDues"]'); await page.waitForURL(/\/app\/worker-dues$/); ok(await page.waitForFunction(() => document.title.includes('مستحقات الأفراد والمعدات'), null, { timeout: 15000 }).then(() => true, () => false), 'وسم المستحقات');
+    await page.goto(url + '/app/section/accounts'); await page.waitForSelector('[data-board="parties"] .hrh-chip'); eq(await page.$$eval('[data-board="parties"] .hrh-chip', (x) => x.map((c) => c.textContent.replace(/[\d,]/g, '').trim())), ['علينا', 'لنا', 'سجل المدفوعات والمقبوضات', 'حسابات العملاء', 'الموردون'], 'وسوم الكارت: التلات تبويبات وبعدهم ملفات العملاء والموردين');
+    for (const s of ['accounts', 'suppliers', 'clients', 'hr', 'equipment']) { await page.goto(url + '/app/section/' + s); await page.waitForSelector('#nav'); await page.waitForLoadState('networkidle'); const left = (await page.evaluate(() => document.body.innerText)).match(/مستحقات الأفراد والمعدات|دفعات الموردين|تحصيلات العملاء/g); eq(left, null, 'مفيش أي أثر للصفحات القديمة في قسم ' + s); }
     const nav = await page.innerText('#nav'); ok(nav.includes('المخازن والموردون') && nav.includes('مقاولو الباطن'), 'أسماء الأقسام في القايمة');
     const seen = await page.evaluate(() => document.body.innerText); ok(!/الخزاين|الوظايف|معدات ومركبات/.test(seen), 'مفيش إملاء قديم');
   } finally { await browser.close(); }

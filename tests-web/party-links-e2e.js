@@ -42,7 +42,7 @@ function png() {
   await page.goto(url + '/app/suppliers'); await page.waitForSelector('#supList .supplier-item', { timeout: 20000 });
   await page.click('#supList .supplier-item'); await page.waitForSelector('#supStatementPdf');
   ok(/supplier-statement\?supplierId=su1/.test(await page.getAttribute('#supStatementPdf', 'href')), 'كشف الحساب داخلي');
-  ok(/supplier-invoices\?supplierId=su1/.test(await page.getAttribute('#supTabInvoices', 'href')) && /supplier-payments\?supplierId=su1/.test(await page.getAttribute('#supTabPayments', 'href')), 'تبويب الفواتير والدفعات داخلي');
+  ok(/supplier-invoices\?supplierId=su1/.test(await page.getAttribute('#supTabInvoices', 'href')) && /receivables\?tab=log&part=suppliers&party=supplier:su1/.test(decodeURIComponent(await page.getAttribute('#supTabPayments', 'href'))), 'تبويب الفواتير والدفعات داخلي');
   await page.waitForSelector('#supCard app-attachments #attUpload', { state: 'attached' });
   await page.setInputFiles('#attUpload', { name: 'sup-doc.png', mimeType: 'image/png', buffer: png() }); await page.waitForFunction(() => /sup-doc.png/.test(document.querySelector('#attList')?.innerText || ''), null, { timeout: 15000 }).catch(() => {});
   ok((await page.innerText('#attList')).includes('sup-doc.png'), 'مرفق المورد اترفع');

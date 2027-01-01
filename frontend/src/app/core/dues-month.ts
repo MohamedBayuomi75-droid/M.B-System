@@ -1,16 +1,18 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { formatMoney, formatQty } from './money';
+import { amountOf, cash, rounded } from './pay-check';
 
 /** كشف مستحقات الشهر زي ما السيرفر بيرجّعه (dues/month): نفس الأرقام في جدول الشهر ونافذة الدفع */
 export type PersonKind = 'employee' | 'worker' | 'supervisor' | 'driver' | 'equipment';
 export interface DuesMonthRow {
-  kind: PersonKind; id: string; code: string; name: string; departmentId: string; departmentName: string; supervisorId: string; supervisorName: string; gone: boolean; stopped: boolean;
+  kind: PersonKind; id: string; code: string; name: string; departmentId: string; departmentName: string; supervisorId: string; supervisorName: string; /** اسم المشروع المكتوب في ملفه */ project: string; gone: boolean; stopped: boolean;
   days: number; absent: number; hours: number; prev: string; due: string; extras: string; advances: string; penalty: string; paid: string; left: string;
   /** نافذة الدفع: المستحق قبل السلفة · السلفة المفتوحة عليه · الخصم الافتراضي منها · الصافي بعده */
   gross: string; advance: string; deduct: string; payable: string;
 }
 export interface DuesMonthMove {
-  id: string; rev: number; src: 'pay' | 'empPen' | 'cost' | 'expense'; type: 'pay' | 'advance' | 'bonus' | 'penalty'; kind: PersonKind; personId: string; name: string; date: string; amount: string; item: string; notes: string; reference: string;
+  id: string; rev: number; src: 'pay' | 'empPen' | 'cost' | 'expense'; /** refund = رجّعه لنا، ومبلغه بالسالب */ type: 'pay' | 'advance' | 'refund' | 'bonus' | 'penalty'; kind: PersonKind; personId: string; name: string; date: string; amount: string; item: string; notes: string; reference: string;
   treasury: string; method: string; /** تاريخ ارتداد الشيك · اللي اتخصم من السلفة مع الدفعة · عمولة التحويل */ bounced: string; deducted: string; fee: string; batchId: string; /** السجل اللي عليه المرفقات */ files: string; filesCount: number; cancelled: boolean; reason: string; cancelledAt: string;
 }
 export interface DuesMonth {
@@ -36,3 +38,20 @@ export interface PayManyBody {
 export interface PaidMany { ids: string[]; people: number; total: string; advance: string; deducted: string; bankFee: string }
 export const payMany = (http: HttpClient, body: PayManyBody): Promise<PaidMany> =>
   firstValueFrom(http.post<PaidMany>('/api/v1/dues/pay-many', body, { headers: new HttpHeaders({ 'Idempotency-Key': `dues-many-${crypto.randomUUID()}` }) }));
+
+// ---------------- أرقام سطر الشخص في الشهر: نفسها في الكشف وفي نافذة «إزاي اتحسب الباقي»
+const some = (v: string) => rounded(v) > 0n;
+/** أيام الحضور والغياب، أو ساعات المعدة */
+export function workText(r: DuesMonthRow): string {
+  if (r.kind === 'equipment' && r.hours) return `${formatQty(r.hours)} ${r.hours >= 3 && r.hours <= 10 ? 'ساعات' : 'ساعة'}`;
+  const days = (n: number) => `${formatQty(n)} ${n >= 3 && n <= 10 ? 'أيام' : 'يوم'}`;
+  return [r.days ? days(r.days) : '', r.absent ? `غياب ${days(r.absent)}` : ''].filter(Boolean).join(' · ') || '—';
+}
+/** اللي لسه عليك من باقي الشهر: باقي شهر قديم ممكن يكون اتسوّى في شهر بعده، فمابيتدفعش مرتين */
+export function owedOf(d: DuesMonth, r: DuesMonthRow): bigint { const left = rounded(r.left); return left <= 0n ? 0n : d.editable ? amountOf(r.payable) : left; }
+/** الجزء من باقي الشهر اللي اتسوّى في شهور بعده */
+export function laterOf(d: DuesMonth, r: DuesMonthRow): bigint { const left = rounded(r.left); return left > 0n ? left - owedOf(d, r) : 0n; }
+export function settledText(d: DuesMonth, r: DuesMonthRow): string { const x = laterOf(d, r); return x <= 0n ? '' : owedOf(d, r) ? `اتسوّى منه ${cash(x)} بعد الشهر ده` : 'اتسوّى بعد الشهر ده'; }
+export const moveName = (x: DuesMonthMove): string => ({ pay: 'صرف', advance: x.src === 'expense' ? 'مصروف' : 'سلفة', refund: 'استرداد', bonus: 'بدل', penalty: 'خصم' })[x.type];
+/** تفاصيل الصرف: شيك، والمخصوم من السلفة، والعمولة */
+export const moveMore = (x: DuesMonthMove): string => [x.type === 'refund' ? 'دخلت لنا' : '', x.method === 'شيك' ? (x.bounced ? 'شيك مرتد' : 'شيك') : '', some(x.deducted) ? `واتخصم ${formatMoney(x.deducted)} من السلفة` : '', some(x.fee) ? `وعمولة ${formatMoney(x.fee)}` : ''].filter(Boolean).join(' · ');

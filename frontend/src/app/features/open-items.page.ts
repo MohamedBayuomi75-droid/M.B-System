@@ -1,299 +1,319 @@
-import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { Component, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
-import { DuesMonth, loadDuesMonth, peopleCount, personKey } from '../core/dues-month';
-import { fmtDate } from '../core/legacy-format';
-import { amountOf, cash, exact, rounded } from '../core/pay-check';
-import { loadTreasuryOptions, TreasuryOption, treasuryText } from '../core/treasury-options';
+import { HttpClient } from '@angular/common/http';
+import { Component, computed, effect, inject, input, model, output, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-
+import { DuesMonth, DuesMonthRow, loadDuesMonth, monthName, personKey, shiftMonth } from '../core/dues-month';
+import { fmtDate } from '../core/legacy-format';
 import { formatMoney } from '../core/money';
+import { NavService } from '../core/nav.service';
+import { ageText, BUCKETS, docsOf, findLine, findParty, GROUPS, inBucket, lentOf, linesOf, OpenDoc, openLink, OpenParty, openText, partiesOf, Totals, totalsOf } from '../core/open-parties';
+import { amountOf, cash, exact } from '../core/pay-check';
 import { errorMessage, SessionService } from '../core/session.service';
-import { uploadAll } from '../core/document-files';
 import type { ToolsSpec } from './client-tools';
-import { CollectionDifferenceComponent } from './collection-difference.component';
-import { PayPeopleComponent } from './pay-people.component';
-import { PAY_CARDS } from './pay-styles';
+import { CollectKind, collectKinds, CollectStart } from './collect-window.component';
+import { DuesMonthComponent } from './dues-month.component';
+import { PartyItemsComponent } from './party-items.component';
+import { PAY_CARDS, PAY_LINKS } from './pay-styles';
 import { PayKind, payKinds, PayStart } from './pay-window.component';
-import { RecordFilesComponent } from './record-files.component';
+import { PersonMonthComponent } from './person-month.component';
 
 type Side = 'receivable' | 'payable';
-interface Action { type: string; customerId?: string; certificateId?: string | null; revenueInvoiceId?: string | null; supplierId?: string; invoiceId?: string | null; subcontractorId?: string; projectId?: string | null; expenseId?: string; assetId?: string | null; personType?: string; personId?: string }
-interface Row { kind: string; kindLabel: string; partyName: string; ref: string; date: string; dueDate: string | null; amount: string; age: number; bucket: string; overdue: boolean; action: Action; /** سداد مسجّل وبانتظار الاعتماد (شراء الأصول) */ pending?: string; /** المتبقي ناقص المنتظر */ available?: string; /** الشخص سطر واحد، وأعمار رصيده هنا (الأقدم الأول) */ parts?: { bucket: string; overdue: boolean; amount: string }[] }
-interface Buckets { total: string; d30: string; d60: string; d90: string; over: string }
-interface Data { asOf: string; rows: Row[]; totals: Buckets; overdue: string; held: { partyName: string; amount: string }[]; heldTotal: string; advances: { total: string; count: number } }
-/** أنواع الأطراف في «علينا»: كل نوع بيظهر لو عليه مبالغ مفتوحة */
-const TYPES: { id: string; label: string; has: (a: Action) => boolean }[] = [
-  { id: 'supplier', label: 'الموردون', has: (a) => a.type === 'supplier-payment' },
-  { id: 'asset', label: 'شراء الأصول الثابتة', has: (a) => a.type === 'asset-payment' },
-  { id: 'sub', label: 'مقاولو الباطن', has: (a) => a.type === 'sub-payment' },
-  { id: 'salary', label: 'رواتب الموظفين', has: (a) => a.type === 'dues' && a.personType === 'employee' },
-  { id: 'labor', label: 'أجور العمال والمشرفين والسائقين', has: (a) => a.type === 'dues' && ['worker', 'supervisor', 'driver'].includes(a.personType ?? '') },
-  { id: 'equipment', label: 'المعدات المؤجرة', has: (a) => a.type === 'dues' && a.personType === 'equipment' },
-  { id: 'expense', label: 'المصروفات الآجلة', has: (a) => a.type === 'expense-payment' },
-];
-const typeOf = (r: Row) => TYPES.find((t) => t.has(r.action))?.id ?? '';
-type Treasury = Pick<TreasuryOption, 'id' | 'name' | 'kind' | 'available'>;
-
-const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
+interface Data { side: Side; month: string; last: string; label: string; asOf: string; ageAt: string; groups: string[]; rows: OpenDoc[]; totals: Omit<Totals, 'due' | 'held'>; held: OpenDoc[]; heldTotal: string; projects: { id: string; name: string }[] }
+const CARDS = [{ id: '', label: 'الإجمالي' }, ...BUCKETS] as const;
+/** الشرايح اللي فيها محتجز ضمان جنب المستحق */
+const WITH_HELD = ['', 'clients', 'subs'];
 
 /**
- * تبويب «علينا» أو «لنا» في الذمم والمدفوعات: المفتوح بأعماره. «سداد الآن» بيفتح نافذة الصرف الموحّدة (في الصفحة نفسها)،
- * والأشخاص والمعدات بيتعلّم على أكتر من واحد ويتدفع لهم مرة واحدة، و«تحصيل الآن» بيسجّل التحصيل نفسه (مفيش تسجيل تاني).
+ * تبويب «علينا» أو «لنا» في الذمم والمدفوعات: كل التزامات الشركة وحقوقها بفئاتها، سطر واحد لكل جهة أو مستند مستند، والدفع والتحصيل والاسترداد من السطر نفسه.
+ * الشهر واحد للكل، والأرقام كلها من السيرفر (gl/open-items). «الأفراد والمعدات المؤجرة» بتفتح كشف الشهر نفسه بالدفع الجماعي، فالشخص له رقم واحد في كل مكان.
  */
 @Component({
   selector: 'app-open-items',
-  imports: [FormsModule, RouterLink, RecordFilesComponent, PayPeopleComponent, CollectionDifferenceComponent],
-  template: `
-      <div class="oi-row">
-        <label>حتى تاريخ <input class="input" type="date" id="oiAsOf" [(ngModel)]="asOf" (ngModelChange)="load()"></label>
-        @if (side() === 'payable' && canDues) { <a class="btn btn-outline btn-sm" id="oiDues" routerLink="/worker-dues">مستحقات الأفراد والمعدات</a> }
-      </div>
-      @if (error()) { <div class="alert alert-error" role="alert">{{ error() }}</div> }
-      @if (done()) { <p class="oi-done" role="status">{{ done() }}</p> }
-      @if (data(); as d) {
-        @if (types().length > 2) {
-          <div class="oi-types no-print" id="oiTypes" role="group" aria-label="نوع الطرف">
-            @for (t of types(); track t.id) { <button type="button" class="btn btn-sm" [attr.data-type]="t.id || 'all'" [class.btn-primary]="type() === t.id" [class.btn-outline]="type() !== t.id" [attr.aria-pressed]="type() === t.id" (click)="type.set(t.id)">{{ t.label }} <span>{{ t.count }}</span></button> }
-          </div>
-        }
-        <div class="oi-grid" id="oiCards">
-          <button type="button" class="stat-card oi-card" [class.on]="!bucket()" (click)="bucket.set('')"><div class="num" id="oiTotal">{{ money(totals().total) }}</div><div class="lbl">الإجمالي</div></button>
-          @for (b of buckets; track b.id) {
-            <button type="button" class="stat-card oi-card" [attr.data-bucket]="b.id" [class.on]="bucket() === b.id" (click)="bucket.set(b.id)"><div class="num">{{ money(totals()[b.id]) }}</div><div class="lbl">{{ b.label }}</div></button>
-          }
-          <div class="stat-card oi-late"><div class="num" id="oiOverdue">{{ money(totals().overdue) }}</div><div class="lbl">متأخر</div></div>
-        </div>
-        @if (people().length) { <label class="pay-all no-print"><input type="checkbox" id="oiAllCards" [checked]="allOn()" (change)="pickAll($any($event.target).checked); $event.stopPropagation()"> علّم على كل الأشخاص ({{ people().length }})</label> }
-        <div class="table-wrap">
-          <table class="table pay-cards" id="oiTable">
-            <thead><tr>@if (people().length) { <th class="oi-ck no-print"><input type="checkbox" id="oiAll" aria-label="علّم على كل الأشخاص" [checked]="allOn()" (change)="pickAll($any($event.target).checked); $event.stopPropagation()"></th> }<th>الجهة</th><th>النوع</th><th>المستند</th><th>التاريخ</th><th>الاستحقاق</th><th>العمر (يوم)</th><th>المتبقي</th><th></th></tr></thead>
-            <tbody>
-              @for (r of rows(); track $index) {
-                <tr [class.oi-overdue]="r.overdue" [class.oi-on]="picked().has(group(r))">
-                  @if (people().length) { <td class="oi-ck pay-pick no-print">@if (group(r); as k) { <input type="checkbox" [attr.data-ck]="k" [attr.aria-label]="'علّم على ' + r.partyName" [checked]="picked().has(k)" (change)="pick(k, $any($event.target).checked); $event.stopPropagation()"> }</td> }
-                  <td class="pay-top">{{ r.partyName }}</td><td>{{ r.kindLabel }}</td><td>{{ r.ref }}</td><td>{{ r.date === '1900-01-01' ? '—' : fmtDate(r.date) }}</td><td>{{ fmtDate(r.dueDate || '') || '—' }}</td>
-                  <td>{{ r.date === '1900-01-01' ? '—' : r.age }}</td><td class="oi-left">{{ money(shown(r)) }}@if (ages(r); as a) { <div class="oi-ages">{{ a }}</div> }@if (waiting(r)) { <div class="oi-wait">منه {{ money(r.pending!) }} بانتظار الاعتماد</div> }</td>
-                  <td class="pay-full">@if (canPay(r)) { <button type="button" class="btn btn-outline btn-sm oi-pay" (click)="act(r)">{{ side() === 'receivable' ? 'تحصيل الآن' : 'سداد الآن' }}</button> }</td>
-                </tr>
-              } @empty { <tr><td class="pay-full" [attr.colspan]="people().length ? 9 : 8" style="text-align:center;padding:24px;">مفيش مبالغ مفتوحة.</td></tr> }
-            </tbody>
-          </table>
-        </div>
-        @if (ahead(); as n) { <p class="page-sub" id="oiAhead">غير سلف مقدّمة على {{ peopleCount(n) }} بإجمالي {{ money(d.advances.total) }}، بتتخصم من مستحقاتهم الجاية.</p> }
-        @if (d.held.length) {
-          <p class="page-sub" id="oiHeld">محتجز مقاولي الباطن (مش مستحق دلوقتي، وبيترد من سند صرف نوعه «رد محتجز»): {{ money(d.heldTotal) }}</p>
-        }
-      }
-      @if (picked().size && !sheet()) {
-        <div class="oi-room no-print"></div>
-        <div class="oi-bar no-print" id="oiBar" role="status">
-          <span>اتعلّم على <b>{{ picked().size }}</b> — الإجمالي <b id="oiPicked">{{ pickedTotal() }}</b></span>
-          <button type="button" class="btn btn-outline" id="oiClear" (click)="picked.set(none)">مسح التحديد</button><button type="button" class="btn btn-gold" id="oiPayPicked" [disabled]="busy()" (click)="payPicked()">💵 سداد المحدد</button>
-        </div>
-      }
-      @if (sheet(); as s) { <app-pay-people [sheet]="s" [start]="start()" (closed)="sheet.set(null)" (saved)="sheet.set(null); picked.set(none); saved($event)" /> }
-      @if (row(); as r) {
-        <div class="modal-overlay" id="oiModal">
-          <form class="modal" id="oiForm" role="dialog" aria-modal="true" (click)="$event.stopPropagation()" (ngSubmit)="save()">
-            <div class="modal-header"><h3>تحصيل — {{ r.partyName }}</h3><button type="button" class="modal-close" aria-label="إغلاق" (click)="row.set(null)">×</button></div>
-            <div class="modal-body">
-              <p class="page-sub" style="margin:0 0 12px;">{{ r.kindLabel }} {{ r.ref }} — المتبقي {{ money(r.amount) }}</p>
-              <div class="form-grid">
-                <label>المبلغ <input class="input" id="oiAmount" name="amount" inputmode="decimal" [(ngModel)]="f.amount" required></label>
-                <label>التاريخ <input class="input" type="date" id="oiDate" name="date" [(ngModel)]="f.date" required></label>
-                <label>طريقة الدفع <select class="input" id="oiMethod" name="method" [(ngModel)]="f.method"><option>نقدي</option><option>تحويل بنكي</option></select></label>
-                @if (treasuries().length) {
-                  <label>الخزنة / البنك <select class="input" id="oiTreasury" name="treasury" [(ngModel)]="f.treasuryId"><option value="">اختار…</option>@for (t of treasuries(); track t.id) { <option [value]="t.id">{{ treasuryText(t) }}</option> }</select></label>
-                }
-              </div>
-              <app-collection-difference [certificateId]="r.action.certificateId" [revenueInvoiceId]="r.action.revenueInvoiceId" [amount]="f.amount" />
-              <label class="gx-f fx-notes">ملاحظات<textarea class="input" id="oiNotes" name="notes" rows="4" placeholder="اختياري" [(ngModel)]="f.notes"></textarea></label>
-              @if (canFile) { <app-record-files collection="client-collections" [files]="files" [canEdit]="true" inputId="oiFile" /> }
-              <p class="page-sub" style="margin:12px 0 0;">لو العميل دفع بشيك، سجّله من «+ سند قبض / تحصيل» عشان يدخل حافظة الشيكات.</p>
-              @if (formError()) { <div class="alert alert-error" role="alert">{{ formError() }}</div> }
-            </div>
-            <div class="modal-footer"><button type="submit" class="btn btn-primary" id="oiSave" [disabled]="busy()">حفظ</button></div>
-          </form>
-        </div>
-      }`,
-  styles: [PAY_CARDS, `
-    .oi-row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
-    .oi-done { margin:0 0 12px; padding:8px 12px; border-radius:8px; background:#eaf5ec; color:#1d6b34; }
-    .oi-row label { display:flex; gap:6px; align-items:center; white-space:nowrap; }
-    .oi-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin-bottom:12px; }
-    /* الـ 6 كروت في صف واحد على الكمبيوتر، وعلى الأصغر القاعدة المشتركة (3+3) */
-    @media screen and (min-width: 1151px) { #oiCards .stat-card { --k: 6; } }
-    .oi-card { cursor:pointer; font:inherit; color:inherit; text-align:start; }
-    .oi-card.on { outline:2px solid var(--accent, #2563eb); }
-    .oi-late .num { color:var(--debt, #b42318); }
-    .oi-overdue td { background:rgba(180,35,24,.07); }
-    .oi-wait { font-size:12px; color:#8f5b00; }
-    .oi-ages { font-size:11.5px; color:#6b6555; }
-    .oi-types { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
-    .oi-types .btn-primary { background:#2b2620 !important; border-color:#2b2620 !important; color:#fff !important; }
+  imports: [FormsModule, RouterLink, DuesMonthComponent, PartyItemsComponent, PersonMonthComponent],
+  styles: [PAY_CARDS, PAY_LINKS, `
+    .oi-top { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; margin-bottom:12px; }
+    .oi-month { display:inline-flex; align-items:center; border:1px solid #d8cdaf; border-radius:14px; background:#fff; overflow:hidden; }
+    .oi-month b { min-width:150px; text-align:center; font-size:17px; }
+    .oi-month button { width:44px; height:44px; border:0; background:none; font-size:22px; line-height:1; color:#7a5a12; cursor:pointer; }
+    .oi-month button:hover:not(:disabled) { background:#faf5e6; } .oi-month button:disabled { color:#cfc6ae; cursor:default; }
+    .oi-until { font-size:13px; color:#57513f; }
+    .oi-top #oiQ { flex:1 1 220px; max-width:340px; margin-inline-start:auto; } .oi-top #oiProject { flex:0 1 200px; }
+    .oi-view { display:inline-flex; border:1px solid #d8cdaf; border-radius:12px; overflow:hidden; background:#fff; } .oi-view button { min-height:44px; padding:0 14px; border:0; background:none; font:inherit; font-size:13.5px; font-weight:700; color:#57513f; cursor:pointer; white-space:nowrap; }
+    .oi-view button[aria-pressed='true'] { background:#2b2620; color:#fff; }
+    .oi-note { margin:0 0 12px; padding:10px 14px; border-radius:10px; background:#fdf3dc; color:#6a4a00; } .oi-done { margin:0 0 12px; padding:10px 14px; border-radius:10px; background:#eaf5ec; color:#1d6b34; font-weight:700; }
+    .oi-types { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; } .oi-types .btn-primary { background:#2b2620 !important; border-color:#2b2620 !important; color:#fff !important; }
     .oi-types span { opacity:.7; font-weight:600; margin-inline-start:2px; }
-    .oi-ck { width:40px; text-align:center; }
-    .oi-ck input { width:19px; height:19px; accent-color:#8a6a1c; cursor:pointer; }
-    .oi-bar { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); z-index:40; display:flex; align-items:center; gap:12px; max-width:calc(100vw - 24px); box-sizing:border-box; padding:10px 14px 10px 10px; border-radius:18px; background:#2b2620; color:#fff; font-size:15px; box-shadow:0 14px 34px rgba(43,38,32,.35); }
-    .oi-bar b { font-variant-numeric:tabular-nums; color:#f3dda0; }
-    .oi-bar span { padding-inline:8px; white-space:nowrap; }
-    .oi-bar .btn { min-height:42px; padding:0 20px; border-radius:12px; font-weight:700; white-space:nowrap; }
-    .oi-bar .btn-outline { border:1px solid #6b6048 !important; background:none !important; color:#fff !important; }
-    .oi-bar .btn-gold { border:0; background:#e0b84c; color:#2b2620; }
-    .oi-bar .btn-gold:hover { background:#ecc862; }
-    .oi-room { height:84px; }
-    @media (max-width:640px) { .oi-bar { left:12px; right:12px; transform:none; flex-wrap:wrap; justify-content:center; } .oi-bar .btn { flex:1; } .oi-bar span { width:100%; text-align:center; } .oi-room { height:140px; } }
-    #oiTable tr.oi-on td { background:#f5ebc8 !important; }
-    @media screen and (max-width:1000px) { #oiTable tr.oi-overdue { background:#fdf4f2; } #oiTable tr.oi-on { background:#f5ebc8; border-color:#b08a2e; } #oiTable .pay-top { font-weight:700; } #oiTable .oi-left { flex-wrap:wrap; font-weight:700; } #oiTable .oi-left div { flex-basis:100%; font-weight:500; } }
+    .oi-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-bottom:12px; }
+    .oi-card { cursor:pointer; font:inherit; color:inherit; text-align:start; } .oi-card.on { outline:2px solid var(--accent, #2563eb); }
+    .oi-name { appearance:none; border:0; background:none; padding:0; font:inherit; font-weight:700; color:inherit; cursor:pointer; text-align:start; text-decoration:underline; text-underline-offset:3px; }
+    .oi-left { font-variant-numeric:tabular-nums; } .oi-left small { display:block; font-size:12px; color:#8f5b00; }
+    @media (max-width:640px) { .oi-month { width:100%; justify-content:space-between; } .oi-top #oiQ, .oi-top #oiProject { flex-basis:100%; max-width:none; } .oi-view { width:100%; } .oi-view button { flex:1; } }
   `],
+  template: `
+    <div class="oi-top no-print">
+      <div class="oi-month" role="group" aria-label="الشهر">
+        <button type="button" id="oiPrev" aria-label="الشهر السابق" [disabled]="!month()" (click)="go(-1)">›</button>
+        <b id="oiMonth" aria-live="polite">{{ month() ? monthName(month()) : '…' }}</b>
+        <button type="button" id="oiNext" aria-label="الشهر التالي" [disabled]="!last() || month() >= last()" (click)="go(1)">‹</button>
+      </div>
+      @if (until(); as x) { <span class="oi-until" id="oiUntil">{{ x }}</span> }
+      @if (!people()) {
+        <input class="input" type="search" id="oiQ" aria-label="بحث" placeholder="بحث بالاسم أو الكود أو رقم المستند" [ngModel]="q()" (ngModelChange)="q.set($event)">
+        <select class="input" id="oiProject" aria-label="المشروع" [ngModel]="project()" (ngModelChange)="picked.set($event)"><option value="">كل المشروعات</option>@for (p of projects(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }</select>
+        @if (!lentOnly()) {
+          <div class="oi-view" role="group" aria-label="طريقة العرض"><button type="button" id="oiByParty" [attr.aria-pressed]="!byDoc()" (click)="byDoc.set(false)">تجميع بالجهة</button><button type="button" id="oiByDoc" [attr.aria-pressed]="byDoc()" (click)="byDoc.set(true)">تفصيل بالمستند</button></div>
+        }
+      }
+    </div>
+    @if (error()) { <div class="alert alert-error" role="alert" id="oiError">{{ error() }}</div> }
+    @if (done()) { <p class="oi-done" role="status" id="oiDone">{{ done() }}</p> }
+    @if (types().length) {
+      <div class="oi-types no-print" id="oiTypes" role="group" aria-label="الفئة">
+        @for (t of types(); track t.id) { <button type="button" class="btn btn-sm" [attr.data-type]="t.id || 'all'" [class.btn-primary]="group() === t.id" [class.btn-outline]="group() !== t.id" [attr.aria-pressed]="group() === t.id" (click)="pick(t.id)">{{ t.label }} <span>{{ t.count }}</span></button> }
+      </div>
+    }
+    @if (people()) {
+      @if (month()) { <app-dues-month [month]="month()" [only]="only()" [person]="person()" [add]="add()" (changed)="fetch(); touched.emit()" /> }
+    } @else if (!error()) {
+      @if (past()) { <p class="oi-note" id="oiPast">ده رصيد آخر {{ monthName(month()) }}. الدفع والتحصيل بيتحسبوا على المستحق دلوقتي.</p> }
+      <div class="stats-row oi-grid" id="oiCards">
+        @if (lentOnly()) {
+          @for (c of lentCards(); track c.label) { <div class="stat-card"><div class="num">{{ c.num }}</div><div class="lbl">{{ c.label }}</div></div> }
+        } @else {
+          @for (b of cards(); track b.id) { <button type="button" class="stat-card oi-card" [attr.data-bucket]="b.id || null" [class.on]="bucket() === b.id" [attr.aria-pressed]="bucket() === b.id" (click)="bucket.set(b.id)"><div class="num">{{ card(b.id) }}</div><div class="lbl">{{ b.label }}</div></button> }
+        }
+      </div>
+      @if (loose(); as x) { <p class="oi-note" id="oiLoose">{{ x }} مالهاش مشروع متسجّل، فمش ظاهرة مع الفلتر ده.</p> }
+      @if (lentOnly()) {
+        <div class="table-wrap"><table class="table pay-cards" id="oiLent">
+          <thead><tr><th>الاسم</th><th>النوع</th><th>رصيد السلفة</th><th>هتتخصم من مستحقاته</th><th>الباقي عليه</th><th></th></tr></thead>
+          <tbody>
+            @for (r of lent(); track r.party.key) {
+              <tr [attr.data-party]="r.party.key">
+                <td class="pay-top"><button type="button" class="oi-name" title="إزاي اتحسب" (click)="open(r.party)">{{ r.party.name }}</button></td><td>{{ r.party.label }}</td><td class="oi-left">{{ dash(r.advance) }}</td><td class="oi-left">{{ dash(r.deduct) }}</td><td class="oi-left"><strong>{{ dash(r.left) }}</strong></td>
+                <td class="pay-full">@if (mayCollect(r.doc.action.personType)) { <button type="button" class="btn btn-primary btn-sm oi-pay" (click)="back(r.doc)">استرداد</button> }</td>
+              </tr>
+            } @empty { <tr><td class="pay-full" colspan="6" style="text-align:center;padding:24px;">{{ empty('مفيش سلف مفتوحة على حد.') }}</td></tr> }
+          </tbody>
+        </table></div>
+      } @else if (byDoc()) {
+        <div class="table-wrap"><table class="table pay-cards" id="oiDocs">
+          <thead><tr><th>الجهة</th><th>النوع</th><th>المستند</th><th>التاريخ</th><th>العمر</th><th>المشروع</th><th>{{ amountName() }}</th><th></th></tr></thead>
+          <tbody>
+            @for (x of lines(); track $index) {
+              <tr [attr.data-party]="x.party.key">
+                <td class="pay-top"><button type="button" class="oi-name" (click)="open(x.party)">{{ x.party.name }}</button></td><td>{{ x.kind }}</td><td>@if (link(x.doc); as l) { <a [routerLink]="l.path" [queryParams]="l.queryParams">{{ x.ref }}</a> } @else { {{ x.ref }} }</td><td>{{ x.date ? fmtDate(x.date) : '—' }}</td><td>{{ x.age || '—' }}</td><td>{{ projectName(x.doc.project) || '—' }}</td>
+                <td class="oi-left"><strong>{{ money(x.amount) }}</strong></td>
+                <td class="pay-full">@if (todo(x.doc); as t) { <button type="button" class="btn btn-primary btn-sm oi-pay" (click)="actDoc(x.doc)">{{ t }}</button> }</td>
+              </tr>
+            } @empty { <tr><td class="pay-full" colspan="8" style="text-align:center;padding:24px;">{{ empty() }}</td></tr> }
+          </tbody>
+        </table></div>
+      } @else {
+        <div class="table-wrap"><table class="table pay-cards" id="oiTable">
+          <thead><tr><th>الجهة</th><th>النوع</th><th>المفتوح</th><th>أقدم مبلغ</th>@if (split()) { <th>المستحق</th><th>محتجز ضمان</th><th>الإجمالي</th> } @else { <th>{{ amountName() }}</th> }<th></th></tr></thead>
+          <tbody>
+            @for (p of rows(); track p.key) {
+              <tr [attr.data-party]="p.key">
+                <td class="pay-top"><button type="button" class="oi-name" [title]="isPerson(p) ? 'إزاي اتحسب الباقي' : 'المستندات المفتوحة'" (click)="open(p)">{{ p.name }}</button></td><td>{{ p.label }}</td><td>{{ p.type === 'people' ? current()!.label : openText(p, bucket()) }}</td><td>{{ ageText(p, bucket()) }}</td>
+                @if (split()) { <td class="oi-left">{{ dash(inBucket(p, 'due')) }}</td><td class="oi-left">{{ dash(inBucket(p, 'held')) }}</td> }
+                <td class="oi-left"><strong>{{ cash(inBucket(p, bucket())) }}</strong>@if (waiting(p); as w) {&ngsp;<small>منه {{ w }} بانتظار الاعتماد</small> }</td>
+                <td class="pay-full">@if (todoFor(p); as t) { <button type="button" class="btn btn-primary btn-sm oi-pay" (click)="act(p)">{{ t }}</button> }</td>
+              </tr>
+            } @empty { <tr><td class="pay-full" [attr.colspan]="split() ? 8 : 6" style="text-align:center;padding:24px;">{{ empty() }}</td></tr> }
+          </tbody>
+        </table></div>
+      }
+    }
+    @if (shown(); as p) { <app-party-items [party]="p" [todo]="todo" (act)="actDoc($event)" (closed)="opened.set('')" /> }
+    @if (who(); as r) { <app-person-month [sheet]="sheetOf()!" [person]="r" (closed)="opened.set('')" (changed)="changed($event)" /> }`,
 })
 export class OpenItemsComponent {
   private readonly http = inject(HttpClient);
   private readonly session = inject(SessionService);
-
-  readonly buckets = [{ id: 'd30', label: '0-30 يوم' }, { id: 'd60', label: '31-60 يوم' }, { id: 'd90', label: '61-90 يوم' }, { id: 'over', label: 'أكتر من 90' }] as const;
+  private readonly nav = inject(NavService);
   readonly side = input.required<Side>();
-  /** «سداد الآن»: الصفحة بتفتح نافذة الصرف الموحّدة على السطر ده */
+  /** الشهر واحد بين «علينا» و«لنا»؛ فاضي = آخر شهر */
+  readonly month = model('');
+  /** الفئة المختارة (GROUPS)؛ people في «علينا» = كشف الشهر */
+  readonly type = model('');
+  /** من رابط: فئة في الكشف، وشخص يتفتح كشفه، أو نافذة البدل والخصم بتاعته */
+  readonly only = input('');
+  readonly person = input('');
+  readonly add = input(false);
+  /** الدفع والتحصيل وورقة الدفعة نوافذ في الصفحة نفسها، وبيبدأوا من السطر أو المستند ده */
   readonly pay = output<PayStart>();
-  readonly canDues = this.session.can('workerDues');
-  readonly canFile = this.session.can('clients.collections', 'edit');
-  readonly fmtDate = fmtDate; readonly treasuryText = treasuryText; readonly peopleCount = peopleCount;
-  readonly data = signal<Data | null>(null);
+  readonly collect = output<CollectStart>();
+  readonly view = output<{ type: string; id: string }>();
+  /** بدل أو خصم أو سلفة أو إلغاء اتسجّل من جوه: إجمالي المركز فوق اتغيّر */
+  readonly touched = output<void>();
+
+  readonly monthName = monthName; readonly fmtDate = fmtDate; readonly money = formatMoney; readonly cash = cash; readonly openText = openText; readonly ageText = ageText; readonly inBucket = inBucket;
+  readonly q = signal('');
   readonly bucket = signal('');
-  readonly type = signal('');
+  readonly byDoc = signal(false);
   readonly error = signal('');
   readonly done = signal('');
-  readonly row = signal<Row | null>(null);
-  readonly formError = signal('');
-  readonly busy = signal(false);
-  readonly treasuries = signal<Treasury[]>([]);
-  private readonly diff = viewChild(CollectionDifferenceComponent);
-  asOf = today();
-  f = { amount: '', date: today(), method: 'نقدي', treasuryId: '', notes: '' };
-  /** ملفات التحصيل: بتترفع بعد الحفظ على المستند نفسه */
-  files: File[] = [];
+  readonly last = signal('');
+  private readonly data = signal<Data | null>(null);
+  /** أرقام شهر مايظهرش تحت اسم شهر تاني لحد ما أرقامه توصل */
+  readonly current = computed(() => { const d = this.data(); return d?.side === this.side() && d.month === this.month() ? d : null; });
+  readonly past = computed(() => !!this.current() && this.month() < this.last());
+  readonly until = computed(() => { const d = this.current(); return d ? `محسوب لحد ${fmtDate(d.asOf)}${d.ageAt < d.asOf && !this.people() ? '، والأعمار لحد النهارده' : ''}` : ''; });
 
-  /** كسر أقل من نص قرش في رصيد شخص مش مستحق حاجة */
-  private readonly live = computed(() => (this.data()?.rows ?? []).filter((r) => !r.parts || rounded(r.amount) > 0n));
-  private readonly ofType = computed(() => this.live().filter((r) => !this.type() || typeOf(r) === this.type()));
-  readonly rows = computed(() => this.ofType().filter((r) => !this.bucket() || (r.parts ?? [r]).some((p) => p.bucket === this.bucket())));
-  /** «الكل» وبعده الأنواع اللي عليها مبالغ مفتوحة؛ «لنا» كلها عملاء */
-  readonly types = computed(() => { const all = this.live(); return this.side() === 'receivable' ? [] : [{ id: '', label: 'الكل', count: all.length }, ...TYPES.map((t) => ({ id: t.id, label: t.label, count: all.filter((r) => t.has(r.action)).length })).filter((t) => t.count)]; });
-  /** إجماليات السيرفر، ومع اختيار نوع واحد مجموع سطوره */
-  readonly totals = computed<Buckets & { overdue: string }>(() => {
-    const d = this.data(); if (d && !this.type()) return { ...d.totals, overdue: d.overdue };
-    const t: Record<string, bigint> = { total: 0n, d30: 0n, d60: 0n, d90: 0n, over: 0n, overdue: 0n };
-    for (const p of this.ofType().flatMap((r) => r.parts ?? [r])) { const n = amountOf(p.amount); t['total'] += n; t[p.bucket] += n; if (p.overdue) t['overdue'] += n; }
-    return Object.fromEntries(Object.entries(t).map(([k, n]) => [k, exact(n)])) as unknown as Buckets & { overdue: string };
-  });
-  /** مع اختيار شريحة عمر: الجزء اللي فيها بس من رصيد الشخص */
-  shown(r: Row): string { const b = this.bucket(); return b && r.parts ? exact(r.parts.filter((p) => p.bucket === b).reduce((a, p) => a + amountOf(p.amount), 0n)) : r.amount; }
-  ages(r: Row): string { return !this.bucket() && (r.parts?.length ?? 0) > 1 ? r.parts!.map((p) => `${this.money(p.amount)} من ${this.buckets.find((b) => b.id === p.bucket)?.label ?? ''}`).join(' · ') : ''; }
-  /** الأشخاص اللي واخدين أكتر من حقهم: مش في الجدول، فبيتذكروا تحته */
-  ahead(): number { return ['', 'salary', 'labor', 'equipment'].includes(this.type()) ? this.data()?.advances?.count ?? 0 : 0; }
+  /** الفئات اللي المستخدم بيشوفها. فئة واحدة بس: بتتفتح على طول من غير شرايح */
+  private readonly groups = computed(() => { const d = this.data(); return d?.side === this.side() ? GROUPS[d.side].filter((g) => d.groups.includes(g.id)) : []; });
+  readonly group = computed(() => { const gs = this.groups(), t = this.type(); return gs.length === 1 ? gs[0].id : gs.some((g) => g.id === t) ? t : ''; });
+  private readonly canDues = this.session.can('workerDues');
+  readonly people = computed(() => this.group() === 'people' && this.canDues);
+  readonly lentOnly = computed(() => this.group() === 'advances');
+  private readonly sheet = viewChild(DuesMonthComponent);
 
-  // ---------------- سداد كذا شخص مرة واحدة
-  readonly none: ReadonlySet<string> = new Set();
-  readonly picked = signal<ReadonlySet<string>>(this.none);
-  readonly sheet = signal<DuesMonth | null>(null);
-  readonly start = signal<ReadonlyMap<string, string>>(new Map());
-  private readonly canGroup = this.session.can('workerDues', 'add');
-  /** مفتاح الشخص أو المعدة؛ فاضي للأطراف اللي بتتسدد من نافذة الصرف */
-  group(r: Row): string { return this.canGroup && r.action.type === 'dues' ? `${r.action.personType}:${r.action.personId}` : ''; }
-  readonly people = computed(() => this.rows().filter((r) => this.group(r)));
-  readonly allOn = computed(() => this.people().length > 0 && this.people().every((r) => this.picked().has(this.group(r))));
-  readonly pickedTotal = computed(() => cash((this.data()?.rows ?? []).filter((r) => this.picked().has(this.group(r))).reduce((a, r) => a + amountOf(r.amount), 0n)));
-  pick(key: string, on: boolean) { this.done.set(''); this.picked.update((s) => { const x = new Set(s); if (on) x.add(key); else x.delete(key); return x; }); }
-  pickAll(on: boolean) { this.done.set(''); this.picked.update((s) => { const x = new Set(s); for (const r of this.people()) { if (on) x.add(this.group(r)); else x.delete(this.group(r)); } return x; }); }
-  /** نفس نافذة «مستحقات الشهر»: المبلغ المقترح هو اللي ظاهر هنا، ومش أكتر من اللي ينفع يتدفع في كشف آخر شهر */
-  async payPicked(): Promise<void> {
-    if (this.busy()) return;
-    this.busy.set(true); this.error.set('');
-    try {
-      const s = await loadDuesMonth(this.http), can = new Map(s.rows.filter((r) => !r.stopped && amountOf(r.payable) > 0n).map((r) => [personKey(r), amountOf(r.payable)]));
-      const rows = (this.data()?.rows ?? []).filter((r) => this.picked().has(this.group(r))), names = rows.filter((r) => !can.has(this.group(r))).map((r) => r.partyName);
-      if (names.length) this.error.set(`مش هينفع يتدفع دلوقتي لـ ${names.join(' و')}: موقوف، أو مالوش باقي في ${s.label}.`);
-      const start = new Map(rows.filter((r) => can.has(this.group(r))).map((r) => { const k = this.group(r), here = rounded(r.amount), most = can.get(k)!; return [k, exact(here > 0n && here < most ? here : most)] as const; }));
-      if (start.size) { this.start.set(start); this.sheet.set(s); }
-    } catch (err) { this.error.set(errorMessage(err, 'تعذّر تحميل مستحقات الشهر')); }
-    finally { this.busy.set(false); }
+  private readonly docs = computed(() => { const d = this.current(); return d ? docsOf(d) : []; });
+  /** «العملاء» بالمستحق والمحتجز، و«المحتجزات» المحتجز لوحده بأعماره */
+  private inGroup(g: string): OpenDoc[] {
+    const docs = this.docs(); if (!g) return docs;
+    return docs.filter((d) => d.group === g || (g === 'clients' && d.group === 'retention')).map((d) => (g === 'retention' ? { ...d, held: false } : d));
   }
-  /** بعد السداد: الرسالة والأرقام الجديدة */
-  async saved(text: string): Promise<void> { await this.load(); this.done.set(text); }
+  readonly types = computed(() => {
+    const gs = this.groups(); if (gs.length < 2) return [];
+    const count = (g: string) => (this.current() ? String((g === 'advances' ? lentOf : partiesOf)(this.inGroup(g)).length) : '…');
+    return [{ id: '', label: 'الكل' }, ...gs].map((g) => ({ ...g, count: count(g.id) }));
+  });
 
-  private idem() { return { headers: new HttpHeaders({ 'Idempotency-Key': `oi-${crypto.randomUUID()}` }) }; }
+  // ---------------- المشروع: المستند اللي مالوش مشروع مابيضيعش، بيتقال بمبلغه
+  readonly projects = computed(() => this.current()?.projects ?? []);
+  readonly picked = signal('');
+  readonly project = computed(() => (this.projects().some((p) => p.id === this.picked()) ? this.picked() : ''));
+  projectName(id: string | null): string { return (id && this.projects().find((p) => p.id === id)?.name) || ''; }
+  private readonly mine = computed(() => this.inGroup(this.group()));
+  private readonly chosen = computed(() => { const p = this.project(); return p ? this.mine().filter((d) => d.project === p) : this.mine(); });
+  readonly loose = computed(() => { const n = this.project() ? partiesOf(this.mine().filter((d) => !d.project)).reduce((a, p) => a + inBucket(p), 0n) : 0n; return n ? cash(n) : ''; });
+
+  readonly all = computed(() => partiesOf(this.chosen()));
+  private readonly found = computed(() => this.all().filter((p) => findParty(p, this.q())));
+  readonly rows = computed(() => this.found().filter((p) => inBucket(p, this.bucket()) > 0n));
+  readonly lines = computed(() => linesOf(this.chosen(), this.bucket()).filter((l) => findLine(l, this.q())));
+  readonly lent = computed(() => lentOf(this.chosen()).filter((r) => findLine({ party: r.party, ref: '' }, this.q())));
+
+  private readonly canHold = computed(() => WITH_HELD.includes(this.group()) && this.groups().some((g) => WITH_HELD.includes(g.id)));
+  /** المستحق والمحتجز والإجمالي؛ ومع اختيار شريحة عمر المبلغ اللي فيها بس */
+  readonly split = computed(() => this.canHold() && !this.bucket());
+  readonly amountName = computed(() => (this.group() === 'retention' || this.bucket() === 'held' ? 'المحتجز' : 'الباقي'));
+  readonly cards = computed(() => [...CARDS, ...(this.canHold() ? [{ id: 'held', label: 'محتجز ضمان' }] : [])]);
+  /** إجماليات السيرفر، ومع أي فلتر مجموع السطور الظاهرة */
+  private readonly totals = computed<Totals | null>(() => {
+    const d = this.current(); if (!d) return null;
+    if (this.group() || this.project() || this.q().trim()) return totalsOf(this.found());
+    return { ...d.totals, due: d.totals.total, held: d.heldTotal, total: exact(amountOf(d.totals.total) + amountOf(d.heldTotal)) };
+  });
+  card(id: string): string { const t = this.totals(); return t ? formatMoney(t[(id || 'total') as keyof Totals]) : '…'; }
+  readonly lentCards = computed(() => {
+    const on = !!this.current(), sum = (k: 'advance' | 'deduct' | 'left') => (on ? cash(this.lent().reduce((a, r) => a + r[k], 0n)) : '…');
+    return [{ label: 'رصيد السلف', num: sum('advance') }, { label: 'هتتخصم من المستحقات', num: sum('deduct') }, { label: 'الباقي عليهم', num: sum('left') }];
+  });
+  dash(n: bigint): string { return n ? cash(n) : '—'; }
+  empty(none = this.group() ? 'مفيش مبالغ مفتوحة من النوع ده.' : 'مفيش مبالغ مفتوحة.'): string {
+    return !this.current() ? 'جاري التحميل…' : (this.lentOnly() ? lentOf(this.mine()) : partiesOf(this.mine())).length ? 'مفيش حاجة بالبحث أو الفلتر ده.' : none;
+  }
+  isPerson(p: { type: string }): boolean { return p.type === 'people' || p.type === 'advance'; }
+  /** سداد أصل مسجّل ولسه مااتعتمدش */
+  waiting(p: OpenParty): string { const n = p.docs.reduce((a, d) => a + amountOf(d.pending), 0n); return n ? cash(n) : ''; }
+  link(d: OpenDoc) { const l = openLink(d); return l && this.nav.canFollow(l) ? l : null; }
 
   constructor() {
-    effect(() => { this.side(); untracked(() => { this.bucket.set(''); this.type.set(''); this.picked.set(this.none); this.done.set(''); void this.load(); }); });
+    effect(() => { this.side(); untracked(() => { this.bucket.set(''); this.q.set(''); this.picked.set(''); this.done.set(''); this.opened.set(''); }); });
+    // الأرقام دي موجودة أصلًا: طلب التبويب التاني اللي لسه مارجعش مايكتبش فوقها
+    effect(() => { this.side(); this.month(); untracked(() => { if (this.current()) this.seq++; else void this.fetch(); }); });
   }
-
-  money(v: string): string { return formatMoney(v); }
-
-  toolsSpec(): ToolsSpec {
-    const side = this.side() === 'receivable' ? 'لنا' : 'علينا';
-    return { title: `الذمم — ${side}`, file: `الذمم-${side}.xlsx`, numCols: [5, 6], head: ['الجهة', 'النوع', 'المستند', 'التاريخ', 'الاستحقاق', 'العمر (يوم)', 'المتبقي'],
-      rows: this.rows().map((r) => { const old = r.date === '1900-01-01'; return [r.partyName, r.kindLabel, r.ref, old ? '' : r.date, r.dueDate, old ? '' : r.age, this.shown(r)]; }) };
-  }
+  go(by: number) { this.done.set(''); this.opened.set(''); this.month.set(shiftMonth(this.month(), by)); }
+  pick(type: string) { this.done.set(''); this.bucket.set(''); this.q.set(''); this.type.set(type); }
 
   private seq = 0;
-  async load(): Promise<void> {
-    const my = ++this.seq; // رد متأخر من فلتر سابق مايكتبش فوق الأحدث
+  async fetch(): Promise<void> {
+    const my = ++this.seq; // رد متأخر من شهر سابق مايكتبش فوق الأحدث
     try {
-      const d = await firstValueFrom(this.http.get<Data>(`/api/v1/gl/open-items?side=${this.side()}&asOf=${this.asOf}`));
+      const d = await firstValueFrom(this.http.get<Data>(`/api/v1/gl/open-items?side=${this.side()}&month=${this.month() || 'last'}`));
       if (my !== this.seq) return;
-      this.data.set(d);
-      if (!d.rows.some((r) => typeOf(r) === this.type())) this.type.set('');
-      this.picked.update((s) => new Set(d.rows.map((r) => this.group(r)).filter((k) => k && s.has(k))));
-      this.error.set('');
+      this.data.set(d); this.last.set(d.last); this.month.set(d.month); this.error.set('');
     } catch (err) { if (my !== this.seq) return; this.data.set(null); this.error.set(errorMessage(err, 'تعذّر تحميل الذمم')); }
   }
+  /** بعد أي دفع أو تحصيل: الجدول والكشف والنافذة المفتوحة */
+  async load(): Promise<void> { await Promise.all([this.fetch(), this.sheet()?.load(), this.opened() && this.sheetOf() ? this.loadSheet() : undefined]); }
 
-  /** زر السطر بنفس شرط نافذة الصرف (والسيرفر) لكل نوع؛ والتحصيل بصلاحيته */
+  // ---------------- نافذة الجهة: المستندات المفتوحة، وللشخص «إزاي اتحسب الباقي» من كشف نفس الشهر
+  readonly opened = signal('');
+  readonly sheetOf = signal<DuesMonth | null>(null);
+  readonly shown = computed(() => { const p = partiesOf(this.mine()).find((x) => x.key === this.opened()); return p && !(this.isPerson(p) && this.canDues) ? p : null; });
+  readonly who = computed<DuesMonthRow | null>(() => { const s = this.sheetOf(), k = this.opened(); return k && s?.month === this.month() ? s.rows.find((r) => personKey(r) === k) ?? null : null; });
+  open(p: { key: string; type: string }) { this.done.set(''); this.opened.set(p.key); if (this.isPerson(p) && this.canDues) void this.loadSheet(); }
+  private async loadSheet(): Promise<void> {
+    try { this.sheetOf.set(await loadDuesMonth(this.http, this.month())); }
+    catch (err) { this.opened.set(''); this.error.set(errorMessage(err, 'تعذّر تحميل مستحقات الشهر')); }
+  }
+  async changed(text: string): Promise<void> { this.touched.emit(); await this.load(); this.done.set(text); }
+
+  // ---------------- الدفع والتحصيل والاسترداد، بنفس شرط النافذتين (والسيرفر) لكل نوع
   private readonly payable = new Set<string>(payKinds(this.session).map((k) => k.id));
-  canPay(r: Row): boolean {
-    const kind: Record<string, string> = { 'supplier-payment': 'supplier', 'sub-payment': 'subcontractor', 'expense-payment': 'expense', 'asset-payment': 'asset', dues: r.action.personType ?? '' };
-    return (r.action.type === 'client-collection' ? this.session.can('clients.collections', 'add') : this.payable.has(kind[r.action.type] ?? '')) && !/^0*(\.0*)?$/.test(this.left(r));
+  private readonly collectable = new Set<string>(collectKinds(this.session).map((k) => k.id));
+  mayCollect(kind = ''): boolean { return this.collectable.has(kind); }
+  /** اسم الزرار على المستند نفسه. الاسترداد على رصيد الجهة كله، فزراره على السطر المجمّع بس */
+  readonly todo = (d: OpenDoc): string => {
+    const a = d.action, pays = (kind: string) => this.payable.has(kind);
+    switch (a.type) {
+      case 'client-collection': return this.mayCollect('client') ? 'تحصيل' : '';
+      case 'supplier-refund': return a.paymentId && this.session.can('ledger.payments', 'edit') ? 'ربط بفاتورة' : '';
+      case 'sub-retention': return pays('subcontractor') ? 'رد المحتجز' : '';
+      case 'supplier-payment': return pays('supplier') ? 'دفع' : '';
+      case 'sub-payment': return pays('subcontractor') ? 'دفع' : '';
+      case 'expense-payment': return pays('expense') ? 'دفع' : '';
+      case 'asset-payment': return pays('asset') && amountOf(d.available ?? d.amount) > 0n ? 'دفع' : '';
+      case 'dues': return pays(a.personType ?? '') ? 'دفع' : '';
+      default: return '';
+    }
+  };
+  private backKind(p: OpenParty): string { return ({ supplierBack: 'supplier', subBack: 'subcontractor', advance: p.docs[0].action.personType } as Record<string, string | undefined>)[p.type] ?? ''; }
+  /** مستندات زرار السطر: المستحق، ولو مفيش (أو المختار «محتجز ضمان») المحتجز */
+  private ready(p: OpenParty): OpenDoc[] {
+    const on = (held: boolean) => p.docs.filter((d) => !!d.held === held && this.todo(d)), due = this.bucket() === 'held' ? [] : on(false);
+    return due.length ? due : on(true);
   }
-  waiting(r: Row): boolean { return !!r.pending && !/^0*(\.0*)?$/.test(r.pending); }
-  private left(r: Row): string { return r.available ?? r.amount; }
-
-  /** سداد: نافذة الصرف الموحّدة · تحصيل: النافذة هنا */
-  act(r: Row): void {
-    if (this.side() === 'receivable') { void this.open(r); return; }
-    const a = r.action, amount = this.left(r), of = (kind: PayKind, party: unknown, more: PayStart = {}) => this.pay.emit({ kind, party: String(party ?? ''), amount, ...more });
+  todoFor(p: OpenParty): string { const back = this.backKind(p); return back ? (this.mayCollect(back) ? 'استرداد' : '') : this.ready(p).map(this.todo)[0] ?? ''; }
+  back(d: OpenDoc): void { this.done.set(''); this.collect.emit({ kind: d.action.personType as CollectKind, party: d.action.personId ?? '' }); }
+  /** السطر: كل المستحق للجهة. المصروف والأصل كل واحد مستند بيتدفع لوحده، فلو أكتر من واحد بيتختار من النافذة */
+  act(p: OpenParty): void {
+    const docs = this.ready(p), projects = [...new Set(docs.map((d) => d.action.projectId || ''))];
     this.done.set('');
-    if (a.type === 'supplier-payment') of('supplier', a.supplierId, a.invoiceId ? { invoiceId: a.invoiceId } : {});
-    else if (a.type === 'sub-payment') of('subcontractor', a.subcontractorId, a.projectId ? { projectId: a.projectId } : {});
-    else if (a.type === 'expense-payment') of('expense', a.expenseId);
-    else if (a.type === 'asset-payment') of('asset', a.assetId || `sup:${a.supplierId}`);
-    else of(a.personType as PayKind, a.personId, { amount: '' });
+    if (this.backKind(p)) this.collect.emit({ kind: this.backKind(p) as CollectKind, party: p.id });
+    else if (p.type === 'client') this.collect.emit({ kind: 'client', party: p.id });
+    else if (p.type === 'supplier') this.pay.emit({ kind: 'supplier', party: p.id, all: true });
+    else if (p.type === 'sub') this.pay.emit({ kind: 'subcontractor', party: p.id, ...(docs[0].held ? { move: 'retention' as const } : {}), ...(projects.length === 1 && projects[0] ? { projectId: projects[0] } : {}) });
+    else if (docs.length > 1) this.opened.set(p.key);
+    else this.actDoc(docs[0]);
+  }
+  actDoc(d: OpenDoc): void {
+    const a = d.action, at = a.projectId ? { projectId: a.projectId } : {}; this.opened.set(''); this.done.set('');
+    if (a.type === 'client-collection') this.collect.emit({ kind: 'client', party: d.partyId, ...(a.certificateId ? { certificateId: a.certificateId } : a.revenueInvoiceId ? { revenueInvoiceId: a.revenueInvoiceId } : {}), ...(a.method ? { method: a.method } : {}) });
+    else if (a.type === 'supplier-refund') this.view.emit({ type: 'supplier-payment', id: a.paymentId! });
+    else if (a.type === 'supplier-payment') this.pay.emit({ kind: 'supplier', party: d.partyId, invoiceId: a.invoiceId ?? (d.kind === 'opening' ? 'opening' : 'other') });
+    // دفعة المقاول على مشروعه مش على مستخلص، فمبلغ السطر اقتراح
+    else if (a.type === 'sub-payment') this.pay.emit({ kind: 'subcontractor', party: d.partyId, amount: d.amount, ...at });
+    else if (a.type === 'sub-retention') this.pay.emit({ kind: 'subcontractor', party: d.partyId, move: 'retention', amount: d.amount, ...at });
+    else if (a.type === 'expense-payment') this.pay.emit({ kind: 'expense', party: a.expenseId ?? '' });
+    else if (a.type === 'asset-payment') this.pay.emit({ kind: 'asset', party: a.assetId || `sup:${a.supplierId}` });
+    else this.pay.emit({ kind: a.personType as PayKind, party: a.personId ?? '' });
   }
 
-  async open(r: Row): Promise<void> {
-    this.done.set(''); this.formError.set('');
-    this.f = { amount: exact(amountOf(this.left(r))), date: today(), method: 'نقدي', treasuryId: '', notes: '' };
-    this.files = [];
-    this.row.set(r);
-    this.treasuries.set(await loadTreasuryOptions(this.http));
-    if (this.treasuries().length === 1) this.f.treasuryId = this.treasuries()[0].id;
-  }
-
-  async save(): Promise<void> {
-    const r = this.row();
-    if (!r || this.busy()) return;
-    const a = r.action, notes = this.f.notes.trim(), d = this.diff(), miss = d?.why();
-    if (miss) { this.formError.set(miss); return; }
-    const closed = d?.text() ?? '';
-    this.busy.set(true);
-    try {
-      const x = await firstValueFrom(this.http.post<{ id?: string }>('/api/v1/client-collections', { customerId: a.customerId, certificateId: a.certificateId ?? undefined, revenueInvoiceId: a.revenueInvoiceId ?? undefined, collectionDate: this.f.date,
-        amount: String(this.f.amount).trim(), method: this.f.method, treasuryId: this.f.treasuryId || undefined, ...(notes ? { notes } : {}), ...d?.value() }, this.idem()));
-      const warn = this.canFile && x.id ? await uploadAll(this.http, 'client-collections', x.id, this.files) : '';
-      this.row.set(null);
-      await this.saved(warn || `اتسجّل التحصيل${closed}`);
-    } catch (err) { this.formError.set(errorMessage(err, 'تعذّر الحفظ')); void d?.load(); }
-    finally { this.busy.set(false); }
+  /** الطباعة والتصدير بنفس اللي على الشاشة */
+  toolsSpec(): ToolsSpec {
+    const sheet = this.sheet(); if (sheet) return sheet.toolsSpec();
+    const side = this.side() === 'receivable' ? 'لنا' : 'علينا', d = this.current(), g = this.groups().length > 1 ? this.groups().find((x) => x.id === this.group())?.label : '';
+    const base = { title: ['الذمم', side, g, d?.label].filter(Boolean).join(' — '), file: `الذمم-${side}.xlsx` }, b = this.bucket(), sum = (p: OpenParty, k = b) => exact(inBucket(p, k));
+    if (this.lentOnly()) return { ...base, numCols: [3, 4, 5], head: ['الاسم', 'الكود', 'النوع', 'رصيد السلفة', 'هتتخصم من مستحقاته', 'الباقي عليه'], rows: this.lent().map((r) => [r.party.name, r.party.code, r.party.label, exact(r.advance), exact(r.deduct), exact(r.left)]) };
+    if (this.byDoc()) return { ...base, numCols: [7], head: ['الجهة', 'الكود', 'النوع', 'المستند', 'التاريخ', 'العمر', 'المشروع', this.amountName()], rows: this.lines().map((x) => [x.party.name, x.party.code, x.kind, x.ref, x.date, x.age, this.projectName(x.doc.project), x.amount]) };
+    const amounts = this.split() ? ['المستحق', 'محتجز ضمان', 'الإجمالي'] : [this.amountName()];
+    return { ...base, numCols: amounts.map((_, i) => 5 + i), head: ['الجهة', 'الكود', 'النوع', 'المفتوح', 'أقدم مبلغ', ...amounts],
+      rows: this.rows().map((p) => [p.name, p.code, p.label, p.type === 'people' ? d!.label : openText(p, b), ageText(p, b), ...(this.split() ? [sum(p, 'due'), sum(p, 'held')] : []), sum(p)]) };
   }
 }

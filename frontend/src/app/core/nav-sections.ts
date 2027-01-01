@@ -8,7 +8,7 @@ import { LEGACY_NAV, LegacyNavSection } from './legacy-nav';
 /** أسماء معتمدة بدل أسماء القايمة المولَّدة (2026-12-27): الكارت والشاشة وتبويب المتصفح بنفس الاسم */
 const RENAMED: Record<string, string> = {
   backup: 'إعدادات الشركة', users: 'المستخدمون والصلاحيات', 'ledger.categories': 'الاقتراحات',
-  employees: 'الموظفون', equipment: 'المعدات والمركبات', transfers: 'حركة ونقل الموارد', expenses: 'المصروفات', workerDues: 'مستحقات الأفراد والمعدات',
+  employees: 'الموظفون', equipment: 'المعدات والمركبات', transfers: 'حركة ونقل الموارد', expenses: 'المصروفات',
   'ledger.suppliers': 'الموردون', 'ledger.invoices': 'فواتير الموردين', 'clients.guarantees': 'خطابات الضمان', 'clients.comparison': 'مقارنة المقايسة بالمنفّذ', 'clients.crm': 'متابعة فرص العملاء', 'clients.archive': 'أرشيف العملاء',
   'gl.periods': 'الفترات المالية والإقفال', 'gl.treasury': 'الخزائن والبنوك والشيكات',
 };
@@ -40,7 +40,7 @@ export const WEB_ONLY_PAGES: readonly [string, string][] = [
 /** «المخازن والموردين» (طلب المستخدم 2026-12-22): بترتيب خط سير الشغل — المورد ثم الفاتورة ثم المخزن ثم المرتجع */
 const SUPPLY_PAGES = ['ledger.suppliers', 'ledger.invoices', 'warehouses.home', 'ledger.returns', 'ledger.quarterly', 'ledger.categories'];
 /** قسم «المحاسبة والحسابات»: شاشات الشغل اليومي، وبعدها إعدادات الدفتر (شريط فوق الكروت). التقارير المالية في قسم التقارير */
-const ACCOUNTING_PAGES = ['expenses', 'costs', 'hub.revenue', 'gl.openItems', 'workerDues', 'gl.treasury', 'hub.assets', 'gl.journals', 'gl.accounts', 'gl.costCenters', 'gl.periods', 'gl.opening', 'gl.reconciliation', 'gl.posting'];
+const ACCOUNTING_PAGES = ['expenses', 'costs', 'hub.revenue', 'gl.openItems', 'gl.treasury', 'hub.assets', 'gl.journals', 'gl.accounts', 'gl.costCenters', 'gl.periods', 'gl.opening', 'gl.reconciliation', 'gl.posting'];
 const made = (id: string, label: string, keys: readonly string[]): LegacyNavSection => ({ id, label, pages: keys.map(page) });
 
 export const NAV_SECTIONS: readonly LegacyNavSection[] = [

@@ -5,7 +5,7 @@ import { uploadAll } from '../core/document-files';
 import { DuesMonth, DuesMonthRow, payMany, peopleCount, personKey, personKind } from '../core/dues-month';
 import { fmtDate } from '../core/legacy-format';
 import { formatMoney } from '../core/money';
-import { amountOf, cash, checkPay, deductOf, exact, feeOf, mostDeduct, netOf, typed } from '../core/pay-check';
+import { amountOf, cash, checkPay, deductOf, divide, exact, feeOf, mostDeduct, netOf, typed } from '../core/pay-check';
 import { errorMessage, SessionService } from '../core/session.service';
 import { loadTreasuryOptions, TreasuryOption, treasuryText } from '../core/treasury-options';
 import { PAY_CARDS, PAY_STYLES } from './pay-styles';
@@ -22,7 +22,7 @@ const CASH = 'نقدي', TRANSFER = 'تحويل بنكي', METHODS = [CASH, TRAN
 @Component({
   selector: 'app-pay-people',
   imports: [FormsModule, RecordFilesComponent],
-  styles: [PAY_STYLES, PAY_CARDS],
+  styles: [PAY_STYLES, PAY_CARDS, `.pp-split { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; margin: 0 0 12px; } .pp-split label { flex: 0 1 260px; }`],
   template: `
     <div class="modal-overlay" id="ppModal">
       <form class="modal wide" id="ppForm" role="dialog" aria-modal="true" aria-labelledby="ppTitle" (ngSubmit)="save()">
@@ -38,6 +38,11 @@ const CASH = 'نقدي', TRANSFER = 'تحويل بنكي', METHODS = [CASH, TRAN
             @if (bank() && treasuries().length) { <label>عمولة بنكية <input class="input" id="ppFee" name="fee" inputmode="decimal" autocomplete="off" placeholder="0.00" [ngModel]="feeText()" (ngModelChange)="feeText.set($event); error.set('')"></label> }
           </div>
           <p class="pay-hint">الدفع هيتحسب على شهر <b>{{ sheet().label }}</b> حتى لو تاريخه في شهر تاني.</p>
+          @if (lines().length > 1) {
+            <div class="pp-split" style="margin-top:16px;"><label>توزيع مبلغ واحد عليهم <input class="input" id="ppSplit" name="split" inputmode="decimal" autocomplete="off" placeholder="مثال: 5000" [ngModel]="split()" (ngModelChange)="split.set($event); splitBad.set('')" (keydown.enter)="$event.preventDefault(); divideIt()"></label>
+              <button type="button" class="btn btn-outline" id="ppSplitGo" (click)="divideIt()">وزّع بنسبة الباقي لكل واحد</button></div>
+            @if (splitBad()) { <div class="pay-bad" role="alert" id="ppSplitBad">{{ splitBad() }}</div> }
+          }
           <div class="table-wrap pay-rows"><table class="data-table pay-cards" id="ppRows">
             <thead><tr><th class="no-sort">الاسم</th>@if (loans()) { <th class="no-sort">المستحق قبل السلفة</th><th class="no-sort">السلفة المفتوحة</th><th class="no-sort">خصم من السلفة الآن</th> } @else { <th class="no-sort">الباقي له</th> }<th class="no-sort">{{ loans() ? 'صافي المنصرف' : 'هيتدفع' }}</th><th class="no-sort">بعد الدفع</th><th></th></tr></thead>
             <tbody>
@@ -144,6 +149,15 @@ export class PayPeopleComponent implements OnInit {
     const n = typed(l.text), cut = deductOf(l.row, l.deduct); if (n === null || cut === null) return null;
     const d = netOf(l.row, l.deduct) - n, open = amountOf(l.row.advance) - cut;
     return { kind: d === 0n ? 'clear' : d < 0n ? 'over' : 'left', text: cash(d < 0n ? -d : d), open: open > 0n ? cash(open) : '' };
+  }
+  /** مبلغ واحد على كل اللي في القايمة (زي عمال مشرف): كل واحد بنسبة صافي الباقي له، وبعدها يتعدّل باليد لو لزم */
+  readonly split = signal('');
+  readonly splitBad = signal('');
+  divideIt() {
+    const total = typed(this.split()), nets = this.lines().map((l) => netOf(l.row, l.deduct)), parts = total ? divide(total, nets) : null;
+    if (!parts) { this.splitBad.set(total ? `المبلغ أكبر من الباقي لهم كلهم (${cash(nets.reduce((a, n) => a + n, 0n))}). قلّله، أو اكتب الزيادة قدام صاحبها عشان تتسجّل سلفة.` : 'اكتب المبلغ اللي هيتوزّع.'); return; }
+    this.splitBad.set(''); this.advance.set(false); this.error.set('');
+    this.lines.update((xs) => xs.map((l, i) => ({ ...l, text: exact(parts[i]), hand: true })));
   }
   private edit(key: string, f: (l: Line) => Line) { this.lines.update((xs) => xs.map((l) => (l.key === key ? f(l) : l))); }
   type(key: string, text: string) { this.advance.set(false); this.error.set(''); this.edit(key, (l) => ({ ...l, text, hand: !!text.trim() })); }

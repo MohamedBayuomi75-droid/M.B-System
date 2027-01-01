@@ -1,7 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { PageToolsComponent } from './client-tools';
 import { Component, inject, OnInit, signal } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { fmtDate, legacyFmt } from '../core/legacy-format';
@@ -22,7 +22,7 @@ interface Statement {
  */
 @Component({
   selector: 'app-supplier-statement',
-  imports: [FormsModule, PageToolsComponent],
+  imports: [FormsModule, RouterLink, PageToolsComponent],
   template: `
     <div class="page">
     <h2 class="page-title">كشف حساب المورد</h2>
@@ -72,7 +72,7 @@ interface Statement {
         @if (s.unclassified.length) {
           <div id="stUnclassified" style="margin-top:12px;font-size:13px;"><strong>دفعات غير مصنّفة (مش داخلة في الرصيد — B-53):</strong>
             @for (u of s.unclassified; track u.id) { <div>#{{ u.paymentNo ?? '-' }} — {{ fmtDate(u.date) }} — {{ fmt(u.amount) }}</div> }
-            <a href="/app/supplier-payments">مراجعتها من صفحة الدفعات</a></div>
+            <a routerLink="/receivables" [queryParams]="{ tab: 'log', part: 'suppliers', party: 'supplier:' + s.supplier.id }">مراجعتها من سجل المدفوعات والمقبوضات</a></div>
         }
       </div></div>
     } @else { <div class="table-empty" style="padding:28px;text-align:center;color:var(--ink-soft);">اختر مورداً ثم اضغط «عرض الكشف»</div> }

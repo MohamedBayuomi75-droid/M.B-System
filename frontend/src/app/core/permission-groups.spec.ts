@@ -1,3 +1,4 @@
+import { pageLabel } from './page-labels';
 import { permissionGroups } from './permission-groups';
 
 describe('permission groups', () => {
@@ -12,5 +13,12 @@ describe('permission groups', () => {
     expect(permissionGroups(keys, 'الاقتراحات').flatMap((x) => x.keys)).toEqual(['ledger.categories']);
     expect(permissionGroups(keys, 'المشاريع').map((x) => x.id)).toEqual(['projects']);
     expect(permissionGroups(keys, 'مش موجود')).toEqual([]);
+  });
+});
+
+describe('the rights inside «الذمم والمدفوعات»', () => {
+  it('are named after the part of the page they open, not after a page that is gone', () => {
+    const accounts = permissionGroups(['workerDues', 'ledger.payments', 'clients.collections']).find((g) => g.id === 'accounts')!;
+    expect(accounts.keys.map(pageLabel)).toEqual(['الذمم والمدفوعات: الأفراد والمعدات', 'الذمم والمدفوعات: الموردون', 'الإيرادات']);
   });
 });

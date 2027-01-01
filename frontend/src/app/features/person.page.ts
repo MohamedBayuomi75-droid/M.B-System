@@ -126,7 +126,7 @@ const ST: Record<string, string> = { valid: 'سارية', active: 'سارية', 
               @if (d.can.pay) {
                 <div class="pf-actions">
                   <a class="btn btn-primary btn-sm" id="btnPfPay" [routerLink]="['/receivables']" [queryParams]="{ pay: 1, kind: d.kind, party: id }">＋ تسجيل صرف / استلام</a>
-                  <a class="btn btn-outline btn-sm" id="btnPfPen" [routerLink]="['/worker-dues']">＋ خصم / جزاء</a>
+                  <a class="btn btn-outline btn-sm" id="btnPfPen" routerLink="/receivables" [queryParams]="{ tab: 'payable', type: 'people', only: d.kind, person: d.kind + ':' + id, add: 1 }">＋ بدل / خصم / سلفة</a>
                 </div>
               }
             </div>

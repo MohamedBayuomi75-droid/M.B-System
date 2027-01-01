@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { fmtDate } from '../core/legacy-format';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Params, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import { formatMoney } from '../core/money';
@@ -18,6 +18,9 @@ interface Summary {
   projects: { id: string; name: string }[];
   changeOrders: { date: string; code: string; title: string; amount: string; contract: string; project: string | null; customer: string | null }[];
 }
+
+/** رابط بصلاحية صفحته؛ والتسجيل بصلاحية الإضافة */
+interface PageLink { page: string; action?: 'add'; path: string; query?: Params; label: string }
 
 /** الإيرادات: كل مصادر الدخل، المستحق والمحصّل. قراءة بس — الإدخال من صفحة كل مستند (مفيش تسجيل مزدوج). */
 @Component({
@@ -39,11 +42,11 @@ interface Summary {
       </div>
       @if (adding()) {
         <div class="rv-actions rv-add" id="rvAddMenu">
-          @for (a of addLinks(); track a.path) { <a class="btn btn-outline btn-sm" [routerLink]="a.path">{{ a.label }}</a> }
+          @for (a of addLinks(); track a.path) { <a class="btn btn-outline btn-sm" [routerLink]="a.path" [queryParams]="a.query">{{ a.label }}</a> }
         </div>
       }
       <nav class="rv-actions rv-links">
-        @for (l of links(); track l.path) { <a [routerLink]="l.path">{{ l.label }}</a> }
+        @for (l of links(); track l.path) { <a [routerLink]="l.path" [queryParams]="l.query">{{ l.label }}</a> }
       </nav>
       @if (error()) { <div class="alert alert-error" role="alert">{{ error() }}</div> }
       @if (tab() === 'other' && data()) { <app-revenue-other [projects]="data()!.projects" (changed)="load()" /> }
@@ -125,13 +128,13 @@ export class RevenuePage implements OnInit {
   readonly rows = computed(() => (this.data()?.rows ?? []).filter((r) => (this.tab() === 'contracting' ? r.family === '411' : !this.family() || r.family === this.family())));
   readonly links = computed(() => this.allowed([
     { page: 'clients.invoices', path: '/client-certificates', label: 'المستخلصات' },
-    { page: 'clients.collections', path: '/client-collections', label: 'التحصيلات' },
+    { page: 'clients.collections', path: '/receivables', query: { tab: 'log', part: 'collections' }, label: 'التحصيلات' },
     { page: 'clients.accounts', path: '/client-accounts', label: 'حسابات العملاء' },
     { page: 'clients.guarantees', path: '/client-guarantees', label: 'خطابات الضمان' },
   ]));
   readonly addLinks = computed(() => this.allowed([
     { page: 'clients.invoices', path: '/client-certificates', label: 'مستخلص أعمال' },
-    { page: 'clients.collections', path: '/client-collections', label: 'تحصيل من عميل' },
+    { page: 'clients.collections', action: 'add', path: '/receivables', query: { tab: 'receivable', collect: 1, kind: 'client' }, label: 'تحصيل من عميل' },
     { page: 'gl.journals', path: '/accounting/journals', label: 'إيراد تأجير أو خدمات أو غيره (قيد)' },
   ]));
 
@@ -163,5 +166,5 @@ export class RevenuePage implements OnInit {
     catch (err) { this.error.set(errorMessage(err, 'تعذّر التصدير')); }
   }
 
-  private allowed<T extends { page: string }>(list: T[]): T[] { return list.filter((l) => this.session.can(l.page)); }
+  private allowed(list: PageLink[]): PageLink[] { return list.filter((l) => this.session.can(l.page, l.action)); }
 }

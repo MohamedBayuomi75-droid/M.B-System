@@ -3,8 +3,8 @@
  * (لوحات الكروت الوسيطة اتلغت 2026-12-29: كل شاشة بتفتح على طول بتبويباتها)
  */
 const INSIDE: Readonly<Record<string, readonly string[]>> = {
-  'hub.revenue': ['clients.collections', 'clients.accounts'],
-  'gl.openItems': ['ledger.payments'],
+  'hub.revenue': ['clients.accounts'],
+  'gl.openItems': ['ledger.payments', 'workerDues', 'clients.collections'],
   'archive.supply': ['ledger.archive', 'warehouses.archive'],
 };
 /** الصفحات اللي جوه شاشة تانية (للاختبار: كل صفحة ليها مكان واحد) */

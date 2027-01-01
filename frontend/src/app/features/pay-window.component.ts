@@ -28,12 +28,15 @@ export const PAY_KINDS: readonly { id: PayKind; label: string; page: string; fil
 /** الأنواع اللي المستخدم يقدر يدفع لها فعلًا (بنفس شرط السيرفر): سداد المصروف الآجل بإجراء «دفع»، والباقي بصلاحية الإضافة في صفحته */
 export const payKinds = (s: SessionService) => PAY_KINDS.filter((k) => (k.id === 'expense' ? s.can(k.page) && !!s.me()?.docActions?.pay : s.can(k.page, 'add')));
 const PEOPLE = new Set<string>(['employee', 'worker', 'supervisor', 'driver', 'equipment']);
-/** سند مفتوح من «علينا» (gl/open-items) */
-export interface PayStart { kind?: PayKind; party?: string; invoiceId?: string; projectId?: string; amount?: string; method?: string }
+/** سند مفتوح من «علينا» (gl/open-items). all: كل المستحق للطرف (سطره في الجدول)، مش فاتورة واحدة */
+export interface PayStart { kind?: PayKind; party?: string; invoiceId?: string; projectId?: string; amount?: string; method?: string; all?: boolean; /** رد محتجز المقاول */ move?: 'retention' }
 interface OpenAction { type: string; supplierId?: string; assetId?: string | null; expenseId?: string }
 interface OpenRow { partyId: string; partyName: string; ref: string; amount: string; available?: string; action: OpenAction }
-interface Party { id: string; name: string; /** المستحق له دلوقتي؛ null = مش ظاهر للمستخدم */ due: string | null; held?: string | null; /** الأشخاص: المستحق قبل السلفة، والسلفة المفتوحة، والخصم الافتراضي منها */ gross?: string; advance?: string; deduct?: string; row?: OpenRow }
-interface Invoice { id: string; invoiceNo: string; date: string; remaining: string; checked: boolean; amount: string }
+interface Party { id: string; name: string; /** المستحق له دلوقتي؛ null = مش ظاهر للمستخدم */ due: string | null; /** المورد والمقاول: اللي عنده تحت الحساب زيادة عن المستحق */ credit?: string; held?: string | null; /** الأشخاص: المستحق قبل السلفة، والسلفة المفتوحة، والخصم الافتراضي منها */ gross?: string; advance?: string; deduct?: string; row?: OpenRow }
+/** المستحق للمورد زي ما السيرفر بيحسبه (supplier-payments/due): amount بعد الدفعات اللي على الحساب، وremaining باقي الفاتورة نفسها من غيرها */
+interface SupplierDue { net: string; onAccount: string; docs: { kind: string; invoiceId: string | null; ref: string; date: string; amount: string; remaining: string }[] }
+/** سطر بيتسدد: فاتورة، أو رصيد افتتاحي وتسويات (invoiceId فاضي: بيتسجّلوا على حساب المورد) */
+interface Invoice { id: string; invoiceId: string; invoiceNo: string; date: string; remaining: string; full: string; checked: boolean; amount: string }
 type Move = 'due' | 'advance' | 'retention';
 const METHODS = ['نقدي', 'تحويل بنكي', 'شيك'] as const, [, TRANSFER, CHEQUE] = METHODS;
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
@@ -49,10 +52,10 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
   template: `
     <div class="modal-overlay" id="pwModal">
       <form class="modal wide" id="pwForm" role="dialog" aria-modal="true" aria-labelledby="pwTitle" (ngSubmit)="save()">
-        <div class="modal-header"><h3 id="pwTitle">{{ only() === 'supplier' ? 'دفعة مورد' : 'سند صرف' }}</h3><button type="button" class="modal-close" aria-label="إغلاق" [disabled]="busy()" (click)="closed.emit()">×</button></div>
+        <div class="modal-header"><h3 id="pwTitle">سند صرف</h3><button type="button" class="modal-close" aria-label="إغلاق" [disabled]="busy()" (click)="closed.emit()">×</button></div>
         <div class="modal-body">
           <div class="form-grid">
-            @if (kinds.length > 1 && !only()) { <label>نوع الطرف * <select class="input" id="pwKind" name="kind" [ngModel]="kind()" (ngModelChange)="pickKind($event)"><option value="">الدفع لمين؟</option>@for (k of kinds; track k.id) { <option [value]="k.id">{{ k.label }}</option> }</select></label> }
+            @if (kinds.length > 1) { <label>نوع الطرف * <select class="input" id="pwKind" name="kind" [ngModel]="kind()" (ngModelChange)="pickKind($event)"><option value="">الدفع لمين؟</option>@for (k of kinds; track k.id) { <option [value]="k.id">{{ k.label }}</option> }</select></label> }
             <label>{{ kind() === 'expense' ? 'المصروف' : kind() === 'asset' ? 'المورد والأصل' : 'الاسم' }} * <select class="input" id="pwParty" name="party" [disabled]="!kind() || loading()" [ngModel]="partyId()" (ngModelChange)="pickParty($event)"><option value="">{{ !kind() ? 'اختار نوع الطرف الأول' : loading() ? 'جاري التحميل…' : parties().length ? 'اختار من القايمة' : isPerson() || kind() === 'supplier' || kind() === 'subcontractor' ? 'مفيش حد متسجّل من النوع ده' : 'مفيش حاجة باقي عليها فلوس' }}</option>@for (p of parties(); track p.id) { <option [value]="p.id">{{ p.name }}{{ dueText(p) }}</option> }</select></label>
             <label>نوع الحركة <select class="input" id="pwMove" name="move" [disabled]="moves().length < 2" [ngModel]="move()" (ngModelChange)="pickMove($event)">@for (m of moves(); track m.id) { <option [value]="m.id">{{ m.label }}</option> }</select></label>
             @if (isPerson()) { <label>عن شهر <select class="input" id="pwMonth" name="month" [ngModel]="month()" (ngModelChange)="pickMonth($event)">@for (m of months(); track m) { <option [value]="m">{{ monthName(m) }}</option> }</select></label> }
@@ -85,7 +88,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
             @if (invoices().length) {
               <div class="table-wrap pay-rows"><table class="data-table pay-cards" id="pwInvoices">
                 <thead><tr><th class="no-sort"></th><th class="no-sort">الفاتورة</th><th class="no-sort">التاريخ</th><th class="no-sort">الباقي منها</th><th class="no-sort">هيتدفع عليها</th></tr></thead>
-                <tbody>@for (i of invoices(); track i.id) { <tr [attr.data-invid]="i.id"><td class="pay-pick"><input type="checkbox" class="pw-inv" [attr.aria-label]="'سداد فاتورة ' + i.invoiceNo" [checked]="i.checked" (change)="check(i, $any($event.target).checked); $event.stopPropagation()"></td><td class="pay-top"><strong>{{ i.invoiceNo || '—' }}</strong></td><td>{{ fmtDate(i.date) }}</td><td class="pay-num">{{ money(i.remaining) }}</td>
+                <tbody>@for (i of invoices(); track i.id) { <tr [attr.data-invid]="i.id"><td class="pay-pick"><input type="checkbox" class="pw-inv" [attr.aria-label]="'سداد فاتورة ' + i.invoiceNo" [checked]="i.checked" (change)="check(i, $any($event.target).checked); $event.stopPropagation()"></td><td class="pay-top"><strong>{{ i.invoiceNo || '—' }}</strong></td><td>{{ i.invoiceId ? fmtDate(i.date) : '—' }}</td><td class="pay-num">{{ money(i.remaining) }}@if (i.full !== i.remaining) { <small class="pay-open">من {{ money(i.full) }} قبل اللي على الحساب</small> }</td>
                   <td class="pay-full">@if (i.checked) { <input class="input pay-amt pw-inv-amt" inputmode="decimal" autocomplete="off" [attr.aria-label]="'المبلغ على فاتورة ' + i.invoiceNo" [name]="'inv-' + i.id" [ngModel]="i.amount" (ngModelChange)="typeInvoice(i, $event)"> } @else { — }</td></tr> }</tbody>
               </table></div>
             } @else if (listing()) { <p class="pay-hint">جاري تحميل الفواتير…</p> } @else { <p class="pay-hint" id="pwNoInvoices">مفيش فواتير عليها باقي للمورد ده. الدفعة هتتسجّل على الحساب.</p> }
@@ -102,7 +105,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
           @if (feeNote(); as t) { <p class="pay-hint" id="pwFeeNote">{{ t }}</p> }
           @if (short(); as s) { <div class="pay-bad" role="alert" id="pwShort">المتاح في {{ treasury()?.name }} {{ money(treasury()?.available) }}، أقل من المطلوب بـ {{ cash(s) }}. اختار غيرها أو قلّل المبلغ.</div> }
           @if (overLimit(); as t) { <div class="pay-bad" role="alert" id="pwLimit">{{ t }}</div> }
-          @if (excess(); as x) { @if (move() === 'due' && !isCheque()) { <label class="pay-adv"><input type="checkbox" id="pwAdvance" name="advance" [ngModel]="advance()" (ngModelChange)="advance.set($event)"> <span>سجّل الزيادة سلفة على {{ party()?.name }} ({{ cash(x) }})، وتتخصم من مستحقاته الجاية.</span></label> } }
+          @if (excess(); as x) { @if (move() === 'due' && (!isCheque() || !isPerson())) { <label class="pay-adv"><input type="checkbox" id="pwAdvance" name="advance" [ngModel]="advance()" (ngModelChange)="advance.set($event)"> <span>@if (kind() === 'supplier') { سجّل الزيادة دفعة مقدمة على حساب {{ party()?.name }} ({{ cash(x) }})، وتتخصم من فواتيره الجاية. } @else if (kind() === 'subcontractor') { سجّل الزيادة دفعة مقدمة على حساب {{ party()?.name }} ({{ cash(x) }})، وتتخصم من مستخلصه الجاي. } @else { سجّل الزيادة سلفة على {{ party()?.name }} ({{ cash(x) }})، وتتخصم من مستحقاته الجاية. }</span></label> } }
           <label class="gx-f fx-notes">ملاحظات<textarea class="input" id="pwNotes" name="notes" rows="3" [attr.maxlength]="kind() === 'expense' ? 1000 : 2000" placeholder="اختياري" [(ngModel)]="notes"></textarea></label>
           @if (canFile()) { <app-record-files [collection]="filesOn()" [files]="files" [canEdit]="true" inputId="pwFile" /> }
           @if (error()) { <div class="pay-bad" role="alert" id="pwError">{{ error() }}</div> }
@@ -117,8 +120,6 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
 export class PayWindowComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly session = inject(SessionService);
-  /** نوع طرف واحد بس (من صفحته): النوع مابيظهرش */
-  readonly only = input<PayKind | ''>('');
   readonly start = input<PayStart>({});
   readonly closed = output<void>();
   readonly saved = output<string>();
@@ -159,6 +160,8 @@ export class PayWindowComponent implements OnInit {
   /** المصروف الآجل بيتسدد من حساب الخزنة نفسه (options المصروفات)، والباقي من الخزنة */
   private readonly expenseRows = signal<TreasuryOption[]>([]);
   private readonly suppliers = signal<Party[]>([]);
+  /** مدفوع على حساب المورد المختار ومتخصم من المستحق له */
+  private readonly onAccount = signal('0');
   private readonly subs = signal<Party[]>([]);
   private readonly open = signal<OpenRow[] | null>(null);
   private readonly sheet = signal<DuesMonth | null>(null);
@@ -168,13 +171,14 @@ export class PayWindowComponent implements OnInit {
   readonly isPerson = computed(() => PEOPLE.has(this.kind()));
   readonly parties = computed<Party[]>(() => {
     const k = this.kind(), rows = this.open() ?? [];
-    if (k === 'supplier') return this.suppliers().map((s) => ({ ...s, due: this.dueOf(s.id) }));
+    if (k === 'supplier') return this.suppliers();
     if (k === 'subcontractor') return this.subs();
     if (k === 'asset') return rows.filter((r) => r.action.type === 'asset-payment').map((r) => ({ id: r.action.assetId || `sup:${r.action.supplierId}`, name: [r.partyName, r.ref === '—' ? 'رصيد افتتاحي' : r.ref].join(' — '), due: r.available ?? r.amount, row: r }));
     if (k === 'expense') return rows.filter((r) => r.action.type === 'expense-payment').map((r) => ({ id: String(r.action.expenseId), name: [r.ref, r.partyName].join(' — '), due: r.amount, row: r }));
     return (this.sheet()?.rows ?? []).filter((r) => r.kind === k && !r.stopped && (!r.gone || amountOf(r.gross) > 0n)).map((r) => ({ id: r.id, name: r.code ? `${r.name} (${r.code})` : r.name, due: r.payable, gross: r.gross, advance: r.advance, deduct: r.deduct }));
   });
-  private dueOf(supplierId: string): string | null { const o = this.open(); return o ? exact(o.filter((r) => r.action.type === 'supplier-payment' && r.action.supplierId === supplierId).reduce((a, r) => a + amountOf(r.amount), 0n)) : null; }
+  /** رصيد المورد أو المقاول (كشف الحساب): الموجب مستحق له، والسالب تحت الحساب عنده */
+  private balance(net: string): { due: string; credit: string } { const n = amountOf(net); return { due: exact(n > 0n ? n : 0n), credit: exact(n < 0n ? -n : 0n) }; }
   readonly party = computed(() => this.parties().find((p) => p.id === this.partyId()) ?? null);
   readonly projects = computed(() => [...new Set(this.contracts().filter((c) => c.subcontractorId === this.partyId()).map((c) => c.projectId))].map((id) => ({ id, name: this.projectNames().get(id) ?? id })));
   readonly moves = computed<{ id: Move; label: string }[]>(() => {
@@ -218,9 +222,10 @@ export class PayWindowComponent implements OnInit {
   /** الشيك مابيخصمش من البنك غير وقت صرفه، فالمتاح مابيوقفوش */
   readonly after = computed(() => { const t = this.treasury(), n = this.total(); return !t || n === null || t.available === null ? null : amountOf(t.available) - (this.isCheque() ? 0n : n + (this.fee() ?? 0n)); });
   readonly short = computed(() => { const a = this.after(); return a !== null && a < 0n && !this.isCheque() ? -a : null; });
-  /** الزيادة عن مستحق الشخص: سلفة */
-  readonly excess = computed(() => { const p = this.party(), n = this.total(); if (!this.isPerson() || !p || n === null) return null; const x = n - this.dueNow(); return x > 0n ? x : null; });
-  private readonly limit = computed(() => { const p = this.party(), k = this.kind(); if (!p || this.isPerson() || k === 'supplier') return null; return this.move() === 'retention' ? p.held ?? null : p.due; });
+  /** الزيادة عن المستحق: سلفة على الشخص، ودفعة مقدمة على حساب المورد أو المقاول — كلهم بموافقة صريحة */
+  private readonly ahead = computed(() => this.isPerson() || this.kind() === 'supplier' || (this.kind() === 'subcontractor' && this.move() === 'due'));
+  readonly excess = computed(() => { const p = this.party(), n = this.total(); if (!this.ahead() || !p || p.due === null || n === null) return null; const x = n - this.dueNow(); return x > 0n ? x : null; });
+  private readonly limit = computed(() => { const p = this.party(); if (!p || this.ahead()) return null; return this.move() === 'retention' ? p.held ?? null : p.due; });
   readonly overLimit = computed(() => { const l = this.limit(), n = this.total(); return l !== null && n !== null && n > amountOf(l) ? `المبلغ أكبر من ${this.move() === 'retention' ? 'المحتجز له' : 'الباقي'} (${formatMoney(l)}).` : ''; });
   readonly afterParty = computed<{ label: string; text: string; warn: boolean }>(() => {
     const p = this.party(), n = this.total() ?? 0n, due = this.move() === 'retention' ? p?.held : p?.due, label = this.move() === 'retention' ? 'المحتجز بعد الدفع' : p?.row ? 'الباقي بعد الدفع' : 'الباقي له بعد الدفع';
@@ -228,12 +233,14 @@ export class PayWindowComponent implements OnInit {
     if (this.isPerson() && this.move() === 'advance') return { label: 'السلفة المفتوحة عليه بعد الصرف', text: cash(amountOf(p.advance) + n), warn: false };
     const d = (this.isPerson() ? this.dueNow() : amountOf(due)) - n;
     if (d >= 0n) return { label, text: cash(d), warn: false };
-    return this.kind() === 'supplier' ? { label: 'تحت الحساب عنده بعد الدفع', text: cash(-d), warn: false } : this.isPerson() ? { label: 'سلفة عليه بعد الدفع', text: cash(amountOf(p.advance) - (this.cut() ?? 0n) - d), warn: true } : { label, text: cash(d), warn: true };
+    return this.ahead() && !this.isPerson() ? { label: 'تحت الحساب عنده بعد الدفع', text: cash(amountOf(p.credit) - d), warn: true } : this.isPerson() ? { label: 'سلفة عليه بعد الدفع', text: cash(amountOf(p.advance) - (this.cut() ?? 0n) - d), warn: true } : { label, text: cash(d), warn: true };
   });
   readonly note = computed(() => {
+    if (this.kind() === 'supplier' && this.move() === 'advance' && this.total() && amountOf(this.party()?.due) > 0n) { const x = this.excess(); return `المورد ده له ${formatMoney(this.party()!.due)}: الدفعة هتتسجّل على حسابه وتقفل الأقدم الأول${x ? `، و${cash(x)} منها مقدمة` : ''}.`; }
     const s = this.split(); if (!s || !this.total() || !this.partyId() || !this.invoices().length) return '';
     if (s.rest < 0n) return '';
-    return s.sum === 0n ? 'مااخترتش فاتورة، فالدفعة هتتسجّل على حساب المورد وتتخصم من الأقدم.' : s.rest > 0n ? `${cash(s.rest)} من غير فاتورة، وهيتسجّلوا على حساب المورد.` : 'المبلغ متوزّع بالكامل على الفواتير.';
+    if (s.sum === 0n) return 'مااخترتش فاتورة، فالدفعة هتتسجّل على حساب المورد وتتخصم من الأقدم.';
+    return s.rest > 0n ? `${cash(s.rest)} من غير فاتورة، وهيتسجّلوا على حساب المورد.` : this.invoices().some((i) => i.checked && !i.invoiceId) ? 'المبلغ متوزّع بالكامل، واللي من غير فاتورة بيتسجّل على حساب المورد.' : 'المبلغ متوزّع بالكامل على الفواتير.';
   });
   dueText(p: Party): string { if (amountOf(p.advance) > 0n) return `${amountOf(p.gross) > 0n ? ` — له ${formatMoney(p.gross)}، و` : ' — '}عليه سلفة ${formatMoney(p.advance)}`; return p.due && amountOf(p.due) > 0n ? ` — ${this.kind() === 'expense' || this.kind() === 'asset' ? 'الباقي' : 'له'} ${formatMoney(p.due)}` : ''; }
   dueLine(p: Party): string {
@@ -245,21 +252,25 @@ export class PayWindowComponent implements OnInit {
       if (amountOf(p.gross) <= 0n) return `مالوش مستحق لحد ${m}${on ? `، والسلفة اللي عليه (${formatMoney(p.advance)}) بتتخصم من مستحقاته الجاية` : ''}.`;
       return `${on ? 'المستحق له قبل السلفة' : 'الباقي له'} لحد ${m}: ${formatMoney(p.gross)}. الدفع هيتحسب على ${m} حتى لو تاريخه في شهر تاني.`;
     }
-    if (k === 'subcontractor') return p.due === null ? 'رصيده مش ظاهر ليك لأن له مشروعات مش من صلاحياتك.' : `المستحق له: ${due} · المحتجز: ${formatMoney(p.held ?? '0')}`;
+    if (k === 'subcontractor') return p.due === null ? 'رصيده مش ظاهر ليك لأن له مشروعات مش من صلاحياتك.' : amountOf(p.credit) > 0n ? `مالوش مستحق دلوقتي، وعنده ${formatMoney(p.credit)} تحت الحساب بتتخصم من مستخلصه الجاي. المحتجز: ${formatMoney(p.held ?? '0')}.` : `المستحق له: ${due} · المحتجز: ${formatMoney(p.held ?? '0')}`;
     if (k === 'asset') return `الباقي من ثمنه: ${due}. السداد بيتسجّل بانتظار الاعتماد من مستخدم تاني، وبعد الاعتماد بيترحّل القيد.`;
+    if (k === 'supplier' && amountOf(p.credit) > 0n) return `مالوش مستحق دلوقتي، وعنده ${formatMoney(p.credit)} تحت الحساب بتتخصم من فواتيره الجاية.`;
+    if (k === 'supplier' && amountOf(this.onAccount()) > 0n) return `المستحق له: ${due}، بعد خصم ${formatMoney(this.onAccount())} مدفوعة على الحساب.`;
     return `${k === 'expense' ? 'الباقي من المصروف' : 'المستحق له'}: ${due || '—'}`;
   }
 
   // ---------------- الاختيارات
   async ngOnInit() {
-    const s = this.start(), kind = this.only() || this.kinds.find((k) => k.id === s.kind)?.id || (this.kinds.length === 1 ? this.kinds[0].id : '');
+    const s = this.start(), kind = this.kinds.find((k) => k.id === s.kind)?.id || (this.kinds.length === 1 ? this.kinds[0].id : '');
     void loadTreasuryOptions(this.http).then((t) => { this.treasuryRows.set(t); this.ready.set(true); this.preselect(); });
     if (kind) await this.pickKind(kind);
     if (s.method && this.methods.includes(s.method)) this.pickMethod(s.method);
     if (!s.party || this.error()) return;
     if (!this.parties().some((p) => p.id === s.party)) { this.error.set('الطرف ده موقوف، أو مابقاش له رصيد مفتوح. اختار من القايمة.'); return; }
     await this.pickParty(s.party);
+    if (s.move && this.moves().some((m) => m.id === s.move)) this.pickMove(s.move);
     if (s.projectId && this.projects().some((p) => p.id === s.projectId)) this.projectId.set(s.projectId);
+    if (s.all && this.invoices().length) { this.invoices.update((xs) => xs.map((x) => ({ ...x, checked: true, amount: exact(amountOf(x.remaining)) }))); this.follow(); return; }
     const inv = this.invoices().find((i) => i.id === s.invoiceId);
     if (inv) this.check(inv, true); else if (s.amount) this.amount.set(exact(amountOf(s.amount)));
   }
@@ -271,8 +282,8 @@ export class PayWindowComponent implements OnInit {
     this.loading.set(true);
     try {
       const jobs: Promise<unknown>[] = [];
-      if (['supplier', 'asset', 'expense'].includes(k) && !this.open()) jobs.push(this.get<{ rows: OpenRow[] }>('/api/v1/gl/open-items?side=payable').then((d) => this.open.set(d.rows)));
-      if (k === 'supplier' && !this.suppliers().length) jobs.push(this.get<{ supplierId: string; name: string }[]>('/api/v1/supplier-payments/balances').then((d) => this.suppliers.set(d.map((x) => ({ id: x.supplierId, name: x.name, due: null }))))); // نفس صلاحية الدفعات، مش الفواتير
+      if (['asset', 'expense'].includes(k) && !this.open()) jobs.push(this.get<{ rows: OpenRow[] }>('/api/v1/gl/open-items?side=payable').then((d) => this.open.set(d.rows)));
+      if (k === 'supplier' && !this.suppliers().length) jobs.push(this.get<{ supplierId: string; name: string; balance: string }[]>('/api/v1/supplier-payments/balances').then((d) => this.suppliers.set(d.map((x) => ({ id: x.supplierId, name: x.name, ...this.balance(x.balance) }))))); // نفس صلاحية الدفعات، مش الفواتير
       if (k === 'subcontractor' && !this.subs().length) jobs.push(this.loadSubs());
       if (k === 'expense' && !this.expenseRows().length) jobs.push(this.get<{ treasuries: { accountId: string; name: string; kind: string; available: string | null }[] }>('/api/v1/general-expenses/options').then((o) => this.expenseRows.set(o.treasuries.map((t) => ({ id: t.accountId, code: '', name: t.name, kind: t.kind, kindLabel: '', available: t.available })))));
       if (PEOPLE.has(k) && !this.sheet()) jobs.push(loadDuesMonth(this.http).then((d) => this.showSheet(d)));
@@ -282,21 +293,23 @@ export class PayWindowComponent implements OnInit {
   }
   private async loadSubs() {
     const [rows, contracts, o] = await Promise.all([this.get<{ id: string; name: string; active?: boolean; due: string | null; retentionDue: string | null }[]>('/api/v1/subcontractors/parties'), this.get<{ subcontractorId: string; projectId: string }[]>('/api/v1/subcontractors/contracts'), this.get<{ projects: { id: string; name: string }[] }>('/api/v1/subcontractors/options')]);
-    this.subs.set(rows.map((r) => ({ id: r.id, name: r.name, due: r.due, held: r.retentionDue }))); this.contracts.set(contracts); this.projectNames.set(new Map(o.projects.map((p) => [p.id, p.name])));
+    this.subs.set(rows.map((r) => ({ id: r.id, name: r.name, ...(r.due === null ? { due: null } : this.balance(r.due)), held: r.retentionDue }))); this.contracts.set(contracts); this.projectNames.set(new Map(o.projects.map((p) => [p.id, p.name])));
   }
   private showSheet(d: DuesMonth) { this.sheet.set(d); this.month.set(d.month); if (d.payDate > this.date()) this.date.set(d.payDate); }
   /** لو مفيش غير خزنة أو بنك واحد ينفع، بيتختار لوحده */
   private preselect() { const c = this.choices(); if (!c.some((t) => t.id === this.treasuryId())) this.treasuryId.set(c.length === 1 ? c[0].id : ''); }
   pickMethod(m: string) { this.method.set(m); this.preselect(); }
   async pickParty(id: string): Promise<void> {
-    this.partyId.set(id); this.invoices.set([]); this.projectId.set(''); this.typed = false; this.amount.set(''); this.advance.set(false); this.error.set('');
+    this.partyId.set(id); this.invoices.set([]); this.onAccount.set('0'); this.projectId.set(''); this.typed = false; this.amount.set(''); this.advance.set(false); this.error.set('');
     if (!id) return;
     if (this.kind() !== 'supplier') { this.fill(); return; }
     this.listing.set(true);
     try {
-      const list = await firstValueFrom(this.http.get<{ id: string; invoiceNo: string; date: string; remaining: string }[]>('/api/v1/supplier-payments/open-invoices', { params: { supplierId: id } }));
-      if (this.partyId() === id) this.invoices.set([...list].sort((a, b) => a.date.localeCompare(b.date)).map((i) => ({ ...i, checked: false, amount: '' })));
-    } catch (err) { if (this.partyId() === id) this.error.set(errorMessage(err, 'تعذّر تحميل الفواتير')); }
+      const d = await this.get<SupplierDue>(`/api/v1/supplier-payments/due/${encodeURIComponent(id)}`);
+      if (this.partyId() !== id) return;
+      this.suppliers.update((xs) => xs.map((x) => (x.id === id ? { ...x, ...this.balance(d.net) } : x))); this.onAccount.set(d.onAccount);
+      this.invoices.set(d.docs.map((x) => ({ id: x.invoiceId ?? x.kind, invoiceId: x.invoiceId ?? '', invoiceNo: x.invoiceId ? x.ref : x.kind === 'opening' ? 'رصيد افتتاحي' : x.ref, date: x.date, remaining: x.amount, full: x.remaining, checked: false, amount: '' })));
+    } catch (err) { if (this.partyId() === id) this.error.set(errorMessage(err, 'تعذّر تحميل المستحق للمورد')); }
     finally { if (this.partyId() === id) this.listing.set(false); }
   }
   pickMove(m: Move) { this.move.set(m); this.advance.set(false); this.typed = false; this.amount.set(''); this.invoices.update((xs) => xs.map((i) => ({ ...i, checked: false, amount: '' }))); this.fill(); }
@@ -347,8 +360,9 @@ export class PayWindowComponent implements OnInit {
     if (this.overLimit()) return 'المبلغ أكبر من الباقي';
     if (s?.bad) return 'راجع المبالغ اللي على الفواتير';
     if (s && s.rest < 0n) return `اللي على الفواتير أكبر من المبلغ بـ ${cash(-s.rest)}`;
-    if (this.excess() && this.move() === 'due' && this.isCheque()) return 'الشيك أكبر من الباقي له: قلّل المبلغ، والسلفة سجّلها حركة لوحدها';
-    return this.excess() && this.move() === 'due' && !this.advance() ? 'وافق على تسجيل الزيادة سلفة أو قلّل المبلغ' : '';
+    if (!this.excess() || this.move() !== 'due') return '';
+    if (this.isPerson() && this.isCheque()) return 'الشيك أكبر من الباقي له: قلّل المبلغ، والسلفة سجّلها حركة لوحدها';
+    return this.advance() ? '' : `وافق على تسجيل الزيادة ${this.isPerson() ? 'سلفة' : 'دفعة مقدمة'} أو قلّل المبلغ`;
   }
   readonly filesOn = computed(() => PAY_KINDS.find((k) => k.id === this.kind())?.files ?? '');
   /** الرصيد الافتتاحي لأصل مالوش سجل يتعلّق عليه ملف */
@@ -364,10 +378,10 @@ export class PayWindowComponent implements OnInit {
     }
     const post = async (url: string, body: unknown) => String((await firstValueFrom(this.http.post<{ id?: string }>(url, body, { headers: new HttpHeaders({ 'Idempotency-Key': `pay-${crypto.randomUUID()}` }) }))).id ?? '');
     if (k === 'supplier') {
-      const allocations = this.invoices().filter((i) => i.checked).map((i) => ({ invoiceId: i.id, amount: exact(typed(i.amount, 6)!) }));
-      return { owner: await post('/api/v1/supplier-payments', { supplierId: id, date, direction: 'pay', method, amount, transferRef: ref, ...how, ...opt, ...(allocations.length ? { allocations } : { general: true }) }) };
+      const allocations = this.invoices().filter((i) => i.checked && i.invoiceId).map((i) => ({ invoiceId: i.invoiceId, amount: exact(typed(i.amount, 6)!) }));
+      return { owner: await post('/api/v1/supplier-payments', { supplierId: id, date, direction: 'pay', method, amount, transferRef: ref, ...how, ...opt, ...(allocations.length ? { allocations } : { general: true }), ...(this.advance() || this.move() === 'advance' ? { advance: true } : {}) }) };
     }
-    if (k === 'subcontractor') return { owner: await post('/api/v1/subcontractors/payments', { subcontractorId: id, kind: this.move() === 'retention' ? 'retention' : 'pay', date, amount, method, ...(this.projectId() ? { projectId: this.projectId() } : {}), ...(ref ? { transferRef: ref } : {}), ...how, ...opt }) };
+    if (k === 'subcontractor') return { owner: await post('/api/v1/subcontractors/payments', { subcontractorId: id, kind: this.move() === 'retention' ? 'retention' : 'pay', date, amount, method, ...(this.projectId() ? { projectId: this.projectId() } : {}), ...(ref ? { transferRef: ref } : {}), ...how, ...opt, ...(this.advance() ? { advance: true } : {}) }) };
     if (k === 'expense') {
       const t = this.treasury();
       await post(`/api/v1/general-expenses/${encodeURIComponent(id)}/payments`, { payDate: date, amount, method, ...how, payMethod: method !== METHODS[0] ? 'bank' : t?.kind === 'custody' ? 'sites' : 'cash', ...(t ? { payAccountId: t.id } : {}), ...(ref ? { reference: ref } : {}), ...(notes ? { notes } : {}) });

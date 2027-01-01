@@ -1,5 +1,5 @@
 import { LEGACY_NAV } from './legacy-nav';
-import { HUB_MOVED_KEYS } from './hubs';
+import { HUB_MOVED_KEYS, hubOfPage } from './hubs';
 import { NAV_SECTIONS, WEB_ONLY_PAGES } from './nav-sections';
 
 describe('web section order', () => {
@@ -15,7 +15,7 @@ describe('web section order', () => {
     expect(keys('subcontractors')).toEqual(['subcontractors.home', 'subcontractors.certificates']);
     expect(NAV_SECTIONS.some((s) => s.id === 'invoices' || s.id === 'suppliers')).toBe(false);
     // الدفعات والتقارير والأرشيف والاقتراحات في أماكنها الأصلية
-    expect(HUB_MOVED_KEYS).toContain('ledger.payments');
+    expect(['ledger.payments', 'workerDues', 'clients.collections'].map(hubOfPage)).toEqual(['gl.openItems', 'gl.openItems', 'gl.openItems']); // التلات صفحات القديمة بقت جوه «الذمم والمدفوعات»
     expect(keys('reports')).toContain('ledger.reports');
     expect(keys('archive')).toEqual(['company.docs', 'archive.projects', 'archive.supply', 'archive.equipment', 'archive.subcontractors', 'archive.safety', 'clients.archive', 'archive', 'accounts.archive']);
     expect(HUB_MOVED_KEYS).toEqual(expect.arrayContaining(['ledger.archive', 'warehouses.archive'])); // جوه «أرشيف المخازن والموردين»
@@ -25,7 +25,7 @@ describe('web section order', () => {
   it('merges accounting and accounts in one section, with financial reports under reports', () => {
     expect(NAV_SECTIONS.some((s) => s.id === 'gl')).toBe(false);
     expect(NAV_SECTIONS.find((s) => s.id === 'accounts')!.label).toBe('المحاسبة والحسابات');
-    expect(keys('accounts')).toEqual(['expenses', 'costs', 'hub.revenue', 'gl.openItems', 'workerDues', 'gl.treasury', 'hub.assets', 'gl.journals', 'gl.accounts', 'gl.costCenters', 'gl.periods', 'gl.opening', 'gl.reconciliation', 'gl.posting']);
+    expect(keys('accounts')).toEqual(['expenses', 'costs', 'hub.revenue', 'gl.openItems', 'gl.treasury', 'hub.assets', 'gl.journals', 'gl.accounts', 'gl.costCenters', 'gl.periods', 'gl.opening', 'gl.reconciliation', 'gl.posting']);
     expect(keys('accounts')).not.toContain('gl.reports');
     expect(keys('accounts')).not.toContain('gl.activation');
     expect(WEB_ONLY_PAGES.map(([k]) => k)).not.toContain('gl.activation'); // الدفتر مفعّل دايماً: مفيش بوابة تفعيل في القايمة

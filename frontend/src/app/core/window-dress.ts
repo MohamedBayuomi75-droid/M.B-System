@@ -47,7 +47,8 @@ function nameOnEdge(box: Element) {
 export function dressWindows(path = location.pathname) {
   document.querySelectorAll('.lx .modal-overlay .modal').forEach((m) => {
     const head = m.querySelector('.modal-header'), x = head?.querySelector(':scope > .modal-close');
-    if (head && x && !m.matches('.app-confirm-modal, .party-deact-modal') && !head.querySelector('.win-art')) {
+    // نافذة عرض المستند بتفتح فوق الصفحة كلها برأسها الداكن: الرسمة مالهاش مقاس هناك
+    if (head && x && m.closest('.shell-body') && !m.matches('.app-confirm-modal, .party-deact-modal') && !head.querySelector('.win-art')) {
       const svg = windowArt(path);
       if (svg) { const a = document.createElement('span'); a.className = 'win-art'; a.setAttribute('aria-hidden', 'true'); a.innerHTML = svg; head.insertBefore(a, x); }
     }

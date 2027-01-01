@@ -36,9 +36,12 @@ import { ARCHIVE_SECTIONS } from './archive-sections';
  * 2026-12-30 (بموافقة المستخدم): صفحات الأرشيف القديمة (الموردين والمخازن والموارد البشرية والعملاء والحسابات) اتدمجت في أقسام الأرشيف المركزي ⇒ /archive/*.
  */
 /** `manageUsers`: الرابط بيظهر لمدير النظام بس (نفس حماية الشاشة — manageUsersGuard) */
-/** اللي بيشوفوا «لينا» و«علينا» في الذمم — نفس قايمة السيرفر (gl/open-items.service.ts) */
-export const RECEIVABLE_PAGES = ['gl.reports', 'clients.collections', 'clients.accounts'];
-export const PAYABLE_PAGES = ['gl.reports', 'ledger.payments', 'ledger.suppliers', 'subcontractors.home', 'expenses', 'gl.assets', 'workerDues'];
+/** أموال العملاء، والأطراف اللي ليها عندنا وممكن يبقى لنا عندها (دفعة مقدمة أو سلفة) */
+export const CLIENT_PAGES = ['clients.collections', 'clients.accounts'];
+const PAYEE_PAGES = ['ledger.payments', 'ledger.suppliers', 'subcontractors.home', 'workerDues'];
+/** اللي بيشوفوا «لنا» و«علينا» في الذمم، كل واحد فئاته بس — نفس قايمة السيرفر (gl/open-items.service.ts) */
+export const RECEIVABLE_PAGES = ['gl.reports', ...CLIENT_PAGES, ...PAYEE_PAGES];
+export const PAYABLE_PAGES = ['gl.reports', ...PAYEE_PAGES, 'expenses', 'gl.assets', ...CLIENT_PAGES];
 /** اللي بيشوفوا سجل المدفوعات والمقبوضات (gl/payments-log.service.ts): أصحاب الذمم، وصفحة الخزائن بتشوف التحويلات والشيكات والسندات */
 export const PAYMENTS_LOG_PAGES = [...new Set([...RECEIVABLE_PAGES, ...PAYABLE_PAGES, 'gl.treasury'])];
 export interface PageRoute { key: string; label: string; icon: string; target: 'angular'; path?: string; pilot?: boolean; manageUsers?: boolean; permission?: string; /** صفحة رئيسية: بتظهر لو المستخدم يقدر يعرض أي صفحة من دول */ anyOf?: readonly string[] }
@@ -52,7 +55,6 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'ledger.suppliers', label: 'الموردون', icon: 'local_shipping', target: 'angular', path: '/suppliers' },
   { key: 'ledger.invoices', label: 'فواتير الموردين', icon: 'receipt_long', target: 'angular', path: '/supplier-invoices' },
   { key: 'ledger.returns', label: 'المرتجعات', icon: 'assignment_return', target: 'angular', path: '/supplier-returns' },
-  { key: 'ledger.payments', label: 'دفعات الموردين', icon: 'payments', target: 'angular', path: '/supplier-payments' },
   { key: 'ledger.quarterly', label: 'إشعارات الخصم', icon: 'request_quote', target: 'angular', path: '/withholding-notices' },
   { key: 'ledger.reports', label: 'تقارير الموردين', icon: 'summarize', target: 'angular', path: '/supplier-reports' },
   { key: 'ledger.archive', label: 'أرشيف الموردين', icon: 'folder_open', target: 'angular', path: '/archive/supply' },
@@ -75,7 +77,6 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'leaves', label: 'الإجازات', icon: 'event_busy', target: 'angular', path: '/leaves' },
   { key: 'workerAttendance', label: 'اليوميات', icon: 'calendar_month', target: 'angular', path: '/worker-attendance' },
   { key: 'attendance', label: 'حضور الموظفين', icon: 'how_to_reg', target: 'angular', path: '/attendance' },
-  { key: 'workerDues', label: 'مستحقات الأفراد والمعدات', icon: 'payments', target: 'angular', path: '/worker-dues' },
   { key: 'equipment', label: 'المعدات والمركبات', icon: 'agriculture', target: 'angular', path: '/equipment' },
   { key: 'reports', label: 'تقارير الموارد البشرية', icon: 'assessment', target: 'angular', path: '/hr-reports' },
   { key: 'costs', label: 'التكاليف', icon: 'request_quote', target: 'angular', path: '/costs' },
@@ -90,7 +91,7 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'gl.treasury', label: 'الخزائن والبنوك والشيكات', icon: 'account_balance', target: 'angular', path: '/accounting/treasury' },
   { key: 'gl.reports', label: 'دفتر الأستاذ وميزان المراجعة', icon: 'assessment', target: 'angular', path: '/accounting/reports' },
   { key: 'gl.openItems', label: 'الذمم والمدفوعات (لنا وعلينا)', icon: 'balance', target: 'angular', path: '/receivables', anyOf: PAYMENTS_LOG_PAGES },
-  { key: 'hub.revenue', label: 'الإيرادات', icon: 'trending_up', target: 'angular', path: '/revenue', anyOf: RECEIVABLE_PAGES },
+  { key: 'hub.revenue', label: 'الإيرادات', icon: 'trending_up', target: 'angular', path: '/revenue', anyOf: ['gl.reports', ...CLIENT_PAGES] },
   { key: 'hub.assets', label: 'الأصول الثابتة وخطابات الضمان', icon: 'domain', target: 'angular', path: '/accounting/assets', anyOf: ['gl.assets', 'clients.guarantees'] },
   { key: 'gl.posting', label: 'قوالب الترحيل', icon: 'sync_alt', target: 'angular', path: '/accounting/posting' },
   { key: 'gl.opening', label: 'الأرصدة الافتتاحية', icon: 'flag', target: 'angular', path: '/accounting/opening' },
@@ -110,7 +111,6 @@ export const PAGE_ROUTES: readonly PageRoute[] = [
   { key: 'costs.all', label: 'تكاليف المشروعات والتشغيل', icon: 'request_quote', target: 'angular', path: '/all-costs', permission: 'costs' },
   { key: 'accounts.reports', label: 'تقارير الحسابات', icon: 'query_stats', target: 'angular', path: '/accounts-reports' },
   { key: 'clients.guarantees', label: 'خطابات الضمان', icon: 'verified_user', target: 'angular', path: '/client-guarantees' },
-  { key: 'clients.collections', label: 'التحصيلات', icon: 'payments', target: 'angular', path: '/client-collections' },
   { key: 'clients.invoices', label: 'المستخلصات', icon: 'receipt_long', target: 'angular', path: '/client-certificates' },
   { key: 'clients.contracts', label: 'عقود العملاء', icon: 'description', target: 'angular', path: '/client-contracts' },
   { key: 'warehouses.home', label: 'المخازن', icon: 'inventory_2', target: 'angular', path: '/warehouses' },

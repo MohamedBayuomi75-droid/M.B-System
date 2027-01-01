@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { Params, RedirectFunction, Router, Routes } from '@angular/router';
 import { ARCHIVE_SECTIONS } from './core/archive-sections';
 import { authGuard, controlsGuard, firstOf, manageUsersGuard, pageGuard } from './core/guards';
+import { fromCollections, fromDues, fromSupplierPayments } from './core/moved-links';
 import { ChangePasswordPage } from './features/change-password.page';
 import { ForbiddenPage, NotFoundPage } from './features/home.page';
 import { LoginPage } from './features/login.page';
@@ -10,6 +11,8 @@ import { TwoFactorPage } from './features/two-factor.page';
 
 /** شاشة اتدمجت في شاشة تانية: الرابط القديم (بمعامِلاته زي focus) بيفتح مكانها الجديد */
 const moved = (path: string, query: Params): RedirectFunction => ({ queryParams }) => inject(Router).createUrlTree([path], { queryParams: { ...queryParams, ...query } });
+/** التلات صفحات اللي اتدمجت في «الذمم والمدفوعات» واتشالت: الرابط المحفوظ بيفتح نفس اللي كان محدده في مكانه الجديد */
+const toParties = (from: (q: Params) => Params): RedirectFunction => ({ queryParams }) => inject(Router).createUrlTree(['/receivables'], { queryParams: from(queryParams) });
 
 export const routes: Routes = [
   { path: 'login', component: LoginPage, title: 'تسجيل الدخول — M.B System' },
@@ -36,7 +39,7 @@ export const routes: Routes = [
       { path: 'reports', pathMatch: 'full', redirectTo: 'hr-reports' },
       { path: 'fuel', pathMatch: 'full', redirectTo: 'fuel-logs' },
       { path: 'departments', pathMatch: 'full', redirectTo: 'hr-home' },
-      { path: 'payroll', pathMatch: 'full', redirectTo: 'worker-dues' },
+      { path: 'payroll', pathMatch: 'full', redirectTo: toParties(fromDues) },
       { path: 'assistant', pathMatch: 'full', redirectTo: 'dashboard' },
       { path: 'documents', pathMatch: 'full', redirectTo: 'archive/hr' },
       { path: 'workers', canActivate: [pageGuard], data: { page: 'workers', skin: 'legacy' }, loadComponent: () => import('./features/workers.page').then((m) => m.WorkersPage), title: 'العمال' },
@@ -47,7 +50,7 @@ export const routes: Routes = [
       { path: 'worker-attendance', canActivate: [pageGuard], data: { page: 'workerAttendance', skin: 'legacy' }, loadComponent: () => import('./features/worker-attendance.page').then((m) => m.WorkerAttendancePage), title: 'اليوميات' },
       { path: 'attendance', canActivate: [pageGuard], data: { page: 'attendance', skin: 'legacy' }, loadComponent: () => import('./features/attendance.page').then((m) => m.AttendancePage), title: 'حضور الموظفين' },
       { path: 'supervisor-statement/:id', canActivate: [pageGuard], data: { page: 'workerDues', skin: 'legacy' }, loadComponent: () => import('./features/supervisor-statement.page').then((m) => m.SupervisorStatementPage), title: 'كشف حساب مشرف' },
-      { path: 'worker-dues', canActivate: [pageGuard], data: { page: 'workerDues', skin: 'legacy' }, loadComponent: () => import('./features/worker-dues.page').then((m) => m.WorkerDuesPage), title: 'مستحقات الأفراد والمعدات' },
+      { path: 'worker-dues', redirectTo: toParties(fromDues) },
       { path: 'equipment', canActivate: [pageGuard], data: { page: 'equipment', skin: 'legacy' }, loadComponent: () => import('./features/equipment.page').then((m) => m.EquipmentPage), title: 'المعدات والمركبات' },
       { path: 'costs', canActivate: [pageGuard], data: { page: 'costs', skin: 'legacy' }, loadComponent: () => import('./features/costs.page').then((m) => m.CostsPage), runGuardsAndResolvers: 'paramsOrQueryParamsChange', title: (s) => (s.queryParamMap.get('view') === 'comprehensive' ? 'تكاليف المشروعات والتشغيل' : 'التكاليف') },
       { path: 'subcontractors', canActivate: [pageGuard], data: { page: 'subcontractors.home', skin: 'legacy' }, loadComponent: () => import('./features/subcontractors.page').then((m) => m.SubcontractorsPage), title: 'مقاولو الباطن' },
@@ -86,7 +89,7 @@ export const routes: Routes = [
       { path: 'client-boqs', canActivate: [pageGuard], data: { page: 'clients.boqs', skin: 'legacy' }, loadComponent: () => import('./features/client-boqs.page').then((m) => m.ClientBoqsPage), title: 'المقايسات' },
       { path: 'client-surveys', canActivate: [pageGuard], data: { page: 'clients.workSurveys', skin: 'legacy' }, loadComponent: () => import('./features/client-surveys.page').then((m) => m.ClientSurveysPage), title: 'أعمال الحصر' },
       { path: 'client-certificates', canActivate: [pageGuard], data: { page: 'clients.invoices', skin: 'legacy' }, loadComponent: () => import('./features/client-certificates.page').then((m) => m.ClientCertificatesPage), title: 'مستخلصات العملاء' },
-      { path: 'client-collections', canActivate: [pageGuard], data: { page: 'clients.collections', skin: 'legacy' }, loadComponent: () => import('./features/client-collections.page').then((m) => m.ClientCollectionsPage), title: 'تحصيلات العملاء' },
+      { path: 'client-collections', redirectTo: toParties(fromCollections) },
       { path: 'client-crm', canActivate: [pageGuard], data: { page: 'clients.crm', skin: 'legacy' }, loadComponent: () => import('./features/client-crm.page').then((m) => m.ClientCrmPage), title: 'متابعة فرص العملاء' },
       { path: 'client-comparison', canActivate: [pageGuard], data: { page: 'clients.comparison', skin: 'legacy' }, loadComponent: () => import('./features/client-comparison.page').then((m) => m.ClientComparisonPage), title: 'مقارنة المقايسة بالمنفّذ' },
       { path: 'excel-import', data: { skin: 'legacy' }, loadComponent: () => import('./features/excel-import.page').then((m) => m.ExcelImportPage), title: 'استيراد Excel' },
@@ -112,7 +115,7 @@ export const routes: Routes = [
       { path: 'financial-position', redirectTo: () => inject(Router).createUrlTree(['/accounting/statements'], { queryParams: { view: 'position' } }) },
       // لوحات الكروت الوسيطة اتلغت (2026-12-29): الرابط القديم بيفتح أول شاشة من شاشاتها المستخدم يقدر يشوفها
       { path: 'hub/revenue', redirectTo: 'revenue', pathMatch: 'full' },
-      { path: 'hub/payments', canActivate: [firstOf('workerDues', 'subcontractors.home')], component: NotFoundPage },
+      { path: 'hub/payments', canActivate: [firstOf('gl.openItems')], component: NotFoundPage },
       { path: 'hub/banks', canActivate: [firstOf('gl.treasury', 'gl.openItems')], component: NotFoundPage },
       { path: 'hub/ledger', canActivate: [firstOf('gl.reports')], component: NotFoundPage },
       { path: 'all-costs', data: { page: 'costs', skin: 'legacy' }, redirectTo: () => inject(Router).createUrlTree(['/costs'], { queryParams: { view: 'comprehensive' } }) },
@@ -131,7 +134,7 @@ export const routes: Routes = [
       { path: 'supplier-invoices', canActivate: [pageGuard], data: { page: 'ledger.invoices', skin: 'legacy', bodyClass: 'module-ledger', mode: 'invoices' }, loadComponent: () => import('./features/supplier-invoices.page').then((m) => m.SupplierInvoicesPage), title: 'فواتير الموردين' },
       { path: 'supplier-returns', canActivate: [pageGuard], data: { page: 'ledger.returns', skin: 'legacy', bodyClass: 'module-ledger', mode: 'returns' }, loadComponent: () => import('./features/supplier-invoices.page').then((m) => m.SupplierInvoicesPage), title: 'المرتجعات' },
       // 7.3: الدفعات وكشف الحساب — التوجيه من القايمة اتقلب بموافقة البوابة (2026-11-22، page-routes)
-      { path: 'supplier-payments', canActivate: [pageGuard], data: { page: 'ledger.payments', skin: 'legacy', bodyClass: 'module-ledger' }, loadComponent: () => import('./features/supplier-payments.page').then((m) => m.SupplierPaymentsPage), title: 'دفعات الموردين' },
+      { path: 'supplier-payments', redirectTo: toParties(fromSupplierPayments) },
       { path: 'supplier-statement', canActivate: [pageGuard], data: { page: 'ledger.suppliers', skin: 'legacy', bodyClass: 'module-ledger' }, loadComponent: () => import('./features/supplier-statement.page').then((m) => m.SupplierStatementPage), title: 'كشف حساب المورد' },
       { path: 'warehouses/journals', canActivate: [pageGuard], data: { page: 'warehouses.home', skin: 'legacy' }, loadComponent: () => import('./features/warehouse-journals.page').then((m) => m.WarehouseJournalsPage), title: 'يوميات المخازن' },
       { path: 'warehouses/supply', canActivate: [pageGuard], data: { page: 'warehouses.home', skin: 'legacy' }, loadComponent: () => import('./features/supply.page').then((m) => m.SupplyPage), title: 'توريد الخامات للعملاء — المخازن' },

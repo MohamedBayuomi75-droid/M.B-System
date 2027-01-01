@@ -10,7 +10,7 @@ const XLSX = require(path.join(__dirname, '../frontend/public/vendor/xlsx.full.m
   const seed = { users: [baseUser], schemaVersion: 9 };
   const { browser, page, base: url, errors } = await openWebApp(seed);
   const settle = (ms = 400) => page.waitForTimeout(ms);
-  const pages = ['supplier-invoices', 'supplier-payments', 'supplier-invoices', 'supplier-payments', 'worker-attendance', 'equipment', 'leaves'];
+  const pages = ['supplier-invoices', 'receivables?tab=payable', 'receivables?tab=payable&type=people', 'receivables?tab=receivable', 'receivables?tab=log', 'worker-attendance', 'equipment', 'leaves'];
   console.log('[#12/#6] أزرار Excel والطباعة في الصفحات');
   for (const p of pages) {
     await page.goto(url + '/app/' + p); await page.waitForSelector('button', { timeout: 20000 }).catch(() => {}); await settle(1500);

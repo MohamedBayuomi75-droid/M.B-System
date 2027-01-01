@@ -4,7 +4,7 @@ import { AskService } from './ask.service';
 import { errorCode } from './session.service';
 
 /** إلغاء بسبب: الطريق الوحيد للمستند المرحَّل (قيده بيتعكس في نفس الخطوة). بترجع false لو المستخدم رجع في كلامه */
-export async function cancelWithReason(http: HttpClient, ask: AskService, url: string, rev: number, title: string, text?: string): Promise<boolean> {
+async function cancelWithReason(http: HttpClient, ask: AskService, url: string, rev: number, title: string, text?: string): Promise<boolean> {
   const reason = await ask.reason(title, { text, ok: 'إلغاء المستند' });
   if (!reason) return false;
   await firstValueFrom(http.post(`${url}/cancel`, { rev, reason }, { headers: new HttpHeaders({ 'Idempotency-Key': `cancel-${crypto.randomUUID()}` }) }));
