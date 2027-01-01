@@ -167,11 +167,11 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
               <label class="gx-f">السبب{{ sm.kind === 'استبعاد' ? ' *' : '' }}<input class="input" id="dsReason" [(ngModel)]="sm.reason" /></label>
             </div>
             @if (early(sm.date); as t) { <div class="alert alert-danger gx-hint" role="alert" id="dsEarly">{{ t }}</div> }
-            @if (sm.error) { <div class="alert alert-danger" id="dsErr">{{ sm.error }}</div> }
-            @if (sm.calc; as c) { <div class="fa-info" id="dsCalc"><div><b>التكلفة</b>{{ money(c.cost) }}</div><div><b>مجمع الإهلاك</b>{{ money(c.accumulated) }}</div><div><b>صافي القيمة الدفترية</b>{{ money(c.nbv) }}</div>
+            @if (sale().error; as t) { <div class="alert alert-danger" id="dsErr">{{ t }}</div> }
+            @if (sale().calc; as c) { <div class="fa-info" id="dsCalc"><div><b>التكلفة</b>{{ money(c.cost) }}</div><div><b>مجمع الإهلاك</b>{{ money(c.accumulated) }}</div><div><b>صافي القيمة الدفترية</b>{{ money(c.nbv) }}</div>
               <div id="dsResult"><b>{{ zero(c.loss) ? 'ربح (4211)' : 'خسارة (6511)' }}</b>{{ money(zero(c.loss) ? c.gain : c.loss) }}</div></div> }
           </div>
-          <div class="modal-footer"><button type="button" class="btn btn-primary" id="btnSaveDs" [disabled]="busy() || !sm.calc || !!early(sm.date)" (click)="saveDispose()">حفظ وإرسال للاعتماد</button></div>
+          <div class="modal-footer"><button type="button" class="btn btn-primary" id="btnSaveDs" [disabled]="busy() || !sale().calc || !!early(sm.date)" (click)="saveDispose()">حفظ وإرسال للاعتماد</button></div>
         </div>
       </div>
     }
@@ -253,6 +253,8 @@ export class FixedAssetsComponent implements OnInit {
   readonly d = signal<R>(null); readonly o = signal<R>(null); readonly p = signal<R>(null); readonly runs = signal<R[]>([]); readonly tr = signal<TreasuryOption[]>([]);
   readonly due = signal<R[]>([]); readonly pays = signal<R[]>([]); readonly canPay = signal(false); readonly pf = signal<R>(null);
   readonly f = signal<R>(null); readonly s = signal<R>(null); readonly x = signal<R>(null);
+  /** حساب البيع لوحده: لو اتكتب في `s` كان كل رد بيبدّل الخانات بنسخة، واللي بيتكتب في نفس اللحظة بيضيع */
+  readonly sale = signal<{ calc: R; error: string }>({ calc: null, error: '' });
   readonly error = signal(''); readonly pErr = signal(''); readonly busy = signal(false);
   q = ''; category = ''; status = '';
   readonly statuses = ['بانتظار الاعتماد', 'نشط', 'مهلك بالكامل', 'مباع', 'مستبعد', 'مرفوض', 'ملغي'];
@@ -337,12 +339,12 @@ export class FixedAssetsComponent implements OnInit {
     const p = this.p(); if (!p) return;
     await this.act(() => firstValueFrom(this.http.post(`${API}/depreciation/runs`, { month: p.month, expectedTotal: p.total }, idem())), 'اتسجّل الإهلاك وبانتظار الاعتماد', 'تعذر تسجيل الإهلاك');
   }
-  openDispose(a: R) { this.s.set({ a, kind: 'بيع', date: todayIso(), proceeds: '', treasuryId: '', buyer: '', reason: '', calc: null, error: '' }); void this.disposeCalc(); }
+  openDispose(a: R) { this.sale.set({ calc: null, error: '' }); this.s.set({ a, kind: 'بيع', date: todayIso(), proceeds: '', treasuryId: '', buyer: '', reason: '' }); void this.disposeCalc(); }
   async disposeCalc() {
     const m = this.s(), my = ++this.cSeq; if (!m) return;
-    if (this.early(m.date)) { this.s.set({ ...m, calc: null, error: '' }); return; }
-    try { const calc = await this.get(`${API}/${m.a.id}/disposal-preview`, new HttpParams().set('date', m.date).set('proceeds', String(m.proceeds || '0'))); if (my === this.cSeq) this.s.update((c) => c && { ...c, calc, error: '' }); }
-    catch (err) { if (my === this.cSeq) this.s.update((c) => c && { ...c, calc: null, error: errorMessage(err, 'تعذر الحساب') }); }
+    if (this.early(m.date)) { this.sale.set({ calc: null, error: '' }); return; }
+    try { const calc = await this.get(`${API}/${m.a.id}/disposal-preview`, new HttpParams().set('date', m.date).set('proceeds', String(m.proceeds || '0'))); if (my === this.cSeq) this.sale.set({ calc, error: '' }); }
+    catch (err) { if (my === this.cSeq) this.sale.set({ calc: null, error: errorMessage(err, 'تعذر الحساب') }); }
   }
   async saveDispose() {
     const m = this.s();
