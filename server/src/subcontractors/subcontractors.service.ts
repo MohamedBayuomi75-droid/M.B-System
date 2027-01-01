@@ -52,8 +52,8 @@ export class SubcontractorsService implements OnModuleInit {
     private readonly gl: GlService, private readonly taxes: TaxesService, private readonly funds: FundsService, private readonly auto: AutoPostingService, private readonly subledger: SubledgerService) {}
 
   /** الرصيد الافتتاحي لكل مقاول من القيد الافتتاحي المرحَّل */
-  private async openings(): Promise<Map<string, SubOpening>> {
-    const rows = await this.subledger.postedOpenings('subcontractor');
+  private async openings(em?: Tx): Promise<Map<string, SubOpening>> {
+    const rows = await this.subledger.postedOpenings('subcontractor', em);
     return new Map(rows.map((r) => [r.partyId, { due: r.keys.get('ap.subcontractors') ?? Money.zero(), retention: r.keys.get('ap.retention') ?? Money.zero() }]));
   }
 
@@ -319,7 +319,7 @@ export class SubcontractorsService implements OnModuleInit {
       if (cur.status === 'معتمد') {
         await this.auto.assertNotInOpening(em, cur.cert_date);
         const rest = (await this.repo.partyCerts(cur.subcontractor_id, em)).filter((x) => x.id !== id);
-        const b = balances(rest, await this.repo.payments(cur.subcontractor_id, em), (await this.repo.materials(cur.subcontractor_id, em)).map((m) => m.value), (await this.openings()).get(cur.subcontractor_id));
+        const b = balances(rest, await this.repo.payments(cur.subcontractor_id, em), (await this.repo.materials(cur.subcontractor_id, em)).map((m) => m.value), (await this.openings(em)).get(cur.subcontractor_id));
         if (b.due.isNegative() || b.retentionDue.isNegative()) throw new ConflictException(err(409, 'PAID_EXCEEDS', 'اتدفع من المستخلص ده — ألغ الدفعة الأول'));
       }
       if (cur.status === 'معتمد' && await this.repo.laterLive(cur.contract_id, cur.cert_no, em)) throw new ConflictException(err(409, 'NOT_LATEST', 'فيه مستخلص أحدث — الغي الأحدث الأول'));
@@ -353,7 +353,7 @@ export class SubcontractorsService implements OnModuleInit {
   async stillOwed(em: Tx, ids: string[]): Promise<boolean> {
     const bounced = new Map<string, PaymentRow[]>();
     for (const id of ids) { const p = await this.repo.get<PaymentRow>('subcontractor_payments', id, em); if (p) bounced.set(p.subcontractor_id, [...(bounced.get(p.subcontractor_id) ?? []), p]); }
-    const openings = await this.openings();
+    const openings = await this.openings(em);
     for (const [party, pays] of bounced) {
       await this.mustParty(party, em, true);
       const b = balances(await this.repo.partyCerts(party, em), await this.repo.payments(party, em), (await this.repo.materials(party, em)).map((m) => m.value), openings.get(party));
@@ -376,8 +376,8 @@ export class SubcontractorsService implements OnModuleInit {
       const certs = await this.fullView(u, dto.subcontractorId, em);
       await this.auto.assertAfterOpening(em, dto.date);
       const projectId = dto.projectId?.trim() || null;
-      if (projectId && !(await this.repo.contracts(dto.subcontractorId)).some((c) => c.project_id === projectId)) throw new UnprocessableEntityException(err(422, 'PROJECT_NOT_IN_CONTRACTS', 'المشروع ده مالوش عقد مع المقاول'));
-      const b = balances(certs, await this.repo.payments(dto.subcontractorId, em), (await this.repo.materials(dto.subcontractorId, em)).map((m) => m.value), (await this.openings()).get(dto.subcontractorId));
+      if (projectId && !(await this.repo.contracts(dto.subcontractorId, em)).some((c) => c.project_id === projectId)) throw new UnprocessableEntityException(err(422, 'PROJECT_NOT_IN_CONTRACTS', 'المشروع ده مالوش عقد مع المقاول'));
+      const b = balances(certs, await this.repo.payments(dto.subcontractorId, em), (await this.repo.materials(dto.subcontractorId, em)).map((m) => m.value), (await this.openings(em)).get(dto.subcontractorId));
       const [left, what] = { pay: [b.due, 'المستحق الباقي'], retention: [b.retentionDue, 'المحتجز الباقي'], refund: [b.due.neg(), 'اللي على المقاول'] }[dto.kind] as [Money, string];
       const excess = amount.minus(left.max0()), over = excess.cmp('0') > 0, advance = over && dto.kind === 'pay' && !!dto.advance;
       if (over && !advance) throw new UnprocessableEntityException({ ...err(422, 'OVER_BALANCE', `المبلغ أكبر من ${what} (${left.max0().toFixed(2)})${dto.kind === 'pay' ? ` — الزيادة ${excess.toFixed(2)} لازم تتسجّل دفعة مقدمة` : ''}`), owed: left.max0().toFixed(2), excess: excess.toFixed(2) });

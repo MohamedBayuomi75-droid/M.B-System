@@ -48,8 +48,8 @@ export class SubcontractorsRepository {
   async nameTaken(name: string, exceptId: string | null, em: Tx): Promise<boolean> {
     return (await em.query(`SELECT 1 FROM subcontractors WHERE lower(btrim(name)) = lower(btrim($1)) AND ($2::text IS NULL OR id::text <> $2)`, [name, exceptId])).length > 0;
   }
-  contracts(subcontractorId?: string): Promise<ContractRow[]> {
-    return this.ds.query(`SELECT *, contract_date::text AS contract_date FROM subcontractor_contracts WHERE ($1::text IS NULL OR subcontractor_id::text = $1) ORDER BY created_at DESC LIMIT 1000`, [subcontractorId ?? null]);
+  contracts(subcontractorId?: string, em?: Tx): Promise<ContractRow[]> {
+    return this.m(em).query(`SELECT *, contract_date::text AS contract_date FROM subcontractor_contracts WHERE ($1::text IS NULL OR subcontractor_id::text = $1) ORDER BY created_at DESC LIMIT 1000`, [subcontractorId ?? null]);
   }
   /** البنود السارية ومعاها المنفّذ من المستخلصات المعتمدة */
   items(contractId: string, em?: Tx): Promise<ItemRow[]> {

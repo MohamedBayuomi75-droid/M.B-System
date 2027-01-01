@@ -1,4 +1,4 @@
-import { adminToken, bearer, createTestApp, newUser, sync, TestApp } from './app';
+import { adminToken, bearer, createTestApp, newUser, onOneConnection, sync, TestApp } from './app';
 
 /**
  * الدفعة 3.7 — فحص الرصيد على القيد اليدوي ومسار المزامنة، و«الطرف الموقوف» على باقي الدفعات،
@@ -126,5 +126,41 @@ describe('payment guards and operational access', () => {
     // محدود النطاق بيشوف مشروعاته بس
     const scoped = await newUser(t, admin, 'pgd_scope', 'custom', { pages: [page('clients.collections')], projectScope: ['p2'] });
     expect((await get(`${G}/revenue/summary`, scoped.token)).body.projects).toEqual([{ id: 'p2', name: 'مشروع ب' }]);
+  });
+
+  it('every payment, edit and cancellation is saved on one connection: it never asks for a second one while the others wait', async () => {
+    await t.ds.query(`UPDATE subcontractors SET active = true WHERE id::text = $1`, [sub]);
+    const d = { date: '2027-01-18', method: 'نقدي', treasuryId: cash }, reason = 'اختبار', SP = '/api/v1/supplier-payments', SC = '/api/v1/subcontractors/payments', CC = '/api/v1/client-collections';
+    const patch = (path: string, body: Record<string, unknown>) => t.http().patch(path).set(bearer(admin)).set('Idempotency-Key', `pgd-key-${++k}`).send(body);
+    await onOneConnection(t, async (send) => {
+      const ok = async (r: Parameters<typeof send>[0], status = 201) => { const x = await send(r); expect([x.status, x.body.message]).toEqual([status, undefined]); return x.body; };
+      // مسار المزامنة القديم
+      await ok(sync(t, admin, { changes: [up('ledger.invoices', 'iv1', { supplierId: 's1', invoiceNo: 'F-1', date: '2027-01-02', netInvoice: 50, totalInvoice: 50 })] }), 200);
+      await ok(sync(t, admin, { changes: [up('ledger.payments', 'one1', { ...d, supplierId: 's1', direction: 'pay', amount: 5, invoiceId: '' })] }), 200);
+      await ok(sync(t, admin, { changes: [up('workerPayments', 'one2', { ...d, personType: 'worker', personId: 'w1', workerId: 'w1', type: 'pay', amount: 5, payKind: 'daily' })] }), 200);
+      // المورد: دفعة بشيك، وتعديلها، وربطها بفاتورة، وإلغاؤها
+      const cheque = { supplierId: 's1', date: d.date, direction: 'pay', method: 'شيك', amount: '5', chequeDue: '2027-02-01' };
+      let p = await ok(post(SP, { ...cheque, general: true, treasuryId: bank, transferRef: 'CH-1' }));
+      p = await ok(patch(`${SP}/${p.id}`, { ...cheque, rev: p.rev, transferRef: 'CH-2' }), 200);
+      p = await ok(patch(`${SP}/${p.id}/invoice`, { rev: p.rev, invoiceId: 'iv1' }), 200);
+      await ok(post(`${SP}/${p.id}/cancel`, { rev: p.rev, reason }), 200);
+      // الأفراد: سلفة واستردادها، ودفعة وإلغاؤها
+      const people = { month: '2027-01', items: [{ personType: 'worker', personId: 'w1', amount: '5' }] };
+      await ok(post('/api/v1/dues/pay-many', { ...d, ...people, type: 'advance' }));
+      await ok(post('/api/v1/dues/refunds', { ...d, personType: 'worker', personId: 'w1', amount: '5' }));
+      const wage = await ok(post('/api/v1/dues/pay-many', { ...d, ...people }));
+      await ok(post(`/api/v1/dues/pay/${wage.ids[0]}/cancel`, { rev: 1, reason }), 200);
+      // المقاول: دفعة مقدمة واستردادها وإلغاؤه
+      await ok(post(SC, { ...d, subcontractorId: sub, kind: 'pay', amount: '5', advance: true }));
+      const back = await ok(post(SC, { ...d, subcontractorId: sub, kind: 'refund', amount: '5' }));
+      await ok(post(`${SC}/${back.id}/cancel`, { rev: back.rev, reason }), 200);
+      // شيك للمقاول ارتدّ، وإلغاء إشعار الارتداد
+      const paper = await ok(post(SC, { subcontractorId: sub, kind: 'pay', date: d.date, amount: '5', method: 'شيك', treasuryId: bank, transferRef: 'CH-3', chequeDue: '2027-02-01', advance: true }));
+      const bounce = await ok(post('/api/v1/cheques/notices', { outcome: 'bounced', date: d.date, items: [{ sourceType: 'subcontractor-payment', sourceId: paper.id }] }));
+      await ok(post(`/api/v1/cheques/notices/${bounce.noticeId}/cancel`, { reason }), 200);
+      // العميل: تحصيل وإلغاؤه
+      const got = await ok(post(CC, { customerId: 'cu1', collectionDate: d.date, amount: '5', method: d.method, treasuryId: cash }));
+      await ok(post(`${CC}/${got.id}/cancel`, { reason }), 200);
+    });
   });
 });

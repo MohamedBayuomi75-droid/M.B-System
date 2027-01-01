@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 
 /** أثر المستندات على حساب مراقبة لطرف: الإجمالي، واللي قبل تاريخ الافتتاحي، واللي لسه مش في الدفتر */
 export interface EffectRow { party_id: string; key: string; docs: string; before_opening: string; unposted: string }
@@ -37,8 +37,8 @@ export class SubledgerRepository {
   constructor(@InjectDataSource() private readonly ds: DataSource) {}
 
   /** `openingFrom`: تاريخ الافتتاحي المرحَّل — المستندات اللي قبله مغطّاة بيه فمش «مش مترحّلة» */
-  effects(type: SubledgerType, asOf: string, openingFrom: string | null): Promise<EffectRow[]> {
-    return this.ds.query(`WITH d AS (${DOCS[type]}), f AS (
+  effects(type: SubledgerType, asOf: string, openingFrom: string | null, em?: EntityManager): Promise<EffectRow[]> {
+    return (em ?? this.ds).query(`WITH d AS (${DOCS[type]}), f AS (
         SELECT d.*, j.id AS jid, CASE WHEN d.live OR j.id IS NULL THEN false ELSE EXISTS (SELECT 1 FROM gl_journals v WHERE v.status = 'posted' AND v.date <= ($1::text)::date
             AND (v.reversal_of = j.id OR (v.source_type = d.t || '-reversal' AND v.source_id = d.id))) END AS reversed
         FROM d LEFT JOIN gl_journals j ON j.source_type = d.t AND j.source_id = d.id AND j.status = 'posted' AND j.date <= ($1::text)::date
@@ -48,8 +48,8 @@ export class SubledgerRepository {
       FROM f GROUP BY 1, 2`, [asOf, openingFrom]);
   }
   /** رصيد كل طرف في القيد الافتتاحي المرحَّل (مدين − دائن) بحساب المراقبة */
-  openings(type: SubledgerType, asOf: string): Promise<{ party_id: string; key: string; balance: string }[]> {
-    return this.ds.query(`SELECT l.party_id, a.system_key AS key, sum(l.debit - l.credit)::text AS balance FROM gl_journals j JOIN gl_journal_lines l ON l.journal_id = j.id JOIN gl_accounts a ON a.id = l.account_id
+  openings(type: SubledgerType, asOf: string, em?: EntityManager): Promise<{ party_id: string; key: string; balance: string }[]> {
+    return (em ?? this.ds).query(`SELECT l.party_id, a.system_key AS key, sum(l.debit - l.credit)::text AS balance FROM gl_journals j JOIN gl_journal_lines l ON l.journal_id = j.id JOIN gl_accounts a ON a.id = l.account_id
       WHERE j.source_type = 'opening' AND j.status = 'posted' AND j.date <= $2::date AND l.party_type = $1 AND a.system_key IS NOT NULL GROUP BY 1, 2`, [type, asOf]);
   }
   /**

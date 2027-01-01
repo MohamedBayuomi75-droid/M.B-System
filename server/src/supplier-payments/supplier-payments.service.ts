@@ -263,7 +263,7 @@ export class SupplierPaymentsService {
         }
         const method = dto.method ?? s(cur.data.method), outgoing = dto.direction === 'pay', no = s(dto.transferRef).trim();
         if (outgoing && method === CHEQUE && (s(cur.data.method) !== CHEQUE || s(cur.data.transferRef).trim() !== no)) {
-          paymentTerms({ method, kind: await this.gl.treasuryKind(s(cur.data.treasuryId)), chequeNo: no });
+          paymentTerms({ method, kind: await this.gl.treasuryKind(s(cur.data.treasuryId), qr.manager), chequeNo: no });
           await this.funds.assertChequeFree(qr.manager, { treasuryId: s(cur.data.treasuryId) }, no);
         }
         return [{ collection: COLL, id, op: 'upsert', baseRev: dto.rev, ...(cur.data.bankFee && !(outgoing && method === TRANSFER) ? { unset: ['bankFee'] } : {}), set: { supplierId: dto.supplierId, date: dto.date, method, direction: dto.direction,

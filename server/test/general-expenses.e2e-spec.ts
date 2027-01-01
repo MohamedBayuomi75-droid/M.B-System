@@ -1,4 +1,4 @@
-import { adminToken, bearer, createTestApp, newUser, sync, TestApp } from './app';
+import { adminToken, bearer, createTestApp, newUser, onOneConnection, sync, TestApp } from './app';
 
 /**
  * مستند المصروف العام (مرحلة ب): بند من الدليل + مركز تكلفة + بنود + طريقة دفع، ودورة مسودة ← إرسال ← اعتماد/رفض/إلغاء،
@@ -507,5 +507,14 @@ describe('general expenses (item document → approval → journal)', () => {
     expect(['61', '62', '63', '64', '65', '66'].every((c) => empty.includes(c))).toBe(true);
     expect(empty.some((c) => c.length > 3 || c.startsWith('5'))).toBe(false);
     expect((await get(`${E}/tree?codes=6&from=2019-01-01&to=2019-01-31`)).body.roots).toEqual([]);
+  });
+
+  it('paying a credit expense, and cancelling the payment, are each saved on one connection', async () => {
+    const d = await mk({ accountId: acc['6121'].id, projectId: undefined, description: 'صيانة صغيرة بالآجل', partyName: 'ورشة', payMethod: 'credit', creditAccountId: acc['2242'].id, lines: [line({ quantity: '1', unitPrice: '10' })] });
+    expect((await post(`${E}/${d.id}/approve`, { rev: (await submit(d)).body.rev })).status).toBe(200);
+    await onOneConnection(t, async (send) => {
+      const p = await send(post(`${E}/${d.id}/payments`, { payDate: '2027-03-01', payMethod: 'cash', amount: '10' })); expect([p.status, p.body.message]).toEqual([201, undefined]);
+      const c = await send(post(`${E}/${d.id}/payments/${p.body.payments.rows[0].id}/cancel`, { rev: p.body.payments.rows[0].rev, reason: 'تجربة' })); expect([c.status, c.body.message]).toEqual([200, undefined]);
+    });
   });
 });

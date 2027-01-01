@@ -15,6 +15,7 @@ import { JournalsService } from './journals.service';
 import { PostingService, reconciliationGaps } from './posting.service';
 
 type Action = 'view' | 'add' | 'edit' | 'delete';
+type Em = Parameters<GlRepository['treasuries']>[0];
 const bad = (message: string, code = 'VALIDATION') => new BadRequestException({ statusCode: 400, code, message });
 const conflict = () => new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'السجل اتعدّل من مستخدم تاني — حدّث الصفحة' });
 
@@ -266,15 +267,15 @@ export class GlService {
       available: see ? (await this.funds.available(t.account_id)).available.toFixed() : null }))) };
   }
   /** أسماء الخزاين والبنوك (والموقوفة كمان) لعرض سجل قديم — من غير أرصدة */
-  async treasuryNames(): Promise<Map<string, { name: string; kind: string }>> { return new Map((await this.repo.treasuries()).map((t) => [String(t.id), { name: String(t.name), kind: String(t.kind) }])); }
+  async treasuryNames(em?: Em): Promise<Map<string, { name: string; kind: string }>> { return new Map((await this.repo.treasuries(em)).map((t) => [String(t.id), { name: String(t.name), kind: String(t.kind) }])); }
   /** نوع الخزنة (bank / cash / custody): الشيك والعمولة على حساب بنك بس */
-  async treasuryKind(treasuryId: string | null | undefined): Promise<string | null> { return treasuryId ? (await this.treasuryNames()).get(treasuryId)?.kind ?? null : null; }
+  async treasuryKind(treasuryId: string | null | undefined, em?: Em): Promise<string | null> { return treasuryId ? (await this.treasuryNames(em)).get(treasuryId)?.kind ?? null : null; }
   /**
    * د-8: الدفعة الجديدة لازم تختار الخزنة أو البنك — **من أول ما تتعرّف خزنة واحدة على الأقل** (قبل كده الحقل اختياري عشان التشغيل مايقفش).
-   * بترجع معرّف الخزنة (أو null) أو بترفض برسالة.
+   * بترجع معرّف الخزنة (أو null) أو بترفض برسالة. جوه حفظ ماسك قفل الكتابة: لازم `em` بتاعه، مش اتصال تاني.
    */
-  async resolveTreasury(treasuryId: string | undefined | null): Promise<string | null> {
-    const rows = await this.repo.treasuries();
+  async resolveTreasury(treasuryId: string | undefined | null, em?: Em): Promise<string | null> {
+    const rows = await this.repo.treasuries(em);
     const active = rows.filter((t) => t.active);
     const idv = String(treasuryId || '').trim();
     if (!idv) { if (active.length) throw bad('اختار الخزنة أو البنك اللي الدفعة اتعملت منه', 'TREASURY_REQUIRED'); return null; }

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import { partyKey } from './parties';
 
 const COLLECTION: Record<string, string> = { customer: 'clients.customers', supplier: 'ledger.suppliers', worker: 'workers', driver: 'drivers', supervisor: 'supervisors', employee: 'employees', equipment: 'equipment' };
@@ -12,9 +12,10 @@ export interface PartyRow { id: string; code: string; name: string }
 export class PartiesRepository {
   constructor(@InjectDataSource() private readonly ds: DataSource) {}
 
-  list(type: string): Promise<PartyRow[]> {
-    if (type === 'subcontractor') return this.ds.query(`SELECT id::text AS id, code, name FROM subcontractors ORDER BY name`);
-    return this.ds.query(`SELECT id, coalesce(data->>'code', '') AS code, ${NAME} AS name FROM legacy_records WHERE collection = $1 AND deleted_at IS NULL ORDER BY 3`, [COLLECTION[type]]);
+  list(type: string, em?: EntityManager): Promise<PartyRow[]> {
+    const db = em ?? this.ds;
+    if (type === 'subcontractor') return db.query(`SELECT id::text AS id, code, name FROM subcontractors ORDER BY name`);
+    return db.query(`SELECT id, coalesce(data->>'code', '') AS code, ${NAME} AS name FROM legacy_records WHERE collection = $1 AND deleted_at IS NULL ORDER BY 3`, [COLLECTION[type]]);
   }
   async exists(type: string, id: string): Promise<boolean> {
     const rows = type === 'subcontractor' ? await this.ds.query(`SELECT 1 FROM subcontractors WHERE id::text = $1`, [id])

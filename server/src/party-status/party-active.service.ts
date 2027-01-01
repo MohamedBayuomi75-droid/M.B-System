@@ -1,5 +1,5 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import { PartyStatusRepository, Tx } from './party-status.repository';
+import { PartyStatusRepository, Q } from './party-status.repository';
 import { KIND_META, PartyKind } from './party-status.rules';
 
 /**
@@ -10,7 +10,7 @@ import { KIND_META, PartyKind } from './party-status.rules';
 @Injectable()
 export class PartyActiveService {
   constructor(private readonly repo: PartyStatusRepository) {}
-  async assertActive(kind: PartyKind, id: string | null | undefined, qr?: Tx): Promise<void> {
+  async assertActive(kind: PartyKind, id: string | null | undefined, qr?: Q): Promise<void> {
     if (id && (await this.repo.active(kind, String(id), qr))) throw new ConflictException({ statusCode: 409, code: 'PARTY_INACTIVE', message: `${KIND_META[kind].label} موقوف — أعد تفعيله الأول` });
   }
   /** كل الموقوفين دلوقتي (`النوع:المعرّف`) — لفحص قايمة أشخاص باستعلام واحد */

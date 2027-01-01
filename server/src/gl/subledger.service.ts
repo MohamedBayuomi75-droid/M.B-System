@@ -20,6 +20,8 @@ export const positionBalance = (p: Position) => p.docs.plus(p.opening);
 /** الافتتاحي مغطّي المستندات القديمة: في نفس اتجاهها ومش أقل منها */
 const covers = (opening: Money, old: Money) => old.isZero() || (opening.isNegative() === old.isNegative() && opening.abs().cmp(old.abs()) >= 0);
 const s = (v: unknown) => String(v ?? '').trim();
+/** اتصال الحفظ اللي شغّال: من غيره القراية بتطلب اتصال تاني وهي ماسكة الأول */
+type Em = Parameters<PostingRepository['openingDate']>[0];
 const amount = (v: unknown) => { const x = s(v); return /^-?\d+(\.\d+)?$/.test(x) ? Money.of(x) : Money.zero(); };
 
 /** أرصدة العملاء ومقاولي الباطن من مستنداتهم وافتتاحيهم — مصدر واحد للافتتاحي والذمم والمطابقة */
@@ -27,10 +29,10 @@ const amount = (v: unknown) => { const x = s(v); return /^-?\d+(\.\d+)?$/.test(x
 export class SubledgerService {
   constructor(private readonly repo: SubledgerRepository, private readonly parties: PartiesRepository, private readonly src: PostingRepository) {}
 
-  async positions(type: SubledgerType, asOf: string): Promise<PartyPositions[]> {
-    const posted = await this.src.openingDate();
+  async positions(type: SubledgerType, asOf: string, em?: Em): Promise<PartyPositions[]> {
+    const posted = await this.src.openingDate(em);
     const from = posted && posted <= asOf ? posted : null;
-    const [effects, openings, list, cards] = await Promise.all([this.repo.effects(type, asOf, from), from ? this.repo.openings(type, asOf) : [], this.parties.list(type), type === 'customer' ? this.src.rows('clients.customers') : []]);
+    const [effects, openings, list, cards] = [await this.repo.effects(type, asOf, from, em), from ? await this.repo.openings(type, asOf, em) : [], await this.parties.list(type, em), type === 'customer' ? await this.src.rows('clients.customers', em) : []];
     const out = new Map<string, PartyPositions>(list.map((p) => [p.id, { partyId: p.id, name: p.name, code: p.code, keys: new Map() }]));
     const at = (id: string, key: string): Position => {
       const p = out.get(id) ?? out.set(id, { partyId: id, name: id, code: '', keys: new Map() }).get(id)!;
@@ -55,9 +57,9 @@ export class SubledgerService {
    * الجزء من الافتتاحي المرحَّل اللي مالوش مستند في البرنامج، لكل طرف وحساب — ده اللي بيتضاف على أرصدة المستندات في حساب الطرف. السالب = الطرف مدين لينا (دفعة مقدمة من قبل الافتتاحي).
    * الافتتاحي اللي مش مغطّي المستندات القديمة بيتساب: المستند المفتوح مابيختفيش من الذمم بسبب رقم في الافتتاحي.
    */
-  async postedOpenings(type: SubledgerType): Promise<{ partyId: string; name: string; keys: Map<string, Money> }[]> {
-    if (!(await this.src.openingDate())) return [];
-    return (await this.positions(type, '9999-12-31')).map((p) => ({ partyId: p.partyId, name: p.name, keys: new Map([...p.keys].filter(([, x]) => !x.opening.isZero()).map(([k, x]) => [k, x.opening])) })).filter((p) => p.keys.size);
+  async postedOpenings(type: SubledgerType, em?: Em): Promise<{ partyId: string; name: string; keys: Map<string, Money> }[]> {
+    if (!(await this.src.openingDate(em))) return [];
+    return (await this.positions(type, '9999-12-31', em)).map((p) => ({ partyId: p.partyId, name: p.name, keys: new Map([...p.keys].filter(([, x]) => !x.opening.isZero()).map(([k, x]) => [k, x.opening])) })).filter((p) => p.keys.size);
   }
 
   /** رصيد كل طرف في الأستاذ على حسابات المراقبة بتاعته، والسطور اللي من غير طرف */

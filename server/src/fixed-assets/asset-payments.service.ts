@@ -41,7 +41,7 @@ export class AssetPaymentsService {
 
   /** المورد شغّال، والمبلغ مايعدّيش المتبقي (بعد السدادات المنتظرة)، والخزنة فيها المبلغ وعمولته (الشيك بيخرج من البنك لما يتصرف)، والفترة مفتوحة وبعد الافتتاحي */
   private async check(em: Tx, p: { supplier_id: string; asset_id: string | null; pay_date: string; treasury_id: string; method: string | null }, amount: Money, fee: Money, waiting: boolean) {
-    await this.partyActive.assertActive('supplier', p.supplier_id);
+    await this.partyActive.assertActive('supplier', p.supplier_id, em);
     await this.auto.assertPeriodOpen(em, DOC, p.pay_date);
     const open = await this.payables.one(p.supplier_id, p.asset_id, em), left = Money.of((waiting ? open?.available : open?.remaining) ?? '0');
     if (amount.cmp(left) > 0) throw bad(left.isZero() ? 'مفيش متبقي للسداد — الالتزام اتسدّد أو عليه سداد بانتظار الاعتماد' : `المبلغ أكبر من المتبقي (${left.toFixed(2)})`, 'OVERPAY');
@@ -72,9 +72,9 @@ export class AssetPaymentsService {
       if (!a && !scoped(u, null)) throw forbid('الرصيد الافتتاحي خارج نطاق مشاريعك');
       if (a && (a.fund !== 'credit' || ![ACTIVE, SOLD, SCRAPPED].includes(a.status))) throw bad('الأصل ده مالوش التزام آجل ساري', 'NOT_CREDIT');
       if (a && dto.date < a.acquire_date) throw bad('تاريخ السداد قبل تاريخ الشراء', 'BAD_DATES');
-      const treasury = await this.gl.resolveTreasury(dto.treasuryId);
+      const treasury = await this.gl.resolveTreasury(dto.treasuryId, em);
       if (!treasury) throw bad('عرّف خزنة أو بنك الأول من شاشة الخزنة والبنوك', 'TREASURY_REQUIRED');
-      const no = dto.reference?.trim() || null, { cheque, fee } = paymentTerms({ method: dto.method, kind: await this.gl.treasuryKind(treasury), chequeNo: no ?? '', bankFee: dto.bankFee });
+      const no = dto.reference?.trim() || null, { cheque, fee } = paymentTerms({ method: dto.method, kind: await this.gl.treasuryKind(treasury, em), chequeNo: no ?? '', bankFee: dto.bankFee });
       if (cheque) await this.funds.assertChequeFree(em, { treasuryId: treasury }, no!);
       const row = { asset_id: a?.id ?? null, supplier_id: a?.supplier_id ?? dto.supplierId!, pay_date: dto.date, treasury_id: treasury, method: dto.method ?? null };
       await this.check(em, row, amount, fee, true);

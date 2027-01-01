@@ -72,7 +72,7 @@ export class SyncRulesService implements OnModuleInit {
       const p = rule.party(w.after);
       if (p) await this.party.assertActive(p[0], p[1], qr);
       const before = w.before, moved = !before || s(before.treasuryId) !== s(w.after.treasuryId);
-      if (rule.cash(w.after) && (moved || !rule.cash(before!))) await this.gl.resolveTreasury(s(w.after.treasuryId));
+      if (rule.cash(w.after) && (moved || !rule.cash(before!))) await this.gl.resolveTreasury(s(w.after.treasuryId), qr.manager);
       const id = s(w.after.treasuryId);
       if (!id || !rule.out(w.after)) continue;
       const had = before && !moved && rule.out(before) ? cost(before) : Money.zero();

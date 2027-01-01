@@ -1,4 +1,4 @@
-import { adminToken, bearer, createTestApp, newUser, sync, TestApp } from './app';
+import { adminToken, bearer, createTestApp, newUser, onOneConnection, sync, TestApp } from './app';
 
 /** الدفعة 5.1: سداد التزامات شراء الأصول بالآجل (2216) باسم المورد والأصل، وظهورها في الذمم «علينا» */
 describe('asset payables (2216): receivables page, payments, approval, reversal, opening balance', () => {
@@ -110,6 +110,15 @@ describe('asset payables (2216): receivables page, payments, approval, reversal,
     expect(await lines('asset-payment-reversal', last.body.id)).toEqual(['2216|0.000000|600.000000|supplier:s1', '1211|600.000000|0.000000|']);
     expect((await owed()).find((x) => x.action.assetId === a.id)!.amount).toBe('600.000000');
     expect(codeOf(await act(c.body, 'cancel', maker, { reason: 'تاني مرة' }))).toEqual([400, 'NOT_LIVE']);
+  });
+
+  it('a payment, its approval and its cancellation are each saved on one connection', async () => {
+    const extra = await asset({ name: 'خلاطة', cost: '50' });
+    await onOneConnection(t, async (send) => {
+      const r = await send(pay({ assetId: extra.id, amount: '50' })); expect([r.status, r.body.message]).toEqual([201, undefined]);
+      const ok = await send(act(r.body, 'approve')); expect([ok.status, ok.body.status]).toEqual([200, 'معتمد']);
+      const c = await send(act(ok.body, 'cancel', maker, { reason: 'تجربة' })); expect([c.status, c.body.status]).toEqual([200, 'ملغي']);
+    });
   });
 
   it('opening balance on 2216 is paid by supplier; vouchers on 2216 need the supplier and reduce what is left', async () => {

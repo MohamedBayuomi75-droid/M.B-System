@@ -78,6 +78,15 @@ export async function createUser(t: TestApp, token: string, body: Record<string,
 
 export const bearer = (tok: string) => ({ authorization: `Bearer ${tok}` });
 
+type Reply = { status: number; body: any };
+/** كل اتصالات القاعدة مشغولة ماعدا واحد: الحفظ اللي بيطلب اتصال تاني وهو ماسك الأول بيقف هنا على طول (في الشغل الحقيقي بيوقّف البرنامج كله لو 10 حفظوا في نفس اللحظة) */
+export async function onOneConnection(t: TestApp, run: (send: (r: PromiseLike<Reply>) => Promise<Reply>) => Promise<void>): Promise<void> {
+  const { max } = (t.ds.driver as unknown as { master: { options: { max: number } } }).master.options, held = Array.from({ length: max - 1 }, () => t.ds.createQueryRunner());
+  await Promise.all(held.map((q) => q.connect()));
+  try { await run((r) => Promise.race([Promise.resolve(r), new Promise<never>((_, fail) => setTimeout(() => fail(new Error('stuck: the save asked for a second connection')), 8000).unref())])); }
+  finally { await Promise.all(held.map((q) => q.release())); }
+}
+
 export async function sync(t: TestApp, token: string, body: { changes?: unknown[]; docs?: unknown[] }) {
   return t.http().post('/api/sync').set(bearer(token)).send(body);
 }
