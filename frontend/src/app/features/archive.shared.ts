@@ -17,8 +17,8 @@ export interface FolderDetail { key: string; kind: string; name: string; code: s
 export const DOCS_API = '/api/v1/documents';
 export const daysText = (n: number) => (n === 1 ? 'يوم' : n === 2 ? 'يومين' : `${n} ${n <= 10 ? 'أيام' : 'يوم'}`);
 export const expiryText = (days: number): string => (days < 0 ? `انتهى من ${daysText(-days)}` : days === 0 ? 'ينتهي النهاردة' : `باقي ${daysText(days)}`);
-/** نفس حساب السيرفر (files/expiry.ts) لمرفقات السجل نفسه، بالمدد اللي جاية منه؛ من غيرها الأيام بس */
-export function expiryOf(date: string | null, per: { archiveSoonDays: number; archiveLaterDays: number } | null, today = new Date().toLocaleDateString('en-CA')): { state: ExpiryState | null; days: number } | null {
+/** نفس حساب السيرفر (files/expiry.ts) بيوم القاهرة، لمرفقات السجل نفسه، بالمدد اللي جاية منه؛ من غيرها الأيام بس */
+export function expiryOf(date: string | null, per: { archiveSoonDays: number; archiveLaterDays: number } | null, today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' })): { state: ExpiryState | null; days: number } | null {
   if (!date) return null;
   const days = Math.round((Date.parse(date) - Date.parse(today)) / 86400000);
   return { days, state: days < 0 ? 'expired' : !per ? null : days <= per.archiveSoonDays ? 'soon' : days <= per.archiveLaterDays ? 'later' : null };
