@@ -1,5 +1,5 @@
 import { adminToken, bearer, createTestApp, newUser, sync, TestApp } from './app';
-import { resetRowCacheStats, rowCacheStats, sharedRows } from '../src/common/coalesce';
+import { markFreshTx, resetRowCacheStats, rowCacheStats, sharedRows, unmarkFreshTx } from '../src/common/coalesce';
 
 /**
  * 12.5ب (D-0025): كاش القراية (common/coalesce.ts) — «اكتب ← اقرا ← لازم الرقم الجديد» في كل شاشة عليها كاش:
@@ -133,6 +133,23 @@ describe('12.5b read cache: fresh after every write', () => {
     const ok = await t.http().patch(`${D}/${id}`).set(bearer(admin)).send({ rev: rev2, personType: 'worker', personId: 'w1', date: '2026-03-20', project: 'مشروع أ', days: '0.5', status: 'half', notes: 'من المزامنة' }).expect(200);
     expect([ok.body.rev, ok.body.notes, ok.body.days]).toEqual([rev2 + 1, 'من المزامنة', 0.5]);
     expect((await gridRow('w1'))!.records.length).toBe(2);
+  });
+
+  it('a save never waits for a read that started outside it (that read may itself be waiting for a free connection)', async () => {
+    await write([up('workers', 'w9', { code: 'W-9', name: 'عامل تسعة', status: 'active', dailyWage: 300 })]);
+    const real = t.ds.manager.query.bind(t.ds.manager);
+    let free!: () => void; const gate = new Promise<void>((r) => { free = r; });
+    const spy = jest.spyOn(t.ds.manager, 'query').mockImplementation((async (sql: string, params?: unknown[]) => { await gate; return real(sql, params); }) as typeof t.ds.manager.query);
+    const outside = sharedRows(t.ds, 'workers'); // قراية برّه الحفظ عرفت النسخة، ولسه مستنية اتصال
+    try {
+      for (let i = 0; i < 100 && !spy.mock.calls.length; i++) await new Promise((r) => setTimeout(r, 20));
+      expect(spy).toHaveBeenCalled();
+      const save = t.ds.transaction(async (em) => { markFreshTx(em); try { return (await sharedRows(t.ds, 'workers', em)).map((r) => r.id); } finally { unmarkFreshTx(em); } });
+      expect(await Promise.race([save, new Promise((r) => setTimeout(() => r('stuck'), 5000))])).toEqual(['w1', 'w2', 'w9']);
+    } finally { free(); spy.mockRestore(); }
+    expect((await outside).map((r) => r.id)).toEqual(['w1', 'w2', 'w9']);
+    expect((await sharedRows(t.ds, 'workers')).map((r) => r.id)).toEqual(['w1', 'w2', 'w9']);
+    await write([del('workers', 'w9', await revOf('workers', 'w9'))]);
   });
 
   it('incremental refresh (changes only) always equals a full reload: insert, edit, delete, restore, batches', async () => {

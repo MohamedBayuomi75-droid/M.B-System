@@ -54,18 +54,20 @@ export interface RawRow { id: string; data: Record<string, any>; rev: number } /
  *  - **جوه transaction مفيش كاش:** الـ repositories بتقرا بالـ EntityManager مباشرة.
  */
 const DOC_VERSION_COLLECTION = '$doc'; // نفس DOC_COLLECTION في data.service
-type Cached<T> = { ver: string; value: Promise<T>; settled?: T };
 type Prev<T> = { ver: string; value: T } | undefined;
+type Cached<T> = { ver: string; value: Promise<T>; settled?: T; prev?: Prev<T> };
 const CACHES = new WeakMap<DataSource, Map<string, Cached<unknown>>>();
 function cacheOf(ds: DataSource) { let m = CACHES.get(ds); if (!m) CACHES.set(ds, (m = new Map())); return m; }
 let cacheStats = { hits: 0, loads: 0, deltas: 0 };
 /** للاختبار والتشخيص: مرات الكاش، والتحميل الكامل، والتحديث بالتغييرات بس */
 export function rowCacheStats() { return { ...cacheStats }; }
 export function resetRowCacheStats() { cacheStats = { hits: 0, loads: 0, deltas: 0 }; }
-function setEntry<T>(m: Map<string, Cached<unknown>>, key: string, ver: string, value: Promise<T>) {
-  const entry: Cached<T> = { ver, value };
+/** آخر نسخة خلص تحميلها فعلاً، عشان نكمّل عليها بالتغييرات بس */
+const loaded = <T>(hit: Cached<T> | undefined): Prev<T> => (hit && hit.settled !== undefined ? { ver: hit.ver, value: hit.settled } : hit?.prev);
+function setEntry<T>(m: Map<string, Cached<unknown>>, key: string, ver: string, value: Promise<T>, prev?: Prev<T>) {
+  const entry: Cached<T> = { ver, value, prev };
   m.set(key, entry as Cached<unknown>);
-  value.then((v) => { entry.settled = v; }, () => { if (m.get(key) === entry) m.delete(key); });
+  value.then((v) => { entry.settled = v; entry.prev = undefined; }, () => { if (m.get(key) === entry) m.delete(key); });
 }
 
 function collectionVersion(ds: DataSource, collection: string): Promise<string> {
@@ -83,9 +85,9 @@ async function cached<T>(ds: DataSource, key: string, collection: string, load: 
   const m = cacheOf(ds);
   const hit = m.get(key) as Cached<T> | undefined;
   if (hit && hit.ver === ver) { cacheStats.hits++; return hit.value; }
-  const prev: Prev<T> = hit && hit.settled !== undefined ? { ver: hit.ver, value: hit.settled } : undefined;
+  const prev = loaded(hit);
   const value = coalesce(`${key}@${ver}`, () => load(prev)).then(deepFreeze);
-  setEntry(m, key, ver, value);
+  setEntry(m, key, ver, value, prev);
   return value;
 }
 
@@ -94,6 +96,8 @@ async function cached<T>(ds: DataSource, key: string, collection: string, load: 
  * قبل كده كانت بتحمّل المجموعات كاملة من القاعدة وهي ماسكة القفل، فكل حفظ بيستنى اللي قبله. دلوقتي في الفترة دي بس (بعد القفل وقبل أي كتابة
  * في نفس الـ transaction) القراية بتستخدم الكاش **بعد ما تتأكد من نسخة المجموعة بنفس الاتصال**: مع القفل مفيش حد تاني بيكتب، فلو النسخة زي
  * اللي في الكاش يبقى الكاش = اللي في القاعدة بالظبط. ولو مختلفة بتحمّل بالاتصال ده وتحدّث الكاش.
+ * **ومابيستناش تحميل لسه شغّال برّه:** التحميل ده ممكن يكون مستني اتصال، والاتصالات كلها مع طلبات مستنية القفل اللي معانا — فالسيرفر كله كان
+ * بيقف (10 حفظ في نفس اللحظة). لو اللي في الكاش لسه ماخلصش، الحفظ بيحمّل بالاتصال بتاعه.
  */
 const FRESH_TX = new WeakSet<object>();
 export function markFreshTx(em: EntityManager): void { FRESH_TX.add(em); }
@@ -103,9 +107,8 @@ async function lockedCached<T>(ds: DataSource, em: EntityManager, key: string, c
   const ver: string = r?.v ?? '0';
   const m = cacheOf(ds);
   const hit = m.get(key) as Cached<T> | undefined;
-  if (hit && hit.ver === ver) { try { const v = await hit.value; cacheStats.hits++; return v; } catch { /* التحميل اللي برا فشل — نحمّل هنا */ } }
-  const prev: Prev<T> = hit && hit.settled !== undefined ? { ver: hit.ver, value: hit.settled } : undefined;
-  const v = deepFreeze(await load(prev));
+  if (hit && hit.ver === ver && hit.settled !== undefined) { cacheStats.hits++; return hit.settled; }
+  const v = deepFreeze(await load(loaded(hit)));
   setEntry(m, key, ver, Promise.resolve(v));
   return v;
 }
