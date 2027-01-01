@@ -83,7 +83,7 @@ describe('customers, subcontractors and stock: opening balances, open items and 
     expect(await open('receivable', 'cu1')).toEqual([['opening', '800.000000'], ['revenue', '700.000000']]); // نفس الرصيد، مش مرتين
     expect(await open('receivable', 'cu2')).toEqual([['opening', '300.000000']]);
     expect(await open('payable', sub)).toEqual([['opening', '400.000000']]);
-    expect((await get(`${G}/open-items?side=payable`)).held).toEqual([{ partyId: sub, partyName: 'مقاول النجارة', projectId: null, amount: '50.000000' }]);
+    expect((await get(`${G}/open-items?side=payable`)).held).toMatchObject([{ group: 'subs', kind: 'opening', partyId: sub, partyName: 'مقاول النجارة', projectId: null, amount: '50.000000' }]);
     const p = (await get(`${S}/parties`)).find((x: Row) => x.id === sub);
     expect([p.due, p.retentionDue]).toEqual(['400.000000', '50.000000']);
     const pay = (amount: string, kind = 'pay') => post(`${S}/payments`, { subcontractorId: sub, kind, date: '2027-01-15', amount, method: 'شيك', treasuryId: main, transferRef: `CH-${amount}`, chequeBank: 'بنك مصر', chequeDue: '2027-02-01' });

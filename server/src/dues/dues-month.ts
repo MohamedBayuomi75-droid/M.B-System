@@ -1,10 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { memoResult } from '../common/coalesce';
 import { Money } from '../common/money';
 import { toInt } from '../dailies/dailies-rules';
 import { monthEnd } from '../gl/accruals';
 import { MONTHS } from '../gl/gl-rules';
 import {
-  bonusesOf, costsOf, Ctx, employeeMonths, employeePenaltiesOf, employeeRow, equipmentRow, expenseAmount, expensesOf, isOpened, laborRow, openingOf, paymentsOf, penaltiesOf, PKind, supervisorStatement,
+  bonusesOf, costsOf, Ctx, employeeMonths, employeePenaltiesOf, employeeRow, equipmentRow, expenseAmount, expensesOf, isOpened, isRefund, laborRow, openingOf, paymentsOf, penaltiesOf, PKind, signedPay, supervisorStatement,
 } from './dues-rules';
 
 /**
@@ -22,7 +23,7 @@ const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const GONE = new Set(['inactive', 'resigned', 'left', 'terminated', 'retired', 'sold', 'scrapped']);
 
 const dayBefore = (ymd: string) => new Date(Date.parse(`${ymd}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-const openMonth = (c: Ctx) => c.opening?.date.slice(0, 7) ?? '';
+const openMonth = (c: Pick<Ctx, 'opening'>) => c.opening?.date.slice(0, 7) ?? '';
 const total = (xs: J[], of: (x: J) => unknown) => Money.sum(xs.map((x) => String(toInt(of(x)))).concat(['0']));
 const amounts = (xs: J[]) => total(xs, (x) => x.amount);
 const less = (a: Money, b: Money) => (a.cmp(b) <= 0 ? a : b);
@@ -31,7 +32,9 @@ export const plain = (v: Money) => v.toFixed().replace(/\.?0+$/, '') || '0';
 export const monthLabel = (ym: string) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 
 /** آخر شهر بيتعرض ويتدفع عنه: الشهر الحالي، أو شهر القطع لو لسه ماجاش */
-export const lastMonth = (c: Ctx, today: string) => { const now = today.slice(0, 7), first = openMonth(c); return first > now ? first : now; };
+export const lastMonth = (c: Pick<Ctx, 'opening'>, today: string) => { const now = today.slice(0, 7), first = openMonth(c); return first > now ? first : now; };
+/** شهر لسه ماجاش: رسالة الرفض، أو null لو الشهر ينفع */
+export const monthAhead = (month: string, last: string) => (month > last ? `شهر ${monthLabel(month)} لسه ماجاش — آخر شهر ينفع هو ${monthLabel(last)}` : null);
 /** الشهر جوه الدفاتر المفتوحة (من شهر القطع)؛ اللي قبله للعرض بس، لأن الباقي منه بقى رصيد أول المدة */
 export const inBooks = (c: Ctx, ym: string) => ym >= openMonth(c);
 /** أول يوم محسوب في الشهر: شهر القطع بيبدأ من تاريخ القطع نفسه */
@@ -52,7 +55,7 @@ const cleared = (p: J) => !p.chequeBounced;
 const dateOf = (x: J, key = 'date') => String(x[key] || '');
 
 /**
- * السلفة المفتوحة على الشخص لحد آخر الشهر، بنفس حساب 1241 / 1242: اللي في القيد الافتتاحي + السلف والمصاريف اللي أخدها − اللي اتخصم منها وقت الصرف.
+ * السلفة المفتوحة على الشخص لحد آخر الشهر، بنفس حساب 1241 / 1242: اللي في القيد الافتتاحي + السلف والمصاريف اللي أخدها − اللي رجّعه منها − اللي اتخصم منها وقت الصرف.
  * بتطلع سالب لو سلفة شهر متأخر اتخصم منها في صرف شهر أقدم. مصاريف المعدة والمشرف القديمة (supervisorExpenses) مش سلف.
  */
 export function openAdvance(c: Ctx, kind: PKind, p: J, ym = '9999-12'): Money {
@@ -61,6 +64,8 @@ export function openAdvance(c: Ctx, kind: PKind, p: J, ym = '9999-12'): Money {
   const spent = kind === 'equipment' ? [] : expensesOf(c, kind, p.id, from, monthEnd(ym)).filter((e) => kind !== 'supervisor' || e.personKind === kind);
   return Money.of(c.opening?.advances.get(`${kind}:${p.id}`) ?? '0').plus(amounts(pays.filter((x) => x.isAdvance && cleared(x)))).plus(total(spent, expenseAmount)).minus(total(pays.filter((x) => !x.isAdvance), (x) => x.advanceDeduction));
 }
+/** اللي الشخص أخده لحد الشهر ده، الأحدث الأول (من غير الشيكات المرتدة ولا اللي رجّعه) */
+export const paidUpTo = (c: Ctx, kind: PKind, p: J, ym = '9999-12'): J[] => paymentsOf(c, kind, p.id).filter((x) => cleared(x) && !isRefund(x) && payMonth(c, x) <= ym);
 
 /** advance: السلفة المفتوحة لحد آخر الشهر (صفر بحد أدنى) */
 export interface MonthFigures { prev: Money; due: Money; extras: Money; advances: Money; penalty: Money; paid: Money; left: Money; advance: Money; days: number; absent: number; hours: number }
@@ -78,13 +83,20 @@ function balanceAt(c: Ctx, kind: PKind, p: J, to: string): Money {
   if (kind === 'supervisor') return Money.of(supervisorStatement(c, p, undefined, to, true).ownBal);
   return Money.of(String((kind === 'employee' ? employeeRow(c, p, undefined, to) : kind === 'equipment' ? equipmentRow(c, p, undefined, to) : laborRow(c, kind, p, undefined, to)).bal));
 }
+/** الموظف من غير افتتاحي: حركة شهوره اللي ليه فيها أي سجل لحد اليوم ده (والشهر المعروض لو اتحدد) */
+function recorded(c: Ctx, p: J, to: string, shown = '') {
+  const months = employeeMonths(c, p, to, (x) => payMonth(c, x));
+  if (shown && shown <= to.slice(0, 7)) months.add(shown);
+  return [...months].map((ym) => movement(c, 'employee', p, `${ym}-01`, monthEnd(ym) < to ? monthEnd(ym) : to));
+}
+/** اللي الموظف استحقه لحد اليوم ده من غير افتتاحي — لأعمار رصيده */
+export const employeeEarned = (c: Ctx, p: J, to: string, shown: string): Money => Money.sum(recorded(c, p, to, shown).map((v) => v.due.plus(v.extras)));
 /** اللي كان باقي قبل الشهر، والصرف محسوب على شهوره. returned: شيكات اترجعت بعد الشهر اللي قبله وتاريخها قبله — لسه متخصومة في رصيده */
 function before(c: Ctx, kind: PKind, p: J, ym: string, pays: J[], bounced: J[]): Money {
   if (c.opening && openMonth(c) === ym) return openingOf(c, kind, p.id);
   const end = dayBefore(`${ym}-01`);
   if (kind === 'employee' && !isOpened(c, undefined, end)) {
-    // الموظف من غير افتتاحي: شهوره اللي ليه فيها أي سجل بس
-    const earned = [...employeeMonths(c, p, end, (x) => payMonth(c, x))].map((month) => { const v = movement(c, kind, p, `${month}-01`, monthEnd(month)); return v.due.plus(v.extras).minus(v.penalty).minus(v.expenses); });
+    const earned = recorded(c, p, end).map((v) => v.due.plus(v.extras).minus(v.penalty).minus(v.expenses));
     return Money.sum(earned).minus(amounts(pays.filter((x) => payMonth(c, x) < ym)));
   }
   const returned = amounts(bounced.filter((x) => dateOf(x) <= end && dateOf(x, 'chequeBounced') > end));
@@ -133,7 +145,7 @@ export function stillOwed(c: Ctx, kind: PKind, p: J, bounced: J[], last: string)
 }
 
 export interface MonthRow {
-  kind: PKind; id: string; code: string; name: string; departmentId: string; departmentName: string; supervisorId: string; supervisorName: string; gone: boolean;
+  kind: PKind; id: string; code: string; name: string; departmentId: string; departmentName: string; supervisorId: string; supervisorName: string; /** اسم مشروعه في ملفه */ project: string; gone: boolean;
   days: number; absent: number; hours: number; prev: string; due: string; extras: string; advances: string; penalty: string; paid: string; left: string;
   /** نافذة الصرف: إجمالي المستحق قبل السلفة، ورصيد السلفة المفتوحة، والخصم الافتراضي منها، والصافي */
   gross: string; advance: string; deduct: string; payable: string;
@@ -147,7 +159,7 @@ export function monthRows(c: Ctx, ym: string, last: string): MonthRow[] {
     const f = monthFigures(c, kind, p, ym), gone = isGone(p);
     if (gone && [f.prev, f.due, f.extras, f.advances, f.penalty, f.paid].every((x) => x.isZero())) continue;
     const v = payableOf(c, kind, p, ym, last, f), departmentId = String(p.departmentId || p.categoryId || '').trim(), supervisorId = kind === 'worker' || kind === 'equipment' ? String(p.supervisorId || '') : '';
-    out.push({ kind, id: p.id, code: String(p.code || ''), name: nameOf(kind, p), departmentId, departmentName: dep.get(departmentId) ?? '', supervisorId, supervisorName: sup.get(supervisorId) ?? '', gone,
+    out.push({ kind, id: p.id, code: String(p.code || ''), name: nameOf(kind, p), departmentId, departmentName: dep.get(departmentId) ?? '', supervisorId, supervisorName: sup.get(supervisorId) ?? '', project: String(p.project || '').trim(), gone,
       days: f.days, absent: f.absent, hours: f.hours, prev: plain(f.prev), due: plain(f.due), extras: plain(f.extras), advances: plain(f.advances), penalty: plain(f.penalty), paid: plain(f.paid), left: plain(f.left),
       gross: plain(v.gross), advance: plain(v.advance), deduct: plain(v.deduct), payable: plain(v.net) });
   }
@@ -161,7 +173,7 @@ export function monthCards(rows: MonthRow[]) {
     left: sum((r) => of('left')(r).max0()), ahead: sum((r) => (of('left')(r).isNegative() ? of('left')(r).abs() : Money.zero())) };
 }
 
-export type MoveType = 'pay' | 'advance' | 'bonus' | 'penalty';
+export type MoveType = 'pay' | 'advance' | 'refund' | 'bonus' | 'penalty';
 /** src: مكان السجل — الصرف وخصم الموظف بيتلغوا من هنا، والتكلفة والمصروف من شاشاتهم */
 export interface MonthMove {
   id: string; rev: number; src: 'pay' | 'empPen' | 'cost' | 'expense'; type: MoveType; kind: PKind; personId: string; name: string; date: string; amount: string; item: string; notes: string; reference: string; treasuryId: string; batchId: string; batchNo: number;
@@ -171,7 +183,7 @@ export interface MonthMove {
 const moveOf = (src: MonthMove['src'], type: MoveType, kind: PKind, person: J, x: J, amount: string, item: string): MonthMove => ({ id: String(x.id), rev: Number(x.rev) || 0, src, type, kind, personId: person.id, name: nameOf(kind, person),
   date: String(x.date || ''), amount, item, notes: String(x.notes || ''), reference: String(x.transferRef || ''), treasuryId: String(x.treasuryId || ''), batchId: String(x.batchId || ''), batchNo: Number(x.batchNo) || 0,
   method: String(x.method || ''), bounced: String(x.chequeBounced || ''), deducted: String(x.isAdvance ? 0 : toInt(x.advanceDeduction)), fee: String(toInt(x.bankFee)) });
-const payMove = (kind: PKind, person: J, x: J) => moveOf('pay', isAdvance(x) ? 'advance' : 'pay', kind, person, x, String(toInt(x.amount)), String(x.payCategory || 'دفع مستحقات'));
+const payMove = (kind: PKind, person: J, x: J) => moveOf('pay', isRefund(x) ? 'refund' : isAdvance(x) ? 'advance' : 'pay', kind, person, x, String(toInt(x.amount)), String(x.payCategory || 'دفع مستحقات'));
 /** كل السجلات اللي طلع منها رقم الشهر، شخص شخص */
 export function monthMoves(c: Ctx, ym: string): MonthMove[] {
   const F = monthStart(c, ym), T = monthEnd(ym), out: MonthMove[] = [];
@@ -186,11 +198,13 @@ export function monthMoves(c: Ctx, ym: string): MonthMove[] {
   }
   return out;
 }
+/** كشف الشهر محسوب مرة واحدة لنفس البيانات: شاشة مستحقات الشهر و«علينا» بيقروا نفس الأرقام */
+export const monthSheet = (c: Ctx, ym: string, last: string) => memoResult(c, `month|${ym}|${last}`, () => { const rows = monthRows(c, ym, last); return { rows, cards: monthCards(rows), moves: monthMoves(c, ym) }; });
 /** صرف ملغي (في السلة) كان على الشهر ده — بيفضل ظاهر بسببه ومابيتحسبش */
 export function cancelledMoves(c: Ctx, ym: string, rows: { id: string; data: J }[]): MonthMove[] {
   const people = new Map(DUES_KINDS.flatMap((kind) => c.people[kind].map((p) => [`${kind}:${p.id}`, p] as const)));
   return rows.filter((r) => sameBooks(c, ym)(r.data) && payMonth(c, r.data) === ym).map((r) => {
     const kind = (r.data.personType || 'worker') as PKind, id = String(r.data.personId || r.data.workerId || '');
-    return payMove(kind, people.get(`${kind}:${id}`) ?? { id, name: '' }, { ...r.data, id: r.id });
+    return payMove(kind, people.get(`${kind}:${id}`) ?? { id, name: '' }, { ...signedPay(r.data), id: r.id });
   });
 }

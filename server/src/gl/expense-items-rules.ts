@@ -18,15 +18,17 @@ export const COST_TYPE_CODES: string[] = COST_TYPES.map((c) => c.code);
 const BRANCHES: Record<string, string> = { '511': 'material', '512': 'labor', '513': 'equipment', '514': 'subcontract', '515': 'site', '516': 'site', '517': 'material', '52': 'site', '61': 'admin', '62': 'admin', '64': 'finance', '65': 'finance' };
 
 /** الشاشة اللي بتسجّل البند. مقفول = مستندها بيرحّل على نفس الحساب فالإدخال هنا يحسبه مرتين، ومفتوح = تنبيه بس */
-export interface ItemGuide { locked: boolean; screen: string | null; path: string | null; note: string }
-const DUES = ['مستحقات الأفراد والمعدات', '/worker-dues'], ASSETS = ['الأصول الثابتة وخطابات الضمان', '/accounting/assets'], STORES = ['المخازن', '/warehouses'], COLLECTIONS = ['التحصيلات', '/client-collections'], CERTS = ['المستخلصات', '/client-certificates'];
-const closed = ([screen, path]: string[], note: string): ItemGuide => ({ locked: true, screen, path, note });
-const open = ([screen, path]: (string | null)[], note: string): ItemGuide => ({ locked: false, screen, path, note });
+export interface ItemGuide { locked: boolean; screen: string | null; path: string | null; /** المكان جوه الصفحة، والصلاحية المطلوبة له لو غير صلاحية الصفحة نفسها */ query?: Record<string, string>; pages?: readonly string[]; note: string }
+type Screen = readonly [screen: string | null, path: string | null, query?: Record<string, string>, pages?: readonly string[]];
+const DUES: Screen = ['الذمم والمدفوعات (لنا وعلينا)', '/receivables', { tab: 'payable', type: 'people' }, ['workerDues']], COLLECTIONS: Screen = ['الذمم والمدفوعات (لنا وعلينا)', '/receivables', { tab: 'receivable', type: 'clients' }, ['clients.collections']];
+const ASSETS: Screen = ['الأصول الثابتة وخطابات الضمان', '/accounting/assets'], STORES: Screen = ['المخازن', '/warehouses'], CERTS: Screen = ['المستخلصات', '/client-certificates'];
+const guide = (locked: boolean) => ([screen, path, query, pages]: Screen, note: string): ItemGuide => ({ locked, screen, path, ...(query ? { query, pages } : {}), note });
+const closed = guide(true), open = guide(false);
 const GUIDES: Record<string, ItemGuide> = {
-  'cost.labor': closed(DUES, 'أجور العمال بتتحسب من اليوميات في «مستحقات الأفراد والمعدات»، وبتتدفع من هناك.'),
-  'cost.site_staff': closed(DUES, 'رواتب المشرفين والسواقين بتتحسب في «مستحقات الأفراد والمعدات»، وبتتدفع من هناك.'),
-  'cost.equipment': closed(DUES, 'أيام المعدات والسيارات المؤجرة بتتحسب في «مستحقات الأفراد والمعدات»، وبتتدفع من هناك.'),
-  'expense.admin_salaries': closed(DUES, 'رواتب الموظفين بتتحسب في «مستحقات الأفراد والمعدات»، وبتتدفع من هناك.'),
+  'cost.labor': closed(DUES, 'أجور العمال بتتحسب من اليوميات، وبتتدفع من فئة الأفراد والمعدات في «الذمم والمدفوعات (لنا وعلينا)».'),
+  'cost.site_staff': closed(DUES, 'رواتب المشرفين والسواقين بتتحسب لوحدها، وبتتدفع من فئة الأفراد والمعدات في «الذمم والمدفوعات (لنا وعلينا)».'),
+  'cost.equipment': closed(DUES, 'أيام المعدات والسيارات المؤجرة بتتحسب لوحدها، وبتتدفع من فئة الأفراد والمعدات في «الذمم والمدفوعات (لنا وعلينا)».'),
+  'expense.admin_salaries': closed(DUES, 'رواتب الموظفين بتتحسب لوحدها، وبتتدفع من فئة الأفراد والمعدات في «الذمم والمدفوعات (لنا وعلينا)».'),
   'cost.depreciation': closed(ASSETS, 'إهلاك المعدات بيتحسب كل شهر من «الأصول الثابتة وخطابات الضمان».'),
   'expense.depreciation': closed(ASSETS, 'الإهلاك بيتحسب كل شهر من «الأصول الثابتة وخطابات الضمان».'),
   'expense.asset_loss': closed(ASSETS, 'خسارة بيع الأصل بتتحسب لوحدها لما تسجّل البيع من «الأصول الثابتة وخطابات الضمان».'),
@@ -39,10 +41,10 @@ const GUIDES: Record<string, ItemGuide> = {
   'cost.labor_office': open(CERTS, 'خصم مكتب العمل بينزل لوحده مع مستخلص العميل من «المستخلصات». سجّل هنا اللي مش مخصوم في مستخلص بس.'),
   'cost.contracting_insurance': open(CERTS, 'التأمينات المخصومة بتنزل لوحدها مع مستخلص العميل من «المستخلصات». سجّل هنا اللي مش مخصوم في مستخلص بس.'),
   'cost.guarantee_fees': open(ASSETS, 'عمولة إصدار الخطاب وتجديده بتنزل لوحدها من حركته في «الأصول الثابتة وخطابات الضمان». سجّل هنا الرسوم التانية بس.'),
-  'cost.certificate_stamps': open(COLLECTIONS, 'الدمغات والرسوم اللي العميل خصمها وقت التحصيل بتنزل لوحدها لما تقفل بيها الفرق من «التحصيلات». سجّل هنا اللي انت دفعته بس.'),
+  'cost.certificate_stamps': open(COLLECTIONS, 'الدمغات والرسوم اللي العميل خصمها وقت التحصيل بتنزل لوحدها لما تقفل بيها الفرق في نافذة التحصيل من «الذمم والمدفوعات (لنا وعلينا)». سجّل هنا اللي انت دفعته بس.'),
   'expense.social_insurance': open([null, null], 'استحقاق الرواتب مش محسوب فيه حصة الشركة في التأمينات، فسجّلها هنا.'),
   'expense.bank_charges': open([null, null], 'عمولة التحويل اللي بتتكتب مع الدفعة أو التحصيل بتنزل هنا لوحدها. سجّل هنا باقي مصاريف البنك بس.'),
-  'expense.discount_allowed': open(COLLECTIONS, 'الخصم المسموح به للعميل بينزل لوحده لما تقفل بيه الفرق من «التحصيلات». سجّل هنا الباقي بس.'),
+  'expense.discount_allowed': open(COLLECTIONS, 'الخصم المسموح به للعميل بينزل لوحده لما تقفل بيه الفرق في نافذة التحصيل من «الذمم والمدفوعات (لنا وعلينا)». سجّل هنا الباقي بس.'),
 };
 export const guideOf = (systemKey?: string | null): ItemGuide | null => (systemKey && GUIDES[systemKey]) || null;
 export const lockedMessage = (item: string, g: ItemGuide): string => `«${item}» بيتسجّل من شاشة «${g.screen}» وبينزل الدفتر لوحده. تسجيله هنا كمان يحسب نفس المبلغ مرتين.`;

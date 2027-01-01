@@ -21,7 +21,7 @@ describe('auto-posting: approve posts, cancel reverses, in one transaction', () 
       (SELECT array_agg(a.code || '|' || l.debit || '|' || l.credit || '|' || coalesce(l.party_id, '') ORDER BY l.line_no) FROM gl_journal_lines l JOIN gl_accounts a ON a.id = l.account_id WHERE l.journal_id = j.id) AS lines
     FROM gl_journals j WHERE j.source_id = $1 ORDER BY j.source_type`, [id])) as { type: string; status: string; number: string; source: string; reversed: boolean; date: string; lines: string[] }[];
   const balance = async (c = '1211') => (await t.ds.query(`SELECT coalesce(sum(l.debit - l.credit), 0)::numeric(20,2)::text AS b FROM gl_journal_lines l JOIN gl_journals j ON j.id = l.journal_id JOIN gl_accounts a ON a.id = l.account_id WHERE j.status = 'posted' AND a.code = $1`, [c]))[0].b;
-  const pay = (over: Record<string, unknown> = {}, key?: string) => post(PAY, { supplierId: 's1', date: '2027-01-08', direction: 'pay', method: 'نقدي', amount: '300.123456', general: true, treasuryId: cash, ...over }, admin, key);
+  const pay = (over: Record<string, unknown> = {}, key?: string) => post(PAY, { supplierId: 's1', date: '2027-01-08', direction: 'pay', method: 'نقدي', amount: '300.123456', general: true, advance: true, treasuryId: cash, ...over }, admin, key);
   const approveTemplates = async (...types: string[]) => { for (const d of types) expect([d, (await post(`${P}/templates/${d}/approve`, { note: 'مراجعة' }, fm.token)).status]).toEqual([d, 201]); };
 
   beforeAll(async () => {

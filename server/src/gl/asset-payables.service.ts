@@ -2,11 +2,10 @@ import { Injectable } from '@nestjs/common';
 import type { Tx } from './funds.repository';
 import { Money } from '../common/money';
 import { AssetPayablesRepository } from './asset-payables.repository';
-import { fifo } from './open-items-rules';
+import { fifo, UNDATED } from './open-items-rules';
 
 /** المتبقي على 2216 لمورد وأصل (`assetId` فاضي = رصيد افتتاحي). `available` = المتبقي ناقص السدادات اللي بانتظار الاعتماد */
 export interface AssetPayable { supplierId: string; supplierName: string; assetId: string | null; assetCode: string; assetName: string; projectId: string | null; date: string; total: string; remaining: string; pending: string; available: string }
-export const OPENING_PAYABLE_DATE = '1900-01-01';
 
 /**
  * المتبقي من التزامات شراء الأصول بالآجل — مصدر واحد للذمم «علينا» ولفحص السداد.
@@ -32,7 +31,7 @@ export class AssetPayablesService {
       // الأصول القديمة (قبل القطع) محسوبة جوه الافتتاحي، فمابتتعدّش مرتين
       const old = od ? Money.sum(mine.filter((a) => a.date < od).map((a) => Money.of(a.cost).minus(byAsset.get(a.id)?.before_opening ?? '0').toFixed())) : Money.zero();
       const manual = Money.of(l?.manual ?? '0'), p = onOpening.get(id), total = Money.of(l?.opening ?? '0').minus(old).max0().plus(manual.neg().max0()), rest = total.minus(p?.paid ?? '0');
-      if (!rest.isZero()) rows.push({ ...base, assetId: null, assetCode: '—', assetName: 'رصيد افتتاحي', projectId: null, date: OPENING_PAYABLE_DATE, dueDate: null, total: total.toFixed(), amount: rest.toFixed(), pending: p?.pending ?? '0' });
+      if (!rest.isZero()) rows.push({ ...base, assetId: null, assetCode: '—', assetName: 'رصيد افتتاحي', projectId: null, date: UNDATED, dueDate: null, total: total.toFixed(), amount: rest.toFixed(), pending: p?.pending ?? '0' });
       for (const { amount, dueDate: _d, ...r } of fifo(rows, manual.max0().toFixed()).rows) out.push({ ...r, remaining: amount, pending: Money.of(r.pending).toFixed(), available: Money.of(amount).minus(r.pending).max0().toFixed() });
     }
     return out;

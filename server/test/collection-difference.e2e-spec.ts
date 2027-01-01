@@ -12,6 +12,8 @@ describe('closing the difference when a client pays less', () => {
   const ok = async (r: Promise<{ status: number; body: J }>) => { const b = await r; expect([[200, 201].includes(b.status), b.body.message]).toEqual([true, undefined]); return b.body; };
   const collect = (body: J, tok?: string) => x.post(C, { customerId: 'cu1', collectionDate: '2026-03-10', method: 'تحويل بنكي', treasuryId: body.method === 'شيك' ? undefined : x.bank, ...body }, tok);
   const cancel = (id: string) => ok(x.post(`${C}/${id}/cancel`, { reason: 'اتسجّل غلط' }));
+  /** أول سطر في ورقة التحصيل: اتحصّل على إيه، والمستند نفسه عشان يتفتح منها */
+  const paid = async (id: string) => (await ok(x.get(`${G}/payments-log/client-collection/${id}`))).docs[0];
   const contract = async (customerId = 'cu1') => (await ok(x.post('/api/v1/client-contracts', { customerId, projectId: 'p1', title: 'عقد تشطيبات', originalValue: '1000000', retentionPct: '0' }))).id as string;
   /** مستخلص معتمد ومترحّل: بعقد لوحده، أو تاني على نفس العقد */
   const certificate = async (works: string, more: J = {}, on?: string) => {
@@ -55,6 +57,7 @@ describe('closing the difference when a client pays less', () => {
   it.each([['stamps', '5164', 'project'], ['bank', '6124', 'admin'], ['discount', '6412', 'admin'], ['withholding', '1248', '']])('%s: closes the certificate on its own account, and cancelling brings everything back', async (kind, account, where) => {
     const c = await certificate('10000'), before = await x.available(x.bank);
     const r = await ok(collect({ certificateId: c.id, amount: '9950', differenceKind: kind, difference: '50.00' }));
+    expect(await paid(r.id)).toEqual({ label: 'مستخلص', ref: c.code, amount: '9950.000000', source: { type: 'client-certificate', id: c.id } });
     expect([Number(r.amount), Number(r.difference), r.differenceKind]).toEqual([9950, 50, kind]);
     expect(await x.entry('client-collection', r.id)).toEqual([['1213', 9950, 0, ''], [account, 50, 0, ''], ['1221', 0, 10000, 'cu1']]);
     expect(await center(r.id, account)).toBe({ project: projectCenter, admin: adminCenter, '': null }[where]);
@@ -107,6 +110,7 @@ describe('closing the difference when a client pays less', () => {
     const collected = async () => Number((await x.get(R)).body.rows.find((r: J) => r.id === inv.id).collected);
     expect([Number((await closing(`revenueInvoiceId=${inv.id}`)).remaining), await open(inv.code)]).toEqual([800, [['revenue', 800]]]);
     const r = await ok(collect({ revenueInvoiceId: inv.id, amount: '785', differenceKind: 'bank', difference: '15' }));
+    expect(await paid(r.id)).toEqual({ label: 'فاتورة إيراد', ref: inv.code, amount: '785.000000', source: { type: 'revenue-invoice', id: inv.id } });
     expect(await x.entry('client-collection', r.id)).toEqual([['1213', 785, 0, ''], ['6124', 15, 0, ''], ['1221', 0, 800, 'cu1']]);
     expect([await collected(), await open(inv.code), ...code(await collect({ revenueInvoiceId: inv.id, amount: '0.01' }))]).toEqual([800, [], 422, 'OVER_COLLECTION']);
     await x.settled();

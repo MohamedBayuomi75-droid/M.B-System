@@ -39,7 +39,7 @@ describe('dues of a month, and paying several people at once', () => {
     admin = await adminToken(t);
     expect((await sync(t, admin, { changes: [
       up('supervisors', 's1', { code: 'SUP-1', name: 'سامي المشرف', status: 'active', dailyWage: 400, departmentId: '__core_supervisors__' }),
-      up('workers', 'w1', { code: 'WRK-1', name: 'عامل أول', status: 'active', dailyWage: 200, supervisorId: 's1', departmentId: '__core_workers_temp__' }),
+      up('workers', 'w1', { code: 'WRK-1', name: 'عامل أول', status: 'active', dailyWage: 200, supervisorId: 's1', departmentId: '__core_workers_temp__', project: 'برج 1' }),
       up('workers', 'w2', { code: 'WRK-2', name: 'بدر العامل', status: 'active', dailyWage: 100, supervisorId: 's1' }),
       up('workers', 'w3', { code: 'WRK-3', name: 'عامل سايب الشغل', status: 'inactive', dailyWage: 100 }),
       up('workers', 'w4', { code: 'WRK-4', name: 'عامل من غير حضور', status: 'active', dailyWage: 100 }),
@@ -76,9 +76,9 @@ describe('dues of a month, and paying several people at once', () => {
     expect([s.month, s.label, s.editable, s.openingDate]).toEqual(['2026-03', 'مارس 2026', true, '']);
     expect(s.cards).toEqual({ due: '13350', advances: '90', penalty: '200', paid: '300', left: '12760', ahead: '0' }); // 13250 مستحق + 100 مكافأة
     const w1 = s.rows.find((r: J) => r.id === 'w1');
-    expect([w1.kind, w1.code, w1.name, w1.supervisorName, w1.days, w1.payable]).toEqual(['worker', 'WRK-1', 'عامل أول', 'سامي المشرف', 3, '310']);
+    expect([w1.kind, w1.code, w1.name, w1.supervisorName, w1.project, w1.days, w1.payable]).toEqual(['worker', 'WRK-1', 'عامل أول', 'سامي المشرف', 'برج 1', 3, '310']);
     const q1 = s.rows.find((r: J) => r.id === 'q1');
-    expect([q1.days, q1.hours]).toEqual([1, 8]);
+    expect([q1.days, q1.hours, q1.project]).toEqual([1, 8, '']);
     // اللي ساب الشغل أو اتباع من غير أي رقم مابيظهرش؛ واللي شغّال بيظهر حتى لو صفر
     expect(s.rows.map((r: J) => r.id).sort()).toEqual(['d1', 'e1', 'e2', 'q1', 's1', 'w1', 'w2', 'w4']);
   });
@@ -311,7 +311,8 @@ describe('dues of a month after the opening balances are posted', () => {
     const e1 = s.rows.filter((r: J) => r.partyId === 'e1');
     expect(e1.map((r: J) => [r.amount, r.bucket, r.date, r.parts])).toEqual([['12000.000000', 'd60', '2026-02-28', [{ bucket: 'd60', overdue: true, date: '2026-02-28', amount: '6000.000000' }, { bucket: 'd30', overdue: false, date: '2026-03-31', amount: '6000.000000' }]]]);
     expect(s.rows.filter((r: J) => r.partyId === 'w1')).toHaveLength(1);
-    expect(s.advances).toEqual({ total: '650.000000', count: 1 }); // w3
+    const lent = (await get(`${G}/open-items?side=receivable&asOf=2026-03-31`)).body.rows.filter((r: J) => r.group === 'advances' && Number(r.amount) > 0);
+    expect(lent.map((r: J) => [r.partyId, r.amount])).toEqual([['w3', '650.000000']]);
     // الإجمالي والأعمار زي ما كانت بالظبط: كل جزء في شريحته
     const parts = s.rows.flatMap((r: J) => r.parts ?? [r]);
     const sum = (b?: string) => parts.filter((p: J) => !b || p.bucket === b).reduce((a: number, p: J) => a + Number(p.amount), 0);

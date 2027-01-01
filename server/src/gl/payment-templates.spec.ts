@@ -37,6 +37,23 @@ describe('paying a person: advance instalment, cheque, bank fee', () => {
   });
 });
 
+describe('money that comes back', () => {
+  const back = (x: Record<string, unknown>) => ({ type: 'refund', personId: 'x', treasuryId: 'cash', amount: 300, ...x });
+  it.each([['worker', 'advances.workers', 'payroll.workers_payable'], ['driver', 'advances.workers', 'payroll.workers_payable'], ['supervisor', 'advances.workers', 'payroll.workers_payable'], ['employee', 'advances.employees', 'payroll.employees_payable'], ['equipment', '', 'payroll.equipment_payable']])('from a %s: closes the advance, or what was paid over the dues', (personType, advance, dues) => {
+    if (advance) expect(lines('worker-refund', back({ personType, isAdvance: true }))).toEqual([['TR-cash', '300.00', '', '', ''], [advance, '', '300.00', '', `${personType}:x`]]);
+    expect(lines('worker-refund', back({ personType }))).toEqual([['TR-cash', '300.00', '', '', ''], [dues, '', '300.00', '', `${personType}:x`]]);
+  });
+  it('a payment is never read as a refund, nor a refund as a payment', () => {
+    const build = (docType: string, type: string) => templateOf(docType)!.build({ ...back({ personType: 'worker' }), date: '2027-02-10', type }, ctx);
+    expect([build('worker-payment', 'refund'), build('worker-refund', 'pay')]).toEqual([{ skip: expect.any(String) }, { skip: expect.any(String) }]);
+  });
+  it('from a subcontractor, and its reversal', () => {
+    const d = { id: 'x', code: 'SCP-1', kind: 'refund', party: 'مقاول', partyId: 'c1', amount: '200', treasuryId: 'bank' };
+    expect(lines('subcontractor-payment', d)).toEqual([['ap.subcontractors', '', '200.00', '', 'subcontractor:c1'], ['TR-bank', '200.00', '', '', '']]);
+    expect(lines('subcontractor-payment-reversal', d)).toEqual([['ap.subcontractors', '200.00', '', '', 'subcontractor:c1'], ['TR-bank', '', '200.00', '', '']]);
+  });
+});
+
 describe('the same cheque and fee rules on every other payment', () => {
   it('supplier', () => {
     const d = { direction: 'pay', supplierId: 's1', internalNo: 'P-1', amount: 200, treasuryId: 'bank' };
@@ -104,5 +121,5 @@ describe('the monthly accrual leaves the advance open for the payment to deduct'
 
 it('every changed entry is a new version, so it is approved again before anything posts', () => {
   expect(['labor-accrual', 'worker-payment', 'supplier-payment', 'subcontractor-payment', 'subcontractor-payment-reversal', 'cheque-settlement', 'asset-payment', 'expense-payment', 'client-collection', 'client-collection-reversal'].map((t) => [t, templateOf(t)!.version]))
-    .toEqual([['labor-accrual', 4], ['worker-payment', 3], ['supplier-payment', 4], ['subcontractor-payment', 4], ['subcontractor-payment-reversal', 4], ['cheque-settlement', 3], ['asset-payment', 2], ['expense-payment', 2], ['client-collection', 3], ['client-collection-reversal', 3]]);
+    .toEqual([['labor-accrual', 4], ['worker-payment', 3], ['supplier-payment', 4], ['subcontractor-payment', 5], ['subcontractor-payment-reversal', 5], ['cheque-settlement', 3], ['asset-payment', 2], ['expense-payment', 2], ['client-collection', 3], ['client-collection-reversal', 3]]);
 });

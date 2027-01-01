@@ -94,6 +94,8 @@ describe('revenue summary', () => {
     const r = (await get(`${G}/position/summary?asOf=2029-04-30`)).body;
     const card = (k: string) => r.groups.flatMap((x: { cards: { key: string }[] }) => x.cards).find((c: { key: string }) => c.key === k);
     expect([card('fixed').amount, card('capital').amount]).toEqual(['900.000000', '5000.000000']);
+    // السلف ومستحقات الأشخاص بيتفتحوا على فئتهم في الذمم والمدفوعات
+    expect(['advances', 'staff', 'customers'].map((k) => [card(k).path, card(k).query])).toEqual([['/receivables', { tab: 'receivable', type: 'advances' }], ['/receivables', { tab: 'payable', type: 'people' }], ['/client-accounts', undefined]]);
     expect(r.balanced).toBe(true);
     expect(r.net).toBe(r.groups.find((x: { side: string }) => x.side === 'equity').total);
   });

@@ -33,6 +33,7 @@ export class CreatePaymentDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) notes?: string;
   @ApiPropertyOptional({ description: 'الخزنة / البنك (10.3، د-8) — إلزامي لو فيه خزاين متعرّفة' }) @IsOptional() @IsString() @MaxLength(80) treasuryId?: string;
   @ApiPropertyOptional({ example: '15.00', description: 'عمولة التحويل البنكي — بتخرج من نفس البنك فوق المبلغ' }) @IsOptional() @IsMoneyString() bankFee?: string;
+  @ApiPropertyOptional({ description: 'تأكيد إن الزيادة عن المستحق للمورد دفعة مقدمة على حسابه (من غيره OVER_BALANCE)' }) @IsOptional() @IsBoolean() advance?: boolean;
 }
 /** تعديل سجل واحد زي القديم (س2): مفيش إعادة تقسيم، والربط بفاتورة واحدة أو من غير */
 export class CancelPaymentDto {
@@ -52,11 +53,17 @@ export class UpdatePaymentDto {
   @ApiPropertyOptional({ description: 'شيك: تاريخ الاستحقاق (فاضي لو مش محدد)' }) @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) chequeDue?: string;
   @ApiPropertyOptional({ type: [ExtraFieldDto] }) @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => ExtraFieldDto) extraFields?: ExtraFieldDto[];
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) notes?: string;
+  @ApiPropertyOptional({ description: 'تأكيد إن الزيادة عن المستحق للمورد دفعة مقدمة على حسابه (من غيره OVER_BALANCE)' }) @IsOptional() @IsBoolean() advance?: boolean;
 }
 /** مراجعة الدفعة من غير اتجاه (B-53، DEC-0113 د-3): دفعة واحدة كل مرة */
 export class ClassifyPaymentDto {
   @ApiProperty() @IsInt() @Min(1) rev: number;
   @ApiProperty({ enum: ['pay', 'collect'] }) @IsIn(['pay', 'collect']) direction: 'pay' | 'collect';
+}
+/** ربط دفعة على الحساب بفاتورة: الدفعة كلها على فاتورة واحدة */
+export class LinkPaymentDto {
+  @ApiProperty() @IsInt() @Min(1) rev: number;
+  @ApiProperty() @IsString() @Length(1, 80) invoiceId: string;
 }
 export class ListPaymentsQuery {
   @IsOptional() @IsString() @MaxLength(500) q?: string;

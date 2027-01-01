@@ -23,7 +23,7 @@ const DOCS: Record<SubledgerType, string> = {
   subcontractor: `
     SELECT 'subcontractor-certificate' AS t, c.id::text AS id, c.subcontractor_id::text AS party, to_char(c.cert_date, 'YYYY-MM-DD') AS dt, c.status = 'معتمد' AS live, x.key, x.amt
       FROM subcontractor_certificates c CROSS JOIN LATERAL (VALUES ('ap.subcontractors', c.payable), ('ap.retention', c.retention_amount)) x(key, amt) WHERE c.status IN ('معتمد', 'ملغي')
-    UNION ALL SELECT 'subcontractor-payment', p.id::text, p.subcontractor_id::text, to_char(p.pay_date, 'YYYY-MM-DD'), p.status = 'سارية', CASE WHEN p.kind = 'retention' THEN 'ap.retention' ELSE 'ap.subcontractors' END, -p.amount FROM subcontractor_payments p
+    UNION ALL SELECT 'subcontractor-payment', p.id::text, p.subcontractor_id::text, to_char(p.pay_date, 'YYYY-MM-DD'), p.status = 'سارية', CASE WHEN p.kind = 'retention' THEN 'ap.retention' ELSE 'ap.subcontractors' END, CASE WHEN p.kind = 'refund' THEN p.amount ELSE -p.amount END FROM subcontractor_payments p
     UNION ALL SELECT 'stock-issue', m.id, m.data->>'subcontractorId', coalesce(m.data->>'date', ''), m.deleted_at IS NULL, 'ap.subcontractors', -round((m.data->>'qty')::numeric * coalesce(nullif(m.data->>'unitCost', '')::numeric, 0), 6)
       FROM legacy_records m WHERE m.collection = 'warehouses.movements' AND m.data->>'type' = 'out' AND m.data->>'subcontractorId' IS NOT NULL
     UNION ALL SELECT 'cheque-settlement', q.id::text, q.party_id, to_char(q.settle_date, 'YYYY-MM-DD'), q.status = 'مسجّل',

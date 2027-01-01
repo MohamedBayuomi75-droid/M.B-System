@@ -3,7 +3,7 @@ import { Money } from '../common/money';
 import type { PersonOpening } from '../common/person-opening';
 import { idlePercentOf } from '../common/work-rules';
 import { flagsOf, newNet } from '../dailies/dailies-rules';
-import { acrossPerson, attOf, Ctx, employeeRow, equipmentRow, laborRow, supervisorStatement, expenseAmount, costsOf } from '../dues/dues-rules';
+import { acrossPerson, attOf, Ctx, employeeRow, equipmentRow, laborRow, signedPay, supervisorStatement, expenseAmount, costsOf } from '../dues/dues-rules';
 import { toInt } from '../dailies/dailies-rules';
 import type { J } from './gl-rules';
 
@@ -27,7 +27,7 @@ export function duesCtx(rows: Record<string, { id: string; data: J; rev: number 
   const people = { worker: flat('workers'), supervisor: flat('supervisors'), driver: flat('drivers'), employee: flat('employees'), equipment: flat('equipment') };
   const att = flat('workerAttendance');
   return {
-    people, att, empAtt: flat('attendance'), pays: flat('workerPayments'), empPens: flat('employeePenalties'), costs: flat('costs'), expenses: flat('expenses'),
+    people, att, empAtt: flat('attendance'), pays: stableMap(rows.workerPayments || [], 'dues:pays', (x) => signedPay({ ...x.data, id: x.id, rev: x.rev })), empPens: flat('employeePenalties'), costs: flat('costs'), expenses: flat('expenses'),
     supExpenses: flat('supervisorExpenses'), eqDaily: flat('equipmentDaily'), payroll: flat('payroll'), settings, departments: flat('departments'),
     idlePercent: idlePercentOf(settings),
     flags: memoOn('flags', [rows.workerAttendance || [], rows.workers || [], rows.supervisors || [], rows.drivers || []], () => flagsOf(att, { worker: people.worker, supervisor: people.supervisor, driver: people.driver })),

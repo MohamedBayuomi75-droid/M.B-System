@@ -9,14 +9,14 @@ interface Lock { types: readonly string[]; free: readonly string[]; system?: rea
 const LOCKS: Record<string, Lock> = {
   'ledger.payments': { types: ['supplier-payment'], free: ['attachments'], system: ['chequeBounced'] },
   costs: { types: ['cost'], free: ['attachments'] },
-  workerPayments: { types: ['worker-payment'], free: ['attachments'], system: ['chequeBounced'] },
+  workerPayments: { types: ['worker-payment', 'worker-refund'], free: ['attachments'], system: ['chequeBounced'] },
   expenses: { types: ['expense-advance', 'expense-general'], free: ['attachments'] },
   'warehouses.movements': { types: ['stock-receipt', 'stock-issue', 'stock-adjustment'], free: ['attachments', 'notes'] },
   'ledger.invoices': { types: ['supplier-invoice', 'supplier-return'], free: ['attachments', 'withheldStatus'], system: ['cancelled', 'postReturnWht', 'linkedReturnIds'] },
 };
 
 export interface PlannedWrite { collection: string; id: string; kind: 'restore' | 'update' | 'delete'; fields: readonly string[]; system: boolean }
-/** cancel: إلغاء بسبب (مسموح للمرحَّل)، relabel: تغيير اسم قسم أو بند أو مشروع من شاشة إدارتهم (مفيش أثر على القيد) */
+/** cancel: إلغاء بسبب (مسموح للمرحَّل)، relabel: تغيير اسم قسم أو بند أو مشروع من شاشة إدارتهم، أو ربط دفعة على الحساب بفاتورة (مفيش أثر على القيد) */
 export interface PostedOptions { cancel?: boolean; relabel?: boolean; reason?: string }
 /** التعديل ده بيغيّر حاجة ليها أثر محاسبي (مش مرفق أو ملاحظة أو حقل السيرفر بيحسبه)؟ */
 export function touchesJournal(collection: string, fields: readonly string[]): boolean {

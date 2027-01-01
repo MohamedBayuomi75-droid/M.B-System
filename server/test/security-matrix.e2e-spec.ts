@@ -124,6 +124,19 @@ describe('12.4 security matrix: every endpoint from the OpenAPI', () => {
     expect(bad).toEqual([]);
   });
 
+  /** أبواب صفحة «الذمم والمدفوعات» (/receivables) كلها */
+  const DUES_PAGE = ['gl/open-items', 'gl/payments-log', 'supplier-payments', 'client-collections', 'dues', 'cheques', 'subcontractors/payments', 'fixed-assets/payments', 'general-expenses', 'revenue-invoices'];
+  it('behind the payables and receivables page the 403 comes before any check of the data', async () => {
+    const tok = (await newUser(t, admin, 'secm_wrong', 'custom')).token, mine = routes.filter((r) => DUES_PAGE.some((p) => r.url.startsWith(`/api/v1/${p}`)));
+    expect(mine.length).toBeGreaterThan(40);
+    const bad: string[] = [];
+    for (const r of mine) {
+      const res = await (t.http() as any)[r.method](`${r.url.split('?')[0]}?nope=1`).set(bearer(tok)).set('Idempotency-Key', `secm-${Math.random()}`).send({ nope: 1 });
+      if (res.status !== 403) bad.push(`${r.key} → ${res.status}`);
+    }
+    expect(bad).toEqual([]);
+  });
+
   it('a viewer gets 403 on every write outside the allowlist', async () => {
     const tok = (await newUser(t, admin, 'secm_viewer', 'viewer')).token;
     const bad: string[] = [];

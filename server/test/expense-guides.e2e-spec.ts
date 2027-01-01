@@ -21,11 +21,11 @@ describe('expense items that another screen records', () => {
   const mk = async (over: Record<string, unknown> = {}) => { const r = await post(E, body(over), maker); expect([r.status, r.body.message]).toEqual([201, undefined]); return r.body as { id: string; rev: number }; };
   /** البند المقفول ← الشاشة اللي بيتسجّل منها */
   const LOCKED: Record<string, string> = {
-    '5111': '/warehouses', '5121': '/worker-dues', '5122': '/worker-dues', '5131': '/worker-dues', '5136': '/accounting/assets', '5141': '/subcontractor-certificates',
-    '5156': '/warehouses', '5171': '/warehouses/supply', '6111': '/worker-dues', '6511': '/accounting/assets',
+    '5111': '/warehouses', '5121': '/receivables', '5122': '/receivables', '5131': '/receivables', '5136': '/accounting/assets', '5141': '/subcontractor-certificates',
+    '5156': '/warehouses', '5171': '/warehouses/supply', '6111': '/receivables', '6511': '/accounting/assets',
   };
   /** مفتوح بتنبيه: شاشة تانية بتنزّل عليه أو بتتحسب معاه */
-  const NOTED: Record<string, string | null> = { '5112': '/supplier-invoices', '5132': '/fuel-logs', '5154': '/client-certificates', '5155': '/client-certificates', '5161': '/accounting/assets', '5164': '/client-collections', '6112': null, '6124': null, '6412': '/client-collections' };
+  const NOTED: Record<string, string | null> = { '5112': '/supplier-invoices', '5132': '/fuel-logs', '5154': '/client-certificates', '5155': '/client-certificates', '5161': '/accounting/assets', '5164': '/receivables', '6112': null, '6124': null, '6412': '/receivables' };
 
   beforeAll(async () => {
     t = await createTestApp();
@@ -40,7 +40,7 @@ describe('expense items that another screen records', () => {
   afterAll(async () => t?.close());
 
   it('the options say where each closed item is recorded, and warn on the open ones another screen also counts', async () => {
-    type Item = { code: string; guide: { locked: boolean; screen: string | null; path: string | null; note: string } | null };
+    type Item = { code: string; guide: { locked: boolean; screen: string | null; path: string | null; query?: Record<string, string>; pages?: string[]; note: string } | null };
     const items = (await get(`${E}/options`)).body.items as Item[], by = (c: string) => items.find((i) => i.code === c)!;
     for (const [code, path] of Object.entries(LOCKED)) {
       const g = by(code).guide!;
@@ -51,6 +51,11 @@ describe('expense items that another screen records', () => {
       const g = by(code).guide!;
       expect([code, g.locked, g.path, g.note.length > 20]).toEqual([code, false, path, true]);
     }
+    // الصفحة الموحّدة بتتفتح على فئتها، وللي عنده صلاحية الفئة دي بس
+    const at = (c: string) => { const { query, pages } = by(c).guide!; return { query, pages }; };
+    for (const code of ['5121', '5122', '5131', '6111']) expect([code, at(code)]).toEqual([code, { query: { tab: 'payable', type: 'people' }, pages: ['workerDues'] }]);
+    for (const code of ['5164', '6412']) expect([code, at(code)]).toEqual([code, { query: { tab: 'receivable', type: 'clients' }, pages: ['clients.collections'] }]);
+    expect(at('5111')).toEqual({ query: undefined, pages: undefined });
     // الصيانة مالهاش شاشة تانية بتتسجّل منها، فمفيش تنبيه عليها
     for (const code of ['5151', '5133', '6121']) expect([code, by(code).guide]).toEqual([code, null]);
     expect(by('6311')).toBeUndefined(); // إهلاك الإدارة عمره ما كان بند إدخال
@@ -63,7 +68,7 @@ describe('expense items that another screen records', () => {
     }
     const wages = (await post(E, on('5121'), maker)).body.message;
     expect(wages).toContain('«أجور العمال (اليوميات)»');
-    expect(wages).toContain('«مستحقات الأفراد والمعدات»');
+    expect(wages).toContain('«الذمم والمدفوعات (لنا وعلينا)»');
     expect((await post(E, on('5121'), outsider)).status).toBe(403); // الصلاحية قبل البند
     const d = await mk();
     const e = await patch(`${E}/${d.id}`, { ...on('5141'), rev: d.rev }, maker);
@@ -76,7 +81,7 @@ describe('expense items that another screen records', () => {
     const old = (await post(`${E}/recurring`, { ...rec, accountId: acc['6121'] }, maker)).body;
     await sql(`UPDATE general_expense_recurring SET account_id = $2 WHERE id = $1`, [old.id, acc['6111']]);
     const g = (await post(`${E}/recurring/generate`, { month: '2027-03' }, maker)).body;
-    expect([g.created, g.failed.map((x: { recurringId: string }) => x.recurringId), g.failed[0].reason]).toEqual([[], [old.id], expect.stringContaining('«مستحقات الأفراد والمعدات»')]);
+    expect([g.created, g.failed.map((x: { recurringId: string }) => x.recurringId), g.failed[0].reason]).toEqual([[], [old.id], expect.stringContaining('«الذمم والمدفوعات (لنا وعلينا)»')]);
   });
 
   it('the saved item setting cannot reopen a closed item, and the flag the old sync saved does not close an open one', async () => {

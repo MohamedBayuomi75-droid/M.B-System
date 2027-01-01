@@ -149,7 +149,7 @@ describe('cheques to suppliers, subcontractors, asset suppliers and credit expen
 
   it('a notice whose entry waits for its approval is explained, not a difference', async () => {
     await x.t.ds.query(`DELETE FROM gl_posting_templates WHERE doc_type = 'cheque-settlement'`);
-    const id = (await ok(x.post(SP, { supplierId: 'sp1', date: '2026-03-02', direction: 'pay', amount: '70', general: true, ...cheque() }))).id;
+    const id = (await ok(x.post(SP, { supplierId: 'sp1', date: '2026-03-02', direction: 'pay', amount: '70', general: true, advance: true, ...cheque() }))).id;
     await ok(notice('bounced', '2026-03-05', 'supplier-payment', id));
     const row = (await x.get(`${G}/posting/reconciliation?asOf=${x.today()}`)).body.suppliers.rows.find((r: J) => r.partyId === 'sp1');
     expect([row.unposted, row.unexplained]).toEqual(['70.00', '0.00']);

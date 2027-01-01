@@ -159,6 +159,10 @@ function subPaymentLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | { skip: stri
   if (!pos(a)) return { skip: 'المبلغ صفر' };
   const tr = ctx.treasuryAccount(d.treasuryId);
   if (!tr) return { skip: 'الخزنة مش مربوطة بحساب' };
+  if (d.kind === 'refund') {
+    const back = `${sign === 1 ? '' : 'عكس '}استرداد من مقاول باطن ${s(d.code) || s(d.id)} — ${s(d.party)}`;
+    return { date: s(d.date), description: back, lines: [{ key: 'ap.subcontractors', ...(sign === 1 ? { credit: a } : { debit: a }), description: back, ...subParty(d) }, { accountId: tr, ...(sign === 1 ? { debit: a } : { credit: a }), description: back }] };
+  }
   const release = d.kind === 'retention';
   const label = `${sign === 1 ? '' : 'عكس '}${release ? 'رد محتجز' : 'سداد'} مقاول باطن ${s(d.code) || s(d.id)} — ${s(d.party)}`;
   // الشيك بيتسجّل على «أوراق الدفع» من الإصدار 2؛ وعكس دفعة اترحّلت بإصدار 1 بيعكس اللي اتسجّل فعلًا (البنك)
@@ -250,6 +254,24 @@ export const POSTING_TEMPLATES: Template[] = [
     },
   },
   mirrorTemplate('worker-payment-reversal', 'عكس صرف مستحقات ملغي', 'workerPayments (الملغي بعد ما اترحّل)'),
+  {
+    docType: 'worker-refund', version: 1, label: 'استرداد سلفة أو زيادة', source: 'workerPayments (اللي الشخص رجّعه)',
+    spec: ['مدين: الخزنة أو البنك اللي الفلوس دخلته (الخزنة الرئيسية لو من غير خزنة)', 'دائن: سلف العمال / الموظفين (1241 / 1242) بالجزء اللي من السلفة، أو مستحقات العمال / الموظفين / المعدات (2221 / 2222 / 2223) بالزيادة اللي كان واخدها فوق مستحقاته'],
+    keys: ['cash.main', 'advances.workers', 'advances.employees', 'payroll.workers_payable', 'payroll.employees_payable', 'payroll.equipment_payable'],
+    build: (d, ctx) => {
+      if (d.type !== 'refund') return { skip: 'مش استرداد' };
+      const a = amt(d.amount);
+      if (!pos(a)) return { skip: 'المبلغ صفر' };
+      const tr = ctx.treasuryAccount(d.treasuryId);
+      if (!tr) return { skip: 'الخزنة مش مربوطة بحساب' };
+      const pt = s(d.personType) || 'worker', what = s(d.payCategory) || 'استرداد';
+      return { date: s(d.date), description: what, lines: [
+        { accountId: tr, debit: a, description: what },
+        { key: personAccount(pt, d.isAdvance), credit: a, description: what, party: { type: pt, id: s(d.personId) } },
+      ] };
+    },
+  },
+  mirrorTemplate('worker-refund-reversal', 'عكس استرداد ملغي', 'workerPayments (الاسترداد الملغي بعد ما اترحّل)'),
   {
     docType: 'cost', version: 3, label: 'تكلفة / مصروف', source: 'costs',
     spec: ['مدين: مصروفات تشغيل المواقع (5153) بمركز تكلفة المشروع (أو الإدارة العامة) = المبلغ بكل السطور (TR-10)', 'دائن: خزاين المواقع (العُهد) (1212)'],
@@ -359,13 +381,13 @@ export const POSTING_TEMPLATES: Template[] = [
     build: (d, ctx) => subcontractLines(d, ctx, -1),
   },
   {
-    docType: 'subcontractor-payment', version: 4, label: 'دفعة مقاول باطن', source: 'subcontractor_payments (السارية)',
-    spec: ['سداد: مدين مقاولي الباطن (2212) / دائن حساب الخزنة', 'رد محتجز: مدين محتجزات مقاولي الباطن (2213) / دائن حساب الخزنة', 'الدفع بشيك: الدائن «أوراق الدفع» (2214) بدل البنك لحد ما البنك يصرف الشيك', FEE_SPEC],
+    docType: 'subcontractor-payment', version: 5, label: 'دفعة مقاول باطن', source: 'subcontractor_payments (السارية)',
+    spec: ['سداد: مدين مقاولي الباطن (2212) / دائن حساب الخزنة', 'رد محتجز: مدين محتجزات مقاولي الباطن (2213) / دائن حساب الخزنة', 'استرداد من المقاول: مدين حساب الخزنة / دائن مقاولي الباطن (2212)', 'الدفع بشيك: الدائن «أوراق الدفع» (2214) بدل البنك لحد ما البنك يصرف الشيك', FEE_SPEC],
     keys: SUB_PAY_KEYS,
     build: (d, ctx) => subPaymentLines(d, ctx, 1),
   },
   {
-    docType: 'subcontractor-payment-reversal', version: 4, label: 'عكس دفعة مقاول باطن ملغاة', source: 'subcontractor_payments (الملغاة بعد ما اترحّلت)',
+    docType: 'subcontractor-payment-reversal', version: 5, label: 'عكس دفعة مقاول باطن ملغاة', source: 'subcontractor_payments (الملغاة بعد ما اترحّلت)',
     spec: ['عكس قيد الدفعة المرحّل بتاريخ الإلغاء — القيد الأصلي ما بيتعدّلش'],
     keys: SUB_PAY_KEYS,
     build: (d, ctx) => subPaymentLines(d, ctx, -1),
@@ -554,8 +576,8 @@ export function sourceLabel(sourceType?: string | null): string {
 /** المجموعة المصدر لكل نوع */
 /** مصادر علائقية (مش legacy_records): جدولا client_collections و client_certificates */
 /** قالب العكس ← المستند الأصلي (السجلات اللي اتلغت بعد ما اترحّلت) */
-export const CANCELLED_TYPES: Record<string, string> = { 'supplier-payment-reversal': 'supplier-payment', 'worker-payment-reversal': 'worker-payment', 'cost-reversal': 'cost' };
+export const CANCELLED_TYPES: Record<string, string> = { 'supplier-payment-reversal': 'supplier-payment', 'worker-payment-reversal': 'worker-payment', 'worker-refund-reversal': 'worker-refund', 'cost-reversal': 'cost' };
 export const RELATIONAL_TYPES: readonly string[] = [...Object.keys(CANCELLED_TYPES), 'asset-acquisition', 'asset-depreciation', 'asset-disposal', 'asset-payment', 'guarantee-event', 'expense-item', 'expense-prepaid', 'expense-payment', 'cheque-settlement', 'supply-extract', 'revenue-invoice', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal'];
-export const SOURCE_COLLECTION: Record<string, string> = { 'supplier-invoice': 'ledger.invoices', 'supplier-return': 'ledger.invoices', 'supplier-payment': 'ledger.payments', 'worker-payment': 'workerPayments', cost: 'costs', 'expense-advance': 'expenses', 'expense-general': 'expenses', 'stock-receipt': 'warehouses.movements', 'stock-issue': 'warehouses.movements', 'stock-adjustment': 'warehouses.movements' };
+export const SOURCE_COLLECTION: Record<string, string> = { 'supplier-invoice': 'ledger.invoices', 'supplier-return': 'ledger.invoices', 'supplier-payment': 'ledger.payments', 'worker-payment': 'workerPayments', 'worker-refund': 'workerPayments', cost: 'costs', 'expense-advance': 'expenses', 'expense-general': 'expenses', 'stock-receipt': 'warehouses.movements', 'stock-issue': 'warehouses.movements', 'stock-adjustment': 'warehouses.movements' };
 /** قوالب الاستحقاق: مستنداتها افتراضية (شخص × شهر) من محرك المستحقات */
 export const ACCRUAL_TYPES: Record<string, readonly string[]> = { 'labor-accrual': ['worker', 'driver', 'supervisor', 'employee'], 'equipment-accrual': ['equipment'] };

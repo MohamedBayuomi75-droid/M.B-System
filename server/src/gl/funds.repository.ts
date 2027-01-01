@@ -52,7 +52,7 @@ export class FundsRepository {
         WHERE v.voucher_type IN ('PV', 'TV') AND v.status NOT IN ('posted', 'cancelled') AND l.account_id = $1), 0)
       + ${legacy('ledger.payments', 'supplier-payment', "r.data->>'direction' = 'pay' AND coalesce(r.data->>'method', '') <> 'شيك'")}
       + ${legacy('workerPayments', 'worker-payment', "r.data->>'type' = 'pay' AND coalesce(r.data->>'method', '') <> 'شيك'")}
-      + coalesce((SELECT sum(s.amount + s.bank_fee) FROM subcontractor_payments s, o WHERE s.status = 'سارية' AND coalesce(s.method, '') <> 'شيك' AND ${mine('s.treasury_id')}
+      + coalesce((SELECT sum(s.amount + s.bank_fee) FROM subcontractor_payments s, o WHERE s.status = 'سارية' AND s.kind <> 'refund' AND coalesce(s.method, '') <> 'شيك' AND ${mine('s.treasury_id')}
           AND to_char(s.pay_date, 'YYYY-MM-DD') >= o.d AND NOT ${posted('subcontractor-payment', 's.id::text')}), 0)
       + coalesce((SELECT sum(a.cost) FROM fixed_assets a, o WHERE a.fund = 'treasury' AND a.status IN ('نشط', 'مستبعد', 'مباع') AND ${mine('a.treasury_id')}
           AND to_char(a.acquire_date, 'YYYY-MM-DD') >= o.d AND NOT ${posted('asset-acquisition', 'a.id::text')}), 0)

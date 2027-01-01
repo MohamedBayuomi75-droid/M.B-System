@@ -32,7 +32,7 @@ describe('where each expense item is recorded', () => {
   it('names the item and the screen, and says why', () => {
     const m = lockedMessage('أجور العمال (اليوميات)', guideOf('cost.labor')!);
     expect(m).toContain('«أجور العمال (اليوميات)»');
-    expect(m).toContain('«مستحقات الأفراد والمعدات»');
+    expect(m).toContain('«الذمم والمدفوعات (لنا وعلينا)»');
     expect(m).toContain('مرتين');
   });
 

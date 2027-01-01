@@ -17,6 +17,8 @@ describe('7.3.3 supplier payments cutover', () => {
   beforeAll(async () => {
     t = await createTestApp();
     admin = await adminToken(t);
+    // المورد ليه رصيد يكفي دفعاته (الزيادة عن المستحق محتاجة تأكيد من نافذة الدفع)
+    expect((await sync(t, admin, { changes: [{ collection: 'ledger.suppliers', id: 's1', op: 'upsert', baseRev: 0, set: { id: 's1', name: 'مورد', openingBalance: 5000 } }] })).status).toBe(200);
     const r = await sync(t, admin, { changes: [
       pay('p1', { paymentNo: 1, direction: 'pay', amount: 0.1 + 0.2, _lastEditRole: 'admin', _lastEditBy: { u: 'admin' } }),
       pay('p2', { paymentNo: 2 }),                                                                  // من غير اتجاه (B-53)

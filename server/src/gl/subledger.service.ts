@@ -52,12 +52,12 @@ export class SubledgerService {
   }
 
   /**
-   * الجزء من الافتتاحي المرحَّل اللي مالوش مستند في البرنامج، لكل طرف وحساب — ده اللي بيتضاف على أرصدة المستندات في الذمم وحساب الطرف.
-   * السالب بيتساب (الافتتاحي أقل من المستندات القديمة): المستند المفتوح مابيختفيش من الذمم بسبب رقم في الافتتاحي.
+   * الجزء من الافتتاحي المرحَّل اللي مالوش مستند في البرنامج، لكل طرف وحساب — ده اللي بيتضاف على أرصدة المستندات في حساب الطرف. السالب = الطرف مدين لينا (دفعة مقدمة من قبل الافتتاحي).
+   * الافتتاحي اللي مش مغطّي المستندات القديمة بيتساب: المستند المفتوح مابيختفيش من الذمم بسبب رقم في الافتتاحي.
    */
   async postedOpenings(type: SubledgerType): Promise<{ partyId: string; name: string; keys: Map<string, Money> }[]> {
     if (!(await this.src.openingDate())) return [];
-    return (await this.positions(type, '9999-12-31')).map((p) => ({ partyId: p.partyId, name: p.name, keys: new Map([...p.keys].filter(([, x]) => x.opening.cmp('0') > 0).map(([k, x]) => [k, x.opening])) })).filter((p) => p.keys.size);
+    return (await this.positions(type, '9999-12-31')).map((p) => ({ partyId: p.partyId, name: p.name, keys: new Map([...p.keys].filter(([, x]) => !x.opening.isZero()).map(([k, x]) => [k, x.opening])) })).filter((p) => p.keys.size);
   }
 
   /** رصيد كل طرف في الأستاذ على حسابات المراقبة بتاعته، والسطور اللي من غير طرف */

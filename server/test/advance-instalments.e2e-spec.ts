@@ -11,8 +11,11 @@ describe('an advance deducted in instalments', () => {
   const code = (r: { status: number; body: J }) => [r.status, r.body.code];
   /** المستحق قبل السلفة، والسلفة المفتوحة، والخصم الافتراضي، والصافي، والباقي في الشهر */
   const four = async (month: string, id = 'w1') => { const r = await x.row(month, id); return [r.gross, r.advance, r.deduct, r.payable, r.left]; };
-  /** «علينا» في الذمم: للشخص، وعلى الأشخاص سلف */
-  const owed = async (id = 'w1') => { const r = (await x.get(`${G}/open-items?side=payable&asOf=2026-12-31`)).body; return [r.rows.filter((i: J) => i.partyId === id).map((i: J) => Number(i.amount)), Number(r.advances?.total ?? 0)]; };
+  /** الذمم: «علينا» للشخص، وفي «لنا» سلفته المفتوحة واللي زايد منها عن مستحقاته */
+  const owed = async (id = 'w1') => {
+    const of = async (side: string) => (await x.get(`${G}/open-items?side=${side}&asOf=2026-12-31`)).body.rows.filter((i: J) => i.partyId === id) as J[], lent = await of('receivable');
+    return [(await of('payable')).map((i) => Number(i.amount)), lent.reduce((a, i) => a + Number(i.advance), 0), lent.reduce((a, i) => a + Number(i.amount), 0)];
+  };
   const books = async (id = 'w1') => [await x.balance('2221', id), await x.balance('1241', id)];
   let advance = '', first = '', expense = '';
 
@@ -36,7 +39,7 @@ describe('an advance deducted in instalments', () => {
     for (const m of ['2026-01', '2026-02']) await x.accrue(m);
     // قيد الشهر: التكلفة والمستحق كاملين، والسلفة مفتوحة زي ما هي
     expect([await x.entry('labor-accrual', 'worker:w1:2026-01'), await books()]).toEqual([[['5121', 5000, 0, ''], ['2221', 0, 5000, 'w1']], [-10000, 2000]]);
-    expect(await owed()).toEqual([[8000], 0]);
+    expect(await owed()).toEqual([[8000], 2000, 0]);
     await x.settled();
   });
 
@@ -48,7 +51,7 @@ describe('an advance deducted in instalments', () => {
     expect(await x.entry('worker-payment', first)).toEqual([['2221', 5000, 0, 'w1'], ['1241', 0, 500, 'w1'], ['1211', 0, 4500, '']]);
     expect([before - (await x.available(x.cash)), await books()]).toEqual([4500, [-5000, 1500]]);
     expect([await four('2026-01'), await four('2026-02')]).toEqual([['0', '1500', '0', '0', '-1500'], ['5000', '1500', '1500', '3500', '3500']]);
-    expect(await owed()).toEqual([[3500], 0]);
+    expect(await owed()).toEqual([[3500], 1500, 0]);
     const line = (await x.sheet('2026-01')).log.rows.find((l: J) => l.id === first);
     expect([line.type, line.amount, line.deducted]).toEqual(['pay', '4500', '500']);
     await x.settled();
@@ -73,13 +76,13 @@ describe('an advance deducted in instalments', () => {
     const r = await many('2026-02', '2026-03-01', [w('w1', '3500')], { treasuryId: x.bank });
     expect([r.status, r.body.message, r.body.deducted]).toEqual([201, undefined, '1500']);
     expect(await x.entry('worker-payment', r.body.ids[0])).toEqual([['2221', 5000, 0, 'w1'], ['1241', 0, 1500, 'w1'], ['1213', 0, 3500, '']]);
-    expect([await books(), await four('2026-02'), await owed()]).toEqual([[0, 0], ['0', '0', '0', '0', '0'], [[], 0]]);
+    expect([await books(), await four('2026-02'), await owed()]).toEqual([[0, 0], ['0', '0', '0', '0', '0'], [[], 0, 0]]);
     await x.settled();
     // إلغاء القسط بيرجّع الاتنين: المستحق كامل، والسلفة اللي اتخصمت معاه
     const line = (await x.sheet('2026-02')).log.rows.find((l: J) => l.id === r.body.ids[0]);
     expect((await x.post(`${D}/pay/${line.id}/cancel`, { rev: line.rev, reason: 'اتسجّل على البنك غلط' })).status).toBe(200);
     expect(await x.entry('worker-payment-reversal', line.id)).toEqual([['2221', 0, 5000, 'w1'], ['1241', 1500, 0, 'w1'], ['1213', 3500, 0, '']]);
-    expect([await books(), await four('2026-02'), await owed()]).toEqual([[-5000, 1500], ['5000', '1500', '1500', '3500', '3500'], [[3500], 0]]);
+    expect([await books(), await four('2026-02'), await owed()]).toEqual([[-5000, 1500], ['5000', '1500', '1500', '3500', '3500'], [[3500], 1500, 0]]);
     await x.settled();
   });
 

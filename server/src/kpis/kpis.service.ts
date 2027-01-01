@@ -367,6 +367,7 @@ export class KpisService {
   /**
    * 11.5: تقرير المعدات — صف لكل معدة: الحالة، وأيام وساعات وسجلات التشغيل والوقود، وتكلفة التشغيل في الفترة (DEC-0140، والقديمة جنبها).
    * نفس جدول يوميات المعدات وقواعد K-15، فالإجمالي = اللوحة. فلتر المشروع زي الجدول: المعدات اللي اشتغلت في المشروع بس.
+   * والمستحق والمدفوع في الفترة والباقي لحد النهارده من المستحقات، بصلاحيتها (وإلا null)، ومن غير فلتر المشروع زي تقرير العمالة.
    */
   async equipmentReport(u: AuthUser, q: KpisQuery) {
     const { asOf, today } = await this.repo.clock();
@@ -377,8 +378,11 @@ export class KpisService {
       if (!c.project) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المشروع مش موجود أو خارج نطاقك' });
     }
     const proj = c.project ? String(c.project.name || '') : '';
-    const [list, grid] = await Promise.all([this.equipment.list(u, {}), this.equipment.dailyGrid(u, { from, to, project: proj })]);
-    const info = new Map((list.rows as J[]).map((e) => [e.id, e]));
+    const [list, grid, dues] = await Promise.all([
+      this.equipment.list(u, {}), this.equipment.dailyGrid(u, { from, to, project: proj }),
+      c.project ? Promise.resolve(null) : soft(() => this.dues.tables(u, [{ tab: 'equipment' }, { tab: 'equipment', from, to }], { noLog: true })),
+    ]);
+    const info = new Map((list.rows as J[]).map((e) => [e.id, e])), [life, per] = (dues ?? [null, null]).map((d) => new Map(((d?.rows ?? []) as J[]).map((r) => [r.id, r])));
     const rows = (grid.rows as J[]).map((g) => {
       const e = info.get(g.id) ?? {};
       const logs = (g.logs ?? []) as J[];
@@ -387,14 +391,16 @@ export class KpisService {
         records: g.records, days: g.days, dates: g.dates, hours: g.hours, workRecords: logs.filter((d) => (d.kind || 'work') === 'work').length, idleRecords: logs.filter((d) => d.kind && d.kind !== 'work').length,
         fuel: Math.round(logs.reduce((s, d) => s + (Number(d.fuelLiters) || 0), 0) * 100) / 100, cost: m2(g.cost), legacyCost: g.legacyCost,
         costPerHour: g.hours > 0 ? Money.of(m2(g.cost)).div(String(g.hours)).toFixed(2) : null,
+        due: dues ? m2(per.get(g.id)?.due ?? 0) : null, paid: dues ? m2(per.get(g.id)?.paid ?? 0) : null, balance: dues ? m2(life.get(g.id)?.bal ?? 0) : null,
       };
     });
     return {
-      asOf, today, filter: { from, to, projectId: c.project?.id || '', projectName: c.project?.name || '' }, idlePercent: grid.idlePercent, rows,
+      asOf, today, filter: { from, to, projectId: c.project?.id || '', projectName: c.project?.name || '' }, idlePercent: grid.idlePercent, can: { dues: !!dues }, rows,
       totals: {
         equipment: rows.length, total: (list.rows as J[]).length, outOfService: (list.rows as J[]).filter((e) => e.status === 'maintenance' || e.status === 'stopped').length,
         operated: rows.filter((r) => r.records > 0).length, records: rows.reduce((s, r) => s + r.records, 0), days: Math.round(rows.reduce((s, r) => s + r.days, 0) * 100) / 100,
         hours: grid.cards.hours, fuel: Math.round(rows.reduce((s, r) => s + r.fuel, 0) * 100) / 100, cost: m2(grid.cards.cost), legacyCost: grid.cards.legacyCost,
+        due: dues ? sum2(rows.map((r) => r.due)) : null, paid: dues ? sum2(rows.map((r) => r.paid)) : null, balance: dues ? sum2(rows.map((r) => r.balance)) : null,
       },
     };
   }

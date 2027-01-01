@@ -14,7 +14,7 @@ export interface CertRow {
   approval_request_id: string | null; cancel_reason: string | null; notes: string | null; rev: number; created_by: string;
 }
 export interface PaymentRow {
-  id: string; code: string; subcontractor_id: string; kind: 'pay' | 'retention'; pay_date: string; amount: string; method: string | null; treasury_id: string | null;
+  id: string; code: string; subcontractor_id: string; kind: 'pay' | 'retention' | 'refund'; /** فيها جزء مقدم فوق المستحق بموافقة */ advance: boolean; pay_date: string; amount: string; method: string | null; treasury_id: string | null;
   transfer_ref: string | null; cheque_bank: string | null; cheque_due: string | null; notes: string | null; status: string; cancel_reason: string | null; rev: number; created_by: string; project_id: string | null;
   bank_fee: string; /** تاريخ ارتداد الشيك (من قايمة الدفعات بس) */ bounced_on?: string | null;
 }

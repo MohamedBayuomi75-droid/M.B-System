@@ -315,7 +315,8 @@ export class PostingService implements OnModuleInit {
     const prUnposted = new Map<string, Money>();
     const wp = await this.repo.rows('workerPayments');
     simulate('worker-payment', upTo(wp), await this.repo.sourceIds('worker-payment', true), payKeys, prUnposted);
-    simulate('worker-payment-reversal', await this.repo.unreversedDocs('worker-payment', 'workerPayments', asOf), new Set(), payKeys, prUnposted);
+    simulate('worker-refund', upTo(wp), await this.repo.sourceIds('worker-refund', true), payKeys, prUnposted);
+    for (const t of ['worker-payment', 'worker-refund']) simulate(`${t}-reversal`, await this.repo.unreversedDocs(t, 'workerPayments', asOf), new Set(), payKeys, prUnposted);
     simulate('cheque-settlement', notices, new Set(), payKeys, prUnposted);
     simulate('expense-advance', upTo(await this.repo.rows('expenses')), await this.repo.sourceIds('expense-advance', true), payKeys, prUnposted);
     const start = od ? od.slice(0, 7) : firstMonth(c);

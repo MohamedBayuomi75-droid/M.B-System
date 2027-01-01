@@ -76,7 +76,8 @@ export class UpdateExtractDto {
 }
 export class CreateSubPaymentDto {
   @ApiProperty() @IsUUID() subcontractorId: string;
-  @ApiProperty({ enum: ['pay', 'retention'], description: 'سداد المستحق أو رد المحتجز' }) @IsIn(['pay', 'retention']) kind: 'pay' | 'retention';
+  @ApiProperty({ enum: ['pay', 'retention', 'refund'], description: 'سداد المستحق، أو رد المحتجز، أو استرداد فلوس من المقاول (نقدي أو بتحويل)' }) @IsIn(['pay', 'retention', 'refund']) kind: 'pay' | 'retention' | 'refund';
+  @ApiPropertyOptional({ description: 'موافقة صريحة إن الزيادة عن المستحق دفعة مقدمة للمقاول (kind = pay)' }) @IsOptional() @IsBoolean() advance?: boolean;
   @ApiProperty() @Matches(DATE) date: string;
   @ApiProperty({ example: '1000.000000' }) @IsMoneyString() amount: string;
   @ApiPropertyOptional({ description: 'المشروع اللي الدفعة تخصه (اختياري) — لازم يكون مشروع للمقاول عليه عقد' }) @IsOptional() @IsString() @Length(0, 200) projectId?: string;

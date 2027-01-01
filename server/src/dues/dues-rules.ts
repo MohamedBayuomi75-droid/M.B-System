@@ -67,6 +67,9 @@ export function isActualPayment(p: J): boolean {
   if (p.status === 'accrued') return false;
   return true;
 }
+/** فلوس رجعت من الشخص (استرداد سلفة، أو زيادة كان واخدها): متخزنة بالموجب، وبتتحسب بالسالب في كل أرقام المدفوع والسلفة */
+export const isRefund = (p: J): boolean => p?.type === 'refund';
+export const signedPay = (p: J): J => (isRefund(p) ? { ...p, amount: -toInt(p.amount) } : p);
 export const isBonusEntitlement = (p: J) => !!p && (String(p.type || '') === 'bonus' || String(p.type || '') === 'allowance');
 const isPenalty = (p: J) => p.type === 'penalty' || p.type === 'deduction';
 /** الصرف بتاع الشخص: العامل بـ workerId أو (personType عامل وpersonId) — paymentBelongsToWorker؛ والباقي بالنوع والمعرّف */
@@ -368,7 +371,7 @@ export function paymentsLog(c: Ctx, kind: PKind, F: string | undefined, T: strin
 export function logView(p: J) {
   const pen = p.type === 'penalty' || p.type === 'deduction', bonus = p.type === 'bonus' || p.type === 'allowance';
   const k = p.payKind || '';
-  const typeLabel = p.chequeBounced ? 'شيك مرتد' : pen ? 'خصم / جزاء' : bonus ? 'إضافة / مكافأة' : k === 'advance' ? 'سلفة' : k === 'salary' ? 'راتب' : k === 'salary_bonus' ? 'راتب مع إضافات' : k === 'daily' ? 'يومية' : 'دفع مستحق';
+  const typeLabel = p.chequeBounced ? 'شيك مرتد' : isRefund(p) ? 'استرداد' : pen ? 'خصم / جزاء' : bonus ? 'إضافة / مكافأة' : k === 'advance' ? 'سلفة' : k === 'salary' ? 'راتب' : k === 'salary_bonus' ? 'راتب مع إضافات' : k === 'daily' ? 'يومية' : 'دفع مستحق';
   const item = p.payCategory || p.reason || (p.type === 'penalty' ? 'خصم' : 'دفع مستحقات');
   const salary = pen ? 0 : p.salaryAmount != null && p.salaryAmount !== '' ? toInt(p.salaryAmount) : k === 'salary' || (p.payCategory === 'راتب' && !p.isExtra) ? toInt(p.amount) : 0;
   const extras = pen ? 0 : p.extrasAmount != null && p.extrasAmount !== '' ? toInt(p.extrasAmount) : p.isExtra || (k === 'salary_bonus' && p.payCategory !== 'راتب') ? toInt(p.amount) : 0;

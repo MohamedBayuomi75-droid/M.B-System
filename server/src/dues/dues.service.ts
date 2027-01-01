@@ -251,7 +251,7 @@ export class DuesService {
   }
 
   /**
-   * سلفة (صرف أو مصروف على الشخص) اتخصم منها في دفعة: ماتتلغيش ولا تقل عن اللي اتخصم — الدفعة دي بتتلغي الأول،
+   * سلفة (صرف أو مصروف على الشخص) اتخصم منها في دفعة أو رجّع منها: ماتتلغيش ولا تقل عن اللي اتخصم ورجع — الحركة دي بتتلغي الأول،
    * وإلا المستحق يبان مدفوع من سلفة مش موجودة. next: السجل بعد التعديل (من غيره = اتلغى).
    */
   async assertAdvanceFree(em: Em, coll: 'workerPayments' | 'expenses', id: string, next?: J): Promise<void> {
@@ -259,7 +259,7 @@ export class DuesService {
     const kind = (cur?.personType || cur?.personKind || 'worker') as PKind, p = cur && c.people[kind]?.find((x) => x.id === (cur.personId || cur.workerId));
     if (!p) return;
     const now = openAdvance(c, kind, p), then = openAdvance({ ...c, [list]: c[list].flatMap((x) => (x.id !== id ? [x] : next ? [next] : [])) }, kind, p);
-    if (then.isNegative() && then.cmp(now) < 0) throw new ConflictException({ statusCode: 409, code: 'ADVANCE_DEDUCTED', message: `السلفة دي اتخصم منها في صرف لـ «${p.name || ''}» — الغي الصرف اللي فيه الخصم الأول، وبعدها السلفة` });
+    if (then.isNegative() && then.cmp(now) < 0) throw new ConflictException({ statusCode: 409, code: 'ADVANCE_DEDUCTED', message: `السلفة دي «${p.name || ''}» رجّع منها أو اتخصم منها في صرف — الغي الاسترداد أو الصرف ده الأول، وبعدها السلفة` });
   }
 
   /** شيكات صرف ارتدّت: مستحقها لسه مفتوح؟ (إلغاء إشعار الارتداد بيرجّع الصرف ساري) */

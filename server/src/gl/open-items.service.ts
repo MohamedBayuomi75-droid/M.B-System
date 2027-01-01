@@ -1,186 +1,245 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { cairoTodayIso } from '../parties/parties.service';
 import { Money } from '../common/money';
-import { employeeRow, equipmentRow, isOpened, laborRow, supervisorStatement } from '../dues/dues-rules';
-import { statementF05 } from '../supplier-payments/payment-rules';
-import { DUES_COLLECTIONS, sharedDuesCtx } from './accruals';
+import { employeeEarned, lastMonth, monthAhead, monthLabel, monthSheet, openAdvance, paidUpTo } from '../dues/dues-month';
+import { Ctx, employeeRow, equipmentRow, isOpened, laborRow, PKind, supervisorStatement } from '../dues/dues-rules';
+import { toInt } from '../dailies/dailies-rules';
+import { supplierDue, supplierPrepaid } from '../supplier-payments/supplier-due';
+import { DUES_COLLECTIONS, monthEnd, sharedDuesCtx } from './accruals';
 import type { J } from './gl-rules';
-import { AssetPayablesService, OPENING_PAYABLE_DATE } from './asset-payables.service';
-import { bucketOf, fifo, summarize, type Bucket } from './open-items-rules';
-import { OpenItemsRepository, Rec } from './open-items.repository';
-import { SubledgerService, SubledgerType } from './subledger.service';
+import { AssetPayablesService } from './asset-payables.service';
+import { bucketOf, cover, settle, summarize, UNDATED, type Bucket } from './open-items-rules';
+import { OpenItemsRepository, Paid, Rec } from './open-items.repository';
+import { PartyPositions, positionBalance, SubledgerService } from './subledger.service';
 
 export type Side = 'receivable' | 'payable';
+/** فئات كل ناحية بترتيب شرايحها في الشاشة */
+const GROUPS = { receivable: ['clients', 'retention', 'advances', 'prepaid'], payable: ['suppliers', 'subs', 'assets', 'expenses', 'people', 'clientAdvances'] } as const;
+export type OpenGroup = (typeof GROUPS)[Side][number];
+/** كل قسم: صفحاته، والفئات اللي بتطلع منه في الناحيتين. تقارير المحاسبة بتشوف الكل، وغيرها كل واحد بيشوف قسمه بس */
+const SOURCES: Record<'clients' | 'suppliers' | 'subs' | 'assets' | 'expenses' | 'people', { pages: string[]; groups: OpenGroup[] }> = {
+  clients: { pages: ['clients.collections', 'clients.accounts'], groups: ['clients', 'retention', 'clientAdvances'] },
+  suppliers: { pages: ['ledger.payments', 'ledger.suppliers'], groups: ['suppliers', 'prepaid'] },
+  subs: { pages: ['subcontractors.home'], groups: ['subs', 'prepaid'] },
+  assets: { pages: ['gl.assets'], groups: ['assets'] },
+  expenses: { pages: ['expenses'], groups: ['expenses'] },
+  people: { pages: ['workerDues'], groups: ['people', 'advances'] },
+};
+type Source = keyof typeof SOURCES;
+const sourcesOf = (u: AuthUser): Source[] => {
+  const can = (pages: string[]) => pages.some((p) => hasPagePermission(u.permissions, p, 'view')), all = can(['gl.reports']);
+  return (Object.keys(SOURCES) as Source[]).filter((x) => all || can(SOURCES[x].pages));
+};
+/** الفئات اللي المستخدم بيشوفها في الناحية دي، ومن غير ولا فئة الناحية كلها ممنوعة */
+export function sideGroups(u: AuthUser, side: Side): OpenGroup[] {
+  const sources = sourcesOf(u), groups = GROUPS[side].filter((g) => sources.some((x) => SOURCES[x].groups.includes(g)));
+  if (!groups.length) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية على الذمم دي' });
+  return groups;
+}
+export const OPEN_ITEMS_PAGES = ['gl.reports', ...new Set(Object.values(SOURCES).flatMap((x) => x.pages))];
+
 export interface Action { type: string; [k: string]: string | null }
-interface Doc { kind: string; kindLabel: string; partyId: string; partyName: string; projectId: string | null; ref: string; date: string; dueDate: string | null; amount: string; action: Action; pending?: string; available?: string; parts?: { date: string; amount: string }[] }
+interface Doc {
+  group: OpenGroup; kind: string; kindLabel: string; partyId: string; partyName: string; partyCode: string; ref: string; date: string; dueDate: string | null; amount: string; action: Action;
+  /** مشروع المستند نفسه: عليه نطاق مشروعات المستخدم */ projectId: string | null;
+  /** للفلتر بس، لو المشروع مكتوب باسمه (فاتورة المورد وملف الشخص) */ project?: string;
+  /** محتجز ضمان أعمال: جوه الإجمالي، بس مش مستحق دلوقتي */ held?: boolean;
+  /** رصيد سلفة الشخص كله؛ و`amount` الزيادة عن مستحقاته بس */ advance?: string;
+  pending?: string; available?: string; parts?: { date: string; amount: string }[];
+}
 export interface OpenPart { bucket: Bucket; overdue: boolean; date: string; amount: string }
 /** parts: الشخص سطر واحد بإجمالي رصيده، وجواه أعمار الرصيد ده (الأقدم الأول) */
-export interface OpenRow extends Omit<Doc, 'parts'> { age: number; bucket: Bucket; overdue: boolean; parts?: OpenPart[] }
+export interface OpenRow extends Omit<Doc, 'parts' | 'held' | 'project'> { project: string | null; age: number; bucket: Bucket; overdue: boolean; parts?: OpenPart[] }
 
-const LABELS: Record<string, string> = { certificate: 'مستخلص عميل', supply: 'مستخلص توريد', revenue: 'فاتورة إيراد', bounced: 'شيك مرتد', supplier: 'فاتورة مورد', opening: 'رصيد افتتاحي', sub: 'مستخلص مقاول باطن',
-  expense: 'مصروف آجل', asset: 'شراء أصل ثابت', worker: 'مستحقات عامل', driver: 'مستحقات سواق', supervisor: 'مستحقات مشرف', employee: 'مرتب موظف', equipment: 'إيجار معدة' };
-/** تقارير المحاسبة بتشوف كل الذمم؛ وغيرها كل واحد بيشوف الجزء اللي صفحته عنده */
-const RECEIVABLE_PAGES = ['gl.reports', 'clients.collections', 'clients.accounts'];
-const PAYABLE_PAGES = { suppliers: ['ledger.payments', 'ledger.suppliers'], subs: ['subcontractors.home'], expenses: ['expenses'], assets: ['gl.assets'], dues: ['workerDues'] };
-export const OPEN_ITEMS_PAGES = [...RECEIVABLE_PAGES, ...Object.values(PAYABLE_PAGES).flat()];
-type PayablePart = keyof typeof PAYABLE_PAGES;
+const LABELS: Record<string, string> = { certificate: 'مستخلص عميل', supply: 'مستخلص توريد', revenue: 'فاتورة إيراد', bounced: 'شيك مرتد', supplier: 'فاتورة مورد', opening: 'رصيد افتتاحي', other: 'تسويات', sub: 'مستخلص مقاول باطن',
+  expense: 'مصروف آجل', asset: 'شراء أصل ثابت', worker: 'مستحقات عامل', driver: 'مستحقات سواق', supervisor: 'مستحقات مشرف', employee: 'مرتب موظف', equipment: 'إيجار معدة', retention: 'محتجز ضمان أعمال',
+  prepaid: 'دفعة مقدمة', materials: 'خامات زيادة عن المستحق', 'client-advance': 'دفعة مقدمة من عميل', 'client-credit': 'زيادة على الحساب', 'advance-missing': 'دفعة مقدمة متخصومة من غير تحصيل' };
+const LENT: Record<PKind, string> = { worker: 'سلفة عامل', driver: 'سلفة سواق', supervisor: 'سلفة مشرف', employee: 'سلفة موظف', equipment: 'زيادة لمعدة مؤجرة' };
+/** asOf: آخر يوم في الشهر، وكل الأرقام لحد عنده · ageAt: الأعمار بتقف عند النهارده لو الشهر لسه ماخلصش */
+interface At { asOf: string; upTo: string; ageAt: string; end?: string; month?: string; last?: string }
 const s = (v: unknown) => (v == null ? '' : String(v));
+const by = <T>(rows: T[], key: (r: T) => string) => { const m = new Map<string, T[]>(); for (const r of rows) (m.get(key(r)) ?? m.set(key(r), []).get(key(r))!).push(r); return m; };
+const project = (r: J) => (r.project_id as string | null) ?? null;
 
 /**
- * الذمم الموحّدة: قراءة وتجميع من نفس أرصدة الأقسام (من غير دفتر موازي).
- * «لينا»: مستخلصات العملاء والتوريد وفواتير الإيراد الآجلة. «علينا»: الموردين ومقاولي الباطن والمصاريف الآجلة والتزامات شراء الأصول والمستحقات.
- * الدفعات اللي على الحساب (من غير مستند) بتقفل الأقدم الأول.
+ * الذمم الموحّدة: قراءة وتجميع من نفس أرصدة الأقسام (من غير دفتر موازي)، وكل جهة ليها رقم واحد صافي، فمجموع الناحيتين = أرصدة الأستاذ:
+ * العملاء 1221 والمحتجز 1223 والمقدم منهم 2241، والموردين 2211، والمقاولين 2212 و2213، والأصول 2216، والمصروف الآجل، والأشخاص 222x بعد سلفهم 1241 و1242.
+ * اللي رصيده مقلوب (مورد أو مقاول أو شخص واخد زيادة، أو عميل دافع مقدم) بيظهر في الناحية التانية.
  */
 @Injectable()
 export class OpenItemsService {
   constructor(private readonly repo: OpenItemsRepository, private readonly subledger: SubledgerService, private readonly assetPayables: AssetPayablesService) {}
 
-  async summary(u: AuthUser, side: Side, asOfQ?: string) {
-    const can = (pages: string[]) => pages.some((p) => hasPagePermission(u.permissions, p, 'view')), all = can(['gl.reports']);
-    const parts = new Set((Object.keys(PAYABLE_PAGES) as PayablePart[]).filter((k) => all || can(PAYABLE_PAGES[k])));
-    if (side === 'receivable' ? !can(RECEIVABLE_PAGES) : !parts.size) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية على الذمم دي' });
-    const asOf = asOfQ || cairoTodayIso(), upTo = asOfQ || '9999-12-31';
-    const { docs, held, advances } = side === 'receivable' ? { ...(await this.receivable(upTo)), advances: [] } : await this.payable(parts, upTo, asOfQ);
-    const scoped = u.role !== 'admin' && u.projectScope;
-    const inScope = (p: string | null) => !scoped || (!!p && u.projectScope!.includes(p));
-    const rows: OpenRow[] = docs.filter((d) => inScope(d.projectId)).map(({ parts: list, ...d }) => {
-      const row = { ...d, ...bucketOf(asOf, d.date, d.dueDate) };
+  async summary(u: AuthUser, side: Side, q: { asOf?: string; month?: string } = {}) {
+    const groups = sideGroups(u, side), at = await this.at(q), { docs, projects } = await this.docs(u, sourcesOf(u).filter((x) => groups.some((g) => SOURCES[x].groups.includes(g))), at);
+    const mine = docs.filter((d) => groups.includes(d.group)), used = new Set<string>();
+    const aged = ({ held: _held, parts: list, ...d }: Doc): OpenRow => {
+      const named = d.project ?? d.projectId, key = named ? projects.key(named) : null, row = { ...d, project: key, ...bucketOf(at.ageAt, d.date, d.dueDate) };
+      if (key) used.add(key);
       if (!list) return row;
-      const aged = list.map((p) => { const { bucket, overdue } = bucketOf(asOf, p.date, null); return { bucket, overdue, date: p.date, amount: p.amount }; });
-      return { ...row, overdue: aged.some((p) => p.overdue), parts: aged };
-    }).sort((a, b) => b.age - a.age || a.partyName.localeCompare(b.partyName, 'ar'));
+      const parts = list.map((p) => { const { bucket, overdue } = bucketOf(at.ageAt, p.date, null); return { bucket, overdue, date: p.date, amount: p.amount }; });
+      return { ...row, overdue: parts.some((p) => p.overdue), parts };
+    };
+    const order = (a: OpenRow, b: OpenRow) => b.age - a.age || a.partyName.localeCompare(b.partyName, 'ar');
+    const rows = mine.filter((d) => !d.held).map(aged).sort(order), held = mine.filter((d) => d.held).map(aged).sort(order);
     // الإجماليات بالأعمار من أجزاء الرصيد نفسها، مش من سطر الشخص
     const lines = rows.flatMap((r) => r.parts ?? [r]);
-    const heldRows = held.filter((h) => inScope(h.projectId));
-    const ahead = scoped ? [] : advances;
-    return { side, asOf, rows, totals: summarize(lines), overdue: summarize(lines.filter((r) => r.overdue)).total, held: heldRows, heldTotal: Money.sum(heldRows.map((h) => h.amount)).toFixed(),
-      advances: { total: Money.sum(ahead).toFixed(), count: ahead.length } };
+    return { side, asOf: at.asOf, ...(at.month ? { month: at.month, last: at.last, label: monthLabel(at.month), ageAt: at.ageAt } : {}), groups, rows, totals: summarize(lines), overdue: summarize(lines.filter((r) => r.overdue)).total,
+      held, heldTotal: Money.sum(held.map((h) => h.amount)).toFixed(), projects: [...used].map((id) => ({ id, name: projects.name(id) })).sort((a, b) => a.name.localeCompare(b.name, 'ar')) };
   }
 
-  private async names(collection: string): Promise<Map<string, string>> { return new Map((await this.repo.rows(collection)).map((r) => [r.id, s(r.data.name)])); }
-
-  /** الرصيد الافتتاحي اللي مالوش مستند (بطاقة العميل، أو الافتتاحي المرحَّل ناقص المستندات القديمة): المستحق والمحتجز لكل طرف */
-  private async openings(type: SubledgerType, upTo: string) {
-    const [dueKey, heldKey] = type === 'customer' ? ['ar.control', 'ar.retention'] : ['ap.subcontractors', 'ap.retention'];
-    const all = await this.subledger.positions(type, upTo);
-    const of = (key: string) => all.map((p) => ({ partyId: p.partyId, partyName: p.name, projectId: null as string | null, amount: p.keys.get(key)?.opening ?? Money.zero() }))
-      .filter((p) => p.amount.cmp('0') > 0).map((p) => ({ ...p, amount: p.amount.toFixed() }));
-    return { due: of(dueKey), held: of(heldKey) };
+  /** شريط المركز: إجمالي لينا وعلينا لحد آخر الشهر (المحتجز جوه الإجمالي ومكتوب لوحده)، والصافي للي بيشوف كل الأقسام وكل المشروعات بس */
+  async standing(u: AuthUser, q: { month?: string } = {}) {
+    const sources = sourcesOf(u), at = await this.at({ month: q.month || 'last' }), { docs } = await this.docs(u, sources, at);
+    const total = (list: Doc[]) => Money.sum(list.map((d) => d.amount));
+    const side = (x: Side) => { const groups = GROUPS[x] as readonly OpenGroup[], mine = docs.filter((d) => groups.includes(d.group)); return sources.some((k) => SOURCES[k].groups.some((g) => groups.includes(g))) ? { all: total(mine), held: total(mine.filter((d) => d.held)) } : null; };
+    const show = (x: ReturnType<typeof side>) => x && { total: x.all.toFixed(), held: x.held.toFixed() }, ours = side('receivable'), owed = side('payable');
+    const whole = sources.length === Object.keys(SOURCES).length && !this.scoped(u);
+    return { month: at.month, last: at.last, label: monthLabel(at.month!), asOf: at.asOf, receivable: show(ours), payable: show(owed), net: whole ? ours!.all.minus(owed!.all).toFixed() : null };
   }
 
-  private async receivable(upTo: string) {
-    const [rows, free, retention, customers, openings] = await Promise.all([this.repo.receivables(upTo), this.repo.freeCollections(upTo), this.repo.clientRetention(upTo), this.names('clients.customers'), this.openings('customer', upTo)]);
-    const nameOf = (id: string) => customers.get(id) || id;
-    const byParty = new Map<string, Doc[]>();
-    for (const r of rows) {
-      const id = s(r.party_id), kind = s(r.kind);
-      const action: Action = { type: 'client-collection', customerId: id, certificateId: kind === 'certificate' ? s(r.doc_id) : null, revenueInvoiceId: kind === 'revenue' ? s(r.doc_id) : null };
-      (byParty.get(id) ?? byParty.set(id, []).get(id)!).push({ kind, kindLabel: LABELS[kind], partyId: id, partyName: nameOf(id), projectId: (r.project_id as string | null) ?? null, ref: s(r.code),
-        date: s(r.date), dueDate: (r.due_date as string | null) ?? null, amount: s(r.amount), action });
-    }
-    for (const o of openings.due) (byParty.get(o.partyId) ?? byParty.set(o.partyId, []).get(o.partyId)!).push({ kind: 'opening', kindLabel: LABELS.opening, partyId: o.partyId, partyName: o.partyName, projectId: null, ref: '—', date: '1900-01-01', dueDate: null,
-      amount: o.amount, action: { type: 'client-collection', customerId: o.partyId, certificateId: null, revenueInvoiceId: null } });
-    const credit = new Map(free.map((f) => [f.party_id, f.amount]));
-    const docs = [...byParty].flatMap(([id, list]) => fifo(list, credit.get(id) ?? '0').rows);
-    return { docs, held: [...retention.map((h) => ({ partyId: s(h.party_id), partyName: nameOf(s(h.party_id)), projectId: (h.project_id as string | null) ?? null, amount: Money.of(s(h.amount)).toFixed() })), ...openings.held] };
+  private scoped(u: AuthUser) { return u.role !== 'admin' && !!u.projectScope; }
+
+  private async at(q: { asOf?: string; month?: string }): Promise<At> {
+    const today = cairoTodayIso();
+    if (!q.month) { const end = q.asOf || undefined, asOf = end ?? today; return { asOf, upTo: end ?? '9999-12-31', ageAt: asOf, end }; }
+    const last = lastMonth({ opening: await this.repo.personOpening() }, today), month = q.month === 'last' ? last : q.month, ahead = monthAhead(month, last);
+    if (ahead) throw new BadRequestException({ statusCode: 400, code: 'MONTH_AHEAD', message: ahead });
+    const end = monthEnd(month);
+    return { asOf: end, upTo: end, ageAt: end < today ? end : today, end, month, last };
   }
 
-  private async payable(parts: Set<PayablePart>, upTo: string, asOf?: string) {
-    const [suppliers, subs, expenses, assets] = await Promise.all([parts.has('suppliers') ? this.suppliers(upTo) : [], parts.has('subs') ? this.subcontractors(upTo) : { docs: [], held: [] }, parts.has('expenses') ? this.repo.creditExpenses(upTo) : [], parts.has('assets') ? this.assetPayables.open(upTo) : []]);
-    const exp: Doc[] = expenses.map((r) => ({ kind: 'expense', kindLabel: LABELS.expense, partyId: s(r.doc_id), partyName: s(r.party_name) || s(r.description), projectId: (r.project_id as string | null) ?? null,
-      ref: s(r.code), date: s(r.date), dueDate: (r.due_date as string | null) ?? null, amount: Money.of(s(r.amount)).toFixed(), action: { type: 'expense-payment', expenseId: s(r.doc_id), rev: s(r.rev) } }));
-    // التزام شراء الأصل (2216) باسم المورد والأصل؛ السداد المنتظر الاعتماد مش مخصوم من المتبقي وبيظهر جنبه
-    const ast: Doc[] = assets.map((a) => ({ kind: 'asset', kindLabel: a.assetId ? LABELS.asset : 'شراء أصول — رصيد افتتاحي', partyId: a.supplierId, partyName: a.supplierName, projectId: a.projectId, ref: a.assetId ? `${a.assetCode} ${a.assetName}` : '—', date: a.assetId ? a.date : OPENING_PAYABLE_DATE,
-      dueDate: null, amount: a.remaining, pending: a.pending, available: a.available, action: { type: 'asset-payment', assetId: a.assetId, supplierId: a.assetId ? null : a.supplierId } }));
-    const people = parts.has('dues') ? await this.dues(asOf) : { docs: [], advances: [] };
-    return { docs: [...suppliers, ...subs.docs, ...exp, ...ast, ...people.docs], held: subs.held, advances: people.advances };
+  /** مستندات الأقسام دي في نطاق المستخدم، والمشروع بمعرّفه سواء مكتوب بيه أو باسمه */
+  private async docs(u: AuthUser, sources: Source[], at: At) {
+    const [lists, rows] = await Promise.all([Promise.all(sources.map((x) => this[x](at))), this.repo.rows('projects')]);
+    const scoped = this.scoped(u), names = new Map(rows.map((r) => [r.id, s(r.data.name).trim()])), ids = new Map([...names].map(([id, name]) => [name, id]));
+    return { docs: lists.flat().filter((d) => !scoped || (!!d.projectId && u.projectScope!.includes(d.projectId))),
+      projects: { key: (v: string) => (names.has(v) ? v : ids.get(v.trim()) ?? v), name: (id: string) => names.get(id) || id } };
   }
 
-  /** المورد: الإجمالي = رصيد كشف الحساب (F-05) بالظبط؛ المدفوع على فاتورة بيقفلها، والباقي (على الحساب ومرتجعات) الأقدم الأول */
-  private async suppliers(upTo: string): Promise<Doc[]> {
-    const [sups, invs, pays] = await Promise.all([this.repo.rows('ledger.suppliers'), this.repo.rows('ledger.invoices'), this.repo.rows('ledger.payments')]);
-    const of = (list: Rec[]) => { const m = new Map<string, J[]>(); for (const r of list) { const x: J = { ...r.data, id: r.id }; if (s(x.date) > upTo) continue; const k = s(r.data.supplierId); (m.get(k) ?? m.set(k, []).get(k)!).push(x); } return m; };
-    const inv = of(invs), pay = of(pays);
-    return sups.flatMap((sp) => {
-      const invoices = inv.get(sp.id) ?? [], payments = pay.get(sp.id) ?? [];
-      const closing = Money.of(statementF05({ ...sp.data, id: sp.id }, invoices, payments, '', upTo).closing);
-      if (closing.cmp('0') <= 0) return [];
-      const base = { partyId: sp.id, partyName: s(sp.data.name) || sp.id, kind: 'supplier', kindLabel: LABELS.supplier };
-      const docs: Doc[] = invoices.filter((i) => !i.isReturn && !i.cancelled).map((i) => {
-        // الشيك المرتد لحد التاريخ ده مش سداد: الفاتورة رجعت مفتوحة
-        const linked = payments.filter((p) => p.invoiceId === i.id && p.direction === 'pay' && !(p.chequeBounced && s(p.chequeBounced) <= upTo)).map((p) => Money.of(String(p.amount || 0)));
-        const returns = invoices.filter((r) => r.isReturn && r.linkedInvoiceId === i.id).map((r) => Money.of(String(r.netInvoice || 0)));
-        const open = Money.of(String(i.netInvoice ?? i.totalInvoice ?? 0)).minus(Money.sum([...linked, ...returns].map((x) => x.toFixed())));
-        return { ...base, projectId: null as string | null, ref: s(i.invoiceNo) || i.id, date: s(i.date), dueDate: s(i.dueDate) || null, amount: open.toFixed(), action: { type: 'supplier-payment', supplierId: sp.id, invoiceId: s(i.id) } };
-      }).filter((d) => Money.of(d.amount).cmp('0') > 0);
-      const opening = Money.of(String(sp.data.openingBalance || 0));
-      if (opening.cmp('0') > 0) docs.push({ ...base, kind: 'opening', kindLabel: LABELS.opening, projectId: null, ref: '—', date: '1900-01-01', dueDate: null, amount: opening.toFixed(), action: { type: 'supplier-payment', supplierId: sp.id, invoiceId: null } });
-      const gross = Money.sum(docs.map((d) => d.amount));
-      // فرق موجب بين كشف الحساب ومجموع المفتوح (تحصيل من المورد مثلاً) بيتعرض سطر لوحده
-      if (closing.cmp(gross.toFixed()) > 0) docs.push({ ...base, projectId: null, ref: 'تسويات', date: docs[0]?.date ?? '1900-01-01', dueDate: null, amount: closing.minus(gross).toFixed(), action: { type: 'supplier-payment', supplierId: sp.id, invoiceId: null } });
-      return fifo(docs, gross.cmp(closing.toFixed()) > 0 ? gross.minus(closing).toFixed() : '0').rows;
+  /** رصيد العميل أو المقاول على كل حساب (زي المطابقة بالظبط)، و`whole`: مبلغ منه مالوش مستند */
+  private party(p: PartyPositions) {
+    const at = (key: string) => { const x = p.keys.get(key); return { net: x ? positionBalance(x) : Money.zero(), opening: x?.opening ?? Money.zero() }; };
+    const base = { partyId: p.partyId, partyName: p.name, partyCode: p.code, projectId: null as string | null, dueDate: null };
+    const whole = (group: OpenGroup, kind: string, amount: Money, action: Action, ref = '—'): Doc[] => (amount.cmp('0') > 0 ? [{ ...base, group, kind, kindLabel: LABELS[kind], ref, date: UNDATED, amount: amount.toFixed(), action }] : []);
+    return { at, base, whole };
+  }
+
+  /** العميل: المستخلصات والفواتير المفتوحة بعد التحصيل اللي على الحساب، والمحتجز عنده، واللي دافعه مقدم (بيتخصم من مستخلصاته، فمابيقفلش فاتورة) */
+  private async clients({ upTo, ageAt }: At): Promise<Doc[]> {
+    const [open, retention, free, positions] = await Promise.all([this.repo.receivables(upTo), this.repo.clientRetention(upTo), this.repo.freeCollections(upTo), this.subledger.positions('customer', upTo)]);
+    const docsOf = by(open, (r) => s(r.party_id)), heldOf = by(retention, (r) => s(r.party_id)), freeOf = by(free, (r) => s(r.party_id));
+    return positions.flatMap((p) => {
+      const { at, base, whole } = this.party(p), id = p.partyId, due = at('ar.control'), held = at('ar.retention'), ahead = at('ar.advances').net;
+      const collect = (more: Record<string, string | null> = {}): Action => ({ type: 'client-collection', customerId: id, certificateId: null, revenueInvoiceId: null, ...more }), none: Action = { type: 'client-credit', customerId: id };
+      const docs = (docsOf.get(id) ?? []).map((r): Doc => { const kind = s(r.kind); return { ...base, group: 'clients', kind, kindLabel: LABELS[kind], projectId: project(r), ref: s(r.code), date: s(r.date), dueDate: (r.due_date as string | null) ?? null, amount: s(r.amount),
+        action: collect({ certificateId: kind === 'certificate' ? s(r.doc_id) : null, revenueInvoiceId: kind === 'revenue' ? s(r.doc_id) : null }) }; });
+      const held1 = (heldOf.get(id) ?? []).map((r): Doc => ({ ...base, group: 'retention', kind: 'retention', kindLabel: LABELS.retention, projectId: project(r), ref: s(r.code), date: s(r.date), amount: s(r.amount), action: { type: 'retention', customerId: id, certificateId: s(r.doc_id) } }));
+      const mine = settle([...docs, ...whole('clients', 'opening', due.opening, collect())], due.net), kept = settle([...held1, ...whole('retention', 'opening', held.opening, { type: 'retention', customerId: id })], held.net);
+      const paid = (kind: 'client-advance' | 'client-credit', amount: string): Doc[] => {
+        const c = cover((freeOf.get(id) ?? []).filter((f) => f.ahead === (kind === 'client-advance')).map((f): Doc => ({ ...base, group: 'clientAdvances', kind, kindLabel: LABELS[kind], projectId: f.project_id, ref: f.code, date: f.date, amount: f.amount, action: none })), amount);
+        return [...c.rows, ...whole('clientAdvances', 'opening', Money.of(c.rest), none)];
+      };
+      return [...mine.rows, ...whole('clients', 'other', Money.of(mine.rest), collect(), LABELS.other), ...[...kept.rows, ...whole('retention', 'other', Money.of(kept.rest), { type: 'retention', customerId: id }, LABELS.other)].map((d) => ({ ...d, held: true })),
+        ...whole('clients', 'advance-missing', ahead, collect({ method: 'دفعة مقدمة' })).map((d) => ({ ...d, date: ageAt })), ...paid('client-advance', ahead.neg().max0().toFixed()), ...paid('client-credit', mine.credit)];
     });
   }
 
-  private async subcontractors(upTo: string) {
-    const [certs, settled, parties, openings] = await Promise.all([this.repo.subCertificates(upTo), this.repo.subSettled(upTo), this.repo.subcontractors(), this.openings('subcontractor', upTo)]);
-    const name = new Map(parties.map((p) => [p.id, p.name])), done = new Map(settled.map((x) => [x.party_id, x]));
-    const opening = new Map(openings.due.map((o) => [o.partyId, o.amount])), openingHeld = new Map(openings.held.map((o) => [o.partyId, o.amount]));
-    const ids = [...new Set([...certs.map((c) => s(c.party_id)), ...opening.keys(), ...openingHeld.keys()])];
-    const docs: Doc[] = [], held: { partyId: string; partyName: string; projectId: string | null; amount: string }[] = [];
-    for (const id of ids) {
-      const mine = certs.filter((c) => s(c.party_id) === id);
-      const list: Doc[] = mine.map((c) => ({ kind: 'sub', kindLabel: LABELS.sub, partyId: id, partyName: name.get(id) ?? id, projectId: (c.project_id as string | null) ?? null, ref: s(c.code),
-        date: s(c.date), dueDate: null, amount: s(c.payable), action: { type: 'sub-payment', subcontractorId: id, projectId: (c.project_id as string | null) ?? null } }));
-      if (opening.has(id)) list.push({ kind: 'opening', kindLabel: LABELS.opening, partyId: id, partyName: name.get(id) ?? id, projectId: null, ref: '—', date: '1900-01-01', dueDate: null, amount: opening.get(id)!,
-        action: { type: 'sub-payment', subcontractorId: id, projectId: null } });
-      docs.push(...fifo(list, done.get(id)?.paid ?? '0').rows);
-      const retention = Money.sum(mine.map((c) => s(c.retention))).plus(openingHeld.get(id) ?? '0').minus(done.get(id)?.returned ?? '0');
-      if (retention.cmp('0') > 0) held.push({ partyId: id, partyName: name.get(id) ?? id, projectId: null, amount: retention.toFixed() });
-    }
-    return { docs, held };
+  /** المورد: نفس قاعدة نافذة الدفع (supplier-due.ts) — الإجمالي = رصيد كشف الحساب (F-05) بالظبط، والسالب دفعة مقدمة */
+  private async suppliers({ upTo }: At): Promise<Doc[]> {
+    const [sups, invs, pays] = await Promise.all([this.repo.rows('ledger.suppliers'), this.repo.rows('ledger.invoices'), this.repo.rows('ledger.payments')]);
+    const of = (list: Rec[]) => by(list.map((r): J => ({ ...r.data, id: r.id })), (r) => s(r.supplierId)), inv = of(invs), pay = of(pays);
+    return sups.flatMap((sp) => {
+      const invoices = inv.get(sp.id) ?? [], payments = pay.get(sp.id) ?? [], due = supplierDue({ ...sp.data, id: sp.id }, invoices, payments, upTo), at = new Map(invoices.map((i) => [s(i.id), s(i.project)]));
+      const base = { partyId: sp.id, partyName: s(sp.data.name) || sp.id, partyCode: s(sp.data.code), projectId: null };
+      const owed = due.docs.map((d): Doc => ({ ...base, group: 'suppliers', kind: d.kind, kindLabel: LABELS[d.kind], project: at.get(s(d.invoiceId)) || undefined, ref: d.ref, date: d.date, dueDate: d.dueDate, amount: d.amount, action: { type: 'supplier-payment', supplierId: sp.id, invoiceId: d.invoiceId } }));
+      const ahead = supplierPrepaid(payments, due.net.neg().max0().toFixed(), upTo).map((d): Doc => ({ ...base, group: 'prepaid', kind: d.kind, kindLabel: LABELS[d.kind], ref: d.ref, date: d.date, dueDate: null, amount: d.amount, action: { type: 'supplier-refund', supplierId: sp.id, paymentId: d.paymentId } }));
+      return [...owed, ...ahead];
+    });
+  }
+
+  /** المقاول: المستحق للصرف والمحتجز كل مستخلص لوحده. الرصيد السالب (افتتاحي أو دفعة مقدمة أو خامات زيادة) لينا عنده */
+  private async subs({ upTo }: At): Promise<Doc[]> {
+    const [certs, payments, positions] = await Promise.all([this.repo.subCertificates(upTo), this.repo.subPayments(upTo), this.subledger.positions('subcontractor', upTo)]);
+    const certsOf = by(certs, (c) => s(c.party_id)), paidOf = by<Paid>(payments, (p) => p.party_id);
+    return positions.flatMap((p) => {
+      const { at, base, whole } = this.party(p), id = p.partyId, due = at('ap.subcontractors'), held = at('ap.retention');
+      const pay = (type: 'sub-payment' | 'sub-retention', projectId: string | null): Action => ({ type, subcontractorId: id, projectId }), back = (paymentId: string | null): Action => ({ type: 'sub-refund', subcontractorId: id, paymentId });
+      const of = (amount: string, kind: 'sub' | 'retention') => (certsOf.get(id) ?? []).filter((c) => Money.of(s(c[amount])).cmp('0') > 0).map((c): Doc => ({ ...base, group: 'subs', kind, kindLabel: LABELS[kind], projectId: project(c), ref: s(c.code), date: s(c.date), amount: s(c[amount]), action: { ...pay(kind === 'sub' ? 'sub-payment' : 'sub-retention', project(c)), certificateId: s(c.doc_id) } }));
+      const mine = settle([...of('payable', 'sub'), ...whole('subs', 'opening', due.opening, pay('sub-payment', null))], due.net), kept = settle([...of('retention', 'retention'), ...whole('subs', 'opening', held.opening, pay('sub-retention', null))], held.net);
+      const ahead = cover((paidOf.get(id) ?? []).map((x): Doc => ({ ...base, group: 'prepaid', kind: 'prepaid', kindLabel: LABELS.prepaid, projectId: x.project_id, ref: x.code, date: x.date, amount: x.amount, action: back(x.id) })), mine.credit);
+      return [...mine.rows, ...whole('subs', 'other', Money.of(mine.rest), pay('sub-payment', null), LABELS.other), ...[...kept.rows, ...whole('subs', 'other', Money.of(kept.rest), pay('sub-retention', null), LABELS.other)].map((d) => ({ ...d, held: true })),
+        ...ahead.rows, ...whole('prepaid', due.opening.isNegative() ? 'opening' : 'materials', Money.of(ahead.rest), back(null))];
+    });
+  }
+
+  /** التزام شراء الأصل (2216) باسم المورد والأصل؛ السداد المنتظر الاعتماد مش مخصوم من المتبقي وبيظهر جنبه */
+  private async assets({ upTo }: At): Promise<Doc[]> {
+    return (await this.assetPayables.open(upTo)).map((a) => ({ group: 'assets', kind: 'asset', kindLabel: a.assetId ? LABELS.asset : 'شراء أصول — رصيد افتتاحي', partyId: a.supplierId, partyName: a.supplierName, partyCode: '', projectId: a.projectId, ref: a.assetId ? `${a.assetCode} ${a.assetName}` : '—',
+      date: a.assetId ? a.date : UNDATED, dueDate: null, amount: a.remaining, pending: a.pending, available: a.available, action: { type: 'asset-payment', assetId: a.assetId, supplierId: a.assetId ? null : a.supplierId } }));
+  }
+
+  private async expenses({ upTo }: At): Promise<Doc[]> {
+    return (await this.repo.creditExpenses(upTo)).map((r) => ({ group: 'expenses', kind: 'expense', kindLabel: LABELS.expense, partyId: s(r.doc_id), partyName: s(r.party_name) || s(r.description), partyCode: '', projectId: project(r),
+      ref: s(r.code), date: s(r.date), dueDate: (r.due_date as string | null) ?? null, amount: Money.of(s(r.amount)).toFixed(), action: { type: 'expense-payment', expenseId: s(r.doc_id), rev: s(r.rev) } }));
   }
 
   /**
    * المستحقات: رصيد كل شخص من نفس محرك شاشة المستحقات، سطر واحد لكل شخص. العمر: اللي استحق قبل 30/60/90 يوم ولسه ماتدفعش
-   * (المدفوع بيقفل الأقدم الأول)، فرصيد الشخص الواحد ممكن يتقسم على أكتر من شريحة (parts). اللي واخد أكتر من حقه بيتجمع لوحده في advances.
+   * (المدفوع بيقفل الأقدم الأول)، فرصيد الشخص الواحد ممكن يتقسم على أكتر من شريحة (parts).
+   * مع اختيار شهر: الرصيد هو «الباقي» في كشف مستحقات الشهر نفسه (الصرف محسوب على شهره)، واللي بيتحسب هنا أعماره بس.
+   * «لنا»: اللي عليه سلفة مفتوحة برصيدها، والمبلغ اللي بيتعدّ هو الزيادة عن مستحقاته بس (الباقي بيتخصم منها، ومخصوم فعلاً من «علينا»).
    */
-  private async dues(asOf?: string): Promise<{ docs: Doc[]; advances: string[] }> {
+  private async people({ ageAt, end, month, last }: At): Promise<Doc[]> {
     const [rows, settings, opening] = await Promise.all([Promise.all(DUES_COLLECTIONS.map(async (n) => [n, await this.repo.rows(n)] as const)).then((x) => Object.fromEntries(x)), this.repo.settingsDoc(), this.repo.personOpening()]);
     const c = sharedDuesCtx(rows, settings, opening);
-    const today = asOf || cairoTodayIso();
-    const back = (days: number) => new Date(Date.parse(today) - days * 86_400_000).toISOString().slice(0, 10);
-    const docs: Doc[] = [], advances: string[] = [];
+    const sheet = month && new Map(monthSheet(c, month, last!).rows.map((r) => [`${r.kind}:${r.id}`, r.left]));
+    const back = (days: number) => new Date(Date.parse(ageAt) - days * 86_400_000).toISOString().slice(0, 10);
+    const docs: Doc[] = [];
     for (const kind of ['worker', 'driver', 'supervisor', 'employee', 'equipment'] as const) {
       for (const p of c.people[kind]) {
         const figures = (to?: string) => {
           // رصيد أول المدة عمره من تاريخ القطع: قبله مابيتعدّش (السجلات القديمة مغطّاة بيه)
-          if (to && isOpened(c, undefined, asOf) && !isOpened(c, undefined, to)) return { earned: Money.zero(), bal: Money.zero() };
+          if (to && isOpened(c, undefined, end) && !isOpened(c, undefined, to)) return { earned: Money.zero(), bal: Money.zero() };
           if (kind === 'supervisor') { const st = supervisorStatement(c, p, undefined, to, true); return { earned: Money.of(st.ownDue).plus(st.ownOpening), bal: Money.of(st.ownBal) }; }
+          // الموظف من غير افتتاحي: جدول المستحقات بيعدّله مرتب شهر واحد، والشهور هنا بأعمارها
+          if (kind === 'employee' && month && !isOpened(c, undefined, to ?? end)) return { earned: employeeEarned(c, p, (to ?? end)!, month), bal: Money.zero() };
           const r = kind === 'employee' ? employeeRow(c, p, undefined, to) : kind === 'equipment' ? equipmentRow(c, p, undefined, to) : laborRow(c, kind, p, undefined, to);
           return { earned: Money.of(String(r.baseDue)).plus(String(r.extras)).plus(String(r.opening ?? '0')), bal: Money.of(String(r.bal)) };
         };
-        const now = figures(asOf);
-        if (now.bal.isNegative()) advances.push(now.bal.abs().toFixed());
-        if (now.bal.cmp('0') <= 0) continue;
-        const settled = now.earned.minus(now.bal);
+        const now = figures(end), bal = sheet ? Money.of(sheet.get(`${kind}:${p.id}`) ?? '0') : now.bal;
+        const base = { kind, partyId: p.id, partyName: s(p.name || p.typeLabel || p.code), partyCode: s(p.code), projectId: null, project: s(p.project) || undefined, ref: s(p.code) || '—', dueDate: null };
+        const lent = this.lent(c, kind, p, { ageAt, month: month ?? end?.slice(0, 7) }, bal.neg().max0());
+        if (lent) docs.push({ ...base, group: 'advances', kindLabel: LENT[kind], ...lent, action: { type: 'dues-refund', personType: kind, personId: p.id } });
+        if (bal.cmp('0') <= 0) continue;
+        const settled = now.earned.minus(bal);
         const parts: { date: string; amount: string }[] = [];
         let placed = Money.zero();
         // من الأقدم للأحدث: اللي استحق لحد التاريخ ده ناقص المسدَّد
         for (const days of [91, 61, 31, 0]) {
-          const at = days ? back(days) : today;
-          let open = days ? figures(at).earned.minus(settled) : now.bal;
-          if (open.cmp(now.bal.toFixed()) > 0) open = now.bal;
+          const day = days ? back(days) : ageAt;
+          let open = days ? figures(day).earned.minus(settled) : bal;
+          if (open.cmp(bal) > 0) open = bal;
           const part = open.minus(placed);
           if (part.cmp('0') <= 0) continue;
           placed = placed.plus(part);
-          parts.push({ date: at, amount: part.toFixed() });
+          parts.push({ date: day, amount: part.toFixed() });
         }
-        docs.push({ kind, kindLabel: LABELS[kind], partyId: p.id, partyName: s(p.name || p.typeLabel || p.code), projectId: null, ref: s(p.code) || '—', date: parts[0].date, dueDate: null, amount: now.bal.toFixed(), parts, action: { type: 'dues', personType: kind, personId: p.id } });
+        docs.push({ ...base, group: 'people', kindLabel: LABELS[kind], date: parts[0].date, amount: bal.toFixed(), parts, action: { type: 'dues', personType: kind, personId: p.id } });
       }
     }
-    return { docs, advances };
+    return docs;
+  }
+
+  /** سلفة الشخص المفتوحة والزيادة عن مستحقاته، وعمرها من أحدث صرف (القديم اتخصم الأول). null لو لا دي ولا دي */
+  private lent(c: Ctx, kind: PKind, p: J, at: { ageAt: string; month?: string }, over: Money): Pick<Doc, 'amount' | 'advance' | 'date' | 'parts'> | null {
+    const advance = openAdvance(c, kind, p, at.month).max0();
+    if (advance.isZero() && over.isZero()) return null;
+    const paid = paidUpTo(c, kind, p, at.month).map((x) => ({ date: s(x.date), dueDate: null, amount: Money.of(String(toInt(x.amount))).toFixed(), ahead: !!x.isAdvance }));
+    const from = (list: typeof paid, amount: string) => { const r = cover(list, amount); return [...(r.rest === Money.zero().toFixed() ? [] : [{ date: c.opening?.date ?? UNDATED, amount: r.rest }]), ...r.rows.reverse().map((x) => ({ date: x.date, amount: x.amount }))]; };
+    const parts = from(paid, over.toFixed());
+    return { amount: over.toFixed(), advance: advance.toFixed(), date: (parts[0] ?? from(paid.filter((x) => x.ahead), advance.toFixed())[0]).date, parts };
   }
 }

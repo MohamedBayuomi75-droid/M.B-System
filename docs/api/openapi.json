@@ -2470,6 +2470,10 @@
    },
    "CreatePaymentDto": {
     "properties": {
+     "advance": {
+      "description": "تأكيد إن الزيادة عن المستحق للمورد دفعة مقدمة على حسابه (من غيره OVER_BALANCE)",
+      "type": "boolean"
+     },
      "allocations": {
       "items": {
        "$ref": "#/components/schemas/AllocationDto"
@@ -2768,6 +2772,10 @@
    },
    "CreateSubPaymentDto": {
     "properties": {
+     "advance": {
+      "description": "موافقة صريحة إن الزيادة عن المستحق دفعة مقدمة للمقاول (kind = pay)",
+      "type": "boolean"
+     },
      "amount": {
       "example": "1000.000000",
       "type": "string"
@@ -2789,10 +2797,11 @@
       "type": "string"
      },
      "kind": {
-      "description": "سداد المستحق أو رد المحتجز",
+      "description": "سداد المستحق، أو رد المحتجز، أو استرداد فلوس من المقاول (نقدي أو بتحويل)",
       "enum": [
        "pay",
-       "retention"
+       "retention",
+       "refund"
       ],
       "type": "string"
      },
@@ -4337,6 +4346,8 @@
        "supplier-payment-reversal",
        "worker-payment",
        "worker-payment-reversal",
+       "worker-refund",
+       "worker-refund-reversal",
        "cost",
        "cost-reversal",
        "expense-advance",
@@ -5151,6 +5162,21 @@
     "required": [
      "mode",
      "approvers"
+    ],
+    "type": "object"
+   },
+   "LinkPaymentDto": {
+    "properties": {
+     "invoiceId": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "rev",
+     "invoiceId"
     ],
     "type": "object"
    },
@@ -6177,6 +6203,60 @@
      "id",
      "op",
      "baseRev"
+    ],
+    "type": "object"
+   },
+   "RefundDto": {
+    "properties": {
+     "amount": {
+      "description": "بالقرش (خانتين)",
+      "example": "500.00",
+      "type": "string"
+     },
+     "date": {
+      "description": "تاريخ دخول الفلوس",
+      "example": "2027-01-03",
+      "type": "string"
+     },
+     "method": {
+      "description": "نقدي أو تحويل بنكي (الشيك مرفوض). من غيره: حسب الخزنة المختارة",
+      "enum": [
+       "نقدي",
+       "تحويل بنكي",
+       "شيك"
+      ],
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "personId": {
+      "type": "string"
+     },
+     "personType": {
+      "enum": [
+       "worker",
+       "supervisor",
+       "driver",
+       "employee",
+       "equipment"
+      ],
+      "type": "string"
+     },
+     "reference": {
+      "description": "رقم التحويل أو الإيصال",
+      "type": "string"
+     },
+     "treasuryId": {
+      "description": "الخزنة / البنك اللي الفلوس دخلته — إلزامي لو فيه خزاين متعرّفة",
+      "type": "string"
+     }
+    },
+    "required": [
+     "personType",
+     "personId",
+     "date",
+     "amount"
     ],
     "type": "object"
    },
@@ -9261,6 +9341,10 @@
    },
    "UpdatePaymentDto": {
     "properties": {
+     "advance": {
+      "description": "تأكيد إن الزيادة عن المستحق للمورد دفعة مقدمة على حسابه (من غيره OVER_BALANCE)",
+      "type": "boolean"
+     },
      "amount": {
       "type": "string"
      },
@@ -17072,6 +17156,36 @@
     ]
    }
   },
+  "/api/v1/dues/refunds": {
+   "post": {
+    "operationId": "DuesController_refund",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RefundDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "استرداد فلوس من شخص (سلفة رجّعها، أو زيادة كان واخدها) نقدي أو بتحويل؛ أكتر من اللي عليه مرفوض — Idempotency-Key إلزامي",
+    "tags": [
+     "v1 dues"
+    ]
+   }
+  },
   "/api/v1/dues/supervisor-statement/{id}": {
    "get": {
     "operationId": "DuesController_statement",
@@ -22573,6 +22687,16 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "description": "شهر (أو last = آخر شهر مفتوح): الأرقام لحد آخر يوم فيه، ورقم الشخص زي كشف مستحقات الشهر بالظبط",
+      "in": "query",
+      "name": "month",
+      "required": false,
+      "schema": {
+       "example": "2026-12",
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -22586,6 +22710,37 @@
      }
     ],
     "summary": "الذمم المفتوحة (لينا / علينا) بأعمار الديون",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/open-items/standing": {
+   "get": {
+    "operationId": "OpenItemsController_standing",
+    "parameters": [
+     {
+      "description": "الإجمالي لحد آخر يوم في الشهر ده (من غيره أو last = آخر شهر مفتوح)",
+      "in": "query",
+      "name": "month",
+      "required": false,
+      "schema": {
+       "example": "2026-12",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "المركز الكلي: إجمالي لينا وعلينا والصافي، والشيكات اللي لسه ماتصرفتش، واللي مستني الاعتماد",
     "tags": [
      "v1 gl"
     ]
@@ -22928,6 +23083,59 @@
       }
      },
      {
+      "description": "السارية (الافتراضي)، أو شيكاتها اللي لسه ماتصرفتش (pending) أو المرتدة (bounced)، أو المستنية الاعتماد (waiting)، أو الملغية بسببها — المستني والملغي مابيتحسبوش في الإجمالي",
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "enum": [
+        "live",
+        "pending",
+        "bounced",
+        "waiting",
+        "cancelled"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "description": "نوع الجهة",
+      "in": "query",
+      "name": "partyType",
+      "required": false,
+      "schema": {
+       "enum": [
+        "customer",
+        "supplier",
+        "subcontractor",
+        "worker",
+        "driver",
+        "supervisor",
+        "employee",
+        "equipment"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "description": "رقم الخزنة أو البنك (والشيك على البنك اللي اتصرف فيه)",
+      "in": "query",
+      "name": "treasury",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "رقم المشروع: مشروع المستند، أو الفاتورة اللي اتدفعت، أو مشروع الشخص",
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
       "in": "query",
       "name": "method",
       "required": false,
@@ -22963,6 +23171,16 @@
       "name": "q",
       "required": false,
       "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "حركات طرف واحد: نوعه ورقمه",
+      "in": "query",
+      "name": "party",
+      "required": false,
+      "schema": {
+       "example": "supplier:sup_1",
        "type": "string"
       }
      },
@@ -23006,6 +23224,43 @@
      }
     ],
     "summary": "التحويلات الداخلية بين الخزائن والبنوك والعُهد (سندات TV)",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
+  "/api/v1/gl/payments-log/{type}/{id}": {
+   "get": {
+    "operationId": "PaymentsLogController_one",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "type",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "ورقة حركة واحدة: اللي اتدفعت فيه، وقيدها، ومرفقاتها، واللي المستخدم يقدر يعمله فيها",
     "tags": [
      "v1 gl"
     ]
@@ -30725,6 +30980,35 @@
     ]
    }
   },
+  "/api/v1/supplier-payments/due/{supplierId}": {
+   "get": {
+    "operationId": "SupplierPaymentsController_due",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "supplierId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "المستحق للمورد بعد الدفعات اللي على الحساب: الصافي، والفواتير المفتوحة الأقدم الأول (نفس رقم شاشة «علينا»)",
+    "tags": [
+     "v1 supplier-payments"
+    ]
+   }
+  },
   "/api/v1/supplier-payments/open-invoices": {
    "get": {
     "operationId": "SupplierPaymentsController_openInvoices",
@@ -30949,6 +31233,45 @@
      }
     ],
     "summary": "تحديد اتجاه دفعة غير مصنّفة (دفعة واحدة كل مرة، B-53)",
+    "tags": [
+     "v1 supplier-payments"
+    ]
+   }
+  },
+  "/api/v1/supplier-payments/{id}/invoice": {
+   "patch": {
+    "operationId": "SupplierPaymentsController_link",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LinkPaymentDto"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "ربط دفعة مسجّلة على الحساب بفاتورة لنفس المورد — من غير أي تغيير في قيدها المرحَّل",
     "tags": [
      "v1 supplier-payments"
     ]

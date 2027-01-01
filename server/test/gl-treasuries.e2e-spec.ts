@@ -13,7 +13,7 @@ describe('10.3 treasuries and banks', () => {
   const post = (path: string, body: Record<string, unknown> = {}, tok = admin) => t.http().post(path).set(bearer(tok)).set('Idempotency-Key', `tr-key-${++k}`).send(body);
   const get = async (path: string, tok = admin) => (await t.http().get(path).set(bearer(tok))).body;
   const code: Record<string, string> = {};
-  const pay = (b: Record<string, unknown> = {}) => post('/api/v1/supplier-payments', { supplierId: 's1', date: '2027-01-10', direction: 'pay', method: 'نقدي', amount: '100', general: true, ...b });
+  const pay = (b: Record<string, unknown> = {}) => post('/api/v1/supplier-payments', { supplierId: 's1', date: '2027-01-10', direction: 'pay', method: 'نقدي', amount: '100', general: true, advance: true, ...b });
   const due = (b: Record<string, unknown> = {}) => post('/api/v1/dues/pay', { mode: 'pay', personType: 'worker', personId: 'w1', date: '2027-01-10', payKind: 'daily', lines: [{ item: 'دفع يوميات', amount: '50' }], advance: true, ...b });
 
   beforeAll(async () => {

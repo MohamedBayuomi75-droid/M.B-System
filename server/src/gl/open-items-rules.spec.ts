@@ -1,4 +1,5 @@
-import { bucketOf, fifo, summarize } from './open-items-rules';
+import { Money } from '../common/money';
+import { bucketOf, cover, fifo, settle, summarize } from './open-items-rules';
 
 describe('الذمم: التخصيص بالأقدم وأعمار الديون', () => {
   const item = (date: string, amount: string, dueDate: string | null = null) => ({ date, dueDate, amount });
@@ -11,6 +12,24 @@ describe('الذمم: التخصيص بالأقدم وأعمار الديون', 
 
   it('الزيادة عن كل المستندات بترجع رصيد دائن', () => {
     expect(fifo([item('2027-01-01', '10')], '25')).toEqual({ rows: [], credit: '15.000000' });
+  });
+
+  it('مستندات الطرف بتوصل لرصيده بالظبط: الزيادة بتقفل الأقدم، والنقص ظاهر لوحده، والرصيد السالب فلوس للطرف التاني', () => {
+    const docs = [item('2027-02-01', '80'), item('2027-01-01', '100')];
+    const of = (net: string) => { const r = settle(docs, Money.of(net)); return [r.rows.map((x) => [x.date, x.amount]), r.rest, r.credit]; };
+    expect(of('180')).toEqual([[['2027-01-01', '100.000000'], ['2027-02-01', '80.000000']], '0.000000', '0.000000']);
+    expect(of('59.5')).toEqual([[['2027-02-01', '59.500000']], '0.000000', '0.000000']);
+    expect(of('200.25')).toEqual([[['2027-01-01', '100.000000'], ['2027-02-01', '80.000000']], '20.250000', '0.000000']);
+    expect([of('0'), of('-7.5')]).toEqual([[[], '0.000000', '0.000000'], [[], '0.000000', '7.500000']]);
+  });
+
+  it('الفلوس اللي لينا عند الطرف من أول الدفعات في الترتيب لحد ما تكمّل، واللي مالوش دفعة لوحده', () => {
+    const pays = [item('2027-03-06', '400'), item('2027-03-03', '900')];
+    const of = (amount: string) => { const r = cover(pays, amount); return [r.rows.map((x) => [x.date, x.amount]), r.rest]; };
+    expect(of('300')).toEqual([[['2027-03-06', '300.000000']], '0.000000']);
+    expect(of('500')).toEqual([[['2027-03-06', '400.000000'], ['2027-03-03', '100.000000']], '0.000000']);
+    expect(of('1300.5')).toEqual([[['2027-03-06', '400.000000'], ['2027-03-03', '900.000000']], '0.500000']);
+    expect(of('0')).toEqual([[], '0.000000']);
   });
 
   it('الشريحة من تاريخ الاستحقاق ولو مفيش فمن تاريخ المستند', () => {

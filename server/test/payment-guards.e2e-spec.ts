@@ -116,10 +116,10 @@ describe('payment guards and operational access', () => {
     expect((await get(`${G}/revenue/summary`, coll.token)).status).toBe(200);
     expect((await get('/api/v1/revenue-invoices', coll.token)).status).toBe(200);
     expect((await get(`${G}/open-items?side=receivable`, coll.token)).status).toBe(200);
-    expect((await get(`${G}/open-items?side=payable`, coll.token)).status).toBe(403);
+    expect((await get(`${G}/open-items?side=payable`, coll.token)).body.groups).toEqual(['clientAdvances']);
     const pay = await get(`${G}/open-items?side=payable`, supp.token);
     expect([pay.status, [...new Set(pay.body.rows.map((r: { kind: string }) => r.kind))]]).toEqual([200, ['opening']]);
-    expect((await get(`${G}/open-items?side=receivable`, supp.token)).status).toBe(403);
+    expect((await get(`${G}/open-items?side=receivable`, supp.token)).body.groups).toEqual(['prepaid']);
     const all = await get(`${G}/open-items?side=payable`);
     expect(all.body.rows.some((r: { kind: string }) => r.kind === 'worker')).toBe(true);
     for (const url of [`${G}/revenue/summary`, `${G}/open-items?side=payable`, `${G}/open-items?side=bad`, '/api/v1/revenue-invoices']) expect([url, (await get(url, none.token)).status]).toEqual([url, 403]);

@@ -1,6 +1,5 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth.types';
-import { memoResult } from '../common/coalesce';
 import { dmy } from '../common/date-only';
 import { Money } from '../common/money';
 import type { RecordChangeDto } from '../data/data.dto';
@@ -12,7 +11,7 @@ import { CHEQUE, TRANSFER } from '../gl/payment-lines';
 import { paymentTerms } from '../gl/payment-terms';
 import { PartyActiveService } from '../party-status/party-active.service';
 import { cairoTodayIso } from '../parties/parties.service';
-import { ADVANCE_ITEM, cancelledMoves, inBooks, lastMonth, maxDeduct, monthCards, monthLabel, MonthMove, monthMoves, monthRows, monthStart, nameOf, payableOf, plain } from './dues-month';
+import { ADVANCE_ITEM, cancelledMoves, inBooks, lastMonth, maxDeduct, monthAhead, monthLabel, MonthMove, monthSheet, monthStart, nameOf, payableOf, plain } from './dues-month';
 import { MonthQuery, PayManyDto } from './dues.dto';
 import { DuesRepository } from './dues.repository';
 import { DuesService, uid } from './dues.service';
@@ -29,14 +28,15 @@ export class DuesMonthService {
   constructor(private readonly dues: DuesService, private readonly data: DataService, private readonly repo: DuesRepository, private readonly gl: GlService, private readonly funds: FundsService, private readonly partyActive: PartyActiveService) {}
 
   private assertMonth(month: string, last: string) {
-    if (month > last) throw bad(`شهر ${monthLabel(month)} لسه ماجاش — آخر شهر ينفع هو ${monthLabel(last)}`, 'MONTH_AHEAD');
+    const ahead = monthAhead(month, last);
+    if (ahead) throw bad(ahead, 'MONTH_AHEAD');
   }
 
   async month(u: AuthUser, q: MonthQuery) {
     this.dues.assert(u, 'view');
     const c = await this.dues.ctx(), today = cairoTodayIso(), last = lastMonth(c, today), month = q.month || last;
     this.assertMonth(month, last);
-    const { rows, cards, moves } = memoResult(c, `month|${month}|${last}`, () => { const r = monthRows(c, month, last); return { rows: r, cards: monthCards(r), moves: monthMoves(c, month) }; });
+    const { rows, cards, moves } = monthSheet(c, month, last);
     const [stopped, treasuries, trashed] = await Promise.all([this.partyActive.stopped(), this.gl.treasuryNames(), this.repo.cancelledPayments()]);
     const reasons = new Map(trashed.map((x) => [x.id, x]));
     const gone = cancelledMoves(c, month, trashed);
@@ -55,7 +55,7 @@ export class DuesMonthService {
     return {
       month, label: monthLabel(month), last, today, openingDate: od, editable: inBooks(c, month), from: monthStart(c, month), to: monthEnd(month), payDate: od > today ? od : today,
       rows: rows.map((r) => ({ ...r, stopped: stopped.has(`${r.kind}:${r.id}`) })), cards,
-      log: { rows: log, total: plain(Money.sum(moves.filter((x) => x.src === 'pay' && (x.type === 'pay' || x.type === 'advance') && !x.bounced).map((x) => x.amount).concat('0'))) },
+      log: { rows: log, total: plain(Money.sum(moves.filter((x) => x.src === 'pay' && (x.type === 'pay' || x.type === 'advance' || x.type === 'refund') && !x.bounced).map((x) => x.amount).concat('0'))) },
     };
   }
 

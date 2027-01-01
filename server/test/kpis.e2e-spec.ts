@@ -48,6 +48,7 @@ describe('11.1 KPI engine', () => {
       up('equipment', 'e1', { code: 'EQ-001', name: 'لودر', status: 'working', dailyRate: 1000, dailyCost: 1000 }),
       up('equipment', 'e2', { code: 'EQ-002', name: 'هراس', status: 'maintenance', dailyRate: 500 }),
       up('equipmentDaily', 'ed1', { equipmentId: 'e1', date: shift(-1), project: 'مشروع الشروق', kind: 'work', hours: 8, days: 1 }),
+      up('workerPayments', 'pe1', { personType: 'equipment', personId: 'e1', workerId: '', type: 'pay', date: today, amount: 300 }),
       up('leaves', 'lv1', { personKind: 'worker', personId: 'w2', type: 'annual', status: 'pending', from: shift(3), to: shift(4) }),
       up('leaves', 'lv2', { personKind: 'worker', personId: 'w1', type: 'annual', status: 'approved', from: shift(-1), to: shift(1) }),
     ] })).status).toBe(200);
@@ -296,9 +297,19 @@ describe('11.1 KPI engine', () => {
     expect(e1).toMatchObject({ records: 1, days: 1, hours: 8, workRecords: 1, idleRecords: 0, outOfService: false, cost: Number((ed.rows as R[]).find((x) => x.id === 'e1')!.cost).toFixed(2) });
     expect(e1.costPerHour).toBe((Number(e1.cost) / 8).toFixed(2));
     expect(e2).toMatchObject({ records: 0, hours: 0, outOfService: true, costPerHour: null });
+    // المستحق والمدفوع في الفترة والباقي للنهارده = صفوف المستحقات (زي تقرير العمالة)
+    const per = (await get(`/api/v1/dues/table?tab=equipment&from=${FROM}&to=${TO}`)).rows as R[], life = (await get('/api/v1/dues/table?tab=equipment')).rows as R[];
+    expect(r.can).toEqual({ dues: true });
+    for (const id of ['e1', 'e2']) {
+      const x = (r.rows as R[]).find((y) => y.id === id)!, p = per.find((y) => y.id === id)!;
+      expect([x.due, x.paid, x.balance]).toEqual([Number(p.due).toFixed(2), Number(p.paid).toFixed(2), Number(life.find((y) => y.id === id)!.bal).toFixed(2)]);
+    }
+    expect([e1.due, e1.paid, e1.balance]).toEqual(['1000.00', '300.00', '700.00']);
+    expect([r.totals.due, r.totals.paid, r.totals.balance]).toEqual(['1000.00', '300.00', '700.00']);
     expect(Number(e1.cost)).toBeGreaterThan(0);
     const pa = await get(`/api/v1/reports/equipment${qs}&projectId=pA`), pc = await get(`/api/v1/reports/equipment${qs}&projectId=pC`);
     expect([pa.rows.map((x: R) => x.id), pc.rows.length, pa.totals.cost]).toEqual([['e1'], 0, (await kpis(`${qs}&projectId=pA`))['K-15'].values.cost]);
+    expect([pa.can.dues, pa.rows[0].paid, pa.totals.balance]).toEqual([false, null, null]); // المستحقات مش متقسمة بالمشروع
     expect((await raw('/api/v1/reports/equipment?projectId=nope')).status).toBe(404);
   });
 
@@ -311,7 +322,9 @@ describe('11.1 KPI engine', () => {
       expect([name, lr.status]).toEqual([name, canAtt || canDues ? 200 : 403]);
       if (lr.status === 200) expect(lr.body.can).toMatchObject({ attendance: canAtt, dues: canDues });
       const canEq = (await st('/api/v1/equipment')) === 200 && (await st('/api/v1/equipment/daily')) === 200;
-      expect([name, await st('/api/v1/reports/equipment')]).toEqual([name, canEq ? 200 : 403]);
+      const er = await raw('/api/v1/reports/equipment', u.token);
+      expect([name, er.status]).toEqual([name, canEq ? 200 : 403]);
+      if (er.status === 200) expect([name, er.body.can, er.body.totals.balance === null, er.body.rows.every((x: R) => (x.balance === null) === !canDues)]).toEqual([name, { dues: canDues }, !canDues, true]);
     }
   });
 

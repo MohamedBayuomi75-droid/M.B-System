@@ -79,14 +79,14 @@ describe('cheque cycle: notices, posting, statement', () => {
     ids.in2 = (await col({ amount: '40', collectionDate: '2027-02-13' })).body.id;
     ids.in3 = (await col({ amount: '25', collectionDate: '2027-02-14' })).body.id;
     expect((await col({ amount: '100', method: 'نقدي' })).status).toBe(201); // مش شيك
-    expect((await post('/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-01', direction: 'pay', method: 'شيك', amount: '300', general: true, treasuryId: bank, transferRef: 'CHQ-9001', chequeBank: 'بنك مصر', chequeDue: '2027-04-15' })).status).toBe(201);
-    expect((await post('/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-02', direction: 'pay', method: 'نقدي', amount: '77', general: true, treasuryId: bank })).status).toBe(201);
+    expect((await post('/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-01', direction: 'pay', method: 'شيك', amount: '300', general: true, advance: true, treasuryId: bank, transferRef: 'CHQ-9001', chequeBank: 'بنك مصر', chequeDue: '2027-04-15' })).status).toBe(201);
+    expect((await post('/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-02', direction: 'pay', method: 'نقدي', amount: '77', general: true, advance: true, treasuryId: bank })).status).toBe(201);
     // الشيك لازم له رقم، ومايتكررش لنفس الطرف
     expect((await col({ refNo: '' })).status).toBe(400);
     const dupId = (await col({ refNo: 'DUP-1', chequeBank: 'بنك مصر', chequeDue: '2027-06-01' })).body.id; expect(dupId).toBeTruthy();
     const d1 = await col({ refNo: 'DUP-1' }); expect([1, d1.status]).toEqual([1, 409]);
     expect((await t.http().post(`/api/v1/client-collections/${dupId}/cancel`).set(bearer(admin)).set('Idempotency-Key', 'chq-dup-cancel').send({ reason: 'اختبار تكرار الشيك' })).status).toBe(200);
-    const d2 = await post('/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-01', direction: 'pay', method: 'شيك', amount: '5', general: true, treasuryId: bank, transferRef: 'CHQ-9001' }); expect([2, d2.status]).toEqual([2, 409]);
+    const d2 = await post('/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-01', direction: 'pay', method: 'شيك', amount: '5', general: true, advance: true, treasuryId: bank, transferRef: 'CHQ-9001' }); expect([2, d2.status]).toEqual([2, 409]);
     ids.sup = (await t.ds.query(`SELECT id FROM legacy_records WHERE collection = 'ledger.payments' AND data->>'method' = 'شيك'`))[0].id;
     ids.sub1 = (await post(`${S}/payments`, { subcontractorId: ids.party, kind: 'pay', date: '2027-03-03', amount: '60', method: 'شيك', treasuryId: bank, transferRef: 'SC-1', chequeBank: 'بنك القاهرة', chequeDue: '2027-05-01' })).body.id;
     ids.sub2 = (await post(`${S}/payments`, { subcontractorId: ids.party, kind: 'pay', date: '2027-03-04', amount: '70', method: 'شيك', treasuryId: bank, transferRef: 'SC-2' })).body.id;
@@ -189,7 +189,7 @@ describe('cheque cycle: notices, posting, statement', () => {
     expect(await stored('subcontractor-payment-reversal', ids.sub2)).toEqual([`2212|0.000000|70.000000|${ids.party}`, `2214|70.000000|0.000000|${ids.party}`]);
   });
   it('alerts: a cheque past its due date is a danger alert linking to the cheques page; one far in the future is not', async () => {
-    expect((await post('/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-05', direction: 'pay', method: 'شيك', amount: '9', general: true, treasuryId: bank, transferRef: 'LATE-1', chequeBank: 'بنك مصر', chequeDue: '2020-01-01' })).status).toBe(201);
+    expect((await post('/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-05', direction: 'pay', method: 'شيك', amount: '9', general: true, advance: true, treasuryId: bank, transferRef: 'LATE-1', chequeBank: 'بنك مصر', chequeDue: '2020-01-01' })).status).toBe(201);
     const a = await get('/api/v1/alerts');
     const rows = (a.rows as { rule: string; level: string; subject: string; link: { path: string; query: object } }[]).filter((x) => x.rule === 'cheque-due');
     expect(rows.map((x) => [x.level, x.subject.includes('LATE-1'), x.link])).toEqual([['danger', true, { path: '/accounting/treasury', query: { tab: 'cheques' } }]]);
@@ -197,7 +197,7 @@ describe('cheque cycle: notices, posting, statement', () => {
   });
   it('transfers panel: bank-transfer receipts and payments only (read-only), 403 without the page', async () => {
     // التحويلات البنكية: لوحة للقراءة بس (واردة وصادرة) — الشيك والنقدي مايظهروش، والصلاحية 403
-    expect((await post('/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-05', direction: 'pay', method: 'تحويل بنكي', amount: '123', general: true, treasuryId: bank, transferRef: 'TRF-1' })).status).toBe(201);
+    expect((await post('/api/v1/supplier-payments', { supplierId: 's1', date: '2027-03-05', direction: 'pay', method: 'تحويل بنكي', amount: '123', general: true, advance: true, treasuryId: bank, transferRef: 'TRF-1' })).status).toBe(201);
     expect((await col({ amount: '210', method: 'تحويل بنكي', refNo: 'TRF-IN-1', collectionDate: '2027-02-15' })).status).toBe(201);
     const trf = await get(`${C}/transfers`, acc.token);
     expect(trf.rows.map((r: { direction: string; amount: string; ref: string }) => [r.direction, r.amount, r.ref]).sort()).toEqual([['in', '210.000000', 'TRF-IN-1'], ['out', '123.000000', 'TRF-1']]);

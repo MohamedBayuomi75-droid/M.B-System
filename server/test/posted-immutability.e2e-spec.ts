@@ -53,7 +53,7 @@ describe('posted documents are immutable; correction is cancel + reversal', () =
       expect((await post('/api/v1/approvals/config/document-types', { code: c, name: n, module: 'gl.journals' })).status).toBe(201);
       expect((await post('/api/v1/approvals/config/workflows', { documentType: c, levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: fm.id }] }] })).status).toBe(201);
     }
-    const pay = await post('/api/v1/supplier-payments', { supplierId: 's1', date: '2027-01-08', direction: 'pay', method: 'نقدي', amount: '300.5', general: true, treasuryId: cash });
+    const pay = await post('/api/v1/supplier-payments', { supplierId: 's1', date: '2027-01-08', direction: 'pay', method: 'نقدي', amount: '300.5', general: true, advance: true, treasuryId: cash });
     expect(pay.status).toBe(201); ids.pay = pay.body.id;
     const due = await post('/api/v1/dues/pay', { mode: 'pay', personType: 'worker', personId: 'w1', date: '2027-01-10', payKind: 'daily', lines: [{ item: 'دفع يوميات', amount: '100' }], advance: true, treasuryId: cash });
     expect(due.status).toBe(201); ids.due = due.body.ids[0];

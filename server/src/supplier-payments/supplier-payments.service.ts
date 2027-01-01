@@ -16,8 +16,9 @@ import type { DocChangeDto, RecordChangeDto } from '../data/data.dto';
 import { DataService } from '../data/data.service';
 import { NumberingService } from '../numbering/numbering.service';
 import { Inv, paidByInvoice, returnedByInvoice, Supplier } from '../supplier-invoices/invoice-rules';
-import { CancelPaymentDto, ClassifyPaymentDto, CreatePaymentDto, ListPaymentsQuery, StatementQuery, UpdatePaymentDto } from './supplier-payments.dto';
+import { CancelPaymentDto, ClassifyPaymentDto, CreatePaymentDto, LinkPaymentDto, ListPaymentsQuery, StatementQuery, UpdatePaymentDto } from './supplier-payments.dto';
 import { balanceDiff, directionOf, filterPayments, Pay, statementF05 } from './payment-rules';
+import { supplierDue } from './supplier-due';
 
 const COLL = 'ledger.payments';
 const s = (v: unknown) => (v == null ? '' : String(v));
@@ -29,6 +30,13 @@ function jsonNumber(x: Money): number {
   return Number(t);
 }
 const amt = (v: unknown) => Money.fromNumberUnsafe(Number(v) || 0);
+const egp = (v: Money) => `${Number(v.toFixed(2)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م`;
+/** اللي هيخرج للمورد أكتر من المستحق له: مابيتسجّلش غير بتأكيد إنه دفعة مقدمة (زي سلفة الموظفين) */
+function overBalance(name: string, net: Money, amount: Money): ConflictException {
+  const owed = net.max0(), excess = amount.minus(owed);
+  return new ConflictException({ statusCode: 409, code: 'OVER_BALANCE', owed: owed.toFixed(), excess: excess.toFixed(),
+    message: `المبلغ ${egp(amount)} أكبر من المستحق لـ «${name}» (${egp(owed)}) — الزيادة ${egp(excess)} لازم تتأكد إنها دفعة مقدمة على حسابه` });
+}
 
 /**
  * دفعات الموردين والتخصيص والرصيد (7.3.4، DEC-0113).
@@ -87,6 +95,43 @@ export class SupplierPaymentsService {
     const batch = r.data.batchId ? pays.filter((x) => x.data.batchId === r.data.batchId) : [r];
     const events = await this.ds.query(`SELECT event_type AS type, idempotency_key AS key FROM integration_events WHERE aggregate_type = 'supplier-payment' AND aggregate_id = $1 ORDER BY seq`, [s(r.data.batchId) || id]);
     return { ...this.view({ ...r.data, id }, r.rev, sm, im), batch: batch.map((x) => this.view({ ...x.data, id: x.id }, x.rev, sm, im)), events };
+  }
+
+  /** المستحق للمورد دلوقتي بعد الدفعات اللي على الحساب (قاعدة شاشة «علينا»): الصافي، والفواتير المفتوحة الأقدم الأول */
+  async due(u: AuthUser, supplierId: string) {
+    this.assert(u, 'view');
+    const { name, net, onAccount, docs } = await this.owed(supplierId);
+    return { supplierId, name, net: net.toFixed(), onAccount: onAccount.toFixed(), docs };
+  }
+  private async owed(supplierId: string, em?: EntityManager, exceptPaymentId?: string) {
+    const at = em && { manager: em };
+    const [sups, invs, pays] = await Promise.all([this.all('ledger.suppliers', at), this.all('ledger.invoices', at), this.all(COLL, at)]);
+    const sp = sups.find((x) => x.id === supplierId);
+    if (!sp) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'المورد غير موجود' });
+    const of = (xs: Rec[]) => xs.filter((x) => x.data.supplierId === supplierId && x.id !== exceptPaymentId).map((x) => ({ ...x.data, id: x.id }));
+    return { name: s(sp.data.name), ...supplierDue({ ...sp.data, id: sp.id }, of(invs), of(pays)) };
+  }
+  /** الحفظ من مسار المزامنة: بعد الطلب كله، مايبقاش فيه مورد واخد أكتر من حقه بسبب دفعة في الطلب ده (المقدمة ليها نافذتها) */
+  async assertWithinDue(em: EntityManager, writes: { collection: string; id: string; before: Record<string, unknown> | null; after: Record<string, unknown> }[]): Promise<void> {
+    const pays = writes.filter((w) => w.collection === COLL && w.after.direction === 'pay');
+    for (const supplierId of new Set(pays.map((w) => s(w.after.supplierId)))) {
+      const [sups, invs, old] = await Promise.all(['ledger.suppliers', 'ledger.invoices', COLL].map((c) => this.all(c, { manager: em })));
+      const state = (coll: string, rows: Rec[], after: boolean) => {
+        const m = new Map(rows.map((r) => [r.id, r.data]));
+        if (after) for (const w of writes) if (w.collection === coll) m.set(w.id, w.after);
+        return [...m].map(([id, data]) => ({ ...data, id }) as Pay);
+      };
+      const net = (after: boolean) => {
+        const sp = state('ledger.suppliers', sups, after).find((x) => x.id === supplierId);
+        const of = (coll: string, rows: Rec[]) => state(coll, rows, after).filter((x) => x.supplierId === supplierId);
+        return { name: s(sp?.name), net: Money.of(statementF05({ ...sp, id: supplierId }, of('ledger.invoices', invs), of(COLL, old)).closing) };
+      };
+      const now = net(true), was = net(false).net;
+      if (now.net.isNegative() && now.net.cmp(was) < 0) {
+        const added = Money.sum(pays.filter((w) => w.after.supplierId === supplierId).map((w) => amt(w.after.amount).minus(w.before?.supplierId === supplierId && w.before.direction === 'pay' ? amt(w.before.amount) : amt(0)).toFixed()));
+        throw overBalance(now.name, now.net.plus(added), added);
+      }
+    }
   }
 
   /** الفواتير اللي ليها باقي للمورد (نفس قايمة النافذة: مش مرتجع، مش ملغية، الباقي > 0.009، الأحدث الأول) */
@@ -156,6 +201,10 @@ export class SupplierPaymentsService {
             if (Money.of(a.amount).cmp(remaining) > 0) throw new BadRequestException({ statusCode: 400, code: 'OVER_INVOICE_REMAINING', message: `المبلغ أكبر من باقي الفاتورة ${s(inv.data.invoiceNo)} (B-72)` });
           }
         }
+        if (dto.direction === 'pay' && !dto.advance) {
+          const { name, net } = await this.owed(dto.supplierId, qr.manager);
+          if (total.cmp(net.max0()) > 0) throw overBalance(name, net, total);
+        }
         const year = dto.date.slice(0, 4);
         pv = `PV-${year}-${String(await this.numbering.issue(qr.manager, `supplier-payment:${year}`, 'supplier-payment', batchId, u.id)).padStart(5, '0')}`;
         const st = await this.doc('settings', qr);
@@ -198,6 +247,12 @@ export class SupplierPaymentsService {
           const returned = returnedByInvoice(invs.map((i) => i.data));
           if (total.cmp(amt(inv.data.netInvoice).minus(amt(returned.get(inv.id) ?? 0)).minus(amt(paid.get(inv.id) ?? 0))) > 0) throw new BadRequestException({ statusCode: 400, code: 'OVER_INVOICE_REMAINING', message: `المبلغ أكبر من باقي الفاتورة ${s(inv.data.invoiceNo)} (B-72)` });
         }
+        // تعديل بيزوّد اللي خارج للمورد: نفس سقف الدفعة الجديدة (المستحق من غير الدفعة دي)
+        const had = cur.data.direction === 'pay' && cur.data.supplierId === dto.supplierId ? amt(cur.data.amount) : amt(0);
+        if (dto.direction === 'pay' && !dto.advance && total.cmp(had) > 0) {
+          const { name, net } = await this.owed(dto.supplierId, qr.manager, id);
+          if (total.cmp(net.max0()) > 0) throw overBalance(name, net, total);
+        }
         // التعديل: الزيادة بس هي اللي محتاجة رصيد (القديم محسوب في الملتزم)
         if (dto.direction === 'pay' && (dto.method ?? s(cur.data.method)) !== 'شيك') {
           const more = total.minus(cur.data.direction === 'pay' && s(cur.data.method) !== 'شيك' ? amt(cur.data.amount) : amt(0));
@@ -217,6 +272,27 @@ export class SupplierPaymentsService {
         const c = res.conflicts[0];
         if (c || res.applied.some((a) => a.id === id && a.overwrote?.length)) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'الدفعة اتعدّلت من مستخدم تاني — حدّث الصفحة' });
       },
+    });
+    return this.get(u, id);
+  }
+
+  /** ربط دفعة مسجّلة على الحساب بفاتورة: الفاتورة بتتقفل بيها، والمستحق للمورد وقيد الدفعة المرحَّل ما بيتغيّروش (الاتنين على نفس الحساب) */
+  async link(u: AuthUser, id: string, dto: LinkPaymentDto) {
+    this.assert(u, 'edit');
+    await this.data.sync(u, { changes: [] }, {
+      posted: { relabel: true },
+      before: async (qr) => {
+        const [pays, invs] = await Promise.all([this.all(COLL, qr), this.all('ledger.invoices', qr)]), cur = pays.find((p) => p.id === id);
+        if (!cur) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'الدفعة غير موجودة' });
+        if (cur.rev !== dto.rev) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'الدفعة اتعدّلت من مستخدم تاني — حدّث الصفحة' });
+        if (directionOf(cur.data) !== 'pay' || cur.data.invoiceId || cur.data.chequeBounced) throw new ConflictException({ statusCode: 409, code: 'NOT_ON_ACCOUNT', message: 'الربط لدفعة سارية مسجّلة على حساب المورد بس' });
+        const inv = invs.find((i) => i.id === dto.invoiceId);
+        if (!inv || inv.data.supplierId !== cur.data.supplierId || inv.data.isReturn || inv.data.cancelled) throw new BadRequestException({ statusCode: 400, code: 'BAD_INVOICE', message: 'الفاتورة لازم تكون لنفس المورد، ومش مرتجع، ومش ملغية' });
+        const left = amt(inv.data.netInvoice).minus(amt(returnedByInvoice(invs.map((i) => i.data)).get(inv.id) ?? 0)).minus(amt(paidByInvoice(pays.map((p) => p.data)).get(inv.id) ?? 0));
+        if (amt(cur.data.amount).cmp(left) > 0) throw new BadRequestException({ statusCode: 400, code: 'OVER_INVOICE_REMAINING', message: `الدفعة ${egp(amt(cur.data.amount))} أكبر من باقي الفاتورة ${s(inv.data.invoiceNo)} (${egp(left)})` });
+        return [{ collection: COLL, id, op: 'upsert', baseRev: dto.rev, set: { invoiceId: inv.id } } as RecordChangeDto];
+      },
+      after: async (_qr, res) => { if (res.conflicts.length) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'الدفعة اتعدّلت من مستخدم تاني — حدّث الصفحة' }); },
     });
     return this.get(u, id);
   }

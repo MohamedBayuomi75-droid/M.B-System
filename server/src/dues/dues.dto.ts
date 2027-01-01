@@ -45,6 +45,16 @@ export class PayManyDto {
   @ApiPropertyOptional({ description: 'موافقة على تسجيل الزيادة عن الباقي سلفة (DEC-0132)' }) @IsOptional() @IsBoolean() advance?: boolean;
   @ApiProperty({ type: [PayManyItemDto] }) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => PayManyItemDto) items: PayManyItemDto[];
 }
+export class RefundDto {
+  @ApiProperty({ enum: KINDS }) @IsIn(KINDS) personType: (typeof KINDS)[number];
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(80) personId: string;
+  @ApiProperty({ example: '2027-01-03', description: 'تاريخ دخول الفلوس' }) @Matches(DAY) date: string;
+  @ApiProperty({ example: '500.00', description: 'بالقرش (خانتين)' }) @IsMoneyString({ maxScale: 2 }) amount: string;
+  @ApiPropertyOptional({ description: 'الخزنة / البنك اللي الفلوس دخلته — إلزامي لو فيه خزاين متعرّفة' }) @IsOptional() @IsString() @MaxLength(80) treasuryId?: string;
+  @ApiPropertyOptional({ enum: METHODS, description: 'نقدي أو تحويل بنكي (الشيك مرفوض). من غيره: حسب الخزنة المختارة' }) @IsOptional() @IsIn(METHODS) method?: (typeof METHODS)[number];
+  @ApiPropertyOptional({ description: 'رقم التحويل أو الإيصال' }) @IsOptional() @IsString() @MaxLength(120) reference?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) notes?: string;
+}
 export class PayLineDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) item?: string;
   @ApiProperty({ description: 'المبلغ (نص أو رقم زي خانة النافذة)' }) @IsString() @MaxLength(30) amount: string;

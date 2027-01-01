@@ -25,7 +25,7 @@ export class DuesRepository {
     return this.ds.query(`SELECT r.id, r.data, e.reason, e.at FROM legacy_records r JOIN LATERAL (
         SELECT payload->>'reason' AS reason, to_char(occurred_at AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD') AS at FROM integration_events
         WHERE aggregate_type = 'payment' AND aggregate_id = r.id AND event_type = 'payment.cancelled' ORDER BY seq DESC LIMIT 1) e ON true
-      WHERE r.collection = 'workerPayments' AND r.deleted_at IS NOT NULL AND coalesce(r.data->>'type', 'pay') = 'pay'`);
+      WHERE r.collection = 'workerPayments' AND r.deleted_at IS NOT NULL AND coalesce(r.data->>'type', 'pay') IN ('pay', 'refund')`);
   }
   async fileCounts(collection: string, ids: string[]): Promise<Map<string, number>> {
     if (!ids.length) return new Map();

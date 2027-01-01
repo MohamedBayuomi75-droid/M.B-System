@@ -6,5 +6,5 @@ import { DocumentsController } from './documents.controller';
 import { DocumentsService } from './documents.service';
 import { FolderSource } from './folder-source';
 
-@Module({ controllers: [AttachmentsController, DocumentsController], providers: [AttachmentsService, DocumentOwners, FolderSource, DocumentsService], exports: [DocumentsService] })
+@Module({ controllers: [AttachmentsController, DocumentsController], providers: [AttachmentsService, DocumentOwners, FolderSource, DocumentsService], exports: [DocumentsService, DocumentOwners] })
 export class FilesModule {}

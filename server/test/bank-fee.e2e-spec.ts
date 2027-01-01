@@ -103,8 +103,8 @@ describe('bank fee on a transfer, whoever is paid', () => {
   });
 
   it('the bank must cover the amount and its fee together', async () => {
-    // دفعة على الحساب بتسيب في البنك قد المبلغ بالظبط
-    await ok(x.post(SP, { supplierId: 'sp1', date: '2026-02-05', direction: 'pay', general: true, amount: String((await x.available(x.bank)) - 400), method: 'تحويل بنكي', treasuryId: x.bank }));
+    // دفعة مقدمة لمورد تاني بتسيب في البنك قد المبلغ بالظبط
+    await ok(x.post(SP, { supplierId: 'sp2', date: '2026-02-05', direction: 'pay', general: true, advance: true, amount: String((await x.available(x.bank)) - 400), method: 'تحويل بنكي', treasuryId: x.bank }));
     expect(await x.available(x.bank)).toBe(400);
     for (const name of NAMES) expect([name, ...code(await parties[name].pay({ method: 'تحويل بنكي', ref: 'TR-9', fee: '0.01' }))]).toEqual([name, 409, 'INSUFFICIENT_FUNDS']);
     expect(code(await x.post(`${F}/payments`, { assetId: asset.id, date: '2026-02-06', amount: '400', treasuryId: x.bank, method: 'تحويل بنكي', bankFee: '0.01' }, maker))).toEqual([409, 'INSUFFICIENT_FUNDS']);

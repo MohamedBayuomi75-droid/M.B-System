@@ -143,7 +143,7 @@ export class AccrualMonthDto {
   @ApiProperty({ example: '2026-11' }) @Matches(/^\d{4}-(0[1-9]|1[0-2])$/) month: string;
 }
 export class GenerateBatchDto {
-  @ApiProperty({ enum: ['supplier-invoice', 'supplier-return', 'supplier-payment', 'supplier-payment-reversal', 'worker-payment', 'worker-payment-reversal', 'cost', 'cost-reversal', 'expense-advance', 'expense-general', 'labor-accrual', 'equipment-accrual', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'stock-receipt', 'stock-issue', 'stock-adjustment', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal', 'cheque-settlement', 'supply-extract', 'revenue-invoice', 'expense-item', 'expense-prepaid', 'expense-payment'] }) @IsIn(['supplier-invoice', 'supplier-return', 'supplier-payment', 'supplier-payment-reversal', 'worker-payment', 'worker-payment-reversal', 'cost', 'cost-reversal', 'expense-advance', 'expense-general', 'labor-accrual', 'equipment-accrual', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'stock-receipt', 'stock-issue', 'stock-adjustment', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal', 'cheque-settlement', 'supply-extract', 'revenue-invoice', 'expense-item', 'expense-prepaid', 'expense-payment']) docType: string;
+  @ApiProperty({ enum: ['supplier-invoice', 'supplier-return', 'supplier-payment', 'supplier-payment-reversal', 'worker-payment', 'worker-payment-reversal', 'worker-refund', 'worker-refund-reversal', 'cost', 'cost-reversal', 'expense-advance', 'expense-general', 'labor-accrual', 'equipment-accrual', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'stock-receipt', 'stock-issue', 'stock-adjustment', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal', 'cheque-settlement', 'supply-extract', 'revenue-invoice', 'expense-item', 'expense-prepaid', 'expense-payment'] }) @IsIn(['supplier-invoice', 'supplier-return', 'supplier-payment', 'supplier-payment-reversal', 'worker-payment', 'worker-payment-reversal', 'worker-refund', 'worker-refund-reversal', 'cost', 'cost-reversal', 'expense-advance', 'expense-general', 'labor-accrual', 'equipment-accrual', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'stock-receipt', 'stock-issue', 'stock-adjustment', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal', 'cheque-settlement', 'supply-extract', 'revenue-invoice', 'expense-item', 'expense-prepaid', 'expense-payment']) docType: string;
   @ApiProperty() @Matches(DATE) dateFrom: string;
   @ApiProperty() @Matches(DATE) dateTo: string;
 }
@@ -231,15 +231,25 @@ export class PositionQuery {
 export class OpenItemsQuery {
   @ApiProperty({ enum: ['receivable', 'payable'] }) @IsIn(['receivable', 'payable']) side!: 'receivable' | 'payable';
   @ApiPropertyOptional() @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) asOf?: string;
+  @ApiPropertyOptional({ example: '2026-12', description: 'شهر (أو last = آخر شهر مفتوح): الأرقام لحد آخر يوم فيه، ورقم الشخص زي كشف مستحقات الشهر بالظبط' }) @IsOptional() @Matches(/^(last|\d{4}-(0[1-9]|1[0-2]))?$/) month?: string;
+}
+export class StandingQuery {
+  @ApiPropertyOptional({ example: '2026-12', description: 'الإجمالي لحد آخر يوم في الشهر ده (من غيره أو last = آخر شهر مفتوح)' }) @IsOptional() @Matches(/^(last|\d{4}-(0[1-9]|1[0-2]))?$/) month?: string;
 }
 /** سجل المدفوعات والمقبوضات: كل الفلاتر اختيارية */
+const LOG_STATUSES = ['live', 'pending', 'bounced', 'waiting', 'cancelled'] as const;
 const LOG_PART_IDS = ['collections', 'revenue', 'suppliers', 'subs', 'dues', 'expenses', 'assets', 'vouchers'] as const;
 export class PaymentsLogQuery {
   @ApiPropertyOptional({ enum: ['in', 'out'], description: 'مقبوضات أو مدفوعات' }) @IsOptional() @IsIn(['in', 'out', '']) direction?: 'in' | 'out' | '';
   @ApiPropertyOptional({ enum: LOG_PART_IDS }) @IsOptional() @IsIn(LOG_PART_IDS) part?: (typeof LOG_PART_IDS)[number];
+  @ApiPropertyOptional({ enum: LOG_STATUSES, description: 'السارية (الافتراضي)، أو شيكاتها اللي لسه ماتصرفتش (pending) أو المرتدة (bounced)، أو المستنية الاعتماد (waiting)، أو الملغية بسببها — المستني والملغي مابيتحسبوش في الإجمالي' }) @IsOptional() @IsIn([...LOG_STATUSES, '']) status?: (typeof LOG_STATUSES)[number] | '';
+  @ApiPropertyOptional({ enum: PARTY_TYPES, description: 'نوع الجهة' }) @IsOptional() @IsIn([...PARTY_TYPES, '']) partyType?: (typeof PARTY_TYPES)[number] | '';
+  @ApiPropertyOptional({ description: 'رقم الخزنة أو البنك (والشيك على البنك اللي اتصرف فيه)' }) @IsOptional() @IsString() @MaxLength(80) treasury?: string;
+  @ApiPropertyOptional({ description: 'رقم المشروع: مشروع المستند، أو الفاتورة اللي اتدفعت، أو مشروع الشخص' }) @IsOptional() @IsString() @MaxLength(80) project?: string;
   @ApiPropertyOptional({ enum: ['نقدي', 'تحويل بنكي', 'شيك', 'دفعة مقدمة'] }) @IsOptional() @IsIn(['نقدي', 'تحويل بنكي', 'شيك', 'دفعة مقدمة', '']) method?: string;
   @ApiPropertyOptional() @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) from?: string;
   @ApiPropertyOptional() @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/) to?: string;
   @ApiPropertyOptional({ description: 'بحث في الجهة والرقم والمرجع والخزنة' }) @IsOptional() @IsString() @MaxLength(100) q?: string;
+  @ApiPropertyOptional({ example: 'supplier:sup_1', description: 'حركات طرف واحد: نوعه ورقمه' }) @IsOptional() @IsString() @MaxLength(120) party?: string;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100000) page?: number;
 }
