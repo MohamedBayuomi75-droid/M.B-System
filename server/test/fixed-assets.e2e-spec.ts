@@ -37,7 +37,6 @@ describe('fixed assets: register, monthly depreciation, disposal', () => {
     await t.ds.query(`INSERT INTO gl_journal_lines (journal_id, line_no, account_id, debit, credit) VALUES ('fa-open', 1, $1, 50000, 0), ('fa-open', 2, $2, 0, 50000)`, [acc['1211'], acc['3111']]);
     await t.ds.query(`UPDATE gl_journals SET status = 'posted', number = 'FA-OPEN', posted_by = gen_random_uuid(), posted_at = now() WHERE id = 'fa-open'`);
     cash = (await post(`${G}/treasuries`, { name: 'الخزنة', kind: 'cash', accountId: acc['1211'], code: 'T1' })).body.id;
-    for (const d of ['asset-acquisition', 'asset-depreciation', 'asset-disposal']) expect([d, (await post(`${G}/posting/templates/${d}/approve`, { note: 'مراجعة' }, admin)).status]).toEqual([d, 201]);
   });
   afterAll(async () => t?.close());
 

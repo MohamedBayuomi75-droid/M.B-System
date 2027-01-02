@@ -5,7 +5,8 @@ import { Money } from '../common/money';
 import type { PositionQuery } from './gl.dto';
 import { PositionRepository } from './position.repository';
 
-type Side = 'cash' | 'receivable' | 'asset' | 'payable' | 'equity';
+export type PositionSide = 'cash' | 'receivable' | 'asset' | 'payable' | 'equity';
+type Side = PositionSide;
 /** [المفتاح، الاسم، المجموعة، بادئات الأكواد، الصفحة، ومكانه جواها]. أول بند بادئته تطابق بياخد الحساب، فالبنود العامة في آخر كل قسم */
 const BUCKETS: [string, string, Side, string[], string, Record<string, string>?][] = [
   ['banks', 'البنوك', 'cash', ['1213'], '/accounting/treasury'],
@@ -29,6 +30,9 @@ const BUCKETS: [string, string, Side, string[], string, Record<string, string>?]
   ['capital', 'رأس المال والاحتياطيات', 'equity', ['3'], '/accounting/reports'],
   ['profit', 'أرباح لسه ماتقفلتش', 'equity', ['4', '5', '6'], '/accounting/reports'],
 ];
+const bucketOf = (code: string) => BUCKETS.find((b) => b[3].some((p) => code.startsWith(p)));
+/** كارت الحساب في المركز المالي والمجموعة بتاعته */
+export const positionCard = (code: string): { key: string; side: PositionSide } | null => { const b = bucketOf(code); return b ? { key: b[0], side: b[2] } : null; };
 const SIDES: [Side, string][] = [['cash', 'معاك'], ['receivable', 'ليك عند الغير'], ['asset', 'أصول الشركة'], ['payable', 'عليك للغير'], ['equity', 'رأس المال والأرباح']];
 const DEBIT: Side[] = ['cash', 'receivable', 'asset'];
 
@@ -40,7 +44,6 @@ export class PositionService {
   async summary(u: AuthUser, q: PositionQuery) {
     if (!hasPagePermission(u.permissions, 'gl.reports', 'view')) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية تقارير المحاسبة' });
     const rows = await this.repo.balances(q.asOf || null);
-    const bucketOf = (code: string) => BUCKETS.find((b) => b[3].some((p) => code.startsWith(p)));
     const cards = BUCKETS.map(([key, name, side, , path, query]) => {
       const lines = rows.filter((r) => bucketOf(String(r.code))?.[0] === key).map((r) => {
         const net = Money.of(String(r.net));

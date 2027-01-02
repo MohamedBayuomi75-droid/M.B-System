@@ -448,7 +448,10 @@ export abstract class AccountingBase implements OnInit {
   }
 
   // ---------- الترحيل من المستندات
-  approveTemplate(r: P) { return this.run(() => firstValueFrom(this.http.post(`/api/v1/gl/posting/templates/${encodeURIComponent(r.docType)}/approve`, {})), `اتعتمد قالب «${r.label}»`); }
+  /** علامة «راجعه المحاسب» على نسخة القالب المعروضة (للتوثيق بس) */
+  reviewTemplate(r: P, reviewed: boolean) { return this.run(() => firstValueFrom(this.http.post(`/api/v1/gl/posting/templates/${encodeURIComponent(r.docType)}/review`, { version: r.version, reviewed })), reviewed ? `اتسجّلت مراجعة «${r.label}»` : `اتشالت علامة المراجعة من «${r.label}»`); }
+  /** نموذج الدفعة بنوع المستندات المتخطّاة وفترتها */
+  fillGen(x: P) { this.gf = { docType: x.docType, dateFrom: x.from, dateTo: x.to }; document.getElementById('glGenForm')?.scrollIntoView({ block: 'center' }); }
   async generate() {
     this.saving.set(true); this.error.set('');
     try {

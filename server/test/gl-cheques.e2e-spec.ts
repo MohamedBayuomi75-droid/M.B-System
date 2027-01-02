@@ -1,7 +1,7 @@
 import { adminToken, bearer, createTestApp, newUser, sync, TestApp } from './app';
 
 /**
- * دورة الشيكات: وارد تحت التحصيل (اتحصّل/ارتد) وصادر تحت الصرف (اتصرف/ارتد)، وقيودها بقالب لازم يتعتمد، وبيان الشيكات.
+ * دورة الشيكات: وارد تحت التحصيل (اتحصّل/ارتد) وصادر تحت الصرف (اتصرف/ارتد)، وقيودها مع حفظ المستند، وبيان الشيكات.
  * بيانات اختبار وهمية بس.
  */
 describe('cheque cycle: notices, posting, statement', () => {
@@ -19,13 +19,6 @@ describe('cheque cycle: notices, posting, statement', () => {
   const post = (path: string, body: Record<string, unknown> = {}, tok = admin) => t.http().post(path).set(bearer(tok)).set('Idempotency-Key', `chq-key-${++k}`).send(body);
   const get = async (path: string, tok = admin) => (await t.http().get(path).set(bearer(tok))).body;
   const gen = (docType: string, from = '2027-01-01', to = '2027-12-31') => post(`${P}/batches`, { docType, dateFrom: from, dateTo: to }, acc.token);
-  const flow = async (batchId: string) => {
-    let b = await get(`${P}/batches/${batchId}`);
-    b = (await post(`${P}/batches/${batchId}/submit`, { rev: b.rev }, acc.token)).body;
-    expect((await post(`/api/v1/approvals/requests/${b.approvalRequestId}/approve`, {}, fm.token)).status).toBe(200);
-    b = await get(`${P}/batches/${batchId}`);
-    return (await post(`${P}/batches/${batchId}/post`, { rev: b.rev }, fm.token)).body;
-  };
   const stored = async (type: string, sourceId: string) => (await t.ds.query(
     `SELECT a.code, l.debit::text AS d, l.credit::text AS c, coalesce(l.party_id, '') AS party
        FROM gl_journal_lines l JOIN gl_accounts a ON a.id = l.account_id JOIN gl_journals j ON j.id = l.journal_id
@@ -116,7 +109,6 @@ describe('cheque cycle: notices, posting, statement', () => {
   });
 
   it('incoming: cleared debits the bank, bounced debits the customer; both credit cheques under collection; leave the statement', async () => {
-    for (const d of ['client-collection', 'cheque-settlement']) expect((await post(`${P}/templates/${d}/approve`, { note: 'مراجعة' }, fm.token)).status).toBe(201);
     const a = await notice(acc.token, { outcome: 'cleared', date: '2027-02-20', treasuryId: bank, items: [{ sourceType: 'client-collection', sourceId: ids.in1 }], notes: 'إشعار بنك' });
     expect(a.status).toBe(201);
     expect([a.body.code.startsWith('CHQ-'), a.body.count, a.body.total, a.body.direction]).toEqual([true, 1, '500.000000', 'in']);
@@ -127,9 +119,7 @@ describe('cheque cycle: notices, posting, statement', () => {
     const rows = (await get(`${C}/notices`, acc.token)).rows;
     expect(rows.map((r: { noticeCode: string; outcome: string; amount: string; partyName: string }) => [r.outcome, r.amount, r.partyName]).sort()).toEqual([['bounced', '40.000000', 'عميل شيكات'], ['cleared', '500.000000', 'عميل شيكات']]);
     // قيد التحصيل الأصلي (شيك ← 1214) ثم إشعارات الشيكات
-    const col = await gen('client-collection', '2027-02-01', '2027-02-28');
-    expect(col.status).toBe(201);
-    expect((await flow(col.body.id)).status).toBe('posted');
+    expect(await stored('client-collection', ids.in1)).toEqual(['1214|500.000000|0.000000|', '1221|0.000000|500.000000|cu1']);
     const clearedId = rows.find((r: { outcome: string }) => r.outcome === 'cleared').id;
     const bouncedId = rows.find((r: { outcome: string }) => r.outcome === 'bounced').id;
     expect(await stored('cheque-settlement', clearedId)).toEqual(['1213|500.000000|0.000000|', '1214|0.000000|500.000000|']);
@@ -154,17 +144,9 @@ describe('cheque cycle: notices, posting, statement', () => {
   });
 
   it('outgoing: cheque payments credit cheques payable until the bank pays; bounced restores the party liability', async () => {
-    for (const d of ['supplier-payment', 'subcontractor-payment', 'subcontractor-payment-reversal', 'subcontractor-certificate']) expect((await post(`${P}/templates/${d}/approve`, { note: 'مراجعة' }, fm.token)).status).toBe(201);
-    const cert = await gen('subcontractor-certificate');
-    expect((await flow(cert.body.id)).status).toBe('posted');
-    const sp = await gen('supplier-payment');
-    expect([sp.status, sp.body.journalCount]).toEqual([201, 2]); // الشيك + دفعة النقدي
+    for (const d of ['subcontractor-certificate', 'supplier-payment', 'subcontractor-payment']) expect([d, (await gen(d)).body.code]).toEqual([d, 'NOTHING_TO_POST']); // كله اترحّل مع حفظه أو اعتماده
     expect(await stored('supplier-payment', ids.sup)).toEqual(['2211|300.000000|0.000000|s1', '2214|0.000000|300.000000|s1']);
-    const sb = await gen('subcontractor-payment');
-    expect([sb.status, sb.body.journalCount]).toEqual([201, 2]);
     expect(await stored('subcontractor-payment', ids.sub1)).toEqual([`2212|60.000000|0.000000|${ids.party}`, `2214|0.000000|60.000000|${ids.party}`]);
-    expect((await flow(sp.body.id)).status).toBe('posted');
-    expect((await flow(sb.body.id)).status).toBe('posted');
     const a = await notice(acc.token, { outcome: 'cleared', date: '2027-03-10', treasuryId: bank, items: [{ sourceType: 'supplier-payment', sourceId: ids.sup }, { sourceType: 'subcontractor-payment', sourceId: ids.sub1 }] });
     expect([a.status, a.body.direction, a.body.total]).toEqual([201, 'out', '360.000000']);
     const b = await notice(acc.token, { outcome: 'bounced', date: '2027-03-11', items: [{ sourceType: 'subcontractor-payment', sourceId: ids.sub2 }] });

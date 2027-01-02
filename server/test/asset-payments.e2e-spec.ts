@@ -35,7 +35,6 @@ describe('asset payables (2216): receivables page, payments, approval, reversal,
     await t.ds.query(`UPDATE gl_journals SET status = 'posted', number = 'AP-OPEN', posted_by = gen_random_uuid(), posted_at = now() WHERE id = 'ap-open'`);
     await t.ds.query(`INSERT INTO gl_opening_sets (id, as_of, status, created_by) VALUES ('ap-set', '2027-01-01', 'posted', gen_random_uuid())`);
     cash = (await post(`${G}/treasuries`, { name: 'الخزنة', kind: 'cash', accountId: acc['1211'], code: 'T1' })).body.id;
-    for (const d of ['asset-acquisition', 'asset-payment']) expect([d, (await post(`${G}/posting/templates/${d}/approve`, { note: 'مراجعة' }, admin)).status]).toEqual([d, 201]);
   });
   afterAll(async () => t?.close());
 

@@ -37,11 +37,10 @@ describe('10.6 opening balances', () => {
     await post(`${G}/accounts/load-template`);
     await post(`${G}/cost-centers/sync-projects`);
     await post(`${G}/fiscal-years`, { year: 2027 });
-    for (const [c, n] of [['gl-opening', 'الأرصدة الافتتاحية'], ['gl-posting-batch', 'دفعة ترحيل']]) {
+    for (const [c, n] of [['gl-opening', 'الأرصدة الافتتاحية'], ['gl-posting-batch', 'دفعة ترحيل'], ['gl-journal', 'قيد يومية']]) {
       await post('/api/v1/approvals/config/document-types', { code: c, name: n, module: 'gl.journals' });
       await post('/api/v1/approvals/config/workflows', { documentType: c, levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: fm.id }] }] });
     }
-    for (const r of (await get('/api/v1/gl/posting/templates')).rows) await post(`/api/v1/gl/posting/templates/${r.docType}/approve`, {}, fm.token);
   });
   afterAll(async () => t?.close());
 
@@ -105,5 +104,56 @@ describe('10.6 opening balances', () => {
     // الميزان متوازن والخزينة 1500
     const tb = await get(`${G}/reports/trial-balance`, acc.token);
     expect([tb.balanced, tb.rows.find((x: { code: string }) => x.code === '1211').closeDebit]).toEqual([true, '1500.00']);
+  });
+
+  describe('trial balance: opening columns apart from the movement', () => {
+    type Row = Record<'code' | 'openDebit' | 'openCredit' | 'debit' | 'credit' | 'closeDebit' | 'closeCredit', string>;
+    const TB = (q = '') => get(`${G}/reports/trial-balance${q}`, acc.token);
+    const cells = (tb: { rows: Row[] }, code: string) => { const r = tb.rows.find((x) => x.code === code); return r && [r.openDebit, r.openCredit, r.debit, r.credit, r.closeDebit, r.closeCredit]; };
+    /** قيد يدوي مترحّل: المحاسب بيكتبه، والمدير المالي بيعتمده ويرحّله */
+    const entry = async (date: string, description: string, lines: Record<string, string>[]) => {
+      const codes = new Map(((await get(`${G}/accounts`)).rows as { id: string; code: string }[]).map((a) => [a.code, a.id]));
+      const j = (await post(`${G}/journals`, { date, description, lines: lines.map(({ code, ...l }) => ({ accountId: codes.get(code), debit: '0', credit: '0', ...l })) }, acc.token)).body;
+      const sent = (await post(`${G}/journals/${j.id}/submit`, { rev: j.rev }, acc.token)).body;
+      expect((await post(`/api/v1/approvals/requests/${sent.approvalRequestId}/approve`, {}, fm.token)).status).toBe(200);
+      const p = await post(`${G}/journals/${j.id}/post`, { rev: (await get(`${G}/journals/${j.id}`)).rev }, fm.token);
+      expect([p.status, p.body.status]).toEqual([201, 'posted']);
+    };
+
+    it('the opening entry fills the opening columns whatever the period is, and the movement columns stay empty', async () => {
+      for (const q of ['', '?from=2027-01-01', '?from=2026-06-01&to=2027-01-31', '?from=2027-02-01']) {
+        const tb = await TB(q);
+        expect([q, cells(tb, '1211'), cells(tb, '2211'), cells(tb, '3151')]).toEqual([q, ['1500.00', '0.00', '0.00', '0.00', '1500.00', '0.00'], ['0.00', '880.00', '0.00', '0.00', '0.00', '880.00'], ['0.00', '520.00', '0.00', '0.00', '0.00', '520.00']]);
+        expect([tb.totals.openDebit, tb.totals.openCredit, tb.totals.debit, tb.totals.credit]).toEqual(['1500.00', '1500.00', '0.00', '0.00']);
+      }
+      expect((await TB('?to=2026-12-31')).rows).toEqual([]);
+    });
+
+    it('alerts: the intermediary account until it is zero, without hiding anything when searching or grouping', async () => {
+      const open = { code: '3151', amount: '520.00', side: 'credit' };
+      for (const q of ['', '?level=1', '?q=1211', '?from=2027-02-01']) expect((await TB(q)).alerts).toMatchObject({ openingAccount: open, reversed: [], unclosed: null });
+      // رصيد مركز تكلفة لوحده مالوش معنى على حسابات المركز المالي
+      const cc = (await get(`${G}/cost-centers`)).rows[0].id;
+      expect((await TB(`?costCenterId=${cc}`)).alerts).toEqual({ openingAccount: null, reversed: [], unclosed: null });
+    });
+
+    it('an entry completing the opening on the same day counts as opening; the day operations stay movement', async () => {
+      await entry('2027-01-01', 'تكملة الأرصدة الافتتاحية', [{ code: '3151', debit: '620' }, { code: '3111', credit: '620' }]);
+      await entry('2027-01-01', 'تحويل من الخزنة للبنك', [{ code: '1213', debit: '200' }, { code: '1211', credit: '200' }]);
+      const tb = await TB('?from=2027-01-01');
+      expect([cells(tb, '3151'), cells(tb, '3111')]).toEqual([['100.00', '0.00', '0.00', '0.00', '100.00', '0.00'], ['0.00', '620.00', '0.00', '0.00', '0.00', '620.00']]);
+      expect([cells(tb, '1211'), cells(tb, '1213')]).toEqual([['1500.00', '0.00', '0.00', '200.00', '1300.00', '0.00'], ['0.00', '0.00', '200.00', '0.00', '200.00', '0.00']]);
+      expect([tb.balanced, tb.alerts.openingAccount]).toMatchObject([true, { amount: '100.00', side: 'debit' }]);
+    });
+
+    it('a liability on the wrong side is listed with its reason, and a year without a closing entry is named in the next one', async () => {
+      await entry('2027-01-15', 'صرف للعامل أكتر من مستحقه', [{ code: '2221', debit: '150', partyType: 'worker', partyId: 'w1' }, { code: '1211', credit: '150' }]);
+      const centre = (await get(`${G}/cost-centers`)).rows[0].id;
+      await entry('2027-01-20', 'إيجار المقر', [{ code: '6121', debit: '300', costCenterId: centre }, { code: '1211', credit: '300' }]);
+      const now = (await TB('?from=2027-01-01')).alerts;
+      expect(now.reversed).toMatchObject([{ code: '2221', name: 'أجور العمال المستحقة', amount: '50.00', side: 'debit', reason: expect.stringContaining('استحقاقات الشهر') }]);
+      expect(now.unclosed).toBeNull();
+      expect((await TB('?from=2028-01-01')).alerts.unclosed).toEqual({ profit: '-300.00' });
+    });
   });
 });

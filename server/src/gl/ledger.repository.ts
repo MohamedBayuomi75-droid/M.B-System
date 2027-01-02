@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
+import { OPENING_ENTRY } from '../common/opening-entries';
 import type { J } from './gl-rules';
 
 export interface LedgerFilter { accountIds?: string[]; partyType?: string; partyId?: string; costCenterId?: string; from?: string; to?: string }
@@ -49,13 +50,13 @@ export class LedgerRepository {
         LEFT JOIN LATERAL (SELECT CASE c.source_type WHEN 'asset-payment' THEN (SELECT a.code FROM gl_accounts a WHERE a.system_key = 'ap.assets')
             WHEN 'expense-payment' THEN (SELECT a.code FROM general_expense_payments p JOIN general_expenses g ON g.id = p.expense_id JOIN gl_accounts a ON a.id = g.credit_account_id WHERE p.id::text = c.source_id) END AS settles
           FROM cheque_settlements c WHERE c.id::text = j.source_id) q ON j.source_type LIKE 'cheque-settlement%'
-      WHERE j.status = 'posted' AND j.date BETWEEN $2::date AND $3::date AND coalesce(j.source_type, '') <> 'opening'
+      WHERE j.status = 'posted' AND j.date BETWEEN $2::date AND $3::date AND (${OPENING_ENTRY}) IS NOT TRUE
         AND EXISTS (SELECT 1 FROM gl_journal_lines c WHERE c.journal_id = j.id AND c.account_id = ANY($1))
       GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3`, [cashIds, from, to]);
   }
   /** رصيد النقدية: قبل الفترة (ومعاه القيد الافتتاحي لو تاريخه جواها)، ولحد آخرها */
   async cashBalances(cashIds: string[], from: string, to: string): Promise<{ opening: string; closing: string }> {
-    return (await this.ds.query(`SELECT coalesce(sum(l.debit - l.credit) FILTER (WHERE j.date < $2::date OR j.source_type = 'opening'), 0)::text AS opening, coalesce(sum(l.debit - l.credit), 0)::text AS closing
+    return (await this.ds.query(`SELECT coalesce(sum(l.debit - l.credit) FILTER (WHERE j.date < $2::date OR ${OPENING_ENTRY}), 0)::text AS opening, coalesce(sum(l.debit - l.credit), 0)::text AS closing
       FROM gl_journal_lines l JOIN gl_journals j ON j.id = l.journal_id WHERE j.status = 'posted' AND l.account_id = ANY($1) AND j.date <= $3::date`, [cashIds, from, to]))[0];
   }
 }

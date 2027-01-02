@@ -1,4 +1,5 @@
 import type { EntityManager } from 'typeorm';
+import { OPENING_ENTRY } from './opening-entries';
 
 /**
  * رصيد أول المدة للأشخاص (عمال، وسواقين، ومشرفين، وموظفين، ومعدات) من **القيد الافتتاحي المرحَّل**: موجب = ليه عندنا، وسالب = سلفة عليه.
@@ -31,6 +32,6 @@ export async function loadPersonOpening(em: EntityManager): Promise<PersonOpenin
   if (!s?.d) return null;
   const taken = 'coalesce(sum(l.debit - l.credit) FILTER (WHERE a.system_key = ANY($3)), 0)';
   const rows = await em.query(`SELECT l.party_type, l.party_id, sum(l.credit - l.debit)::text AS balance, ${taken}::text AS advance FROM gl_journals j JOIN gl_journal_lines l ON l.journal_id = j.id JOIN gl_accounts a ON a.id = l.account_id
-    WHERE j.source_type = 'opening' AND j.status = 'posted' AND l.party_type = ANY($1) AND a.system_key = ANY($2) GROUP BY 1, 2 HAVING sum(l.credit - l.debit) <> 0 OR ${taken} <> 0 ORDER BY 1, 2`, [PERSON_TYPES, PERSON_ACCOUNT_KEYS, ADVANCE_KEYS]);
+    WHERE ${OPENING_ENTRY} AND j.status = 'posted' AND l.party_type = ANY($1) AND a.system_key = ANY($2) GROUP BY 1, 2 HAVING sum(l.credit - l.debit) <> 0 OR ${taken} <> 0 ORDER BY 1, 2`, [PERSON_TYPES, PERSON_ACCOUNT_KEYS, ADVANCE_KEYS]);
   return personOpeningOf(s.d as string, today(), rows);
 }

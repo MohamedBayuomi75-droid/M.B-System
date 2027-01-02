@@ -4,11 +4,12 @@ import { EXPENSE_ITEM_TEMPLATE, EXPENSE_PAYMENT_TEMPLATE, EXPENSE_PREPAID_TEMPLA
 import { ASSET_TEMPLATES } from './asset-templates';
 import type { J } from './gl-rules';
 import { advanceAccount, CHEQUE, DIFFERENCES, DifferenceKind, liabilityOf, outLines, personAccount } from './payment-lines';
+import { need, NO_TREASURY, Skip } from './template-result';
 
 /**
  * قوالب الترحيل (10.4، DEC-0148 د-7) — **مقترحة** ومكتوبة بمفاتيح الحسابات (coa-template `key`)، فتغيير الكود أو الاسم في الدليل مابيبوظهاش.
- * كل قالب ليه نسخة: أي تعديل في القالب = نسخة جديدة لازم تتعتمد تاني (gl_posting_templates). مفيش توليد بقالب مش معتمد.
- * القالب بيرجّع سطور القيد أو سبب التخطي (المستند مالوش أثر محاسبي، أو ناقص بيانات) — والسطور لازم تتوازن.
+ * القوالب كلها شغّالة من غير اعتماد. كل قالب ليه نسخة: أي تعديل فيه = نسخة جديدة بتاريخها (template-history.ts).
+ * القالب بيرجّع سطور القيد، أو سبب إنه ماطلّعش قيد: المستند مالوش أثر محاسبي، أو ناقصه حاجة (need) فمايتقبلش — والسطور لازم تتوازن.
  */
 export interface PostCtx {
   /** مركز تكلفة المشروع (بالاسم أو بالمعرّف)، أو null */
@@ -27,9 +28,9 @@ export interface PostCtx {
   /** فاتورة المورد بمعرّفها — لاستلام المخزن المربوط بيها */
   invoice?: (invoiceId: string) => J | null;
 }
-/** سطر بمفتاح حساب (أو معرّف حساب مباشر للخزاين) */
+/** سطر بمفتاح حساب (أو معرّف حساب مباشر للخزاين؛ null = الخزنة مش مربوطة بحساب) */
 /** `party`: الطرف (مورد / عامل / …) على سطور حسابات المراقبة — عشان مطابقة الحساب الفرعي بالأستاذ (10.5، د-9) */
-export interface TLine { key?: string; accountId?: string; cc?: string | null; debit?: Money; credit?: Money; description: string; party?: { type: string; id: string } }
+export interface TLine { key?: string; accountId?: string | null; cc?: string | null; debit?: Money; credit?: Money; description: string; party?: { type: string; id: string } }
 export interface Built { date: string; description: string; lines: TLine[] }
 export interface Template {
   docType: string; version: number; label: string; source: string;
@@ -37,20 +38,23 @@ export interface Template {
   spec: string[];
   /** مفاتيح الحسابات اللي القالب بيستخدمها (بتتأكد إنها موجودة وتحليلية قبل التوليد) */
   keys: string[];
-  build: (doc: J, ctx: PostCtx) => Built | { skip: string };
+  build: (doc: J, ctx: PostCtx) => Built | Skip;
 }
 
 const amt = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? Money.of(String(v)).round() : Money.zero(); };
 const pos = (m: Money) => !m.isZero() && !m.isNegative();
 const s = (v: unknown) => String(v ?? '').trim();
+/** مبلغ مش موجب: الصفر مالوش أثر، والسالب غلطة في المستند */
+const noAmount = (m: Money): Skip => (m.isNegative() ? need('المبلغ بالسالب — راجع مبالغ المستند') : { skip: 'المبلغ صفر' });
 
 /** فاتورة / مرتجع مورد: المصروف = الصافي + الخصم − الضريبة (فبيشيل الدمغة والخصم التجاري)، والضريبة مدخلات، والمورد بالصافي، والخصم من المنبع مستحق */
-function invoiceLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | { skip: string } {
+function invoiceLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | Skip {
   if (d.cancelled) return { skip: 'فاتورة ملغاة — مالهاش أثر' };
   const net = amt(d.netInvoice), vat = amt(d.vat), wht = amt(d.withheld);
   const expense = net.plus(wht).minus(vat);
-  if (!pos(net)) return { skip: 'الصافي صفر أو سالب' };
-  if (expense.isNegative()) return { skip: 'الضريبة أكبر من الصافي + الخصم — راجع الفاتورة' };
+  if (net.isNegative()) return need('صافي الفاتورة بالسالب — راجع مبالغها');
+  if (net.isZero()) return { skip: 'الصافي صفر' };
+  if (expense.isNegative()) return need('الضريبة أكبر من الصافي + الخصم — راجع مبالغ الفاتورة');
   const cc = ctx.ccByProjectName(s(d.project)) ?? ctx.adminCc;
   const no = s(d.invoiceNo) || s(d.internalNo);
   const party = d.supplierId ? { type: 'supplier', id: s(d.supplierId) } : undefined;
@@ -78,15 +82,15 @@ const mirrorTemplate = (docType: string, label: string, source: string): Templat
 });
 const COLLECTION_CHANNEL: Record<string, string> = { 'نقدي': 'cash.main', 'تحويل بنكي': 'bank.current', 'شيك': 'cheques.receivable', 'دفعة مقدمة': 'cash.main' };
 /** تحصيل عميل (sign=1) أو عكسه (sign=-1): مدين القناة / دائن العملاء، والعكس للعكس. المبلغ بـ Money 6 خانات */
-function collectionLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | { skip: string } {
+function collectionLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | Skip {
   const st = s(d.status);
   if (sign === 1 && st !== 'مسجّل') return { skip: 'تحصيل ملغي — مالوش قيد' };
   if (sign === -1 && st !== 'ملغي') return { skip: 'التحصيل مش ملغي' };
   const a = amt(d.amount);
-  if (!pos(a)) return { skip: 'المبلغ صفر' };
+  if (!pos(a)) return noAmount(a);
   const method = s(d.method), advance = method === 'دفعة مقدمة';
   const channel = COLLECTION_CHANNEL[method];
-  if (!channel) return { skip: `طريقة «${method}» قناتها مش معروفة — قيد يدوي` };
+  if (!channel) return need(`طريقة التحصيل «${method}» مالهاش حساب معروف — اختار طريقة تانية`);
   // v2: الخزنة أو البنك المختار؛ والتحصيل القديم من غير خزنة على نفس حسابه (الخزنة الرئيسية / البنك الجاري)
   const treasury = d.treasuryId && method !== CHEQUE ? ctx.treasuryAccount(s(d.treasuryId)) : null;
   const ref = s(d.code) || s(d.id);
@@ -94,7 +98,7 @@ function collectionLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | { skip: stri
   const rev = sign === -1;
   // v3: فرق التحصيل اللي اتقفل (دمغات / عمولة / خصم مسموح به / ضريبة خصم) — العميل بيتقفل بالمحصّل + الفرق
   const gap = amt(d.difference), diff = DIFFERENCES[s(d.differenceKind) as DifferenceKind];
-  if (pos(gap) && !diff) return { skip: 'فرق التحصيل من غير حساب معروف' };
+  if (pos(gap) && !diff) return need('فرق التحصيل من غير حساب معروف — اختار سبب الفرق من القايمة');
   const closed = pos(gap) ? a.plus(gap) : a;
   const cc = diff?.cc === 'project' ? (d.projectId ? ctx.ccByProjectId(s(d.projectId)) : null) ?? ctx.adminCc : diff?.cc === 'admin' ? ctx.adminCc : null;
   return { date: s(d.date), description: `${rev ? 'عكس تحصيل' : 'تحصيل'} عميل ${ref}`, lines: [
@@ -107,7 +111,7 @@ function collectionLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | { skip: stri
  * مستخلص عميل معتمد (sign=1) أو عكس الملغي (sign=-1). المبالغ = الفرق عن المستخلص السابق (التراكمي ده − التراكمي السابق)،
  * والمبلغ السالب (رد محتجز مثلاً) بيتقلب للناحية التانية.
  */
-function certificateLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | { skip: string } {
+function certificateLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | Skip {
   const ref = s(d.code) || s(d.id);
   const party = { type: 'customer', id: s(d.customerId) };
   const cc = (d.projectId ? ctx.ccByProjectId(s(d.projectId)) : null) ?? ctx.adminCc;
@@ -135,7 +139,7 @@ const CERT_KEYS = ['ar.control', 'ar.retention', 'tax.wht_receivable', 'ar.advan
 /** المقاول كطرف على سطور حسابه (2212 / المحتجز) — عشان مطابقة حساب كل مقاول بالأستاذ */
 const subParty = (d: J) => (d.partyId ? { party: { type: 'subcontractor', id: s(d.partyId) } } : {});
 /** مستخلص مقاول باطن معتمد (sign=1) أو عكس الملغي (sign=-1) */
-function subcontractLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | { skip: string } {
+function subcontractLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | Skip {
   const label = `${sign === 1 ? '' : 'عكس '}مستخلص باطن ${s(d.code) || s(d.id)} — ${s(d.party)}`;
   const cc = (d.projectId ? ctx.ccByProjectId(s(d.projectId)) : null) ?? ctx.adminCc;
   const lines: TLine[] = [];
@@ -154,11 +158,11 @@ function subcontractLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | { skip: str
 }
 const SUB_KEYS = ['cost.subcontractors', 'tax.vat_input', 'ap.subcontractors', 'ap.retention', 'tax.wht_payable'];
 /** دفعة مقاول باطن: مدين المقاول (أو المحتجز) / دائن الخزنة، والعكس للملغاة */
-function subPaymentLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | { skip: string } {
+function subPaymentLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | Skip {
   const a = amt(d.amount);
-  if (!pos(a)) return { skip: 'المبلغ صفر' };
+  if (!pos(a)) return noAmount(a);
   const tr = ctx.treasuryAccount(d.treasuryId);
-  if (!tr) return { skip: 'الخزنة مش مربوطة بحساب' };
+  if (!tr) return need(NO_TREASURY);
   if (d.kind === 'refund') {
     const back = `${sign === 1 ? '' : 'عكس '}استرداد من مقاول باطن ${s(d.code) || s(d.id)} — ${s(d.party)}`;
     return { date: s(d.date), description: back, lines: [{ key: 'ap.subcontractors', ...(sign === 1 ? { credit: a } : { debit: a }), description: back, ...subParty(d) }, { accountId: tr, ...(sign === 1 ? { debit: a } : { credit: a }), description: back }] };
@@ -173,13 +177,13 @@ function subPaymentLines(d: J, ctx: PostCtx, sign: 1 | -1): Built | { skip: stri
   ] };
 }
 /** إشعار شيك: اتجاه (in/out) × نتيجة (cleared/bounced) — الدفعة الصادرة المرحّلة قبل نظام الشيكات مرفوضة وقت الإشعار فمش هتوصل هنا */
-function chequeLines(d: J, ctx: PostCtx): Built | { skip: string } {
+function chequeLines(d: J, ctx: PostCtx): Built | Skip {
   const a = amt(d.amount);
-  if (!pos(a)) return { skip: 'المبلغ صفر' };
+  if (!pos(a)) return noAmount(a);
   const label = `${d.direction === 'in' ? 'شيك وارد' : 'شيك صادر'} ${s(d.sourceCode)} — ${d.outcome === 'cleared' ? (d.direction === 'in' ? 'اتحصّل' : 'اتصرف') : 'ارتد'} (إشعار ${s(d.code)})${d.partyName ? ` — ${s(d.partyName)}` : ''}`;
   const party = d.partyId && d.partyType ? { type: s(d.partyType), id: s(d.partyId) } : undefined;
   const bank = ctx.treasuryAccount(d.treasuryId);
-  if (d.outcome === 'cleared' && !bank) return { skip: 'البنك مش مربوط بحساب' };
+  if (d.outcome === 'cleared' && !bank) return need(NO_TREASURY);
   let lines: TLine[];
   if (d.direction === 'in') {
     lines = d.outcome === 'cleared'
@@ -187,7 +191,7 @@ function chequeLines(d: J, ctx: PostCtx): Built | { skip: string } {
       : [{ key: 'ar.control', debit: a, description: label, ...(party ? { party } : {}) }, { key: 'cheques.receivable', credit: a, description: label }];
   } else {
     const liability = liabilityOf(d), waiting: TLine = { key: 'cheques.payable', debit: a, description: label, ...(party ? { party } : {}) };
-    if (d.outcome !== 'cleared' && !liability) return { skip: 'حساب التزام الطرف مش معروف' };
+    if (d.outcome !== 'cleared' && !liability) return need('حساب التزام صاحب الشيك مش معروف — راجع السداد اللي الشيك طالع منه');
     lines = d.outcome === 'cleared'
       ? [waiting, { accountId: bank as string, credit: a, description: `البنك — ${label}` }]
       : [waiting, { ...liability, credit: a, description: label, ...(party ? { party } : {}) }];
@@ -221,10 +225,10 @@ export const POSTING_TEMPLATES: Template[] = [
     keys: ['ap.control', 'cash.main', 'cheques.payable', 'expense.bank_charges'],
     build: (d, ctx) => {
       const a = amt(d.amount);
-      if (!pos(a)) return { skip: 'المبلغ صفر' };
-      if (d.direction !== 'pay' && d.direction !== 'collect') return { skip: 'دفعة من غير اتجاه (B-53) — تتراجع الأول' };
+      if (!pos(a)) return noAmount(a);
+      if (d.direction !== 'pay' && d.direction !== 'collect') return need('الدفعة مش محدد فيها سداد للمورد ولا تحصيل منه');
       const tr = ctx.treasuryAccount(d.treasuryId);
-      if (!tr) return { skip: 'الخزنة مش مربوطة بحساب' };
+      if (!tr) return need(NO_TREASURY);
       const ref = s(d.internalNo) || `#${s(d.paymentNo)}`;
       const pay = d.direction === 'pay', party = { type: 'supplier', id: s(d.supplierId) };
       return { date: s(d.date), description: `${pay ? 'سداد لمورد' : 'تحصيل من مورد'} ${ref}`, lines: [
@@ -242,9 +246,9 @@ export const POSTING_TEMPLATES: Template[] = [
     build: (d, ctx) => {
       if (d.type !== 'pay') return { skip: 'مش صرف فعلي (إضافة مستحقة أو خصم)' };
       const a = amt(d.amount), deducted = d.isAdvance ? Money.zero() : amt(d.advanceDeduction);
-      if (!pos(a) && !pos(deducted)) return { skip: 'المبلغ صفر' };
+      if (a.isNegative() || (!pos(a) && !pos(deducted))) return noAmount(a);
       const tr = ctx.treasuryAccount(d.treasuryId);
-      if (!tr) return { skip: 'الخزنة مش مربوطة بحساب' };
+      if (!tr) return need(NO_TREASURY);
       const pt = s(d.personType) || 'worker', party = { type: pt, id: s(d.personId || d.workerId) }, what = s(d.payCategory) || 'صرف';
       return { date: s(d.date), description: `صرف ${d.isAdvance ? 'سلفة' : 'مستحقات'} — ${s(d.payCategory) || pt}`, lines: [
         { key: personAccount(pt, d.isAdvance), debit: a.plus(deducted), description: what, party },
@@ -261,9 +265,9 @@ export const POSTING_TEMPLATES: Template[] = [
     build: (d, ctx) => {
       if (d.type !== 'refund') return { skip: 'مش استرداد' };
       const a = amt(d.amount);
-      if (!pos(a)) return { skip: 'المبلغ صفر' };
+      if (!pos(a)) return noAmount(a);
       const tr = ctx.treasuryAccount(d.treasuryId);
-      if (!tr) return { skip: 'الخزنة مش مربوطة بحساب' };
+      if (!tr) return need(NO_TREASURY);
       const pt = s(d.personType) || 'worker', what = s(d.payCategory) || 'استرداد';
       return { date: s(d.date), description: what, lines: [
         { accountId: tr, debit: a, description: what },
@@ -282,7 +286,7 @@ export const POSTING_TEMPLATES: Template[] = [
       const lines = Array.isArray(d.lines) && d.lines.length ? d.lines : null;
       // v2: المبلغ بالكسور (6 خانات HALF_UP) بدل التقريب لأقرب جنيه (كان v1: Math.round)
       const a = lines ? Money.sum(lines.map((l: J) => amt(l && l.amount))) : amt(d.amount);
-      if (!pos(a)) return { skip: 'المبلغ صفر' };
+      if (!pos(a)) return noAmount(a);
       const cc = (d.projectId ? ctx.ccByProjectId(s(d.projectId)) : null) ?? ctx.ccByProjectName(s(d.project)) ?? ctx.adminCc;
       const item = s(d.item) || (lines ? lines.map((l: J) => s(l.item)).filter(Boolean).join(' + ') : '') || 'مصروف';
       return { date: s(d.date), description: `تكلفة: ${item}${d.project ? ` — ${s(d.project)}` : ''}`, lines: [
@@ -299,7 +303,7 @@ export const POSTING_TEMPLATES: Template[] = [
     build: (d, ctx) => {
       if (d.personId || d.equipmentId || d.personKind) return { skip: 'مصروف على شخص أو معدة — قالبه لوحده' };
       const a = Money.of(String(expenseAmount(d)));
-      if (!pos(a)) return { skip: 'المبلغ صفر' };
+      if (!pos(a)) return noAmount(a);
       const cc = (d.projectId ? ctx.ccByProjectId(s(d.projectId)) : null) ?? ctx.ccByProjectName(s(d.project)) ?? ctx.adminCc;
       const item = s(d.type) || s(d.item) || 'مصروف';
       return { date: s(d.date), description: `مصروف: ${item}${d.project ? ` — ${s(d.project)}` : ''}`, lines: [
@@ -318,7 +322,7 @@ export const POSTING_TEMPLATES: Template[] = [
       if (!d.personId || kind === 'equipment') return { skip: 'مش سلفة على شخص' };
       // نفس مبلغ الخصم في المستحقات (expenseAmount) عشان المطابقة تتقفل بالظبط
       const a = Money.of(String(expenseAmount(d)));
-      if (!pos(a)) return { skip: 'المبلغ صفر' };
+      if (!pos(a)) return noAmount(a);
       const type = kind || 'worker';
       return { date: s(d.date), description: 'صرف سلفة (مصاريف على الشخص)', lines: [
         { key: type === 'employee' ? 'advances.employees' : 'advances.workers', debit: a, description: 'سلفة', party: { type, id: s(d.personId) } },
@@ -434,7 +438,7 @@ export const POSTING_TEMPLATES: Template[] = [
       const lines: TLine[] = [];
       if (d.settlement === 'cash') {
         const tr = ctx.treasuryAccount(d.treasuryId);
-        if (!tr) return { skip: 'الخزنة مش مربوطة بحساب' };
+        if (!tr) return need(NO_TREASURY);
         lines.push({ accountId: tr, debit: rev, description: label });
       } else lines.push({ key: 'ar.control', debit: rev, description: label, party: { type: 'customer', id: s(d.customerId) } });
       lines.push({ accountId: s(d.accountId), cc, credit: rev, description: label });
@@ -520,7 +524,7 @@ export const POSTING_TEMPLATES: Template[] = [
 /** حساب التكلفة لكل نوع شخص: المشرف والسائق على 5122، والعامل على 5121، والموظف على 6111 */
 const ACCRUAL_COST: Record<string, string> = { worker: 'cost.labor', driver: 'cost.site_staff', supervisor: 'cost.site_staff', employee: 'expense.admin_salaries' };
 /** سطور الاستحقاق من مستند الاستحقاق (accruals.ts) */
-function accrualLines(d: J, ctx: PostCtx): Built | { skip: string } {
+function accrualLines(d: J, ctx: PostCtx): Built | Skip {
   const net = d.net as Money, base = d.base as Money, extras = d.extras as Money, ded = d.deductions as Money;
   const advances = d.kind === 'equipment' ? Money.zero() : (d.advances as Money | undefined) ?? Money.zero();
   const available = net.plus(advances);

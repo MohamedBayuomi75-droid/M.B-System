@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { dayBefore } from '../common/date-only';
 import { Money } from '../common/money';
 import { costOf, fifoStock, stockValue } from '../inventory/inventory-rules';
 import type { J } from './gl-rules';
+import { partyKey } from './parties';
 import { PartiesRepository } from './parties.repository';
 import { PostingRepository } from './posting.repository';
 import { SubledgerRepository, SubledgerType } from './subledger.repository';
@@ -11,9 +13,10 @@ export type { SubledgerType } from './subledger.repository';
  * رصيد طرف على حساب مراقبة واحد (العميل موجب = لينا، والمقاول موجب = علينا):
  *  - `docs`: مستنداته. `opening`: الباقي من الافتتاحي اللي مالوش مستند (رصيد بطاقة العميل، أو القيد الافتتاحي المرحَّل ناقص المستندات القديمة اللي هو مغطّيها).
  *    لو الافتتاحي المرحَّل مش مغطّي المستندات القديمة، المستندات بتفضل بقيمتها كاملة، فالفرق بيظهر «مش مفسّر» في المطابقة وما بيتغطّاش.
+ *    `before`: قد إيه — رصيد الطرف من قبل تاريخ القطع (مستنداته وبطاقته) ناقص اللي في القيد الافتتاحي.
  *  - `card`: رصيد البطاقة اللي لسه مش في الدفتر. `unposted`: مستندات لسه مش في الدفتر.
  */
-export interface Position { docs: Money; opening: Money; card: Money; unposted: Money }
+export interface Position { docs: Money; opening: Money; before: Money; card: Money; unposted: Money }
 export interface PartyPositions { partyId: string; name: string; code: string; keys: Map<string, Position> }
 export const SUBLEDGER_KEYS: Record<SubledgerType, string[]> = { customer: ['ar.control', 'ar.retention', 'ar.advances'], subcontractor: ['ap.subcontractors', 'ap.retention'] };
 export const positionBalance = (p: Position) => p.docs.plus(p.opening);
@@ -36,7 +39,7 @@ export class SubledgerService {
     const out = new Map<string, PartyPositions>(list.map((p) => [p.id, { partyId: p.id, name: p.name, code: p.code, keys: new Map() }]));
     const at = (id: string, key: string): Position => {
       const p = out.get(id) ?? out.set(id, { partyId: id, name: id, code: '', keys: new Map() }).get(id)!;
-      return p.keys.get(key) ?? p.keys.set(key, { docs: Money.zero(), opening: Money.zero(), card: Money.zero(), unposted: Money.zero() }).get(key)!;
+      return p.keys.get(key) ?? p.keys.set(key, { docs: Money.zero(), opening: Money.zero(), before: Money.zero(), card: Money.zero(), unposted: Money.zero() }).get(key)!;
     };
     for (const e of effects) { const p = at(e.party_id, e.key); p.docs = Money.of(e.docs); p.unposted = Money.of(e.unposted); }
     // رصيد البطاقة: قبل الترحيل لسه برّه الدفتر، وبعده جزء من القديم اللي الافتتاحي المفروض يغطيه
@@ -47,7 +50,7 @@ export class SubledgerService {
       for (const o of openings) at(o.party_id, o.key);
       for (const [id, party] of out) for (const [key, p] of party.keys) {
         const old = docsBefore.get(k(id, key)) ?? Money.zero(), opening = inLedger.get(k(id, key)) ?? Money.zero();
-        if (covers(opening, old.plus(p.opening))) p.opening = opening.minus(old);
+        if (covers(opening, old.plus(p.opening))) p.opening = opening.minus(old); else p.before = old.plus(p.opening).minus(opening);
       }
     }
     return [...out.values()].filter((p) => p.keys.size);
@@ -82,4 +85,17 @@ export class SubledgerService {
     return { value: Money.sum(items.map((i) => stockValue(st, i.id, null, costOf(s(i.data.avgCost) || null, s(i.data.lastCost) || null)).value)), moves };
   }
   soldCost(from: string, to: string) { return this.repo.soldCost(from, to); }
+  /** مخزون أول المدة اللي مش في القيد الافتتاحي: قيمته قبل تاريخ القطع − رصيد حسابه في القيد */
+  async stockBeforeOpening(accountId: string, openingDate: string, asOf: string): Promise<Money> {
+    const [stock, entry] = await Promise.all([this.stock(dayBefore(openingDate)), this.repo.openingOf(accountId, asOf)]);
+    return stock.value.minus(entry);
+  }
+  /** رصيد كل مورد على 2211 في القيد الافتتاحي المرحَّل (دائن − مدين) */
+  async supplierOpenings(asOf: string): Promise<Map<string, Money>> {
+    return new Map((await this.repo.openings('supplier', asOf)).filter((o) => o.key === 'ap.control').map((o) => [o.party_id, Money.of(o.balance).neg()]));
+  }
+  /** القيود اليدوية على حسابات الأطراف دي (دائن − مدين) لكل طرف — مالهاش مستند، فمش في رصيده الفرعي */
+  async manual(accountIds: string[], asOf: string): Promise<Map<string, Money>> {
+    return new Map((await this.repo.manual(accountIds, asOf)).map((r) => [partyKey(r.party_type, r.party_id), Money.of(r.balance)]));
+  }
 }

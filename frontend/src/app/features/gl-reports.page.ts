@@ -22,6 +22,14 @@ import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_IMPORTS, GL_MODALS } fro
               <select id="glRepCc" class="input" [(ngModel)]="rf.costCenterId" (ngModelChange)="load()"><option value="">كل مراكز التكلفة</option>@for (c of jopts()?.costCenters || []; track c.id) { <option [value]="c.id">{{ c.code }} — {{ c.name }}</option> }</select>
             </div>
             @if (tb(); as b) {
+              @if (b.alerts.openingAccount || b.alerts.reversed.length) {
+                <div class="gl-note" role="alert" id="glTbAlerts">
+                  @if (b.alerts.openingAccount; as x) { <div id="glTbOpening"><strong>{{ x.code }} — {{ x.name }} عليه {{ money(x.amount) }} {{ sideLabel(x.side) }}، والمفروض 0.00.</strong> {{ x.reason }}.</div> }
+                  @if (b.alerts.reversed.length) { <div id="glTbReversed"><strong>حسابات رصيدها عكس طبيعتها ({{ b.alerts.reversed.length }}):</strong>
+                    <ul>@for (x of b.alerts.reversed; track x.accountId) { <li [attr.data-code]="x.code"><a href="#" (click)="$event.preventDefault(); openStatement(x.accountId)">{{ x.code }} — {{ x.name }}</a>: {{ money(x.amount) }} {{ sideLabel(x.side) }} — {{ x.reason }}.</li> }</ul></div> }
+                </div>
+              }
+              @if (b.alerts.unclosed; as u) { <p class="page-sub" id="glTbUnclosed" style="margin:0 0 10px;">الافتتاحي فيه {{ u.profit.startsWith('-') ? 'خسارة' : 'ربح' }} من قبل الفترة {{ money(u.profit.replace('-', '')) }} لسه على حسابات الإيرادات والمصروفات، لأن سنتها ماتقفلتش. «قيد إقفال السنة» من «الفترات المالية والإقفال» بينقله للأرباح المحتجزة.</p> }
               <div class="section-title">ميزان المراجعة <span class="badge {{ b.balanced ? 'badge-ok' : 'badge-err' }}" id="glTbBalanced">{{ b.balanced ? 'متوازن' : 'مش متوازن' }}</span></div>
               <div style="margin-bottom:8px;"><app-page-tools [spec]="tbSpec(b)" /></div>
               <div class="table-wrap"><table class="data-table" id="glTbTable">
@@ -79,7 +87,9 @@ export class GlReportsPage extends AccountingBase {
     this.lf = { accountId: v('account'), partyType: v('partyType'), partyId: v('partyId'), costCenterId: v('costCenterId') };
     if (this.lf.partyType) void this.loadParties(this.lf.partyType);
     if (this.lf.accountId || this.lf.partyId || this.lf.costCenterId || v('view') === 'ledger') this.rtab.set('ledger');
+    else if (!this.rf.from && !this.rf.to) this.rf.from = `${new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date()).slice(0, 4)}-01-01`; // الميزان: من أول السنة، واللي قبلها في الافتتاحي
   }
+  sideLabel(side: string) { return side === 'debit' ? 'مدين' : 'دائن'; }
   /** الجدولين رأسهم من صفين أو فيهم صفوف مدموجة، فالتصدير من البيانات نفسها */
   tbSpec(b: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
     const K = ['openDebit', 'openCredit', 'debit', 'credit', 'closeDebit', 'closeCredit'];

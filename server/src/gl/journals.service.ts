@@ -19,6 +19,7 @@ import { comparePeriods } from './ledger.service';
 import { CONTROL_PARTIES, PARTY_LABELS, partyKey, partyTypesText } from './parties';
 import { PartiesRepository } from './parties.repository';
 import { sourceLabel } from './posting-templates';
+import { NO_ALERTS, trialBalanceAlerts } from './trial-balance-alerts';
 
 export const JOURNAL_DOC_TYPE = 'gl-journal';
 export const JOURNAL_STATUSES = [{ code: 'draft', label: 'مسودة' }, { code: 'submitted', label: 'في الاعتماد' }, { code: 'approved', label: 'معتمد' }, { code: 'posted', label: 'مرحّل' }, { code: 'cancelled', label: 'ملغي' }] as const;
@@ -335,19 +336,23 @@ export class JournalsService implements OnModuleInit {
   }
 
   // ======================= ميزان المراجعة (من القيود المرحّلة بس)
-  /** لكل حساب: الافتتاحي والحركة والختامي. `level` بيجمّع الفروع على حسابات المستوى المطلوب، و`q` بيفلتر الصفوف (بكود أو اسم) من غير ما يغيّر إجمالي الميزان */
+  /**
+   * لكل حساب: الافتتاحي (القيد الافتتاحي + أي حركة قبل `from`) والحركة (عمليات الفترة بس) والختامي.
+   * `level` بيجمّع الفروع على حسابات المستوى المطلوب، و`q` بيفلتر الصفوف (بكود أو اسم) — ولا واحد منهم بيغيّر إجمالي الميزان ولا التنبيهات.
+   */
   async trialBalance(u: AuthUser, q: TrialBalanceQuery) {
     this.assert(u, 'gl.reports', 'view');
     const [accounts, lines] = await Promise.all([this.repo.accounts(), this.repo.postedLines({ to: q.to, costCenterId: q.costCenterId })]);
     const level = Number(q.level || 0), byId = new Map(accounts.map((a) => [a.id, a]));
     const groupOf = (id: string) => { let a = byId.get(id); while (level && a && a.level > level && a.parent_id) a = byId.get(a.parent_id); return a?.id ?? id; };
-    const acc = new Map<string, { open: Money; debit: Money; credit: Money }>();
+    const acc = new Map<string, { open: Money; debit: Money; credit: Money }>(), leaves = new Map<string, { open: Money; close: Money }>();
     for (const l of lines) {
-      const id = level ? groupOf(l.account_id) : l.account_id;
-      const a = acc.get(id) ?? { open: Money.zero(), debit: Money.zero(), credit: Money.zero() };
-      if (q.from && l.date < q.from) a.open = a.open.plus(l.debit).minus(l.credit);
+      const id = level ? groupOf(l.account_id) : l.account_id, opening = l.opening || (!!q.from && l.date < q.from);
+      const a = acc.get(id) ?? { open: Money.zero(), debit: Money.zero(), credit: Money.zero() }, leaf = leaves.get(l.account_id) ?? { open: Money.zero(), close: Money.zero() };
+      if (opening) { a.open = a.open.plus(l.debit).minus(l.credit); leaf.open = leaf.open.plus(l.debit).minus(l.credit); }
       else { a.debit = a.debit.plus(l.debit); a.credit = a.credit.plus(l.credit); }
-      acc.set(id, a);
+      leaf.close = leaf.close.plus(l.debit).minus(l.credit);
+      acc.set(id, a); leaves.set(l.account_id, leaf);
     }
     const split = (m: Money) => ({ debit: m.isNegative() ? '0.00' : m.toFixed(2), credit: m.isNegative() ? m.neg().toFixed(2) : '0.00' });
     const dr = (m: Money) => (m.isNegative() ? Money.zero() : m), cr = (m: Money) => (m.isNegative() ? m.neg() : Money.zero());
@@ -370,7 +375,9 @@ export class JournalsService implements OnModuleInit {
     }
     const fixed = (t: typeof tot) => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, v.toFixed(2)]));
     return { filter: { from: q.from || '', to: q.to || '', costCenterId: q.costCenterId || '', level: q.level || '', q: text }, rows, totals: fixed(tot), shownTotals: text ? fixed(shown) : null,
-      balanced: tot.closeDebit.eq(tot.closeCredit) && tot.debit.eq(tot.credit), shadow: await this.activation.isShadow() };
+      balanced: tot.closeDebit.eq(tot.closeCredit) && tot.debit.eq(tot.credit), shadow: await this.activation.isShadow(),
+      // رصيد مركز تكلفة لوحده مالوش معنى على حسابات المركز المالي
+      alerts: q.costCenterId ? NO_ALERTS : trialBalanceAlerts(accounts, leaves) };
   }
 
   // ======================= 10.7 القوائم المالية وقيد إقفال السنة

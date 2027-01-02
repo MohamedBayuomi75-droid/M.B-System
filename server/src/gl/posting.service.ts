@@ -6,24 +6,44 @@ import { randomUUID } from 'node:crypto';
 import { ApprovalsService } from '../approvals/approvals.service';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
+import { dayBefore } from '../common/date-only';
 import { Money } from '../common/money';
+import { PERSON_ACCOUNT_KEYS } from '../common/person-opening';
 import { TransactionRunner } from '../common/transaction';
 import { ActivationRepository } from './activation.repository';
 import { NumberingService } from '../numbering/numbering.service';
-import { BatchActionDto, GenerateBatchDto, ReconciliationQuery } from './gl.dto';
+import { BatchActionDto, GenerateBatchDto, ReconciliationQuery, ReviewTemplateDto } from './gl.dto';
 import { accrualOf, AccKind, DUES_COLLECTIONS, firstMonth, monthEnd, monthsBetween, sharedDuesCtx } from './accruals';
 import { employeeRow, equipmentRow, laborRow, personMonths, supervisorStatement } from '../dues/dues-rules';
 import { statementF05 } from '../supplier-payments/payment-rules';
 import { cairoTodayIso } from '../parties/parties.service';
 import { J, labelOf } from './gl-rules';
 import { JOURNAL_STATUSES } from './journals.service';
+import { COA_TEMPLATE, CoaRow } from './coa-template';
 import { ACCRUAL_TYPES, CANCELLED_TYPES, PostCtx, POSTING_TEMPLATES, RELATIONAL_TYPES, SOURCE_COLLECTION, Built, templateOf } from './posting-templates';
+import { TEMPLATE_HISTORY } from './template-history';
+import { need, NO_TREASURY, Skip } from './template-result';
 import { PostingRepository } from './posting.repository';
 import { Position, positionBalance, SUBLEDGER_KEYS, SubledgerService } from './subledger.service';
 
 export const BATCH_DOC_TYPE = 'gl-posting-batch';
+/** سطر قيد لسه مش في الدفتر: حسابه، وعليه طرف ولا لأ، ومدينه ناقص دائنه */
+export interface MissingLine { accountId: string; party: boolean; net: Money }
+/** قيد لسه مش في الدفتر. `problem`: الحساب أو البيان اللي ناقصه */
+export interface MissingEntry { docType: string; label: string; date: string; lines: MissingLine[]; problem: string | null }
+export interface PendingType { docType: string; label: string; count: number; from: string | null; to: string | null; blocked: { id: string; ref: string; reason: string }[] }
+/** رقم المستند زي ما المستخدم شايفه (فاضي لو مالوش) */
+export const documentRef = (d: J): string => String(d.code || d.invoiceNo || '').trim();
 const bad = (message: string, code = 'VALIDATION') => new BadRequestException({ statusCode: 400, code, message });
 const conflict = () => new ConflictException({ statusCode: 409, code: 'CONFLICT', message: 'الدفعة اتعدّلت من مستخدم تاني — حدّث الصفحة' });
+const CHART = '«دليل الحسابات»', COST_CENTERS = '«مراكز التكلفة»';
+/** «الحساب 2211 (الموردين)» — واللي مش في الدليل بيتكتب بكوده واسمه في الدليل المقترح */
+const accountText = (a: J | CoaRow | undefined) => (a ? `الحساب ${a.code} (${a.name})` : 'الحساب المختار في المستند');
+const proposed = (key?: string) => COA_TEMPLATE.find((c) => key && c.key === key);
+/** الحساب مايستقبلش قيود ليه؟ (فاضي = تمام) */
+const accountProblem = (a: J | undefined, key?: string): string => (!a ? `${accountText(proposed(key))} مش موجود في ${CHART}`
+  : !a.active ? `${accountText(a)} موقوف — فعّله من ${CHART}`
+    : a.child_count > 0 ? `${accountText(a)} تحته حسابات فرعية، والقيد بينزل على حساب من غير فروع — راجع ${CHART}` : '');
 
 /** «2 مورد، و1 عميل» — الأنواع اللي فيها فروق مش مفسّرة */
 export function reconciliationGaps(rc: { [k in 'suppliers' | 'customers' | 'subcontractors' | 'people']: { summary: { unexplainedCount: number; ledgerWithoutParty: string } } }): string {
@@ -36,7 +56,6 @@ export function reconciliationGaps(rc: { [k in 'suppliers' | 'customers' | 'subc
 
 /**
  * الترحيل من المستندات التشغيلية بدفعات (10.4) — للمستندات المتخطّاة أو القديمة؛ المستند العادي قيده بيترحّل مع اعتماده (AutoPostingService):
- *  - القالب لازم يبقى **معتمد بنسخته** (المدير المالي) قبل أي توليد.
  *  - **التوليد بإجراء صريح**: نوع مستند + فترة ← دفعة فيها قيد مسودة لكل مستند مالوش قيد (والقاعدة بتمنع قيدين شغّالين لنفس المستند)،
  *    والمستندات اللي مالهاش أثر أو ناقصة بتتسجّل «متخطّاة» بسببها.
  *  - الدفعة بتتعتمد كوحدة (محرك الاعتمادات، فصل المهام إلزامي) ← وبتترحّل كلها في معاملة واحدة (كل قيد برقم JV-) من المدير المالي (غير اللي ولّدها).
@@ -64,26 +83,26 @@ export class PostingService implements OnModuleInit {
 
   async templates(u: AuthUser) {
     this.assert(u, 'gl.posting', 'view');
-    const [approvals, accounts] = await Promise.all([this.repo.approvals(), this.repo.accounts()]);
+    const [reviews, accounts] = await Promise.all([this.repo.reviews(), this.repo.accounts()]);
     const byKey = new Map(accounts.filter((a) => a.system_key).map((a) => [a.system_key, a]));
     return {
       rows: POSTING_TEMPLATES.map((t) => {
-        const ap = approvals.filter((a) => a.doc_type === t.docType && a.version === t.version).pop();
-        const missing = t.keys.filter((k) => { const a = byKey.get(k); return !a || !a.active || a.child_count > 0; });
+        const r = reviews.find((x) => x.reviewed && x.doc_type === t.docType && x.version === t.version);
         return { docType: t.docType, version: t.version, label: t.label, source: t.source, spec: t.spec,
-          accounts: t.keys.map((k) => ({ key: k, code: byKey.get(k)?.code || '', name: byKey.get(k)?.name || '' })), missingKeys: missing,
-          approved: !!ap, approvedBy: ap?.by_name || '', approvedAt: ap?.approved_at || null };
+          accounts: t.keys.map((key) => { const a = byKey.get(key) ?? proposed(key); return { key, code: a?.code ?? '', name: a?.name ?? '' }; }),
+          missing: t.keys.map((key) => accountProblem(byKey.get(key), key)).filter(Boolean),
+          changes: [...TEMPLATE_HISTORY[t.docType]].reverse(), review: r ? { by: r.by_name, at: r.at, note: r.note || '' } : null };
       }),
     };
   }
-  /** اعتماد نسخة القالب (المدير المالي — صلاحية الفترات): بعدها بس التوليد مسموح */
-  async approveTemplate(u: AuthUser, docType: string, note?: string) {
-    this.assert(u, 'gl.periods', 'edit');
+  /** علامة «راجعه المحاسب» على نسخة القالب (أو شيلها): للتوثيق بس — القالب شغّال في الحالتين */
+  async reviewTemplate(u: AuthUser, docType: string, dto: ReviewTemplateDto) {
     const t = templateOf(docType);
     if (!t) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'القالب غير موجود' });
+    if (dto.version !== t.version) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', message: `قالب «${t.label}» اتعدّل بعد ما فتحت الصفحة — حدّثها وراجع التعديل الجديد` });
     await this.tx.run(async (em) => {
-      await this.repo.approve(em, t.docType, t.version, u.id, (note || '').trim() || null);
-      await this.repo.addEvent(em, 'gl-posting-template.approved', `${t.docType}@${t.version}`, { docType: t.docType, version: t.version }, u.id);
+      await this.repo.addReview(em, t.docType, t.version, dto.reviewed, u.id, (dto.note || '').trim() || null);
+      await this.repo.addEvent(em, dto.reviewed ? 'gl-posting-template.reviewed' : 'gl-posting-template.review-removed', `${t.docType}@${t.version}`, { docType: t.docType, version: t.version }, u.id);
     });
     return this.templates(u);
   }
@@ -110,19 +129,20 @@ export class PostingService implements OnModuleInit {
       voidedUnposted: (id) => voided.has(id),
     };
     const activeCc = new Set(centers.filter((c) => c.active).map((c) => c.id as string));
-    /** سطور القالب بحساباتها ومراكزها — أو سبب إن القيد ماينفعش يتعمل */
-    const resolve = (r: Built): { date: string; description: string; total: Money; lines: J[] } | { skip: string } => {
+    /** سطور القالب بحساباتها ومراكزها — أو الحساب أو المركز اللي ناقص القيد */
+    const resolve = (r: Built): { date: string; description: string; total: Money; lines: J[] } | Skip => {
       const lines: J[] = [];
       for (const l of r.lines) {
-        const a = l.accountId ? byId.get(l.accountId) : byKey.get(l.key!);
-        if (!a) return { skip: `حساب القالب «${l.key ?? l.accountId}» مش موجود في الدليل` };
-        if (a.child_count > 0 || !a.active) return { skip: `حساب القالب ${a.code} مش تحليلي أو موقوف` };
-        if (l.cc && !activeCc.has(l.cc)) return { skip: `مركز التكلفة على الحساب ${a.code} موقوف` };
-        if (a.requires_cost_center && !l.cc) return { skip: `الحساب ${a.code} محتاج مركز تكلفة — اعمل مزامنة المشاريع` };
+        if (l.accountId === null) return need(NO_TREASURY);
+        const a = l.accountId !== undefined ? byId.get(l.accountId) : byKey.get(l.key!);
+        const problem = accountProblem(a, l.key);
+        if (!a || problem) return need(problem);
+        if (l.cc && !activeCc.has(l.cc)) return need(`مركز التكلفة على ${accountText(a)} موقوف — فعّله من ${COST_CENTERS}`);
+        if (a.requires_cost_center && !l.cc) return need(`${accountText(a)} محتاج مركز تكلفة — اعمل «مزامنة المشاريع» من ${COST_CENTERS}`);
         lines.push({ account_id: a.id, cost_center_id: l.cc ?? null, debit: (l.debit ?? Money.zero()).toFixed(), credit: (l.credit ?? Money.zero()).toFixed(), description: l.description, party_type: l.party?.type ?? null, party_id: l.party?.id ?? null });
       }
       const total = Money.sum(lines.map((l) => l.debit));
-      if (total.isZero() || !total.eq(Money.sum(lines.map((l) => l.credit)))) return { skip: 'القيد مش متوازن' };
+      if (total.isZero() || !total.eq(Money.sum(lines.map((l) => l.credit)))) return need('سطور القيد مش متوازنة — راجع مبالغ المستند');
       return { date: r.date, description: r.description, total, lines };
     };
     return { ctx, byKey, byId, resolve };
@@ -140,9 +160,7 @@ export class PostingService implements OnModuleInit {
     if (ACCRUAL_TYPES[t.docType]) await this.assertAccrualStart(dto.dateFrom.slice(0, 7));
     const id = randomUUID();
     await this.tx.run(async (em) => {
-      if (!(await this.repo.approvals(em)).some((a) => a.doc_type === t.docType && a.version === t.version)) throw bad(`قالب «${t.label}» (نسخة ${t.version}) مش معتمد — المدير المالي يعتمده الأول`, 'TEMPLATE_NOT_APPROVED');
-      const { ctx, byKey, resolve } = await this.context(em);
-      for (const k of t.keys) { const a = byKey.get(k); if (!a) throw bad(`حساب القالب «${k}» مش موجود في الدليل`, 'TEMPLATE_ACCOUNT'); if (a.child_count > 0 || !a.active) throw bad(`حساب القالب ${a.code} مش تحليلي أو موقوف`, 'TEMPLATE_ACCOUNT'); }
+      const { ctx, resolve } = await this.context(em);
       const docs = await this.docsOf(t.docType, dto.dateFrom, dto.dateTo, em);
       const skipped: { id: string; reason: string }[] = [];
       const journals: { id: string; date: string; description: string; total: Money; lines: J[]; sourceId: string }[] = [];
@@ -166,12 +184,12 @@ export class PostingService implements OnModuleInit {
     const c = await this.duesContext(em), fm = c.opening ? c.opening.date.slice(0, 7) : firstMonth(c); // بعد الافتتاحي: من شهر القطع حتى لو الشهر لسه من غير حركة (مرتبات)
     if (fm && month < fm) throw bad(`الاستحقاق مايبدأش قبل أول شهر فيه بيانات مستحقات (${fm}) — ابدأ الفترة من ${fm}-01`, 'BEFORE_FIRST_DATA');
   }
-  /** مستندات النوع في الفترة اللي مالهاش قيد شغّال — كلها، أو مستند واحد بمعرّفه */
-  docsOf(docType: string, from: string, to: string, em?: Parameters<PostingRepository['rows']>[1], id?: string): Promise<{ id: string; data: J }[]> {
+  /** مستندات النوع في الفترة اللي مالهاش قيد شغّال — كلها، أو مستند واحد بمعرّفه. `deciding`: المستند اللي لسه بيتعتمد (فحص قيده قبل ما الاعتماد يتم) */
+  docsOf(docType: string, from: string, to: string, em?: Parameters<PostingRepository['rows']>[1], id?: string, deciding = false): Promise<{ id: string; data: J }[]> {
     if (ACCRUAL_TYPES[docType]) return this.accrualDocs(docType, from, to, em);
-    return RELATIONAL_TYPES.includes(docType) ? this.relationalDocs(docType, from, to, em, id) : this.repo.documents(SOURCE_COLLECTION[docType], docType, from, to, em, id);
+    return RELATIONAL_TYPES.includes(docType) ? this.relationalDocs(docType, from, to, em, id, deciding) : this.repo.documents(SOURCE_COLLECTION[docType], docType, from, to, em, id);
   }
-  private relationalDocs(docType: string, from: string, to: string, em?: Parameters<PostingRepository['rows']>[1], id?: string) {
+  private relationalDocs(docType: string, from: string, to: string, em?: Parameters<PostingRepository['rows']>[1], id?: string, deciding = false) {
     const reversal = docType.endsWith('-reversal'), orig = CANCELLED_TYPES[docType];
     if (orig) return this.repo.cancelledDocs(orig, SOURCE_COLLECTION[orig], from, to, em);
     if (docType === 'asset-acquisition') return this.repo.assetDocs(from, to, em, id);
@@ -184,10 +202,10 @@ export class PostingService implements OnModuleInit {
     if (docType === 'expense-item') return this.repo.generalExpenseDocs(from, to, em, id);
     if (docType === 'cheque-settlement') return this.repo.chequeDocs(from, to, em, id);
     if (docType === 'supply-extract') return this.repo.supplyExtractDocs(from, to, em, id);
-    if (docType === 'revenue-invoice') return this.repo.revenueInvoiceDocs(from, to, em, id);
+    if (docType === 'revenue-invoice') return this.repo.revenueInvoiceDocs(from, to, em, id, deciding);
     if (docType.startsWith('subcontractor-payment')) return this.repo.subcontractPayments(reversal, from, to, em, id);
-    if (docType.startsWith('subcontractor-certificate')) return this.repo.subcontractDocs(reversal, from, to, em, id);
-    return docType.startsWith('client-certificate') ? this.repo.certificateDocs(reversal, from, to, em, id) : this.repo.collectionDocs(reversal, from, to, em, id);
+    if (docType.startsWith('subcontractor-certificate')) return this.repo.subcontractDocs(reversal, from, to, em, id, deciding);
+    return docType.startsWith('client-certificate') ? this.repo.certificateDocs(reversal, from, to, em, id, deciding) : this.repo.collectionDocs(reversal, from, to, em, id);
   }
 
   /** مستندات الاستحقاق (شخص × شهر كامل في الفترة) من محرك المستحقات — اللي مالهاش قيد شغّال */
@@ -211,24 +229,77 @@ export class PostingService implements OnModuleInit {
   }
 
   /**
-   * المستندات المعتمدة اللي لسه مش في الدفتر: اللي مالهاش قيد (وقالبها يعرف يبنيه) + اللي قيدها لسه ما اترحّلش.
+   * المستندات المعتمدة اللي لسه مش في الدفتر: اللي مالهاش قيد (بأول وآخر تاريخ فيها، عشان الأداة)، واللي قيدها لسه ما اترحّلش. اللي قيده ناقصه حاجة في `blocked` بسببه.
+   * وفيها المستند اللي تاريخه لسه جاي: الاعتماد بيرحّل بتاريخ المستند أياً كان. اللي مالوش أثر بطبيعته مش منها.
    * قراءة بس. الاستحقاقات الشهرية برّه العد (مالهاش مستند بيتعتمد). من غير فحص صلاحية: اللي بينده بيفحص.
    */
-  async pending(): Promise<{ count: number; types: { docType: string; label: string; count: number }[]; startsOn: string | null }> {
-    const { ctx } = await this.context();
-    const from = (await this.repo.openingDate()) ?? '1900-01-01', to = cairoTodayIso();
+  async pending(): Promise<{ count: number; types: PendingType[]; startsOn: string | null }> {
+    const c = await this.context(), from = (await this.repo.openingDate()) ?? '1900-01-01', today = cairoTodayIso();
     const waiting = new Map((await this.repo.waitingJournals()).map((r) => [r.source_type, r.n]));
-    const types: { docType: string; label: string; count: number }[] = [];
+    const types: PendingType[] = [];
     for (const t of POSTING_TEMPLATES) {
-      let count = waiting.get(t.docType) ?? 0;
-      if (!ACCRUAL_TYPES[t.docType]) {
-        const docs = await this.docsOf(t.docType, from, to);
-        count += docs.filter((d) => !('skip' in t.build(d.data, ctx))).length;
-      }
-      if (count) types.push({ docType: t.docType, label: t.label, count });
+      // قسط المصروف المقدم مستني شهره: مش مستند ناقص قيد قبل ما تاريخه ييجي
+      const docs = ACCRUAL_TYPES[t.docType] ? [] : await this.unposted(c, t.docType, from, t.docType === 'expense-prepaid' ? today : '9999-12-31');
+      const dates = docs.map((d) => d.date).sort(), count = docs.length + (waiting.get(t.docType) ?? 0);
+      if (count) types.push({ docType: t.docType, label: t.label, count, from: dates[0] ?? null, to: dates.at(-1) ?? null, blocked: docs.filter((d) => d.problem).map((d) => ({ id: d.id, ref: d.ref, reason: d.problem! })) });
     }
     // startsOn: الافتتاحي المرحَّل تاريخه لسه ماجاش، فمستندات النهارده مغطّاة بيه ومالهاش قيد
-    return { count: types.reduce((a, x) => a + x.count, 0), types, startsOn: from > to ? from : null };
+    return { count: types.reduce((a, x) => a + x.count, 0), types, startsOn: from > today ? from : null };
+  }
+  /** مستندات النوع في الفترة اللي مالهاش قيد، بسطور القيد اللي هيتولّد. اللي مالوش أثر بطبيعته مش منها */
+  private async unposted({ ctx, byKey, resolve }: Awaited<ReturnType<PostingService['context']>>, docType: string, from: string, to: string): Promise<(MissingEntry & { id: string; ref: string })[]> {
+    const t = templateOf(docType)!;
+    return (await this.docsOf(docType, from, to)).flatMap((d) => {
+      const built = t.build(d.data, ctx), base = { id: d.id, ref: documentRef(d.data), docType, label: t.label, date: String(d.data.date) };
+      if ('skip' in built) return built.missing ? [{ ...base, lines: [], problem: built.skip }] : [];
+      const r = resolve(built), lines = built.lines.flatMap((l): MissingLine[] => {
+        const accountId = l.accountId === undefined ? byKey.get(l.key!)?.id : l.accountId;
+        return accountId ? [{ accountId, party: !!l.party, net: (l.debit ?? Money.zero()).minus(l.credit ?? '0') }] : [];
+      });
+      return [{ ...base, lines, problem: 'skip' in r ? r.skip : null }];
+    });
+  }
+  /**
+   * القيود اللي لسه مش في الدفتر بسطورها: `documents` مستندات معتمدة (ومعاها اللي قيدها في دفعة لسه ماترحّلتش)،
+   * و`monthly` اللي بيترحّل مع اعتماد الشهر (أجور ومرتبات وإيجارات وأقساط مقدمة) من شهر القطع لآخر شهر `asOf`.
+   */
+  async missingEntries(asOf: string): Promise<{ documents: MissingEntry[]; monthly: MissingEntry[] }> {
+    const c = await this.context(), dues = await this.duesContext(), od = await this.repo.openingDate(), from = od ?? '1900-01-01';
+    const isMonthly = (docType: string) => !!ACCRUAL_TYPES[docType] || docType === 'expense-prepaid', out: { documents: MissingEntry[]; monthly: MissingEntry[] } = { documents: [], monthly: [] };
+    const waiting = new Map<string, MissingEntry>();
+    for (const l of await this.repo.waitingLines()) {
+      const t = templateOf(l.source_type);
+      if (!t) continue;
+      const e = waiting.get(l.journal_id) ?? waiting.set(l.journal_id, { docType: t.docType, label: t.label, date: l.date, lines: [], problem: null }).get(l.journal_id)!;
+      e.lines.push({ accountId: l.account_id, party: l.party, net: Money.of(l.net) });
+    }
+    for (const e of waiting.values()) out[isMonthly(e.docType) ? 'monthly' : 'documents'].push(e);
+    const first = od ? od.slice(0, 7) : firstMonth(dues);
+    for (const { docType } of POSTING_TEMPLATES) {
+      if (!isMonthly(docType)) out.documents.push(...(await this.unposted(c, docType, from, '9999-12-31')));
+      else if (!ACCRUAL_TYPES[docType]) out.monthly.push(...(await this.unposted(c, docType, from, asOf)));
+      else if (first && first <= asOf.slice(0, 7)) out.monthly.push(...(await this.unposted(c, docType, `${first}-01`, monthEnd(asOf.slice(0, 7)))));
+    }
+    return out;
+  }
+  openingDate() { return this.repo.openingDate(); }
+
+  /** رصيد كل مورد لحد تاريخ (F-05، من غير الأستاذ) — مرة لكل نسخة من الموردين والفواتير والمدفوعات (12.5ب) */
+  private async supplierBalances(asOf: string): Promise<Map<string, string>> {
+    const [sups, invs, pays] = await Promise.all([this.repo.rows('ledger.suppliers'), this.repo.rows('ledger.invoices'), this.repo.rows('ledger.payments')]);
+    return memoOn(`rcF05|${asOf}`, [invs, pays, sups], () => {
+      // 11.8: الفواتير والمدفوعات متجمّعة بالمورد مرة واحدة (بدل نسخهم كلهم لكل مورد) — نفس الشرط ونفس الترتيب
+      const invF = invs.map((x) => ({ ...x.data, id: x.id }) as J), payF = pays.map((x) => ({ ...x.data, id: x.id }) as J);
+      const ofSupplier = (xs: J[], id: string) => bucket(xs, 'supplier', (x: J) => [x.supplierId], id).filter((x) => x.supplierId === id);
+      return new Map(sups.map((sp) => [sp.id, statementF05({ ...sp.data, id: sp.id }, ofSupplier(invF, sp.id), ofSupplier(payF, sp.id), '', asOf).closing]));
+    });
+  }
+  /** رصيد كل مورد اللي مش في الدفتر من الأول: رصيده قبل تاريخ القطع ناقص اللي في القيد الافتتاحي، أو رصيد بطاقته كله لو الافتتاحي لسه ماترحّلش */
+  async suppliersOutsideOpening(asOf: string): Promise<Map<string, Money>> {
+    const od = await this.repo.openingDate();
+    if (!od) return new Map((await this.repo.rows('ledger.suppliers')).map((sp) => [sp.id, Money.of(String(Number(sp.data.openingBalance) || 0))]));
+    const last = dayBefore(od), [old, inEntry] = await Promise.all([this.supplierBalances(last < asOf ? last : asOf), this.subledger.supplierOpenings(asOf)]);
+    return new Map([...old].map(([id, v]) => [id, Money.of(v).minus(inEntry.get(id) ?? '0')]));
   }
 
   /**
@@ -237,6 +308,7 @@ export class PostingService implements OnModuleInit {
    *  - **العمالة والموظفين والمعدات:** المتبقي في شاشة المستحقات (الحساب الجديد) ↔ رصيده على حسابات المستحقات والسلف.
    *  - **العملاء:** المستخلصات والفواتير ناقص التحصيلات (وعليهم المحتجز والدفعات المقدمة) ↔ 1221 / 1223 / 2241. **مقاولي الباطن:** المستخلصات ناقص الدفعات والخامات ↔ المستحق والمحتجز.
    *  - الفرق **المفسّر**: الرصيد الافتتاحي (مكانه 10.6)، والمستندات اللي لسه ماتترحّلتش (بنفس القوالب)، والشهر اللي لسه ماخلصش. والباقي «مش مفسّر» — لازم يبقى صفر قبل التفعيل.
+   *  - ومن «مش مفسّر»: `beforeOpening` رصيد من قبل تاريخ القطع مش متطابق مع القيد الافتتاحي، و`manual` قيود يدوية على الطرف. اللي يفضل بعدهم مستند اتعدّل بعد ترحيله.
    */
   async reconciliation(u: AuthUser, q: ReconciliationQuery) {
     this.assert(u, 'gl.reconciliation', 'view');
@@ -276,9 +348,11 @@ export class PostingService implements OnModuleInit {
         }
       }
     };
-    const row = (type: string, id: string, name: string, sub: Money, gl: Money, opening: Money, unposted: Money) => {
-      const unexplained = sub.minus(gl).minus(opening).minus(unposted);
-      return { partyType: type, partyId: id, name, subledger: sub.toFixed(2), ledger: gl.toFixed(2), opening: opening.toFixed(2), unposted: unposted.toFixed(2), unexplained: unexplained.toFixed(2), ok: unexplained.abs().round(2).isZero() };
+    const keysOfAll = [...PERSON_ACCOUNT_KEYS, 'ap.control', ...SUBLEDGER_KEYS.customer, ...SUBLEDGER_KEYS.subcontractor];
+    const byHand = await this.subledger.manual(keysOfAll.map(acc).filter(Boolean) as string[], asOf);
+    const row = (type: string, id: string, name: string, sub: Money, gl: Money, opening: Money, unposted: Money, before = Money.zero()) => {
+      const unexplained = sub.minus(gl).minus(opening).minus(unposted), hand = byHand.get(key(type, id)) ?? Money.zero(), manual = type === 'customer' ? hand : hand.neg();
+      return { partyType: type, partyId: id, name, subledger: sub.toFixed(2), ledger: gl.toFixed(2), opening: opening.toFixed(2), unposted: unposted.toFixed(2), unexplained: unexplained.toFixed(2), beforeOpening: before.toFixed(2), manual: manual.toFixed(2), ok: unexplained.abs().round(2).isZero() };
     };
 
     // ---------- الموردين
@@ -295,22 +369,15 @@ export class PostingService implements OnModuleInit {
     simulate('cheque-settlement', notices, new Set(), ['ap.control'], apUnposted);
     // دفعة اتلغت وقيدها لسه في الدفتر: أثر عكسها «لسه ماترحّلش»
     simulate('supplier-payment-reversal', await this.repo.unreversedDocs('supplier-payment', 'ledger.payments', asOf), new Set(), ['ap.control'], apUnposted);
-    // 11.8: الفواتير والمدفوعات متجمّعة بالمورد مرة واحدة (بدل نسخهم كلهم لكل مورد) — نفس الشرط ونفس الترتيب
-    // 12.5ب: رصيد F-05 لكل مورد (من غير الأستاذ) — مرة لكل نسخة من الموردين والفواتير والمدفوعات
-    const closing = memoOn(`rcF05|${asOf}`, [invs, pays, sups], () => {
-      const invF = invs.map((x) => ({ ...x.data, id: x.id }) as J), payF = pays.map((x) => ({ ...x.data, id: x.id }) as J);
-      const ofSupplier = (xs: J[], id: string) => bucket(xs, 'supplier', (x: J) => [x.supplierId], id).filter((x) => x.supplierId === id);
-      return new Map(sups.map((sp) => [sp.id, statementF05({ ...sp.data, id: sp.id }, ofSupplier(invF, sp.id), ofSupplier(payF, sp.id), '', asOf).closing]));
-    });
+    const [closing, outside] = await Promise.all([this.supplierBalances(asOf), this.suppliersOutsideOpening(asOf)]);
     const suppliers = sups.map((sp) => {
-      const st = { closing: closing.get(sp.id)! };
-      const k = key('supplier', sp.id);
-      return row('supplier', sp.id, String(sp.data.name || sp.id), Money.of(st.closing), apGl.map.get(k) ?? Money.zero(), od ? Money.zero() : Money.of(String(Number(sp.data.openingBalance) || 0)), apUnposted.get(k) ?? Money.zero());
+      const k = key('supplier', sp.id), old = outside.get(sp.id)!;
+      return row('supplier', sp.id, String(sp.data.name || sp.id), Money.of(closing.get(sp.id)!), apGl.map.get(k) ?? Money.zero(), od ? Money.zero() : old, apUnposted.get(k) ?? Money.zero(), od ? old : undefined);
     });
 
     // ---------- العمالة والموظفين والمعدات
     const c = await this.duesContext();
-    const payKeys = ['payroll.workers_payable', 'payroll.employees_payable', 'payroll.equipment_payable', 'advances.workers', 'advances.employees'];
+    const payKeys = PERSON_ACCOUNT_KEYS;
     const payGl = await glOf(payKeys);
     const prUnposted = new Map<string, Money>();
     const wp = await this.repo.rows('workerPayments');
@@ -365,7 +432,7 @@ export class PostingService implements OnModuleInit {
       const rows = positions.map((p) => {
         seen.add(p.partyId);
         const total = (f: (x: Position) => Money) => [...p.keys.values()].reduce((t, x) => t.plus(f(x)), Money.zero());
-        return row(type, p.partyId, p.name, total(positionBalance), gl.map.get(p.partyId) ?? Money.zero(), total((x) => x.card), total((x) => x.unposted));
+        return row(type, p.partyId, p.name, total(positionBalance), gl.map.get(p.partyId) ?? Money.zero(), total((x) => x.card), total((x) => x.unposted), total((x) => x.before));
       });
       for (const [id, bal] of gl.map) if (!seen.has(id)) rows.push(row(type, id, id, Money.zero(), bal, Money.zero(), Money.zero()));
       return { rows: rows.filter((r) => r.subledger !== '0.00' || r.ledger !== '0.00' || r.unposted !== '0.00' || r.opening !== '0.00'), noParty: gl.noParty };
@@ -423,8 +490,8 @@ export class PostingService implements OnModuleInit {
       }
     }
     const ledger = bal.reduce((t, r) => t.minus(r.balance), Money.zero());
-    const unexplained = stock.value.minus(ledger).minus(unposted).minus(manual);
-    return { valuation: stock.value.toFixed(2), ledger: ledger.toFixed(2), unposted: unposted.toFixed(2), manual: manual.toFixed(2), unexplained: unexplained.toFixed(2), ok: unexplained.abs().round(2).isZero() };
+    const unexplained = stock.value.minus(ledger).minus(unposted).minus(manual), before = invId && od && od <= asOf ? await this.subledger.stockBeforeOpening(invId, od, asOf) : Money.zero();
+    return { valuation: stock.value.toFixed(2), ledger: ledger.toFixed(2), unposted: unposted.toFixed(2), manual: manual.toFixed(2), unexplained: unexplained.toFixed(2), beforeOpening: before.toFixed(2), ok: unexplained.abs().round(2).isZero() };
   }
 
   private async view(b: J, names?: Map<string, string>) {

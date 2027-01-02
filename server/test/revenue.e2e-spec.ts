@@ -1,4 +1,4 @@
-import { adminToken, bearer, createTestApp, newUser, sync, TestApp } from './app';
+import { adminToken, bearer, createTestApp, dropEntry, newUser, sync, TestApp } from './app';
 
 /** صفحة الإيرادات: 403 الأول، والمستحق والمحصّل من المستندات، والقيود من غير مستند على مصدرها من غير ازدواج */
 describe('revenue summary', () => {
@@ -11,7 +11,7 @@ describe('revenue summary', () => {
   const post = (path: string, body: Record<string, unknown> = {}, tok = admin) => t.http().post(path).set(bearer(tok)).set('Idempotency-Key', `rv-key-${++k}`).send(body);
   let acc: Record<string, string> = {};
   let cc = '';
-  let certCode = '';
+  let certCode = '', certId = '';
 
   const journal = async (id: string, date: string, lines: [string, string, string][]) => {
     await t.ds.query(`INSERT INTO gl_journals (id, date, description, status, source, source_id, total, created_by) VALUES ($1, $2, 'إيراد', 'draft', 'manual', $3, 0, gen_random_uuid())`, [id, date, id]);
@@ -42,7 +42,7 @@ describe('revenue summary', () => {
     const cert = (await post('/api/v1/client-certificates', { contractId: contract, certDate: '2029-04-05', currentWorks: '100000' })).body;
     const sub = (await post(`/api/v1/client-certificates/${cert.id}/submit`)).body;
     await post(`/api/v1/approvals/requests/${sub.approvalRequestId}/approve`, {}, approver.token).expect(200);
-    certCode = cert.code;
+    certCode = cert.code; certId = cert.id;
     const col = { customerId: 'cu1', collectionDate: '2029-04-20', method: 'تحويل بنكي' };
     expect((await post('/api/v1/client-collections', { ...col, amount: '30000', certificateId: cert.id })).status).toBe(201);
     expect((await post('/api/v1/client-collections', { ...col, amount: '500', projectId: 'p1' })).status).toBe(201);
@@ -59,13 +59,18 @@ describe('revenue summary', () => {
   });
 
   it('due and collected per source, in the period only', async () => {
-    const r = (await get(`${G}/revenue/summary?from=2029-04-01&to=2029-04-30`)).body;
+    const summary = async () => (await get(`${G}/revenue/summary?from=2029-04-01&to=2029-04-30`)).body, r = await summary();
     const card = (c: string) => r.cards.find((x: { code: string }) => x.code === c);
     expect([card('411').due, card('413').due, card('421').due]).toEqual(['90000.000000', '1000.500000', '200.000000']);
-    expect(r.totals).toEqual({ due: '91200.500000', collected: '30500.000000', outstanding: '59500.000000', unposted: '90000.000000' });
-    expect(r.rows.find((x: { code: string }) => x.code === certCode)).toMatchObject({ family: '411', project: 'برج النيل', customer: 'عميل اختبار', collected: '30000.000000', posted: false });
+    expect(r.totals).toEqual({ due: '91200.500000', collected: '30500.000000', outstanding: '59500.000000', unposted: '0.000000' });
+    const cert = (x: typeof r) => x.rows.find((y: { code: string }) => y.code === certCode);
+    expect(cert(r)).toMatchObject({ family: '411', project: 'برج النيل', customer: 'عميل اختبار', collected: '30000.000000', posted: true });
     expect(r.rows).toHaveLength(4);
     expect(r.projects).toEqual([{ id: 'p1', name: 'برج النيل' }]);
+    // مستخلص قديم معتمد من غير قيد: محسوب في المستحق، ومكتوب إنه مش مرحّل
+    await dropEntry(t, 'client-certificate', certId);
+    const old = await summary();
+    expect([old.totals, cert(old).posted]).toEqual([{ ...r.totals, unposted: '90000.000000' }, false]);
   });
 
   it('project filter', async () => {

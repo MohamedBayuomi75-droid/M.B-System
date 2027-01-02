@@ -16,21 +16,32 @@ export interface AssetPayable { supplierId: string; supplierName: string; assetI
 export class AssetPayablesService {
   constructor(private readonly repo: AssetPayablesRepository) {}
 
-  async open(asOf = '9999-12-31', em?: Tx): Promise<AssetPayable[]> {
+  private async load(asOf: string, em?: Tx) {
     const posted = await this.repo.openingDate(em), od = posted && posted <= asOf ? posted : null;
-    const [assets, pays, ledger, names] = await Promise.all([this.repo.assets(asOf, em), this.repo.payments(asOf, od, em), this.repo.ledger(asOf, em), this.repo.suppliers(em)]);
-    const name = new Map(names.map((x) => [x.id, x.name])), byAsset = new Map(pays.filter((p) => p.asset_id).map((p) => [p.asset_id!, p])), onOpening = new Map(pays.filter((p) => !p.asset_id).map((p) => [p.supplier_id, p]));
-    const book = new Map(ledger.map((l) => [l.supplier_id, l]));
-    const out: AssetPayable[] = [];
-    for (const id of new Set([...assets.map((a) => a.supplier_id), ...book.keys()])) {
-      const mine = assets.filter((a) => a.supplier_id === id), l = book.get(id), base = { supplierId: id, supplierName: name.get(id) ?? id };
-      const rows = mine.map((a) => {
-        const p = byAsset.get(a.id);
-        return { ...base, assetId: a.id as string | null, assetCode: a.code, assetName: a.name, projectId: a.project_id, date: a.date, dueDate: null, total: Money.of(a.cost).toFixed(), amount: Money.of(a.cost).minus(p?.paid ?? '0').toFixed(), pending: p?.pending ?? '0' };
-      });
+    const [assets, pays, ledger] = await Promise.all([this.repo.assets(asOf, em), this.repo.payments(asOf, od, em), this.repo.ledger(asOf, em)]);
+    const byAsset = new Map(pays.filter((p) => p.asset_id).map((p) => [p.asset_id!, p])), book = new Map(ledger.map((l) => [l.supplier_id, l]));
+    return [...new Set([...assets.map((a) => a.supplier_id), ...book.keys()])].map((id) => {
+      const mine = assets.filter((a) => a.supplier_id === id);
       // الأصول القديمة (قبل القطع) محسوبة جوه الافتتاحي، فمابتتعدّش مرتين
       const old = od ? Money.sum(mine.filter((a) => a.date < od).map((a) => Money.of(a.cost).minus(byAsset.get(a.id)?.before_opening ?? '0').toFixed())) : Money.zero();
-      const manual = Money.of(l?.manual ?? '0'), p = onOpening.get(id), total = Money.of(l?.opening ?? '0').minus(old).max0().plus(manual.neg().max0()), rest = total.minus(p?.paid ?? '0');
+      return { id, mine, old, book: book.get(id), byAsset, onOpening: pays.find((p) => !p.asset_id && p.supplier_id === id) };
+    });
+  }
+  /** الأصول الآجلة من قبل تاريخ القطع اللي القيد الافتتاحي ناقصها: الناقص لكل مورد */
+  async outsideOpening(asOf: string): Promise<Map<string, Money>> {
+    return new Map((await this.load(asOf)).map((s) => [s.id, s.old.minus(s.book?.opening ?? '0').max0()] as const).filter(([, v]) => !v.isZero()));
+  }
+
+  async open(asOf = '9999-12-31', em?: Tx): Promise<AssetPayable[]> {
+    const [suppliers, names] = await Promise.all([this.load(asOf, em), this.repo.suppliers(em)]), name = new Map(names.map((x) => [x.id, x.name]));
+    const out: AssetPayable[] = [];
+    for (const { id, mine, old, book: l, byAsset, onOpening: p } of suppliers) {
+      const base = { supplierId: id, supplierName: name.get(id) ?? id };
+      const rows = mine.map((a) => {
+        const on = byAsset.get(a.id);
+        return { ...base, assetId: a.id as string | null, assetCode: a.code, assetName: a.name, projectId: a.project_id, date: a.date, dueDate: null, total: Money.of(a.cost).toFixed(), amount: Money.of(a.cost).minus(on?.paid ?? '0').toFixed(), pending: on?.pending ?? '0' };
+      });
+      const manual = Money.of(l?.manual ?? '0'), total = Money.of(l?.opening ?? '0').minus(old).max0().plus(manual.neg().max0()), rest = total.minus(p?.paid ?? '0');
       if (!rest.isZero()) rows.push({ ...base, assetId: null, assetCode: '—', assetName: 'رصيد افتتاحي', projectId: null, date: UNDATED, dueDate: null, total: total.toFixed(), amount: rest.toFixed(), pending: p?.pending ?? '0' });
       for (const { amount, dueDate: _d, ...r } of fifo(rows, manual.max0().toFixed()).rows) out.push({ ...r, remaining: amount, pending: Money.of(r.pending).toFixed(), available: Money.of(amount).minus(r.pending).max0().toFixed() });
     }

@@ -2,7 +2,7 @@ import { adminToken, bearer, createTestApp, newUser, sync, TestApp } from './app
 
 /**
  * الدفعة 4 — الترحيل التلقائي: حفظ/اعتماد المستند بيرحّل قيده في نفس المعاملة، والإلغاء بسبب بيرحّل عكسه،
- * والفترة المقفولة بتوقف العملية كلها، ومفيش قيد متكرر، ومن غير قالب معتمد مفيش ترحيل.
+ * والفترة المقفولة بتوقف العملية كلها، ومفيش قيد متكرر. القواعد كلها شغّالة من غير اعتماد، والمستند المالي اللي قيده ناقصه حاجة بيترفض كله.
  */
 describe('auto-posting: approve posts, cancel reverses, in one transaction', () => {
   let t: TestApp;
@@ -22,7 +22,14 @@ describe('auto-posting: approve posts, cancel reverses, in one transaction', () 
     FROM gl_journals j WHERE j.source_id = $1 ORDER BY j.source_type`, [id])) as { type: string; status: string; number: string; source: string; reversed: boolean; date: string; lines: string[] }[];
   const balance = async (c = '1211') => (await t.ds.query(`SELECT coalesce(sum(l.debit - l.credit), 0)::numeric(20,2)::text AS b FROM gl_journal_lines l JOIN gl_journals j ON j.id = l.journal_id JOIN gl_accounts a ON a.id = l.account_id WHERE j.status = 'posted' AND a.code = $1`, [c]))[0].b;
   const pay = (over: Record<string, unknown> = {}, key?: string) => post(PAY, { supplierId: 's1', date: '2027-01-08', direction: 'pay', method: 'نقدي', amount: '300.123456', general: true, advance: true, treasuryId: cash, ...over }, admin, key);
-  const approveTemplates = async (...types: string[]) => { for (const d of types) expect([d, (await post(`${P}/templates/${d}/approve`, { note: 'مراجعة' }, fm.token)).status]).toEqual([d, 201]); };
+  /** كل اللي بيتكتب مع المستند: لو اترفض، الأعداد دي ماتتغيّرش */
+  const written = async () => (await t.ds.query(`SELECT (SELECT count(*) FROM legacy_records WHERE deleted_at IS NULL)::int AS docs, (SELECT count(*) FROM gl_journals)::int AS journals, (SELECT count(*) FROM document_numbers)::int AS numbers`))[0];
+  /** يوقف حساب في الدليل لحد ما `fn` تخلص */
+  const without = async (accountCode: string, fn: () => Promise<void>) => {
+    const set = (active: boolean) => t.ds.query(`UPDATE gl_accounts SET active = $2 WHERE code = $1`, [accountCode, active]);
+    await set(false);
+    try { await fn(); } finally { await set(true); }
+  };
 
   beforeAll(async () => {
     t = await createTestApp();
@@ -53,17 +60,61 @@ describe('auto-posting: approve posts, cancel reverses, in one transaction', () 
   });
   afterAll(async () => t?.close());
 
-  it('the ledger is active for good, and without an approved template nothing is posted', async () => {
+  it('the ledger is active for good, and every rule works from the first document: nothing waits for an approval', async () => {
     expect((await t.ds.query(`SELECT mode FROM gl_activation_state`))[0].mode).toBe('active');
+    expect((await t.ds.query(`SELECT count(*)::int AS n FROM gl_posting_templates`))[0].n).toBe(0);
     const p = await pay();
-    expect([p.status, await journals(p.body.id)]).toEqual([201, []]);
+    expect([p.status, (await journals(p.body.id)).map((j) => [j.type, j.status])]).toEqual([201, [['supplier-payment', 'posted']]]);
     expect((await post(`${PAY}/${p.body.id}/cancel`, { rev: p.body.rev, reason: 'تجربة' })).status).toBeLessThan(300);
-    expect(await journals(p.body.id)).toEqual([]);
+    expect((await journals(p.body.id)).map((j) => j.type)).toEqual(['supplier-payment', 'supplier-payment-reversal']);
+  });
+
+  it('a financial document whose entry lacks an account is refused whole with the reason, from the screen and from the old sync path', async () => {
+    await without('2211', async () => {
+      const before = await written();
+      const no = await pay({ amount: '50' });
+      expect([no.status, no.body.code, await written()]).toEqual([400, 'ENTRY_INCOMPLETE', before]);
+      expect(no.body.message).toMatch(/دفعة مورد.*2211.*موقوف/);
+      const s = await sync(t, admin, { changes: [up('ledger.invoices', 'i-stop', { supplierId: 's1', invoiceNo: 'S-1', date: '2027-01-09', netInvoice: 100, vat: 0, withheld: 0 })] });
+      expect([s.status, s.body.code, await written()]).toEqual([400, 'ENTRY_INCOMPLETE', before]);
+      expect(s.body.message).toMatch(/فاتورة مورد S-1.*2211/);
+    });
+    const ok = await pay({ amount: '50' });
+    expect([ok.status, (await journals(ok.body.id)).length]).toEqual([201, 1]);
+    expect((await post(`${PAY}/${ok.body.id}/cancel`, { rev: ok.body.rev, reason: 'تجربة' })).status).toBeLessThan(300);
+  });
+
+  it('movements with no entry by nature are saved whatever the chart lacks; a movement that has one is not', async () => {
+    const I = '/api/v1/inventory';
+    expect((await sync(t, admin, { changes: [up('warehouses.locations', 'L2', { name: 'مخزن الموقع' }), up('warehouses.items', 'it2', { name: 'رمل' })] })).status).toBe(200);
+    await without('1231', async () => {
+      const receipt = await post(`${I}/receipts`, { itemId: 'it2', locationId: 'L1', qty: '10', unitCost: '5', date: '2027-01-02' });
+      const transfer = await post(`${I}/transfers`, { fromLocationId: 'L1', toLocationId: 'L2', date: '2027-01-03', lines: [{ itemId: 'it2', qty: '4' }] });
+      const people = await sync(t, admin, { changes: [
+        up('workerPayments', 'wp-due', { personType: 'worker', personId: 'w1', workerId: 'w1', type: 'due', date: '2027-01-04', amount: 75 }),
+        up('attendance', '2027-01-04_w1', { workerId: 'w1', date: '2027-01-04', status: 'present', project: 'برج النيل' }),
+      ] });
+      expect([receipt.status, transfer.status, people.status]).toEqual([201, 201, 200]);
+      const before = await written();
+      const issue = await post(`${I}/issues`, { itemId: 'it2', locationId: 'L1', qty: '2', date: '2027-01-05', projectId: 'p1' });
+      expect([issue.status, issue.body.code, await written()]).toEqual([400, 'ENTRY_INCOMPLETE', before]);
+    });
+    expect((await t.ds.query(`SELECT count(*)::int AS n FROM gl_journals WHERE source_type LIKE 'stock-%' OR source_id = 'wp-due'`))[0].n).toBe(0);
+  });
+
+  it('once the books have started, a date in no fiscal year is refused; a date before the first year is saved without an entry', async () => {
+    const years = (await t.ds.query(`SELECT min(extract(year FROM start_date))::int AS first, max(extract(year FROM start_date))::int AS last FROM fiscal_periods`))[0] as { first: number; last: number };
+    const before = await written();
+    const late = await pay({ date: `${years.last + 1}-01-05`, amount: '10' });
+    expect([late.status, late.body.code, await written()]).toEqual([400, 'NO_PERIOD', before]);
+    expect(late.body.message).toContain(String(years.last + 1));
+    const old = await pay({ date: `${years.first - 1}-12-20`, amount: '10' });
+    expect([old.status, await journals(old.body.id)]).toEqual([201, []]);
+    expect((await post(`${PAY}/${old.body.id}/cancel`, { rev: old.body.rev, reason: 'تجربة' })).status).toBeLessThan(300);
   });
 
   let payId = '';
   it('a supplier payment is posted with the save: 6 decimals, party kept, once per document, then locked', async () => {
-    await approveTemplates('supplier-payment', 'client-collection', 'cost', 'worker-payment', 'expense-item', 'expense-payment', 'revenue-invoice', 'stock-receipt', 'stock-issue', 'expense-advance');
     const p = await pay({}, 'ap-same-key'), again = await pay({}, 'ap-same-key');
     expect([p.status, again.body.id]).toEqual([201, p.body.id]);
     payId = p.body.id;
@@ -149,9 +200,14 @@ describe('auto-posting: approve posts, cancel reverses, in one transaction', () 
 
   it('material sale: approval issues stock and posts; cancel returns the stock at its cost and reverses', async () => {
     expect((await post('/api/v1/inventory/receipts', { itemId: 'it1', locationId: 'L1', qty: '100', unitCost: '10', date: '2027-01-02' })).status).toBe(201);
-    const qty = async () => (await t.ds.query(`SELECT sum(CASE data->>'type' WHEN 'in' THEN 1 ELSE -1 END * (data->>'qty')::numeric)::text AS q FROM legacy_records WHERE collection = 'warehouses.movements' AND deleted_at IS NULL`))[0].q;
+    const qty = async () => (await t.ds.query(`SELECT sum(CASE data->>'type' WHEN 'in' THEN 1 ELSE -1 END * (data->>'qty')::numeric)::text AS q FROM legacy_records WHERE collection = 'warehouses.movements' AND deleted_at IS NULL AND data->>'itemId' = 'it1'`))[0].q;
     const stock = await balance('1231');
     const d = (await post(R, { kind: 'material_sale', customerId: 'cu1', projectId: 'p1', date: '2027-03-05', description: 'بيع أسمنت', amount: '100', settlement: 'cash', treasuryId: cash, itemId: 'it1', locationId: 'L1', qty: '5' })).body;
+    // حساب تكلفة المبيعات موقوف: الرفض قبل ما البضاعة تتصرف، والفاتورة تفضل مسودة
+    await without('5171', async () => {
+      const no = await post(`${R}/${d.id}/approve`, { rev: d.rev }, approver);
+      expect([no.status, no.body.code, await qty(), (await get(R)).rows.find((x: { id: string }) => x.id === d.id).status]).toEqual([400, 'ENTRY_INCOMPLETE', '100', 'مسودة']);
+    });
     const ok = await post(`${R}/${d.id}/approve`, { rev: d.rev }, approver);
     expect([ok.status, await qty(), (await journals(d.id)).map((j) => j.status)]).toEqual([201, '95', ['posted']]);
     const c = await post(`${R}/${d.id}/cancel`, { rev: ok.body.rev, reason: 'العميل رجّع البضاعة' }, approver);
@@ -181,13 +237,11 @@ describe('auto-posting: approve posts, cancel reverses, in one transaction', () 
     expect((await t.http().get(`${P}/accruals?month=2027-01`).set(bearer(outsider))).status).toBe(403);
     expect((await post(`${P}/accruals/approve`, { month: '2027-01' }, outsider)).status).toBe(403);
     const view = await get(`${P}/accruals?month=2027-01`);
-    expect(view.types.map((x: { docType: string; approved: boolean }) => [x.docType, x.approved])).toEqual([['labor-accrual', false], ['equipment-accrual', false], ['expense-prepaid', false]]);
-    // شهر خلص: قالبين معتمدين ← قيد لكل شخص مرة واحدة
+    expect(view.types.map((x: { docType: string }) => x.docType)).toEqual(['labor-accrual', 'equipment-accrual', 'expense-prepaid']);
+    // شهر خلص: قيد لكل شخص مرة واحدة
     const month = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
     await post(`${G}/fiscal-years`, { year: Number(month.slice(0, 4)) });
     expect((await sync(t, admin, { changes: [up('attendance', `${month}-10_w1`, { workerId: 'w1', date: `${month}-10`, status: 'present', project: 'برج النيل الجديد' })] })).status).toBe(200);
-    expect((await post(`${P}/accruals/approve`, { month })).body.code).toBe('TEMPLATE_NOT_APPROVED');
-    await approveTemplates('labor-accrual');
     const seen = await get(`${P}/accruals?month=${month}`);
     const done = await post(`${P}/accruals/approve`, { month });
     expect([done.status, done.body.message, done.body.journals]).toEqual([200, undefined, seen.count]);

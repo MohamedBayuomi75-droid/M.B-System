@@ -1,4 +1,4 @@
-import { adminToken, bearer, bootstrap, createTestApp, newUser, sync, TestApp } from './app';
+import { adminToken, bearer, bootstrap, createTestApp, dropEntry, newUser, sync, TestApp } from './app';
 
 /**
  * الدفعة 3.7 — المستند اللي له قيد مرحَّل ثابت: دفعة المورد والتكلفة وصرف المستحقات مايتعدّلوش ومايتمسحوش من أي مسار
@@ -58,8 +58,8 @@ describe('posted documents are immutable; correction is cancel + reversal', () =
     const due = await post('/api/v1/dues/pay', { mode: 'pay', personType: 'worker', personId: 'w1', date: '2027-01-10', payKind: 'daily', lines: [{ item: 'دفع يوميات', amount: '100' }], advance: true, treasuryId: cash });
     expect(due.status).toBe(201); ids.due = due.body.ids[0];
     ids.cost = 'c1';
-    // القوالب بتتعتمد بعد المستندات، فبتترحّل بدفعة (المستند الجديد بيترحّل لوحده: auto-posting)
-    for (const d of ['supplier-payment', 'worker-payment', 'cost']) expect((await post(`${P}/templates/${d}/approve`, { note: 'مراجعة' }, fm.token)).status).toBe(201);
+    // مستندات من قبل الترحيل التلقائي، فبتترحّل بدفعة (المستند الجديد بيترحّل لوحده: auto-posting)
+    await dropEntry(t, 'supplier-payment', ids.pay); await dropEntry(t, 'worker-payment', ids.due);
   });
   afterAll(async () => t?.close());
 
@@ -71,7 +71,7 @@ describe('posted documents are immutable; correction is cancel + reversal', () =
     expect([blocked.status, blocked.body.code]).toEqual([409, 'HAS_JOURNAL']);
     expect((await post(`${P}/batches/${g.id}/cancel`, { rev: g.rev, reason: 'تعديل المستند' }, acc.token)).body.status).toBe('cancelled');
     expect((await edit(rev)).status).toBe(200);
-    // القالب معتمد ← التعديل رحّل القيد معاه
+    // التعديل رحّل القيد معاه
     expect((await linesOf('supplier-payment', ids.pay)).length).toBe(2);
   });
 
@@ -128,7 +128,6 @@ describe('posted documents are immutable; correction is cancel + reversal', () =
     for (const [collection, id, type] of DOCS()) {
       const back = await sync(t, admin, { changes: [{ collection, id, op: 'upsert', baseRev: 0, set: { id, amount: 5 } }] });
       expect([collection, back.status, back.body.code]).toEqual([collection, 409, 'POSTED']);
-      expect((await post(`${P}/templates/${type}-reversal/approve`, { note: 'مراجعة' }, fm.token)).status).toBe(201);
       const orig = await linesOf(type, id), rev = await linesOf(`${type}-reversal`, id);
       expect(rev).toEqual(orig.map((l: { debit: string; credit: string }) => ({ ...l, debit: l.credit, credit: l.debit })));
       expect((await gen(`${type}-reversal`, '2020-01-01', '2099-12-31')).body.code).toBe('NOTHING_TO_POST');

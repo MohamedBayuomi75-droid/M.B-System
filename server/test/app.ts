@@ -117,6 +117,20 @@ export async function newUser(t: TestApp, admin: string, username: string, role:
   return { id: r.body.id as string, token: (await login(t, username, PW)).token };
 }
 
+/** مستند من قبل الترحيل التلقائي: بيشيل قيده من القاعدة مباشرة (البرنامج نفسه مالوش طريقة يسيب مستند من غير قيد) */
+export async function dropEntry(t: TestApp, sourceType: string, ...sourceIds: string[]): Promise<void> {
+  const q = t.ds.createQueryRunner(), args = [sourceType, sourceIds], mine = `SELECT id FROM gl_journals WHERE source_type = $1 AND source_id = ANY($2)`;
+  try {
+    const found = (await q.query(mine, args)).length;
+    if (found !== sourceIds.length) throw new Error(`dropEntry ${sourceType}: ${found} entries for ${sourceIds.length} documents`);
+    await q.startTransaction();
+    await q.query(`SET LOCAL session_replication_role = replica`); // القيد المرحَّل محمي بـ triggers
+    await q.query(`DELETE FROM gl_journal_lines WHERE journal_id IN (${mine})`, args);
+    await q.query(`DELETE FROM gl_journals WHERE source_type = $1 AND source_id = ANY($2)`, args);
+    await q.commitTransaction();
+  } finally { await q.release(); }
+}
+
 /** عميل Socket.IO متوثّق — بيجمع كل أحداث 'change' */
 export async function connectSocket(t: TestApp, token: string | undefined) {
   // eslint-disable-next-line @typescript-eslint/no-require-imports

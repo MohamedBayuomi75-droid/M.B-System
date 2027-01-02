@@ -1,4 +1,4 @@
-import { newUser } from './app';
+import { dropEntry, newUser } from './app';
 import { G, J, liveLedger, LiveLedger } from './live-ledger';
 
 /**
@@ -86,11 +86,11 @@ describe('money paid ahead to a subcontractor, and money he pays back', () => {
     await x.settled();
   });
 
-  it('rights come first; an entry still waiting for its template is explained, and its money is not spent before', async () => {
+  it('rights come first; a refund without an entry is explained, and its money is not spent before', async () => {
     const view = (await newUser(x.t, x.admin, 'sr_view', 'custom', { editData: true, pages: [{ page: 'subcontractors.home', view: true, add: false, edit: false, delete: false }] })).token;
     for (const body of [{}, { amount: '-1' }, { subcontractorId: 'nope' }]) expect((await pay(debtor, 'refund', '10', '2026-04-08', body, view)).status).toBe(403);
-    await x.t.ds.query(`DELETE FROM gl_posting_templates WHERE doc_type = 'subcontractor-payment'`);
     const before = await x.available(x.bank), p = await ok(pay(debtor, 'refund', '100', '2026-04-08'));
+    await dropEntry(x.t, 'subcontractor-payment', p.id);
     expect([await x.entry('subcontractor-payment', p.id), (await x.available(x.bank)) - before]).toEqual([[], 0]);
     await x.settled();
   });

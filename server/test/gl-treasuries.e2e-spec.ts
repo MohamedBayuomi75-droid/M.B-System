@@ -43,8 +43,8 @@ describe('10.3 treasuries and banks', () => {
     const fixed = await tr({ accountId: code['1111'] }); // أصل ثابت مش نقدية
     expect(fixed.status).toBe(400); expect(fixed.body.code).toBe('NOT_TREASURY_ACCOUNT');
     expect((await tr({ accountId: code['1214'] })).body.code).toBe('NOT_TREASURY_ACCOUNT'); // الشيكات تحت التحصيل لها دورتها
-    const a = await tr({});
-    expect([a.status, a.body.kindLabel, a.body.accountCode, a.body.balance]).toEqual([201, 'خزنة', '1211', '0.00']);
+    const a = await tr({}); // الدفعتين اللي قبلها (100 و50) قيودهم على 1211 نفسه
+    expect([a.status, a.body.kindLabel, a.body.accountCode, a.body.balance]).toEqual([201, 'خزنة', '1211', '-150.00']);
     expect((await tr({ code: 'CASH-2' })).body.message).toBe('الحساب 1211 مربوط بخزنة تانية');
     expect((await tr({ accountId: code['1213'] })).body.message).toBe('الكود CASH-1 مستخدم');
     const b = await tr({ code: 'BANK-1', name: 'بنك مصر — جاري', kind: 'bank', accountId: code['1213'], bankName: 'بنك مصر', accountNo: '1234' });
@@ -81,7 +81,7 @@ describe('10.3 treasuries and banks', () => {
     expect((await due({ mode: 'penalty', payKind: undefined, advance: undefined, lines: [{ item: 'تأخير', amount: '10' }] })).status).toBe(201);
   });
 
-  it('treasury balance comes from posted journals (shadow)', async () => {
+  it('treasury balance comes from posted journals, payments included', async () => {
     await post(`${G}/fiscal-years`, { year: 2027 });
     const fm = await newUser(t, admin, 'tr_fm', 'financeManager');
     await post('/api/v1/approvals/config/document-types', { code: 'gl-journal', name: 'قيد يومية', module: 'gl.journals' });
@@ -92,6 +92,7 @@ describe('10.3 treasuries and banks', () => {
     j = await get(`${G}/journals/${j.id}`);
     expect((await post(`${G}/journals/${j.id}/post`, { rev: j.rev }, fm.token)).body.status).toBe('posted');
     const rows = (await get(`${G}/treasuries`, acc)).rows;
-    expect(rows.map((r: { code: string; balance: string }) => [r.code, r.balance])).toEqual([['CASH-1', '6000.00'], ['BANK-1', '0.00']]);
+    // 1,000 + 5,000 − (100 + 50) قبل تعريف الخزنة − (100 + 50) بعده
+    expect(rows.map((r: { code: string; balance: string }) => [r.code, r.balance])).toEqual([['CASH-1', '5700.00'], ['BANK-1', '0.00']]);
   });
 });

@@ -163,14 +163,6 @@
     ],
     "type": "object"
    },
-   "ApproveTemplateDto": {
-    "properties": {
-     "note": {
-      "type": "string"
-     }
-    },
-    "type": "object"
-   },
    "ApproverDto": {
     "properties": {
      "ref": {
@@ -4350,17 +4342,14 @@
        "worker-refund-reversal",
        "cost",
        "cost-reversal",
-       "expense-advance",
        "expense-general",
-       "labor-accrual",
-       "equipment-accrual",
+       "expense-advance",
        "client-collection",
        "client-collection-reversal",
+       "labor-accrual",
+       "equipment-accrual",
        "client-certificate",
        "client-certificate-reversal",
-       "stock-receipt",
-       "stock-issue",
-       "stock-adjustment",
        "subcontractor-certificate",
        "subcontractor-certificate-reversal",
        "subcontractor-payment",
@@ -4368,9 +4357,17 @@
        "cheque-settlement",
        "supply-extract",
        "revenue-invoice",
+       "stock-receipt",
+       "stock-issue",
+       "stock-adjustment",
        "expense-item",
        "expense-prepaid",
-       "expense-payment"
+       "expense-payment",
+       "asset-acquisition",
+       "asset-depreciation",
+       "asset-disposal",
+       "asset-payment",
+       "guarantee-event"
       ],
       "type": "string"
      }
@@ -6496,6 +6493,26 @@
     "required": [
      "rev",
      "decision"
+    ],
+    "type": "object"
+   },
+   "ReviewTemplateDto": {
+    "properties": {
+     "note": {
+      "type": "string"
+     },
+     "reviewed": {
+      "description": "true = راجعه المحاسب، false = شيل العلامة",
+      "type": "boolean"
+     },
+     "version": {
+      "description": "نسخة القالب اللي اتراجعت",
+      "type": "number"
+     }
+    },
+    "required": [
+     "version",
+     "reviewed"
     ],
     "type": "object"
    },
@@ -21583,6 +21600,26 @@
     ]
    }
   },
+  "/api/v1/gl/accounts-home/differences": {
+   "get": {
+    "operationId": "AccountsHomeController_reasons",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": ""
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "أسباب فرق كروت المحاسبة (من القيود المرحّلة) عن «الذمم والمدفوعات» (من المستندات): كل سبب بمبلغه تحت كارته",
+    "tags": [
+     "v1 gl"
+    ]
+   }
+  },
   "/api/v1/gl/accounts/load-template": {
    "post": {
     "operationId": "GlController_loadTemplate",
@@ -23475,7 +23512,7 @@
       "bearer": []
      }
     ],
-    "summary": "توليد دفعة: قيد مسودة لكل مستند في الفترة مالوش قيد (بقالب معتمد) — Idempotency-Key إلزامي",
+    "summary": "توليد دفعة: قيد مسودة لكل مستند في الفترة مالوش قيد، لكل أنواع القوالب — Idempotency-Key إلزامي",
     "tags": [
      "v1 gl"
     ]
@@ -23721,15 +23758,15 @@
       "bearer": []
      }
     ],
-    "summary": "قوالب الترحيل بسطورها وحساباتها وحالة اعتماد نسختها",
+    "summary": "قوالب الترحيل بسطورها وحساباتها وسجل تعديلها وعلامة «راجعه المحاسب»",
     "tags": [
      "v1 gl"
     ]
    }
   },
-  "/api/v1/gl/posting/templates/{docType}/approve": {
+  "/api/v1/gl/posting/templates/{docType}/review": {
    "post": {
-    "operationId": "PostingController_approve",
+    "operationId": "PostingController_review",
     "parameters": [
      {
       "in": "path",
@@ -23744,14 +23781,14 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/ApproveTemplateDto"
+        "$ref": "#/components/schemas/ReviewTemplateDto"
        }
       }
      },
      "required": true
     },
     "responses": {
-     "201": {
+     "200": {
       "description": ""
      }
     },
@@ -23760,7 +23797,7 @@
       "bearer": []
      }
     ],
-    "summary": "اعتماد نسخة القالب (المدير المالي)",
+    "summary": "علامة «راجعه المحاسب» على نسخة القالب أو شيلها — للتوثيق بس، القالب شغّال في الحالتين",
     "tags": [
      "v1 gl"
     ]

@@ -61,7 +61,7 @@ async function main() {
   L.push('# تقرير بروفة المحاسبة (10.8)', '', `> اتعمل: ${new Date().toISOString()} · السيرفر: ${base} · لحد: ${asOf} · الفترة: ${from} ← ${asOf}`, `> الحالة: **${act.modeLabel}** · جاهز للتفعيل: **${act.ready ? 'أيوه' : 'لأ'}**`, '', '> ⚠️ التقرير فيه بيانات حقيقية — يتحفظ برّه المستودع، ومايتبعتش غير للمدير المالي.', '');
   L.push('## 1. فحوصات البوابة', '');
   tbl(['', 'الفحص', 'التفصيل'], act.gates.map((g) => [mark(g.ok), g.label, g.detail]));
-  L.push('## 2. ميزان المراجعة', '', `${mark(tb.balanced)} ${tb.balanced ? 'متوازن' : 'مش متوازن'} — الحركة: مدين ${tb.totals.debit} / دائن ${tb.totals.credit} · الختامي: مدين ${tb.totals.closeDebit} / دائن ${tb.totals.closeCredit} · عدد الحسابات: ${tb.rows.length}`, '');
+  L.push('## 2. ميزان المراجعة', '', `${mark(tb.balanced)} ${tb.balanced ? 'متوازن' : 'مش متوازن'} — الافتتاحي: مدين ${tb.totals.openDebit} / دائن ${tb.totals.openCredit} · الحركة: مدين ${tb.totals.debit} / دائن ${tb.totals.credit} · الختامي: مدين ${tb.totals.closeDebit} / دائن ${tb.totals.closeCredit} · عدد الحسابات: ${tb.rows.length}`, '');
   L.push('## 3. القوائم المالية', '');
   tbl(['البند', 'المبلغ'], [['إجمالي الإيرادات', fsx.income.revenue.total], ['إجمالي المصروفات', fsx.income.expenses.total], ['صافي الربح / الخسارة', fsx.income.netProfit]]);
   if (fsx.balanceSheet) {

@@ -9,7 +9,7 @@ import { loadPersonOpening, PersonOpening } from '../common/person-opening';
 const BCOLS = `id, doc_type, template_version, to_char(date_from, 'YYYY-MM-DD') AS date_from, to_char(date_to, 'YYYY-MM-DD') AS date_to, status, journal_count, total::text AS total,
   skipped, approval_request_id, created_by, posted_by, posted_at, cancel_reason, row_version, created_at`;
 
-/** طبقة الوصول (10.4): المستندات المصدر (legacy_records)، واعتماد القوالب، ودفعات الترحيل وقيودها */
+/** طبقة الوصول (10.4): المستندات المصدر (legacy_records)، ومراجعة القوالب، ودفعات الترحيل وقيودها */
 @Injectable()
 export class PostingRepository {
   constructor(@InjectDataSource() private readonly ds: DataSource) {}
@@ -48,8 +48,8 @@ export class PostingRepository {
         WHERE j.source_type = $1 AND j.status = 'posted' AND NOT EXISTS (SELECT 1 FROM gl_journals v WHERE v.reversal_of = j.id AND v.source_type IS NULL AND v.status <> 'cancelled')) x
       WHERE ${where} ORDER BY x.d, x.id`, params);
   }
-  /** مستخلصات العملاء للترحيل: المعتمدة في الفترة (أو الملغية بعد ترحيلها بتاريخ الإلغاء)، ومبالغها = الفرق عن المستخلص السابق */
-  certificateDocs(reversal: boolean, from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
+  /** مستخلصات العملاء للترحيل: المعتمدة في الفترة (أو الملغية بعد ترحيلها بتاريخ الإلغاء، أو اللي لسه بيتعتمد)، ومبالغها = الفرق عن المستخلص السابق */
+  certificateDocs(reversal: boolean, from: string, to: string, em?: EntityManager, id?: string, deciding = false): Promise<{ id: string; data: J }[]> {
     const type = reversal ? 'client-certificate-reversal' : 'client-certificate';
     const dateExpr = reversal ? `to_char(c.updated_at AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD')` : `to_char(c.cert_date, 'YYYY-MM-DD')`;
     return this.m(em).query(`SELECT c.id::text AS id, jsonb_build_object('id', c.id::text, 'code', c.code, 'customerId', c.customer_id, 'projectId', c.project_id, 'date', ${dateExpr},
@@ -61,10 +61,10 @@ export class PostingRepository {
       WHERE c.status = ANY($4) AND ${dateExpr} BETWEEN $1 AND $2
       AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = $3 AND j.source_id = c.id::text AND j.status <> 'cancelled')
       ${reversal ? "AND EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'client-certificate' AND j.source_id = c.id::text AND j.status = 'posted')" : ''}
-      ${id ? 'AND c.id::text = $5' : ''} ORDER BY ${dateExpr}, c.code`, [from, to, type, reversal ? ['ملغي'] : ['معتمد', 'محصّل جزئياً', 'محصّل'], ...(id ? [id] : [])]);
+      ${id ? 'AND c.id::text = $5' : ''} ORDER BY ${dateExpr}, c.code`, [from, to, type, deciding ? ['قيد الاعتماد'] : reversal ? ['ملغي'] : ['معتمد', 'محصّل جزئياً', 'محصّل'], ...(id ? [id] : [])]);
   }
-  /** مستخلصات مقاولي الباطن: المعتمدة في الفترة، أو الملغية بعد ترحيلها (بتاريخ الإلغاء) */
-  subcontractDocs(reversal: boolean, from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
+  /** مستخلصات مقاولي الباطن: المعتمدة في الفترة، أو الملغية بعد ترحيلها (بتاريخ الإلغاء)، أو اللي لسه بيتعتمد */
+  subcontractDocs(reversal: boolean, from: string, to: string, em?: EntityManager, id?: string, deciding = false): Promise<{ id: string; data: J }[]> {
     const type = reversal ? 'subcontractor-certificate-reversal' : 'subcontractor-certificate';
     const dateExpr = reversal ? `to_char(c.updated_at AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD')` : `to_char(c.cert_date, 'YYYY-MM-DD')`;
     return this.m(em).query(`SELECT c.id::text AS id, jsonb_build_object('id', c.id::text, 'code', c.code, 'party', p.name, 'partyId', p.id::text, 'projectId', c.project_id, 'date', ${dateExpr},
@@ -73,7 +73,7 @@ export class PostingRepository {
       WHERE c.status = $4 AND ${dateExpr} BETWEEN $1 AND $2
       AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = $3 AND j.source_id = c.id::text AND j.status <> 'cancelled')
       ${reversal ? "AND EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'subcontractor-certificate' AND j.source_id = c.id::text AND j.status = 'posted')" : ''}
-      ${id ? 'AND c.id::text = $5' : ''} ORDER BY ${dateExpr}, c.code`, [from, to, type, reversal ? 'ملغي' : 'معتمد', ...(id ? [id] : [])]);
+      ${id ? 'AND c.id::text = $5' : ''} ORDER BY ${dateExpr}, c.code`, [from, to, type, deciding ? 'قيد الاعتماد' : reversal ? 'ملغي' : 'معتمد', ...(id ? [id] : [])]);
   }
   /** دفعات مقاولي الباطن: السارية في الفترة، أو الملغاة بعد ترحيلها (بتاريخ الإلغاء) */
   subcontractPayments(reversal: boolean, from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
@@ -134,12 +134,11 @@ export class PostingRepository {
       FROM guarantee_events e LEFT JOIN client_guarantees g ON g.id = e.guarantee_id LEFT JOIN received_guarantees r ON r.id = e.received_id WHERE e.status = 'معتمد' AND e.event_date BETWEEN $1 AND $2
       AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'guarantee-event' AND j.source_id = e.id::text AND j.status <> 'cancelled')${id ? ' AND e.id::text = $3' : ''} ORDER BY e.event_date, e.code`, [from, to, ...(id ? [id] : [])]);
   }
-  /** دفعات سداد المصروف الآجل المسجّلة، على مصروف معتمد قيده الأصلي مرحَّل، ومالها قيد شغّال */
+  /** دفعات سداد المصروف الآجل المسجّلة اللي مالهاش قيد شغّال. المصروف من قبل تاريخ القطع مالوش قيد (التزامه في الافتتاحي)، وسداده ليه */
   expensePaymentDocs(from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
     return this.m(em).query(`SELECT p.id::text AS id, jsonb_build_object('id', p.id::text, 'date', to_char(p.pay_date, 'YYYY-MM-DD'), 'description', g.description, 'liabilityAccountId', g.credit_account_id, 'amount', p.amount::text, 'payMethod', p.pay_method, 'method', p.method, 'bankFee', p.bank_fee::text, 'payAccountId', p.pay_account_id) AS data
       FROM general_expense_payments p JOIN general_expenses g ON g.id = p.expense_id
       WHERE p.status = 'مسجّلة' AND g.status = 'معتمد' AND g.pay_method = 'credit' AND p.pay_date BETWEEN $1 AND $2
-      AND EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'expense-item' AND j.source_id = g.id::text AND j.status = 'posted')
       AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'expense-payment' AND j.source_id = p.id::text AND j.status <> 'cancelled')${id ? ' AND p.id::text = $3' : ''} ORDER BY p.pay_date, p.code`, [from, to, ...(id ? [id] : [])]);
   }
   /** أقساط إطفاء المصروف المدفوع مقدماً: المصروف الأصلي مرحَّل (قيده posted) والقسط تاريخه جوه الفترة ومالوش قيد شغّال */
@@ -166,16 +165,21 @@ export class PostingRepository {
       FROM supply_extracts e WHERE e.status = 'معتمد' AND e.extract_date BETWEEN $1 AND $2
       AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'supply-extract' AND j.source_id = e.id::text AND j.status <> 'cancelled')${id ? ' AND e.id::text = $3' : ''} ORDER BY e.extract_date, e.code, e.id`, [from, to, ...(id ? [id] : [])]);
   }
-  /** فواتير الإيراد المعتمدة (وبيع الخامات بعد ما الصرف اتسجّل) اللي مالهاش قيد شغّال */
-  revenueInvoiceDocs(from: string, to: string, em?: EntityManager, id?: string): Promise<{ id: string; data: J }[]> {
+  /** فواتير الإيراد المعتمدة (وبيع الخامات بعد ما الصرف اتسجّل) اللي مالهاش قيد شغّال، أو المسودة اللي بتتعتمد */
+  revenueInvoiceDocs(from: string, to: string, em?: EntityManager, id?: string, deciding = false): Promise<{ id: string; data: J }[]> {
     return this.m(em).query(`SELECT i.id::text AS id, jsonb_build_object('id', i.id::text, 'code', i.code, 'description', i.description, 'customerId', i.customer_id, 'projectId', i.project_id,
         'settlement', i.settlement, 'treasuryId', i.treasury_id, 'accountId', i.account_id, 'amount', i.amount::text, 'cost', i.cost::text, 'date', to_char(i.invoice_date, 'YYYY-MM-DD')) AS data
-      FROM revenue_invoices i WHERE i.status = 'معتمد' AND (i.kind <> 'material_sale' OR i.movement_id IS NOT NULL) AND i.invoice_date BETWEEN $1 AND $2
+      FROM revenue_invoices i WHERE ${deciding ? "i.status = 'مسودة'" : "i.status = 'معتمد' AND (i.kind <> 'material_sale' OR i.movement_id IS NOT NULL)"} AND i.invoice_date BETWEEN $1 AND $2
       AND NOT EXISTS (SELECT 1 FROM gl_journals j WHERE j.source_type = 'revenue-invoice' AND j.source_id = i.id::text AND j.status <> 'cancelled')${id ? ' AND i.id::text = $3' : ''} ORDER BY i.invoice_date, i.code, i.id`, [from, to, ...(id ? [id] : [])]);
   }
   /** قيود اتولّدت من مستندات ولسه ما اترحّلتش (مسودة أو مستنية اعتماد الدفعة) */
   waitingJournals(): Promise<{ source_type: string; n: number }[]> {
     return this.ds.query(`SELECT source_type, count(*)::int AS n FROM gl_journals WHERE source_type IS NOT NULL AND status NOT IN ('posted', 'cancelled') GROUP BY source_type`);
+  }
+  /** سطور نفس القيود دي */
+  waitingLines(): Promise<{ journal_id: string; source_type: string; date: string; account_id: string; party: boolean; net: string }[]> {
+    return this.ds.query(`SELECT j.id AS journal_id, j.source_type, to_char(j.date, 'YYYY-MM-DD') AS date, l.account_id, l.party_id IS NOT NULL AS party, (l.debit - l.credit)::text AS net
+      FROM gl_journals j JOIN gl_journal_lines l ON l.journal_id = j.id WHERE j.source_type IS NOT NULL AND j.status NOT IN ('posted', 'cancelled') ORDER BY j.date, j.id`);
   }
   accounts(em?: EntityManager): Promise<J[]> {
     return this.m(em).query(`SELECT a.id, a.code, a.name, a.system_key, a.active, a.requires_cost_center, (SELECT count(*)::int FROM gl_accounts c WHERE c.parent_id = a.id) AS child_count FROM gl_accounts a`);
@@ -186,11 +190,13 @@ export class PostingRepository {
   }
   treasuries(em?: EntityManager): Promise<{ id: string; account_id: string; active: boolean }[]> { return this.m(em).query(`SELECT id, account_id, active FROM treasuries`); }
 
-  approvals(em?: EntityManager): Promise<J[]> {
-    return this.m(em).query(`SELECT t.doc_type, t.version, t.approved_at, t.note, coalesce(nullif(u.name, ''), u.username, '') AS by_name FROM gl_posting_templates t LEFT JOIN users u ON u.id = t.approved_by ORDER BY t.approved_at`);
+  /** علامة «راجعه المحاسب» الحالية لكل قالب ونسخته: آخر سطر في السجل */
+  reviews(): Promise<{ doc_type: string; version: number; reviewed: boolean; at: Date; note: string | null; by_name: string }[]> {
+    return this.ds.query(`SELECT DISTINCT ON (r.doc_type, r.version) r.doc_type, r.version, r.reviewed, r.at, r.note, coalesce(nullif(u.name, ''), u.username, '') AS by_name
+      FROM gl_posting_template_reviews r LEFT JOIN users u ON u.id = r.by_user ORDER BY r.doc_type, r.version, r.id DESC`);
   }
-  async approve(em: EntityManager, docType: string, version: number, by: string, note: string | null): Promise<void> {
-    await em.query(`INSERT INTO gl_posting_templates (doc_type, version, approved_by, note) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, [docType, version, by, note]);
+  async addReview(em: EntityManager, docType: string, version: number, reviewed: boolean, by: string, note: string | null): Promise<void> {
+    await em.query(`INSERT INTO gl_posting_template_reviews (doc_type, version, reviewed, by_user, note) VALUES ($1, $2, $3, $4, $5)`, [docType, version, reviewed, by, note]);
   }
 
   /** القيود الحية (غير الملغية) لمصادر معيّنة — لعمود «القيد» في شاشات المستندات */
@@ -216,9 +222,6 @@ export class PostingRepository {
     }
   }
   // ---------- الترحيل التلقائي
-  approvedVersions(docTypes: string[], em?: EntityManager): Promise<{ doc_type: string; version: number }[]> {
-    return this.m(em).query(`SELECT doc_type, version FROM gl_posting_templates WHERE doc_type = ANY($1)`, [docTypes]);
-  }
   /** القيد الشغّال للمستند (مقفول للعكس) */
   async sourceJournal(type: string, id: string, em: EntityManager): Promise<J | null> {
     return (await em.query(`SELECT id, number, to_char(date, 'YYYY-MM-DD') AS date, description, total::text AS total, status FROM gl_journals
@@ -236,6 +239,10 @@ export class PostingRepository {
   }
   async periodStatus(date: string, em?: EntityManager): Promise<string | null> {
     return (await this.m(em).query(`SELECT status FROM fiscal_periods WHERE $1::date BETWEEN start_date AND end_date`, [date]))[0]?.status ?? null;
+  }
+  /** فيه سنة مالية بدأت لحد التاريخ ده؟ (من غيرها الحسابات لسه ماكانتش شغّالة وقتها) */
+  async booksStarted(date: string, em?: EntityManager): Promise<boolean> {
+    return (await this.m(em).query(`SELECT 1 FROM fiscal_periods WHERE start_date <= $1::date LIMIT 1`, [date])).length > 0;
   }
   /** اعتمادين لنفس الشهر في نفس اللحظة بيتسلسلوا */
   async lockAccruals(em: EntityManager): Promise<void> { await em.query(`SELECT pg_advisory_xact_lock(hashtext('gl.accruals'))`); }

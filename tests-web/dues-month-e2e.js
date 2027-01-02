@@ -47,9 +47,6 @@ const pay = (id, set) => ({ id, type: 'pay', scope: 'self', notes: '', personTyp
     const acc = (await api('GET', '/api/v1/gl/accounts')).body.rows, id = (c) => acc.find((a) => a.code === c).id;
     const tr = async (code, name, kind, account) => { const r = await api('POST', '/api/v1/gl/treasuries', { code, name, kind, accountId: id(account) }); eq(r.status, 201, name); return r.body.id; };
     const cash = await tr('C1', 'الخزنة الرئيسية', 'cash', '1211'), bank = await tr('B1', 'البنك التجريبي', 'bank', '1213');
-    eq((await api('POST', '/api/users', { username: 'dm_admin2', password: PW, name: 'المعتمد', role: 'admin' })).status, 201, 'مستخدم تاني للاعتماد');
-    const ctx2 = await require('playwright').request.newContext({ baseURL: url }), login = await (await ctx2.post('/api/auth/login', { data: { username: 'dm_admin2', password: PW } })).json();
-    for (const t of ['client-collection', 'worker-payment']) eq((await ctx2.post(`/api/v1/gl/posting/templates/${t}/approve`, { headers: { Authorization: 'Bearer ' + login.accessToken, 'Idempotency-Key': 'dm-tpl-' + t }, data: { note: 'مراجعة' } })).status(), 201, 'اعتماد قالب ' + t);
     for (const [amount, treasuryId, method] of [['15000', cash, 'نقدي'], ['4000', bank, 'تحويل بنكي']]) eq((await api('POST', '/api/v1/client-collections', { customerId: 'cu1', collectionDate: DAY, amount, method, refNo: 'R', treasuryId })).status, 201, 'رصيد ' + method);
 
     const tdOf = (key, p = page) => texts(`#dmTable tr[data-id="${key}"] td`, p);

@@ -2,7 +2,7 @@ import { Component } from '@angular/core';
 import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_IMPORTS, GL_MODALS } from './accounting.base';
 import { DayPipe } from '../core/display.pipes';
 
-/** قوالب الترحيل ومعالجة المستندات المتخطّاة (الإعدادات المتقدمة): المستند العادي قيده بيترحّل لوحده مع اعتماده */
+/** قوالب الترحيل (بسجل تعديلها وعلامة «راجعه المحاسب») ومعالجة المستندات المتخطّاة: المستند العادي قيده بيترحّل لوحده مع اعتماده */
 @Component({
   selector: 'app-gl-posting',
   imports: [...GL_IMPORTS, DayPipe],
@@ -12,28 +12,32 @@ import { DayPipe } from '../core/display.pipes';
           @if (pb()?.pending; as w) {
             @if (w.startsOn) { <div class="alert alert-danger" id="glStartsOn">الرصيد الافتتاحي المرحَّل تاريخه <strong>{{ w.startsOn }}</strong> — أي مستند قبل التاريخ ده مغطّى بيه ومابيتعملوش قيد، والترحيل التلقائي بيبدأ من يومها.</div> }
             @if (w.count) {
-              <div class="alert alert-danger" id="glSkippedDocs"><strong>{{ w.count }} مستند معتمد مالوش قيد مرحّل</strong> — قالبه مش معتمد، أو ناقصه بيان، أو أقدم من الترحيل التلقائي.
-                <ul style="margin:6px 0 0;padding-inline-start:18px;">@for (x of w.types; track x.docType) { <li [attr.data-doc]="x.docType">{{ x.label }}: {{ x.count }}</li> }</ul></div>
+              <div class="gl-note" role="alert" id="glSkippedDocs"><strong>{{ w.count }} مستند معتمد مالوش قيد مرحّل</strong> — أقدم من الترحيل التلقائي، أو ناقصه حساب أو بيان.
+                <ul>@for (x of w.types; track x.docType) {
+                  <li [attr.data-doc]="x.docType">{{ x.label }}: {{ x.count }}@if (x.from) { <span> ({{ x.from | day }}{{ x.to === x.from ? '' : ' ← ' }}{{ x.to === x.from ? '' : (x.to | day) }})</span> @if (can('add')) { <button type="button" class="btn btn-outline btn-sm btn-fill-gen" [attr.data-doc]="x.docType" (click)="fillGen(x)">جهّز دفعته</button> } } @else { <span> (قيودهم في دفعة لسه ماترحّلتش)</span> }
+                    @for (b of x.blocked; track b.id) { <div class="gl-why" [attr.data-id]="b.id">{{ b.ref }}: {{ b.reason }}</div> }</li>
+                }</ul></div>
             } @else if (!w.startsOn) { <p class="page-sub" id="glNoSkipped" style="margin:0 0 10px;">✅ كل المستندات المعتمدة مرحّلة — مفيش حاجة محتاجة تدخّل.</p> }
           }
           @if (pt(); as t) {
-            <div class="section-title">قوالب الترحيل <span class="badge badge-muted">القالب المعتمد بس هو اللي مستنداته بتترحّل لوحدها</span></div>
+            <div class="section-title">قوالب الترحيل <span class="badge badge-muted">كلها شغّالة لوحدها مع اعتماد المستند — «راجعه المحاسب» للتوثيق بس</span></div>
             <div class="table-wrap"><table class="data-table" id="glTplTable">
-              <thead><tr><th>المستند</th><th>المصدر</th><th>السطور</th><th>الحسابات</th><th>الحالة</th><th></th></tr></thead>
+              <thead><tr><th>المستند</th><th>المصدر</th><th>السطور</th><th>الحسابات</th><th>آخر تعديل</th><th>المراجعة</th></tr></thead>
               <tbody>
                 @for (r of t.rows; track r.docType) {
                   <tr [attr.data-doc]="r.docType"><td><b>{{ r.label }}</b> <span class="muted" style="font-size:11px;">ن{{ r.version }}</span></td><td style="font-size:12px;">{{ r.source }}</td>
                     <td style="font-size:12px;"><ul style="margin:0;padding-inline-start:16px;">@for (x of r.spec; track $index) { <li>{{ x }}</li> }</ul></td>
-                    <td style="font-size:12px;white-space:nowrap;">@for (a of r.accounts; track a.key) { <div>{{ a.code || '—' }} {{ a.name }}</div> }@if (r.missingKeys.length) { <div class="err" style="font-size:11px;">ناقص: {{ r.missingKeys.join('، ') }}</div> }</td>
-                    <td>@if (r.approved) { <span class="badge badge-ok">معتمد</span><div class="muted" style="font-size:11px;">{{ r.approvedBy }}</div> } @else { <span class="badge badge-warn">مستني اعتماد</span> }</td>
-                    <td>@if (!r.approved && canPost()) { <button type="button" class="btn btn-outline btn-sm btn-approve-tpl" [attr.data-doc]="r.docType" [disabled]="saving()" (click)="approveTemplate(r)">اعتماد</button> }</td></tr>
+                    <td style="font-size:12px;white-space:nowrap;">@for (a of r.accounts; track a.key) { <div>{{ a.code || '—' }} {{ a.name }}</div> }@for (m of r.missing; track m) { <div class="err" style="font-size:11px;white-space:normal;">{{ m }}</div> }</td>
+                    <td class="gl-tpl-log">@for (c of r.changes; track c.version; let first = $first) { <div [class.muted]="!first"><b>{{ c.date | day }}</b> — {{ c.change }}</div> }</td>
+                    <td style="white-space:nowrap;">@if (r.review; as v) { <span class="badge badge-ok">راجعه المحاسب</span><div class="muted" style="font-size:11px;">{{ v.by }} — {{ fmtTime(v.at) }}</div>@if (v.note) { <div class="muted" style="font-size:11px;white-space:normal;">{{ v.note }}</div> } @if (can('edit')) { <button type="button" class="btn btn-outline btn-sm btn-unreview-tpl" [attr.data-doc]="r.docType" [disabled]="saving()" (click)="reviewTemplate(r, false)">شيل العلامة</button> } }
+                      @else if (can('edit')) { <button type="button" class="btn btn-outline btn-sm btn-review-tpl" [attr.data-doc]="r.docType" [disabled]="saving()" (click)="reviewTemplate(r, true)">راجعه المحاسب</button> } @else { <span class="badge badge-muted">لسه ماتراجعش</span> }</td></tr>
                 }
               </tbody>
             </table></div>
             @if (can('add')) {
               <div class="section-title" style="margin-top:12px;">ترحيل المستندات المتخطّاة (دفعة)</div>
               <div class="filters-bar" id="glGenForm">
-                <select class="input" id="glGenDoc" [(ngModel)]="gf.docType">@for (r of t.rows; track r.docType) { <option [value]="r.docType" [disabled]="!r.approved">{{ r.label }}{{ r.approved ? '' : ' (مش معتمد)' }}</option> }</select>
+                <select class="input" id="glGenDoc" [(ngModel)]="gf.docType">@for (r of t.rows; track r.docType) { <option [value]="r.docType">{{ r.label }}</option> }</select>
                 <label style="font-size:13px;">من <input class="input" type="date" id="glGenFrom" [(ngModel)]="gf.dateFrom"></label>
                 <label style="font-size:13px;">لحد <input class="input" type="date" id="glGenTo" [(ngModel)]="gf.dateTo"></label>
                 <button type="button" class="btn btn-primary btn-sm" id="btnGenerate" [disabled]="saving()" (click)="generate()">توليد</button>

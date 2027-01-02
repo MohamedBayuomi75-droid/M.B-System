@@ -6,7 +6,8 @@ const path = require('path');
 const { openWebApp } = require(path.join(__dirname, 'lib/harness'));
 const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, 'lib/lib'));
 (async () => {
-  const seed = { users: [baseUser], schemaVersion: 9, projects: [{ id: 'pA', code: 'PRJ-001', name: 'مشروع الشروق', status: 'active' }, { id: 'pB', code: 'PRJ-002', name: 'برج النيل', status: 'active' }] };
+  const seed = { users: [baseUser], schemaVersion: 9, projects: [{ id: 'pA', code: 'PRJ-001', name: 'مشروع الشروق', status: 'active' }, { id: 'pB', code: 'PRJ-002', name: 'برج النيل', status: 'active' }],
+    costs: [{ id: 'gl-c1', date: '2027-01-25', projectId: 'pA', project: 'مشروع الشروق', amount: 0, lines: [{ item: 'وقود', amount: 300 }] }, { id: 'gl-c2', date: '2027-01-27', projectId: 'pA', project: 'مشروع الشروق', amount: 120, item: 'نثريات' }] };
   const { browser, page, base: url, errors } = await openWebApp(seed);
   // جسم رد الكتابة بيتحفظ في Node قبل ما يوصل للصفحة (نفس تصليح D-0001 في app-e2e): Playwright أحيانًا بيضيّعه في CI
   const bodies = [];
@@ -248,15 +249,18 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   console.log('[10.4] قوالب الترحيل ودفعات الترحيل');
   eq((await api('POST', '/api/v1/approvals/config/document-types', { code: 'gl-posting-batch', name: 'دفعة ترحيل', module: 'gl.journals' })).status, 201, 'نوع المستند «دفعة ترحيل»');
   eq((await api('POST', '/api/v1/approvals/config/workflows', { documentType: 'gl-posting-batch', levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: fmId || fmUser.id }] }] })).status, 201, 'مسار اعتماد الدفعات');
-  eq((await api('POST', '/api/sync', { changes: [
-    { collection: 'costs', id: 'gl-c1', op: 'upsert', baseRev: 0, set: { id: 'gl-c1', date: '2027-01-25', projectId: 'pA', project: 'مشروع الشروق', amount: 0, lines: [{ item: 'وقود', amount: 300 }] } },
-    { collection: 'costs', id: 'gl-c2', op: 'upsert', baseRev: 0, set: { id: 'gl-c2', date: '2027-01-27', projectId: 'pA', project: 'مشروع الشروق', amount: 120, item: 'نثريات' } },
-  ] })).status, 200, 'تكاليف تجريبية');
   await page.goto(url + '/app/accounting/posting'); await page.waitForSelector('#glTplTable'); await settle(300);
-  ok(/مستني اعتماد/.test(await page.innerText('#glTplTable tr[data-doc="cost"]')), 'القالب مستني اعتماد');
-  await Promise.all([waitRes((x) => /\/templates\/cost\/approve$/.test(x.url())), page.click('.btn-approve-tpl[data-doc="cost"]')]); await page.waitForSelector('#glTplTable tr[data-doc="cost"] .badge-ok');
-  ok(/معتمد/.test(await page.innerText('#glTplTable tr[data-doc="cost"]')), 'القالب اتعتمد');
-  await page.selectOption('#glGenDoc', 'cost'); await page.fill('#glGenFrom', '2027-01-01'); await page.fill('#glGenTo', '2027-01-25');
+  ok(!/اعتماد القالب|مستني اعتماد|مش معتمد/.test(await page.innerText('.shell-body')), 'مفيش قالب مستني اعتماد');
+  const tpl = (doc) => page.innerText(`#glTplTable tr[data-doc="${doc}"]`);
+  ok(/23\/12\/2026[^]*19\/12\/2026[^]*29\/11\/2026/.test(await page.innerText('#glTplTable tr[data-doc="cost"] .gl-tpl-log')), 'سجل تعديل القالب: الأحدث الأول');
+  await Promise.all([waitRes((x) => /\/templates\/cost\/review$/.test(x.url())), page.click('.btn-review-tpl[data-doc="cost"]')]); await page.waitForSelector('#glTplTable tr[data-doc="cost"] .badge-ok');
+  ok(/راجعه المحاسب/.test(await tpl('cost')) && /راجعه المحاسب/.test(await tpl('supplier-payment')) && !(await page.$('#glTplTable tr[data-doc="supplier-payment"] .badge-ok')), 'علامة «راجعه المحاسب» على القالب اللي اتراجع بس');
+  await Promise.all([waitRes((x) => /\/templates\/cost\/review$/.test(x.url())), page.click('.btn-unreview-tpl[data-doc="cost"]')]); await page.waitForSelector('.btn-review-tpl[data-doc="cost"]'); ok(true, 'العلامة بتتشال');
+  ok(/تكلفة \/ مصروف: 2 \(25\/1\/2027 ← 27\/1\/2027\)/.test((await page.innerText('#glSkippedDocs li[data-doc="cost"]')).replace(/[\u2066-\u2069]/g, '').replace(/\s+/g, ' ')), 'المتخطّى بعدده وتواريخه', await page.innerText('#glSkippedDocs'));
+  await page.click('.btn-fill-gen[data-doc="cost"]'); await settle(200);
+  eq([await page.inputValue('#glGenDoc'), await page.inputValue('#glGenFrom'), await page.inputValue('#glGenTo')], ['cost', '2027-01-25', '2027-01-27'], '«جهّز دفعته» بيملا النوع والفترة');
+  eq(await page.$$eval('#glGenDoc option', (x) => [x.length, x.filter((o) => o.disabled).length]), [await page.locator('#glTplTable tbody tr').count(), 0], 'كل الأنواع متاحة للدفعة');
+  await page.fill('#glGenTo', '2027-01-25');
   const [g1] = await Promise.all([waitRes((x) => /\/posting\/batches$/.test(x.url()) && x.request().method() === 'POST'), page.click('#btnGenerate')]);
   eq(g1.status(), 201, 'اتولّدت دفعة'); await page.waitForSelector('#glBJournals'); await settle(300);
   eq(await page.evaluate(() => document.querySelectorAll('#glBJournals tbody tr').length), 1, 'قيد واحد للمستند');
@@ -281,9 +285,9 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   eq(await page.innerText('#glBStatus'), 'مرحّل', 'حالة الدفعة «مرحّل»');
   ok(/^JV-2027-\d{5}$/.test(await page.evaluate(() => document.querySelector('#glBJournals tbody tr a').textContent.trim())), 'القيد اخد رقم JV');
   await page.click('#appModal .modal-close'); await settle(200);
-  // القالب معتمد: التكلفة الجديدة قيدها بيترحّل مع الحفظ، والنزول من الدفتر للمستند
+  // التكلفة الجديدة قيدها بيترحّل مع الحفظ، والنزول من الدفتر للمستند
   const ac = await api('POST', '/api/sync', { changes: [{ collection: 'costs', id: 'gl-c3', op: 'upsert', baseRev: 0, set: { id: 'gl-c3', date: '2027-01-28', projectId: 'pA', project: 'مشروع الشروق', amount: 0, lines: [{ item: 'وقود', amount: 77 }] } }] });
-  eq(ac.status, 200, 'تكلفة بعد اعتماد القالب');
+  eq(ac.status, 200, 'تكلفة جديدة');
   const aj3 = (await api('GET', '/api/v1/gl/journals')).body.rows.find((r) => r.sourceId === 'gl-c3');
   eq(aj3 && aj3.status, 'posted', 'قيدها اترحّل لوحده');
   await page.goto(url + '/app/accounting/journals?open=' + aj3.id); await page.waitForSelector('#appModal #glJSource'); await settle(200);
@@ -305,6 +309,20 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
     older: () => page.fill('#glRecAsOf', '2020-01-01'), newer: () => page.fill('#glRecAsOf', '2027-01-31') });
   await page.check('#glRecOnly'); await settle(500);
   eq(await page.evaluate(() => document.querySelectorAll('#glRecSup tbody tr[data-id]').length), recApi.suppliers.rows.filter((r) => !r.ok).length, 'فلتر «مش مفسّر بس»');
+  // قيد يدوي على المورد من غير مستند: سبب الفرق مكتوب جنبه
+  const glAcc = (await api('GET', '/api/v1/gl/accounts')).body.rows, accId = (c) => glAcc.find((a) => a.code === c).id;
+  const postByTwo = async (j, name) => { // المحاسب يبعته، والمدير المالي يعتمده ويرحّله
+    const sent = (await accApiJ('POST', `/api/v1/gl/journals/${j.id}/submit`, { rev: j.rev })).body;
+    await fmApi('POST', `/api/v1/approvals/requests/${sent.approvalRequestId}/approve`, {});
+    const r = await fmApi('POST', `/api/v1/gl/journals/${j.id}/post`, { rev: (await api('GET', `/api/v1/gl/journals/${j.id}`)).body.rev }); eq([r.status, r.body.message], [201, undefined], name);
+  };
+  const mj = (await accApiJ('POST', '/api/v1/gl/journals', { date: '2027-01-20', description: 'تسوية يدوي', lines: [{ accountId: accId('1211'), debit: '50', credit: '0' }, { accountId: accId('2211'), partyType: 'supplier', partyId: 'sup-gl', debit: '0', credit: '50' }] })).body;
+  await postByTwo(mj, 'قيد يدوي على المورد اترحّل');
+  await page.uncheck('#glRecOnly'); await settle(500);
+  const whyOf = (id) => page.innerText(`#glRecSup tr[data-id="${id}"] .gl-why`);
+  ok(/50\.00 قيود يدوية على حسابه مالهاش مستند/.test(await whyOf('sup-gl')), 'سبب فرق المورد مكتوب جنبه', await whyOf('sup-gl'));
+  await postByTwo((await accApiJ('POST', `/api/v1/gl/journals/${mj.id}/reverse`, { date: '2027-01-20', reason: 'تجربة' })).body, 'عكس القيد اليدوي اترحّل');
+  await page.reload(); await page.waitForSelector('#glRecSup'); await page.fill('#glRecAsOf', '2027-01-31'); await settle(600); ok(!/يدوية/.test(await whyOf('sup-gl')), 'بعد العكس: مفيش سبب يدوي');
 
   console.log('[10.6] الأرصدة الافتتاحية: النموذج Excel، والرفع، والمطابقة، والاعتماد، والترحيل');
   eq((await api('POST', '/api/v1/approvals/config/document-types', { code: 'gl-opening', name: 'الأرصدة الافتتاحية', module: 'gl.journals' })).status, 201, 'نوع المستند «الأرصدة الافتتاحية»');
@@ -335,6 +353,12 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   eq((await fmApi('POST', `/api/v1/gl/opening/${opSet.id}/post`, { rev: opApproved.rev })).status, 201, 'المدير المالي رحّل القيد الافتتاحي');
   await page.reload(); await page.waitForSelector('#glOpJournal'); await settle(300);
   ok(/مرحّل/.test(await page.innerText('#glOpStatus')), 'الحالة «مرحّل» ورابط القيد');
+  await page.goto(url + '/app/accounting/reports'); await page.waitForSelector('#glTbTable'); await settle(300);
+  eq(await page.inputValue('#glRepFrom'), new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date()).slice(0, 4) + '-01-01', 'الميزان بيفتح من أول السنة');
+  await page.fill('#glRepFrom', '2027-01-01'); await settle(500);
+  ok(/3151 — [^:]* عليه 1,000\.00 دائن، والمفروض 0\.00/.test(await page.innerText('#glTbOpening')), 'تنبيه الحساب الوسيط 3151 فوق الميزان', await page.innerText('.shell-body'));
+  const tbRow = (code) => page.$$eval(`#glTbTable tr[data-code="${code}"] td`, (x) => x.slice(2).map((c) => c.textContent.trim()));
+  eq((await tbRow('3151')), ['0.00', '1,000.00', '0.00', '0.00', '0.00', '1,000.00'], 'القيد الافتتاحي في عمود الافتتاحي مش في الحركة');
 
   console.log('[10.7] القوائم المالية، وقفل الفترة بشروط، وقيد إقفال السنة');
   const num = (t) => Number(String(t).replace(/[^\d.-]/g, ''));
@@ -423,8 +447,7 @@ const { baseUser, eq, ok, summary, staleReply } = require(path.join(__dirname, '
   ok(run2.status === 1 && /ممنوع يتكتب جوه المستودع/.test(run2.stderr) && !require('fs').existsSync(path.join(__dirname, '../docs/rehearsal-report.md')), 'التقرير جوه المستودع: مرفوض');
   for (const [kind, reference] of [['rehearsal', 'تقرير البروفة R-1'], ['professional', 'خطاب المستشار الضريبي 7']]) eq((await api('POST', '/api/v1/gl/activation/records', { kind, reference, notes: '' })).status, 201, 'سجل: ' + reference);
   eq((await fmApi('POST', '/api/v1/gl/activation/records', { kind: 'cfo-signoff', reference: 'إقرار التفعيل الموقّع 1' })).status, 201, 'المدير المالي سجّل توقيعه');
-  // باقي الفحوصات: القوالب، وأنواع الاعتماد
-  for (const r of (await api('GET', '/api/v1/gl/posting/templates')).body.rows) if (!r.approved) await fmApi('POST', `/api/v1/gl/posting/templates/${r.docType}/approve`, {});
+  // باقي الفحوصات: أنواع الاعتماد
   for (const [c, n] of [['gl-journal', 'قيد يومية'], ['gl-posting-batch', 'دفعة ترحيل'], ['gl-opening', 'الأرصدة الافتتاحية']]) {
     const types = (await api('GET', '/api/v1/approvals/config/document-types')).body;
     if (!(types.rows || types || []).some((x) => x.code === c)) {

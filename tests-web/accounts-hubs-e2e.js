@@ -24,16 +24,23 @@ const PW = 'Data#User#2026', DAY = new Date().toISOString().slice(0, 10); // ت�
     const acc = (await api('GET', '/api/v1/gl/accounts')).body.rows, id = (c) => acc.find((a) => a.code === c).id;
     const tr = async (code, name, kind, account) => { const r = await api('POST', '/api/v1/gl/treasuries', { code, name, kind, accountId: id(account) }); eq(r.status, 201, name); return r.body.id; };
     const cash = await tr('C1', 'الخزنة الرئيسية', 'cash', '1211'), bank = await tr('B1', 'البنك التجريبي', 'bank', '1213');
-    // الأرصدة بتيجي من القيود المرحّلة: مستخدم تاني بيعتمد قوالب الترحيل الأول
-    eq((await api('POST', '/api/users', { username: 'hubs_admin2', password: PW, name: 'المعتمد', role: 'admin' })).status, 201, 'مستخدم تاني للاعتماد');
-    const ctx2 = await require('playwright').request.newContext({ baseURL: url }), login = await (await ctx2.post('/api/auth/login', { data: { username: 'hubs_admin2', password: PW } })).json();
-    for (const t of ['client-collection', 'supplier-payment']) eq((await ctx2.post(`/api/v1/gl/posting/templates/${t}/approve`, { headers: { Authorization: 'Bearer ' + login.accessToken, 'Idempotency-Key': 'hubs-tpl-' + t }, data: { note: 'مراجعة' } })).status(), 201, 'اعتماد قالب ' + t);
+    // الأرصدة بتيجي من القيود المرحّلة
     const collect = async (method, amount, refNo) => eq((await api('POST', '/api/v1/client-collections', { customerId: 'cu1', collectionDate: DAY, amount, method, refNo, ...(method === 'شيك' ? {} : { treasuryId: method === 'نقدي' ? cash : bank }) })).status, 201, 'تحصيل ' + method);
     await collect('نقدي', '5000', 'R-1'); await collect('تحويل بنكي', '3000', 'R-2'); await collect('شيك', '700', 'CH-7');
     const pay = await api('POST', '/api/v1/supplier-payments', { supplierId: 's1', date: DAY, direction: 'pay', method: 'تحويل بنكي', transferRef: 'TR-9', amount: '250.5', treasuryId: bank, allocations: [{ invoiceId: 'i1', amount: '250.5' }] });
     eq([pay.status, pay.body?.message], [201, undefined], 'دفعة مورد بتحويل');
     const tv = await api('POST', '/api/v1/gl/vouchers', { type: 'TV', date: DAY, treasuryId: cash, toTreasuryId: bank, amount: '1200', description: 'توريد نقدية للبنك' });
     eq(tv.status, 201, 'تحويل داخلي');
+
+    console.log('[سبب الفرق] كروت المحاسبة من القيود و«الذمم» من المستندات: كل سبب بمبلغه تحت كارته');
+    await page.goto(url + '/app/section/accounts'); await page.waitForSelector('#ahWhyTable tr[data-key="documents"]');
+    const why = async (key) => (await texts(`#ahWhyTable tr[data-key="${key}"] td`)).slice(1).map((t) => t.replace(/[^\d.,—-]|\.(?!\d)/g, ''));
+    // العميل دافع 8,700 من غير مستخلص: رصيده دائن على حساب العملاء، و«الذمم» بتعرضه في «علينا»
+    eq([await why('ledger'), await why('documents'), await why('offset'), await why('total')], [['7,749.50', '-8,700', '-250.50', '0'], ['—', '—', '900', '-900'], ['—', '8,700', '8,700', '—'], ['7,749.50', '0', '9,349.50', '-900']], 'الكارت + الأسباب = «الذمم والمدفوعات»');
+    eq(await page.$$eval('#ahWhyTable tbody tr', (x) => x.map((r) => r.dataset.key)), ['ledger', 'documents', 'offset'], 'الأسباب اللي ليها مبلغ بس');
+    const standing = (await api('GET', '/api/v1/gl/open-items/standing?month=last')).body; eq([Number(standing.receivable.total), Number(standing.payable.total)], [0, 9349.5], 'نفس إجمالي الشاشة');
+    ok((await page.innerText('#ahWhyTable tr[data-key="documents"]')).includes('فاتورة مورد: 1'), 'نوع المستند وعدده مكتوب'); await shot('accounts-why');
+    await page.click('#ahWhyTable tr[data-key="documents"] a'); await page.waitForSelector('#glSkippedDocs li[data-doc="supplier-invoice"]'); ok(true, 'رابط السبب بيفتح أداة المستندات المتخطّاة'); await shot('templates');
 
     console.log('[الذمم والمدفوعات] تبويبات مفتوحة والتبويب في الرابط');
     await page.goto(url + '/app/section/accounts'); await page.click('[data-board="parties"] h3 a'); await page.waitForSelector('#partiesHub #oiTable .oi-pay');

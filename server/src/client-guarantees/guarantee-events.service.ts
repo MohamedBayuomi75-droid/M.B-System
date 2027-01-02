@@ -48,7 +48,7 @@ export class GuaranteeEventsService {
     const cash = e.kind === 'seize' ? extra : cover.plus(commission).plus(extra);
     const treasury = cash.isZero() ? null : await this.gl.resolveTreasury(e.treasuryId, em);
     if (!cash.isZero() && !treasury) throw bad('عرّف خزنة أو بنك الأول من شاشة الخزنة والبنوك', 'TREASURY_REQUIRED');
-    await this.auto.assertPeriodOpen(em, EVENT_DOC, e.date);
+    await this.auto.assertPeriodOpen(em, e.date);
     const out = this.outflow({ kind: e.kind, cover, commission, extra });
     if (!out.isZero()) await this.funds.assertTreasury(em, treasury, out);
     return { kind: e.kind, event_date: e.date, cover: cover.toFixed(), commission: commission.toFixed(), extra: extra.toFixed(), treasury_id: treasury, tender: !!e.tender, account_key: e.accountKey ?? null, project_id: e.projectId,

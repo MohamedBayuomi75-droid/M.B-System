@@ -6,6 +6,7 @@ import { COST_TYPE_CODES } from './expense-items-rules';
 import { ACCOUNT_TYPES, COST_CENTER_KINDS } from './gl-rules';
 import { SOURCE_PATTERN } from './ledger-source';
 import { PARTY_TYPES } from './parties';
+import { POSTING_TEMPLATES } from './posting-templates';
 
 export class CreateAccountDto {
   @ApiProperty({ description: 'أرقام بس، وبيبدأ بكود الأب' }) @IsString() @MaxLength(12) code: string;
@@ -142,8 +143,10 @@ export class UpdateTreasuryDto {
 export class AccrualMonthDto {
   @ApiProperty({ example: '2026-11' }) @Matches(/^\d{4}-(0[1-9]|1[0-2])$/) month: string;
 }
+/** كل أنواع المستندات اللي ليها قالب — من القوالب نفسها، فالقالب الجديد بيدخل الأداة لوحده */
+const TEMPLATE_TYPES = POSTING_TEMPLATES.map((t) => t.docType);
 export class GenerateBatchDto {
-  @ApiProperty({ enum: ['supplier-invoice', 'supplier-return', 'supplier-payment', 'supplier-payment-reversal', 'worker-payment', 'worker-payment-reversal', 'worker-refund', 'worker-refund-reversal', 'cost', 'cost-reversal', 'expense-advance', 'expense-general', 'labor-accrual', 'equipment-accrual', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'stock-receipt', 'stock-issue', 'stock-adjustment', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal', 'cheque-settlement', 'supply-extract', 'revenue-invoice', 'expense-item', 'expense-prepaid', 'expense-payment'] }) @IsIn(['supplier-invoice', 'supplier-return', 'supplier-payment', 'supplier-payment-reversal', 'worker-payment', 'worker-payment-reversal', 'worker-refund', 'worker-refund-reversal', 'cost', 'cost-reversal', 'expense-advance', 'expense-general', 'labor-accrual', 'equipment-accrual', 'client-collection', 'client-collection-reversal', 'client-certificate', 'client-certificate-reversal', 'stock-receipt', 'stock-issue', 'stock-adjustment', 'subcontractor-certificate', 'subcontractor-certificate-reversal', 'subcontractor-payment', 'subcontractor-payment-reversal', 'cheque-settlement', 'supply-extract', 'revenue-invoice', 'expense-item', 'expense-prepaid', 'expense-payment']) docType: string;
+  @ApiProperty({ enum: TEMPLATE_TYPES }) @IsIn(TEMPLATE_TYPES, { message: 'نوع المستند مالوش قالب ترحيل' }) docType: string;
   @ApiProperty() @Matches(DATE) dateFrom: string;
   @ApiProperty() @Matches(DATE) dateTo: string;
 }
@@ -151,7 +154,9 @@ export class BatchActionDto {
   @ApiProperty() @IsInt() @Min(1) rev: number;
   @ApiPropertyOptional({ description: 'إلزامي في الإلغاء' }) @IsOptional() @IsString() @MaxLength(2000) reason?: string;
 }
-export class ApproveTemplateDto {
+export class ReviewTemplateDto {
+  @ApiProperty({ description: 'نسخة القالب اللي اتراجعت' }) @IsInt() @Min(1) version: number;
+  @ApiProperty({ description: 'true = راجعه المحاسب، false = شيل العلامة' }) @IsBoolean() reviewed: boolean;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) note?: string;
 }
 export class ReconciliationQuery {

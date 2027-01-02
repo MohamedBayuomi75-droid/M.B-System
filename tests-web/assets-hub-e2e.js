@@ -30,7 +30,6 @@ const { answer } = require(path.join(__dirname, 'lib/ask'));
   const { request } = require('playwright');
   const ctx2 = await request.newContext({ baseURL: url }), login = await (await ctx2.post('/api/auth/login', { data: { username: 'as_admin2', password: 'Data#User#2026' } })).json();
   const as2 = async (u, data) => { const r = await ctx2.post(u, { headers: { Authorization: 'Bearer ' + login.accessToken, 'Idempotency-Key': 'a2-' + Math.random().toString(36).slice(2) + Date.now() }, data }); return { status: r.status(), body: await r.json() }; };
-  for (const t of ['asset-acquisition', 'asset-depreciation', 'asset-disposal', 'asset-payment', 'guarantee-event']) eq((await as2(`/api/v1/gl/posting/templates/${t}/approve`, { note: 'مراجعة' })).status, 201, 'اعتماد قالب ' + t);
 
   console.log('[الشاشة] 3 تبويبات مفتوحة من كارت لوحة المحاسبة، من غير أقسام مطوية');
   await page.goto(url + '/app/section/accounts'); await page.waitForSelector('[data-board="assets"] h3 a'); await page.click('[data-board="assets"] h3 a');

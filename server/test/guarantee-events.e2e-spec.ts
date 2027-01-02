@@ -30,7 +30,6 @@ describe('guarantee letters: cash cover, bank fees, renewal, release, seizure, r
     await t.ds.query(`INSERT INTO gl_journal_lines (journal_id, line_no, account_id, debit, credit) VALUES ('ge-open', 1, $1, 20000, 0), ('ge-open', 2, $2, 0, 20000)`, [acc['1213'], acc['3111']]);
     await t.ds.query(`UPDATE gl_journals SET status = 'posted', number = 'GE-OPEN', posted_by = gen_random_uuid(), posted_at = now() WHERE id = 'ge-open'`);
     bank = (await post(`${L}/treasuries`, { name: 'البنك', kind: 'bank', accountId: acc['1213'], code: 'B1' })).body.id;
-    expect((await post(`${L}/posting/templates/guarantee-event/approve`, { note: 'مراجعة' }, admin)).status).toBe(201);
     [{ id: sub }] = await t.ds.query(`INSERT INTO subcontractors (code, name, created_by) VALUES ('SC-T', 'مقاول باطن', gen_random_uuid()) RETURNING id`);
   });
   afterAll(async () => t?.close());

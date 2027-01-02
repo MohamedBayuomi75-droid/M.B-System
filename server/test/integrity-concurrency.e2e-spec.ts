@@ -108,7 +108,6 @@ describe('12.3 integrity under concurrency', () => {
     await post(`${G}/accounts/load-template`, {});
     await post(`${G}/cost-centers/sync-projects`, {});
     await post(`${G}/fiscal-years`, { year: 2027 });
-    expect((await post(`${P}/templates/supplier-invoice/approve`, {}, fm.token)).status).toBe(201);
     const rs = await Promise.all(Array.from({ length: 4 }, () => post(`${P}/batches`, { docType: 'supplier-invoice', dateFrom: '2027-04-01', dateTo: '2027-04-30' }, gla.token)));
     const made = rs.filter((r) => r.status === 201);
     expect(made.length).toBe(1);

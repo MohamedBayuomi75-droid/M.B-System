@@ -13,7 +13,7 @@ import { AccountingBase, GL_HEAD_END, GL_HEAD_START, GL_IMPORTS, GL_MODALS } fro
             <div class="filters-bar" id="glAccruals">
               <label style="font-size:13px;">الشهر <input class="input" type="month" id="glAccMonth" [(ngModel)]="accMonth" (ngModelChange)="loadAccruals()"></label>
               @if (ap(); as a) {
-                @for (t of a.types; track t.docType) { <span class="badge {{ t.approved ? 'badge-muted' : 'badge-warn' }}" [attr.data-doc]="t.docType">{{ t.label }}: {{ t.count }} قيد · {{ money(t.total) }}{{ t.approved ? '' : ' (قالبه مش معتمد)' }}</span> }
+                @for (t of a.types; track t.docType) { <span class="badge badge-muted" [attr.data-doc]="t.docType">{{ t.label }}: {{ t.count }} قيد · {{ money(t.total) }}</span> }
                 @if (canPost()) { <button type="button" class="btn btn-primary btn-sm" id="btnAccruals" [disabled]="saving() || !a.ended || !a.count" (click)="approveAccruals()">اعتماد استحقاقات الشهر</button> }
               }
             </div>

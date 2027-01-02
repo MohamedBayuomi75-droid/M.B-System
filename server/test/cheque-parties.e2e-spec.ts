@@ -1,4 +1,4 @@
-import { newUser, sync } from './app';
+import { dropEntry, newUser, sync } from './app';
 import { G, J, liveLedger, LiveLedger, up } from './live-ledger';
 
 /**
@@ -147,10 +147,10 @@ describe('cheques to suppliers, subcontractors, asset suppliers and credit expen
     await x.settled();
   });
 
-  it('a notice whose entry waits for its approval is explained, not a difference', async () => {
-    await x.t.ds.query(`DELETE FROM gl_posting_templates WHERE doc_type = 'cheque-settlement'`);
+  it('a notice without an entry is explained, not a difference', async () => {
     const id = (await ok(x.post(SP, { supplierId: 'sp1', date: '2026-03-02', direction: 'pay', amount: '70', general: true, advance: true, ...cheque() }))).id;
     await ok(notice('bounced', '2026-03-05', 'supplier-payment', id));
+    await dropEntry(x.t, 'cheque-settlement', (await x.t.ds.query(`SELECT id FROM cheque_settlements WHERE source_id = $1`, [id]))[0].id);
     const row = (await x.get(`${G}/posting/reconciliation?asOf=${x.today()}`)).body.suppliers.rows.find((r: J) => r.partyId === 'sp1');
     expect([row.unposted, row.unexplained]).toEqual(['70.00', '0.00']);
   });

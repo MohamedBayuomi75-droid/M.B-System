@@ -15,7 +15,7 @@ describe('expense-item template v1 (general expense document, not yet registered
 
   it('credit expense uses the chosen payable account and needs it', () => {
     expect(rows(t.build({ ...doc, payMethod: 'credit', creditAccountId: 'acc-2242' } as never, ctx))).toEqual([['acc-5151', 'cc-admin', '12600.00', ''], ['acc-2242', '', '', '12600.00']]);
-    expect(t.build({ ...doc, payMethod: 'credit' } as never, ctx)).toEqual({ skip: 'المصروف الآجل محتاج حساب الالتزام' });
+    expect(t.build({ ...doc, payMethod: 'credit' } as never, ctx)).toEqual({ skip: 'المصروف الآجل محتاج حساب الالتزام', missing: true });
   });
 
   it('an explicit cost center wins, and a zero, negative or unknown-method document is skipped', () => {

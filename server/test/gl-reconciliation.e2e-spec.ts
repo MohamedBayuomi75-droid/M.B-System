@@ -50,15 +50,14 @@ describe('10.5 subledgers, accruals and reconciliation', () => {
       await post('/api/v1/approvals/config/document-types', { code: c, name: n, module: 'gl.journals' });
       await post('/api/v1/approvals/config/workflows', { documentType: c, levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: fm.id }] }] });
     }
-    for (const r of (await get(`${P}/templates`)).rows) expect((await post(`${P}/templates/${r.docType}/approve`, {}, fm.token)).status).toBe(201);
   });
   afterAll(async () => t?.close());
 
   it('templates carry versions (party on control lines = v2) and the two accrual templates', async () => {
     const rows = (await get(`${P}/templates`, acc.token)).rows;
-    expect(rows.map((r: { docType: string; version: number; approved: boolean }) => [r.docType, r.version, r.approved])).toEqual([
-      ['supplier-invoice', 2, true], ['supplier-return', 3, true], ['supplier-payment', 4, true], ['supplier-payment-reversal', 1, true], ['worker-payment', 3, true], ['worker-payment-reversal', 1, true], ['worker-refund', 1, true], ['worker-refund-reversal', 1, true], ['cost', 3, true], ['cost-reversal', 1, true], ['expense-general', 1, true], ['expense-advance', 1, true], ['client-collection', 3, true], ['client-collection-reversal', 3, true], ['labor-accrual', 4, true], ['equipment-accrual', 1, true], ['client-certificate', 2, true], ['client-certificate-reversal', 2, true], ['subcontractor-certificate', 2, true], ['subcontractor-certificate-reversal', 2, true], ['subcontractor-payment', 5, true], ['subcontractor-payment-reversal', 5, true], ['cheque-settlement', 3, true], ['supply-extract', 1, true], ['revenue-invoice', 1, true], ['stock-receipt', 1, true], ['stock-issue', 6, true], ['stock-adjustment', 1, true], ['expense-item', 1, true], ['expense-prepaid', 1, true], ['expense-payment', 2, true],
-      ['asset-acquisition', 1, true], ['asset-depreciation', 1, true], ['asset-disposal', 1, true], ['asset-payment', 2, true], ['guarantee-event', 1, true]]);
+    expect(rows.map((r: { docType: string; version: number }) => [r.docType, r.version])).toEqual([
+      ['supplier-invoice', 2], ['supplier-return', 3], ['supplier-payment', 4], ['supplier-payment-reversal', 1], ['worker-payment', 3], ['worker-payment-reversal', 1], ['worker-refund', 1], ['worker-refund-reversal', 1], ['cost', 3], ['cost-reversal', 1], ['expense-general', 1], ['expense-advance', 1], ['client-collection', 3], ['client-collection-reversal', 3], ['labor-accrual', 4], ['equipment-accrual', 1], ['client-certificate', 2], ['client-certificate-reversal', 2], ['subcontractor-certificate', 2], ['subcontractor-certificate-reversal', 2], ['subcontractor-payment', 5], ['subcontractor-payment-reversal', 5], ['cheque-settlement', 3], ['supply-extract', 1], ['revenue-invoice', 1], ['stock-receipt', 1], ['stock-issue', 6], ['stock-adjustment', 1], ['expense-item', 1], ['expense-prepaid', 1], ['expense-payment', 2],
+      ['asset-acquisition', 1], ['asset-depreciation', 1], ['asset-disposal', 1], ['asset-payment', 2], ['guarantee-event', 1]]);
   });
 
   it('before posting: every difference is explained (opening + unposted + current month)', async () => {

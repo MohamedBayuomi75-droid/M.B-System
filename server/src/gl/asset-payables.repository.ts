@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
+import { MANUAL_ENTRY, OPENING_ENTRY } from '../common/opening-entries';
 import { stands } from './cheque-sql';
 
 export interface CreditAsset { id: string; code: string; name: string; supplier_id: string; project_id: string | null; date: string; cost: string }
@@ -24,8 +25,8 @@ export class AssetPayablesRepository {
   }
   /** رصيد كل مورد على 2216 من القيد الافتتاحي (دائن موجب)، ومن القيود اليدوية والسندات (مدين موجب = سداد من برّه المستندات) */
   ledger(asOf: string, em?: EntityManager): Promise<{ supplier_id: string; opening: string; manual: string }[]> {
-    return this.m(em).query(`SELECT l.party_id AS supplier_id, coalesce(sum(l.credit - l.debit) FILTER (WHERE j.source_type = 'opening'), 0)::text AS opening,
-        coalesce(sum(l.debit - l.credit) FILTER (WHERE j.source_type IS NULL AND o.source_type IS NULL), 0)::text AS manual
+    return this.m(em).query(`SELECT l.party_id AS supplier_id, coalesce(sum(l.credit - l.debit) FILTER (WHERE ${OPENING_ENTRY}), 0)::text AS opening,
+        coalesce(sum(l.debit - l.credit) FILTER (WHERE ${MANUAL_ENTRY} AND o.source_type IS NULL), 0)::text AS manual
       FROM gl_journal_lines l JOIN gl_journals j ON j.id = l.journal_id JOIN gl_accounts a ON a.id = l.account_id LEFT JOIN gl_journals o ON o.id = j.reversal_of
       WHERE a.system_key = 'ap.assets' AND j.status = 'posted' AND j.date <= $1::date AND l.party_type = 'supplier' GROUP BY 1`, [asOf]);
   }

@@ -1,5 +1,5 @@
 import { OperatingCostCenters1770500000000 } from '../src/migrations/1770500000000-OperatingCostCenters';
-import { adminToken, bearer, createTestApp, newUser, sync, TestApp } from './app';
+import { adminToken, bearer, createTestApp, dropEntry, newUser, sync, TestApp } from './app';
 
 /** مراكز التكلفة التشغيلية: الدليل، والمراكز الأساسية، وتوجيه المركز حسب البند، والإجمالي الواحد لصفحة التكاليف */
 describe('operating cost centers and the single cost total', () => {
@@ -101,12 +101,11 @@ describe('operating cost centers and the single cost total', () => {
   });
 
   it('the ledger column covers every group 5 line, and the difference is what is not posted yet', async () => {
-    await post(`${G}/posting/templates/expense-item/approve`, {});
-    await approve('5134', '90', { costCenterId: cc['EQP'].id });
+    await dropEntry(t, 'expense-item', (await approve('5134', '90', { costCenterId: cc['EQP'].id })).id);
     const a = await get('/api/v1/project-cost/analysis'), l = await get(`${G}/cost-ledger/summary`);
     expect(Number(a.totals.ledger)).toBe(Number(l.total));
     expect(Number(a.totals.cost) - Number(a.totals.ledger)).toBe(Number(a.totals.difference));
-    expect(Number(a.totals.cost)).toBe(5690);
+    expect([Number(a.totals.cost), Number(a.totals.difference)]).toEqual([5690, 90]);
     expect(l.reconciliation.balanced).toBe(true);
   });
 

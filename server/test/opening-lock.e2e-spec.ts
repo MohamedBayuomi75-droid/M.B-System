@@ -21,11 +21,11 @@ describe('opening cut-off lock', () => {
       up('ledger.invoices', 'old', { supplierId: 's1', invoiceNo: 'OLD-1', date: OLD, netInvoice: 500, totalInvoice: 500 }), up('ledger.payments', 'oldpay', { supplierId: 's1', date: OLD, direction: 'pay', method: 'نقدي', amount: 50 }),
       up('costs', 'oldcost', { date: OLD, amount: 10, section: 'مواد', projectId: 'p1' }), up('warehouses.movements', 'oldmove', { type: 'in', itemId: 'it1', locationId: 'L1', qty: 100, unitCost: 5, date: OLD })] })).status).toBe(200);
     await post(`${G}/accounts/load-template`); await post(`${G}/expense-items/sync`); await post(`${G}/cost-centers/sync-projects`);
-    for (const y of new Set([2026, 2027, new Date().getFullYear()])) await post(`${G}/fiscal-years`, { year: y });
+    for (const y of new Set([2027, new Date().getFullYear()])) await post(`${G}/fiscal-years`, { year: y });
     acc = Object.fromEntries((await get(`${G}/accounts`)).rows.map((r: { code: string; id: string }) => [r.code, r.id]));
     bank = (await post(`${G}/treasuries`, { name: 'بنك', kind: 'bank', accountId: acc['1213'], code: 'B1' })).body.id;
     cash = (await post(`${G}/treasuries`, { name: 'خزنة', kind: 'cash', accountId: acc['1211'], code: 'C1' })).body.id;
-    // مستندات قديمة اتسجّلت قبل الترحيل
+    // مستندات قديمة اتسجّلت قبل الترحيل، ومن قبل أول سنة مالية: مالهاش قيود
     const contract = (await post('/api/v1/client-contracts', { customerId: 'cu1', projectId: 'p1', title: 'عقد', originalValue: '1000000', retentionPct: '0' })).body.id;
     await post(`/api/v1/client-contracts/${contract}/status`, { status: 'ساري', rev: 1 });
     ids.contract = contract;
@@ -43,6 +43,7 @@ describe('opening cut-off lock', () => {
     ids.sub = sc.id; ids.subItem = sc.items[0].id;
     const gx = (await post('/api/v1/general-expenses', gxBody(OLD))); expect([gx.status, gx.body.message]).toEqual([201, undefined]); ids.gx = gx.body.id;
     const j = await post(`${G}/journals`, journal(OLD)); expect(j.status).toBe(201); ids.journal = j.body.id;
+    await post(`${G}/fiscal-years`, { year: 2026 });
     // الافتتاحي: cu1 مغطّى بالكامل، وcu2 مش موجود فيه
     await t.ds.query(`INSERT INTO gl_journals (id, date, status, source, source_type, source_id, total, created_by) VALUES ('ol-open', $1, 'draft', 'opening', 'opening', 'ol-set', 100000, gen_random_uuid())`, [OD]);
     await t.ds.query(`INSERT INTO gl_journal_lines (journal_id, line_no, account_id, debit, credit, party_type, party_id) VALUES ('ol-open', 1, $1, 440, 0, 'customer', 'cu1'), ('ol-open', 2, $2, 50000, 0, NULL, NULL), ('ol-open', 3, $4, 49560, 0, NULL, NULL), ('ol-open', 4, $3, 0, 550, 'supplier', 's1'), ('ol-open', 5, $5, 0, 99450, NULL, NULL)`, [acc['1221'], acc['1211'], acc['2211'], acc['1213'], acc['3111']]);
@@ -65,8 +66,9 @@ describe('opening cut-off lock', () => {
     expect(codeOf(await sync(t, admin, { changes: [up('payroll', 'pr1', { employeeId: 'em1', year: 2026, month: 12, net: 5 })] }))).toEqual(LOCKED);
     const ok = await sync(t, admin, { changes: [up('costs', 'newcost', { date: OD, amount: 5, projectId: 'p1' }), up('workerAttendance', 'newatt', { workerId: 'w1', status: 'present', date: NEW })] });
     expect([ok.status, ok.body.applied.length]).toEqual([200, 2]);
-    // المستند الجديد مابيرجعش لتاريخ قديم
-    expect(codeOf(await sync(t, admin, { changes: [up('costs', 'newcost', { date: OLD }, 1)] }))).toEqual(LOCKED);
+    // المستند الجديد مابيرجعش لتاريخ قديم، واللي قيده اترحّل معاه ثابت من الأول
+    expect(codeOf(await sync(t, admin, { changes: [up('workerAttendance', 'newatt', { date: OLD }, 1)] }))).toEqual(LOCKED);
+    expect(codeOf(await sync(t, admin, { changes: [up('costs', 'newcost', { date: OLD }, 1)] }))).toEqual([409, 'POSTED']);
   });
 
   it('sync: an old document is frozen (edit, move forward, delete); attachments and notes stay open', async () => {

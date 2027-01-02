@@ -86,7 +86,9 @@ export class RevenueInvoicesService {
       const r = await this.locked(u, id, d.rev, em);
       if (r.status !== 'مسودة') throw new ConflictException(err(409, 'NOT_DRAFT', 'الفاتورة مش مسودة'));
       if (r.created_by === u.id) throw new ForbiddenException(err(403, 'SEPARATION_OF_DUTIES', 'اللي سجّل الفاتورة مايعتمدهاش (فصل المهام)'));
-      await this.auto.assertPeriodOpen(em, 'revenue-invoice', r.invoice_date); // قبل ما البضاعة تتصرف
+      await this.auto.assertPeriodOpen(em, r.invoice_date);
+      // قبل ما البضاعة تتصرف: القيد هيتعمل؟ التكلفة بتتعرف وقت الصرف، فرقم مؤقت عشان حسابي التكلفة والمخزون يتفحصوا
+      if (r.kind === 'material_sale') await this.auto.assertPostable(em, 'revenue-invoice', id, { cost: '1' });
       await this.repo.update(em, id, { status: 'معتمد', approved_by: u.id, approved_at: new Date() });
       if (r.kind !== 'material_sale') await this.auto.post(em, 'revenue-invoice', id, u);
       return r;

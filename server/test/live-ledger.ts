@@ -23,6 +23,10 @@ export interface LiveLedger {
   /** المطابقة: كل طرف فرقه المش مفسّر صفر، والأستاذ متوازن. بترجّع الأطراف اللي فيها فرق */
   settled(asOf?: string): Promise<void>;
   accrue(month: string): Promise<void>;
+  /** قيد يدوي متوازن مترحّل: المحاسب بيعمله، والمدير المالي بيعتمده ويرحّله (محتاج مسار اعتماد «gl-journal») */
+  journal(date: string, description: string, lines: OpeningLine[]): Promise<string>;
+  /** القيد العكسي بتاعه، بنفس الدورة */
+  undo(journalId: string, date: string): Promise<string>;
   sheet(month: string): Promise<J>;
   row(month: string, id: string): Promise<J>;
   /** تاريخ النهاردة بتوقيت القاهرة — القيود العكسية بتنزل بيه */
@@ -48,7 +52,6 @@ export async function liveLedger(records: J[], opening: OpeningLine[] | ((post: 
   for (const year of new Set([2026, Number(today().slice(0, 4))])) expect((await post(`${G}/fiscal-years`, { year })).status).toBe(201);
   await post('/api/v1/approvals/config/document-types', { code: 'gl-opening', name: 'الأرصدة الافتتاحية', module: 'gl.journals' });
   await post('/api/v1/approvals/config/workflows', { documentType: 'gl-opening', levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: fm.id }] }] });
-  for (const r of (await get(`${P}/templates`)).body.rows) expect([r.docType, (await post(`${P}/templates/${r.docType}/approve`, {}, fm.token)).status]).toEqual([r.docType, 201]);
   const account = Object.fromEntries((await get(`${G}/accounts`)).body.rows.map((r: J) => [r.code, r.id])) as Record<string, string>;
   const cash = (await post(`${G}/treasuries`, { code: 'CASH-1', name: 'الخزنة الرئيسية', kind: 'cash', accountId: account['1211'] })).body.id as string;
   const bank = (await post(`${G}/treasuries`, { code: 'BANK-1', name: 'البنك الأهلي', kind: 'bank', accountId: account['1213'], bankName: 'البنك الأهلي', accountNo: '1' })).body.id as string;
@@ -64,6 +67,15 @@ export async function liveLedger(records: J[], opening: OpeningLine[] | ((post: 
   expect((await post(`${O}/${set.id}/post`, { rev: (await get(`${O}/${set.id}`, acc.token)).body.rev }, fm.token)).body.status).toBe('posted');
 
   const LINES = `FROM gl_journal_lines l JOIN gl_journals j ON j.id = l.journal_id JOIN gl_accounts a ON a.id = l.account_id WHERE j.status = 'posted'`;
+  const JOURNALS = `${G}/journals`;
+  const postJournal = async (made: { status: number; body: J }) => {
+    expect([made.status, made.body.message]).toEqual([201, undefined]);
+    const at = `${JOURNALS}/${made.body.id}`, sent = await post(`${at}/submit`, { rev: made.body.rev }, acc.token);
+    expect((await post(`/api/v1/approvals/requests/${sent.body.approvalRequestId}/approve`, {}, fm.token)).status).toBe(200);
+    const done = await post(`${at}/post`, { rev: (await get(at)).body.rev }, fm.token);
+    expect([done.status, done.body.status]).toEqual([201, 'posted']);
+    return made.body.id as string;
+  };
   const sheet = async (month: string) => { const r = await get(`${D}/month?month=${month}`); expect([r.status, r.body.message]).toEqual([200, undefined]); return r.body; };
   return {
     t, admin, acc, fm, cash, bank, account, get, post, sheet, today,
@@ -79,6 +91,8 @@ export async function liveLedger(records: J[], opening: OpeningLine[] | ((post: 
     },
     accrue: async (month) => { const r = await post(`${P}/accruals/approve`, { month }, fm.token); expect([r.status, r.body.message]).toEqual([200, undefined]); },
     row: async (month, id) => (await sheet(month)).rows.find((r: J) => r.id === id),
+    journal: async (date, description, lines) => postJournal(await post(JOURNALS, { date, description, lines: lines.map((l) => ({ accountId: account[l.account], debit: l.debit ?? '0', credit: l.credit ?? '0', partyType: l.party?.[0], partyId: l.party?.[1] })) }, acc.token)),
+    undo: async (id, date) => postJournal(await post(`${JOURNALS}/${id}/reverse`, { date, reason: 'اتسجّل غلط' }, acc.token)),
     close: () => t.close(),
   };
 }

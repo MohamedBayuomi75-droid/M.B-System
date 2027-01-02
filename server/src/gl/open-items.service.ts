@@ -47,11 +47,12 @@ interface Doc {
   /** للفلتر بس، لو المشروع مكتوب باسمه (فاتورة المورد وملف الشخص) */ project?: string;
   /** محتجز ضمان أعمال: جوه الإجمالي، بس مش مستحق دلوقتي */ held?: boolean;
   /** رصيد سلفة الشخص كله؛ و`amount` الزيادة عن مستحقاته بس */ advance?: string;
+  /** المبلغ اللي الناحيتين زادوا بيه عن حسابات الدفتر، لأن الطرف بيظهر بصافيه في ناحية واحدة (بالسالب = قلّوا): رصيد مقلوب، أو سلفة متخصومة من المستحق */ moved?: string;
   pending?: string; available?: string; parts?: { date: string; amount: string }[];
 }
 export interface OpenPart { bucket: Bucket; overdue: boolean; date: string; amount: string }
 /** parts: الشخص سطر واحد بإجمالي رصيده، وجواه أعمار الرصيد ده (الأقدم الأول) */
-export interface OpenRow extends Omit<Doc, 'parts' | 'held' | 'project'> { project: string | null; age: number; bucket: Bucket; overdue: boolean; parts?: OpenPart[] }
+export interface OpenRow extends Omit<Doc, 'parts' | 'held' | 'project' | 'moved'> { project: string | null; age: number; bucket: Bucket; overdue: boolean; parts?: OpenPart[] }
 
 const LABELS: Record<string, string> = { certificate: 'مستخلص عميل', supply: 'مستخلص توريد', revenue: 'فاتورة إيراد', bounced: 'شيك مرتد', supplier: 'فاتورة مورد', opening: 'رصيد افتتاحي', other: 'تسويات', sub: 'مستخلص مقاول باطن',
   expense: 'مصروف آجل', asset: 'شراء أصل ثابت', worker: 'مستحقات عامل', driver: 'مستحقات سواق', supervisor: 'مستحقات مشرف', employee: 'مرتب موظف', equipment: 'إيجار معدة', retention: 'محتجز ضمان أعمال',
@@ -75,7 +76,7 @@ export class OpenItemsService {
   async summary(u: AuthUser, side: Side, q: { asOf?: string; month?: string } = {}) {
     const groups = sideGroups(u, side), at = await this.at(q), { docs, projects } = await this.docs(u, sourcesOf(u).filter((x) => groups.some((g) => SOURCES[x].groups.includes(g))), at);
     const mine = docs.filter((d) => groups.includes(d.group)), used = new Set<string>();
-    const aged = ({ held: _held, parts: list, ...d }: Doc): OpenRow => {
+    const aged = ({ held: _held, moved: _moved, parts: list, ...d }: Doc): OpenRow => {
       const named = d.project ?? d.projectId, key = named ? projects.key(named) : null, row = { ...d, project: key, ...bucketOf(at.ageAt, d.date, d.dueDate) };
       if (key) used.add(key);
       if (!list) return row;
@@ -98,6 +99,14 @@ export class OpenItemsService {
     const show = (x: ReturnType<typeof side>) => x && { total: x.all.toFixed(), held: x.held.toFixed() }, ours = side('receivable'), owed = side('payable');
     const whole = sources.length === Object.keys(SOURCES).length && !this.scoped(u);
     return { month: at.month, last: at.last, label: monthLabel(at.month!), asOf: at.asOf, receivable: show(ours), payable: show(owed), net: whole ? ours!.all.minus(owed!.all).toFixed() : null };
+  }
+
+  /** نفس إجمالي الناحيتين في الشريط، للمقارنة بالدفتر (`moved`: شوف Doc). null للي بيشوف جزء من المشروعات أو الأقسام */
+  async totals(u: AuthUser): Promise<{ asOf: string; label: string; receivable: Money; payable: Money; moved: Money } | null> {
+    if (this.scoped(u) || sourcesOf(u).length !== Object.keys(SOURCES).length) return null;
+    const at = await this.at({ month: 'last' }), { docs } = await this.docs(u, sourcesOf(u), at);
+    const side = (x: Side) => Money.sum(docs.filter((d) => (GROUPS[x] as readonly OpenGroup[]).includes(d.group)).map((d) => d.amount));
+    return { asOf: at.asOf, label: monthLabel(at.month!), receivable: side('receivable'), payable: side('payable'), moved: Money.sum(docs.map((d) => d.moved ?? '0')) };
   }
 
   private scoped(u: AuthUser) { return u.role !== 'admin' && !!u.projectScope; }
@@ -143,7 +152,7 @@ export class OpenItemsService {
         return [...c.rows, ...whole('clientAdvances', 'opening', Money.of(c.rest), none)];
       };
       return [...mine.rows, ...whole('clients', 'other', Money.of(mine.rest), collect(), LABELS.other), ...[...kept.rows, ...whole('retention', 'other', Money.of(kept.rest), { type: 'retention', customerId: id }, LABELS.other)].map((d) => ({ ...d, held: true })),
-        ...whole('clients', 'advance-missing', ahead, collect({ method: 'دفعة مقدمة' })).map((d) => ({ ...d, date: ageAt })), ...paid('client-advance', ahead.neg().max0().toFixed()), ...paid('client-credit', mine.credit)];
+        ...whole('clients', 'advance-missing', ahead, collect({ method: 'دفعة مقدمة' })).map((d) => ({ ...d, date: ageAt, moved: d.amount })), ...paid('client-advance', ahead.neg().max0().toFixed()), ...paid('client-credit', mine.credit).map((d) => ({ ...d, moved: d.amount }))];
     });
   }
 
@@ -155,7 +164,7 @@ export class OpenItemsService {
       const invoices = inv.get(sp.id) ?? [], payments = pay.get(sp.id) ?? [], due = supplierDue({ ...sp.data, id: sp.id }, invoices, payments, upTo), at = new Map(invoices.map((i) => [s(i.id), s(i.project)]));
       const base = { partyId: sp.id, partyName: s(sp.data.name) || sp.id, partyCode: s(sp.data.code), projectId: null };
       const owed = due.docs.map((d): Doc => ({ ...base, group: 'suppliers', kind: d.kind, kindLabel: LABELS[d.kind], project: at.get(s(d.invoiceId)) || undefined, ref: d.ref, date: d.date, dueDate: d.dueDate, amount: d.amount, action: { type: 'supplier-payment', supplierId: sp.id, invoiceId: d.invoiceId } }));
-      const ahead = supplierPrepaid(payments, due.net.neg().max0().toFixed(), upTo).map((d): Doc => ({ ...base, group: 'prepaid', kind: d.kind, kindLabel: LABELS[d.kind], ref: d.ref, date: d.date, dueDate: null, amount: d.amount, action: { type: 'supplier-refund', supplierId: sp.id, paymentId: d.paymentId } }));
+      const ahead = supplierPrepaid(payments, due.net.neg().max0().toFixed(), upTo).map((d): Doc => ({ ...base, group: 'prepaid', kind: d.kind, kindLabel: LABELS[d.kind], ref: d.ref, date: d.date, dueDate: null, amount: d.amount, moved: d.amount, action: { type: 'supplier-refund', supplierId: sp.id, paymentId: d.paymentId } }));
       return [...owed, ...ahead];
     });
   }
@@ -171,7 +180,7 @@ export class OpenItemsService {
       const mine = settle([...of('payable', 'sub'), ...whole('subs', 'opening', due.opening, pay('sub-payment', null))], due.net), kept = settle([...of('retention', 'retention'), ...whole('subs', 'opening', held.opening, pay('sub-retention', null))], held.net);
       const ahead = cover((paidOf.get(id) ?? []).map((x): Doc => ({ ...base, group: 'prepaid', kind: 'prepaid', kindLabel: LABELS.prepaid, projectId: x.project_id, ref: x.code, date: x.date, amount: x.amount, action: back(x.id) })), mine.credit);
       return [...mine.rows, ...whole('subs', 'other', Money.of(mine.rest), pay('sub-payment', null), LABELS.other), ...[...kept.rows, ...whole('subs', 'other', Money.of(kept.rest), pay('sub-retention', null), LABELS.other)].map((d) => ({ ...d, held: true })),
-        ...ahead.rows, ...whole('prepaid', due.opening.isNegative() ? 'opening' : 'materials', Money.of(ahead.rest), back(null))];
+        ...[...ahead.rows, ...whole('prepaid', due.opening.isNegative() ? 'opening' : 'materials', Money.of(ahead.rest), back(null))].map((d) => ({ ...d, moved: d.amount }))];
     });
   }
 
@@ -212,7 +221,10 @@ export class OpenItemsService {
         const now = figures(end), bal = sheet ? Money.of(sheet.get(`${kind}:${p.id}`) ?? '0') : now.bal;
         const base = { kind, partyId: p.id, partyName: s(p.name || p.typeLabel || p.code), partyCode: s(p.code), projectId: null, project: s(p.project) || undefined, ref: s(p.code) || '—', dueDate: null };
         const lent = this.lent(c, kind, p, { ageAt, month: month ?? end?.slice(0, 7) }, bal.neg().max0());
-        if (lent) docs.push({ ...base, group: 'advances', kindLabel: LENT[kind], ...lent, action: { type: 'dues-refund', personType: kind, personId: p.id } });
+        if (lent) {
+          const due = bal.plus(lent.advance!); // المستحق له قبل خصم السلفة
+          docs.push({ ...base, group: 'advances', kindLabel: LENT[kind], ...lent, moved: (due.cmp(lent.advance!) < 0 ? due : Money.of(lent.advance!)).neg().toFixed(), action: { type: 'dues-refund', personType: kind, personId: p.id } });
+        }
         if (bal.cmp('0') <= 0) continue;
         const settled = now.earned.minus(bal);
         const parts: { date: string; amount: string }[] = [];

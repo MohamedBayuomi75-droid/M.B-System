@@ -45,7 +45,8 @@ export class ClientCertificatesService implements OnModuleInit {
   }
 
   onModuleInit() {
-    this.approvals.beforeFinalApprove(CERT_DOC_TYPE, async (em, id) => { const c = await this.repo.get(id, em); if (c) await this.auto.assertPeriodOpen(em!, 'client-certificate', dateOnly(c.cert_date)!); });
+    // القيد بيترحّل بعد ما الاعتماد يتقفل، فبيتفحص هنا: لو مش هيتعمل الاعتماد نفسه بيترفض
+    this.approvals.beforeFinalApprove(CERT_DOC_TYPE, (em, id) => this.auto.assertPostable(em!, 'client-certificate', id));
     this.approvals.onFinalStatus(CERT_DOC_TYPE, async (e) => {
       const to = FINAL[e.status]; if (!to) return;
       const approved = await this.tx.run(async (em) => {

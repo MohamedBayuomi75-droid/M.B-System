@@ -1,4 +1,4 @@
-import { newUser, sync } from './app';
+import { dropEntry, newUser, sync } from './app';
 import { attended, D, G, J, liveLedger, LiveLedger, up } from './live-ledger';
 
 /**
@@ -124,9 +124,9 @@ describe('money a person pays back', () => {
     expect(await x.balance('1242', 'e1')).toBe(1000);
   });
 
-  it('a refund whose entry is still waiting for its template is explained in the reconciliation, not a difference', async () => {
-    await x.t.ds.query(`DELETE FROM gl_posting_templates WHERE doc_type = 'worker-refund'`);
+  it('a refund without an entry is explained in the reconciliation, not a difference', async () => {
     const r = await ok(refund('w2', '50', '2026-04-09'));
+    await dropEntry(x.t, 'worker-refund', r.ids[0]);
     expect(await x.entry('worker-refund', r.ids[0])).toEqual([]);
     await x.settled();
   });

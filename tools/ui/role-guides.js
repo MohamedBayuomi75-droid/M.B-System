@@ -72,7 +72,7 @@ const GUIDES = [
     steps: [
       { route: '/app/accounting/accounts', wait: '.shell-body router-outlet + *', title: 'دليل الحسابات', text: ['شجرة الحسابات. الحساب اللي عليه حركة مايتمسحش.'] },
       { route: '/app/accounting/journals', wait: '.shell-body router-outlet + *', title: 'القيود اليومية', text: ['قيد يدوي: لازم مدين = دائن. القيد المرحّل مايتعدّلش: التصحيح بقيد عكسي.'] },
-      { route: '/app/accounting/posting', wait: '.shell-body router-outlet + *', title: 'قوالب الترحيل', text: ['اعتماد القوالب، ومعالجة أي مستند اتخطّى الترحيل التلقائي.'] },
+      { route: '/app/accounting/posting', wait: '.shell-body router-outlet + *', title: 'قوالب الترحيل', text: ['القيد اللي بيتعمل لكل مستند وسجل تعديله وعلامة «راجعه المحاسب»، ومعالجة أي مستند اتخطّى الترحيل التلقائي.'] },
       { route: '/app/accounting/reports', wait: '.shell-body router-outlet + *', title: 'ميزان المراجعة ودفتر الأستاذ', text: ['الميزان لازم يكون متوازن.'] },
     ] },
   { role: 'financeManager', title: 'المدير المالي', intro: ['بيراجع القوائم المالية والمطابقة، وبيعتمد الطلبات.'],

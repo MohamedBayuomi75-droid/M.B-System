@@ -45,7 +45,6 @@ describe('person advances in the ledger', () => {
       await post('/api/v1/approvals/config/document-types', { code: c, name: n, module: 'gl.journals' });
       await post('/api/v1/approvals/config/workflows', { documentType: c, levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: fm.id }] }] });
     }
-    for (const r of (await get(`${P}/templates`)).rows) expect((await post(`${P}/templates/${r.docType}/approve`, {}, fm.token)).status).toBe(201);
   });
   afterAll(async () => t?.close());
 

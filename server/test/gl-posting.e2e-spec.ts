@@ -1,7 +1,7 @@
 import { adminToken, bearer, createTestApp, newUser, sync, TestApp } from './app';
 
 /**
- * 10.4 — قوالب الترحيل والترحيل «الظل» (DEC-0148 د-7): القالب لازم يتعتمد بنسخته، والتوليد بإجراء صريح (قيد لكل مستند، والمكرر مابيعملش أثر —
+ * 10.4 — قوالب الترحيل ودفعات المستندات المتخطّاة (DEC-0148 د-7): القوالب شغّالة من غير اعتماد (وعلامة المحاسب للتوثيق بس)، والتوليد بإجراء صريح (قيد لكل مستند، والمكرر مابيعملش أثر —
  * في القاعدة كمان)، والدفعة بتتعتمد كوحدة وبتترحّل كلها في معاملة واحدة من شخص غير اللي ولّدها، والإلغاء بيرجّع المستندات متاحة؛ والقيود متوازنة
  * وبمراكز التكلفة الصح، والخزنة من الدفعة (أو الرئيسية).
  */
@@ -63,15 +63,45 @@ describe('10.4 posting templates and shadow posting', () => {
   });
   afterAll(async () => t?.close());
 
-  it('templates: listed with their accounts by key; generation needs an approved version; only the finance manager approves', async () => {
-    const tp = await get(`${P}/templates`, acc.token);
-    const inv = tp.rows.find((r: { docType: string }) => r.docType === 'supplier-invoice');
-    expect([inv.approved, inv.missingKeys, inv.accounts.map((a: { code: string }) => a.code)]).toEqual([false, [], ['5112', '1247', '2211', '2232']]);
-    expect((await gen('supplier-invoice')).body.code).toBe('TEMPLATE_NOT_APPROVED');
-    expect((await post(`${P}/templates/supplier-invoice/approve`, {}, acc.token)).status).toBe(403);
-    for (const d of ['supplier-invoice', 'supplier-return', 'supplier-payment', 'worker-payment', 'cost']) expect((await post(`${P}/templates/${d}/approve`, { note: 'مراجعة مبدئية' }, fm.token)).status).toBe(201);
-    const after = (await get(`${P}/templates`, acc.token)).rows.find((r: { docType: string }) => r.docType === 'supplier-invoice');
-    expect([after.approved, after.approvedBy]).toEqual([true, 'pst_fm']);
+  it('templates: listed with their accounts by key and their last change; the accountant mark is a record only and belongs to one version', async () => {
+    const row = async (d: string) => (await get(`${P}/templates`, acc.token)).rows.find((r: { docType: string }) => r.docType === d);
+    const inv = await row('supplier-invoice');
+    expect([inv.missing, inv.accounts.map((a: { code: string }) => a.code)]).toEqual([[], ['5112', '1247', '2211', '2232']]);
+    expect([(await row('supplier-payment')).changes[0], inv.review]).toEqual([{ version: 4, date: '2026-12-31', change: expect.stringContaining('6124') }, null]);
+    const mark = (d: string, body: Record<string, unknown>, tok = acc.token) => post(`${P}/templates/${d}/review`, body, tok);
+    const viewer = await newUser(t, admin, 'pst_view', 'viewer');
+    for (const [d, body] of [['supplier-invoice', { version: 2, reviewed: true }], ['nope', { version: 2, reviewed: true }], ['supplier-invoice', {}]] as const) expect((await mark(d, body, viewer.token)).status).toBe(403);
+    expect([(await mark('nope', { version: 2, reviewed: true })).status, (await mark('supplier-invoice', { reviewed: true })).status]).toEqual([404, 400]);
+    // القالب اتعدّل بعد ما الصفحة اتفتحت: العلامة ماتتحطش على نسخة ماتراجعتش
+    expect([(await mark('supplier-invoice', { version: 1, reviewed: true })).status, (await row('supplier-invoice')).review]).toEqual([409, null]);
+    expect((await mark('supplier-invoice', { version: 2, reviewed: true, note: 'راجعت السطور على فاتورة فعلية' })).status).toBe(200);
+    expect((await row('supplier-invoice')).review).toEqual({ by: 'pst_acc', at: expect.any(String), note: 'راجعت السطور على فاتورة فعلية' });
+    expect([(await mark('supplier-invoice', { version: 2, reviewed: false })).status, (await row('supplier-invoice')).review]).toEqual([200, null]);
+    expect((await t.ds.query(`SELECT doc_type, version, reviewed FROM gl_posting_template_reviews ORDER BY id`))).toEqual([{ doc_type: 'supplier-invoice', version: 2, reviewed: true }, { doc_type: 'supplier-invoice', version: 2, reviewed: false }]);
+  });
+
+  it('a template whose account is stopped says which account is missing', async () => {
+    await t.ds.query(`UPDATE gl_accounts SET active = false WHERE code = '2232'`);
+    const inv = (await get(`${P}/templates`, acc.token)).rows.find((r: { docType: string }) => r.docType === 'supplier-invoice');
+    await t.ds.query(`UPDATE gl_accounts SET active = true WHERE code = '2232'`);
+    expect(inv.missing).toEqual([expect.stringMatching(/2232.*موقوف/)]);
+  });
+
+  it('documents without an entry: every one is listed with its dates, and the one that cannot be posted says why', async () => {
+    const { pending } = await get(`${P}/batches`, acc.token);
+    expect(pending.types.map((x: { docType: string; count: number; from: string; to: string }) => [x.docType, x.count, x.from, x.to])).toEqual([
+      ['supplier-invoice', 1, '2027-01-05', '2027-01-05'], ['supplier-return', 1, '2027-01-07', '2027-01-07'], ['supplier-payment', 3, '2027-01-08', '2027-01-09'],
+      ['worker-payment', 2, '2027-01-10', '2027-01-11'], ['cost', 1, '2027-02-03', '2027-02-03'],
+    ]);
+    expect([pending.count, pending.types[2].blocked]).toEqual([8, [{ id: 'pay3', ref: '', reason: expect.stringContaining('سداد للمورد ولا تحصيل منه') }]]);
+  });
+
+  it('the tool takes every document type of the templates, assets and guarantees included', async () => {
+    const types: string[] = (await get(`${P}/templates`, acc.token)).rows.map((r: { docType: string }) => r.docType);
+    expect(types).toEqual(expect.arrayContaining(['asset-acquisition', 'asset-depreciation', 'asset-disposal', 'asset-payment', 'guarantee-event']));
+    // أول يوم في مايو مالوش مستندات: كل نوع بيوصل للمحرك ويرد «مفيش»، مش «النوع مش معروف»
+    for (const d of types) expect([d, (await gen(d, acc.token, '2027-05-01', '2027-05-31')).body.code]).toEqual([d, 'NOTHING_TO_POST']);
+    expect((await gen('nope')).body).toMatchObject({ statusCode: 400, message: [expect.stringContaining('مالوش قالب')] });
   });
 
   it('supplier invoices: one journal per document, cancelled skipped, returns separate; idempotent; balanced lines with the project cost center', async () => {

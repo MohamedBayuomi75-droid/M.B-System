@@ -1097,6 +1097,16 @@ table .gx-date:not(:focus)::before { right: 8px; }
 }
 
 
+/* المحاسبة: صندوق التنبيه (ميزان المراجعة والمستندات المتخطّاة)، وسبب الفرق، وسجل تعديل القوالب */
+.gl-note { margin: 0 0 12px; padding: 10px 16px; border: 1px solid #d98a8a; border-inline-start: 5px solid #8e2626; border-radius: 12px; background: #fbeaea; color: #6d1f1f; font-size: 13px; line-height: 1.7; }
+.gl-note strong { color: #8e2626; }
+.gl-note a { color: inherit; text-underline-offset: 3px; }
+.gl-note ul { margin: 4px 0 0; padding-inline-start: 18px; }
+.gl-note > div + div { margin-top: 6px; }
+.gl-why { font-size: 12px; min-width: 190px; white-space: normal; }
+.gl-tpl-log { font-size: 12px; min-width: 230px; white-space: normal; }
+.gl-tpl-log > div + div { margin-top: 4px; }
+
 /* الأرشيف المركزي (.arc) ونافذتين المستند (.arc-modal): خانات 40px بحواف 10px وسهم على الشمال، وهيدر داكن، وفوتر ثابت تحت والمحتوى بس بيتحرّك */
 .arc-no { font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
 @media screen {

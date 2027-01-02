@@ -22,6 +22,8 @@ describe('payments log: the paper behind every row', () => {
       up('projects', 'p1', { name: 'برج النخيل', code: 'PRJ-1' }), up('clients.customers', 'cu1', { name: 'شركة الأمل' }),
       up('ledger.suppliers', 'sp1', { name: 'مورد الأسمنت' }), up('ledger.suppliers', 'sp2', { name: 'مورد المعدات' }),
       up('employees', 'e1', { code: 'EMP-1', name: 'منى المحاسبة', status: 'active', salary: 6000, hireDate: '2025-01-01' }),
+      // دفعتين قديمتين من قبل ما الحسابات تبدأ: من غير اتجاه، والتانية كمان من غير رقم
+      up('ledger.payments', 'old1', { supplierId: 'sp2', date: '2026-02-09', amount: 7, method: 'نقدي', paymentNo: 900 }), up('ledger.payments', 'old2', { supplierId: 'sp2', date: '2026-02-09', amount: 1, method: 'نقدي' }),
     ], async (post) => {
       sub = (await post(`${S}/parties`, { name: 'مقاول المباني' })).body.id;
       return [{ account: '2212', credit: '500', party: ['subcontractor', sub] }];
@@ -140,15 +142,16 @@ describe('payments log: the paper behind every row', () => {
   });
 
   it('an old payment with no direction is called so in the log, until someone says which way it went', async () => {
-    expect((await sync(x.t, x.admin, { changes: [up('ledger.payments', 'old1', { supplierId: 'sp2', date: '2026-02-09', amount: 7, method: 'نقدي', paymentNo: 900 })] })).body.conflicts).toEqual([]);
+    expect(await x.entry('supplier-payment', 'old1')).toEqual([]);
     const row = async () => { const r = (await ok(x.get(L + '?part=suppliers&party=supplier:sp2'))).rows.find((r: J) => r.sourceId === 'old1'); return [r.kindLabel, r.direction]; };
     expect([await row(), (await paper('supplier-payment', 'old1')).can.classify]).toEqual([['دفعة مورد قديمة من غير اتجاه', 'out'], true]);
     await ok(x.t.http().patch(`${SP}/old1/direction`).set('Authorization', `Bearer ${x.admin}`).send({ rev: 1, direction: 'collect' }));
     expect([await row(), (await paper('supplier-payment', 'old1')).can.classify]).toEqual([['استرداد من مورد', 'in'], false]);
+    // قيدها كان ناقصه الاتجاه بس، فبيترحّل أول ما يتحدد
+    expect(await x.entry('supplier-payment', 'old1')).toEqual([['2211', 0, 7, 'sp2'], ['1211', 7, 0, '']]);
   });
 
   it('an old payment that never had a number shows none, not a bare #', async () => {
-    expect((await sync(x.t, x.admin, { changes: [up('ledger.payments', 'old2', { supplierId: 'sp2', date: '2026-02-09', amount: 1, method: 'نقدي' })] })).body).toMatchObject({ conflicts: [] });
     const codes = Object.fromEntries((await ok(x.get(L + '?part=suppliers&party=supplier:sp2'))).rows.map((r: J) => [r.sourceId, r.code]));
     expect([codes['old1'], codes['old2']]).toEqual(['#900', '']);
   });

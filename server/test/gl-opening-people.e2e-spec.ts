@@ -48,7 +48,6 @@ describe('opening balances of people', () => {
     await post('/api/v1/gl/fiscal-years', { year: 2027 });
     await post('/api/v1/approvals/config/document-types', { code: 'gl-opening', name: 'الأرصدة الافتتاحية', module: 'gl.journals' });
     await post('/api/v1/approvals/config/workflows', { documentType: 'gl-opening', levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: fm.id }] }] });
-    for (const r of (await get('/api/v1/gl/posting/templates')).rows) await post(`/api/v1/gl/posting/templates/${r.docType}/approve`, {}, fm.token);
   });
   afterAll(async () => t?.close());
 

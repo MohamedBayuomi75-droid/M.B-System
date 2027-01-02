@@ -1,4 +1,4 @@
-import { adminToken, bearer, createTestApp, newUser, sync, TestApp } from './app';
+import { adminToken, bearer, createTestApp, dropEntry, newUser, sync, TestApp } from './app';
 
 /** أرقام صفحة قسم المحاسبة: 403 الأول، والأرصدة من القيود المرحّلة بس، وعدد المستندات المعتمدة اللي لسه مش مرحّلة */
 describe('accounts home', () => {
@@ -42,6 +42,7 @@ describe('accounts home', () => {
     const cert = (await post('/api/v1/client-certificates', { contractId: contract, certDate: today, currentWorks: '100000' })).body;
     const sub = (await post(`/api/v1/client-certificates/${cert.id}/submit`)).body;
     await post(`/api/v1/approvals/requests/${sub.approvalRequestId}/approve`, {}, approver.token).expect(200);
+    await dropEntry(t, 'client-certificate', cert.id);
 
     await journal('capital', today, [['1211', '5000.000001', '0'], ['3111', '0', '5000.000001']]);
     await journal('income', today, [['1211', '1000', '0'], ['4131', '0', '1000']]);

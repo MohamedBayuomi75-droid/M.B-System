@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
 import type { J } from './gl-rules';
+import { OPENING_ENTRY } from '../common/opening-entries';
 
 const JCOLS = `voucher_type, voucher_no, id, number, to_char(date, 'YYYY-MM-DD') AS date, description, status, source, reversal_of, reversed_by, approval_request_id, total::text AS total,
   created_by, posted_by, posted_at, cancel_reason, row_version, created_at, updated_at, source_type, source_id, batch_id`;
@@ -51,7 +52,7 @@ export class JournalsRepository {
     return (await this.m(em).query(`SELECT status FROM fiscal_periods WHERE $1::date BETWEEN start_date AND end_date`, [date]))[0]?.status ?? null;
   }
 
-  /** سطور القيود المرحّلة (للميزان وكشف الحساب) لحد تاريخ معيّن، بفلتر مركز التكلفة */
+  /** سطور القيود المرحّلة (للميزان وكشف الحساب) لحد تاريخ معيّن، بفلتر مركز التكلفة. `opening`: من القيد الافتتاحي */
   postedLines(q: { from?: string; to?: string; accountId?: string; costCenterId?: string; excludeClosing?: boolean }, em?: EntityManager): Promise<J[]> {
     const where = [`j.status = 'posted'`]; const args: unknown[] = [];
     if (q.from) { args.push(q.from); where.push(`j.date >= $${args.length}`); }
@@ -59,7 +60,7 @@ export class JournalsRepository {
     if (q.to) { args.push(q.to); where.push(`j.date <= $${args.length}`); }
     if (q.accountId) { args.push(q.accountId); where.push(`l.account_id = $${args.length}`); }
     if (q.costCenterId) { args.push(q.costCenterId); where.push(`l.cost_center_id = $${args.length}`); }
-    return this.m(em).query(`SELECT j.id AS journal_id, j.number, to_char(j.date, 'YYYY-MM-DD') AS date, j.description AS journal_description, j.source_type, l.line_no, l.account_id,
+    return this.m(em).query(`SELECT j.id AS journal_id, j.number, to_char(j.date, 'YYYY-MM-DD') AS date, j.description AS journal_description, j.source_type, ${OPENING_ENTRY} AS opening, l.line_no, l.account_id,
       l.cost_center_id, cc.code AS cc_code, l.debit::text AS debit, l.credit::text AS credit, l.description
       FROM gl_journal_lines l JOIN gl_journals j ON j.id = l.journal_id LEFT JOIN cost_centers cc ON cc.id = l.cost_center_id
       WHERE ${where.join(' AND ')} ORDER BY j.date, j.number, l.line_no`, args);

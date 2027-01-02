@@ -1,8 +1,8 @@
-import { adminToken, bearer, createTestApp, newUser, sync, TestApp } from './app';
+import { adminToken, bearer, createTestApp, dropEntry, newUser, sync, TestApp } from './app';
 
 /**
  * باك لوج #9 — الترحيل المحاسبي لتحصيلات العملاء (client-collection) وعكس الملغي (client-collection-reversal).
- * بيانات اختبار وهمية بس. بيتأكد من: القالب لازم يتعتمد، القناة حسب طريقة التحصيل، دقة 6 خانات، قيد واحد لكل تحصيل،
+ * بيانات اختبار وهمية بس. بيتأكد من: القناة حسب طريقة التحصيل، دقة 6 خانات، قيد واحد لكل تحصيل،
  * التحصيل الملغي قبل الترحيل مالوش قيد، والملغي بعد الترحيل بيتعكس بقيد جديد (القيد الأصلي ما بيتعدّلش).
  */
 describe('backlog #9 client collection posting', () => {
@@ -49,16 +49,9 @@ describe('backlog #9 client collection posting', () => {
     ids.chq = (await col({ amount: '75', method: 'شيك', refNo: 'P-75', collectionDate: '2027-02-12' })).body.id;
     ids.adv = (await col({ amount: '10', method: 'دفعة مقدمة', collectionDate: '2027-02-13' })).body.id;
     ids.void = (await col({ amount: '5', method: 'نقدي', collectionDate: '2027-02-14' })).body.id;
+    await dropEntry(t, 'client-collection', ...Object.values(ids)); // من قبل الترحيل التلقائي: بتترحّل بالأداة
   });
   afterAll(async () => t?.close());
-
-  it('needs an approved template, only the finance manager approves, and the account keys exist', async () => {
-    const row = (await get(`${P}/templates`, acc.token)).rows.find((r: { docType: string }) => r.docType === 'client-collection');
-    expect([row.approved, row.missingKeys]).toEqual([false, []]);
-    expect((await gen('client-collection')).body.code).toBe('TEMPLATE_NOT_APPROVED');
-    expect((await post(`${P}/templates/client-collection/approve`, {}, acc.token)).status).toBe(403);
-    for (const d of ['client-collection', 'client-collection-reversal']) expect((await post(`${P}/templates/${d}/approve`, { note: 'مراجعة' }, fm.token)).status).toBe(201);
-  });
 
   it('cancelled-before-posting has no journal; channel by method; unknown channel skipped; 6-decimal amounts; one journal per collection', async () => {
     expect((await t.http().post(`/api/v1/client-collections/${ids.void}/cancel`).set(bearer(admin)).set('Idempotency-Key', `cp-cancel-${++k}`).send({ reason: 'غلط إدخال' })).status).toBe(200);
@@ -122,7 +115,7 @@ describe('backlog #9 client collection posting', () => {
     const adv = await col({ amount: '30', method: 'دفعة مقدمة', treasuryId: bank, collectionDate: '2027-03-02' });
     const chq = await col({ amount: '15', method: 'شيك', refNo: 'Z-15', collectionDate: '2027-03-03' });
     expect([paid.status, paid.body.treasuryId, adv.status, chq.status, chq.body.treasuryId]).toEqual([201, bank, 201, 201, null]);
-    // القالب معتمد ← كل تحصيل اترحّل مع حفظه
+    // كل تحصيل اترحّل مع حفظه
     expect(await Promise.all([paid, adv, chq].map((r) => auto('client-collection', r.body.id)))).toEqual([[[on, '70.00', '0.00'], ['1221', '0.00', '70.00']], [[on, '30.00', '0.00'], ['2241', '0.00', '30.00']], [['1214', '15.00', '0.00'], ['1221', '0.00', '15.00']]]);
     expect((await gen('client-collection', '2027-03-01', '2027-03-31')).body.code).toBe('NOTHING_TO_POST');
     await t.http().post(`/api/v1/client-collections/${adv.body.id}/cancel`).set(bearer(admin)).set('Idempotency-Key', `cp-cancel-${++k}`).send({ reason: 'اترجّعت' }).expect(200);

@@ -16,13 +16,6 @@ describe('posting and project cost: subcontractor certificates', () => {
   const post = (path: string, body: Record<string, unknown> = {}, tok = admin) => t.http().post(path).set(bearer(tok)).set('Idempotency-Key', `cs-key-${++k}`).send(body);
   const get = async (path: string, tok = admin) => (await t.http().get(path).set(bearer(tok))).body;
   const gen = (docType: string, from = '2027-01-01', to = '2027-12-31') => post(`${P}/batches`, { docType, dateFrom: from, dateTo: to }, acc.token);
-  const flow = async (batchId: string) => {
-    let b = await get(`${P}/batches/${batchId}`);
-    b = (await post(`${P}/batches/${batchId}/submit`, { rev: b.rev }, acc.token)).body;
-    expect((await post(`/api/v1/approvals/requests/${b.approvalRequestId}/approve`, {}, fm.token)).status).toBe(200);
-    b = await get(`${P}/batches/${batchId}`);
-    return (await post(`${P}/batches/${batchId}/post`, { rev: b.rev }, fm.token)).body;
-  };
   /** سطور المصدر المخزّنة بـ 6 خانات: الحساب | مدين | دائن | هل على مركز المشروع | الطرف */
   const stored = async (type: string, sourceId: string) => (await t.ds.query(
     `SELECT a.code, l.debit::text AS d, l.credit::text AS c, coalesce(cc.project_id, '') AS pr, coalesce(l.party_id, '') AS party
@@ -45,7 +38,7 @@ describe('posting and project cost: subcontractor certificates', () => {
     await post(`${G}/fiscal-years`, { year: 2027 });
     const thisYear = new Date().getFullYear();
     if (thisYear !== 2027) await post(`${G}/fiscal-years`, { year: thisYear });
-    for (const [c, n, who, module] of [['gl-posting-batch', 'دفعة ترحيل', fm.id, 'gl.journals'], ['gl-journal', 'قيد يومية', fm.id, 'gl.journals'], ['subcontractor-certificate', 'مستخلص مقاول باطن', approver.id, 'subcontractors.home']]) {
+    for (const [c, n, who, module] of [['subcontractor-certificate', 'مستخلص مقاول باطن', approver.id, 'subcontractors.home']]) {
       expect((await post('/api/v1/approvals/config/document-types', { code: c, name: n, module })).status).toBe(201);
       expect((await post('/api/v1/approvals/config/workflows', { documentType: c, levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: who }] }] })).status).toBe(201);
     }
@@ -55,14 +48,19 @@ describe('posting and project cost: subcontractor certificates', () => {
     ids.cert = (await post(`${S}/certificates`, { contractId: c.id, certDate: '2027-02-10', lines: [{ itemId: c.items[0].id, qty: '10' }], withholdingPct: '1', vatPct: '14' })).body.id;
     ids.party = party;
     const sent = (await post(`${S}/certificates/${ids.cert}/submit`)).body;
-    expect((await post(`/api/v1/approvals/requests/${sent.approvalRequestId}/approve`, {}, approver.token)).status).toBe(200);
-    for (const d of ['subcontractor-certificate', 'subcontractor-certificate-reversal']) expect((await post(`${P}/templates/${d}/approve`, { note: 'مراجعة' }, fm.token)).status).toBe(201);
+    // حساب الأعمال موقوف: الرفض جوه قرار الاعتماد نفسه، والطلب يفضل مفتوح والمستخلص زي ما هو
+    const decide = () => post(`/api/v1/approvals/requests/${sent.approvalRequestId}/approve`, {}, approver.token);
+    await t.ds.query(`UPDATE gl_accounts SET active = false WHERE code = '5141'`);
+    const no = await decide();
+    expect([no.status, no.body.code, (await get(`${S}/certificates/${ids.cert}`)).status]).toEqual([400, 'ENTRY_INCOMPLETE', 'قيد الاعتماد']);
+    expect(no.body.message).toMatch(/مستخلص مقاول باطن.*5141/);
+    await t.ds.query(`UPDATE gl_accounts SET active = true WHERE code = '5141'`);
+    expect((await decide()).status).toBe(200);
   });
   afterAll(async () => t?.close());
 
-  it('approved certificate: balanced journal on the project and works in project cost', async () => {
-    const g = await gen('subcontractor-certificate');
-    expect([g.status, g.body.journalCount]).toEqual([201, 1]);
+  it('approved certificate: posted with the approval, balanced on the project and works in project cost', async () => {
+    expect((await gen('subcontractor-certificate')).body.code).toBe('NOTHING_TO_POST'); // اترحّل مع الاعتماد
     expect(await stored('subcontractor-certificate', ids.cert)).toEqual([
       '1247|280.000000|0.000000||',
       `2212|0.000000|2060.000000||${ids.party}`,
@@ -70,12 +68,10 @@ describe('posting and project cost: subcontractor certificates', () => {
       '2232|0.000000|20.000000||',
       '5141|2000.000000|0.000000|p1|',
     ]);
-    expect((await flow(g.body.id)).status).toBe('posted');
     expect(await cost()).toBe('2000');
   });
 
   it('payment and retention release: treasury credit, no project cost; cancelled payment reversed', async () => {
-    for (const d of ['subcontractor-payment', 'subcontractor-payment-reversal']) expect((await post(`${P}/templates/${d}/approve`, { note: 'مراجعة' }, fm.token)).status).toBe(201);
     const pay = (await post(`${S}/payments`, { subcontractorId: ids.party, kind: 'pay', date: '2027-03-01', amount: '60', method: 'نقدي' })).body;
     const ret = (await post(`${S}/payments`, { subcontractorId: ids.party, kind: 'retention', date: '2027-03-02', amount: '50', method: 'نقدي' })).body;
     expect(await stored('subcontractor-payment', pay.id)).toEqual(['1211|0.000000|60.000000||', `2212|60.000000|0.000000||${ids.party}`]);

@@ -62,7 +62,6 @@ describe('12.4 SoD matrix across document types', () => {
     for (const r of (await get(`${G}/accounts`)).rows) code[r.code] = r.id;
     await post(`${G}/cost-centers/sync-projects`);
     await post(`${G}/fiscal-years`, { year: 2027 });
-    for (const r of (await get(`${G}/posting/templates`)).rows) await post(`${G}/posting/templates/${r.docType}/approve`, {}, fm1.token);
   });
   afterAll(async () => t?.close());
 

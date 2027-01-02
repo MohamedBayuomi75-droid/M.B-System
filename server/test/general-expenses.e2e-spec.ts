@@ -1,4 +1,4 @@
-import { adminToken, bearer, createTestApp, newUser, onOneConnection, sync, TestApp } from './app';
+import { adminToken, bearer, createTestApp, dropEntry, newUser, onOneConnection, sync, TestApp } from './app';
 
 /**
  * مستند المصروف العام (مرحلة ب): بند من الدليل + مركز تكلفة + بنود + طريقة دفع، ودورة مسودة ← إرسال ← اعتماد/رفض/إلغاء،
@@ -33,8 +33,7 @@ describe('general expenses (item document → approval → journal)', () => {
     expect((await post(`${G}/accounts/load-template`)).status).toBe(201);
     expect((await post(`${G}/expense-items/sync`)).status).toBe(201);
     expect((await post(`${G}/cost-centers/sync-projects`)).status).toBe(201);
-    expect((await post(`${G}/fiscal-years`, { year: 2027 })).status).toBe(201);
-    expect((await post(`${G}/fiscal-years`, { year: 2026 })).status).toBe(201);
+    for (const year of [2026, 2027, 2028]) expect((await post(`${G}/fiscal-years`, { year })).status).toBe(201); // الاعتماد بتاريخ من غير فترة مالية بيترفض
     const a = (await get(`${G}/accounts`)).body.rows as { id: string; code: string; rev: number }[];
     acc = Object.fromEntries(a.map((r) => [r.code, r]));
     items = (await get(`${E}/options`)).body.items;
@@ -147,14 +146,14 @@ describe('general expenses (item document → approval → journal)', () => {
     }
   });
 
-  it('posting: template must be approved, approved expense becomes one journal, posted document is frozen', async () => {
+  it('posting: an approved expense without an entry becomes one journal through the tool, and its document is frozen', async () => {
     const all = (await get(E, admin)).body.rows as { id: string; status: string; code: string; payMethod: string }[];
     const approved = all.filter((r) => r.status === 'معتمد');
     expect(approved).toHaveLength(1);
     const P = `${G}/posting`;
     const gen = () => post(`${P}/batches`, { docType: 'expense-item', dateFrom: '2027-02-01', dateTo: '2027-02-28' });
-    expect((await gen()).body.code).toBe('TEMPLATE_NOT_APPROVED');
-    expect((await post(`${P}/templates/expense-item/approve`, { note: 'مراجعة مبدئية' })).status).toBe(201);
+    expect((await gen()).body.code).toBe('NOTHING_TO_POST'); // اترحّل مع اعتماده
+    await dropEntry(t, 'expense-item', approved[0].id);
     const b = await gen();
     expect([b.status, b.body.journalCount]).toEqual([201, 1]);
     expect((await gen()).body.code).toBe('NOTHING_TO_POST');
@@ -217,7 +216,6 @@ describe('general expenses (item document → approval → journal)', () => {
     const s = (await submit(d)).body;
     expect((await post(`${E}/${d.id}/approve`, { rev: s.rev })).status).toBe(200);
     const P = `${G}/posting`;
-    expect((await post(`${P}/templates/expense-prepaid/approve`, { note: 'مراجعة مبدئية' })).status).toBe(201);
     // الدفعة 4: قيد المصروف اترحّل مع اعتماده
     const src = (await t.ds.query(`SELECT id FROM gl_journals WHERE source_type = 'expense-item' AND source_id = $1 AND status = 'posted'`, [d.id]))[0].id;
     const lines = await t.ds.query(`SELECT a.code, l.debit::text AS debit FROM gl_journal_lines l JOIN gl_accounts a ON a.id = l.account_id WHERE l.journal_id = $1 ORDER BY l.line_no`, [src]);
@@ -261,16 +259,13 @@ describe('general expenses (item document → approval → journal)', () => {
     expect((await post(`${E}/${d.id}/payments/${first.id}/cancel`, { rev: first.rev, reason: 'تاني' })).body.code).toBe('ALREADY_CANCELLED');
     const p3 = await pay(d.id, { amount: '4000' });
     expect(p3.body.payments.rows.map((r: { code: string }) => r.code)).toEqual(['GXP-2027-00001', 'GXP-2027-00002', 'GXP-2027-00003']);
-    // الترحيل: الأصل اترحّل مع اعتماده، والسداد القديم (قبل اعتماد قالبه) بدفعة
-    const P = `${G}/posting`;
-    expect((await post(`${P}/templates/expense-payment/approve`, { note: 'مراجعة مبدئية' })).status).toBe(201);
+    // الترحيل: الأصل اترحّل مع اعتماده، والسداد مع حفظه
     const w = { docType: 'expense-payment', dateFrom: '2027-03-01', dateTo: '2027-03-31' };
     expect(await t.ds.query(`SELECT status FROM gl_journals WHERE source_type = 'expense-item' AND source_id = $1`, [d.id])).toEqual([{ status: 'posted' }]);
-    const g = await post(`${P}/batches`, w);
-    expect([g.status, g.body.journalCount]).toEqual([201, 2]);
+    expect((await post(`${G}/posting/batches`, w)).body.code).toBe('NOTHING_TO_POST');
     const rows = await t.ds.query(`SELECT a.code, l.debit::text AS debit, l.credit::text AS credit FROM gl_journals j JOIN gl_journal_lines l ON l.journal_id = j.id JOIN gl_accounts a ON a.id = l.account_id WHERE j.source_type = 'expense-payment' ORDER BY j.date, j.source_id, l.line_no`);
     expect(rows.filter((r: { debit: string }) => Number(r.debit) > 0).every((r: { code: string }) => r.code === '2242')).toBe(true);
-    expect(rows.filter((r: { credit: string }) => Number(r.credit) > 0).map((r: { code: string }) => r.code).sort()).toEqual(['1211', '1213']);
+    expect(rows.filter((r: { credit: string }) => Number(r.credit) > 0).map((r: { code: string }) => r.code).sort()).toEqual(['1211', '1213', '1213']); // الملغية قيدها فاضل وعكسه جنبه
   });
 
   it('mandatory attachment limit: the saved limit really blocks sending an expense without a file; only finance manager / settings holders change it', async () => {
@@ -327,6 +322,7 @@ describe('general expenses (item document → approval → journal)', () => {
     const pend = await mk({ ...d, description: 'معلّق' }); expect((await submit(pend)).status).toBe(200);
     const appr = await mk({ ...d, description: 'معتمد' }); const as = (await submit(appr)).body;
     expect((await post(`${E}/${appr.id}/approve`, { rev: as.rev })).status).toBe(200);
+    await dropEntry(t, 'expense-item', appr.id); // معتمد من غير قيد: محتاج حد يرحّله
     const rent = await mk({ ...d, accountId: acc['6121'].id, projectId: undefined, description: 'إيجار مسودة', lines: [line({ quantity: '1', unitPrice: '25000' })] });
     const gone = await mk({ ...d, description: 'هيتلغي' }); const gs = (await submit(gone)).body;
     expect((await post(`${E}/${gone.id}/cancel`, { rev: gs.rev, reason: 'تجربة' })).status).toBe(200);

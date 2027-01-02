@@ -1,14 +1,13 @@
-import { adminToken, bearer, createTestApp, newUser, sync, TestApp } from './app';
+import { adminToken, bearer, createTestApp, dropEntry, newUser, sync, TestApp } from './app';
 
 /** الدفعة 3: الذمم وأعمارها، ومنع تجاوز الرصيد على الدفعات، وفواتير الإيرادات، وتكلفة المشروع وبنود المقايسة */
 describe('open items, funds guard on payments, non-contracting revenue and project cost', () => {
   let t: TestApp;
   let admin: string;
   let approver: string;
-  let fm: { id: string; token: string };
   let outsider: string;
   let k = 0;
-  const G = '/api/v1/gl', P = `${G}/posting`, R = '/api/v1/revenue-invoices', O = `${G}/open-items`;
+  const G = '/api/v1/gl', R = '/api/v1/revenue-invoices', O = `${G}/open-items`;
   const get = async (path: string, tok = admin) => (await t.http().get(path).set(bearer(tok))).body;
   const post = (path: string, body: Record<string, unknown> = {}, tok = admin) => t.http().post(path).set(bearer(tok)).set('Idempotency-Key', `rr-key-${++k}`).send(body);
   let acc: Record<string, string> = {};
@@ -21,7 +20,6 @@ describe('open items, funds guard on payments, non-contracting revenue and proje
     t = await createTestApp();
     admin = await adminToken(t);
     approver = (await newUser(t, admin, 'rr_admin2', 'admin')).token;
-    fm = await newUser(t, admin, 'rr_fm', 'financeManager');
     outsider = (await newUser(t, admin, 'rr_out', 'warehouse')).token;
     expect((await sync(t, admin, { changes: [
       up('projects', 'p1', { name: 'برج النيل', code: 'PRJ-001' }), up('clients.customers', 'cu1', { name: 'عميل اختبار' }), up('ledger.suppliers', 's1', { name: 'مورد اختبار' }),
@@ -52,7 +50,9 @@ describe('open items, funds guard on payments, non-contracting revenue and proje
     await t.ds.query(`INSERT INTO gl_journals (id, date, status, source, total, created_by) VALUES ('rr-open', '2027-01-01', 'draft', 'manual', 1000, gen_random_uuid())`);
     await t.ds.query(`INSERT INTO gl_journal_lines (journal_id, line_no, account_id, debit, credit) VALUES ('rr-open', 1, $1, 1000, 0), ('rr-open', 2, $2, 0, 1000)`, [acc['1211'], acc['3111']]);
     await t.ds.query(`UPDATE gl_journals SET status = 'posted', number = 'RR-OPEN', posted_by = gen_random_uuid(), posted_at = now() WHERE id = 'rr-open'`);
-    expect((await pay('600')).status).toBe(201);
+    const first = await pay('600');
+    expect(first.status).toBe(201);
+    await dropEntry(t, 'supplier-payment', first.body.id); // من غير قيد: لسه محسوبة من رصيد الخزنة
     const second = await pay('600');
     expect([second.status, second.body.code]).toEqual([409, 'INSUFFICIENT_FUNDS']);
     const salary = await post('/api/v1/dues/pay', { mode: 'pay', personType: 'employee', personId: 'em1', payKind: 'salary', salary: '3000', treasuryId: main, date: '2027-01-31', advance: true });
@@ -99,16 +99,7 @@ describe('open items, funds guard on payments, non-contracting revenue and proje
   });
 
   it('posting: the sale journals cash, revenue 4131, cost 5171 and inventory; stock issue skips it', async () => {
-    for (const [c, n] of [['gl-posting-batch', 'دفعة ترحيل'], ['gl-journal', 'قيد يومية']]) {
-      expect((await post('/api/v1/approvals/config/document-types', { code: c, name: n, module: 'gl.journals' })).status).toBe(201);
-      expect((await post('/api/v1/approvals/config/workflows', { documentType: c, levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: fm.id }] }] })).status).toBe(201);
-    }
-    for (const d of ['stock-issue', 'revenue-invoice']) expect((await post(`${P}/templates/${d}/approve`, { note: 'مراجعة' }, fm.token)).status).toBe(201);
-    const gen = (docType: string) => post(`${P}/batches`, { docType, dateFrom: '2027-01-01', dateTo: '2027-12-31' });
-    expect((await gen('stock-issue')).body.code).toBe('NOTHING_TO_POST');
-    const b = await gen('revenue-invoice');
-    if (b.status !== 201) console.log('GEN', JSON.stringify(b.body));
-    expect(b.status).toBe(201);
+    for (const docType of ['stock-issue', 'revenue-invoice']) expect([docType, (await post(`${G}/posting/batches`, { docType, dateFrom: '2027-01-01', dateTo: '2027-12-31' })).body.code]).toEqual([docType, 'NOTHING_TO_POST']);
     const lines = await t.ds.query(`SELECT a.code, l.debit::text AS d, l.credit::text AS c FROM gl_journal_lines l JOIN gl_accounts a ON a.id = l.account_id JOIN gl_journals j ON j.id = l.journal_id
       WHERE j.source_type = 'revenue-invoice' AND j.source_id = $1 ORDER BY a.code`, [sale]);
     expect(lines.map((r: { code: string; d: string; c: string }) => `${r.code}|${r.d}|${r.c}`)).toEqual([

@@ -15,7 +15,8 @@ import { JournalsRepository } from './journals.repository';
 import { dbMessage } from './journals.service';
 import { templateOf } from './posting-templates';
 import { PostingRepository } from './posting.repository';
-import { PostingService } from './posting.service';
+import { documentRef, PostingService } from './posting.service';
+import type { Skip } from './template-result';
 
 const bad = (message: string, code = 'VALIDATION') => new BadRequestException({ statusCode: 400, code, message });
 const conflict = (message: string, code: string) => new ConflictException({ statusCode: 409, code, message });
@@ -23,11 +24,13 @@ const FOREVER: [string, string] = ['0001-01-01', '9999-12-31'];
 const MONTHLY = ['labor-accrual', 'equipment-accrual', 'expense-prepaid'] as const;
 const isDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d;
 interface Entry { docType: string; version: number; sourceId: string; date: string; description: string; total: Money; lines: J[] }
+interface Doc { docType: string; id: string; data: J }
 
 /**
  * الترحيل التلقائي (الدفعة 4): اعتماد المستند بيرحّل قيده، وإلغاؤه بيرحّل عكسه — **جوه معاملة المستند نفسها**، فيا الاتنين يا ولا واحد.
- *  - بيرحّل بس اللي قالبه معتمد بنسخته الحالية. مستند واحد = قيد واحد (القاعدة بتمنع التاني).
- *  - الفترة المقفولة بتوقف العملية كلها برسالة. واللي مالوش أثر أو ناقص (أو قبل الافتتاحي، أو من غير سنة مالية) بيتسجّل عادي ويفضل ظاهر في «قوالب الترحيل» كمستند متخطّى.
+ *  - كل القوالب شغّالة من غير اعتماد. مستند واحد = قيد واحد (القاعدة بتمنع التاني).
+ *  - المستند المالي اللي قيده ناقصه حساب أو بيان، أو تاريخه في فترة مقفولة أو من غير سنة مالية: العملية كلها بتترفض بالسبب، فمايبقاش فيه مستند معتمد من غير قيد.
+ *  - اللي مالوش أثر بطبيعته (استلام من غير فاتورة، تحويل بين المخازن، إضافة مستحقة أو خصم…) بيتسجّل عادي، وكمان اللي تاريخه قبل أول سنة مالية أو مغطّى بالافتتاحي.
  *  - العكس = نفس سطور القيد المرحَّل بالظبط مقلوبة، بتاريخ يوم الإلغاء.
  */
 @Injectable()
@@ -38,14 +41,23 @@ export class AutoPostingService {
   async post(em: Tx, docType: string, docId: string, u: AuthUser): Promise<string | null> {
     return (await this.postMany(em, [{ docType, docId }], u))[0] ?? null;
   }
-  /** أرقام القيود اللي اترحّلت (المتخطّي مش فيها) */
+  /** أرقام القيود اللي اترحّلت (اللي مالوش أثر مش فيها) */
   async postMany(em: Tx, items: readonly { docType: string; docId: string }[], u: AuthUser): Promise<string[]> {
-    const live = await this.approved(em, items.map((i) => i.docType));
-    const todo = items.filter((i) => live.has(i.docType));
-    if (!todo.length) return [];
-    const docs: { docType: string; id: string; data: J }[] = [];
-    for (const i of todo) for (const d of await this.posting.docsOf(i.docType, ...FOREVER, em, i.docId)) docs.push({ docType: i.docType, id: d.id, data: d.data });
-    return this.postEntries(em, (await this.build(em, docs)).entries, u);
+    const docs: Doc[] = [];
+    for (const i of items) for (const d of await this.posting.docsOf(i.docType, ...FOREVER, em, i.docId)) docs.push({ docType: i.docType, id: d.id, data: d.data });
+    return this.postEntries(em, (await this.build(em, docs, true)).entries, u);
+  }
+  /**
+   * قيد المستند اللي بيتعتمد دلوقتي هيتعمل؟ للاعتماد اللي بيتقفل قبل الترحيل (المستخلصات)، ولبيع الخامات قبل ما البضاعة تخرج: لو القيد مش هيتعمل، الاعتماد نفسه بيترفض.
+   * `known`: بيان المستند لسه ماعرفوش (تكلفة البيع بتتعرف وقت الصرف).
+   */
+  async assertPostable(em: Tx, docType: string, docId: string, known: J = {}): Promise<void> {
+    for (const d of await this.posting.docsOf(docType, ...FOREVER, em, docId, true)) await this.assertEntry(em, docType, { ...d.data, ...known });
+  }
+  /** نفس الفحص لحركة لسه ماتكتبتش */
+  async assertEntry(em: Tx, docType: string, data: J): Promise<void> {
+    await this.assertAfterOpening(em, String(data.date));
+    await this.build(em, [{ docType, id: '', data }], true);
   }
 
   /** بعد ترحيل الافتتاحي: مفيش مستند جديد أو متعدّل بتاريخ قبل تاريخ القطع */
@@ -59,11 +71,10 @@ export class AutoPostingService {
     if (od && date < od) throw insideOpening(od);
   }
 
-  /** قبل الاعتماد النهائي: لو قيد المستند هيقع في فترة مقفولة، الاعتماد نفسه مايتمّش */
-  async assertPeriodOpen(em: Tx, docType: string, date: string): Promise<void> {
+  /** قبل تسجيل مستند أو اعتماده: قيده بالتاريخ ده هيلاقي فترة مالية مفتوحة */
+  async assertPeriodOpen(em: Tx, date: string): Promise<void> {
     await this.assertAfterOpening(em, date);
-    if (!(await this.approved(em, [docType])).has(docType)) return;
-    if ((await this.repo.periodStatus(date, em)) === 'closed') throw this.closed(date);
+    await this.periodOf(em, date);
   }
 
   /** الشيك اللي له إشعار (اتحصّل / اتصرف / ارتد) مايتلغيش مستنده قبل الإشعار — غير كده الأثر بيتعكس مرتين */
@@ -82,7 +93,7 @@ export class AutoPostingService {
     const today = cairoTodayIso(), date = today > j.date ? today : j.date;
     const per = await this.repo.periodStatus(date, em);
     if (per === 'closed') throw this.closed(date);
-    if (!per) throw bad(`مفيش سنة مالية فيها ${date} — افتح السنة المالية الأول عشان القيد العكسي يترحّل`, 'NO_PERIOD');
+    if (!per) throw this.noPeriod(date);
     const lines: J[] = (await this.repo.journalLines(j.id, em)).map((l) => ({ ...l, debit: l.credit, credit: l.debit, description: `عكس: ${l.description}` }));
     // الفلوس اللي دخلت خزنة واتصرفت مابترجعش منها
     const out = new Map<string, Money>();
@@ -111,7 +122,6 @@ export class AutoPostingService {
       await this.repo.lockAccruals(em);
       const m = await this.month(month, em);
       if (!m.ended) throw bad('الشهر لسه ماخلصش — الاستحقاق بيتعتمد بعد آخر يوم فيه', 'MONTH_OPEN');
-      if (!m.types.some((t) => t.approved)) throw bad('قوالب الاستحقاق مش معتمدة — اعتمدها من «قوالب الترحيل» في الإعدادات الأول', 'TEMPLATE_NOT_APPROVED');
       if (!m.entries.length) throw bad(m.skipped.length ? `مفيش استحقاقات تترحّل — ${m.skipped[0].reason}` : 'استحقاقات الشهر ده مترحّلة بالفعل أو مفيش استحقاقات', 'NOTHING_TO_POST');
       return this.postEntries(em, m.entries, u);
     });
@@ -120,38 +130,47 @@ export class AutoPostingService {
   private async month(month: string, em?: Tx) {
     const from = `${month}-01`;
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw bad('الشهر غير صالح');
-    const to = monthEnd(month), live = await this.approved(em, MONTHLY);
-    const types = MONTHLY.map((docType) => ({ docType, label: templateOf(docType)!.label, approved: live.has(docType) }));
+    const to = monthEnd(month);
+    const types = MONTHLY.map((docType) => ({ docType, label: templateOf(docType)!.label }));
     await this.posting.assertAccrualStart(month, em);
-    const docs: { docType: string; id: string; data: J }[] = [];
-    for (const t of types) if (t.approved) for (const d of await this.posting.docsOf(t.docType, from, to, em)) docs.push({ docType: t.docType, id: d.id, data: d.data });
-    return { types, ended: to < cairoTodayIso(), ...(await this.build(em, docs)) };
+    const docs: Doc[] = [];
+    for (const t of types) for (const d of await this.posting.docsOf(t.docType, from, to, em)) docs.push({ docType: t.docType, id: d.id, data: d.data });
+    return { types, ended: to < cairoTodayIso(), ...(await this.build(em, docs, false)) };
   }
 
   // ----------
   private forbidden() { return new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: '🔒 ماعندكش صلاحية' }); }
   private closed(date: string) { return bad(`الفترة المالية لتاريخ ${date} مقفولة — افتحها أو اختار تاريخ في فترة مفتوحة`, 'PERIOD_CLOSED'); }
-  /** أنواع المستندات اللي قالبها الحالي معتمد */
-  private async approved(em: Tx | undefined, docTypes: readonly string[]): Promise<Set<string>> {
-    const wanted = [...new Set(docTypes)].map((d) => templateOf(d)).filter((t) => !!t);
-    const rows = wanted.length ? await this.repo.approvedVersions(wanted.map((t) => t.docType), em) : [];
-    return new Set(wanted.filter((t) => rows.some((r) => r.doc_type === t.docType && r.version === t.version)).map((t) => t.docType));
+  private noPeriod(date: string) { return bad(`مفيش سنة مالية فيها ${date} — افتح سنة ${date.slice(0, 4)} من «الفترات المالية والإقفال» الأول، أو راجع التاريخ`, 'NO_PERIOD'); }
+  /** القيد مش كامل: اسم المستند (ورقمه اللي المستخدم شايفه) والناقص بالظبط */
+  private incomplete(d: Doc, why: string) {
+    const ref = documentRef(d.data);
+    return bad(`${templateOf(d.docType)!.label}${ref ? ` ${ref}` : ''}: العملية وقفت ومفيش حاجة اتسجّلت، لأن القيد ناقص — ${why}`, 'ENTRY_INCOMPLETE');
   }
-  private async build(em: Tx | undefined, docs: { docType: string; id: string; data: J }[]): Promise<{ entries: Entry[]; skipped: { id: string; reason: string }[] }> {
+  /** فيه فترة مفتوحة للتاريخ؟ المقفولة، واللي من غير سنة مالية بعد ما الحسابات بدأت = رفض. قبل أول سنة مالية = false (المستند القديم بيتسجّل من غير قيد) */
+  private async periodOf(em: Tx | undefined, date: string): Promise<boolean> {
+    const status = await this.repo.periodStatus(date, em);
+    if (status === 'closed') throw this.closed(date);
+    if (!status && (await this.repo.booksStarted(date, em))) throw this.noPeriod(date);
+    return !!status;
+  }
+  /** قيود المستندات. `strict`: المستند اللي قيده ناقص بيوقف العملية كلها؛ من غيرها (استحقاقات الشهر) بيتكتب في المتخطّى بسببه والباقي بيكمل */
+  private async build(em: Tx | undefined, docs: readonly Doc[], strict: boolean): Promise<{ entries: Entry[]; skipped: { id: string; reason: string }[] }> {
     const od = docs.length ? await this.repo.openingDate(em) : null;
     const mine = docs.filter((d) => isDate(String(d.data.date ?? '')) && !(od && String(d.data.date) < od));
     if (!mine.length) return { entries: [], skipped: [] };
     const { ctx, resolve } = await this.posting.context(em, mine.flatMap((d) => [d.data.supplierInvoiceId, d.data.linkedInvoiceId]).filter(Boolean).map(String));
-    const periods = new Map<string, string | null>(), entries: Entry[] = [], skipped: { id: string; reason: string }[] = [];
+    const periods = new Map<string, boolean>(), entries: Entry[] = [], skipped: { id: string; reason: string }[] = [];
     for (const d of mine) {
-      const t = templateOf(d.docType)!, r = t.build(d.data, ctx);
-      const x = 'skip' in r ? r : resolve(r);
-      if ('skip' in x) { skipped.push({ id: d.id, reason: x.skip }); continue; }
-      if (!periods.has(x.date)) periods.set(x.date, await this.repo.periodStatus(x.date, em));
-      const per = periods.get(x.date);
-      if (per === 'closed') throw this.closed(x.date);
-      if (!per) { skipped.push({ id: d.id, reason: `مفيش سنة مالية فيها ${x.date}` }); continue; }
-      entries.push({ docType: d.docType, version: t.version, sourceId: d.id, ...x });
+      const t = templateOf(d.docType)!, built = t.build(d.data, ctx), skip = (x: Skip) => skipped.push({ id: d.id, reason: x.skip });
+      if ('skip' in built && !built.missing) { skip(built); continue; }
+      const date = 'skip' in built ? String(d.data.date) : built.date;
+      if (!periods.has(date)) periods.set(date, await this.periodOf(em, date));
+      if (!periods.get(date)) { skip({ skip: `مفيش سنة مالية فيها ${date}` }); continue; }
+      const x = 'skip' in built ? built : resolve(built);
+      if (!('skip' in x)) { entries.push({ docType: d.docType, version: t.version, sourceId: d.id, ...x }); continue; }
+      if (strict) throw this.incomplete(d, x.skip);
+      skip(x);
     }
     return { entries, skipped };
   }

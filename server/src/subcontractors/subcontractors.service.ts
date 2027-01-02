@@ -74,7 +74,8 @@ export class SubcontractorsService implements OnModuleInit {
   }
 
   onModuleInit() {
-    this.approvals.beforeFinalApprove(SUB_CERT_DOC_TYPE, async (em, id) => { const c = await this.repo.get<CertRow>('subcontractor_certificates', id, em); if (c) await this.auto.assertPeriodOpen(em!, 'subcontractor-certificate', String(c.cert_date).slice(0, 10)); });
+    // القيد بيترحّل بعد ما الاعتماد يتقفل، فبيتفحص هنا: لو مش هيتعمل الاعتماد نفسه بيترفض
+    this.approvals.beforeFinalApprove(SUB_CERT_DOC_TYPE, (em, id) => this.auto.assertPostable(em!, 'subcontractor-certificate', id));
     this.approvals.onFinalStatus(SUB_CERT_DOC_TYPE, async (e) => {
       const to = FINAL[e.status]; if (!to) return;
       const approved = await this.tx.run(async (em) => {

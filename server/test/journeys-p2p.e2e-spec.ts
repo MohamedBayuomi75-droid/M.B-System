@@ -37,7 +37,6 @@ describe('12.2 journey: procure to pay', () => {
     await post(`${G}/fiscal-years`, { year: 2027 });
     expect((await post('/api/v1/approvals/config/document-types', { code: 'gl-posting-batch', name: 'دفعة ترحيل', module: 'gl.journals' })).status).toBe(201);
     expect((await post('/api/v1/approvals/config/workflows', { documentType: 'gl-posting-batch', levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: fm.id }] }] })).status).toBe(201);
-    for (const d of ['supplier-invoice', 'supplier-return', 'supplier-payment']) expect((await post(`${P}/templates/${d}/approve`, {}, fm.token)).status).toBe(201);
   });
   afterAll(async () => t?.close());
 

@@ -30,7 +30,7 @@ const CASH = 'نقدي', TRANSFER = 'تحويل بنكي', CHEQUE = 'شيك';
   const shot = async (name, full = false) => { if (!process.env.OUT) return; await page.waitForTimeout(700); await page.screenshot({ path: path.join(process.env.OUT, name + '.png'), fullPage: full }); };
   const G = '/api/v1/gl';
   try {
-    console.log('[تجهيز] كل القوالب معتمدة، والأرصدة الافتتاحية مترحّلة، ومستند لكل حالة');
+    console.log('[تجهيز] الأرصدة الافتتاحية مترحّلة، ومستند لكل حالة');
     for (const u of ['accounts/load-template', 'expense-items/sync', 'cost-centers/sync-projects']) await must('تجهيز ' + u, api('POST', `${G}/${u}`));
     for (const y of new Set([PREV.slice(0, 4), DAY.slice(0, 4)])) await must('سنة ' + y, api('POST', `${G}/fiscal-years`, { year: Number(y) }));
     const acc = (await api('GET', `${G}/accounts`)).body.rows, id = (c) => acc.find((a) => a.code === c).id;
@@ -39,7 +39,6 @@ const CASH = 'نقدي', TRANSFER = 'تحويل بنكي', CHEQUE = 'شيك';
     const second = await must('مستخدم تاني للاعتماد', api('POST', '/api/users', { username: 'b4_admin2', password: PW, name: 'المعتمد', role: 'admin' }));
     const ctx2 = await require('playwright').request.newContext({ baseURL: url }), login = await (await ctx2.post('/api/auth/login', { data: { username: 'b4_admin2', password: PW } })).json();
     let seq = 0; const as2 = async (name, u, data = {}) => { const r = await ctx2.post(u, { headers: { Authorization: 'Bearer ' + login.accessToken, 'Idempotency-Key': `b4-second-${++seq}` }, data }); if (!r.ok()) ok(false, name, await r.text()); return r.json(); };
-    const templates = (await api('GET', `${G}/posting/templates`)).body.rows; for (const t of templates) await as2('قالب ' + t.docType, `${G}/posting/templates/${t.docType}/approve`);
     for (const [code, name, module] of [['gl-opening', 'الأرصدة الافتتاحية', 'gl.journals'], ['client-certificate', 'مستخلص عميل', 'clients.invoices']]) {
       await must('نوع ' + name, api('POST', '/api/v1/approvals/config/document-types', { code, name, module }));
       await must('دورة ' + name, api('POST', '/api/v1/approvals/config/workflows', { documentType: code, levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: second.id }] }] }));
@@ -182,7 +181,7 @@ const CASH = 'نقدي', TRANSFER = 'تحويل بنكي', CHEQUE = 'شيك';
 
     console.log('[شاشة المطابقة] كل الأطراف 0.00');
     await page.goto(url + '/app/accounting/reconciliation'); await page.waitForSelector('#glRecStatus'); eq([await text('#glRecStatus'), [...new Set(await texts('#glRecCards [data-count]'))]], ['متطابق', ['0']], 'متطابق، ومفيش طرف بفرق');
-    eq([...new Set(await texts('.data-table tr[data-id] td:last-child'))], ['0.00'], 'كل طرف فرقه 0.00'); await shot('b4-recon', true);
+    eq([[...new Set(await texts('.data-table tr[data-id] td:nth-last-child(2)'))], [...new Set(await texts('.data-table tr[data-id] td:last-child'))]], [['0.00'], ['—']], 'كل طرف فرقه 0.00 ومن غير سبب'); await shot('b4-recon', true);
     ok(errors.length === 0, 'مفيش أخطاء في الصفحة', errors.slice(0, 5));
   } finally { await browser.close(); }
   summary(errors);

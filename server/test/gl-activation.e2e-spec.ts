@@ -61,8 +61,7 @@ describe('10.8 activation gate', () => {
       await post('/api/v1/approvals/config/document-types', { code: c, name: n, module: m });
       await post('/api/v1/approvals/config/workflows', { documentType: c, levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: fm.id }] }] });
     }
-    expect(failed(await get(A, fm.token))).toEqual(['TEMPLATES', 'OPENING']);
-    for (const r of (await get(`${G}/posting/templates`)).rows) await post(`${G}/posting/templates/${r.docType}/approve`, {}, fm.token);
+    expect(failed(await get(A, fm.token))).toEqual(['OPENING']); // القوالب شغّالة من غير اعتماد: اللي عليها وجود حساباتها بس
     // الأرصدة الافتتاحية: خزينة 1000 / رأس مال 1000
     const set = (await post(`${G}/opening`, {}, acc.token)).body;
     let cur = (await t.http().put(`${G}/opening/${set.id}/lines`).set(bearer(acc.token)).send({ rev: set.rev, lines: [{ accountCode: '1211', debit: '1000', credit: '0', evidence: 'محضر جرد' }, { accountCode: '3111', debit: '0', credit: '1000' }] })).body;

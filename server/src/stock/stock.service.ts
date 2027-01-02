@@ -6,6 +6,7 @@ import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { hasPagePermission } from '../authz/effective-permissions';
 import { DataService } from '../data/data.service';
+import { AutoPostingService } from '../gl/auto-posting.service';
 import { costOf, fifoStock, issueCost } from '../inventory/inventory-rules';
 import { CreateAdjustmentDto, UpdateAdjustmentDto } from './stock.dto';
 import { AdjustmentRow, StockRepository } from './stock.repository';
@@ -22,9 +23,11 @@ const FINAL: Record<string, string> = { Approved: 'approved', Rejected: 'rejecte
  */
 @Injectable()
 export class StockService implements OnModuleInit {
-  constructor(private readonly repo: StockRepository, private readonly approvals: ApprovalsService, private readonly data: DataService, private readonly audit: AuditService, private readonly partyActive: PartyActiveService) {}
+  constructor(private readonly repo: StockRepository, private readonly approvals: ApprovalsService, private readonly data: DataService, private readonly audit: AuditService, private readonly partyActive: PartyActiveService, private readonly auto: AutoPostingService) {}
 
   onModuleInit() {
+    // الحركة وقيدها بيتكتبوا بعد ما الاعتماد يتقفل، فالقيد بيتفحص هنا: لو مش هيتعمل الاعتماد نفسه بيترفض
+    this.approvals.beforeFinalApprove(ADJ_DOC_TYPE, async (em, id) => { const a = await this.repo.get(id, em); if (a) await this.auto.assertEntry(em!, ADJ_DOC_TYPE, await this.movement(a, em)); });
     this.approvals.onFinalStatus(ADJ_DOC_TYPE, async (e) => {
       const to = FINAL[e.status]; if (!to) return;
       const a = await this.repo.get(e.documentId);
@@ -116,6 +119,20 @@ export class StockService implements OnModuleInit {
     return this.dto((await this.repo.get(id))!);
   }
 
+  /** حركة المخزن اللي التسوية بتعملها، بتكلفتها دلوقتي */
+  private async movement(a: AdjustmentRow, em?: Parameters<StockRepository['get']>[1]): Promise<Record<string, unknown>> {
+    const qty = Number(a.qty);
+    // 13م.8أ: تكلفة التسوية بتتثبّت بمتوسط الصنف وقت الترحيل (للتقييم) — مابتغيّرش المتوسط نفسه
+    const ic = await this.repo.itemCost(a.item_id, em);
+    // الصرف بالعجز من أقدم طبقة (FIFO)؛ الزيادة بمتوسط الرصيد الحالي؛ التحويل بينقل الطبقات بتكلفتها
+    const current = costOf(ic?.avg, ic?.last);
+    const unitCost = a.direction === 'transfer' ? null
+      : a.direction === 'out' ? issueCost(fifoStock(await this.repo.itemMovements(a.item_id, em)), a.item_id, a.location_id, String(qty), current).unitCost.toFixed()
+      : current.round().toFixed();
+    return { id: `adj-${a.id}`, type: MOVE_TYPE[a.direction], itemId: a.item_id, qty, locationId: a.location_id, date: new Date().toISOString().slice(0, 10),
+      adjustmentId: a.id, adjustmentKind: a.kind, notes: a.reason, ...(unitCost !== null ? { unitCost: Number(unitCost) } : {}), ...(a.to_location_id ? { toLocationId: a.to_location_id } : {}) };
+  }
+
   /**
    * الترحيل: آلي بعد الاعتماد الكامل، أو إعادة محاولة يدوية لصاحب صلاحية «ترحيل» المستقلة (B-05) بس.
    * الحركة بتمر بقيد B-50 في قاعدة البيانات — لو الرصيد مايكفيش التسوية بتفضل «معتمدة» بسبب الفشل، ومابتتجاوزش المنع.
@@ -126,16 +143,7 @@ export class StockService implements OnModuleInit {
     if (a.status !== 'approved') throw new ConflictException({ statusCode: 409, code: 'NOT_APPROVED', message: 'الترحيل للتسوية المعتمدة بالكامل بس' });
     const qtyNum = Number(a.qty);
     if (String(qtyNum) !== String(Number(a.qty)) || a.qty.replace(/[-.]/g, '').replace(/^0+/, '').length > 15) throw new UnprocessableEntityException({ statusCode: 422, code: 'PRECISION_LIMIT', message: 'الكمية أطول من اللي يتخزّن بدقة' });
-    const moveId = `adj-${a.id}`;
-    // 13م.8أ: تكلفة التسوية بتتثبّت بمتوسط الصنف وقت الترحيل (للتقييم) — مابتغيّرش المتوسط نفسه
-    const ic = await this.repo.itemCost(a.item_id);
-    // الصرف بالعجز من أقدم طبقة (FIFO)؛ الزيادة بمتوسط الرصيد الحالي؛ التحويل بينقل الطبقات بتكلفتها
-    const current = costOf(ic?.avg, ic?.last);
-    const unitCost = a.direction === 'transfer' ? null
-      : a.direction === 'out' ? issueCost(fifoStock(await this.repo.itemMovements(a.item_id)), a.item_id, a.location_id, String(qtyNum), current).unitCost.toFixed()
-      : current.round().toFixed();
-    const set: Record<string, unknown> = { id: moveId, type: MOVE_TYPE[a.direction], itemId: a.item_id, qty: qtyNum, locationId: a.location_id, date: new Date().toISOString().slice(0, 10),
-      adjustmentId: a.id, adjustmentKind: a.kind, notes: a.reason, ...(unitCost !== null ? { unitCost: Number(unitCost) } : {}), ...(a.to_location_id ? { toLocationId: a.to_location_id } : {}) };
+    const moveId = `adj-${a.id}`, set = await this.movement(a);
     const res = await this.data.sync(u, { changes: [{ collection: 'warehouses.movements', id: moveId, op: 'upsert', baseRev: 0, set }] }, { trusted: true });
     const applied = res.applied.find((x) => x.id === moveId && x.op !== 'noop');
     if (!applied) {

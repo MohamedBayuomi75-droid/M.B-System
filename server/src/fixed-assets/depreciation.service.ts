@@ -74,7 +74,7 @@ export class DepreciationService {
       const total = Money.sum(lines.map((l) => l.amount));
       if (dto.expectedTotal && !total.eq(dto.expectedTotal)) throw conflict(`مجموع الإهلاك بقى ${total.toFixed(2)} — راجع المعاينة تاني`, 'PREVIEW_CHANGED');
       const date = lastDay(dto.month), id = await this.repo.newId(em), y = dto.month.slice(0, 4);
-      await this.auto.assertPeriodOpen(em, 'asset-depreciation', date);
+      await this.auto.assertPeriodOpen(em, date);
       const code = `DP-${y}-${String(await this.numbering.issue(em, `depreciation-run:${y}`, DOC_TYPE, id, u.id)).padStart(5, '0')}`;
       await this.repo.insert(em, 'depreciation_runs', { id, code, month: dto.month, run_date: date, total: total.toFixed(), notes: dto.notes?.trim() || null, created_by: u.id });
       await this.repo.addLines(em, id, lines);

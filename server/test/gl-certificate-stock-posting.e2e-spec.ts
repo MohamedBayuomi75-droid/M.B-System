@@ -1,7 +1,7 @@
 import { adminToken, bearer, createTestApp, newUser, sync, TestApp } from './app';
 
 /**
- * ترحيل مستخلص العميل (وعكس الملغي)، واستلام المخزن المربوط بفاتورة، وصرف المخزن. بيانات اختبار وهمية بس.
+ * ترحيل مستخلص العميل (وعكس الملغي)، واستلام المخزن المربوط بفاتورة، وصرف المخزن وتسويته: القيد مع الاعتماد أو الحفظ. بيانات اختبار وهمية بس.
  */
 describe('posting: client certificates and warehouse movements', () => {
   let t: TestApp;
@@ -17,12 +17,11 @@ describe('posting: client certificates and warehouse movements', () => {
   const post = (path: string, body: Record<string, unknown> = {}, tok = admin) => t.http().post(path).set(bearer(tok)).set('Idempotency-Key', `cs-key-${++k}`).send(body);
   const get = async (path: string, tok = admin) => (await t.http().get(path).set(bearer(tok))).body;
   const gen = (docType: string, from = '2027-01-01', to = '2027-12-31') => post(`${P}/batches`, { docType, dateFrom: from, dateTo: to }, acc.token);
-  const flow = async (batchId: string) => {
-    let b = await get(`${P}/batches/${batchId}`);
-    b = (await post(`${P}/batches/${batchId}/submit`, { rev: b.rev }, acc.token)).body;
-    expect((await post(`/api/v1/approvals/requests/${b.approvalRequestId}/approve`, {}, fm.token)).status).toBe(200);
-    b = await get(`${P}/batches/${batchId}`);
-    return (await post(`${P}/batches/${batchId}/post`, { rev: b.rev }, fm.token)).body;
+  /** يوقف حساب في الدليل لحد ما `fn` تخلص */
+  const without = async (accountCode: string, fn: () => Promise<void>) => {
+    const set = (active: boolean) => t.ds.query(`UPDATE gl_accounts SET active = $2 WHERE code = $1`, [accountCode, active]);
+    await set(false);
+    try { await fn(); } finally { await set(true); }
   };
   /** سطور المصدر المخزّنة بـ 6 خانات: الحساب | مدين | دائن | هل على مركز المشروع | الطرف */
   const stored = async (type: string, sourceId: string) => (await t.ds.query(
@@ -59,8 +58,8 @@ describe('posting: client certificates and warehouse movements', () => {
     await post(`${G}/fiscal-years`, { year: 2027 });
     const thisYear = new Date().getFullYear();
     if (thisYear !== 2027) await post(`${G}/fiscal-years`, { year: thisYear });
-    for (const [c, n, who] of [['gl-posting-batch', 'دفعة ترحيل', fm.id], ['gl-journal', 'قيد يومية', fm.id], ['client-certificate', 'مستخلص عميل', approver.id]]) {
-      expect((await post('/api/v1/approvals/config/document-types', { code: c, name: n, module: c === 'client-certificate' ? 'clients.invoices' : 'gl.journals' })).status).toBe(201);
+    for (const [c, n, who, module] of [['client-certificate', 'مستخلص عميل', approver.id, 'clients.invoices'], ['stock-adjustment', 'تسوية مخزنية', approver.id, 'warehouses.home']]) {
+      expect((await post('/api/v1/approvals/config/document-types', { code: c, name: n, module })).status).toBe(201);
       expect((await post('/api/v1/approvals/config/workflows', { documentType: c, levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: who }] }] })).status).toBe(201);
     }
     ids.contract = (await post('/api/v1/client-contracts', { customerId: 'cu1', projectId: 'p1', title: 'عقد', originalValue: '1000000', retentionPct: '10' })).body.id;
@@ -72,14 +71,11 @@ describe('posting: client certificates and warehouse movements', () => {
     ids.in1 = await receive({ qty: '3', unitCost: '333.333333', date: '2027-02-02', supplierInvoiceId: 'i1' });
     ids.in2 = await receive({ qty: '1', unitCost: '100', date: '2027-02-03' });
     ids.out = (await post(`${I}/issues`, { itemId: 'it1', locationId: 'L1', qty: '2', date: '2027-02-04', projectId: 'p1', workItem: 'خرسانة الأساسات' })).body.id;
-
-    for (const d of ['client-certificate', 'client-certificate-reversal', 'stock-receipt', 'stock-issue']) expect((await post(`${P}/templates/${d}/approve`, { note: 'مراجعة' }, fm.token)).status).toBe(201);
   });
   afterAll(async () => t?.close());
 
-  it('certificate: period amounts only, balanced, 6 decimals; drafts are not posted', async () => {
-    const g = await gen('client-certificate');
-    expect([g.status, g.body.journalCount]).toEqual([201, 2]);
+  it('certificate: posted with its approval — period amounts only, balanced, 6 decimals; drafts are not posted', async () => {
+    expect((await gen('client-certificate')).body.code).toBe('NOTHING_TO_POST'); // اترحّلوا مع الاعتماد
     expect(await stored('client-certificate', ids.c1)).toEqual([
       '1221|98000.252500|0.000000||cu1',
       '1223|10000.025000|0.000000||cu1',
@@ -100,8 +96,6 @@ describe('posting: client certificates and warehouse movements', () => {
       '5155|800.000000|0.000000|p1|',
     ]);
     expect(await stored('client-certificate', ids.draft)).toEqual([]);
-    expect((await gen('client-certificate')).body.code).toBe('NOTHING_TO_POST');
-    expect((await flow(g.body.id)).status).toBe('posted');
   });
 
   it('a posted certificate cancelled later is reversed by a new journal', async () => {
@@ -124,7 +118,7 @@ describe('posting: client certificates and warehouse movements', () => {
     // حالة القيد لكل مستند (لعمود «القيد» في الشاشات)
     const S = `${P}/status?docType=client-certificate&ids=${ids.c1},${ids.c2},${ids.draft}`;
     const st = (await t.http().get(S).set(bearer(fm.token))).body;
-    expect(st[ids.c1].journal).toMatchObject({ status: expect.any(String), id: expect.any(String) });
+    expect(st[ids.c1].journal).toMatchObject({ status: 'posted', id: expect.any(String) });
     expect(st[ids.c2].journal).not.toBeNull();
     expect(st[ids.c2].reversal).not.toBeNull();
     expect(st[ids.draft]).toEqual({ journal: null, reversal: null });
@@ -132,10 +126,10 @@ describe('posting: client certificates and warehouse movements', () => {
     expect((await t.http().get(`${P}/status?docType=nope&ids=x`).set(bearer(fm.token))).status).toBe(400);
   });
 
-  it('receipt linked to a supplier invoice moves its value from direct purchases to inventory; unlinked is skipped', async () => {
+  it('receipt linked to a supplier invoice moves its value from direct purchases to inventory; unlinked is saved without an entry', async () => {
     const g = await gen('stock-receipt');
-    expect([g.status, g.body.journalCount, g.body.skippedCount]).toEqual([201, 1, 1]);
-    expect(g.body.skipped[0].id).toBe(ids.in2);
+    expect([g.status, g.body.code, await stored('stock-receipt', ids.in2)]).toEqual([400, 'NOTHING_TO_POST', []]);
+    expect(g.body.message).toContain('استلام من غير فاتورة مورد');
     expect(await stored('stock-receipt', ids.in1)).toEqual([
       '1231|999.999999|0.000000||',
       '5112|0.000000|999.999999|p1|',
@@ -143,8 +137,7 @@ describe('posting: client certificates and warehouse movements', () => {
   });
 
   it('issue charges the project with the frozen cost and credits inventory', async () => {
-    const g = await gen('stock-issue');
-    expect([g.status, g.body.journalCount, g.body.skippedCount]).toEqual([201, 1, 0]);
+    expect((await gen('stock-issue')).body.code).toBe('NOTHING_TO_POST'); // اترحّل مع الحفظ
     // بند الأعمال بيتحفظ على الحركة ويظهر في وصف القيد
     const [mv] = await t.ds.query(`SELECT data->>'workItem' AS w FROM legacy_records WHERE collection = 'warehouses.movements' AND id = $1`, [ids.out]);
     expect(mv.w).toBe('خرسانة الأساسات');
@@ -155,5 +148,29 @@ describe('posting: client certificates and warehouse movements', () => {
       '1231|0.000000|666.666666||',
       '5111|666.666666|0.000000|p1|',
     ]);
+  });
+
+  it('an approval whose entry would lack an account is refused inside the decision: the request stays open and the document unchanged', async () => {
+    const decide = (requestId: string) => post(`/api/v1/approvals/requests/${requestId}/approve`, {}, approver.token);
+    const made = (await post(C, { contractId: ids.contract, certDate: '2027-04-10', currentWorks: '900', deductions: '1000', advanceDeduct: '2000' })).body;
+    const sent = (await post(`${C}/${made.id}/submit`)).body;
+    await without('4111', async () => {
+      const no = await decide(sent.approvalRequestId);
+      expect([no.status, no.body.code, (await get(`${C}/${made.id}`)).status]).toEqual([400, 'ENTRY_INCOMPLETE', 'قيد الاعتماد']);
+      expect(no.body.message).toMatch(/مستخلص عميل.*4111.*موقوف/);
+    });
+    expect([(await decide(sent.approvalRequestId)).status, (await get(`${C}/${made.id}`)).status]).toEqual([200, 'معتمد']);
+    expect(await stored('client-certificate', made.id)).toContain('4111|0.000000|900.000000|p1|');
+
+    const A = '/api/v1/stock/adjustments', onHand = async () => (await t.ds.query(`SELECT wh_balance('it1', 'L1')::numeric(20,2)::text AS b`))[0].b;
+    const adj = (await post(A, { kind: 'deficit', itemId: 'it1', locationId: 'L1', qty: '1', reason: 'عجز جرد' })).body;
+    const asked = (await post(`${A}/${adj.id}/submit`)).body;
+    const had = await onHand();
+    await without('5156', async () => {
+      const no = await decide(asked.approvalRequestId);
+      expect([no.status, no.body.code, (await get(`${A}/${adj.id}`)).status, await onHand()]).toEqual([400, 'ENTRY_INCOMPLETE', 'submitted', had]);
+    });
+    expect([(await decide(asked.approvalRequestId)).status, (await get(`${A}/${adj.id}`)).status]).toEqual([200, 'posted']);
+    expect(await stored('stock-adjustment', `adj-${adj.id}`)).toEqual(['1231|0.000000|333.333333||', '5156|333.333333|0.000000||']);
   });
 });

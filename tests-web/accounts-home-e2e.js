@@ -14,6 +14,7 @@ const { baseUser, eq, ok, summary } = require(path.join(__dirname, 'lib/lib'));
     await page.waitForSelector('#ahNumbers');
     ok((await page.locator('#ahSettings a').count()) === 6, 'شريط الإعدادات: 6 روابط');
     ok((await page.locator('#ahNumbers [data-num]').count()) === 4, '4 أرقام');
+    await page.waitForLoadState('networkidle'); ok(!(await page.$('#ahDifferences')), 'مفيش فرق: جدول الأسباب مش ظاهر');
     ok(!/[٠-٩]/.test(await page.innerText('app-accounts-home')) && /ج\.م/.test(await page.innerText('#ahNumbers')), 'أرقام اللوحة إنجليزي');
     if (process.env.OUT) { await page.waitForTimeout(900); await page.screenshot({ path: path.join(process.env.OUT, 'home.png'), fullPage: true }); }
     ok((await page.locator('#sectionBoards [data-board]').count()) === 9, '9 شاشات');

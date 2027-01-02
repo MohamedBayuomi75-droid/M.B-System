@@ -227,7 +227,6 @@ describe('dues of a month after the opening balances are posted', () => {
     for (const year of new Set([2026, Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date()).slice(0, 4))])) await post(`${G}/fiscal-years`, { year });
     await post('/api/v1/approvals/config/document-types', { code: 'gl-opening', name: 'الأرصدة الافتتاحية', module: 'gl.journals' });
     await post('/api/v1/approvals/config/workflows', { documentType: 'gl-opening', levels: [{ mode: 'ANY', approvers: [{ type: 'USER', ref: fm.id }] }] });
-    for (const r of (await get(`${G}/posting/templates`)).body.rows) await post(`${G}/posting/templates/${r.docType}/approve`, {}, fm.token);
     const id = Object.fromEntries((await get(`${G}/accounts`)).body.rows.map((r: J) => [r.code, r.id])) as Record<string, string>;
     cash = (await post(`${G}/treasuries`, { code: 'CASH-1', name: 'الخزنة الرئيسية', kind: 'cash', accountId: id['1211'] })).body.id;
     bank = (await post(`${G}/treasuries`, { code: 'BANK-1', name: 'البنك الأهلي', kind: 'bank', accountId: id['1213'] })).body.id;

@@ -50,7 +50,7 @@ export class ActivationService {
       this.repo.accountCount(), this.posting.templates(u), this.repo.approvalSetup(GL_APPROVAL_TYPES.map((t) => t.code)),
       this.journals.trialBalance(u, { to: today }), this.posting.reconciliation(u, { asOf: today }), this.repo.pendingAll(), this.repo.log(),
     ]);
-    const tplBad = tpl.rows.filter((t) => !t.approved || t.missingKeys.length);
+    const tplBad = [...new Set(tpl.rows.flatMap((t) => t.missing))];
     const setupBad = GL_APPROVAL_TYPES.filter((t) => { const s = setup.find((x) => x.code === t.code); return !s || !s.active || !s.has_workflow; });
     const pendParts = [pend.journals ? `${pend.journals} قيد` : '', pend.batches ? `${pend.batches} دفعة ترحيل` : '', pend.openings ? 'أرصدة افتتاحية' : ''].filter(Boolean);
     const last = (kind: string) => [...log].reverse().find((l) => l.kind === kind);
@@ -59,7 +59,7 @@ export class ActivationService {
     const when = (l: J | undefined) => (l ? `${l.reference} — ${l.by_name}، ${new Date(l.at).toISOString().slice(0, 10)}` : '');
     return [
       { code: 'COA', label: 'دليل الحسابات متحمّل', ok: accounts > 0, detail: accounts ? `${accounts} حساب` : 'الدليل فاضي' },
-      { code: 'TEMPLATES', label: 'قوالب الترحيل معتمدة (النسخة الحالية) وحساباتها موجودة', ok: !tplBad.length, detail: tplBad.length ? `مش معتمد / ناقص: ${tplBad.map((t) => t.label).join('، ')}` : `${tpl.rows.length} قالب معتمد` },
+      { code: 'TEMPLATES', label: 'حسابات قوالب الترحيل كلها موجودة في الدليل وشغّالة', ok: !tplBad.length, detail: tplBad.length ? tplBad.join('، ') : `${tpl.rows.length} قالب حساباتها كاملة` },
       { code: 'APPROVALS', label: 'أنواع مستندات الاعتماد ومساراتها متعرّفة', ok: !setupBad.length, detail: setupBad.length ? `ناقص: ${setupBad.map((t) => `${t.label} (${t.code})`).join('، ')}` : 'القيود، ودفعات الترحيل، والأرصدة الافتتاحية' },
       { code: 'OPENING', label: 'الأرصدة الافتتاحية معتمدة ومترحّلة', ok: !!opening, detail: opening ? `بتاريخ ${opening.as_of}${opening.number ? ` (${opening.number})` : ''}` : 'لسه ماترحّلتش' },
       { code: 'TRIAL_BALANCE', label: 'ميزان المراجعة متوازن', ok: !!tb.balanced, detail: tb.balanced ? `لحد ${today}` : `مش متوازن لحد ${today}` },

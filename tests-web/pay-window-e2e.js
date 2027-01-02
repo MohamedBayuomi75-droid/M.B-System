@@ -42,7 +42,6 @@ const day = (id, kind, pid, date, dayWage) => ({ id, personKind: kind, personTyp
     const second = await must('مستخدم تاني للاعتماد', api('POST', '/api/users', { username: 'pw_admin2', password: PW, name: 'المعتمد', role: 'admin' }));
     const ctx2 = await require('playwright').request.newContext({ baseURL: url }), login = await (await ctx2.post('/api/auth/login', { data: { username: 'pw_admin2', password: PW } })).json();
     let seq = 0; const as2 = async (name, u, data = {}) => { const r = await ctx2.post(u, { headers: { Authorization: 'Bearer ' + login.accessToken, 'Idempotency-Key': `pw-second-${++seq}` }, data }); ok(r.ok(), name, r.ok() ? undefined : await r.text()); };
-    for (const t of ['client-collection', 'supplier-payment', 'worker-payment', 'subcontractor-payment', 'expense-payment', 'asset-acquisition', 'asset-payment']) await as2('اعتماد قالب ' + t, `/api/v1/gl/posting/templates/${t}/approve`, { note: 'مراجعة' });
     for (const [amount, treasuryId, method] of [['30300', cash, 'نقدي'], ['4000', bank, 'تحويل بنكي'], ['500', custody, 'نقدي']]) await must('رصيد ' + amount, api('POST', '/api/v1/client-collections', { customerId: 'cu1', collectionDate: `${NOW}-01`, amount, method, refNo: 'R', treasuryId }));
     const B = '/api/v1/subcontractors';
     await must('نوع مستند المستخلص', api('POST', '/api/v1/approvals/config/document-types', { code: 'subcontractor-certificate', name: 'مستخلص مقاول باطن', module: 'subcontractors.home' }));

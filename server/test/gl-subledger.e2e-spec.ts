@@ -1,4 +1,4 @@
-import { adminToken, bearer, createTestApp, newUser, sync, TestApp } from './app';
+import { adminToken, bearer, createTestApp, dropEntry, newUser, sync, TestApp } from './app';
 
 /**
  * الدفعة 4: العملاء ومقاولي الباطن (والمخزون) في الافتتاحي والذمم والمطابقة:
@@ -56,7 +56,7 @@ describe('customers, subcontractors and stock: opening balances, open items and 
     expect(pick(r.customers.rows, 'cu1')).toEqual(['1500.00', '0.00', '1000.00', '500.00', '0.00']);
     expect([r.customers.rows.length, r.subcontractors.rows.length, r.unexplainedCount, r.reconciled]).toEqual([1, 0, 0, true]);
     // استلام من غير فاتورة مورد: قيده يدوي، فقيمته ظاهرة لوحدها ومش فرق مجهول
-    expect(r.stock).toEqual({ valuation: '75.00', ledger: '0.00', unposted: '0.00', manual: '75.00', unexplained: '0.00', ok: true });
+    expect(r.stock).toEqual({ valuation: '75.00', ledger: '0.00', unposted: '0.00', manual: '75.00', unexplained: '0.00', beforeOpening: '0.00', ok: true });
   });
 
   it('opening template and lines take customers and subcontractors on their own accounts', async () => {
@@ -91,6 +91,7 @@ describe('customers, subcontractors and stock: opening balances, open items and 
     expect((await pay('50.000001', 'retention')).body.code).toBe('OVER_BALANCE');
     const ok = await pay('150');
     expect([ok.status, ok.body.message]).toEqual([201, undefined]);
+    await dropEntry(t, 'subcontractor-payment', ok.body.id);
     const st = await get(`${S}/parties/${sub}/statement`);
     expect(st.rows.map((r: Row) => [r.type, r.amount, r.due, r.retentionDue])).toEqual([['رصيد افتتاحي', '400.000000', '400.000000', '50.000000'], ['سداد', '150.000000', '250.000000', '50.000000']]);
     expect([st.due, st.retentionDue]).toEqual(['250.000000', '50.000000']);
@@ -101,10 +102,9 @@ describe('customers, subcontractors and stock: opening balances, open items and 
     const r = await recon();
     expect(pick(r.customers.rows, 'cu1')).toEqual(['1500.00', '1500.00', '0.00', '0.00', '0.00']);
     expect(pick(r.customers.rows, 'cu2')).toEqual(['300.00', '300.00', '0.00', '0.00', '0.00']);
-    expect(pick(r.subcontractors.rows, sub)).toEqual(['300.00', '450.00', '0.00', '-150.00', '0.00']); // الدفعة لسه مش مترحّلة (قالبها مش معتمد)
+    expect(pick(r.subcontractors.rows, sub)).toEqual(['300.00', '450.00', '0.00', '-150.00', '0.00']); // الدفعة مالهاش قيد
     expect([r.stock.valuation, r.stock.ledger, r.stock.manual, r.stock.unexplained]).toEqual(['75.00', '75.00', '0.00', '0.00']);
     expect(r.reconciled).toBe(true);
-    expect((await post(`${P}/templates/revenue-invoice/approve`, { note: 'مراجعة' }, fm.token)).status).toBe(201);
     invoice = await revenue('cu2', '2027-01-20', '250');
     expect(pick((await recon()).customers.rows, 'cu2')).toEqual(['550.00', '550.00', '0.00', '0.00', '0.00']);
     expect(await open('receivable', 'cu2')).toEqual([['opening', '300.000000'], ['revenue', '250.000000']]);

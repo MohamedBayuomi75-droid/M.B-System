@@ -275,11 +275,13 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
   console.log('[التكاليف من الأستاذ] مصدر كل رقم، والرد المتأخر');
   await page.goto(url + '/app/costs'); await page.click('#btnCostDetail'); await page.click('#btnLedger'); await page.waitForSelector('#ledgerPanel #ledgerTable'); await page.waitForTimeout(500);
-  eq(await sources('#ledgerSources'), [['', 'true', 'الكل'], ['manual', 'false', 'قيد يدوي (1)900.00 ج.م']], 'إجمالي التكاليف متقسّم بمصدره');
-  eq([await page.innerText('#ledgerTable .lg-src'), await goes('#ledgerTable .lg-src')], ['قيد يدوي', '/app/accounting/journals?open=ID'], 'سطر التكلفة بيفتح مصدره');
+  // القيد اليدوي، والتكلفتين المعتمدتين (قيدهم بيترحّل لوحده مع الاعتماد)
+  eq(await sources('#ledgerSources'), [['', 'true', 'الكل'], ['manual', 'false', 'قيد يدوي (1)900.00 ج.م'], ['expense-item', 'false', 'مصروف عام ببند من الدليل (2)320.00 ج.م']], 'إجمالي التكاليف متقسّم بمصدره');
+  eq([await page.innerText('#ledgerTable .lg-src'), await goes('#ledgerTable .lg-src')], ['مصروف عام ببند من الدليل', '/app/expenses?open=ID'], 'سطر التكلفة بيفتح مصدره');
   const [lines] = await Promise.all([page.waitForResponse((x) => /cost-ledger\/lines/.test(x.url())), page.click('#ledgerSources [data-src="manual"]')]);
-  eq([new URL(lines.url()).searchParams.get('source'), (await sources('#ledgerSources')).map((x) => x[1])], ['manual', ['false', 'true']], 'والضغط على المصدر بيعرض سطوره');
-  await page.click('#exClear'); await soon(async () => (await sources('#ledgerSources')).map((x) => x[1]), ['true', 'false'], 'ومسح الفلتر بيرجّع الكل');
+  eq([new URL(lines.url()).searchParams.get('source'), (await sources('#ledgerSources')).map((x) => x[1])], ['manual', ['false', 'true', 'false']], 'والضغط على المصدر بيعرض سطوره');
+  await soon(() => page.innerText('#ledgerTable .lg-src'), 'قيد يدوي', 'السطور اللي فضلت'); eq(await goes('#ledgerTable .lg-src'), '/app/accounting/journals?open=ID', 'والقيد اليدوي بيفتح القيود');
+  await page.click('#exClear'); await soon(async () => (await sources('#ledgerSources')).map((x) => x[1]), ['true', 'false', 'false'], 'ومسح الفلتر بيرجّع الكل');
   await staleReply(page, { name: 'تكاليف الأستاذ: رد فترة قديمة مايكتبش فوق الأحدث', match: '/api/v1/gl/cost-ledger/summary', read: '#ledgerPanel', older: () => page.fill('#ccFrom', '2099-01-01'), newer: () => page.fill('#ccFrom', '') });
 
   console.log('[عرض فقط]');

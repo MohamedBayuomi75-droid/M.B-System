@@ -1,4 +1,4 @@
-import { adminToken, bearer, createTestApp, newUser, onOneConnection, sync, TestApp } from './app';
+import { adminToken, bearer, createTestApp, dropEntry, newUser, onOneConnection, sync, TestApp } from './app';
 
 /**
  * الدفعة 3.7 — فحص الرصيد على القيد اليدوي ومسار المزامنة، و«الطرف الموقوف» على باقي الدفعات،
@@ -74,7 +74,9 @@ describe('payment guards and operational access', () => {
     expect(code2(await due('y5'))).toEqual([409, 'PARTY_INACTIVE']);
     await resume('supplier', 's1'); await resume('worker', 'w1');
     expect((await pay('ok1')).status).toBe(200);
-    // التعديل: الزيادة بس هي اللي محتاجة رصيد (الباقي 600)
+    // اللي قيدها اترحّل مابتتعدّلش، والقديمة اللي من غير قيد بتتعدّل: الزيادة بس هي اللي محتاجة رصيد (الباقي 600)
+    expect(code2(await sync(t, admin, { changes: [{ collection: 'ledger.payments', id: 'ok1', op: 'upsert', baseRev: 1, set: { amount: 90 } }] }))).toEqual([409, 'POSTED']);
+    await dropEntry(t, 'supplier-payment', 'ok1');
     const rev = async () => (await t.ds.query(`SELECT rev FROM legacy_records WHERE collection = 'ledger.payments' AND id = 'ok1'`))[0].rev as number;
     expect(code2(await sync(t, admin, { changes: [{ collection: 'ledger.payments', id: 'ok1', op: 'upsert', baseRev: await rev(), set: { amount: 700.5 } }] }))).toEqual([409, 'INSUFFICIENT_FUNDS']);
     expect((await sync(t, admin, { changes: [{ collection: 'ledger.payments', id: 'ok1', op: 'upsert', baseRev: await rev(), set: { amount: 150 } }] })).status).toBe(200);
@@ -138,9 +140,10 @@ describe('payment guards and operational access', () => {
       await ok(sync(t, admin, { changes: [up('ledger.invoices', 'iv1', { supplierId: 's1', invoiceNo: 'F-1', date: '2027-01-02', netInvoice: 50, totalInvoice: 50 })] }), 200);
       await ok(sync(t, admin, { changes: [up('ledger.payments', 'one1', { ...d, supplierId: 's1', direction: 'pay', amount: 5, invoiceId: '' })] }), 200);
       await ok(sync(t, admin, { changes: [up('workerPayments', 'one2', { ...d, personType: 'worker', personId: 'w1', workerId: 'w1', type: 'pay', amount: 5, payKind: 'daily' })] }), 200);
-      // المورد: دفعة بشيك، وتعديلها، وربطها بفاتورة، وإلغاؤها
+      // المورد: دفعة بشيك، وتعديلها (قديمة من غير قيد)، وربطها بفاتورة، وإلغاؤها
       const cheque = { supplierId: 's1', date: d.date, direction: 'pay', method: 'شيك', amount: '5', chequeDue: '2027-02-01' };
       let p = await ok(post(SP, { ...cheque, general: true, treasuryId: bank, transferRef: 'CH-1' }));
+      await dropEntry(t, 'supplier-payment', p.id);
       p = await ok(patch(`${SP}/${p.id}`, { ...cheque, rev: p.rev, transferRef: 'CH-2' }), 200);
       p = await ok(patch(`${SP}/${p.id}/invoice`, { rev: p.rev, invoiceId: 'iv1' }), 200);
       await ok(post(`${SP}/${p.id}/cancel`, { rev: p.rev, reason }), 200);

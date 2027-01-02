@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
+import { MANUAL_ENTRY, OPENING_ENTRY } from '../common/opening-entries';
 
 /** أثر المستندات على حساب مراقبة لطرف: الإجمالي، واللي قبل تاريخ الافتتاحي، واللي لسه مش في الدفتر */
 export interface EffectRow { party_id: string; key: string; docs: string; before_opening: string; unposted: string }
@@ -48,9 +49,19 @@ export class SubledgerRepository {
       FROM f GROUP BY 1, 2`, [asOf, openingFrom]);
   }
   /** رصيد كل طرف في القيد الافتتاحي المرحَّل (مدين − دائن) بحساب المراقبة */
-  openings(type: SubledgerType, asOf: string, em?: EntityManager): Promise<{ party_id: string; key: string; balance: string }[]> {
+  openings(type: SubledgerType | 'supplier', asOf: string, em?: EntityManager): Promise<{ party_id: string; key: string; balance: string }[]> {
     return (em ?? this.ds).query(`SELECT l.party_id, a.system_key AS key, sum(l.debit - l.credit)::text AS balance FROM gl_journals j JOIN gl_journal_lines l ON l.journal_id = j.id JOIN gl_accounts a ON a.id = l.account_id
-      WHERE j.source_type = 'opening' AND j.status = 'posted' AND j.date <= $2::date AND l.party_type = $1 AND a.system_key IS NOT NULL GROUP BY 1, 2`, [type, asOf]);
+      WHERE ${OPENING_ENTRY} AND j.status = 'posted' AND j.date <= $2::date AND l.party_type = $1 AND a.system_key IS NOT NULL GROUP BY 1, 2`, [type, asOf]);
+  }
+  /** رصيد حساب من غير طرف في القيد الافتتاحي المرحَّل (مدين − دائن) */
+  async openingOf(accountId: string, asOf: string): Promise<string> {
+    const [r] = await this.ds.query(`SELECT coalesce(sum(l.debit - l.credit), 0)::text AS balance FROM gl_journals j JOIN gl_journal_lines l ON l.journal_id = j.id
+      WHERE ${OPENING_ENTRY} AND j.status = 'posted' AND j.date <= $2::date AND l.account_id = $1`, [accountId, asOf]);
+    return r.balance;
+  }
+  manual(accountIds: string[], asOf: string): Promise<{ party_type: string; party_id: string; balance: string }[]> {
+    return this.ds.query(`SELECT l.party_type, l.party_id, sum(l.credit - l.debit)::text AS balance FROM gl_journals j JOIN gl_journal_lines l ON l.journal_id = j.id
+      WHERE ${MANUAL_ENTRY} AND j.status = 'posted' AND j.date <= $2::date AND l.party_id IS NOT NULL AND l.account_id = ANY($1) GROUP BY 1, 2`, [accountIds, asOf]);
   }
   /**
    * رصيد كل مقاول في الأستاذ (دائن − مدين). القيود اللي اترحّلت قبل ما المقاول يبقى طرف على السطور بيتعرف مقاولها من المستند الأصلي (القيد المرحَّل ما بيتعدّلش).
