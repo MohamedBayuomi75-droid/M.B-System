@@ -1,4 +1,4 @@
-import { adminToken, bearer, createTestApp, newUser, sync, TestApp } from './app';
+import { adminToken, bearer, createTestApp, newUser, onOneConnection, sync, TestApp } from './app';
 
 /** الدفعة 5: الأثر المحاسبي لخطابات الضمان الصادرة، والخطابات الواردة لصالحنا */
 describe('guarantee letters: cash cover, bank fees, renewal, release, seizure, received letters', () => {
@@ -156,6 +156,29 @@ describe('guarantee letters: cash cover, bank fees, renewal, release, seizure, r
     expect((await lines(q.body.pendingEvent.id)).map((x: string) => x.split('|').slice(0, 3).join('|'))).toEqual(['1213|3000.000000|0.000000', '4216|0.000000|3000.000000']);
     await t.ds.query(`UPDATE subcontractors SET active = false WHERE id = $1`, [sub]);
     expect((await mk()).body.code).toBe('PARTY_INACTIVE');
+  });
+
+  it('every step of our letters and of the received ones is saved on one connection', async () => {
+    await t.ds.query(`UPDATE subcontractors SET active = true WHERE id = $1`, [sub]);
+    await onOneConnection(t, async (_, ok) => {
+      const read = (id: string, url = G) => ok(t.http().get(`${url}/${id}`).set(bearer(admin)));
+      /** حركة على الخطاب واعتمادها، وبترجّع الخطاب بعدها */
+      const step = async (g: { id: string; rev: number }, verb: string, more: Record<string, unknown>, url = G) => { const r = await ok(post(`${url}/${g.id}/${verb}`, { rev: g.rev, ...more })); if (r.pendingEvent) await ok(act(r.pendingEvent, 'approve')); return read(g.id, url); };
+      // الصادر: إصدار وتعديل واعتماد، وتجديد، وتحرير وإلغاؤه، ومصادرة
+      let g = await ok(post(G, body({ letterNo: 'LG-OC', amount: '400', commission: '1' })));
+      g = await ok(patch(`${G}/${g.id}`, { rev: g.rev, commission: '2' })); await ok(act(g.pendingEvent, 'approve'));
+      g = await step(await read(g.id), 'renew', { newExpiry: '2028-06-30', commission: '1', treasuryId: bank, date: '2027-03-01' });
+      g = await step(g, 'release', { date: '2027-05-01', treasuryId: bank }); expect(g.status).toBe('محرَّر');
+      await ok(act(g.events.find((e: { kind: string }) => e.kind === 'release'), 'cancel', maker, { reason: 'تجربة' }));
+      g = await step(await read(g.id), 'seize', { note: 'إخلال', extra: '1', treasuryId: bank, date: '2027-06-01' }); expect(g.status).toBe('مصادَر');
+      const no = await ok(post(G, body({ letterNo: 'LG-NO', amount: '400' }))); await ok(act(no.pendingEvent, 'reject', admin, { reason: 'تجربة' }));
+      // الوارد: تسجيل وتعديل وتجديد وتسييل، ورد
+      const letterIn = { partyType: 'subcontractor', partyId: sub, projectId: 'p1', type: 'ضمان دفعة مقدمة', letterNo: 'R-OC', bank: 'بنك', amount: '30', issueDate: '2027-01-05', expiryDate: '2027-12-01' };
+      let r = await ok(post(R, letterIn)); r = await ok(patch(`${R}/${r.id}`, { rev: r.rev, projectId: 'p1' }));
+      r = await step(r, 'renew', { newExpiry: '2028-01-01' }, R);
+      r = await step(r, 'liquidate', { amount: '30', date: '2027-07-01', treasuryId: bank }, R); expect(r.status).toBe('مسيَّل');
+      const back = await step(await ok(post(R, { ...letterIn, partyType: 'supplier', partyId: 's1' })), 'return', { date: '2027-06-01' }, R); expect(back.status).toBe('مردود');
+    });
   });
 
   it('covers on the books equal the held covers, and the ledger is balanced', async () => {

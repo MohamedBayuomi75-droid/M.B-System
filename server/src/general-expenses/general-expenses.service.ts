@@ -250,7 +250,7 @@ export class GeneralExpensesService {
       if (!(await this.repo.projectExists(dto.projectId, em))) throw bad('المشروع غير موجود');
     }
     if (isBidBond([dto.description, ...dto.lines.map((l) => l.description)])) throw bad('التأمين الابتدائي مبلغ مسترد بيتسجّل ضمن الأصول (مدينون وتأمينات) مش مصروف', 'BID_BOND_IS_ASSET');
-    for (const pid of [dto.projectId, ...(dto.allocations ?? []).map((a) => a.projectId)]) await this.partyActive.assertActive('project', pid);
+    for (const pid of [dto.projectId, ...(dto.allocations ?? []).map((a) => a.projectId)]) await this.partyActive.assertActive('project', pid, em);
     if (dto.equipmentId && !(await this.repo.equipment(em)).some((e) => e.id === dto.equipmentId)) throw bad('المعدة غير موجودة');
     let costCenterId = dto.costCenterId || null;
     const rule = centerRuleOf(String(item.code));
@@ -261,7 +261,7 @@ export class GeneralExpensesService {
       if (cc.project_id && !inScope(u, cc.project_id)) throw forbid('المشروع خارج نطاق مشروعاتك', 'OUT_OF_PROJECT_SCOPE');
       if (cc.project_id && dto.projectId && cc.project_id !== dto.projectId) throw bad('مركز التكلفة تابع لمشروع تاني');
       if (item.requires_project && rule.kinds && !rule.kinds.includes(cc.kind)) throw bad(`البند ${item.code} مركزه لازم يكون ${rule.kinds.map((x) => `«${labelOf(COST_CENTER_KINDS, x)}»`).join(' أو ')}`, 'CENTER_NOT_ALLOWED');
-      if (cc.project_id && !dto.projectId) { dto.projectId = cc.project_id; await this.partyActive.assertActive('project', cc.project_id); }
+      if (cc.project_id && !dto.projectId) { dto.projectId = cc.project_id; await this.partyActive.assertActive('project', cc.project_id, em); }
     } else if (dto.projectId) costCenterId = await this.repo.costCenterOfProject(dto.projectId, em);
     // المصروفات (6) مركزها «الإدارة العامة» والتكاليف المشتركة (52) «التشغيل المشترك» من أول المسودة؛ وتكاليف المواقع بتستنى مركزها لحد الإرسال
     else if (!split && !item.requires_project && (strict || !String(item.code).startsWith('51'))) costCenterId = await this.repo.centerOfKind(rule.auto ?? 'admin', em) ?? await this.repo.centerOfKind('admin', em);
@@ -389,7 +389,7 @@ export class GeneralExpensesService {
       if (r.created_by === u.id || r.submitted_by === u.id) throw forbid('اللي أنشأ المصروف أو أرسله مايعتمدوش (فصل المهام)', 'SEPARATION_OF_DUTIES');
       const item = await this.repo.item(r.account_id, em), guide = guideOf(item?.system_key);
       if (guide?.locked) throw bad(`${lockedMessage(item!.name, guide)} ارفض السند وسجّله من هناك.`, 'AUTO_FED');
-      await this.partyActive.assertActive('project', r.project_id);
+      await this.partyActive.assertActive('project', r.project_id, em);
       await this.auto.assertAfterOpening(em, r.expense_date_s);
       if (r.pay_method !== 'credit') await this.funds.assertFunds(em, await this.funds.accountIdOfPayMethod(r.pay_method, r.pay_account_id, em), money(r.total));
       await this.repo.update(em, id, { status: GX_STATUS.approved, approved_by: u.id, approved_at: new Date().toISOString() });

@@ -30,21 +30,23 @@ export class ClientContractsService implements OnModuleInit {
   onModuleInit() {
     this.approvals.onFinalStatus(VO_DOC_TYPE, async (e) => {
       const to = FINAL[e.status]; if (!to) return;
-      await this.tx.run(async (em) => {
+      const approved = await this.tx.run(async (em) => {
         const o = await this.repo.getOrder(e.documentId, em, true);
-        if (!o || o.approval_request_id !== e.requestId || o.status !== 'قيد الاعتماد') return;
+        if (!o || o.approval_request_id !== e.requestId || o.status !== 'قيد الاعتماد') return null;
         const c = (await this.repo.get(o.contract_id, em, true))!;
         if (to === 'معتمد') {
           const after = currentValue(c.original_value, [...(await this.repo.approvedAmounts(em, c.id)), o.amount]);
           if (isNegative(after)) throw new UnprocessableEntityException(err(422, 'NEGATIVE_CONTRACT', 'أمر التغيير ده هيخلّي قيمة العقد سالبة'));
           await this.repo.updateOrder(em, o.id, { status: 'معتمد', approved_at: new Date(), approved_by: e.actor.id });
           await this.repo.updateContract(em, c.id, { current_value: after });
-          await this.audit.record({ action: 'client-contract.change-order.approved', userId: e.actor.id, username: e.actor.username, entity: 'client_change_orders', entityId: o.id, details: { amount: o.amount, newValue: after } });
-        } else {
-          await this.repo.updateOrder(em, o.id, { status: to, ...(to === 'ملغي' ? { cancel_reason: 'ألغي من مسار الاعتماد' } : {}) });
-          if (to === 'ملغي') await this.numbering.cancel(em, VO_DOC_TYPE, o.id, e.actor.id, 'ألغي من مسار الاعتماد');
+          return { id: o.id, details: { amount: o.amount, newValue: after } };
         }
+        await this.repo.updateOrder(em, o.id, { status: to, ...(to === 'ملغي' ? { cancel_reason: 'ألغي من مسار الاعتماد' } : {}) });
+        if (to === 'ملغي') await this.numbering.cancel(em, VO_DOC_TYPE, o.id, e.actor.id, 'ألغي من مسار الاعتماد');
+        return null;
       });
+      // سجل التدقيق بيكتب باتصال لوحده، فبعد ما المعاملة تخلص
+      if (approved) await this.audit.record({ action: 'client-contract.change-order.approved', userId: e.actor.id, username: e.actor.username, entity: 'client_change_orders', entityId: approved.id, details: approved.details });
     });
   }
 
@@ -156,7 +158,7 @@ export class ClientContractsService implements OnModuleInit {
   private async mustOrder(u: AuthUser, id: string, em?: import('./client-contracts.repository').Tx, lock = false) {
     const o = await this.repo.getOrder(id, em, lock);
     if (!o) throw new NotFoundException(err(404, 'NOT_FOUND', 'أمر التغيير غير موجود'));
-    await this.mustContract(u, o.contract_id);
+    await this.mustContract(u, o.contract_id, em);
     return o;
   }
   async getOrder(u: AuthUser, id: string) { this.assert(u, 'view'); return this.odto(await this.mustOrder(u, id)); }

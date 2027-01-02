@@ -33,7 +33,7 @@ export class ReceivedGuaranteesRepository {
     const [r] = type === 'subcontractor' ? await this.ds.query(`SELECT active FROM subcontractors WHERE id::text = $1`, [id]) : await this.ds.query(`SELECT true AS active FROM legacy_records WHERE collection = 'ledger.suppliers' AND id = $1 AND deleted_at IS NULL`, [id]);
     return r ? !!r.active : null;
   }
-  async projectExists(id: string): Promise<boolean> { return (await this.ds.query(`SELECT 1 FROM legacy_records WHERE collection = 'projects' AND id = $1 AND deleted_at IS NULL`, [id])).length > 0; }
+  async projectExists(id: string, em?: Tx): Promise<boolean> { return (await this.m(em).query(`SELECT 1 FROM legacy_records WHERE collection = 'projects' AND id = $1 AND deleted_at IS NULL`, [id])).length > 0; }
   newId(em: Tx): Promise<string> { return em.query(`SELECT gen_random_uuid() AS id`).then((r) => r[0].id); }
   async insert(em: Tx, c: Record<string, unknown>): Promise<void> {
     const k = Object.keys(c);

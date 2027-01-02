@@ -1,5 +1,5 @@
 import { FixedAssetsGuarantees1770600000000 } from '../src/migrations/1770600000000-FixedAssetsGuarantees';
-import { adminToken, bearer, createTestApp, newUser, sync, TestApp } from './app';
+import { adminToken, bearer, createTestApp, newUser, onOneConnection, sync, TestApp } from './app';
 
 /** الدفعة 5: سجل الأصول الثابتة، وتشغيل الإهلاك الشهري، والبيع والاستبعاد — بقيودهم */
 describe('fixed assets: register, monthly depreciation, disposal', () => {
@@ -225,6 +225,24 @@ describe('fixed assets: register, monthly depreciation, disposal', () => {
     const mine = await register(one);
     expect(await card(one)).toEqual([200, mine]);
     expect(mine).toBeGreaterThan(0); expect(mine).toBeLessThan(await register(admin));
+  });
+
+  it('an asset, its edit, approval, depreciation, sale and cancellation are each saved on one connection', async () => {
+    const act = (path: string, verb: string, rev: number, extra: Record<string, unknown> = {}, tok = admin) => post(`${F}/${path}/${verb}`, { rev, ...extra }, tok);
+    await onOneConnection(t, async (_, ok) => {
+      // من الخزنة: تسجيل وتعديل واعتماد وبيع، وإهلاك شهر وإلغاؤه
+      let a = await ok(post(F, base({ name: 'هزاز', acquireDate: '2027-04-01', costCenterId: cc['PRJ-001'] })));
+      a = await ok(patch(`${F}/${a.id}`, { rev: a.rev, cost: '900' }));
+      a = await ok(act(a.id, 'approve', a.rev));
+      const sale = (await ok(post(`${F}/${a.id}/disposals`, { rev: a.rev, kind: 'بيع', date: '2027-04-05', proceeds: '950', treasuryId: cash, buyer: 'مشتري' }))).disposal;
+      expect((await ok(act(`disposals/${sale.id}`, 'approve', sale.rev))).status).toBe('مباع');
+      const run = await ok(post(`${F}/depreciation/runs`, { month: '2027-04' })), month = `depreciation/runs/${run.id}`;
+      await ok(act(month, 'cancel', (await ok(act(month, 'approve', run.rev))).rev, { reason: 'تجربة' }, maker));
+      // بالآجل من مورد: اعتماد وإلغاء، ورفض
+      const credit = base({ name: 'كسارة', acquireDate: '2027-05-01', fund: 'credit', supplierId: 's1', treasuryId: undefined });
+      const c = await ok(post(F, credit)); await ok(act(c.id, 'cancel', (await ok(act(c.id, 'approve', c.rev))).rev, { reason: 'تجربة' }, maker));
+      const r = await ok(post(F, credit)); await ok(act(r.id, 'reject', r.rev, { reason: 'تجربة' }));
+    });
   });
 
   it('the books stay balanced and nothing is left unposted', async () => {

@@ -1,4 +1,4 @@
-import { adminToken, bearer, createTestApp, newUser, sync, TestApp } from './app';
+import { adminToken, bearer, createTestApp, newUser, onOneConnection, sync, TestApp } from './app';
 import { cutoverModule } from '../src/cutover/module-cutover';
 import { COSTS } from '../src/cutover/parties-cutover';
 
@@ -68,6 +68,20 @@ describe('8.8.3 costs & project cost API', () => {
   it('permissions: a viewer cannot add costs', async () => {
     const viewer = (await newUser(t, admin, 'cst_viewer', 'viewer')).token;
     expect((await post(C, { personKind: 'worker', personId: 'w1', date: '2026-03-20', lines: [{ item: 'x', amount: '1' }] }, viewer)).status).toBe(403);
+  });
+
+  it('a cost on a BOQ item, its edit and its cancellation are each saved on one connection', async () => {
+    expect((await sync(t, admin, { changes: [up('clients.customers', 'cu1', { name: 'عميل' })] })).status).toBe(200);
+    expect((await post('/api/v1/client-boqs', { customerId: 'cu1', projectId: 'pA', title: 'مقايسة', items: [{ code: 'A1', name: 'خرسانة', unit: 'م3', qty: '1', price: '100' }] })).status).toBe(201);
+    const boqItemId = (await t.http().get(`${PC}/boq?projectId=pA`).set(bearer(admin)).expect(200)).body.items[0].id;
+    const cost = (amount: string) => ({ personKind: 'worker', personId: 'w1', date: '2026-03-21', project: 'مشروع الشروق', boqItemId, lines: [{ item: 'خامات', amount }] });
+    await onOneConnection(t, async (_, ok) => {
+      const c = await ok(post(C, cost('5'))), e = await ok(t.http().patch(`${C}/${c.id}`).set(bearer(admin)).send({ ...cost('6'), rev: c.rev }));
+      expect([e.amount, e.boqItemId]).toEqual([6, boqItemId]);
+      await ok(post(`${C}/${c.id}/cancel`, { rev: e.rev, reason: 'تجربة' }));
+    });
+    // البند لازم يكون من مقايسة نفس المشروع
+    const other = await post(C, { ...cost('5'), project: 'اسم قديم' }); expect([other.status, other.body.code]).toEqual([400, 'BOQ_PROJECT_MISMATCH']);
   });
 
   it('same numbers after the costs cutover', async () => {

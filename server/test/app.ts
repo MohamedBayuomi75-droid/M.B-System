@@ -4,6 +4,7 @@ import { getDataSourceToken } from '@nestjs/typeorm';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { createTempDb } from './db';
+import { watchSecondConnections } from './second-connection';
 
 export const ADMIN_PW = 'Initial#Admin2026';
 export const ADMIN_NEW_PW = 'Admin#Strong#2026';
@@ -19,6 +20,8 @@ export interface TestApp {
   dbUrl: string;
   /** يقفل السيرفر بس ويسيب القاعدة (إعادة التشغيل) */
   stop: () => Promise<void>;
+  /** أماكن طلبت اتصال تاني وهي فاتحة معاملة، من آخر سؤال (second-connection.ts). لو فضل منها حاجة، القفل بيفشّل ملف الاختبار */
+  secondConnections: () => string[];
 }
 
 /** تطبيق كامل فوق قاعدة مؤقتة جديدة (migrations + seed الأدوار + أول admin). env لازم يتظبط قبل import AppModule. */
@@ -40,11 +43,14 @@ export async function createTestApp(env: Record<string, string> = {}, opts: { li
     url = await app.getUrl();
   } else await app.init();
   const ds = app.get<DataSource>(getDataSourceToken());
+  const { DataService } = await import('../src/data/data.service');
+  const secondConnections = watchSecondConnections(app, ds, app.get(DataService));
+  const oneEach = () => { const places = secondConnections(); if (places.length) throw new Error(`طلب اتصال تاني وهو فاتح معاملة — القراية دي محتاجة em بتاع المعاملة (أو qr.manager):\n${places.join('\n')}`); };
   return {
-    app, ds, url, dbUrl: db.url,
+    app, ds, url, dbUrl: db.url, secondConnections,
     http: () => request(app.getHttpServer()),
-    close: async () => { await app.close(); await db.drop(); },
-    stop: async () => { await app.close(); },
+    close: async () => { await app.close(); await db.drop(); oneEach(); },
+    stop: async () => { await app.close(); oneEach(); },
   };
 }
 
@@ -79,11 +85,17 @@ export async function createUser(t: TestApp, token: string, body: Record<string,
 export const bearer = (tok: string) => ({ authorization: `Bearer ${tok}` });
 
 type Reply = { status: number; body: any };
-/** كل اتصالات القاعدة مشغولة ماعدا واحد: الحفظ اللي بيطلب اتصال تاني وهو ماسك الأول بيقف هنا على طول (في الشغل الحقيقي بيوقّف البرنامج كله لو 10 حفظوا في نفس اللحظة) */
-export async function onOneConnection(t: TestApp, run: (send: (r: PromiseLike<Reply>) => Promise<Reply>) => Promise<void>): Promise<void> {
+type Send = (r: PromiseLike<Reply>) => Promise<Reply>;
+/**
+ * كل اتصالات القاعدة مشغولة ماعدا واحد: الحفظ اللي بيطلب اتصال تاني وهو ماسك الأول بيقف هنا على طول (في الشغل الحقيقي بيوقّف البرنامج كله لو 10 حفظوا في نفس اللحظة).
+ * ok: الحفظ ده لازم ينجح، وبيرجّع اللي رجع منه
+ */
+export async function onOneConnection(t: TestApp, run: (send: Send, ok: (r: PromiseLike<Reply>) => Promise<any>) => Promise<void>): Promise<void> {
   const { max } = (t.ds.driver as unknown as { master: { options: { max: number } } }).master.options, held = Array.from({ length: max - 1 }, () => t.ds.createQueryRunner());
   await Promise.all(held.map((q) => q.connect()));
-  try { await run((r) => Promise.race([Promise.resolve(r), new Promise<never>((_, fail) => setTimeout(() => fail(new Error('stuck: the save asked for a second connection')), 8000).unref())])); }
+  const send: Send = (r) => Promise.race([Promise.resolve(r), new Promise<never>((_, fail) => setTimeout(() => fail(new Error('stuck: the save asked for a second connection')), 8000).unref())]);
+  const ok = async (r: PromiseLike<Reply>) => { const x = await send(r); expect([x.status < 300 ? 'saved' : x.status, x.body.message]).toEqual(['saved', undefined]); return x.body; };
+  try { await run(send, ok); }
   finally { await Promise.all(held.map((q) => q.release())); }
 }
 

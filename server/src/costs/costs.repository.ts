@@ -50,8 +50,8 @@ export class CostsRepository {
       WHERE q.project_id = $1 AND q.status = 'ساري' ORDER BY q.code, i.line_no`, [projectId]);
   }
   /** مشروع بند المقايسة (null = البند مش موجود أو مقايسته ملغاة) */
-  async boqProject(itemId: string): Promise<string | null> {
-    return (await this.ds.query(`SELECT q.project_id FROM client_boq_items i JOIN client_boqs q ON q.id = i.boq_id AND q.status = 'ساري' WHERE i.id::text = $1`, [itemId]))[0]?.project_id ?? null;
+  async boqProject(itemId: string, em: EntityManager = this.ds.manager): Promise<string | null> {
+    return (await em.query(`SELECT q.project_id FROM client_boq_items i JOIN client_boqs q ON q.id = i.boq_id AND q.status = 'ساري' WHERE i.id::text = $1`, [itemId]))[0]?.project_id ?? null;
   }
   async setBoqBudget(itemId: string, budget: string | null, by: string): Promise<void> {
     if (budget === null) await this.ds.query(`DELETE FROM boq_budgets WHERE boq_item_id::text = $1`, [itemId]);

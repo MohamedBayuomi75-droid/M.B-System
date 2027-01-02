@@ -1,4 +1,4 @@
-import { adminToken, bearer, bootstrap, createTestApp, newUser, sync, TestApp } from './app';
+import { adminToken, bearer, bootstrap, createTestApp, newUser, onOneConnection, sync, TestApp } from './app';
 import { cutoverModule } from '../src/cutover/module-cutover';
 import { PARTIES, SUPPLIER_INVOICES } from '../src/cutover/parties-cutover';
 
@@ -121,4 +121,13 @@ describe('7.2.4 supplier invoices API', () => {
 
   scenario('before cutover (records)', false);
   scenario('after cutover (tables)', true);
+
+  it('an invoice with goods for the warehouse, its edit and its return are each saved on one connection', async () => {
+    const inv = { supplierId: 'sB', invoiceNo: 'ONE-1', date: '2026-04-01', isReturn: false, baseValue: '10', description: 'صنف جديد', quantity: '1', unitPrice: '10', unit: 'عدد', toStock: true };
+    await onOneConnection(t, async (_, ok) => {
+      const a = await ok(post(acc, inv)); await ok(t.http().patch(`${P}/${a.id}`).set(bearer(acc)).send({ ...inv, notes: 'معدّل', rev: a.rev }));
+      await ok(post(acc, { supplierId: 'sB', invoiceNo: 'ONE-R', date: '2026-04-02', isReturn: true, linkedInvoiceId: a.id, baseValue: '1' }));
+    });
+    expect((await t.ds.query(`SELECT count(*)::int AS n FROM legacy_records WHERE collection = 'warehouses.items' AND data->>'name' = 'صنف جديد'`))[0].n).toBe(1);
+  });
 });

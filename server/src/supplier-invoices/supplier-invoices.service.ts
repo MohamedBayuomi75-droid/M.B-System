@@ -262,7 +262,7 @@ export class SupplierInvoicesService {
     const system: RecordChangeDto[] = [];
     // أصناف الفاتورة الجديدة بتتسجل في كتالوج المخزن (من غير رصيد — الرصيد بالاستلام بس)
     if (saved.toStock && !saved.isReturn) {
-      const settings = (await this.repo.docs(['warehouses.settings'])).get('warehouses.settings') as { itemPrefix?: unknown } | undefined;
+      const settings = (await this.repo.docs(['warehouses.settings'], qr)).get('warehouses.settings') as { itemPrefix?: unknown } | undefined;
       const items = await this.repo.all('warehouses.items', qr);
       for (const item of newStockItems(saved, items, s(settings?.itemPrefix) || 'ITM-', () => `itm_${randomBytes(8).toString('hex')}`)) {
         system.push({ collection: 'warehouses.items', id: item.id, op: 'upsert', baseRev: 0, set: item } as unknown as RecordChangeDto);

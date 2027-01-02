@@ -1,4 +1,4 @@
-import { adminToken, bootstrap, connectSocket, createTestApp, newUser, sync, TestApp, waitFor } from './app';
+import { adminToken, bearer, bootstrap, connectSocket, createTestApp, newUser, sync, TestApp, waitFor } from './app';
 
 /** A3 قبول: «50 مستخدم متزامن من غير تعارض صامت» */
 describe('A3 load: 50 concurrent users', () => {
@@ -77,5 +77,14 @@ describe('A3 load: 50 concurrent users', () => {
       const got = s.changes.filter((e) => e.collection === 'costs').map((e) => e.seq);
       expect(got).toEqual(all);
     }
+  });
+
+  it(`${N} users save a certificate on the same contract at once → all saved, numbered with no gaps (10 used to stop the server)`, async () => {
+    const post = (path: string, body: object, i = 0) => t.http().post(`/api/v1/${path}`).set(bearer(users[i].token)).set('idempotency-key', `${path}-${i}`).send(body);
+    expect((await sync(t, admin, { changes: [{ collection: 'clients.customers', id: 'cu1', op: 'upsert', baseRev: 0, set: { name: 'عميل' } }, { collection: 'projects', id: 'p1', op: 'upsert', baseRev: 0, set: { name: 'مشروع' } }] })).status).toBe(200);
+    const contractId = (await post('client-contracts', { customerId: 'cu1', projectId: 'p1', title: 'عقد', originalValue: '1000000', retentionPct: '10' })).body.id;
+    const res = await time('certificates50', () => Promise.all(users.map((_, i) => post('client-certificates', { contractId, certDate: '2026-03-01', currentWorks: '100' }, i))));
+    expect(res.map((r) => r.status)).toEqual(Array(N).fill(201));
+    expect(res.map((r) => r.body.certNo).sort((a, b) => a - b)).toEqual(Array.from({ length: N }, (_, i) => i + 1));
   });
 });

@@ -40,7 +40,7 @@ export class FixedAssetsService {
         cancel: can(u, 'edit') && ([PENDING, REJECTED].includes(a.status) || (a.status === ACTIVE && !!u.docActions?.cancel)) } };
   }
   /** لازم خزنة فعلية: من غيرها الحركة هتتسجّل ومش هتلاقي حساب تترحّل عليه */
-  private async treasury(id: string | null | undefined): Promise<string> { const t = await this.gl.resolveTreasury(id); if (!t) throw bad('عرّف خزنة أو بنك الأول من شاشة الخزنة والبنوك', 'TREASURY_REQUIRED'); return t; }
+  private async treasury(id: string | null | undefined, em: Tx): Promise<string> { const t = await this.gl.resolveTreasury(id, em); if (!t) throw bad('عرّف خزنة أو بنك الأول من شاشة الخزنة والبنوك', 'TREASURY_REQUIRED'); return t; }
   private async must(u: AuthUser, id: string, em?: Tx): Promise<AssetRow> {
     const a = await this.repo.asset(id, em);
     if (!a || !scoped(u, a.project_id)) throw notFound();
@@ -88,7 +88,7 @@ export class FixedAssetsService {
     const center = await this.repo.center(c.costCenterId, em);
     if (!center || !center.active) throw bad('مركز التكلفة غير موجود أو موقوف', 'BAD_CENTER');
     if (!scoped(u, center.project_id)) throw forbid('مركز التكلفة خارج نطاق مشاريعك');
-    await this.partyActive.assertActive('project', center.project_id);
+    await this.partyActive.assertActive('project', center.project_id, em);
     const equipment = c.equipmentId || null;
     if (equipment) {
       if (!(await this.repo.exists('equipment', equipment, em))) throw bad('المعدة غير موجودة', 'UNKNOWN_EQUIPMENT');
@@ -98,9 +98,9 @@ export class FixedAssetsService {
     const supplier = c.fund === 'credit' ? c.supplierId || null : null;
     if (fresh && c.fund === 'credit') {
       if (!supplier || !(await this.repo.exists('ledger.suppliers', supplier, em))) throw bad('اختار المورد', 'UNKNOWN_SUPPLIER');
-      await this.partyActive.assertActive('supplier', supplier);
+      await this.partyActive.assertActive('supplier', supplier, em);
     }
-    const treasury = c.fund === 'treasury' ? (fresh ? await this.treasury(c.treasuryId) : c.treasuryId ?? null) : null;
+    const treasury = c.fund === 'treasury' ? (fresh ? await this.treasury(c.treasuryId, em) : c.treasuryId ?? null) : null;
     return { cost, row: { name: c.name.trim(), category: c.category, acquire_date: c.acquireDate, cost: cost.toFixed(), salvage: salvage.toFixed(), life_months: life, annual_rate: rate, depreciation_from: from, opening_accumulated: openingAcc.toFixed(),
       cost_center_id: center.id, project_id: center.project_id, equipment_id: equipment, fund: c.fund, treasury_id: treasury, supplier_id: supplier, reference: c.reference?.trim() || null, notes: c.notes?.trim() || null } };
   }
@@ -140,8 +140,8 @@ export class FixedAssetsService {
     await this.tx.run(async (em) => {
       const a = await this.must(u, id, em);
       assertDecider(u, a, dto.rev, 'يعتمد');
-      await this.partyActive.assertActive('supplier', a.supplier_id);
-      await this.partyActive.assertActive('project', a.project_id);
+      await this.partyActive.assertActive('supplier', a.supplier_id, em);
+      await this.partyActive.assertActive('project', a.project_id, em);
       await this.funds.assertTreasury(em, a.treasury_id, a.cost);
       await this.repo.update(em, 'fixed_assets', id, { status: ACTIVE, approved_by: u.id, approved_at: ISO() });
       await this.repo.addEvent(em, 'fixed-asset.approved', id, { id, code: a.code, by: u.id }, u.id);
@@ -216,7 +216,7 @@ export class FixedAssetsService {
       if (a.status !== ACTIVE) throw bad('الأصل مش نشط', 'NOT_ACTIVE');
       if (a.rev !== dto.rev) throw conflict();
       if (a.disposal) throw conflict('الأصل عليه بيع أو استبعاد بالفعل', 'HAS_DISPOSAL');
-      const accumulated = await this.ready(a, dto.date, em), treasury = proceeds.isZero() ? null : await this.treasury(dto.treasuryId);
+      const accumulated = await this.ready(a, dto.date, em), treasury = proceeds.isZero() ? null : await this.treasury(dto.treasuryId, em);
       const did = await this.repo.newId(em), y = dto.date.slice(0, 4), code = `DS-${y}-${String(await this.numbering.issue(em, `asset-disposal:${y}`, DISPOSAL_DOC, did, u.id)).padStart(5, '0')}`;
       await this.repo.insert(em, 'fixed_asset_disposals', { id: did, code, asset_id: id, kind: dto.kind, disposal_date: dto.date, proceeds: proceeds.toFixed(), treasury_id: treasury, buyer: dto.buyer?.trim() || null, reason: dto.reason?.trim() || null,
         cost: a.cost, accumulated: accumulated.toFixed(), created_by: u.id });

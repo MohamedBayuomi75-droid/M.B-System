@@ -54,8 +54,8 @@ export class ReceivedGuaranteesService {
     if (!isDate(issue) || (expiry && !isDate(expiry))) throw bad('التاريخ غير صالح', 'BAD_DATES');
     if (expiry && expiry < issue) throw bad('تاريخ الانتهاء قبل الإصدار', 'BAD_DATES');
   }
-  private async project(u: AuthUser, id: string | null) {
-    if (id && !(await this.repo.projectExists(id))) throw bad('المشروع غير موجود', 'UNKNOWN_PROJECT');
+  private async project(u: AuthUser, id: string | null, em?: Tx) {
+    if (id && !(await this.repo.projectExists(id, em))) throw bad('المشروع غير موجود', 'UNKNOWN_PROJECT');
     if (!this.inScope(u, id)) throw new ForbiddenException({ statusCode: 403, code: 'FORBIDDEN', message: 'لازم تحدد مشروع من نطاقك' });
   }
   private async live(u: AuthUser, id: string, rev: number, em: Tx) {
@@ -89,7 +89,7 @@ export class ReceivedGuaranteesService {
     await this.tx.run(async (em) => {
       const r = await this.live(u, id, rev, em), set: Record<string, unknown> = {};
       this.dates(dto.issueDate ?? r.issue_date, dto.expiryDate ?? r.expiry_date);
-      if (dto.projectId !== undefined) { await this.project(u, dto.projectId || null); set.project_id = dto.projectId || null; }
+      if (dto.projectId !== undefined) { await this.project(u, dto.projectId || null, em); set.project_id = dto.projectId || null; }
       if (dto.type) set.type = dto.type;
       if (dto.letterNo !== undefined) set.letter_no = dto.letterNo.trim() || null;
       if (dto.bank !== undefined) set.bank = dto.bank.trim() || null;

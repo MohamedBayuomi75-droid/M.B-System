@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { adminToken, bearer, createTestApp, newUser, sync, TestApp } from './app';
 import { TransactionRunner } from '../src/common/transaction';
+import { PartyActiveService } from '../src/party-status/party-active.service';
 
 /** المرحلة 4: الموديول التجريبي (Resource API بالطبقات)، صيغة الأخطاء الموحّدة، المعاملات */
 describe('platform (phase 4)', () => {
@@ -75,6 +77,28 @@ describe('platform (phase 4)', () => {
       await Promise.all([slow, fast]);
       expect(order).toEqual(['a-start', 'a-end', 'b']);
       await t.ds.query(`DROP TABLE tx_probe`);
+    });
+    it('work that asks for a second connection while its own is open is caught with its place, called directly or by a request', async () => {
+      const tx = t.app.get(TransactionRunner), party = t.app.get(PartyActiveService), run = tx.run.bind(tx);
+      const read = expect.stringContaining('src/party-status/party-status.repository.ts');
+      const approve = (key: string) => t.http().post(`/api/v1/approvals/requests/${randomUUID()}/approve`).set(bearer(admin)).set('idempotency-key', key).send({}).expect(404);
+      await tx.run((em) => party.assertActive('project', 'p1', em));
+      expect(t.secondConnections()).toEqual([]);
+      await tx.run(() => party.assertActive('project', 'p1'));
+      expect(t.secondConnections()).toEqual([read]);
+      await tx.run(() => tx.run((em) => party.assertActive('project', 'p1', em))); // معاملة تانية جوه الأولى
+      expect(t.secondConnections()).toEqual([expect.stringContaining('test/platform.e2e-spec.ts')]);
+      jest.spyOn(tx, 'run').mockImplementationOnce((work, o) => run(async (em) => { await party.assertActive('project', 'p1'); return work(em); }, o));
+      await approve('read-inside');
+      expect(t.secondConnections()).toEqual([expect.stringMatching(/^POST \/api\/v1\/approvals\/requests\/:id\/approve: src\/party-status\//)]);
+      let beside = Promise.resolve(); // قراية ماشية بالتوازي مع المعاملة في نفس الطلب: المعاملة مش مستنياها، فمش مخالفة
+      jest.spyOn(tx, 'run').mockImplementationOnce((work, o) => {
+        beside = new Promise((go) => setTimeout(go, 50)).then(() => party.assertActive('project', 'p1'));
+        return run(async (em) => { await em.query('SELECT pg_sleep(0.2)'); return work(em); }, o);
+      });
+      await approve('read-beside');
+      await beside;
+      expect(t.secondConnections()).toEqual([]);
     });
   });
 });

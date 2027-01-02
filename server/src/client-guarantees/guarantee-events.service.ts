@@ -46,7 +46,7 @@ export class GuaranteeEventsService {
     if (!isDate(e.date)) throw bad('التاريخ غير صالح', 'BAD_DATES');
     if (od && e.date < od) throw bad(`تاريخ الحركة قبل الأرصدة الافتتاحية (${dmy(od)}) — لو الغطاء داخل في الافتتاحي اختار «ضمن الأرصدة الافتتاحية»`, 'BEFORE_OPENING');
     const cash = e.kind === 'seize' ? extra : cover.plus(commission).plus(extra);
-    const treasury = cash.isZero() ? null : await this.gl.resolveTreasury(e.treasuryId);
+    const treasury = cash.isZero() ? null : await this.gl.resolveTreasury(e.treasuryId, em);
     if (!cash.isZero() && !treasury) throw bad('عرّف خزنة أو بنك الأول من شاشة الخزنة والبنوك', 'TREASURY_REQUIRED');
     await this.auto.assertPeriodOpen(em, EVENT_DOC, e.date);
     const out = this.outflow({ kind: e.kind, cover, commission, extra });
@@ -106,7 +106,7 @@ export class GuaranteeEventsService {
     const e = await this.tx.run(async (em) => {
       const { e, g, table } = await this.load(em, u, id, dto.rev);
       this.decider(u, e, 'يعتمد');
-      if (e.kind === 'issue') { await this.partyActive.assertActive('customer', g.customer_id); await this.partyActive.assertActive('project', g.project_id); }
+      if (e.kind === 'issue') { await this.partyActive.assertActive('customer', g.customer_id, em); await this.partyActive.assertActive('project', g.project_id, em); }
       const out = this.outflow(e);
       if (!out.isZero()) await this.funds.assertTreasury(em, e.treasury_id, out);
       await this.repo.update(em, id, { status: APPROVED, approved_by: u.id, approved_at: new Date().toISOString() });

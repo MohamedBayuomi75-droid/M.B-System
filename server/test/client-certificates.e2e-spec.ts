@@ -1,4 +1,5 @@
-import { adminToken, bearer, createTestApp, newUser, sync, TestApp } from './app';
+import { adminToken, bearer, createTestApp, newUser, onOneConnection, sync, TestApp } from './app';
+import { AutoPostingService } from '../src/gl/auto-posting.service';
 
 /** 13م.6ج — مستخلصات العملاء F-03 (بيانات اختبار وهمية بالكامل). */
 describe('13م.6ج client certificates (F-03)', () => {
@@ -141,5 +142,26 @@ describe('13م.6ج client certificates (F-03)', () => {
     expect(list.length).toBe(0);
     const opts = (await api(u.scoped.token).get(`${C}/options`)).body;
     expect(opts.contracts.length).toBe(0);
+  });
+
+  it('a certificate, its edit, its approval and its cancellation are each saved on one connection', async () => {
+    const c = await mkContract(); let id = '';
+    await onOneConnection(t, async (_, ok) => {
+      const made = await ok(mk(u.acct.token, { contractId: c })); id = made.id;
+      await ok(api(u.acct.token).patch(`${C}/${id}`, { rev: made.rev, currentWorks: '200', withholdingPct: '1' }));
+      await ok(approve(await ok(api(u.acct.token).post(`${C}/${id}/submit`))));
+      const done = await ok(api(u.reader.token).get(`${C}/${id}`)); expect([done.status, done.payable]).toEqual(['معتمد', '178.000000']);
+      await ok(api(u.acct.token).post(`${C}/${id}/cancel`, { rev: done.rev, reason: 'تجربة' }));
+    });
+    // سطر التدقيق بيتكتب مرة واحدة بعد ما الاعتماد يتحفظ
+    expect(await t.ds.query(`SELECT username, details FROM audit_log WHERE action = 'client-certificate.approved' AND entity_id = $1`, [id])).toEqual([{ username: 'ce_approver', details: { payable: '178.000000' } }]);
+  });
+
+  it('when the posting fails the certificate is not approved, and the audit log does not say it was', async () => {
+    const x = (await mk(u.acct.token, { contractId: await mkContract() })).body, sent = (await api(u.acct.token).post(`${C}/${x.id}/submit`)).body;
+    jest.spyOn(t.app.get(AutoPostingService), 'post').mockRejectedValueOnce(new Error('posting failed'));
+    expect((await api(u.approver.token).post(`/api/v1/approvals/requests/${sent.approvalRequestId}/approve`)).status).toBe(500);
+    expect((await api(u.reader.token).get(`${C}/${x.id}`)).body.status).toBe('قيد الاعتماد');
+    expect(await t.ds.query(`SELECT action FROM audit_log WHERE action = 'client-certificate.approved' AND entity_id = $1`, [x.id])).toEqual([]);
   });
 });

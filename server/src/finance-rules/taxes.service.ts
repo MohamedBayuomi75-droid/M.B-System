@@ -17,6 +17,8 @@ const toVersion = (r: VersionRow): TaxVersion => ({
 const dayBefore = (d: string) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() - 1); return x.toISOString().slice(0, 10); };
 
 export interface TaxOption { code: string; name: string; pct: string }
+/** اتصال المعاملة: اللي بيقرا النسب وهو بيحفظ بيبعته، فمايطلبش اتصال تاني */
+type Tx = Parameters<TaxesRepository['approvedAt']>[2];
 /**
  * محرك القواعد المالية — عائلة الضرائب والاستقطاعات (B-21 مع B-20).
  * - الإعداد (مسودة/إرسال): مدير النظام (manageUsers). الاعتماد/الإيقاف: صاحب فعل «اعتماد» وغير اللي أعدّ الإصدار (B-04).
@@ -151,7 +153,7 @@ export class TaxesService {
   }
 
   /** حساب (معاينة أو للموديولات): المعتمد الساري بس — مفيش نسبة غير معتمدة بتتطبّق أبدًا */
-  async compute(dto: ComputeTaxesDto, em?: Parameters<TaxesRepository['approvedAt']>[2]): Promise<TaxLine[]> {
+  async compute(dto: ComputeTaxesDto, em?: Tx): Promise<TaxLine[]> {
     const approved = (await this.repo.approvedAt(dto.codes, dto.date, em)).map(toVersion);
     try { return computeTaxes(dto as never, approved); }
     catch (e) {
@@ -164,8 +166,8 @@ export class TaxesService {
    * النسبة الفعلية المعتمدة (% من الأساس) لكود واحد بالظبط من القايمة، من حساب المحرك نفسه على أساس 1,000,000.
    * ولا كود أو أكتر من كود بيطابق = null (يعني النسبة تفضل يدوي وغير معتمدة) — مفيش تخمين.
    */
-  async effectivePct(documentType: string, date: string, codes: string[], context?: { contractDate?: string }): Promise<{ code: string; version: number; pct: string } | null> {
-    const approved = (await this.repo.approvedAt(codes, date)).map(toVersion);
+  async effectivePct(documentType: string, date: string, codes: string[], context?: { contractDate?: string }, em?: Tx): Promise<{ code: string; version: number; pct: string } | null> {
+    const approved = (await this.repo.approvedAt(codes, date, em)).map(toVersion);
     const million = '1000000';
     const hits: { code: string; version: number; pct: string }[] = [];
     for (const code of codes) {
@@ -181,10 +183,10 @@ export class TaxesService {
    * كل الشرائح المعتمدة اللي ينفع تتختار على المستند في تاريخه، بأسمائها اللي اتسجّلت (ومنها 0% للحالات المعفاة).
    * أي كود معتمد على نوع المستند بيظهر هنا لوحده، من غير ما اسمه يبقى مكتوب في الكود.
    */
-  async options(documentType: string, date: string, context?: { contractDate?: string }): Promise<{ vat: TaxOption[]; wht: TaxOption[] }> {
+  async options(documentType: string, date: string, context?: { contractDate?: string }, em?: Tx): Promise<{ vat: TaxOption[]; wht: TaxOption[] }> {
     const out: { vat: TaxOption[]; wht: TaxOption[] } = { vat: [], wht: [] };
-    for (const c of await this.repo.usable(documentType, date)) {
-      const e = await this.effectivePct(documentType, date, [c.code], context);
+    for (const c of await this.repo.usable(documentType, date, em)) {
+      const e = await this.effectivePct(documentType, date, [c.code], context, em);
       if (e) out[c.category === 'WHT' ? 'wht' : 'vat'].push({ code: c.code, name: c.name, pct: e.pct });
     }
     return out;

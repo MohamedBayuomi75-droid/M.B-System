@@ -49,8 +49,8 @@ export class TaxesRepository {
       WHERE v.status = 'approved' AND c.status = 'active' AND v.code = ANY($1) AND v.effective_from <= $2::date AND (v.effective_to IS NULL OR v.effective_to >= $2::date)`, [codes, date]);
   }
   /** كل الأكواد الشغّالة اللي ليها إصدار معتمد ساري على نوع المستند (لقوايم الاختيار) */
-  usable(documentType: string, date: string): Promise<{ code: string; name: string; category: string }[]> {
-    return this.ds.query(`SELECT DISTINCT c.code, c.name, c.category FROM tax_code_versions v JOIN tax_codes c USING (code)
+  usable(documentType: string, date: string, em?: EntityManager): Promise<{ code: string; name: string; category: string }[]> {
+    return this.m(em).query(`SELECT DISTINCT c.code, c.name, c.category FROM tax_code_versions v JOIN tax_codes c USING (code)
       WHERE v.status = 'approved' AND c.status = 'active' AND v.method = 'PERCENT' AND c.category IN ('VAT', 'SCHEDULE', 'WHT') AND $1 = ANY(v.applies_to) AND v.effective_from <= $2::date AND (v.effective_to IS NULL OR v.effective_to >= $2::date) ORDER BY c.name, c.code`, [documentType, date]);
   }
   /** إصدارات معتمدة لنفس الكود بنفس الشروط ونطاق سريان متداخل */

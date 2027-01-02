@@ -59,12 +59,10 @@ export class SubcontractorsService implements OnModuleInit {
 
   private static readonly VAT_CODES = ['VAT-CONSTR-NEW', 'VAT-CONSTR-TRANS', 'SCH-CONSTR'];
   /** النسب المعتمدة السارية على تاريخ المستخلص (ق.م حسب تاريخ العقد، والخصم تحت الحساب) — null لو مفيش */
-  private async engine(contract: ContractRow, date: string) {
-    const [vat, wht, options] = await Promise.all([
-      this.taxes.effectivePct('subcontractor-certificate', date, SubcontractorsService.VAT_CODES, { contractDate: contract.contract_date }),
-      this.taxes.effectivePct('subcontractor-certificate', date, ['WHT-CONTR']),
-      this.taxes.options('subcontractor-certificate', date, { contractDate: contract.contract_date }),
-    ]);
+  private async engine(contract: ContractRow, date: string, em?: Tx) {
+    const vat = await this.taxes.effectivePct('subcontractor-certificate', date, SubcontractorsService.VAT_CODES, { contractDate: contract.contract_date }, em);
+    const wht = await this.taxes.effectivePct('subcontractor-certificate', date, ['WHT-CONTR'], undefined, em);
+    const options = await this.taxes.options('subcontractor-certificate', date, { contractDate: contract.contract_date }, em);
     const list = (a: { pct: string }[], x: { pct: string } | null) => [...a.map((s) => s.pct), ...(x ? [x.pct] : [])];
     return { vat, wht, options, approved: { vat: list(options.vat, vat), wht: list(options.wht, wht) } };
   }
@@ -79,18 +77,20 @@ export class SubcontractorsService implements OnModuleInit {
     this.approvals.beforeFinalApprove(SUB_CERT_DOC_TYPE, async (em, id) => { const c = await this.repo.get<CertRow>('subcontractor_certificates', id, em); if (c) await this.auto.assertPeriodOpen(em!, 'subcontractor-certificate', String(c.cert_date).slice(0, 10)); });
     this.approvals.onFinalStatus(SUB_CERT_DOC_TYPE, async (e) => {
       const to = FINAL[e.status]; if (!to) return;
-      await this.tx.run(async (em) => {
+      const approved = await this.tx.run(async (em) => {
         const c = await this.repo.get<CertRow>('subcontractor_certificates', e.documentId, em, true);
-        if (!c || c.approval_request_id !== e.requestId || c.status !== 'قيد الاعتماد') return;
+        if (!c || c.approval_request_id !== e.requestId || c.status !== 'قيد الاعتماد') return null;
         await this.repo.update(em, 'subcontractor_certificates', c.id, {
           status: to,
           ...(to === 'معتمد' ? { approved_at: new Date(), approved_by: e.actor.id } : {}),
           ...(to === 'ملغي' ? { cancel_reason: 'ألغي من مسار الاعتماد' } : {}),
         });
-        if (to === 'معتمد') await this.audit.record({ action: 'subcontractor-certificate.approved', userId: e.actor.id, username: e.actor.username, entity: 'subcontractor_certificates', entityId: c.id, details: { payable: c.payable } });
         if (to === 'معتمد') await this.auto.post(em, 'subcontractor-certificate', c.id, e.actor);
         if (to === 'ملغي') await this.numbering.cancel(em, SUB_CERT_DOC_TYPE, c.id, e.actor.id, 'ألغي من مسار الاعتماد');
+        return to === 'معتمد' ? c : null;
       });
+      // سجل التدقيق بيكتب باتصال لوحده، فبعد ما المعاملة تخلص
+      if (approved) await this.audit.record({ action: 'subcontractor-certificate.approved', userId: e.actor.id, username: e.actor.username, entity: 'subcontractor_certificates', entityId: approved.id, details: { payable: approved.payable } });
     });
   }
 
@@ -262,7 +262,7 @@ export class SubcontractorsService implements OnModuleInit {
       if (contract.status !== 'ساري') throw new ConflictException(err(409, 'CONTRACT_CLOSED', `العقد حالته «${contract.status}»`));
       if (await this.repo.countCerts(contract.id, OPEN, em)) throw new ConflictException(err(409, 'OPEN_CERTIFICATE', 'فيه مستخلص مفتوح للعقد ده — اعتمده أو ألغه الأول'));
       await this.auto.assertAfterOpening(em, dto.certDate);
-      const eng = await this.engine(contract, dto.certDate);
+      const eng = await this.engine(contract, dto.certDate, em);
       const wht = pct(dto.withholdingPct), vat = pct(dto.vatPct, eng.vat?.pct ?? '0');
       const { out, rows } = await this.build(em, contract, dto.lines, wht, vat, eng.approved);
       const id = await this.repo.newId(em); const y = year();
@@ -284,7 +284,7 @@ export class SubcontractorsService implements OnModuleInit {
       if (c.status !== 'مسودة') throw new ConflictException(err(409, 'IMMUTABLE', 'المستخلص مابيتعدّلش بعد الإرسال'));
       const contract = await this.mustContract(u, c.contract_id, em, true);
       await this.auto.assertAfterOpening(em, dto.certDate ?? String(c.cert_date).slice(0, 10));
-      const eng = await this.engine(contract, dto.certDate ?? String(c.cert_date).slice(0, 10));
+      const eng = await this.engine(contract, dto.certDate ?? String(c.cert_date).slice(0, 10), em);
       const wht = pct(dto.withholdingPct, c.withholding_pct), vat = pct(dto.vatPct, c.vat_pct);
       const input = dto.lines ?? before.lines.map((l) => ({ itemId: l.itemId, qty: l.qty }));
       const { out, rows } = await this.build(em, contract, input, wht, vat, eng.approved);

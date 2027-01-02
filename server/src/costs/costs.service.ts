@@ -52,10 +52,10 @@ export class CostsService {
   }
   /** قرار المستخدم 2026-12-13: تكلفة المشروع وربحيته بصلاحية «التكاليف» بس — عرض المشاريع أو المصاريف لوحده مايكفيش */
   /** البند لازم يكون من مقايسة سارية لنفس المشروع (بالاسم) */
-  private async assertBoqLink(itemId: unknown, projectName: unknown) {
+  private async assertBoqLink(itemId: unknown, projectName: unknown, em: QueryRunner['manager']) {
     if (!itemId) return;
-    const pid = await this.repo.boqProject(String(itemId));
-    const p = pid ? (await this.repo.rows('projects')).find((x) => x.id === pid) : null;
+    const pid = await this.repo.boqProject(String(itemId), em);
+    const p = pid ? (await this.repo.rows('projects', em)).find((x) => x.id === pid) : null;
     if (!p || String(p.data.name || '').trim() !== String(projectName || '').trim()) throw new BadRequestException({ statusCode: 400, code: 'BOQ_PROJECT_MISMATCH', message: 'بند المقايسة مش تبع المشروع ده' });
   }
 
@@ -340,7 +340,7 @@ export class CostsService {
         const now = new Date().toISOString();
         const rec: J = cur ? { ...cur.data, ...res, id, createdAt: cur.data.createdAt || now, updatedAt: now } : { id, ...res, createdAt: now, updatedAt: now };
         if (dto.boqItemId !== undefined) rec.boqItemId = dto.boqItemId;
-        await this.assertBoqLink(rec.boqItemId, rec.project);
+        await this.assertBoqLink(rec.boqItemId, rec.project, em);
         saved = rec;
         const changes: RecordChangeDto[] = []; const own = this.diff(cur, rec, id); if (own) changes.push(own);
         let P = objOf(pools?.data), H = objOf(hidden?.data); let touched = false;

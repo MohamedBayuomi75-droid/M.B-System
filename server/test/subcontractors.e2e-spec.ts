@@ -1,4 +1,4 @@
-import { adminToken, bearer, createTestApp, newUser, sync, TestApp } from './app';
+import { adminToken, bearer, createTestApp, newUser, onOneConnection, sync, TestApp } from './app';
 
 /** مقاولي الباطن (تصميم 2026-12-14) — بيانات اختبار وهمية بالكامل. */
 describe('subcontractors (phase 1)', () => {
@@ -141,6 +141,20 @@ describe('subcontractors (phase 1)', () => {
     const pay = (amount: string) => api(admin).post(`${B}/payments`, { subcontractorId: p, kind: 'pay', date: '2027-03-03', amount, method: 'نقدي' });
     expect((await pay('3570.01')).body.code).toBe('OVER_BALANCE');
     expect((await pay('3570')).status).toBe(201);
+  });
+
+  it('a certificate, its edit, its approval and its cancellation are each saved on one connection', async () => {
+    const c = await mkContract(); let id = '';
+    await onOneConnection(t, async (_, ok) => {
+      const made = await ok(mk(c, '10')); id = made.id;
+      await ok(api(u.acct.token).patch(`${B}/certificates/${id}`, { rev: made.rev, withholdingPct: '1' }));
+      const sent = await ok(api(u.acct.token).post(`${B}/certificates/${id}/submit`));
+      await ok(api(u.approver.token).post(`/api/v1/approvals/requests/${sent.approvalRequestId}/approve`));
+      const done = await ok(api(admin).get(`${B}/certificates/${id}`)); expect([done.status, done.payable]).toEqual(['معتمد', '1780.000000']);
+      await ok(api(u.acct.token).post(`${B}/certificates/${id}/cancel`, { rev: done.rev, reason: 'تجربة' }));
+    });
+    // سطر التدقيق بيتكتب مرة واحدة بعد ما الاعتماد يتحفظ
+    expect(await t.ds.query(`SELECT username, details FROM audit_log WHERE action = 'subcontractor-certificate.approved' AND entity_id = $1`, [id])).toEqual([{ username: 'sb_approver', details: { payable: '1780.000000' } }]);
   });
 
   it('project scope: another project is invisible', async () => {

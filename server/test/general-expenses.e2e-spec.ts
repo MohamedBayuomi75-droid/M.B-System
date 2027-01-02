@@ -509,6 +509,20 @@ describe('general expenses (item document → approval → journal)', () => {
     expect((await get(`${E}/tree?codes=6&from=2019-01-01&to=2019-01-31`)).body.roots).toEqual([]);
   });
 
+  it('a voucher, its edit, approval, rejection and cancellation, a batch and a recurring expense are each saved on one connection', async () => {
+    const center = (await get(`${E}/options`)).body.costCenters.find((c: { projectId: string | null }) => c.projectId === 'p1').id;
+    await onOneConnection(t, async (_, ok) => {
+      const act = (d: { id: string; rev: number }, verb: string, more: Record<string, unknown> = {}) => ok(post(`${E}/${d.id}/${verb}`, { rev: d.rev, ...more }));
+      const d = await ok(post(E, body(), creator));
+      const fixed = await ok(patch(`${E}/${d.id}`, { rev: d.rev, ...body({ projectId: undefined, costCenterId: center }) }, creator)); expect(fixed.projectId).toBe('p1');
+      await act(await act(await ok(submit(fixed)), 'approve'), 'cancel', { reason: 'تجربة' });
+      await act(await ok(submit(await ok(post(E, body(), creator)))), 'reject', { reason: 'تجربة' });
+      expect((await ok(post(`${E}/batch`, { items: [body(), body({ accountId: acc['6121'].id, projectId: undefined })] }, creator))).created).toBe(2);
+      const r = await ok(post(`${E}/recurring`, { name: 'إيجار مخزن الموقع', accountId: acc['5151'].id, projectId: 'p1', description: 'إيجار المخزن', amount: '10', dayOfMonth: 1, payMethod: 'cash' }, creator));
+      expect((await ok(post(`${E}/recurring/generate`, { month: '2027-09', recurringId: r.id }, creator))).created).toHaveLength(1);
+    });
+  });
+
   it('paying a credit expense, and cancelling the payment, are each saved on one connection', async () => {
     const d = await mk({ accountId: acc['6121'].id, projectId: undefined, description: 'صيانة صغيرة بالآجل', partyName: 'ورشة', payMethod: 'credit', creditAccountId: acc['2242'].id, lines: [line({ quantity: '1', unitPrice: '10' })] });
     expect((await post(`${E}/${d.id}/approve`, { rev: (await submit(d)).body.rev })).status).toBe(200);

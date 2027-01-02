@@ -1,4 +1,4 @@
-import { adminToken, bearer, createTestApp, newUser, sync, TestApp } from './app';
+import { adminToken, bearer, createTestApp, newUser, onOneConnection, sync, TestApp } from './app';
 
 /** 13م.6أ — عقود العملاء وأوامر التغيير (بيانات اختبار وهمية بالكامل). */
 describe('13م.6أ client contracts + change orders', () => {
@@ -133,5 +133,21 @@ describe('13م.6أ client contracts + change orders', () => {
     expect((await mk(u.scoped.token)).status).toBe(403); // p1 خارج نطاقه
     expect((await mk(u.scoped.token, { projectId: 'p2' })).status).toBe(201);
     expect((await api(admin).get(`${C}?customerId=cu1`)).status).toBe(200);
+  });
+
+  it('a contract and a change order, with their edits, approval and cancellation, are each saved on one connection', async () => {
+    const sales = api(u.sales.token), VO = `${C}/change-orders`, order = { title: 'زيادة', orderDate: '2026-03-01', amount: '5', reason: 'اختبار' }; let id = '';
+    await onOneConnection(t, async (_, ok) => {
+      const c = await ok(mk(u.sales.token)); await ok(sales.patch(`${C}/${c.id}`, { rev: c.rev, title: 'معدّل' }));
+      const vo = await ok(sales.post(`${C}/${c.id}/change-orders`, order)); id = vo.id;
+      await ok(sales.patch(`${VO}/${id}`, { rev: vo.rev, amount: '6' }));
+      const sent = await ok(sales.post(`${VO}/${id}/submit`));
+      await ok(api(u.approver.token).post(`/api/v1/approvals/requests/${sent.approvalRequestId}/approve`));
+      await ok(sales.post(`${VO}/${(await ok(sales.post(`${C}/${c.id}/change-orders`, order))).id}/cancel`, { reason: 'تجربة' }));
+      const now = await ok(sales.get(`${C}/${c.id}`)); expect(now.currentValue).toBe('100006.100000');
+      await ok(sales.post(`${C}/${c.id}/status`, { rev: now.rev, status: 'موقوف' }));
+    });
+    // سطر التدقيق بيتكتب مرة واحدة بعد ما الاعتماد يتحفظ
+    expect(await t.ds.query(`SELECT username, details FROM audit_log WHERE action = 'client-contract.change-order.approved' AND entity_id = $1`, [id])).toEqual([{ username: 'cc_approver', details: { amount: '6.000000', newValue: '100006.100000' } }]);
   });
 });
