@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { existsSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { join, sep } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
@@ -10,14 +11,15 @@ interface Flow { name: string; open: boolean; taken: boolean }
 const flow = new AsyncLocalStorage<Flow>();
 const ROOT = join(__dirname, '..') + sep;
 
-/** السطور بتاعتنا اللي وصّلت للطلب، من الأقرب للأبعد */
+/** السطور بتاعتنا اللي وصّلت للطلب، من الأقرب للأبعد. خريطة TypeORM بتسمّي ملفاته كأنها في server/src، فبناخد الموجود فعلًا بس */
 function place(): string {
   const limit = Error.stackTraceLimit;
   Error.stackTraceLimit = 60;
   const lines = String(new Error().stack).split('\n');
   Error.stackTraceLimit = limit;
   return lines.filter((l) => l.includes(ROOT) && !l.includes('node_modules') && !l.includes(__filename))
-    .map((l) => l.slice(l.indexOf(ROOT) + ROOT.length).replace(/:\d+\)?$/, '').split(sep).join('/')).slice(0, 5).join(' ← ');
+    .map((l) => l.slice(l.indexOf(ROOT) + ROOT.length).replace(/:\d+\)?$/, '').split(sep).join('/'))
+    .filter((p) => existsSync(ROOT + p.replace(/:\d+$/, ''))).slice(0, 5).join(' ← ');
 }
 
 /**
